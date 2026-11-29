@@ -503,7 +503,7 @@ So a drawing takes a bit more than a tick (20,460), and the game draws about eve
 what was done (a tick's logic as 32 units of about 290 cycles, an object as 15).
 
 - **The vertical blank was missed at first** (a IIe ran 44 ticks a second): it lasts 4,550 cycles, and the shared
-  logic had gaps of up to 13,340 with no `video.poll()`. The logic now calls it before each enemy, after an
+  logic had gaps of more than 13,000 with no `video.poll()`. The logic now calls it before each enemy, after an
   enemy's decision and before `enemies.contact()`. On the C64 and the Atari it is an empty `inline fn`: the
   `.prg` and `.xex` are byte for byte the same. The longest gap in play on the final build is 3,958 cycles, and 4,299 was the
   longest on a build shortly before it (another level).
@@ -543,3 +543,35 @@ to load Y (`l[i]`, `r[i]`). Counting in memory with `while` did not help: the co
 for the loop. Workaround: an `inline fn` that takes the byte `using X`. It writes through a global pointer, one
 function for each offset: passing the pointer and the offset copied them to its parameters on each call (an
 inline call's plain parameters are stored, constants too).
+
+## V1 batch 4, Apple II step 3: the title and the attract pages (2026-11-29)
+
+`attract.tern` holds the title (lo-res blocks and four lines of text) and both pages. It is an overlay in hi-res
+page 2's memory, 1,979 bytes of 7,168 (`$4000-$47BA`). `title.tern` and `pages.tern` stay resident: the loader
+and calls into the overlay. The resident program is 22,172 bytes, with 360 free after the variables and 3 at the end
+of `$1FFF`. In AppleWin (an enhanced IIe, and a II+ with a language card): the title, and a scratch build that
+plays a 5-second game by itself and goes back to the title, which loads again; on the IIe also HOW TO PLAY and
+SCORING. Nothing on the pages moves. The time a load takes was not measured.
+
+- **A title letter's cell** is one byte of text page 1 (two blocks, one over the other), so the C64's layout is
+  used as it is. Its corner triangles are one block of the two, and the colour bands are one block high.
+- **The pages draw on page 1 while it is on show**, never with `video.message()`, which draws on both pages and
+  would overwrite the overlay.
+- **Tiles are at even byte columns only:** at an odd one, blue and orange swap (so do violet and green). The
+  scoring grid starts at column 2, not 3.
+
+### 8. An overlay's import that only other modules use is warned as unused
+
+Only `title` and `pages` call `attract`, and the main file has `import attract @ page2`. The build warns "'attract'
+is imported but not used. Remove the import", but removing it would move the module into the resident program.
+Spec 8.5 leaves out this warning for an import that places a module in a bank, and says an overlay import is
+warned as before. Workaround: `const _ATTRACT = attract.LETTERS` in the main file.
+
+### 9. `io`'s 1 KB file buffer cannot go anywhere else
+
+`io.load_bin()` needs `io`'s private 1 KB buffer, on a page boundary, and more bytes for its code, path and
+parameter lists. The buffer alone is more than the game has free, though 6 KB of page 2 would be free for it
+during a load. The decision (question 195) names `load_bin`, but its estimate of the room left (about 670 bytes)
+does not name the buffer. Workaround (provisional, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
+itself with `apple2.mli`, with the buffer at `$5C00`. Unlike `load_bin`, it loads to a fixed address, so it does
+not look at the file's type or aux type, and it cannot tell that a file is cut short.

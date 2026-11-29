@@ -232,13 +232,8 @@ data TIME_LABEL = screen"time"
 data LEVEL_LABEL = screen"level"
 
 fn init() {
-    clear_page($20)
-    clear_page($40)
+    set_game_mode()
     apple2.show_graphics()
-    apple2.show_full()
-    apple2.show_hires()
-    apple2.show_page1()
-    back = PAGE2
 }
 
 fn clear_page(page: u8) {
@@ -279,17 +274,22 @@ fn other_page() {
     back ^= PAGE2
 }
 
-fn set_title_mode() {
-    set_game_mode()
-}
+var attract_loaded: bool            // the overlay with the title and pages is in page 2's memory (title.tern)
 
 fn set_game_mode() {
+    // Both hi-res pages cleared, page 1 on show, no sprites. This overwrites the overlay. The pages are cleared
+    // first, behind the title if it is on show.
+    attract_loaded = false
     clear_page($20)
     clear_page($40)
     sprites.reset()
     ready = false
     late = 0
     target = NO_TARGET
+    back = PAGE2
+    apple2.show_hires()
+    apple2.show_full()
+    apple2.show_page1()
 }
 
 // ---- tiles ----

@@ -229,4 +229,90 @@ public partial class ValidationTests
         Assert.Equal(150, ticks);
         Assert.Empty(r.IndexErrors);
     }
+
+    /// <summary>Text page 1's row as text (its bytes are ASCII with the high bit set).</summary>
+    private static string TextRow(Run run, int row) =>
+        new([.. run.Ram.Bytes.AsSpan(0x0400 + 128 * (row % 8) + 40 * (row / 8), 40).ToArray().Select(b => (char)(b & 0x7F))]);
+
+    [Fact]
+    public void Smashy_smashy_loads_its_title_again_after_a_game_on_the_apple2()
+    {
+        // V1 batch 4, step 3: the title and the pages are an overlay in hi-res page 2's memory, so a game overwrites
+        // them. After a game the title is loaded again and shows the letters and the high score; HOW TO PLAY and
+        // SCORING then leave the overlay as it was, and the title shows again without another load.
+        var result = CompileSmashyForTheApple2();
+        int title = result.Symbols["attract.title"], load = result.Symbols["title.load"], over = result.Symbols["game.game_over"];
+        int read = result.Symbols["input.read"], how = result.Symbols["attract.how_to_play"], scoring = result.Symbols["attract.scoring"];
+        int tick = result.Symbols["score.tick"], time = result.Symbols["score.time"];
+        int code = Math.Min(result.Symbols["attract.l_top"], result.Symbols["attract.phase"]) - 0x4000;   // and data
+        Apple2Chips? chips = null;
+        var order = new List<string>();
+        byte[]? first = null, letters = null;
+        long overAt = -1;
+        bool changed = false, page2Drawn = false;
+        string highScore = "";
+        byte[] Overlay(Run run) => run.Ram.Bytes.AsSpan(0x4000, code).ToArray();
+        var r = Run.Of(result, maxCycles: 4500L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
+            until: run =>
+            {
+                int pc = run.Cpu.PC;
+                if (pc == load) order.Add("load");
+                if (pc == tick && run.U16("score.time") > 2)        // the game ends 2 s from now
+                {
+                    page2Drawn = !Overlay(run).SequenceEqual(first!);
+                    (run.Ram.Bytes[time], run.Ram.Bytes[time + 1]) = (2, 0);
+                    (run.Ram.Bytes[result.Symbols["score.points"]], run.Ram.Bytes[result.Symbols["score.points"] + 1]) = (0x34, 0x12);
+                }
+                if (pc == over) overAt = chips!.Frame;
+                if (pc == how || pc == scoring || pc == title)
+                {
+                    order.Add(pc == title ? "title" : pc == how ? "how" : "scoring");
+                    first ??= Overlay(run);
+                    if (!Overlay(run).SequenceEqual(first)) changed = true;
+                }
+                if (pc == read && letters is null && order.Count == 4 && run.U8("attract.phase") != 0)      // the second title
+                {
+                    highScore = TextRow(run, 23).Trim();
+                    letters = run.Ram.Bytes.AsSpan(0x0400 + 128 * 3 + 4, 3).ToArray();     // the first S's top row: "3##"
+                }
+                return order.Count(o => o == "title") == 3;
+            },
+            bus: b => chips = new Apple2Chips(b, true, _ => 0, f => f is >= 60 and < 70 || (overAt >= 0 && f >= overAt + 100 && f < overAt + 110)));
+        Assert.Equal(["load", "title", "load", "title", "how", "scoring", "title"], order);
+        Assert.True(page2Drawn, "the game did not draw over the overlay");
+        Assert.False(changed, "the overlay's code or data changed while it was loaded");
+        Assert.Equal("HIGH SCORE 123400", highScore);
+        Assert.NotNull(letters);
+        Assert.True((letters[0] & 0x0F) == 0 && letters[0] >> 4 != 0, $"the corner is ${letters[0]:X2}");
+        Assert.True((letters[1] & 0x0F) != 0 && letters[1] >> 4 != 0 && letters[1] == letters[2], $"the blocks are ${letters[1]:X2} and ${letters[2]:X2}");
+        Assert.Empty(r.IndexErrors);
+    }
+
+    [Fact]
+    public void Smashy_smashy_waits_for_its_disk_on_the_apple2()
+    {
+        // V1 batch 4, step 3: with no overlay on the disk (here: another name until frame 60), the game says so and
+        // tries again until it can load it.
+        var result = CompileSmashyForTheApple2();
+        int load = result.Symbols["title.load"], title = result.Symbols["attract.title"], name = result.Symbols["title.PATH"] + 1;
+        Apple2Chips? chips = null;
+        int loads = 0;
+        bool asked = false, shown = false;
+        Run.Of(result, maxCycles: 200L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == load)
+                {
+                    loads++;
+                    run.Ram.Bytes[name] = (byte)(chips!.Frame < 60 ? 'X' : 'A');
+                    // The message's first letter, I: its top row is three pixels, on page 1, which is on show.
+                    if (loads == 2) asked = run.Ram.Bytes[HiresLine(20 + 11 * 7) + 12] == 0xBF;
+                }
+                return shown = run.Cpu.PC == title;
+            },
+            bus: b => chips = new Apple2Chips(b, true, _ => 0, _ => false));
+        Assert.True(loads > 2, $"{loads} tries");
+        Assert.True(asked, "no message");
+        Assert.True(shown, "the title was not shown");
+    }
 }

@@ -1,10 +1,12 @@
-// HOW TO PLAY and SCORING (V1 batch 4, step 1: placeholders, so the title shows again at once).
-const TITLE_FRAMES: u16 = 500
+// HOW TO PLAY and SCORING are in the overlay attract.tern, which title.run() has loaded.
+import attract
+
+const TITLE_FRAMES: u16 = 500       // [TUNE] ticks the title is shown
 
 fn how_to_play() -> bool {
-    return false
+    return attract.how_to_play()
 }
 
 fn scoring() -> bool {
-    return false
+    return attract.scoring()
 }

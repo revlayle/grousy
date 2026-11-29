@@ -1,12 +1,19 @@
 // Smashy smashy's main file for the Apple II: the game is the shared module game. Only the main file may have a
 // memory block (spec 8.4), and the Apple II needs one: ProDOS loads a system file at $2000, on hi-res page 1, so
-// the program goes around both hi-res pages ($2000-$5FFF); the startup code moves it into place.
+// the program goes around both hi-res pages ($2000-$5FFF); the startup code moves it into place. Page 2's memory
+// is also the overlay area for the title and the pages, loaded when no game is played (title.tern); its last
+// 1 KB is ProDOS's file buffer meanwhile.
 import game
+import attract @ page2
 
 memory {
     $0800..=$1FFF program
+    $4000..=$5BFF overlay page2
     $6000..=$BEFF program
 }
+
+// Names the overlay, or its import above would be warned as unused: only title and pages call it (gaps.md, 8).
+const _ATTRACT = attract.LETTERS
 
 fn main() {
     game.run()
