@@ -18,6 +18,7 @@ with "claude --resume <id>", run from the step's directory.
 .EXAMPLE
 pwsh tools/cycle.ps1 v1-smashy-atari -Rounds 1
 pwsh tools/cycle.ps1 v1-smashy-atari -Start review
+pwsh tools/cycle.ps1 v1-apple2 -Task "V1 batch 4"     # a new branch: the first /code creates it
 #>
 param(
     [Parameter(Mandatory)][string]$Branch,
@@ -51,7 +52,7 @@ function Invoke-Step([string]$Name, [string]$Dir, [string]$Prompt) {
         ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.type -eq 'result' } |
         Select-Object -Last 1
     $text = if ($result -and $result.result) { $result.result } else { '' }
-    $line = { param($key) $m = [regex]::Matches($text, "(?m)^\s*$key`:\s*(.+?)\s*$")
+    $line = { param($key) $m = [regex]::Matches($text, "(?m)^[ \t]*$key`:[ \t]*(\S.*?)\s*$")
               if ($m.Count) { $m[$m.Count - 1].Groups[1].Value } else { '' } }
     $step = [pscustomobject]@{
         Name    = $Name
@@ -82,8 +83,15 @@ function Stop-Cycle([string]$Reason) {
     exit 0
 }
 
-$startCommit = git -C $main rev-parse --short $Branch
 $codePrompt = "/code $Task".Trim()
+git -C $main rev-parse --verify --quiet "refs/heads/$Branch" | Out-Null
+if ($LASTEXITCODE -eq 0) {
+    $startCommit = git -C $main rev-parse --short $Branch
+} else {
+    if ($Start -eq 'review') { Write-Host "There is no branch '$Branch' to review."; exit 1 }
+    $startCommit = git -C $main rev-parse --short main
+    $codePrompt += " (the milestone branch does not exist yet: create it from main as '$Branch')"
+}
 $round = 1
 $step = $Start
 while ($true) {
