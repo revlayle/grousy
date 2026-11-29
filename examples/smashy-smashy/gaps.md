@@ -435,3 +435,37 @@ Two cuts in plain Tern: `place()` makes the DLIs' groups as it makes the entries
 a frame at most. In Altirra on PAL, two runs of about 2,750 play frames: 15 and 12 frames ending with a tick owed
 (about 0.5%; the level layouts differ between runs), none during a rebuild. The developer: "pal version
 performance looking great".
+
+## V1 batch 4, Apple II step 1 (2026-11-29)
+
+### What fits (measured first, as the roadmap asks)
+
+Outside the hi-res pages there are 30,464 bytes (`$0800-$1FFF` and `$6000-$BEFF`).
+
+| | Code and data | Variables |
+|---|---|---|
+| The shared logic, with an empty front end | 13,563 | 7,577 |
+| With step 1 (screen, HUD, text, input, sound, ticks; placeholders for the rest) | 17,162 | 7,576 |
+
+After step 1, 5,479 bytes are free after the variables (which end at `$A998`) and 64 at the end of `$1FFF`.
+Still to come besides the sprites: the title, the pages and the popups (3,501 bytes of code and data on the C64,
+an estimate for here) and the sprite routine.
+
+The sprites, pre-shifted (7 shifts of 23 frames, 7 colour pixels by 14 lines, 3 bytes a line), worked out from
+`sprites.bin` with a script: 13,524 bytes with masks, 6,762 without. Trimmed to each frame's used rows and
+columns: 11,512 and 5,756. Slimming nav's route tables frees at most the `next` and `pof` tables, about 2.5 KB. So
+pre-shifted, masked sprites do not fit, slimmed or not (question 195).
+
+### Gaps and notes
+
+- **A shared main file cannot have one target's `memory` block** (question 196). Only the main file may have one
+  (spec 8.4), and a main file cannot import a module that has `fn main`. The game's states moved from `main.tern`
+  to a module, `game`, and each main file calls `game.run()`: 4 bytes more on the C64 and the Atari.
+- **Not a Tern gap:** READY? waited in an empty loop on `video.frames`, which an interrupt counts on the C64 and
+  the Atari. The Apple II has none, so the first build hung there. The loop now calls `video.idle()`, empty on
+  the other two (7 bytes more on each); both known results are unchanged.
+- **Ticks** in the harness, over 300 frames of 60 Hz: 250 on a IIe (exactly 50 a second, none lost, with no sprites
+  to draw yet) and 263 on a II+ (a fixed delay after each tick's work).
+- **The map rebuild** has one slice a tick (a slice is up to about 4,400 cycles on the C64). Neither the slice's
+  cost nor how long a rebuild takes is measured here yet: no rebuild has run in a test.
+- The joystick's loop takes 34 cycles a pass (from the listing): about 2,100 cycles a tick at most.

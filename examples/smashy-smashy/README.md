@@ -2,21 +2,23 @@
 
 A single-screen platformer for the Commodore 64 and the Atari 8-bit, written in Tern: one game logic, shared, and a
 front end for each machine that shows what that machine does well. Run and jump across the platforms, smash bricks
-and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II and NES versions follow
-(roadmap V1).
+and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version is in
+progress (no sprites yet), and the NES version follows (roadmap V1).
 
 ## Build
 
 Only the compiler is needed: the art is in `data/` in the form the build reads. From this folder:
 
 ```
-tern --target c64 src/main.tern -o smashy-smashy.prg      # 20,995 bytes
-tern --target atari src/main.tern -o smashy-smashy.xex    # 22,084 bytes
+tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
+tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 17,162 bytes, in progress
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
 Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
-VICE, `.lbl` for Altirra).
+VICE, `.lbl` for Altirra, `.sym` for AppleWin). The Apple II has its own main file, which adds the `memory` block
+that keeps the program off the hi-res pages.
 
 ## Run
 
@@ -24,6 +26,9 @@ VICE, `.lbl` for Altirra).
 - **Atari:** in Altirra, `Altirra64 smashy-smashy.xex`, on an 800 with 48 KB or an XL/XE, PAL or NTSC (NTSC runs
   the game at PAL's 50 ticks a second). A joystick in port 1. BASIC must be off: the game uses the RAM under
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
+- **Apple II** (in progress): put the `.system` file on a ProDOS disk (in the Tern repository,
+  `pwsh tests/tools/apple2-disk.ps1 smashy-smashy.system smashy.po`) and boot it, on a IIe or a II+ with a language
+  card. A joystick, or on a IIe the arrow keys with Open Apple or the space bar as fire.
 
 ## Controls
 
@@ -33,14 +38,14 @@ VICE, `.lbl` for Altirra).
 | Fire | jump; hold it for a higher jump |
 | Down in the air | smash down |
 | Fire on the title | start a game |
-| Run/Stop (C64), Esc (Atari) | pause and resume |
+| Run/Stop (C64), Esc (Atari, Apple II) | pause and resume |
 
 Smash a brick twice to break it. Land on an enemy to bonk it, smash it to destroy it. Enemies steal treasures:
 bonk them to get them back. The pages after the title (HOW TO PLAY, SCORING) say the same, with the scores.
 
 ## Layout
 
-The game logic is in `src/` and names no machine's addresses: `main` (the game's states: title, READY?, play,
+The game logic is in `src/` and names no machine's addresses: `game` (the game's states: title, READY?, play,
 pause, level complete, game over), `actors`, `player`, `enemies`, `nav` (the enemies' route tables, rebuilt in
 slices in the time each frame leaves), `levelgen`, `score`, `tilemap`, and `assets` (the art's names). Each front
 end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `input`, `title`, `pages` and
@@ -61,6 +66,11 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   letters have colour bands set per row by a DLI of their own. The game's own immediate VBI counts owed ticks (a
   long frame borrows from the next); the map rebuild's budget is counted from VCOUNT.
 
+- **`src/apple2/`** (in progress: the sprites, popups, title and pages are placeholders): hi-res graphics, the
+  C64's screen at 7/8 of its size each way, so a character cell is one byte by 7 lines and a tile 2 bytes by 14.
+  The tiles are converted from `data/chars.bin` at compile time, each treasure's colour one of the hi-res
+  colours. Ticks are counted from the vertical blank on a IIe; a II+ has a fixed delay. Speaker sound.
+
 `gaps.md` is the port's gap log: what writing the game in Tern found, and the cycle measurements behind the Atari
 front end's choices.
 
@@ -74,6 +84,8 @@ none of these, so these results are the test harness's.
 - `expected/frame-2500.txt` (C64) and `expected/atari-frame-2500.txt` (Atari): the score, time, level, treasures,
   kills, high score, the screen and the sprites after 2,500 frames of a scripted joystick (through the title into
   a game, running, jumping and smashing; the first game ends and the second is being played).
+- The Apple II version has no known result yet: its tests (`Apple2Chips`: the vertical blank, the keyboard and a
+  button) start a game on a IIe and a II+ and check the ticks, the timer and the player's move.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
   (an 800, PAL, `expected/altirra-800-pal-scoring.png`), each screenshot within 1% of the pixels of the expected
   one.
