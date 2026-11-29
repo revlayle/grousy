@@ -71,6 +71,7 @@ Each `/code` and `/review` session ends its report with a `Next:` line, and a re
 pwsh tools/cycle.ps1 v1-smashy-atari -Rounds 1            # code, then review
 pwsh tools/cycle.ps1 v1-smashy-atari -Start review        # review first
 pwsh tools/cycle.ps1 v1-smashy-atari -Task "the skill's Atari pages"
+pwsh tools/cycle.ps1 v1-apple2 -Task "V1 batch 4"          # a new milestone: the first /code creates the branch
 ```
 
 - **Permissions:** the steps run in `auto` permission mode, and anything that would need a prompt is denied instead (`--permission-prompts none`). A step that fails on a denial shows it in its log.
