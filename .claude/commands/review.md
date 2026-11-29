@@ -25,9 +25,10 @@ If $ARGUMENTS names a roadmap milestone that defines its own review (R7, the fol
    - findings, most serious first, each marked **must fix** or **suggestion**, with file and line, what is wrong, and a concrete failing case where possible
    - a checklist of the "done when" items
 6. Do not change code. Commit only the review file, on `main`.
-7. Finish with a short summary for the user: the verdict and the must-fix items. End it with these three lines, which `tools/cycle.ps1` reads:
+7. Finish with a short summary for the user: the verdict and the must-fix items. End it with these four lines, plain text with no bold, backticks or list markers, which `tools/cycle.ps1` reads:
    - `Review: docs/reviews/<file>.md`
    - `Verdict: ready` or `Verdict: not ready`
+   - `Suggestions: <n>`, the number of findings in this review marked suggestion (0 if none)
    - one of:
      - `Next: merge <branch>` when the verdict is ready
      - `Next: code <branch>` when there are must-fix items for the coding session

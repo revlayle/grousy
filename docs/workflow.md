@@ -53,7 +53,7 @@ A coding session that finds a gap in the spec adds the question under "Questions
 
 ## Session endings
 
-Each `/code` and `/review` session ends its report with a `Next:` line, and a review also with `Review: <file>` and `Verdict: ready` or `Verdict: not ready` (the review file has the verdict line too). The lines are the same whether you run the sessions yourself or the loop below does:
+Each `/code` and `/review` session ends its report with a `Next:` line, and a review also with `Review: <file>`, `Verdict: ready` or `Verdict: not ready` (the review file has the verdict line too), and `Suggestions: <n>`. The lines are the same whether you run the sessions yourself or the loop below does:
 
 | Line | Means |
 |---|---|
@@ -75,7 +75,8 @@ pwsh tools/cycle.ps1 v1-apple2 -Task "V1 batch 4"          # a new milestone: th
 ```
 
 - **Permissions:** the steps run in `auto` permission mode, and anything that would need a prompt is denied instead (`--permission-prompts none`). A step that fails on a denial shows it in its log.
-- **Cost:** `-BudgetUsd` caps each step (default 25). The script prints each step's cost and the total.
+- **Usage limits:** a step stopped by a usage limit (the CLI's `rate_limit_event` with status `rejected`) waits: the script resumes its session every `-PollMinutes` (default 30) until it gets through, for at most `-WaitHours` (default 12), then stops with `Next: human`. Keep the machine from sleeping during long runs. A `/cycle` session shares the same limit, so it cannot report until the limit resets; the script carries on without it.
+- **Cost:** `-BudgetUsd` caps each run of a step (default 25). The script prints each step's cost and the total.
 - **Logs:** `cycle-logs/<time>-<branch>/`, one `.jsonl` per step; follow one with `Get-Content -Wait`. The script ends with each step's session id: `claude --resume <id>`, run in that step's directory, opens it with its whole context.
 - **From a Claude session:** `/cycle <branch>` starts the script in the background, reports each step, and when the script stops on a blocking question becomes the spec session for it, so you can answer on the spot and start the loop again. From a terminal, run the script directly; that suits long unattended runs, since nothing depends on a session staying open.
 
