@@ -19,10 +19,16 @@ public static class Win {
 }
 "@
 
+# Altirra runs on a copy of its settings (/portablealt) with "Pause when inactive" off: with it on, Altirra stops
+# whenever another window takes the focus, and every shot shows the same frame. The copy also keeps runs from sharing
+# the .ini file, and C:\Altirra\Altirra.ini is left as it is.
+$ini = Join-Path ([IO.Path]::GetTempPath()) "altirra-shot-$PID.ini"
+(Get-Content 'C:\Altirra\Altirra.ini') -replace '^"Pause when inactive" = 1$', '"Pause when inactive" = 0' | Set-Content $ini
+
 $times = @($Seconds -split ',' | ForEach-Object { [double]$_ })
 $base = [IO.Path]::ChangeExtension([IO.Path]::GetFullPath($Shot), $null).TrimEnd('.')
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath 'C:\Altirra\Altirra64.exe' -ArgumentList ($Switches + @('/run', "`"$Xex`"")) -PassThru
+$p = Start-Process -FilePath 'C:\Altirra\Altirra64.exe' -ArgumentList (@("/portablealt:`"$ini`"") + $Switches + @('/run', "`"$Xex`"")) -PassThru
 foreach ($t in $times) {
     $wait = $t * 1000 - $clock.ElapsedMilliseconds
     if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
@@ -42,4 +48,5 @@ foreach ($t in $times) {
 }
 "title: " + $p.MainWindowTitle
 if (-not $p.CloseMainWindow()) { $p | Stop-Process -Force }
-if (-not $p.WaitForExit(5000)) { $p | Stop-Process -Force }
+if (-not $p.WaitForExit(5000)) { $p | Stop-Process -Force; $p.WaitForExit(5000) | Out-Null }
+Remove-Item $ini -ErrorAction SilentlyContinue
