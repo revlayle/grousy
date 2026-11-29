@@ -51,3 +51,5 @@ examples/*.prg
 examples/*.lst
 examples/*.vs
 dist/
+
+cycle-logs/

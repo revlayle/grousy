@@ -12,6 +12,13 @@ You are the **coding session** for the Tern compiler. You start with no memory o
 5. Run `dotnet test` to confirm a clean start.
 6. Write a short plan: the steps, and how each will be verified. Then implement in small steps. After each step: build, run the tests, commit.
 7. Follow the design rules and coding conventions in `CLAUDE.md`. Edit only files the coding session owns (`src/`, `tests/`, `examples/`, `.claude/skills/`, `.claude-plugin/`, `docs/status.md`).
-8. If the spec is unclear or contradicts itself, make the smallest reasonable choice, mark it provisional in `docs/status.md`, and add the question under "Questions for the spec session". Do not edit the spec.
+8. If the spec is unclear or contradicts itself, add the question under "Questions for the spec session" in `docs/status.md` and decide whether it blocks. Do not edit the spec.
+   - **Non-blocking:** a guess that is cheap to undo (a message's wording, a name inside one module). Make the smallest reasonable choice, mark it provisional, and carry on.
+   - **Blocking:** a guess that would be costly to redo (what a construct means, a code shape that much depends on, syntax or a public name), or a question with no reasonable choice. Mark the question **Blocking** in its entry. Do not build on a guess: finish or put aside the current step, then go to step 9 and end with `Next: spec`.
+   When nobody can answer in the session (it runs unattended from `tools/cycle.ps1`), these rules are the only way to ask.
 9. Before ending: all tests pass, everything is committed, and `docs/status.md` is updated so a fresh session can continue without asking anything (current milestone, branch, what is done, the next step, open problems).
-10. Finish with a short summary for the user: what was done, test counts, what remains, and whether the branch is ready for `/review`.
+10. Finish with a short summary for the user: what was done, test counts, what remains, and new questions for the spec session (blocking or not). Its last line is exactly one of these, which `tools/cycle.ps1` reads:
+    - `Next: review <branch>` when the branch is ready for `/review`
+    - `Next: spec <question numbers>` when a blocking question waits
+    - `Next: code <branch>` when the work continues in another coding session and is not ready for review
+    - `Next: human <reason>` when something else needs the developer (tests that cannot be made to pass, a missing tool, an unclear task)

@@ -9,7 +9,7 @@ Branch to merge: $ARGUMENTS (if empty, use the branch named in `docs/status.md` 
 
 1. Work in the main checkout. Stop if it is not on `main` or has uncommitted changes, and say why.
 2. Check before merging. If any check fails, stop and give the reason:
-   a. `docs/reviews/<milestone>.md` exists, and its latest verdict (the re-review, if there is one) says ready to merge.
+   a. `docs/reviews/<milestone>.md` exists, and its latest verdict (the re-review, if there is one) says ready to merge: the line `Verdict: ready`, or, in a review written before that line existed, the verdict's wording.
    b. `dotnet test` passes on the branch. Use the coding worktree (`../6502-language-dev`) if it has the branch checked out; otherwise create a temporary worktree for the branch and remove it afterwards.
 3. Merge with `git merge --no-ff <branch>`, with a message naming the milestone, e.g. "Merge milestone M2: pointers, data and strings".
 4. If there is a conflict, run `git merge --abort` and report the conflicting files. Do not resolve conflicts.
