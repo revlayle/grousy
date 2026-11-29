@@ -27,7 +27,8 @@ const MISSILES: u8 = 4              // the fifth slot
 const TOP_LINE: u8 = 38             // the scan line of playfield y 0 (VSCROL 2; the shake adds dy)
 const ACTOR_H: u8 = 16
 const WIDE_H: u8 = 8
-const ENTRIES: u8 = 12              // per copy: at most one per object after the first in each slot
+const ENTRIES: u8 = 8               // per copy: one per part after the first in its slot. The most: both popups
+                                    // shown give 10 parts on at least 2 slots; otherwise at most 8 on 2, or 6 on 1
 const LATE_LINES: u8 = 4            // lines into a row by which the DLI's moves have landed
 const GROUPS: u8 = ENTRIES + 1      // per copy: one per row with moves, and ALWAYS_ROW's
 const GROUP_STRIDE: u8 = GROUPS + 1 // grp_first has an end mark after the last group
@@ -301,7 +302,7 @@ fn place(n: u8) {
                 used |= bit[s]
                 init_hpos[sb + s] = h
                 init_col[sb + s] = c
-            } else if e != ent_base + ENTRIES {
+            } else {
                 var r: u8 = need_row[k] - 1
                 if r != open_row {
                     if !always && ALWAYS_ROW < r {

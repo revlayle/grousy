@@ -4,7 +4,9 @@
 # with PrintWindow, so it need not be in front (other windows over it are not in the picture).
 #   pwsh tests/tools/altirra-shot.ps1 <file.xex> <shot.png> <seconds> <altirra switches...>
 # e.g. ... examples\atari\dli.xex shot.png 8 /skipsetup /hardware:800xl /kernel:default /memsize:64K /nobasic
-param([string]$Xex, [string]$Shot, [int]$Seconds, [Parameter(ValueFromRemainingArguments)][string[]]$Switches)
+# <seconds> may be a list, such as 22,26,30: one run, a shot at each time (counted from Altirra's start), named
+# shot-<seconds>.png.
+param([string]$Xex, [string]$Shot, [string]$Seconds, [Parameter(ValueFromRemainingArguments)][string[]]$Switches)
 
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
@@ -17,20 +19,27 @@ public static class Win {
 }
 "@
 
+$times = @($Seconds -split ',' | ForEach-Object { [double]$_ })
+$base = [IO.Path]::ChangeExtension([IO.Path]::GetFullPath($Shot), $null).TrimEnd('.')
+$clock = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process -FilePath 'C:\Altirra\Altirra64.exe' -ArgumentList ($Switches + @('/run', "`"$Xex`"")) -PassThru
-Start-Sleep -Seconds $Seconds
-$p.Refresh()
-$h = $p.MainWindowHandle
-Start-Sleep -Milliseconds 500
-$r = New-Object Win+RECT
-[void][Win]::GetClientRect($h, [ref]$r)
-$bmp = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$dc = $g.GetHdc()
-[void][Win]::PrintWindow($h, $dc, 3)            # PW_CLIENTONLY (1) | PW_RENDERFULLCONTENT (2): as drawn
-$g.ReleaseHdc($dc)
-$bmp.Save($Shot, [System.Drawing.Imaging.ImageFormat]::Png)
+foreach ($t in $times) {
+    $wait = $t * 1000 - $clock.ElapsedMilliseconds
+    if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+    $p.Refresh()
+    $h = $p.MainWindowHandle
+    $r = New-Object Win+RECT
+    [void][Win]::GetClientRect($h, [ref]$r)
+    $bmp = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $dc = $g.GetHdc()
+    [void][Win]::PrintWindow($h, $dc, 3)        # PW_CLIENTONLY (1) | PW_RENDERFULLCONTENT (2): as drawn
+    $g.ReleaseHdc($dc)
+    $name = if ($times.Count -eq 1) { $Shot } else { "$base-$t.png" }
+    $bmp.Save($name, [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    "saved $name"
+}
 "title: " + $p.MainWindowTitle
 if (-not $p.CloseMainWindow()) { $p | Stop-Process -Force }
 if (-not $p.WaitForExit(5000)) { $p | Stop-Process -Force }
-"saved $Shot"
