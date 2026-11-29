@@ -19,7 +19,11 @@ public static class Win {
 }
 "@
 
-$arguments = @('-conf', 'C:\AppleWin\AppleWin.ini') + $Switches + @('-s7', 'empty', '-d1', "`"$([IO.Path]::GetFullPath($Disk))`"", '-no-printscreen-dlg', '-m')
+# AppleWin saves the last disk's path in its settings and opens it at the next start, with a message box when
+# the file is gone: run on a copy of the settings without it, so the developer's file does not change either.
+$settings = Join-Path ([IO.Path]::GetTempPath()) "applewin-$PID.ini"
+Get-Content 'C:\AppleWin\AppleWin.ini' | Where-Object { $_ -notmatch '^(Last Disk Image|Starting Directory)' } | Set-Content $settings
+$arguments = @('-conf', "`"$settings`"") + $Switches + @('-s7', 'empty', '-d1', "`"$([IO.Path]::GetFullPath($Disk))`"", '-no-printscreen-dlg', '-m')
 $p = Start-Process -FilePath 'C:\AppleWin\AppleWin-x64.exe' -ArgumentList $arguments -PassThru
 Start-Sleep -Seconds $Seconds
 $p.Refresh()
@@ -35,4 +39,5 @@ $bmp.Save($Shot, [System.Drawing.Imaging.ImageFormat]::Png)
 "title: " + $p.MainWindowTitle
 if (-not $p.CloseMainWindow()) { $p | Stop-Process -Force }
 if (-not $p.WaitForExit(5000)) { $p | Stop-Process -Force }
+Remove-Item $settings -ErrorAction SilentlyContinue
 "saved $Shot"
