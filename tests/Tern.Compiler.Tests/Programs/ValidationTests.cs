@@ -541,24 +541,20 @@ public class ValidationTests
     }
 
     /// <summary>A validation program's folder: validation/&lt;platform&gt;/name.</summary>
-    internal static string FindValidation(string platform, string name)
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var path = Path.Combine(dir.FullName, "validation", platform, name);
-            if (Directory.Exists(path)) return path;
-        }
-        throw new DirectoryNotFoundException($"validation/{platform}/{name} not found above {AppContext.BaseDirectory}");
-    }
+    internal static string FindValidation(string platform, string name) => FindAbove("validation", platform, name);
 
     /// <summary>A complete example's folder: examples/name.</summary>
-    internal static string FindExample(string name)
+    internal static string FindExample(string name) => FindAbove("examples", name);
+
+    /// <summary>The first folder at the given relative path in the test's folder or a folder above it.</summary>
+    static string FindAbove(params string[] parts)
     {
+        string relative = Path.Combine(parts);
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var path = Path.Combine(dir.FullName, "examples", name);
+            var path = Path.Combine(dir.FullName, relative);
             if (Directory.Exists(path)) return path;
         }
-        throw new DirectoryNotFoundException($"examples/{name} not found above {AppContext.BaseDirectory}");
+        throw new DirectoryNotFoundException($"{string.Join('/', parts)} not found above {AppContext.BaseDirectory}");
     }
 }

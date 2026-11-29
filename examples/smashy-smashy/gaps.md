@@ -234,7 +234,7 @@ the port stores the index first; gap 1 is a message. `compare.py --scenario game
 
 ## V1 batch 3, Atari step 1: the screen, HUD, input and sound (2026-11-22)
 
-Kept in this copy (`validation/c64/smashy-smashy/`; the batch works here, not in the game repository). The shared
+Kept in this copy (`validation/c64/smashy-smashy/`, since moved to `examples/smashy-smashy/`; the batch works here, not in the game repository). The shared
 modules with a new front end in `src/atari/`: `video` (a display list built at startup, the C64's `chars.bin` as
 ANTIC mode 4 characters, the HUD in ANTIC mode 2, messages in a 3-pixel font made from the ROM font, two DLIs, the
 shake through VSCROL, the frame interrupt as the OS's deferred VBI, `frame_lines()` from VCOUNT), `sound` (POKEY,
