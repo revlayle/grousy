@@ -1,0 +1,89 @@
+# Smashy Smashy
+
+A single-screen platformer for the Commodore 64 and the Atari 8-bit, written in Tern: one game logic, shared, and a
+front end for each machine that shows what that machine does well. Run and jump across the platforms, smash bricks
+and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II and NES versions follow
+(roadmap V1).
+
+## Build
+
+Only the compiler is needed: the art is in `data/` in the form the build reads. From this folder:
+
+```
+tern --target c64 src/main.tern -o smashy-smashy.prg      # 20,995 bytes
+tern --target atari src/main.tern -o smashy-smashy.xex    # 22,084 bytes
+```
+
+In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
+Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
+VICE, `.lbl` for Altirra).
+
+## Run
+
+- **C64:** in VICE, `x64sc -autostart smashy-smashy.prg`. A joystick in port 2.
+- **Atari:** in Altirra, `Altirra64 smashy-smashy.xex`, on an 800 with 48 KB or an XL/XE, PAL or NTSC (NTSC runs
+  the game at PAL's 50 ticks a second). A joystick in port 1. BASIC must be off: the game uses the RAM under
+  it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
+
+## Controls
+
+| | |
+|---|---|
+| Left / right | run |
+| Fire | jump; hold it for a higher jump |
+| Down in the air | smash down |
+| Fire on the title | start a game |
+| Run/Stop (C64), Esc (Atari) | pause and resume |
+
+Smash a brick twice to break it. Land on an enemy to bonk it, smash it to destroy it. Enemies steal treasures:
+bonk them to get them back. The pages after the title (HOW TO PLAY, SCORING) say the same, with the scores.
+
+## Layout
+
+The game logic is in `src/` and names no machine's addresses: `main` (the game's states: title, READY?, play,
+pause, level complete, game over), `actors`, `player`, `enemies`, `nav` (the enemies' route tables, rebuilt in
+slices in the time each frame leaves), `levelgen`, `score`, `tilemap`, and `assets` (the art's names). Each front
+end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `input`, `title`, `pages` and
+`popup`: a shared module that imports `video` gets the target's.
+
+- **`src/c64/`:** multicolour characters, hardware sprites, the shake through the VIC's scroll register, a raster
+  split for the SCORING page's colours, SID sound. The map rebuild's budget is counted in raster lines from the
+  frame IRQ.
+- **`src/atari/`:** its own display list: a HUD row of ROM-font text (ANTIC mode 2), then the playfield in ANTIC
+  mode 4, whose characters are the C64's multicolour ones, so `video` loads `data/chars.bin` as it is. Each row's
+  own colour comes from a display-list interrupt (red bricks, the blue floor); PF3, the inverse characters' colour,
+  is for treasures and the fast-fall target, and each treasure has 1-4 dots or a bar over it (made at compile
+  time), since the C64 tells the five treasures of a tier apart only by colour. Messages and page text use a
+  hand-made 3 x 7 font; the shake is VSCROL; sound is POKEY channel 1 with the C64's effect tables. The sprites
+  (`sprites`): player-missile graphics reused down the screen by the DLIs, 5 slots (4 players and the missiles as
+  a fifth) for the player, 5 enemies and 2 popups, one colour each, converted from `data/sprites.bin` at compile
+  time; an object that does not fit in a band is left out, a different one each frame. The title's falling block
+  letters have colour bands set per row by a DLI of their own. The game's own immediate VBI counts owed ticks (a
+  long frame borrows from the next); the map rebuild's budget is counted from VCOUNT.
+
+`gaps.md` is the port's gap log: what writing the game in Tern found, and the cycle measurements behind the Atari
+front end's choices.
+
+## Known results
+
+The test suite (`tests/Tern.Compiler.Tests/Programs/ValidationTests.cs`) builds both versions and plays each in
+its emulator, with the chips the game needs added to the CPU (`C64Chips`: the raster line and its interrupt, the
+joystick; `AtariChips`: VCOUNT, WSYNC, the VBI and the DLIs from the display list, the joystick). `tern run` has
+none of these, so these results are the test harness's.
+
+- `expected/frame-2500.txt` (C64) and `expected/atari-frame-2500.txt` (Atari): the score, time, level, treasures,
+  kills, high score, the screen and the sprites after 2,500 frames of a scripted joystick (through the title into
+  a game, running, jumping and smashing; the first game ends and the second is being played).
+- With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
+  (an 800, PAL, `expected/altirra-800-pal-scoring.png`), each screenshot within 1% of the pixels of the expected
+  one.
+
+## History and license
+
+Smashy Smashy was designed by Rev. Layle and written with Claude in Prog8, to show how a language model works
+with Prog8 given the right harness and tools. It was then ported to Tern the same way, from the `tern` skill: first
+the C64 version (checked against the Prog8 build: 200 generated levels, 60,000 play frames and 3 whole runs of
+15,000 frames, the same throughout), then split into shared logic and a C64 front end, then the Atari front end.
+The Prog8 original and the art tools stay in the game's own repository.
+
+MIT license (`LICENSE`). The art is placeholder.
