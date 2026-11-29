@@ -7,7 +7,9 @@ line says anything other than to go on.
 .DESCRIPTION
 Each step is a new headless Claude session (the same as /clear and the command).
 It stops when:
-  - a review says "Next: merge" (ready; merging stays manual),
+  - a review says "Next: merge" (ready; merging stays manual). When that review has
+    suggestions, one more round runs first: /code fixes the suggestions, then /review
+    checks the changes. That round runs once; after it, a ready review stops the loop,
   - any step says "Next: spec" or "Next: human", or gives no "Next:" line,
   - the coding worktree ends up on another branch,
   - -Rounds reviews have run.
@@ -92,8 +94,17 @@ if ($LASTEXITCODE -eq 0) {
     $startCommit = git -C $main rev-parse --short main
     $codePrompt += " (the milestone branch does not exist yet: create it from main as '$Branch')"
 }
+# The review's findings headed "Suggestion:" ("### 2. Suggestion: ...", "**1. Suggestion: ...").
+function Get-Suggestions([string]$Review) {
+    if (-not $Review) { return 0 }
+    $path = Join-Path $main $Review
+    if (-not (Test-Path $path)) { return 0 }
+    return @(Select-String -Path $path -Pattern '^[#*\s\d.]*Suggestion\b').Count
+}
+
 $round = 1
 $step = $Start
+$suggestionsRound = $false
 while ($true) {
     if ($step -eq 'code') {
         $s = Invoke-Step "round$round-code" $dev $codePrompt
@@ -103,7 +114,16 @@ while ($true) {
         $step = 'review'
     } else {
         $s = Invoke-Step "round$round-review" $main "/review $Branch"
-        if ($s.Next -match '^merge\b') { Stop-Cycle "ready to merge; run /merge $Branch when you agree" }
+        if ($s.Next -match '^merge\b') {
+            $n = Get-Suggestions $s.Review
+            if ($suggestionsRound -or $n -eq 0) { Stop-Cycle "ready to merge; run /merge $Branch when you agree" }
+            Write-Host "  ready, with $n suggestion(s): one more round fixes them before the merge"
+            $suggestionsRound = $true
+            $round++
+            $codePrompt = "/code fix the suggestions in $($s.Review) (the review found the branch ready to merge)"
+            $step = 'code'
+            continue
+        }
         if ($s.Next -notmatch '^code\b') { Stop-Cycle "the review says Next: $($s.Next)" }
         if ($round -ge $Rounds) { Stop-Cycle "the round limit ($Rounds reviews) is reached" }
         $round++
