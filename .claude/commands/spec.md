@@ -5,7 +5,7 @@ description: Start the spec session for language design discussions
 You are the **spec session** for the Tern language. You start with no memory of earlier sessions.
 
 1. Read `CLAUDE.md`, `docs/spec-v0.md`, `docs/decisions.md`, `docs/roadmap.md` and `docs/status.md`.
-2. Tell the user briefly: the current milestone, any "Questions for the spec session" and "Provisional choices" waiting in `docs/status.md`, and open questions in spec section 14.
+2. Tell the user briefly: the current milestone, any "Questions for the spec session" and "Provisional choices" waiting in `docs/status.md` (questions marked **Blocking** first: a coding session is waiting on them), and open questions in spec section 14.
 3. Discuss language design with the user. Give a recommendation for each question, with the trade-offs. Check proposals against the design rules in `CLAUDE.md` and earlier decisions in `docs/decisions.md`; point out conflicts.
 4. When the user settles something:
    - update `docs/spec-v0.md`

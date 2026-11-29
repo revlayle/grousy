@@ -1,0 +1,106 @@
+<#
+.SYNOPSIS
+Runs the code and review loop of docs/workflow.md unattended: /code in the coding
+worktree, then /review in the main checkout, repeated until a step's last "Next:"
+line says anything other than to go on.
+
+.DESCRIPTION
+Each step is a new headless Claude session (the same as /clear and the command).
+It stops when:
+  - a review says "Next: merge" (ready; merging stays manual),
+  - any step says "Next: spec" or "Next: human", or gives no "Next:" line,
+  - the coding worktree ends up on another branch,
+  - -Rounds reviews have run.
+Logs go to cycle-logs/<time>-<branch>/ in the main checkout, one .jsonl per step
+(follow one with Get-Content -Wait). A step's session can be opened afterwards
+with "claude --resume <id>", run from the step's directory.
+
+.EXAMPLE
+pwsh tools/cycle.ps1 v1-smashy-atari -Rounds 1
+pwsh tools/cycle.ps1 v1-smashy-atari -Start review
+#>
+param(
+    [Parameter(Mandatory)][string]$Branch,
+    [int]$Rounds = 3,
+    [ValidateSet('code', 'review')][string]$Start = 'code',
+    [string]$Task = '',
+    [double]$BudgetUsd = 25
+)
+$ErrorActionPreference = 'Stop'
+
+$main = Split-Path $PSScriptRoot -Parent
+$dev = Join-Path (Split-Path $main -Parent) '6502-language-dev'
+$logs = Join-Path $main "cycle-logs/$(Get-Date -Format yyyyMMdd-HHmmss)-$Branch"
+New-Item -ItemType Directory -Force $logs | Out-Null
+$unattended = 'This session runs unattended from tools/cycle.ps1: nobody can answer questions. ' +
+    'Do not ask the user anything; follow the command, and end with its Next: line.'
+$steps = @()
+
+function Invoke-Step([string]$Name, [string]$Dir, [string]$Prompt) {
+    $log = Join-Path $logs "$Name.jsonl"
+    Write-Host "[$(Get-Date -Format HH:mm)] $Name in $Dir`: $Prompt"
+    Write-Host "  log: $log"
+    Push-Location $Dir
+    try {
+        claude -p $Prompt --permission-mode auto --permission-prompts none `
+            --output-format stream-json --verbose --max-budget-usd $BudgetUsd `
+            --append-system-prompt $unattended > $log
+    } finally { Pop-Location }
+
+    $result = Get-Content $log | Where-Object { $_ -match '"type":"result"' } |
+        ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.type -eq 'result' } |
+        Select-Object -Last 1
+    $text = if ($result -and $result.result) { $result.result } else { '' }
+    $line = { param($key) $m = [regex]::Matches($text, "(?m)^\s*$key`:\s*(.+?)\s*$")
+              if ($m.Count) { $m[$m.Count - 1].Groups[1].Value } else { '' } }
+    $step = [pscustomobject]@{
+        Name    = $Name
+        Dir     = $Dir
+        Session = if ($result) { $result.session_id } else { '' }
+        Cost    = if ($result) { [math]::Round($result.total_cost_usd, 2) } else { 0 }
+        Next    = & $line 'Next'
+        Review  = & $line 'Review'
+        Text    = $text
+    }
+    if (-not $step.Next) { $step.Next = 'human (the step ended without a Next: line; see its log)' }
+    Write-Host "  -> Next: $($step.Next)   (`$$($step.Cost))"
+    $script:steps += $step
+    return $step
+}
+
+function Stop-Cycle([string]$Reason) {
+    $last = $steps[-1]
+    Write-Host ''
+    Write-Host "Stopped: $Reason"
+    Write-Host "Branch $Branch was at $startCommit when the loop started."
+    Write-Host "Total cost: `$$(($steps | Measure-Object Cost -Sum).Sum)"
+    Write-Host 'Steps (claude --resume <id>, from the directory shown):'
+    foreach ($s in $steps) { Write-Host "  $($s.Name): $($s.Session)  [$($s.Dir)]  Next: $($s.Next)" }
+    Write-Host ''
+    Write-Host "Last report ($($last.Name)):"
+    Write-Host $last.Text
+    exit 0
+}
+
+$startCommit = git -C $main rev-parse --short $Branch
+$codePrompt = "/code $Task".Trim()
+$round = 1
+$step = $Start
+while ($true) {
+    if ($step -eq 'code') {
+        $s = Invoke-Step "round$round-code" $dev $codePrompt
+        $now = git -C $dev branch --show-current
+        if ($now -ne $Branch) { Stop-Cycle "the coding worktree is on '$now', not '$Branch'" }
+        if ($s.Next -notmatch '^review\b') { Stop-Cycle "the coding step says Next: $($s.Next)" }
+        $step = 'review'
+    } else {
+        $s = Invoke-Step "round$round-review" $main "/review $Branch"
+        if ($s.Next -match '^merge\b') { Stop-Cycle "ready to merge; run /merge $Branch when you agree" }
+        if ($s.Next -notmatch '^code\b') { Stop-Cycle "the review says Next: $($s.Next)" }
+        if ($round -ge $Rounds) { Stop-Cycle "the round limit ($Rounds reviews) is reached" }
+        $round++
+        $codePrompt = if ($s.Review) { "/code fix the must-fix findings in $($s.Review)" }
+                      else { "/code fix the must-fix findings of the latest review of $Branch" }
+        $step = 'code'
+    }
+}

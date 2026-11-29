@@ -14,7 +14,7 @@ Tern is a small, readable language that compiles to efficient 6502 machine code.
 | `docs/guide/` | User guide in chapters (index: `docs/guide/README.md`): the language, the compiler, each machine, and the developer guide (chapter 10, how programs behave), with examples. | spec session |
 | `docs/workflow.md` | How the spec, coding and review sessions work together. | spec session |
 
-Each session edits only the files it owns (see `docs/workflow.md`). Start a session with `/spec`, `/code`, `/review` or `/merge`.
+Each session edits only the files it owns (see `docs/workflow.md`). Start a session with `/spec`, `/code`, `/review` or `/merge`, or run the code and review loop unattended with `/cycle` (`tools/cycle.ps1`).
 
 ## Layout
 
@@ -36,7 +36,8 @@ tests/Tern.Compiler.Tests/  end-to-end tests: compile, run in the emulator, chec
   Programs/ Benchmarks/ Harness/  the examples and ports, the benchmarks (13.2), the test helpers (Run, Expect, Listing, TestTarget)
 examples/c64/            example .tern programs for the C64
 examples/atari/          example .tern programs for the Atari
-.claude/commands/        session commands: /spec, /code, /review, /merge
+.claude/commands/        session commands: /spec, /code, /review, /merge, /cycle
+tools/cycle.ps1          runs /code and /review in a loop, unattended (docs/workflow.md)
 .claude/skills/tern/     the Tern skill for coding agents (checked by SkillTests)
 .claude-plugin/          plugin.json and marketplace.json: the repository as a Claude Code plugin
 ```

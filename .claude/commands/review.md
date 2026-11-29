@@ -18,9 +18,18 @@ If $ARGUMENTS names a roadmap milestone that defines its own review (R7, the fol
    - **Tests:** every new feature has emulator tests with edge values; every new error has a test.
    - **Roadmap:** each "done when" item is met.
    - **Simplicity:** code that could be shorter or is not needed.
-5. Write `docs/reviews/<milestone>.md` with:
-   - a verdict: ready to merge, or not
+   - **Provisional choices:** each choice the branch marked provisional in `docs/status.md`. A non-blocking one that is costly to undo becomes a must-fix: mark the question **Blocking**, as `/code` step 8 describes.
+   - **Earlier reviews:** if this branch had a review before, check each of its must-fix items. Note any that is still not fixed.
+5. Write `docs/reviews/<milestone>.md` (a follow-up review: `<milestone>-followup.md`, `-followup2.md`, ...) with:
+   - a verdict, with one line on its own that says exactly `Verdict: ready` or `Verdict: not ready`, followed by the reasons
    - findings, most serious first, each marked **must fix** or **suggestion**, with file and line, what is wrong, and a concrete failing case where possible
    - a checklist of the "done when" items
 6. Do not change code. Commit only the review file, on `main`.
-7. Finish with a short summary for the user: the verdict and the must-fix items.
+7. Finish with a short summary for the user: the verdict and the must-fix items. End it with these three lines, which `tools/cycle.ps1` reads:
+   - `Review: docs/reviews/<file>.md`
+   - `Verdict: ready` or `Verdict: not ready`
+   - one of:
+     - `Next: merge <branch>` when the verdict is ready
+     - `Next: code <branch>` when there are must-fix items for the coding session
+     - `Next: spec <question numbers>` when a must-fix needs a spec decision first
+     - `Next: human <reason>` when a must-fix item of the earlier review is still not fixed, or something else needs the developer
