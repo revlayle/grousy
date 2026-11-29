@@ -45,24 +45,49 @@ screenshot after 8 seconds (`22,26` takes one at each time).
 
 A scan line is 114 CPU cycles. A PAL frame has 312 lines (35,568 cycles), an NTSC frame 262
 (29,868). ANTIC takes cycles from the CPU for memory refresh (9 a line), the display list, the
-screen's bytes and the players. What the program has left, measured in Altirra with the OS's
-deferred VBI installed (`set_vbi`):
+screen's bytes and the players. What the program has left with a full screen of each ANTIC mode
+(24 blank lines, then rows down to line 223; `sdmctl = $22`, normal width), measured in Altirra
+with the OS's deferred VBI installed (`set_vbi`):
 
-| Screen (24 rows) | `sdmctl` | PAL | NTSC |
+| Mode | What it shows (OS mode) | Bytes a row | Lines a row | Rows | PAL | NTSC |
+|---|---|---|---|---|---|---|
+| none | DMA off (`sdmctl = 0`) | | | | 31,740 | 26,670 |
+| 2 | 40 × 24 text, 2 colors (0) | 40 | 8 | 24 | 23,270 | 18,210 |
+| 3 | 40 columns of text with descenders | 40 | 10 | 19 | 23,510 | 18,450 |
+| 4 | 40 × 24 characters, 4 colors (12 on the XL) | 40 | 8 | 24 | 23,270 | 18,210 |
+| 5 | mode 4 at double height (13 on the XL) | 40 | 16 | 12 | 23,660 | 18,600 |
+| 6 | 20 × 24 text, 5 colors (1) | 20 | 8 | 24 | 27,400 | 22,320 |
+| 7 | mode 6 at double height (2) | 20 | 16 | 12 | 27,640 | 22,580 |
+| 8 | 40 × 24 pixels, 4 colors (3) | 10 | 8 | 24 | 31,470 | 26,400 |
+| 9 | 80 × 48 pixels, 2 colors (4) | 10 | 4 | 48 | 31,210 | 26,130 |
+| A | 80 × 48 pixels, 4 colors (5) | 20 | 4 | 48 | 30,720 | 25,650 |
+| B | 160 × 96 pixels, 2 colors (6) | 20 | 2 | 96 | 29,720 | 24,650 |
+| C | 160 × 192 pixels, 2 colors (14 on the XL) | 20 | 1 | 192 | 27,710 | 22,640 |
+| D | 160 × 96 pixels, 4 colors (7) | 40 | 2 | 96 | 27,800 | 22,730 |
+| E | 160 × 192 pixels, 4 colors (15 on the XL) | 40 | 1 | 192 | 23,870 | 18,800 |
+| F | 320 × 192 pixels, 1 color in 2 shades (8) | 40 | 1 | 192 | 23,870 | 18,800 |
+
+Mode 4 with other widths, with players, and without the OS's frame work:
+
+| Screen (24 rows of mode 4) | `sdmctl` | PAL | NTSC |
 |---|---|---|---|
-| none (DMA off) | `$00` | 31,740 | 26,670 |
-| mode 2 (text) or mode 4 (4-color characters), normal width | `$22` | 23,270 | 18,210 |
-| mode 4, narrow (32 columns) | `$21` | 24,970 | 19,910 |
-| mode 4, wide (48 columns) | `$23` | 21,740 | 16,660 |
-| mode 4, normal, players and missiles, single line | `$3E` | 22,070 | 17,000 |
-| mode 4, normal, players and missiles, double line | `$2E` | 22,080 | 17,000 |
+| narrow (32 columns) | `$21` | 24,970 | 19,910 |
+| wide (48 columns) | `$23` | 21,740 | 16,660 |
+| normal, players and missiles, single line | `$3E` | 22,070 | 17,000 |
+| normal, players and missiles, double line | `$2E` | 22,080 | 17,000 |
 | as `$3E`, with only an immediate VBI (no OS frame work) | `$3E` | 22,970 | 17,730 |
 
-What the table shows:
+What the tables show:
 
-- A 40-column character screen costs about 8,500 cycles a frame. Modes 2 and 4 cost the same: each
-  fetches 40 character codes on a row's first line and 40 font bytes on every line.
-- A narrow playfield saves about a fifth of that (1,700 cycles); a wide one costs about a fifth more.
+- **Character modes (2 to 7) fetch on every line:** the character codes on a row's first line, and
+  a font byte for each column on every line. A 40-column character screen costs about 8,500 cycles
+  a frame, whatever the row's height; a 20-column one (modes 6 and 7) about half.
+- **Bitmap modes (8 to F) fetch a row's bytes once,** on its first line, and repeat them on the
+  row's other lines. So the cost follows the screen's bytes: mode D (3,840 bytes) leaves about 4,000
+  cycles more than mode E (7,680 bytes), and a mode E or F screen costs a little less than a mode 4
+  one. Mode D is the cheap 4-color game screen when the game does not use character tiles.
+- A narrow playfield saves about a fifth of the fetches (1,700 cycles with mode 4); a wide one costs
+  about a fifth more.
 - Players and missiles cost about 1,200 cycles a frame (5 a line), in double-line resolution too:
   double-line saves memory (1 KB, not 2 KB), not time.
 - The OS's frame work costs about 900 cycles a frame on PAL and 730 on NTSC (AltirraOS: the 800's
@@ -77,7 +102,8 @@ and scrolling on. A store to `WSYNC` holds the CPU until about cycle 105 of 114,
 blank.
 
 To measure your own screen, count a loop's passes for one frame. This is the program that measured
-the table (each pass is 17 cycles; 4 more every 256th, from the listing):
+the tables, with mode 4's list; the per-mode table used one list per mode in the same way. Each
+pass is 17 cycles, and 4 more every 256th, from the listing:
 
 ```tern
 // frame.tern
