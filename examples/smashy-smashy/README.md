@@ -3,7 +3,7 @@
 A single-screen platformer for the Commodore 64 and the Atari 8-bit, written in Tern: one game logic, shared, and a
 front end for each machine that shows what that machine does well. Run and jump across the platforms, smash bricks
 and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version is in
-progress (no sprites yet), and the NES version follows (roadmap V1).
+progress (its title and pages are placeholders), and the NES version follows (roadmap V1).
 
 ## Build
 
@@ -12,7 +12,7 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 17,162 bytes, in progress
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,128 bytes, in progress
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
@@ -66,10 +66,14 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   letters have colour bands set per row by a DLI of their own. The game's own immediate VBI counts owed ticks (a
   long frame borrows from the next); the map rebuild's budget is counted from VCOUNT.
 
-- **`src/apple2/`** (in progress: the sprites, popups, title and pages are placeholders): hi-res graphics, the
+- **`src/apple2/`** (in progress: the title and pages are placeholders): hi-res graphics, the
   C64's screen at 7/8 of its size each way, so a character cell is one byte by 7 lines and a tile 2 bytes by 14.
   The tiles are converted from `data/chars.bin` at compile time, each treasure's colour one of the hi-res
-  colours. Ticks are counted from the vertical blank on a IIe; a II+ has a fixed delay. Speaker sound.
+  colours. The sprites (`sprites`) are drawn in software on the page not on show, each frame stored once
+  and shifted and masked through tables; erasing one draws the map's tiles again. No scrolling, so the actors
+  jitter and the speaker thumps in place of the shake. The logic runs 50 ticks a second, counted from the vertical
+  blank on a IIe and estimated from the work done on a II+; the drawing, about every second tick, gives way when
+  a tick is due. Speaker sound.
 
 `gaps.md` is the port's gap log: what writing the game in Tern found, and the cycle measurements behind the Atari
 front end's choices.
@@ -85,7 +89,8 @@ none of these, so these results are the test harness's.
   kills, high score, the screen and the sprites after 2,500 frames of a scripted joystick (through the title into
   a game, running, jumping and smashing; the first game ends and the second is being played).
 - The Apple II version has no known result yet: its tests (`Apple2Chips`: the vertical blank, the keyboard and a
-  button) start a game on a IIe and a II+ and check the ticks, the timer and the player's move.
+  button) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; play a scripted
+  game on a IIe and check the background of both pages, the player's pixels and the ticks; and complete a level.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
   (an 800, PAL, `expected/altirra-800-pal-scoring.png`), each screenshot within 1% of the pixels of the expected
   one.

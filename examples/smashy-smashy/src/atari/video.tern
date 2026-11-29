@@ -663,6 +663,7 @@ interrupt fn frame_vbi() {
 }
 
 fn idle() { }                       // the frame interrupt counts the frames
+inline fn poll() { }                // likewise (the Apple II looks for the vertical blank between pieces of work)
 
 fn frame_lines() -> u8 {
     // Scan lines since the vertical blank started (0-255; later lines read as 255), as the C64's raster

@@ -4,6 +4,7 @@
 // than a period of the C64's low notes), for as many ticks as the C64 holds the gate open; the noise effect's
 // clicks are spaced by bytes of the monitor ROM. A new effect cuts off the one playing.
 import apple2
+import video
 
 const JUMP: u8 = 0
 const DAMAGE: u8 = 1                // fast-fall cracks or destroys a tile
@@ -21,6 +22,7 @@ data length: [u8; EFFECTS] =    [10,    8,     6,     14,    25,    50]
 data noisy: [bool; EFFECTS] =   [false, true,  false, false, false, false]
 
 const BURST = 1500             // cycles of clicks a tick
+const THUMP: u8 = 150               // the shake's thump, in place of a burst on alternate ticks: a low note
 // A SID pitch p is p / 17.03 Hz on a PAL C64; two octaves up, a half period is 1,023,000 * 17.03 / (8 p)
 // cycles on the Apple II, which apple2.tone() makes as 5 h + 11 cycles.
 const fn half_of(p: int) -> int {
@@ -84,7 +86,9 @@ fn step() {
         return
     }
     left -= 1
-    if noise_on {
+    if video.shake_left & 1 != 0 {
+        apple2.tone(THUMP, 2)
+    } else if noise_on {
         noise(clicks[at] << 1)
     } else {
         apple2.tone(half[at], clicks[at])

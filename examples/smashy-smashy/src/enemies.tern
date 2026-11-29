@@ -235,6 +235,7 @@ fn update() {
     }
 
     for i in FIRST..=LAST {
+        video.poll()
         if cooldown[i] != 0 {
             cooldown[i] -= 1
         }
@@ -262,6 +263,7 @@ fn update() {
             _ => {
                 if i == decider {
                     nav.decide(i)
+                    video.poll()
                 }
                 nav.steer(i)
                 move(i)

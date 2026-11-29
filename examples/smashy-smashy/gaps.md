@@ -469,3 +469,77 @@ pre-shifted, masked sprites do not fit, slimmed or not (question 195).
 - **The map rebuild** has one slice a tick (a slice is up to about 4,400 cycles on the C64). Neither the slice's
   cost nor how long a rebuild takes is measured here yet: no rebuild has run in a test.
 - The joystick's loop takes 34 cycles a pass (from the listing): about 2,100 cycles a tick at most.
+
+## V1 batch 4, Apple II step 2: the sprites (2026-11-29)
+
+Built as decided (question 195): each frame and its mask once, shifted through tables at draw time, on the page
+not on show. The masks are worked out from the shifted data through two 128-byte tables (the decision's second
+choice): 256 bytes against 644 for stored masks. They are the frame's pixels and their neighbours in the byte,
+which suits this art: its only black pixels are an enemy's eyes, inside the body. Nothing is saved under an
+object: erasing draws the map's tiles again (save-under buffers for both pages would take 616 bytes).
+
+| | Bytes |
+|---|---|
+| 31 frames (the C64's 23, and 8 more for an enemy carrying a treasure), 28 bytes each | 868 |
+| Shift tables (7 shifts, 2 tables of 128 each) | 1,792 |
+| Mask tables | 256 |
+| The whole build with sprites and popups (title and pages still placeholders) | 22,128 |
+| Free after the variables (to `$BEFF`), and at the end of `$1FFF` | 363 and 144 |
+
+Cycles, in the harness over the scripted game on a IIe (6,000 frames, 3,781 ticks of play; a
+scratch test on the final build):
+
+| | Cycles |
+|---|---|
+| `draw_lines`, an actor's 14 lines of 3 bytes | 2,372 on average |
+| `draw`, an object with its place worked out | 2,785 on average |
+| `erase`, an object | 1,417 on average (`blank`, the lines of one tile row of empty tiles: 819) |
+| `render`, all of it | 22,894 on average, 32,426 at most |
+| `put_char`, one character on one page | 517 |
+
+So a drawing takes a bit more than a tick (20,460), and the game draws about every second tick: 1,908 drawings in
+3,781 ticks, 25 a second. The logic keeps its 50 ticks a second: 20,410 cycles a tick on a IIe (20,436 is exactly
+50 ticks in 60 frames), and 20,575 on a II+ (20,885 over its first 3,000 frames), whose ticks are estimated from
+what was done (a tick's logic as 32 units of about 290 cycles, an object as 15).
+
+- **The vertical blank was missed at first** (a IIe ran 44 ticks a second): it lasts 4,550 cycles, and the shared
+  logic had gaps of up to 13,340 with no `video.poll()`. The logic now calls it before each enemy, after an
+  enemy's decision and before `enemies.contact()`. On the C64 and the Atari it is an empty `inline fn`: the
+  `.prg` and `.xex` are byte for byte the same. The longest gap in play on the final build is 3,958 cycles, and 4,299 was the
+  longest on a build shortly before it (another level).
+  Not a rule the compiler checks: more work in one piece can bring the problem back (the test measures it).
+- **Level complete** takes 129 ticks' time (the C64's takes 100): its text is drawn again on every tick. It took
+  292 until `message()` was changed to draw line by line instead of character by character.
+
+### Plain Tern against assembly
+
+`draw_lines` alone in `tern bench` (the same data, the same result in hi-res memory; two calls averaged):
+
+| | Bytes | Cycles a call |
+|---|---|---|
+| Plain Tern, written the obvious way, the address from two byte tables (gap 6) | 129 | 2,863 |
+| The same, the address from a table of pointers plus a `u16` | 113 | 2,565 |
+| And each byte through an `inline fn` with a `using X` parameter (gap 7): the game's | 101 | 2,326 |
+| Assembly, the same method | 94 | 2,254 |
+
+3.2% slower than the assembly, so it stays plain Tern (the 5% rule, question 181). The assembly was not checked
+for further speedups, such as table addresses written into the code.
+
+### 6. A pointer built from two bytes goes through a 16-bit temporary
+
+`p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8`: each half is widened and stored, with a 0
+in its other byte, and the two are then `ora`ed together (15 instructions, 44 cycles after `ldy y`). Each byte
+goes to its place unchanged: `lda lo,y` / `clc` / `adc col` / `sta p` / `lda hi,y` / `eor page` / `sta p+1` (7
+instructions, 22 cycles). Workaround, as good: a `data` table of `ptr u8` (two byte tables underneath) plus a
+`u16`.
+
+### 7. A loop counter in X pushes every other index into Y, beside `p[k]`
+
+In `p[0] = (p[0] | opaque[b]) ^ flip[b]`, `p[0]` needs Y, and so does `[b]` while X holds the loop's counter.
+`b` is stored, and Y is loaded three times (0, `b`, 0). With `b` in X: `tax` / `ldy #0` / `lda (p),y` /
+`ora opaque,x` / `eor flip,x` / `sta (p),y`, 6 cycles less for each of the 42 bytes
+(252 a call; the workaround below saves 239). The counter is used only
+to load Y (`l[i]`, `r[i]`). Counting in memory with `while` did not help: the compiler kept the variable in X
+for the loop. Workaround: an `inline fn` that takes the byte `using X`. It writes through a global pointer, one
+function for each offset: passing the pointer and the offset copied them to its parameters on each call (an
+inline call's plain parameters are stored, constants too).

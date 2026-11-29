@@ -6,13 +6,15 @@
 // hi-res screen's 40 bytes. A tile (the C64's 2 x 2 characters) is 2 bytes by 14 lines: the map's 20 x 12 tiles
 // take 280 x 168 pixels, from line PF_TOP, with the HUD's text row above them. Every byte has its palette bit
 // set but the green and violet treasures' (the treasure's own colour picks the palette), so a tile shows black,
-// blue, orange and white, or black, violet, green and white. Tiles and text are drawn on both pages; the
-// sprites, later, only on the page not on show.
+// blue, orange and white, or black, violet, green and white. Text is drawn on both pages at once. The sprites
+// (sprites.tern) are drawn on the page not on show, and so is a tile that changes; the other page gets it once
+// it is off (show()), so it does not cut into a sprite on show.
 import apple2
 import mem
 import assets
 import tilemap
 import sound
+import sprites
 
 // ---- colours: the C64's colour numbers, as the shared modules pass them (sprites map them, step 2) ----
 const PLAYER_COLOR: u8 = 14
@@ -29,10 +31,8 @@ const ROWS: u8 = 25                 // char rows: the HUD's, then the playfield'
 const fn hires_line(y: int) -> int {
     return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
 }
-// Each line's address on page 1; page 2's is $2000 more. The low bytes are at most $D0, so a column (0-39)
-// adds to them with no carry.
-data line_lo: [u8; 192] = [hires_line(y) & 255 for y in 0..192]
-data line_hi: [u8; 192] = [hires_line(y) >> 8 for y in 0..192]
+// Each line's address on page 1; page 2's is $2000 more.
+data line_addr: [ptr u8; 192] = [hires_line(y) for y in 0..192]
 // The first line of each char row: row 0 is the HUD's, rows 1-24 the playfield's.
 const fn cell_line(r: int) -> int {
     if r == 0 {
@@ -183,6 +183,7 @@ data glyph_nib: [u8; _] = [
 ]
 const G_DIGITS: u8 = 26
 const G_SPACE: u8 = 41
+const GLYPHS: u8 = 42
 // A row of glyph_nib -> a hi-res byte: pixel k (bit 3 - k) at bits 2k and 2k + 1, palette bit set.
 const fn nib_byte(n: int) -> int {
     var b = $80
@@ -193,7 +194,8 @@ const fn nib_byte(n: int) -> int {
     }
     return b
 }
-data font: [u8; _] = [nib_byte(glyph_nib[i]) for i in 0..len(glyph_nib)]
+// Every glyph's first row, then every glyph's second, so message() can go along a line.
+data font: [u8; _] = [nib_byte(glyph_nib[i % GLYPHS * 8 + i / GLYPHS]) for i in 0..CELL_H * GLYPHS]
 // C64 screen code (0-63) -> glyph: letters 1-26, digits $30-$39, ? + - / !, the rest blank
 const fn glyph_of(s: int) -> int {
     if s >= 1 && s <= 26 {
@@ -236,7 +238,7 @@ fn init() {
     apple2.show_full()
     apple2.show_hires()
     apple2.show_page1()
-    shown = $20
+    back = PAGE2
 }
 
 fn clear_page(page: u8) {
@@ -250,31 +252,56 @@ fn clear_page(page: u8) {
     }
 }
 
-var shown: u8                       // the page on show: $20 or $40 (sprites draw on the other, step 2)
+// The page not on show, which everything is drawn on, as what to add to line_addr: 0 for page 1.
+const PAGE2: u16 = $2000
+var back: u16
+var ready: bool                     // sprites.render() has finished that page
+
+fn show() {
+    // Show the page render() has finished, and draw the tiles that changed on the other one.
+    if !ready {
+        return
+    }
+    ready = false
+    if back == 0 {
+        apple2.show_page1()
+    } else {
+        apple2.show_page2()
+    }
+    other_page()
+    for i in 0..late {
+        draw_back(late_col[i], late_row[i])
+    }
+    late = 0
+}
+
+fn other_page() {
+    back ^= PAGE2
+}
 
 fn set_title_mode() {
-    clear_page($20)
-    clear_page($40)
+    set_game_mode()
 }
 
 fn set_game_mode() {
     clear_page($20)
     clear_page($40)
+    sprites.reset()
+    ready = false
+    late = 0
+    target = NO_TARGET
 }
 
-// ---- drawing on both pages ----
+// ---- tiles ----
 fn put_lines(col: u8, y: u8, n: u8, g: ptr u8) {
-    // n lines of 2 bytes from g at byte column col (0-38), from hi-res line y, on both pages.
+    // n lines of 2 bytes from g at byte column col (0-38), from hi-res line y, on the page not on show.
     poll()
+    var base: u16 = back + col
     var i: u8 = 0
     for line in y..y + n {
-        var a: u16 = (line_hi[line] as u16 << 8) | (line_lo[line] + col) as u16
-        var p: ptr u8 = a as ptr u8
-        var q: ptr u8 = (a + $2000) as ptr u8
+        var p: ptr u8 = line_addr[line] + base
         p[0] = g[i]
         p[1] = g[i + 1]
-        q[0] = g[i]
-        q[1] = g[i + 1]
         i += 2
     }
 }
@@ -285,52 +312,131 @@ fn tile_ptr(v: u8) -> ptr u8 {
     return addr(tile_gfx) + (t << 5) - (t << 2)          // t * 28
 }
 
-fn draw_tile(col: u8, row: u8) {
-    put_lines(col << 1, PF_TOP + row_line[row], TILE_H, tile_ptr(tilemap.tiles[tilemap.row_start[row] + col]))
+// The fast-fall target: the cell of the map drawn white, always a solid, damaged or floor tile (1-3).
+const NO_TARGET: u8 = 255
+var target: u8 = NO_TARGET
+
+fn cell_gfx(idx: u8) -> ptr u8 {
+    // The graphics of cell idx of the map.
+    var v: u8 = tilemap.tiles[idx]
+    if idx != target {
+        return tile_ptr(v)
+    }
+    var t: u16 = (v - 1) as u16
+    return addr(target_gfx) + (t << 5) - (t << 2)
 }
 
 data row_line: [u8; tilemap.MAP_H] = [r * TILE_H for r in 0..tilemap.MAP_H]
 
+fn draw_back(col: u8, row: u8) {
+    put_lines(col << 1, PF_TOP + row_line[row], TILE_H, cell_gfx(tilemap.row_start[row] + col))
+}
+
+// The tiles that changed, to be drawn on the page on show once it is off.
+const LATE: u8 = 16
+var late: u8
+var late_col: [u8; LATE]
+var late_row: [u8; LATE]
+
+fn draw_changed(col: u8, row: u8) {
+    sprites.changed = true          // so the page is shown
+    draw_back(col, row)
+    if late == LATE {
+        other_page()                // no room (the dissolve): on the page on show at once
+        draw_back(col, row)
+        other_page()
+        return
+    }
+    late_col[late] = col
+    late_row[late] = row
+    late += 1
+}
+
+fn draw_tile(col: u8, row: u8) {
+    if tilemap.row_start[row] + col == target {
+        target = NO_TARGET
+    }
+    draw_changed(col, row)
+}
+
 fn highlight_tile(col: u8, row: u8) {
     // The fast-fall target: the tile's own colour white. draw_tile() restores it.
-    var v: u8 = tilemap.tiles[tilemap.row_start[row] + col]
+    var idx: u8 = tilemap.row_start[row] + col
+    var v: u8 = tilemap.tiles[idx]
     if v == 0 || v > tilemap.T_FLOOR {
         return
     }
-    var t: u16 = (v - 1) as u16
-    put_lines(col << 1, PF_TOP + row_line[row], TILE_H, addr(target_gfx) + (t << 5) - (t << 2))
+    target = idx
+    draw_changed(col, row)
 }
 
 fn draw_level() {
+    // One page, shown with the sprites, then the other.
+    target = NO_TARGET
+    draw_map()
+    sprites.render()
+    late = 0
+    show()
+    draw_map()
+}
+
+fn draw_map() {
     for row in 0..tilemap.MAP_H {
         for col in 0..tilemap.MAP_W {
-            draw_tile(col, row)
+            draw_back(col, row)
         }
     }
 }
 
 // ---- text ----
-fn put_glyph(row: u8, col: u8, g: u8, flip: u8) {
-    // Glyph g at char cell (row, col) on both pages; flip $7F shows it inverse (white with black letters).
+fn put_char(col: u8, top: u8, g: u8, flip: u8) {
+    // Glyph g at byte column col from line top, on the page not on show; flip $7F shows it inverse (white with
+    // black letters).
     poll()
-    var f: ptr u8 = addr(font) + (g as u16 << 3)
-    var y: u8 = cell_top[row]
-    for r in 0..CELL_H {
-        var a: u16 = (line_hi[y] as u16 << 8) | (line_lo[y] + col) as u16
-        var p: ptr u8 = a as ptr u8
-        var q: ptr u8 = (a + $2000) as ptr u8
-        var b: u8 = f[r] ^ flip
-        p[0] = b
-        q[0] = b
-        y += 1
+    var f: ptr u8 = addr(font) + g
+    var base: u16 = back + col
+    for y in top..top + CELL_H {
+        var p: ptr u8 = line_addr[y] + base
+        p[0] = f[0] ^ flip
+        f += GLYPHS
     }
 }
 
+fn put_glyph(row: u8, col: u8, g: u8, flip: u8) {
+    // Glyph g at char cell (row, col) on both pages.
+    put_char(col, cell_top[row], g, flip)
+    other_page()
+    put_char(col, cell_top[row], g, flip)
+    other_page()
+}
+
+var glyphs: [u8; 40]                // message()'s line
+
 fn message(row: u8, col: u8, s: ptr u8, n: u8) {
-    // Text over the playfield in the message font. draw_level() or restore_tiles() erases it.
-    for i in 0..n {
-        put_glyph(row, col + i, glyph_code[s[i] & 63], 0)
+    // Text over the playfield in the message font. draw_level() or restore_tiles() erases it. Sprites that have
+    // changed are drawn first, so the text goes over them.
+    if sprites.changed {
+        sprites.render()
     }
+    for i in 0..n {
+        glyphs[i] = glyph_code[s[i] & 63]
+    }
+    // Line by line on both pages: the level-complete text is drawn on every tick, and character by character it
+    // took more than two ticks' time.
+    var f: ptr u8 = addr(font)
+    var top: u8 = cell_top[row]
+    for y in top..top + CELL_H {
+        poll()
+        var p: ptr u8 = line_addr[y] + col
+        var q: ptr u8 = p + PAGE2
+        for i in 0..n {
+            var b: u8 = f[glyphs[i]]
+            p[i] = b
+            q[i] = b
+        }
+        f += GLYPHS
+    }
+    show()
 }
 
 fn restore_tiles(row: u8, col: u8, n: u8) {
@@ -342,8 +448,11 @@ fn restore_tiles(row: u8, col: u8, n: u8) {
     }
     var y: u8 = cell_top[row]
     for tcol in col >> 1..=(col + n - 1) >> 1 {
-        var g: ptr u8 = tile_ptr(tilemap.tiles[tilemap.row_start[trow] + tcol]) + (first << 1)
+        var g: ptr u8 = cell_gfx(tilemap.row_start[trow] + tcol) + (first << 1)
         put_lines(tcol << 1, y, CELL_H, g)
+        other_page()
+        put_lines(tcol << 1, y, CELL_H, g)
+        other_page()
     }
 }
 
@@ -415,29 +524,19 @@ fn hud_level(bcd: u8) {
     hud_digits(HUD_LEVEL_COL, bcd as u16, 2, 0)
 }
 
-// ---- sprites: shadows only (step 2 draws them) ----
-const SPRITES: u8 = 8
-var spr_frame: [u8; SPRITES]
-var spr_color: [u8; SPRITES]
-var spr_x: [u16; SPRITES]
-var spr_y: [u8; SPRITES]
-var spr_on: [bool; SPRITES]
-
+// ---- sprites ----
 fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
     // Playfield coordinates of the sprite's top-left (the C64's pixels: x 0-319, y 0-191).
     poll()
-    spr_frame[n] = frame
-    spr_color[n] = color
-    spr_x[n] = px
-    spr_y[n] = py
-    spr_on[n] = true
+    sprites.set_actor(n, frame, color == ENEMY_CARRY_COLOR, px, py)
 }
 
 fn hide_sprite(n: u8) {
-    spr_on[n] = false
+    sprites.hide(n)
 }
 
-// ---- the shake: none on the Apple II (no scroll hardware); the objects jitter instead (later) ----
+// ---- the shake: the Apple II cannot scroll, so the actors jitter and the speaker thumps (sound.tern) ----
+const SHAKE_PX: u8 = 2              // the actors drop this far (the C64's pixels) on alternate drawings
 const SHAKE_CRACK: u8 = 4           // ticks: fast-fall cracks a tile
 const SHAKE_SMASH: u8 = 8           // ticks: fast-fall destroys a tile, or kills an enemy
 var shake_left: u8
@@ -449,6 +548,7 @@ fn shake(n: u8) {
 }
 
 fn shake_step() {
+    // Once a tick of play.
     if shake_left != 0 {
         shake_left -= 1
     }
@@ -456,31 +556,40 @@ fn shake_step() {
 
 fn stop_shake() {
     shake_left = 0
+    sprites.dy = 0
 }
 
 // ---- the ticks (provisional, question 194) ----
 // The Apple II has no frame interrupt. On a IIe or a IIgs the vertical blank shows in bit 7 of $C019 (0 in the
 // blank on the IIe, 1 on the IIgs): poll() counts a frame each time the bit changes to 0, once a frame on both,
-// and owes the game at most 2 ticks. On a 60 Hz machine no tick is owed every sixth frame, as on an NTSC Atari
-// (question 190), for 50 ticks a second; a 50 Hz machine is not told apart and runs at 41.7. A frame is missed,
-// and its tick lost, when poll() does not run for longer than the blank (70 lines, 4,550 cycles): it runs in the
-// waits, the drawing and the sprite calls, but not inside the shared logic.
-// A II+ has no such bit (a IIc has it only with interrupts on): there each tick ends with a fixed delay, so its
-// length changes with the work done.
+// and owes the game at most MAX_OWED ticks. On a 60 Hz machine no tick is owed every sixth frame, as on an NTSC
+// Atari (question 190), for 50 ticks a second; a 50 Hz machine is not told apart and runs at 41.7. A frame is
+// missed, and its tick lost, when poll() does not run for longer than the blank (70 lines, 4,550 cycles). So it
+// runs in the waits, in the drawing before each piece, and in the shared logic before each enemy (there it is an
+// empty inline function on the other machines). The longest time between two in play is 4,299 cycles (gaps.md).
+// A II+ has no such bit (a IIc has it only with interrupts on): there the time a tick takes is estimated, in
+// units of UNIT cycles, for its logic and each object drawn, and the rest of the tick is a delay.
+// Either way the game keeps its speed and the drawing gives way: when the next tick is already due, the sprites
+// are not drawn, at most MAX_SKIP times in a row.
 var rdvbl: u8 @ $C019
 var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
 var rom_id2: u8 @ $FBC0             // $00 on a IIc
 var has_vbl: bool
 var vbl_prev: u8
 var skip: u8                        // frames since the last frame with no tick, 0-5
-var owed: u8                        // ticks owed, 0-2
+var owed: u8                        // ticks owed, 0-MAX_OWED; on a II+, whether the next tick is due
+var skipped: u8                     // ticks since the sprites were drawn
+var spent: u8                       // on a II+: units spent since the last tick was due
 var frames: u8                      // counts ticks
 var spins: u16                      // passes spent waiting for a tick (input.seed_random())
 var frame_ready: bool               // never true here: the rebuild runs its steps on every tick, also late ones
 
-// apple2.wait(t) takes (26 + 27 t + 5 t * t) / 2 cycles.
-const TICK_DELAY: u8 = 88           // 20,561 cycles: a tick with no work in it
-const PLAY_DELAY: u8 = 66           // 11,794: what a tick of play has left after about 8,000 of logic
+const MAX_OWED: u8 = 3
+const MAX_SKIP: u8 = 2
+const UNIT_WAIT: u8 = 8             // apple2.wait(8) and its loop take about 290 cycles: a unit
+const TICK: u8 = 70                 // units: 20,300 cycles, 50 ticks a second
+const LOGIC: u8 = 32                // a tick of play without the drawing: about 9,300 cycles
+const DRAWN: u8 = 15                // an object erased and drawn: about 4,250 cycles
 
 // The map rebuild's budget (question 189: each machine its own): a counted number of slices a tick, whatever
 // the time. A slice takes up to about 4,400 cycles (nav.BUILD_START_LINES: 70 raster lines).
@@ -509,18 +618,28 @@ fn poll() {
         return
     }
     frames += 1
-    if owed < 2 {
+    if owed < MAX_OWED {
         owed += 1
     }
 }
 
 fn idle() {
     // In a loop that waits for `frames`.
+    if sprites.changed {
+        sprites.render()
+        show()
+    }
     if has_vbl {
         poll()
     } else {
-        apple2.wait(TICK_DELAY)
+        pass(TICK)
         frames += 1
+    }
+}
+
+fn pass(units: u8) {
+    for _ in 0..units {
+        apple2.wait(UNIT_WAIT)
     }
 }
 
@@ -536,15 +655,46 @@ fn frame_lines() -> u8 {
 
 fn wait_frame() {
     if has_vbl {
+        poll()
+    } else {
+        spent += LOGIC
+        owed = 0
+        if spent >= TICK {
+            owed = 1
+        }
+    }
+    if sprites.changed {
+        if owed != 0 && skipped < MAX_SKIP {
+            skipped += 1
+        } else {
+            skipped = 0
+            sprites.dy ^= SHAKE_PX
+            if shake_left == 0 {
+                sprites.dy = 0
+            }
+            sprites.render()
+        }
+        poll()
+    }
+    if has_vbl {
         while owed == 0 {
             spins += 1
             poll()
         }
         owed -= 1
     } else {
-        apple2.wait(PLAY_DELAY)
         frames += 1
+        if spent < TICK {
+            pass(TICK - spent)
+            spent = TICK
+        }
+        spent -= TICK
+        if spent > TICK {
+            spent = TICK            // too far behind: slower
+        }
     }
+    show()
     build_steps = 0
     sound.step()
+    poll()
 }

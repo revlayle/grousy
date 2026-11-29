@@ -120,6 +120,7 @@ fn play() -> bool {
         score.flash_step()
         player.update()
         enemies.update()
+        video.poll()
         enemies.contact()
         player.draw()
         enemies.draw()

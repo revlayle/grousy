@@ -14,7 +14,7 @@ namespace Tern.Compiler.Tests;
 /// KERNAL IRQ entry (<see cref="Kernal"/>), which <c>tern run</c> does not have, so their known results are the test
 /// harness's (docs/status.md, question 185). Whole programs: they cover several spec sections.
 /// </summary>
-public class ValidationTests(Xunit.Abstractions.ITestOutputHelper output)
+public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Vice = "C:/Vice/bin/x64sc.exe";
 
@@ -407,62 +407,6 @@ public class ValidationTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(screen / 4096, (screen + 1039) / 4096);
         Assert.Equal(0, charset % 1024);
         Assert.Equal(dlist / 1024, (dlist + 47) / 1024);
-    }
-
-    private static CompileResult CompileSmashyForTheApple2()
-    {
-        // Its own main file, which has the memory block (src/apple2/main.tern).
-        string path = Path.Combine(FindExample("smashy-smashy"), "src", "apple2", "main.tern");
-        return TernCompiler.Compile(File.ReadAllText(path), Platform.Apple2, sourcePath: path);
-    }
-
-    [Fact]
-    public void Smashy_smashy_builds_for_the_apple2()
-    {
-        // V1 batch 4, step 1: the shared logic with the Apple II front end builds with no warning.
-        Assert.Empty(CompileSmashyForTheApple2().Warnings);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Smashy_smashy_starts_a_game_on_the_apple2(bool iie)
-    {
-        // V1 batch 4, step 1: button 0 on the title starts a game, READY? ends (its loop counts ticks only through
-        // video.idle()) and the timer runs. The right arrow, held, moves the player on a IIe, whose keyboard shows
-        // a held key. Both hi-res pages hold the same picture (no sprites yet).
-        var result = CompileSmashyForTheApple2();
-        const int frames = 700;
-        Apple2Chips? chips = null;
-        int ticksAt = result.Symbols["video.frames"], ticks = 0, hitAt = result.Symbols["score.lose_time"], hits = 0;
-        int tickAt = result.Symbols["score.tick"], playTicks = 0;
-        byte last = 0;
-        bool Done(Run run)
-        {
-            byte now = run.Ram.Bytes[ticksAt];
-            if (chips!.Frame >= 400) ticks += (byte)(now - last);     // play, after READY?
-            last = now;
-            if (run.Cpu.PC == hitAt) hits++;
-            if (run.Cpu.PC == tickAt) playTicks++;
-            return chips.Frame >= frames;
-        }
-        var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
-            standIns: true, until: Done,
-            bus: b => chips = new Apple2Chips(b, iie, f => (byte)(f >= 500 ? 0x15 : 0), f => f is >= 60 and < 70));
-        int time = Convert.ToInt32(r.U16("score.time").ToString("X"));
-        output.WriteLine($"iie {iie}: {ticks} ticks in 300 frames, {playTicks} ticks of play, {hits} hits, time {time}, x {r.U16At("actors.x", 0, 6)}, rebuilds {r.U8("nav.rebuilds")}");
-        Assert.Equal(iie, r.U8("video.has_vbl") != 0);
-        Assert.Equal(60 - playTicks / 50 - 10 * hits, time);
-        Assert.Equal(iie ? 320 - 12 : 154, r.U16At("actors.x", 0, 6));  // at the right edge, or where it started
-        if (iie)
-        {
-            Assert.Equal(250, ticks);       // 60 frames a second, 50 ticks: none lost
-        }
-        else
-        {
-            Assert.InRange(ticks, 225, 275);    // a fixed delay: within 10%
-        }
-        Assert.Equal(r.Ram.Bytes.AsSpan(0x2000, 0x2000), r.Ram.Bytes.AsSpan(0x4000, 0x2000));
     }
 
     [Trait("Platform", "c64")]
