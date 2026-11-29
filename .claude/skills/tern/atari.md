@@ -507,10 +507,29 @@ fn scroll_to(column: u8) {
     }
 }
 
+var left: u8                        // the map's column at the screen's left edge
+var fine: u8 = 3                    // atari.antic.hscrol
+
+// One color clock to the left a frame, from the VBI: the fine scroll counts down, and when it wraps
+// the rows move one column (4 color clocks) and the fine scroll starts again at 3.
+fn scroll_step() {
+    if fine == 0 {
+        fine = 3
+        left += 1
+        scroll_to(left)
+    } else {
+        fine -= 1
+    }
+    atari.antic.hscrol = fine
+}
+
 fn main() {
     set_rows()
     for c in 0..200 {
         scroll_to(c)
+    }
+    for _ in 0..200 {
+        scroll_step()
     }
     atari.set_display_list(addr(list))
 }
@@ -519,13 +538,26 @@ fn main() {
 ```console
 $ tern bench --target atari scroll.tern --fn scroll_to
 variant      program  scroll_to bytes   calls     cycles  per call    zp  other
-scroll.tern     1102          19     200     103000       515     2   6222
+scroll.tern     1102          19     250     128750       515     4   6222
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  scroll.tern: list $2400 [u8; 78], map $3000 [u8; 6144], scroll_to.column $0081 u8, scroll_to.i $0082 u8
+  scroll.tern: left $0080 u8, fine $0081 u8, list $2400 [u8; 78], map $3000 [u8; 6144], scroll_to.column $0084 u8, scroll_to.i $0085 u8
 ```
 
 The coarse scroll costs about 20 cycles a row. With fine scrolling between, it runs once every 4
-frames at 1 color clock a frame (mode 4's characters are 4 color clocks wide).
+frames at 1 color clock a frame (mode 4's characters are 4 color clocks wide):
+
+```console
+$ tern bench --target atari scroll.tern --fn scroll_step
+variant      program  scroll_step bytes   calls     cycles  per call    zp  other
+scroll.tern     1102          28     200      31500       157     2   6222
+Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
+  scroll.tern: left $0080 u8, fine $0081 u8, list $2400 [u8; 78], map $3000 [u8; 6144]
+```
+
+`scroll_step` takes 24 cycles on the three frames with no coarse step (from the listing) and 558 on
+the fourth, which calls `scroll_to`: 157 a frame on average. Call it from the VBI, so the fine and
+the coarse scroll change between the same two frames: changed apart or under the beam, rows show a
+column off for a frame.
 
 ## 7. The vertical blank
 
