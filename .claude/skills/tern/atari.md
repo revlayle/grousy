@@ -46,8 +46,8 @@ screenshot after 8 seconds (`22,26` takes one at each time).
 A scan line is 114 CPU cycles. A PAL frame has 312 lines (35,568 cycles), an NTSC frame 262
 (29,868). ANTIC takes cycles from the CPU for memory refresh (9 a line), the display list, the
 screen's bytes and the players. What the program has left with a full screen of each ANTIC mode
-(24 blank lines, then rows down to line 223; `sdmctl = $22`, normal width), measured in Altirra
-with the OS's deferred VBI installed (`set_vbi`):
+(24 blank lines, then rows down to line 223, mode 3's 19 rows to line 213; `sdmctl = $22`,
+normal width), measured in Altirra with the OS's deferred VBI installed (`set_vbi`):
 
 | Mode | What it shows (OS mode) | Bytes a row | Lines a row | Rows | PAL | NTSC |
 |---|---|---|---|---|---|---|
@@ -508,7 +508,8 @@ fn scroll_to(column: u8) {
 }
 
 var left: u8                        // the map's column at the screen's left edge
-var fine: u8 = 3                    // atari.antic.hscrol
+// The value written to atari.antic.hscrol (it cannot be read back).
+var fine: u8 = 3
 
 // One color clock to the left a frame, from the VBI: the fine scroll counts down, and when it wraps
 // the rows move one column (4 color clocks) and the fine scroll starts again at 3.
