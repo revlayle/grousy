@@ -533,12 +533,18 @@ Two vectors, two kinds of handler:
 
 - **The deferred VBI,** `atari.set_vbi(addr(frame))`. It runs after the OS's frame work: the shadows
   copied to the chips, the clock (`rtclok`), the controllers' shadows (`stick`, `strig`), attract
-  mode. About 900 cycles a frame (section 2). The OS skips it when the interrupt came during
-  time-critical I/O.
+  mode. About 900 cycles a frame (section 2). The OS skips it, and its own work after the clock and
+  attract mode, when the interrupt came during time-critical I/O (the OS's `CRITIC`, `$42`, not 0)
+  or while the interrupted code had interrupts masked: an IRQ handler, or code between `sei` and
+  `cli` (the OS tests the I flag in the pushed P byte).
 - **The immediate VBI,** `atari.set_vbi_immediate(addr(frame))`. It runs first, and the OS's frame
   work then does not run at all. The handler copies the shadows it needs itself and reads the
   controllers from the chips: `atari.pia.porta` (stick 0 in bits 0-3, 0 = pressed) and
-  `atari.gtia_in.trig[0]`. Keys still work: an IRQ sets `atari.ch`.
+  `atari.gtia_in.trig[0]`. Keys reach `atari.ch` (the keyboard IRQ sets it), but the OS's frame
+  work no longer counts down the key debounce (`KEYDEL`) or the auto-repeat: after the first press,
+  pressing the same key again is ignored until another key is pressed, and keys do not repeat. A
+  game with only an immediate VBI reads `atari.pokey_in.kbcode` while `atari.pokey_in.skstat` bit 2
+  is 0 (a key held), or uses the deferred VBI.
 
 ```tern
 // immediate.tern
@@ -572,6 +578,11 @@ With the OS's frame work running, write `atari.atract = 0` once a frame: the OS 
 when a key is pressed, so a game played with the joystick has its colors cycling after 32,768
 frames: 9.1 minutes on NTSC, 10.9 on PAL (`atract` counts once every 256 frames, and the colors
 cycle from 128). An immediate handler alone has no attract mode.
+
+**A frame the OS skips.** A deferred VBI that resets something every frame (`rows.tern`'s row
+counter, `chain.tern`'s first handler) goes wrong after a skipped frame: the count runs past its
+table, or row 0's DLI runs the last handler. Do that reset in an immediate VBI, which always runs,
+or bound the counter in the DLI (`if row < len(ROW_COLOR)`).
 
 **Ticks owed.** A game whose frame sometimes runs long should not lose a tick for it. Count ticks in
 the VBI, at most 2 owed, and run one whenever one is owed: a long frame borrows from the next.
