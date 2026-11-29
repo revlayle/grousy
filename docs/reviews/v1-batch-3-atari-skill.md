@@ -174,7 +174,7 @@ screenshot". Check that each `altirra-<s>.png` exists.
 | C64 port split with platform folders; C64 known result kept | done (earlier reviews) |
 | 7 moving objects on 4 players, measured choice | done: player-missile graphics, 8 objects on 5 slots |
 | The shake through `VSCROL` | done; now also its own `AtariChips` test |
-| POKEY for sound | done in code; **still not known whether it was heard** (status: "Ask the developer") |
+| POKEY for sound | done: heard by the developer in Altirra (2026-11-29: "the game's sound is loud and clear"); the status should record it |
 | Frame time (questions 190-191) | done |
 | Optional follow-ups (chained DLIs, values before `WSYNC`, ...) | not done, recorded as optional (allowed) |
 | The map rebuild's budget from `VCOUNT` (question 189) | done |
