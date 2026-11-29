@@ -1,0 +1,72 @@
+using Tern.Cpu;
+
+namespace Tern.Compiler.Tests;
+
+/// <summary>
+/// What an Apple II game's run needs from the machine that <c>tern run</c> leaves as plain RAM, on the CPU's
+/// clock (NTSC: 65 cycles a line, 262 lines a frame, frame 0 starting at cycle 0):
+/// <list type="bullet">
+/// <item>On a IIe, the vertical blank in bit 7 of <c>$C019</c>: 0 from line 192 to the frame's end. On a II+ it
+/// always reads 0.</item>
+/// <item>The keyboard: <c>$C000</c> has the last key, with bit 7 set from its press until <c>$C010</c> is
+/// accessed; on a IIe <c>$C010</c>'s bit 7 says a key is down. Button 0 (<c>$C061</c>); button 1 is up.</item>
+/// <item>No joystick: the paddle timers (<c>$C064</c>, <c>$C065</c>) never time out.</item>
+/// </list>
+/// <see cref="Rom"/> puts the ROM's machine bytes and its WAIT routine in memory.
+/// </summary>
+/// <param name="key">The key held in a frame (its code, bit 7 clear), or 0.</param>
+/// <param name="button">Whether button 0 (Open Apple) is down in a frame.</param>
+public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func<long, bool> button) : IBus
+{
+    public const int LineCycles = 65, Lines = 262, FrameCycles = LineCycles * Lines, BlankLine = 192;
+    private Cpu6502? _cpu;
+    private byte _down, _code;
+
+    public long Frame => _cpu!.Cycles / FrameCycles;
+
+    /// <summary>The ROM's machine bytes ($FBB3, $FBC0: an enhanced IIe or a II+) and WAIT ($FCA8).</summary>
+    public static void Rom(Ram ram, bool iie)
+    {
+        ram.Bytes[0xFBB3] = (byte)(iie ? 0x06 : 0xEA);
+        ram.Bytes[0xFBC0] = (byte)(iie ? 0xE0 : 0xEA);
+        // sec / pha / sbc #1 / bne -4 / pla / sbc #1 / bne -10 / rts
+        ram.Load(0xFCA8, [0x38, 0x48, 0xE9, 0x01, 0xD0, 0xFC, 0x68, 0xE9, 0x01, 0xD0, 0xF6, 0x60]);
+    }
+
+    public byte Read(ushort address)
+    {
+        switch (address)
+        {
+            case 0xC000: Keys(); return _code;
+            case 0xC010:
+                Keys();
+                _code &= 0x7F;
+                return (byte)(iie && _down != 0 ? _code | 0x80 : _code);
+            case 0xC019: return (byte)(iie && _cpu!.Cycles % FrameCycles / LineCycles < BlankLine ? 0x80 : 0);
+            case 0xC061: return (byte)(button(Frame) ? 0x80 : 0);
+            case 0xC062: return 0;
+            case 0xC064 or 0xC065: return 0x80;
+            default: return inner.Read(address);
+        }
+    }
+
+    public void Write(ushort address, byte value)
+    {
+        if (address == 0xC010) _code &= 0x7F;
+        inner.Write(address, value);
+    }
+
+    /// <summary>Takes a press since the last look at the keyboard.</summary>
+    private void Keys()
+    {
+        byte now = key(Frame);
+        if (now != _down && now != 0) _code = (byte)(now | 0x80);
+        _down = now;
+    }
+
+    public void Attach(Cpu6502 cpu)
+    {
+        _cpu = cpu;
+        inner.Attach(cpu);
+    }
+}

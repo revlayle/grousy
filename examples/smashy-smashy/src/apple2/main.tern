@@ -1,0 +1,13 @@
+// Smashy smashy's main file for the Apple II: the game is the shared module game. Only the main file may have a
+// memory block (spec 8.4), and the Apple II needs one: ProDOS loads a system file at $2000, on hi-res page 1, so
+// the program goes around both hi-res pages ($2000-$5FFF); the startup code moves it into place.
+import game
+
+memory {
+    $0800..=$1FFF program
+    $6000..=$BEFF program
+}
+
+fn main() {
+    game.run()
+}

@@ -1,0 +1,550 @@
+// The Apple II front end's screen: hi-res graphics on both pages, the tile map, the HUD, messages, and the ticks
+// (V1 batch 4, step 1). The same interface as c64/video.tern.
+//
+// The C64's screen scaled by 7/8 each way: a C64 character cell (8 x 8, four multicolour pixels across) is one
+// hi-res byte by 7 lines (seven pixels, three and a half colour pixels across), so the C64's 40 columns are the
+// hi-res screen's 40 bytes. A tile (the C64's 2 x 2 characters) is 2 bytes by 14 lines: the map's 20 x 12 tiles
+// take 280 x 168 pixels, from line PF_TOP, with the HUD's text row above them. Every byte has its palette bit
+// set but the green and violet treasures' (the treasure's own colour picks the palette), so a tile shows black,
+// blue, orange and white, or black, violet, green and white. Tiles and text are drawn on both pages; the
+// sprites, later, only on the page not on show.
+import apple2
+import mem
+import assets
+import tilemap
+import sound
+
+// ---- colours: the C64's colour numbers, as the shared modules pass them (sprites map them, step 2) ----
+const PLAYER_COLOR: u8 = 14
+const ENEMY_COLOR: u8 = 2
+const ENEMY_CARRY_COLOR: u8 = 7
+
+// ---- the screen's layout ----
+const HUD_TOP: u8 = 5               // first line of the HUD's text (char row 0)
+const PF_TOP: u8 = 20               // first line of the playfield: 12 tile rows of 14 lines, to line 187
+const TILE_H: u8 = 14
+const CELL_H: u8 = 7                // a char row (the C64's 8 lines)
+const ROWS: u8 = 25                 // char rows: the HUD's, then the playfield's 24
+
+const fn hires_line(y: int) -> int {
+    return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
+}
+// Each line's address on page 1; page 2's is $2000 more. The low bytes are at most $D0, so a column (0-39)
+// adds to them with no carry.
+data line_lo: [u8; 192] = [hires_line(y) & 255 for y in 0..192]
+data line_hi: [u8; 192] = [hires_line(y) >> 8 for y in 0..192]
+// The first line of each char row: row 0 is the HUD's, rows 1-24 the playfield's.
+const fn cell_line(r: int) -> int {
+    if r == 0 {
+        return HUD_TOP
+    }
+    return PF_TOP + (r - 1) * CELL_H
+}
+data cell_top: [u8; ROWS] = [cell_line(r) for r in 0..ROWS]
+
+// ---- tiles, converted from the C64's characters at compile time ----
+// A tile's colour pixel x (0-6) of line r (0-13) shows the C64's multicolour pixel SRC_COL(x) of row SRC_ROW(r)
+// (of 8 and 16: the nearest, so column 3 and rows 3 and 11 go). The C64's pixel values: 0 the background, 1
+// the dark grey ($D022: the bricks' mortar), 2 the light grey ($D023: their highlight), 3 the cell's own colour.
+// Here 0 and 1 are black, 2 white, and 3 the own colour: an even column's bit (violet or blue), an odd
+// column's (green or orange), or both (white), with the palette bit for blue and orange.
+data chars_bin = include_bytes("../../data/chars.bin")
+const fn src_col(x: int) -> int {
+    return (x * 8 + 4) / 7
+}
+const fn src_row(r: int) -> int {
+    return (r * 16 + 8) / 14
+}
+// The C64 colour of each tile in assets' order (empty, solid, damaged, floor, the 15 treasures).
+data tile_c64_color: [u8; _] = [
+    assets.TILE_EMPTY_COLOR, assets.TILE_SOLID_COLOR, assets.TILE_DAMAGED_COLOR, assets.TILE_FLOOR_COLOR,
+    assets.TILE_TREASURE_0_COLOR, assets.TILE_TREASURE_1_COLOR, assets.TILE_TREASURE_2_COLOR,
+    assets.TILE_TREASURE_3_COLOR, assets.TILE_TREASURE_4_COLOR, assets.TILE_TREASURE_5_COLOR,
+    assets.TILE_TREASURE_6_COLOR, assets.TILE_TREASURE_7_COLOR, assets.TILE_TREASURE_8_COLOR,
+    assets.TILE_TREASURE_9_COLOR, assets.TILE_TREASURE_10_COLOR, assets.TILE_TREASURE_11_COLOR,
+    assets.TILE_TREASURE_12_COLOR, assets.TILE_TREASURE_13_COLOR, assets.TILE_TREASURE_14_COLOR,
+]
+// A C64 colour as hi-res bits for one colour pixel: 1 the even column's, 2 the odd column's, 3 both; plus 4
+// when the palette bit is clear (violet, green). Red is orange, blue and cyan blue, green green, purple violet,
+// yellow and white white; the rest (unused by the tiles) white.
+const fn own_bits(c: int) -> int {
+    if c == 2 {
+        return 2
+    }
+    if c == 6 || c == 3 {
+        return 1
+    }
+    if c == 5 {
+        return 2 + 4
+    }
+    if c == 4 {
+        return 1 + 4
+    }
+    return 3
+}
+const TILE_BYTES: u8 = 2 * TILE_H
+// Byte i of the tile graphics: tile i / 28, line i % 28 / 2, byte i % 2 (left, right). `white` draws the own
+// colour white (the fast-fall target).
+const fn tile_byte(i: int, white: bool) -> int {
+    var t = i / TILE_BYTES
+    var r = i % TILE_BYTES / 2
+    var half = i % 2
+    var own = own_bits(tile_c64_color[t])
+    if white {
+        own = 3
+    }
+    var b = 0
+    for x in 0..7 {
+        var sx = src_col(x)
+        var sy = src_row(r)
+        var ch = chars_bin[(t * 4 + sy / 8 * 2 + sx / 4) * 8 + sy % 8]
+        var v = (ch >> (6 - 2 * (sx % 4))) & 3
+        var bits = 0
+        if v == 2 {
+            bits = 3
+        }
+        if v == 3 {
+            bits = own & 3
+        }
+        for k in 0..2 {                 // hi-res column 2x + k of the tile's 14, in byte (2x + k) / 7
+            var c = 2 * x + k
+            if (bits >> k) & 1 != 0 && c / 7 == half {
+                b = b | (1 << (c % 7))
+            }
+        }
+    }
+    if own & 4 == 0 {
+        b = b | $80
+    }
+    return b
+}
+data tile_gfx: [u8; _] = [tile_byte(i, false) for i in 0..assets.TILE_COUNT * TILE_BYTES]
+// The fast-fall target is a solid, damaged or floor tile: those three, white.
+data target_gfx: [u8; _] = [tile_byte(i + TILE_BYTES, true) for i in 0..3 * TILE_BYTES]
+
+// tile value (tilemap.T_*) -> tile in tile_gfx: 0-3 themselves, 16-30 the treasures (4-18); 4-15 unused, empty
+const fn gfx_of(v: int) -> int {
+    if v < 4 {
+        return v
+    }
+    if v < 16 {
+        return 0
+    }
+    return v - 12
+}
+data tile_of: [u8; 31] = [gfx_of(v) for v in 0..31]
+
+// ---- the message font: 3 x 7, hand-made (atari/video.tern's), white ----
+// Pixels in bits 3-1 of each row, 8 rows a glyph (the last blank). Each pixel is a white colour pixel (two
+// hi-res bits), so strokes are white, with colour only at their edges; bit 6 of each byte is the gap between letters.
+data glyph_nib: [u8; _] = [
+    $4, $A, $A, $E, $A, $A, $A, $0,  // a
+    $C, $A, $A, $C, $A, $A, $C, $0,  // b
+    $6, $8, $8, $8, $8, $8, $6, $0,  // c
+    $C, $A, $A, $A, $A, $A, $C, $0,  // d
+    $E, $8, $8, $C, $8, $8, $E, $0,  // e
+    $E, $8, $8, $C, $8, $8, $8, $0,  // f
+    $6, $8, $8, $A, $A, $A, $6, $0,  // g
+    $A, $A, $A, $E, $A, $A, $A, $0,  // h
+    $E, $4, $4, $4, $4, $4, $E, $0,  // i
+    $2, $2, $2, $2, $2, $A, $4, $0,  // j
+    $A, $A, $C, $8, $C, $A, $A, $0,  // k
+    $8, $8, $8, $8, $8, $8, $E, $0,  // l
+    $A, $E, $E, $A, $A, $A, $A, $0,  // m
+    $C, $A, $A, $A, $A, $A, $A, $0,  // n
+    $4, $A, $A, $A, $A, $A, $4, $0,  // o
+    $C, $A, $A, $C, $8, $8, $8, $0,  // p
+    $4, $A, $A, $A, $A, $C, $6, $0,  // q
+    $C, $A, $A, $C, $C, $A, $A, $0,  // r
+    $6, $8, $8, $4, $2, $2, $C, $0,  // s
+    $E, $4, $4, $4, $4, $4, $4, $0,  // t
+    $A, $A, $A, $A, $A, $A, $E, $0,  // u
+    $A, $A, $A, $A, $A, $A, $4, $0,  // v
+    $A, $A, $A, $A, $E, $E, $A, $0,  // w
+    $A, $A, $A, $4, $A, $A, $A, $0,  // x
+    $A, $A, $A, $4, $4, $4, $4, $0,  // y
+    $E, $2, $2, $4, $8, $8, $E, $0,  // z
+    $E, $A, $A, $A, $A, $A, $E, $0,  // 0
+    $4, $C, $4, $4, $4, $4, $E, $0,  // 1
+    $E, $2, $2, $E, $8, $8, $E, $0,  // 2
+    $E, $2, $2, $E, $2, $2, $E, $0,  // 3
+    $A, $A, $A, $E, $2, $2, $2, $0,  // 4
+    $E, $8, $8, $E, $2, $2, $E, $0,  // 5
+    $E, $8, $8, $E, $A, $A, $E, $0,  // 6
+    $E, $2, $2, $4, $4, $4, $4, $0,  // 7
+    $E, $A, $A, $E, $A, $A, $E, $0,  // 8
+    $E, $A, $A, $E, $2, $2, $E, $0,  // 9
+    $C, $2, $2, $4, $4, $0, $4, $0,  // ?
+    $0, $0, $4, $E, $4, $0, $0, $0,  // +
+    $0, $0, $0, $E, $0, $0, $0, $0,  // -
+    $2, $2, $4, $4, $4, $8, $8, $0,  // /
+    $4, $4, $4, $4, $4, $0, $4, $0,  // !
+    $0, $0, $0, $0, $0, $0, $0, $0,  // space
+]
+const G_DIGITS: u8 = 26
+const G_SPACE: u8 = 41
+// A row of glyph_nib -> a hi-res byte: pixel k (bit 3 - k) at bits 2k and 2k + 1, palette bit set.
+const fn nib_byte(n: int) -> int {
+    var b = $80
+    for k in 0..3 {
+        if (n >> (3 - k)) & 1 != 0 {
+            b = b | (3 << (2 * k))
+        }
+    }
+    return b
+}
+data font: [u8; _] = [nib_byte(glyph_nib[i]) for i in 0..len(glyph_nib)]
+// C64 screen code (0-63) -> glyph: letters 1-26, digits $30-$39, ? + - / !, the rest blank
+const fn glyph_of(s: int) -> int {
+    if s >= 1 && s <= 26 {
+        return s - 1
+    }
+    if s >= $30 && s <= $39 {
+        return s - $30 + G_DIGITS
+    }
+    if s == $3F {
+        return 36
+    }
+    if s == $2B {
+        return 37
+    }
+    if s == $2D {
+        return 38
+    }
+    if s == $2F {
+        return 39
+    }
+    if s == $21 {
+        return 40
+    }
+    return G_SPACE
+}
+data glyph_code: [u8; 64] = [glyph_of(s) for s in 0..64]
+
+// ---- HUD layout (char row 0): "SCORE 000000   TIME 060   LEVEL 01", as on the C64 ----
+const HUD_SCORE_COL: u8 = 9
+const HUD_TIME_COL: u8 = 23
+const HUD_LEVEL_COL: u8 = 35
+data SCORE_LABEL = screen"score"
+data TIME_LABEL = screen"time"
+data LEVEL_LABEL = screen"level"
+
+fn init() {
+    clear_page($20)
+    clear_page($40)
+    apple2.show_graphics()
+    apple2.show_full()
+    apple2.show_hires()
+    apple2.show_page1()
+    shown = $20
+}
+
+fn clear_page(page: u8) {
+    // 8 KB of black (palette bit clear) from page * 256.
+    var p: ptr u8 = (page as u16 << 8) as ptr u8
+    for _ in 0..32 {
+        for i in 0..=255 {
+            p[i] = 0
+        }
+        p += 256
+    }
+}
+
+var shown: u8                       // the page on show: $20 or $40 (sprites draw on the other, step 2)
+
+fn set_title_mode() {
+    clear_page($20)
+    clear_page($40)
+}
+
+fn set_game_mode() {
+    clear_page($20)
+    clear_page($40)
+}
+
+// ---- drawing on both pages ----
+fn put_lines(col: u8, y: u8, n: u8, g: ptr u8) {
+    // n lines of 2 bytes from g at byte column col (0-38), from hi-res line y, on both pages.
+    poll()
+    var i: u8 = 0
+    for line in y..y + n {
+        var a: u16 = (line_hi[line] as u16 << 8) | (line_lo[line] + col) as u16
+        var p: ptr u8 = a as ptr u8
+        var q: ptr u8 = (a + $2000) as ptr u8
+        p[0] = g[i]
+        p[1] = g[i + 1]
+        q[0] = g[i]
+        q[1] = g[i + 1]
+        i += 2
+    }
+}
+
+fn tile_ptr(v: u8) -> ptr u8 {
+    // The graphics of tile value v.
+    var t: u16 = tile_of[v] as u16
+    return addr(tile_gfx) + (t << 5) - (t << 2)          // t * 28
+}
+
+fn draw_tile(col: u8, row: u8) {
+    put_lines(col << 1, PF_TOP + row_line[row], TILE_H, tile_ptr(tilemap.tiles[tilemap.row_start[row] + col]))
+}
+
+data row_line: [u8; tilemap.MAP_H] = [r * TILE_H for r in 0..tilemap.MAP_H]
+
+fn highlight_tile(col: u8, row: u8) {
+    // The fast-fall target: the tile's own colour white. draw_tile() restores it.
+    var v: u8 = tilemap.tiles[tilemap.row_start[row] + col]
+    if v == 0 || v > tilemap.T_FLOOR {
+        return
+    }
+    var t: u16 = (v - 1) as u16
+    put_lines(col << 1, PF_TOP + row_line[row], TILE_H, addr(target_gfx) + (t << 5) - (t << 2))
+}
+
+fn draw_level() {
+    for row in 0..tilemap.MAP_H {
+        for col in 0..tilemap.MAP_W {
+            draw_tile(col, row)
+        }
+    }
+}
+
+// ---- text ----
+fn put_glyph(row: u8, col: u8, g: u8, flip: u8) {
+    // Glyph g at char cell (row, col) on both pages; flip $7F shows it inverse (white with black letters).
+    poll()
+    var f: ptr u8 = addr(font) + (g as u16 << 3)
+    var y: u8 = cell_top[row]
+    for r in 0..CELL_H {
+        var a: u16 = (line_hi[y] as u16 << 8) | (line_lo[y] + col) as u16
+        var p: ptr u8 = a as ptr u8
+        var q: ptr u8 = (a + $2000) as ptr u8
+        var b: u8 = f[r] ^ flip
+        p[0] = b
+        q[0] = b
+        y += 1
+    }
+}
+
+fn message(row: u8, col: u8, s: ptr u8, n: u8) {
+    // Text over the playfield in the message font. draw_level() or restore_tiles() erases it.
+    for i in 0..n {
+        put_glyph(row, col + i, glyph_code[s[i] & 63], 0)
+    }
+}
+
+fn restore_tiles(row: u8, col: u8, n: u8) {
+    // Redraw the tiles under n chars of a message at char row 1-24 from col: the char row's 7 lines of them.
+    var trow: u8 = (row - 1) >> 1
+    var first: u8 = 0                                       // the tile's top or bottom half
+    if (row - 1) & 1 != 0 {
+        first = CELL_H
+    }
+    var y: u8 = cell_top[row]
+    for tcol in col >> 1..=(col + n - 1) >> 1 {
+        var g: ptr u8 = tile_ptr(tilemap.tiles[tilemap.row_start[trow] + tcol]) + (first << 1)
+        put_lines(tcol << 1, y, CELL_H, g)
+    }
+}
+
+fn draw_hud_labels() {
+    message(0, 3, addr(SCORE_LABEL), len(SCORE_LABEL))
+    message(0, 18, addr(TIME_LABEL), len(TIME_LABEL))
+    message(0, 29, addr(LEVEL_LABEL), len(LEVEL_LABEL))
+    mem.fill(addr(hud_shown), $FF, 40)
+}
+
+var hud_shown: [u8; 40]             // the HUD's glyphs (bit 6: inverse), so only digits that change are drawn
+var hud_flip: u8                    // $7F while the score flashes
+
+fn put_digits(row: u8, col: u8, bcd: u16, digits: u8, flip: u8) {
+    // The low `digits` BCD nibbles of bcd, most significant first, from col.
+    var c: u8 = col + digits - 1
+    var b: u16 = bcd
+    for _ in 0..digits {
+        put_glyph(row, c, G_DIGITS + ((b as u8) & 15), flip)
+        b >>= 4
+        c -= 1
+    }
+}
+
+fn hud_digits(col: u8, bcd: u16, digits: u8, flip: u8) {
+    // As put_digits() on the HUD row, drawing only the digits that changed.
+    var c: u8 = col + digits - 1
+    var b: u16 = bcd
+    for _ in 0..digits {
+        var g: u8 = G_DIGITS + ((b as u8) & 15)
+        var key: u8 = g | (flip & $40)
+        if hud_shown[c] != key {
+            hud_shown[c] = key
+            put_glyph(0, c, g, flip)
+        }
+        b >>= 4
+        c -= 1
+    }
+}
+
+fn hud_score_flash(on: bool) {
+    // The C64 flashes the score in yellow; here it shows in inverse.
+    hud_flip = 0
+    if on {
+        hud_flip = $7F
+    }
+    hud_score(hud_last_score)
+}
+
+var hud_last_score: u16
+
+fn message_score(row: u8, col: u8, bcd_hundreds: u16) {
+    // A score (4 BCD digits and "00") over the playfield, as message() writes text.
+    put_digits(row, col, bcd_hundreds, 4, 0)
+    put_digits(row, col + 4, 0, 2, 0)
+}
+
+fn hud_score(bcd_hundreds: u16) {
+    hud_last_score = bcd_hundreds
+    hud_digits(HUD_SCORE_COL, bcd_hundreds, 4, hud_flip)
+    hud_digits(HUD_SCORE_COL + 4, 0, 2, hud_flip)
+}
+
+fn hud_time(bcd: u16) {
+    hud_digits(HUD_TIME_COL, bcd, 3, 0)
+}
+
+fn hud_level(bcd: u8) {
+    hud_digits(HUD_LEVEL_COL, bcd as u16, 2, 0)
+}
+
+// ---- sprites: shadows only (step 2 draws them) ----
+const SPRITES: u8 = 8
+var spr_frame: [u8; SPRITES]
+var spr_color: [u8; SPRITES]
+var spr_x: [u16; SPRITES]
+var spr_y: [u8; SPRITES]
+var spr_on: [bool; SPRITES]
+
+fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
+    // Playfield coordinates of the sprite's top-left (the C64's pixels: x 0-319, y 0-191).
+    poll()
+    spr_frame[n] = frame
+    spr_color[n] = color
+    spr_x[n] = px
+    spr_y[n] = py
+    spr_on[n] = true
+}
+
+fn hide_sprite(n: u8) {
+    spr_on[n] = false
+}
+
+// ---- the shake: none on the Apple II (no scroll hardware); the objects jitter instead (later) ----
+const SHAKE_CRACK: u8 = 4           // ticks: fast-fall cracks a tile
+const SHAKE_SMASH: u8 = 8           // ticks: fast-fall destroys a tile, or kills an enemy
+var shake_left: u8
+
+fn shake(n: u8) {
+    if n > shake_left {
+        shake_left = n
+    }
+}
+
+fn shake_step() {
+    if shake_left != 0 {
+        shake_left -= 1
+    }
+}
+
+fn stop_shake() {
+    shake_left = 0
+}
+
+// ---- the ticks (provisional, question 194) ----
+// The Apple II has no frame interrupt. On a IIe or a IIgs the vertical blank shows in bit 7 of $C019 (0 in the
+// blank on the IIe, 1 on the IIgs): poll() counts a frame each time the bit changes to 0, once a frame on both,
+// and owes the game at most 2 ticks. On a 60 Hz machine no tick is owed every sixth frame, as on an NTSC Atari
+// (question 190), for 50 ticks a second; a 50 Hz machine is not told apart and runs at 41.7. A frame is missed,
+// and its tick lost, when poll() does not run for longer than the blank (70 lines, 4,550 cycles): it runs in the
+// waits, the drawing and the sprite calls, but not inside the shared logic.
+// A II+ has no such bit (a IIc has it only with interrupts on): there each tick ends with a fixed delay, so its
+// length changes with the work done.
+var rdvbl: u8 @ $C019
+var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
+var rom_id2: u8 @ $FBC0             // $00 on a IIc
+var has_vbl: bool
+var vbl_prev: u8
+var skip: u8                        // frames since the last frame with no tick, 0-5
+var owed: u8                        // ticks owed, 0-2
+var frames: u8                      // counts ticks
+var spins: u16                      // passes spent waiting for a tick (input.seed_random())
+var frame_ready: bool               // never true here: the rebuild runs its steps on every tick, also late ones
+
+// apple2.wait(t) takes (26 + 27 t + 5 t * t) / 2 cycles.
+const TICK_DELAY: u8 = 88           // 20,561 cycles: a tick with no work in it
+const PLAY_DELAY: u8 = 66           // 11,794: what a tick of play has left after about 8,000 of logic
+
+// The map rebuild's budget (question 189: each machine its own): a counted number of slices a tick, whatever
+// the time. A slice takes up to about 4,400 cycles (nav.BUILD_START_LINES: 70 raster lines).
+const BUILD_STEPS: u8 = 1
+var build_steps: u8                 // slices started this tick
+
+fn start_frame_irq() {
+    has_vbl = rom_id == $06 && rom_id2 != $00
+}
+
+fn poll() {
+    if !has_vbl {
+        return
+    }
+    var v: u8 = rdvbl & $80
+    if v == vbl_prev {
+        return
+    }
+    vbl_prev = v
+    if v != 0 {
+        return
+    }
+    skip += 1
+    if skip == 6 {
+        skip = 0
+        return
+    }
+    frames += 1
+    if owed < 2 {
+        owed += 1
+    }
+}
+
+fn idle() {
+    // In a loop that waits for `frames`.
+    if has_vbl {
+        poll()
+    } else {
+        apple2.wait(TICK_DELAY)
+        frames += 1
+    }
+}
+
+fn frame_lines() -> u8 {
+    // Not lines here: 0 while this tick has slices left, then 255, which is past nav.BUILD_START_LINES.
+    poll()
+    if build_steps == BUILD_STEPS {
+        return 255
+    }
+    build_steps += 1
+    return 0
+}
+
+fn wait_frame() {
+    if has_vbl {
+        while owed == 0 {
+            spins += 1
+            poll()
+        }
+        owed -= 1
+    } else {
+        apple2.wait(PLAY_DELAY)
+        frames += 1
+    }
+    build_steps = 0
+    sound.step()
+}

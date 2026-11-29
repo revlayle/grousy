@@ -327,6 +327,8 @@ interrupt fn frame_irq() {
     frames += 1
 }
 
+fn idle() { }                       // the frame interrupt counts the frames
+
 fn frame_lines() -> u8 {
     // Raster lines since the frame IRQ line (0-255; later lines read as 255). Only meaningful while the
     // update hasn't run past the next frame IRQ (frame_ready still false).

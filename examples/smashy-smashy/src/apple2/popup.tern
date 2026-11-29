@@ -1,0 +1,5 @@
+const TREASURE: u8 = 0
+fn init() { }
+fn clear() { }
+fn show(cx: u16, cy: u8, points: u8, rk: u8) { }
+fn update() { }

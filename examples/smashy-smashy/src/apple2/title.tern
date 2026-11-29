@@ -1,0 +1,30 @@
+// The title (V1 batch 4, step 1: a placeholder). SMASHY SMASHY, PRESS FIRE and the high score in the message
+// font; the C64's falling block letters and colour sweep come later.
+import video
+import input
+import score
+
+data NAME = screen"smashy smashy"
+data PRESS_FIRE = screen"press fire"
+data HIGH_SCORE = screen"high score"
+
+fn init() {
+    input.init()                    // here: the shared game calls no input.init()
+}
+
+fn run(frames: u16) -> bool {
+    // Show the title for the given ticks. True if fire was pressed.
+    video.set_title_mode()
+    video.message(8, 13, addr(NAME), len(NAME))
+    video.message(19, 15, addr(PRESS_FIRE), len(PRESS_FIRE))
+    video.message(22, 11, addr(HIGH_SCORE), len(HIGH_SCORE))
+    video.message_score(22, 22, score.high)
+    for _ in 0..frames {
+        video.wait_frame()
+        input.read()
+        if input.pressed & input.FIRE != 0 {
+            return true
+        }
+    }
+    return false
+}
