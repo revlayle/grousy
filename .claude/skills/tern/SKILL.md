@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Tern, a small language 
 
 Tern is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64. You have not seen Tern code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's. You have not seen Tern code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -23,6 +23,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `costs.md` | the code each construct compiles to, and how to write fast Tern (measured) |
 | `errors.md` | a compile error you do not understand: the common ones, with fixes |
 | `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64 |
+| `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |
 
 ## 1. The tools
 
@@ -58,7 +59,7 @@ Atari DOS cannot store, such as an overlay `level_1` or one over 8 characters, f
 keep Atari overlay names to 8 letters and digits; any other name fails with `$AA`; opening a file for writing stops the run) and for SETVBV; `--screen`
 shows the text screen at SAVMSC (`$BC40`, 40 x 24, left margin 2). Display lists, DLIs and files
 show in Altirra: `Altirra64.exe /hardware:800xl /kernel:default /memsize:64K /nobasic /run game.xex`,
-with `/hdpathrw <folder>` for the `H:` device on a folder.
+with `/hdpathrw <folder>` for the `H:` device on a folder. `atari.md` covers the hardware.
 
 For the Apple II, `tern --target apple2 game.tern` writes `game.system` (a ProDOS system file: one
 block that ProDOS loads and starts at `$2000`) and `game.sym` (AppleWin symbols). Literals without a

@@ -47,7 +47,7 @@ var gtia_in: GtiaIn @ $D000
 // POKEY at $D200, as written: four sound channels, timers, serial port, keyboard.
 struct Pokey {
     audf1: u8 @ $00                 // channel 1 frequency divider
-    audc1: u8 @ $01                 // channel 1 distortion (bits 4-7) and volume (bits 0-3)
+    audc1: u8 @ $01                 // channel 1 distortion (bits 5-7), volume only (bit 4), volume (bits 0-3)
     audf2: u8 @ $02
     audc2: u8 @ $03
     audf3: u8 @ $04
@@ -216,7 +216,9 @@ asm fn set_dli(handler: u16 using XY) {
 // attract mode): the deferred VBI, set through SETVBV. The OS has pushed A, X and Y before it jumps
 // through the vector, which then points to a stub that pulls them again and jumps to the handler, so
 // that the handler's rti does what the OS's XITVBV would (about 20 cycles a frame). The OS skips the
-// deferred VBI when it interrupted time-critical I/O.
+// deferred VBI, and its own work after the clock and attract mode (shadows, controllers), when it
+// interrupted time-critical I/O (CRITIC) or code with interrupts masked (the I flag in the pushed P:
+// an IRQ handler, or code between sei and cli).
 //
 // A vertical blank cannot be held off, so the vector goes back to the OS's XITVBV while the
 // handler's address changes: a handler installed before never runs with half of the new address.
@@ -241,8 +243,10 @@ asm fn set_vbi(handler: u16 using XY) {
 }
 
 // Install a handler that runs first in every vertical blank: the immediate VBI. The OS's frame work
-// then no longer runs, so the shadow registers are not copied to the chips, the clock stops and
-// keys and controllers are not read. A handler that continues into the OS's frame work (jmp SYSVBV)
+// then no longer runs, so the shadow registers are not copied to the chips, the clock stops and the
+// controllers are not read. Keys still reach CH (the keyboard IRQ), but the OS's key debounce is no
+// longer counted down, so after the first press a key is ignored until another key is pressed, and
+// keys do not repeat. A handler that continues into the OS's frame work (jmp SYSVBV)
 // is written in assembly, with the OS's pushes still on the stack. While the address changes, the
 // vector points to the OS's SYSVBV, as for set_vbi.
 asm fn set_vbi_immediate(handler: u16 using XY) {
