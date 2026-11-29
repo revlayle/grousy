@@ -5,7 +5,7 @@ using Tern.Cpu;
 namespace Tern.Compiler.Tests;
 
 /// <summary>
-/// Roadmap V1: the validation programs in <c>validation/</c>, each run in the emulator to a known result, the
+/// Roadmap V1: the validation programs in <c>validation/</c> (and smashy smashy, in <c>examples/smashy-smashy/</c>), each run in the emulator to a known result, the
 /// memory it shows after a set number of frames, kept in its <c>expected/</c> folder. Running the tests with
 /// <c>TERN_UPDATE_VALIDATION=1</c> rewrites the files; read the diff, since a change of result is a change of
 /// behavior. With <c>TERN_REAL=1</c> each also runs on its platform's emulator, whose screenshot is compared
@@ -243,7 +243,7 @@ public class ValidationTests
     {
         // Through the title to a game: the levels it generates, the player running, jumping and smashing under the
         // script, the enemies and their AI, all in the emulator with a raster line and the joystick (C64Chips).
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
         const int frames = 2500;     // in the second game's play (the first ended with 500 points)
@@ -265,7 +265,7 @@ public class ValidationTests
         // C64 test's joystick script, with the VBI, the DLIs, VCOUNT and the joystick from AtariChips and the OS's NMI
         // handling from its stub. The rebuild budget and the frame's timing are the harness's (no ANTIC DMA), so the
         // run is this harness's known result, not a real Atari's frame for frame (question 189: each machine its own).
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
         const int frames = 2500;
@@ -292,7 +292,7 @@ public class ValidationTests
         // twice), so one run takes shots at 22, 26, 30 and 34 s from Altirra's start, and the closest to the
         // expected shot is compared. TERN_UPDATE_VALIDATION=1 writes the 26 s shot. tests/tools/altirra-shot.ps1
         // captures the screen.
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
         string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
@@ -316,7 +316,7 @@ public class ValidationTests
         // calls wait_frame(), so render() did not run and the VBI went on showing the game's last sprites. Run the
         // scripted game until the title follows a game, 10 frames into it: the copy of
         // player-missile memory on show is empty and no slot has an object.
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
         AtariChips? chips = null;
@@ -343,7 +343,7 @@ public class ValidationTests
         // every row's DLI bit was still on, the DLI ran past the frame's groups into a long loop over stale
         // entries, and nested DLIs filled the stack. Here every row's bit is turned on in each frame of play:
         // the game goes on (the DLI ignores a DLI with no group) and the stack stays shallow.
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
         AtariChips? chips = null;
@@ -373,7 +373,7 @@ public class ValidationTests
         // READY? (the C64's frame IRQ copies the shadows every frame; here sprites are drawn only when the game
         // draws, and READY? waits in a plain loop). Fire at frame 600 (the title shows 500 frames, then HOW TO
         // PLAY), then 60 frames into READY?: on show, the player only.
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
         AtariChips? chips = null;
@@ -397,7 +397,7 @@ public class ValidationTests
         // the front end's aligned screen memory is where ANTIC can read it: the screen inside one 4 KB block,
         // the character set on a 1 KB boundary, the display list inside one 1 KB block, the player-missile memory on
         // 2 KB (review finding 4). Played in Altirra.
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
         Assert.Empty(result.Warnings);
@@ -415,7 +415,7 @@ public class ValidationTests
     {
         // 25 million cycles with no input: the title, HOW TO PLAY, then SCORING, a still page (its chain values
         // need the raster split to hi-res below row 15).
-        string dir = FindValidation("c64", "smashy-smashy");
+        string dir = FindExample("smashy-smashy");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
         string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
@@ -549,5 +549,16 @@ public class ValidationTests
             if (Directory.Exists(path)) return path;
         }
         throw new DirectoryNotFoundException($"validation/{platform}/{name} not found above {AppContext.BaseDirectory}");
+    }
+
+    /// <summary>A complete example's folder: examples/name.</summary>
+    internal static string FindExample(string name)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var path = Path.Combine(dir.FullName, "examples", name);
+            if (Directory.Exists(path)) return path;
+        }
+        throw new DirectoryNotFoundException($"examples/{name} not found above {AppContext.BaseDirectory}");
     }
 }
