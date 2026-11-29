@@ -444,8 +444,9 @@ same player shows again lower down.
 - A general-purpose multiplexer flickers once more than five objects (with the missiles as a fifth
   player) share a line. Design one around the game's own limits: how many objects can share a row,
   and that the player's own object is never the one left out.
-- smashy smashy's Atari version, in the Tern repository, does this for 8 objects on 5 slots in about
-  6,400 cycles a frame, in plain Tern: its `atari/sprites.tern` and `atari/video.tern`.
+- smashy smashy's Atari version, in the Tern repository's `examples/smashy-smashy/`, does this for
+  8 objects on 5 slots in about 6,400 cycles a frame, in plain Tern: its `atari/sprites.tern` and
+  `atari/video.tern`.
 
 ## 6. Scrolling
 
