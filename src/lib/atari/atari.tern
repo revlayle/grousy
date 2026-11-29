@@ -47,7 +47,7 @@ var gtia_in: GtiaIn @ $D000
 // POKEY at $D200, as written: four sound channels, timers, serial port, keyboard.
 struct Pokey {
     audf1: u8 @ $00                 // channel 1 frequency divider
-    audc1: u8 @ $01                 // channel 1 distortion (bits 4-7) and volume (bits 0-3)
+    audc1: u8 @ $01                 // channel 1 distortion (bits 5-7), volume only (bit 4), volume (bits 0-3)
     audf2: u8 @ $02
     audc2: u8 @ $03
     audf3: u8 @ $04

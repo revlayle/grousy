@@ -456,7 +456,12 @@ public class ValidationTests
             run.Kill(entireProcessTree: true);
             Assert.Fail($"Altirra did not stop within 2 minutes running {xex}");
         }
-        Assert.True(seconds.Contains(',') || File.Exists(screenshot), $"Altirra gave no screenshot running {xex}");
+        string folder = Path.GetDirectoryName(screenshot)!, name = Path.GetFileNameWithoutExtension(screenshot);
+        string[] shots = seconds.Contains(',')
+            ? [.. seconds.Split(',').Select(t => Path.Combine(folder, $"{name}-{t}.png"))]
+            : [screenshot];
+        foreach (string shot in shots)
+            Assert.True(File.Exists(shot), $"Altirra gave no screenshot {Path.GetFileName(shot)} running {xex}");
         Assert.Equal(0, run.ExitCode);
     }
 

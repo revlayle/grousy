@@ -197,8 +197,8 @@ A row with `DL_DLI` interrupts the CPU at the start of its last line. The handle
 - **Values before `WSYNC`.** After `WSYNC` the next row's first line begins, and on a character row
   that line leaves the CPU fewer than 10 cycles. Load the values before the store, and store the
   value itself to `WSYNC` (any value works), so it is already in A.
-- **No DLI on a text row's first line.** A DLI that changes something mid-row has the row's busiest
-  line to work in. Put it at the end of the row before.
+- **The work after `WSYNC` runs on the next row's first line,** the line that leaves the CPU the
+  fewest cycles. Keep it to a few stores, or set the DLI a row earlier.
 
 One color per row: the handler counts rows, and the VBI starts the count again.
 
@@ -543,8 +543,9 @@ fn main() {
 ```
 
 With the OS's frame work running, write `atari.atract = 0` once a frame: the OS resets it only
-when a key is pressed, so a game played with the joystick has its colors cycling after about 9
-minutes. An immediate handler alone has no attract mode.
+when a key is pressed, so a game played with the joystick has its colors cycling after 32,768
+frames: 9.1 minutes on NTSC, 10.9 on PAL (`atract` counts once every 256 frames, and the colors
+cycle from 128). An immediate handler alone has no attract mode.
 
 **Ticks owed.** A game whose frame sometimes runs long should not lose a tick for it. Count ticks in
 the VBI, at most 2 owed, and run one whenever one is owed: a long frame borrows from the next.
@@ -614,8 +615,10 @@ fn main() {
 ## 9. Sound and random numbers
 
 POKEY has four channels. Each has a frequency divider (`audf1`-`audf4`: a higher value is a lower
-note) and a control byte (`audc1`-`audc4`: distortion in bits 4-7, `$A0` a pure tone, and volume
-in bits 0-3). `audctl` joins two channels for a 16-bit divider, or switches the clock. A sound
+note) and a control byte (`audc1`-`audc4`): the distortion in bits 5-7 (`$A0` is a pure tone), the
+volume in bits 0-3, and bit 4 volume-only mode: the channel then puts out its volume level as it is
+and ignores the divider, which is how sampled sound is played (`$10` plus a level, written again for
+each sample). `audctl` joins two channels for a 16-bit divider, or switches the clock. A sound
 effect is a table stepped once a frame:
 
 ```tern
