@@ -65,7 +65,7 @@ Each `/code` and `/review` session ends its report with a `Next:` line, and a re
 
 ## Running the loop unattended
 
-`tools/cycle.ps1 <branch>` runs the cycle's middle part for you: `/code` in the coding worktree, then `/review` in the main checkout, again and again, each step a new headless Claude session (`claude -p`, the same as `/clear` and the command). It stops on anything but `Next: review` after coding or `Next: code` after a review: when the branch is ready to merge, on a blocking question, on `Next: human`, when the worktree is on another branch, or after `-Rounds` reviews (default 3). It never merges.
+`tools/cycle.ps1 <branch>` runs the cycle's middle part for you: `/code` in the coding worktree, then `/review` in the main checkout, again and again, each step a new headless Claude session (`claude -p`, the same as `/clear` and the command). It stops on anything but `Next: review` after coding or `Next: code` after a review: when the branch is ready to merge, on a blocking question, on `Next: human`, when the worktree is on another branch, or after `-Rounds` reviews (default 3). It never merges. When a review is ready but has suggestions, it runs one more round first: `/code` fixes the suggestions and `/review` checks the changes. That round runs once per loop and does not count against `-Rounds`; after it, a ready review stops the loop even with new suggestions.
 
 ```
 pwsh tools/cycle.ps1 v1-smashy-atari -Rounds 1            # code, then review
