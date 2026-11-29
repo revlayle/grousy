@@ -65,12 +65,12 @@ Owned by the coding session. Updated at the end of every coding session.
 
 | Finding | Commit | Guarded by | State |
 |---|---|---|---|
-| 1, must fix (the Altirra check fails about half the time) | this commit | `Smashy_smashy_shows_its_scoring_page_in_altirra` | fixed: `altirra-shot.ps1` takes a list of times (`22,26,30,34`: one run, `shot-<s>.png` at each, counted from Altirra's start); the test compares the closest shot (`TERN_UPDATE_VALIDATION=1` writes the 26 s one). Passed 3 runs in a row, and once with the full suite running beside it |
-| 2 (the README's joystick registers) | this commit | | fixed: PORTA/TRIG0, read by the game's own VBI |
-| 3 (no VSCROL test for `AtariChips`) | this commit | `AtariChips_shortens_the_first_and_last_rows_of_a_vertically_scrolled_area` (VSCROL 2 and 0: the first scrolled row ends 2 lines early, the row after the last scrolled one is VSCROL + 1 lines) | done |
-| 4 (`place`'s entry-limit test cannot fail) | this commit | | done: the test dropped, `ENTRIES` 8 with the reason (both popups: 10 parts on at least 2 slots); the Atari known result unchanged |
-| 5 (the Atari runs' time) | this commit | | done: the no-group DLI test runs 400 frames, not 1,200 (it still fails without the DLI's guard: thousands of reads outside `sprites.grp_first` and `ent_slot`). the suite now takes about 50 s; `CLAUDE.md`'s "about 2 seconds" is the spec session's to change (the review says so) |
-| 6 (a garbled path) | this commit | | fixed: a BEL character had replaced `\a` |
+| 1, must fix (the Altirra check fails about half the time) | `bc491e5` | `Smashy_smashy_shows_its_scoring_page_in_altirra` | fixed: `altirra-shot.ps1` takes a list of times (`22,26,30,34`: one run, `shot-<s>.png` at each, counted from Altirra's start); the test compares the closest shot (`TERN_UPDATE_VALIDATION=1` writes the 26 s one). Passed 3 runs in a row, and once with the full suite running beside it |
+| 2 (the README's joystick registers) | `bc491e5` | | fixed: PORTA/TRIG0, read by the game's own VBI |
+| 3 (no VSCROL test for `AtariChips`) | `bc491e5` | `AtariChips_shortens_the_first_and_last_rows_of_a_vertically_scrolled_area` (VSCROL 2 and 0: the first scrolled row ends 2 lines early, the row after the last scrolled one is VSCROL + 1 lines) | done |
+| 4 (`place`'s entry-limit test cannot fail) | `bc491e5` | | done: the test dropped, `ENTRIES` 8 with the reason (both popups: 10 parts on at least 2 slots); the Atari known result unchanged |
+| 5 (the Atari runs' time) | `bc491e5` | | done: the no-group DLI test runs 400 frames, not 1,200 (it still fails without the DLI's guard: thousands of reads outside `sprites.grp_first` and `ent_slot`). the suite now takes about 50 s; `CLAUDE.md`'s "about 2 seconds" is the spec session's to change (the review says so) |
+| 6 (a garbled path) | `bc491e5` | | fixed: a BEL character had replaced `\a` |
 
 ### Review findings handled (`docs/reviews/v1-batch-3-atari-step-1.md`, interim, no must-fix)
 
