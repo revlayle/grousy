@@ -10,17 +10,22 @@ namespace Tern.Compiler.Tests;
 /// always reads 0.</item>
 /// <item>The keyboard: <c>$C000</c> has the last key, with bit 7 set from its press until <c>$C010</c> is
 /// accessed; on a IIe <c>$C010</c>'s bit 7 says a key is down. Button 0 (<c>$C061</c>); button 1 is up.</item>
-/// <item>No joystick: the paddle timers (<c>$C064</c>, <c>$C065</c>) never time out.</item>
+/// <item>The joystick, if there is one: an access to <c>$C070</c> starts the paddle timers that are not running, and
+/// bit 7 of <c>$C064</c> (x) and <c>$C065</c> (y) is set until 11 cycles a count have passed. With no joystick they
+/// never time out.</item>
 /// </list>
 /// <see cref="Rom"/> puts the ROM's machine bytes and its WAIT routine in memory.
 /// </summary>
 /// <param name="key">The key held in a frame (its code, bit 7 clear), or 0.</param>
 /// <param name="button">Whether button 0 (Open Apple) is down in a frame.</param>
-public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func<long, bool> button) : IBus
+/// <param name="stick">The joystick's position in a frame (0-255 each way, 128 the centre); null: no joystick.</param>
+public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func<long, bool> button,
+    Func<long, (byte X, byte Y)>? stick = null) : IBus
 {
-    public const int LineCycles = 65, Lines = 262, FrameCycles = LineCycles * Lines, BlankLine = 192;
+    public const int LineCycles = 65, Lines = 262, FrameCycles = LineCycles * Lines, BlankLine = 192, PaddleCount = 11;
     private Cpu6502? _cpu;
     private byte _down, _code;
+    private readonly long[] _timeout = new long[2];     // the cycle each paddle timer runs until
 
     public long Frame => _cpu!.Cycles / FrameCycles;
 
@@ -45,7 +50,8 @@ public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func
             case 0xC019: return (byte)(iie && _cpu!.Cycles % FrameCycles / LineCycles < BlankLine ? 0x80 : 0);
             case 0xC061: return (byte)(button(Frame) ? 0x80 : 0);
             case 0xC062: return 0;
-            case 0xC064 or 0xC065: return 0x80;
+            case 0xC064 or 0xC065: return (byte)(stick is null || _cpu!.Cycles < _timeout[address - 0xC064] ? 0x80 : 0);
+            case 0xC070: StartPaddles(); return 0;
             default: return inner.Read(address);
         }
     }
@@ -53,7 +59,17 @@ public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func
     public void Write(ushort address, byte value)
     {
         if (address == 0xC010) _code &= 0x7F;
+        if (address == 0xC070) StartPaddles();
         inner.Write(address, value);
+    }
+
+    private void StartPaddles()
+    {
+        if (stick is null) return;
+        var (x, y) = stick(Frame);
+        long now = _cpu!.Cycles;
+        if (now >= _timeout[0]) _timeout[0] = now + x * PaddleCount;
+        if (now >= _timeout[1]) _timeout[1] = now + y * PaddleCount;
     }
 
     /// <summary>Takes a press since the last look at the keyboard.</summary>

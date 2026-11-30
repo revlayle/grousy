@@ -12,6 +12,7 @@
 import apple2
 import mem
 import assets
+import input
 import tilemap
 import sound
 import sprites
@@ -569,7 +570,10 @@ fn stop_shake() {
 // runs in the waits, in the drawing before each piece, and in the shared logic before each enemy (there it is an
 // empty inline function on the other machines). The longest time between two measured in play is 4,299 cycles (gaps.md).
 // A II+ has no such bit (a IIc has it only with interrupts on): there the time a tick takes is estimated, in
-// units of UNIT cycles, for its logic and each object drawn, and the rest of the tick is a delay.
+// units of about 321 cycles, for its logic, the joystick, each rebuild slice and each object drawn, and the rest
+// of the tick is a delay. What a drawing takes past the end of its tick is carried to the next ones, which then
+// do not draw. So MAX_SPENT is more than a drawing of 6 objects (84 units): with less, the time over it is lost,
+// and the game slows down instead of drawing less often.
 // Either way the game keeps its speed and the drawing gives way: when the next tick is already due, the sprites
 // are not drawn, at most MAX_SKIP times in a row.
 var rdvbl: u8 @ $C019
@@ -583,20 +587,23 @@ var skipped: u8                     // ticks since the sprites were drawn
 var logic: u8                       // on a II+: a tick's units without the drawing: LOGIC, or attract's own
 var spent: u8                       // on a II+: units spent since the last tick was due
 var frames: u8                      // counts ticks
-var spins: u16                      // passes spent waiting for a tick (input.seed_random())
 var frame_ready: bool               // never true here: the rebuild runs its steps on every tick, also late ones
 
 const MAX_OWED: u8 = 3
 const MAX_SKIP: u8 = 2
-const UNIT_WAIT: u8 = 8             // apple2.wait(8) and its loop take about 290 cycles: a unit
-const TICK: u8 = 70                 // units: 20,300 cycles, 50 ticks a second
-const LOGIC: u8 = 32                // a tick of play without the drawing: about 9,300 cycles
-const DRAWN: u8 = 15                // an object erased and drawn: about 4,250 cycles
+// On a II+, in units. The most `spent` (a u8) can reach in play is 250: MAX_SPENT carried, BUILD_STEPS slices,
+// the joystick, the logic and 8 objects drawn. Only 5 more fit.
+const UNIT_WAIT: u8 = 8             // a pass of pass() with apple2.wait(8) takes about 321 cycles: a unit
+const TICK: u8 = 64                 // 20,500 cycles, 50 ticks a second
+const MAX_SPENT: u8 = 90            // the most carried to the next tick
+const LOGIC: u8 = 28                // a tick of play without the joystick and the drawing: about 9,000 cycles
+const STICK: u8 = 5                 // input.read_stick(): 1,450 to 2,200 cycles, about 1,750 on average
+const DRAWN: u8 = 14                // an object erased and drawn: about 4,400 cycles
 
 // The map rebuild's budget (question 189: each machine its own): a counted number of slices a tick, whatever
 // the time. With 3, a rebuild takes about as many ticks as on the C64 (gaps.md).
 const BUILD_STEPS: u8 = 3
-const SLICE: u8 = 6                 // units: a slice takes about 1,700 cycles on average
+const SLICE: u8 = 5                 // units: a slice takes about 1,700 cycles on average
 var build_steps: u8                 // slices started this tick
 
 fn start_frame_irq() {
@@ -636,12 +643,14 @@ fn idle() {
         poll()
     } else {
         pass(TICK)
+        spent = 0                   // these waits are long enough to catch up
         frames += 1
     }
 }
 
 fn pass(units: u8) {
     for _ in 0..units {
+        input.count_wait()
         apple2.wait(UNIT_WAIT)
     }
 }
@@ -682,7 +691,7 @@ fn wait_frame() {
     }
     if has_vbl {
         while owed == 0 {
-            spins += 1
+            input.count_wait()
             poll()
         }
         owed -= 1
@@ -693,8 +702,8 @@ fn wait_frame() {
             spent = TICK
         }
         spent -= TICK
-        if spent > TICK {
-            spent = TICK            // too far behind: slower
+        if spent > MAX_SPENT {
+            spent = MAX_SPENT       // too far behind: slower
         }
     }
     show()

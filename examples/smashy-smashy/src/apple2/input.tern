@@ -41,6 +41,7 @@ var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
 var has_stick: bool
 var key_held: bool                  // the keyboard shows a key held (IIe, IIgs)
 var seed: u8                        // counts reads, for seed_random()
+var waited: u16                     // passes of the waits for a tick with nothing pressed, for seed_random()
 
 // The paddle timers run about 11 cycles a count, 0-255 (the monitor's PREAD); read_stick()'s loop takes
 // STICK_LOOP cycles a pass, so a count c is c * 11 / STICK_LOOP passes. Left or up below 64, right or down
@@ -90,6 +91,7 @@ fn read() {
     var joy: u8 = 0
     if has_stick {
         joy = read_stick() & (LEFT | RIGHT | DOWN)
+        video.spent += video.STICK
     }
     if button[0] >= $80 || button[1] >= $80 {
         joy |= FIRE
@@ -113,12 +115,20 @@ fn read() {
     prev = joy
 }
 
+inline fn count_wait() {
+    // In each pass of video's waits for a tick: it stops counting when a button or a key goes down, so the count
+    // has the time of the press within the wait, not only the tick that reads it.
+    if (apple2.kbd | button[0] | button[1]) < $80 {
+        waited += 1
+    }
+}
+
 fn seed_random() {
     // Seed the level generator's random numbers when fire starts a game (spec section 7): the reads since the
-    // start, and the passes video.wait_frame() spent waiting, which depend on when fire was pressed within a
-    // tick. The Apple II has no timer to read.
+    // start, and the passes of the waits for a tick until fire was pressed (a press in a tick's work, not its
+    // wait, counts as one at the end of the wait before). The Apple II has no timer to read.
     levelgen.rnd_a = seed
-    levelgen.rnd_b = video.spins.lo
-    levelgen.rnd_c = video.spins.hi
-    levelgen.rnd_x = seed ^ video.spins.lo
+    levelgen.rnd_b = waited.lo
+    levelgen.rnd_c = waited.hi
+    levelgen.rnd_x = seed ^ waited.lo
 }

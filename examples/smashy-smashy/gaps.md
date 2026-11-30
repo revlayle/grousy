@@ -499,8 +499,8 @@ scratch test on the final build):
 
 So a drawing takes a bit more than a tick (20,460), and the game draws about every second tick: 1,908 drawings in
 3,781 ticks, 25 a second. The logic keeps its 50 ticks a second: 20,410 cycles a tick on a IIe (20,436 is exactly
-50 ticks in 60 frames), and 20,575 on a II+ (20,885 over its first 3,000 frames), whose ticks are estimated from
-what was done (a tick's logic as 32 units of about 290 cycles, an object as 15).
+50 ticks in 60 frames). On a II+ the ticks are estimated from what was done. The speeds first given for it here
+(20,575 and 20,885 cycles a tick) were without the joystick it needs: "Apple II review fixes", below.
 
 - **The vertical blank was missed at first** (a IIe ran 44 ticks a second): it lasts 4,550 cycles, and the shared
   logic had gaps of more than 13,000 with no `video.poll()`. The logic now calls it before each enemy, after an
@@ -592,8 +592,8 @@ not look at the file's type or aux type, and it cannot tell that a file is cut s
   12 s by the clock, sampled every half second. HOW TO PLAY lasted 12 to 13 s there, not 10. Its frames are the
   right length: 59,902 passes of a 17-cycle loop in 60 frames, about 17,000 cycles a frame. So no tick is lost.
 - **A II+ showed the pages too briefly** (HOW TO PLAY for 297 ticks' time, SCORING for 353), since its estimate
-  counted a tick of play's logic. `video.logic` now has the estimate: 27 units for the title and 2 for a page. The
-  title, HOW TO PLAY and SCORING take 502, 515 and 614 ticks' time on a II+, and 500, 510 and 609 on a IIe, with
+  counted a tick of play's logic. `video.logic` now has the estimate: 27 units for the title and 2 for a page. The numbers here are
+  from before the review fixes below. The title, HOW TO PLAY and SCORING take 502, 515 and 614 ticks' time on a II+, and 500, 510 and 609 on a IIe, with
   the pages' drawing. A pause and the game over still count a tick of play's logic, so on a II+ their ticks are short.
 - **The map rebuild's slices:** one slice a tick (step 1's choice) took 44 to 50 ticks for a rebuild. In the same
   harness, finished or restarted rebuilds took 16 or 17 frames on the C64 and 10 to 14 on the Atari. With three
@@ -602,3 +602,51 @@ not look at the file's type or aux type, and it cannot tell that a file is cut s
   slices); `frame_lines()` polls before each, and the II+'s estimate counts 6 units for each.
 - **The polls with three slices:** the longest time between two in the scripted game is 4,177 cycles. The limit is
   4,550, so the margin is small. Level generation does not poll; it runs only during READY?.
+
+## V1 batch 4, Apple II review fixes: the II+'s speed and the random seed (2026-11-29)
+
+**The II+'s speed.** A II+ needs a joystick, and the harness had none, so the joystick's time was never measured.
+With one added to `Apple2Chips` (11 cycles a count), a scripted game ran at 44.3, 43.6 and 43.9 ticks a second on
+levels 1, 5 and 9 (6,000 frames each). There were two causes:
+
+- **The joystick was not in the estimate:** `read_stick()` takes 1,450 to 2,200 cycles, about 1,750 on average.
+- **Time was lost after each drawing:** at most 70 units were carried to the next tick, less than a drawing of 6
+  objects (90). Drawing every second tick, the estimate came to 154 units for 140, but the 14 over were dropped each
+  time, so it never skipped a second drawing to catch up. `MAX_SPENT` is now more than a drawing of 6 objects.
+
+Measured in the same runs, and the estimate now. A unit is a pass of `pass()`, 321 cycles: 290 before, but it now also
+looks at the buttons and the keyboard for the seed, below.
+
+| | Cycles | Units |
+|---|---|---|
+| A tick | 20,436 (exactly 50 a second) | 64 (`TICK`) |
+| A tick of play, without the joystick, the drawing and the waits | 8,740 to 9,080 | 28 (`LOGIC`) |
+| `read_stick()` | 1,710 | 5 (`STICK`) |
+| An object drawn, with its share of the erasing | 4,330 to 4,600 | 14 (`DRAWN`) |
+| A rebuild slice | 1,680 | 5 (`SLICE`) |
+| The most carried | | 90 (`MAX_SPENT`) |
+
+`spent`, a `u8`, can reach at most 250 in play (90, 3 slices, the joystick, the logic and 8 objects); in the runs it
+reached 197. The speed is sensitive to the estimates: `STICK` as 6 gave 50.9 to 51.3 ticks a second, and `DRAWN` as
+13 (with `STICK` as 5 and `MAX_SPENT` as 100) gave 48.5 to 48.8. The final build:
+
+| II+ with a joystick | 6,000 frames (a scratch test) | 2,500 frames (the suite's test) |
+|---|---|---|
+| Level 1 | 20,366 cycles a tick, 50.2 a second | 20,708, 49.4 |
+| Level 5 | 20,386, 50.2 | 20,652, 49.5 |
+| Level 9 | 20,223, 50.6 | 20,373, 50.2 |
+
+It draws in about two ticks of five (about 20 drawings a second; before, in about half the ticks). What is
+left of the difference from 50 is the estimate's error, which changes with the game. The title, HOW TO PLAY and
+SCORING take 501, 505 and 602 ticks' time with a centred joystick, and 504, 508 and 606 without one (500, 511 and
+609 on a IIe).
+
+**The random seed.** On a II+ (and a IIc) the wait's passes were not counted, so there were only 256 seeds, all from
+the number of reads. On a IIe they were counted to the end of the tick, so all presses in one tick gave the same
+seed: the 8 presses in one tick of the new test gave one seed on each machine. Now `input.count_wait()`, in
+each pass of both waits, stops counting when a button or a key goes down. The 8 presses, 600 cycles apart, give 8
+seeds on both machines, and a press 256 reads later gives another. A press during a tick's work, not in its wait, is
+not told apart from others in the same work. On a II+ a pass is 321 cycles, so presses closer than that may not be either.
+
+The build is 22,214 bytes (45 more), with 363 free after the variables and 23 at the end of `$1FFF`, as before.
+The longest time between polls in the sprite test's game is still 4,177 cycles.

@@ -12,7 +12,7 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,169 bytes, and attract.bin
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,214 bytes, and attract.bin
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
@@ -73,8 +73,8 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   colours. The sprites (`sprites`) are drawn in software on the page not on show, each frame stored once
   and shifted and masked through tables; erasing one draws the map's tiles again. No scrolling, so the actors
   jitter and the speaker thumps in place of the shake. The logic runs 50 ticks a second, counted from the vertical
-  blank on a IIe and estimated from the work done on a II+; the drawing, about every second tick, gives way when
-  a tick is due. Speaker sound. The title is lo-res with four lines of text; it and the pages (`attract`) are an
+  blank on a IIe and estimated from the work done on a II+; the drawing, about every second tick (on a II+ with
+  a joystick about two in five), gives way when a tick is due. Speaker sound. The title is lo-res with four lines of text; it and the pages (`attract`) are an
   overlay in hi-res page 2's memory, which the game draws over, so `title` loads it again after each game.
 
 `gaps.md` is the port's gap log: what writing the game in Tern found, and the cycle measurements behind the Atari
@@ -91,11 +91,12 @@ none of these, so these results are the test harness's.
   kills, high score, the screen and the sprites after 2,500 frames of a scripted joystick (through the title into
   a game, running, jumping and smashing; the first game ends and the second is being played).
 - `expected/apple2-tick-2000.txt` (Apple II): the game logic's state after 2,000 ticks of play, over more than one
-  game, each with a set seed, the script going on by ticks. It does not depend on how fast the code runs.
+  game, each with a set seed, the script going on by ticks, on a IIe with the keys and a II+ with the joystick. It does not depend on how fast the code runs.
 - `expected/levels.txt` (the C64, the Atari and the Apple II): 20 levels generated from set seeds, with their
   platforms and links, and a hash of their route tables. Every machine is compared with this one file.
-- More Apple II tests (`Apple2Chips`: the vertical blank, the keyboard and a
-  button) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; play a scripted
+- More Apple II tests (`Apple2Chips`: the vertical blank, the keyboard, a
+  button and a joystick) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; check
+  a II+'s speed with the joystick on three levels, and each game's random seed on both machines; play a scripted
   game on a IIe and check the background of both pages, the player's pixels and the ticks; complete a level; load the title again after a game, or wait for the disk;
   and time the title and the pages on both machines.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
