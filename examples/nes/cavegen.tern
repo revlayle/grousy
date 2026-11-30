@@ -1,0 +1,56 @@
+// The cave example's generator, in bank 0 (caves.tern places it): random rock, then a few passes in
+// which each cell becomes rock when most of the 9 cells around it and itself are rock.
+
+import mem
+import random
+import cavemap
+
+const ROCK = 102            // of 256 cells, how many start as rock
+const PASSES = 4
+
+// Makes a new cave from the random numbers.
+fn make() {
+    mem.fill(addr(cavemap.cells), 1, cavemap.SIZE)
+    scatter()
+    for _ in 0..PASSES {
+        smooth()
+    }
+}
+
+// Random rock and open cells inside the border, which stays rock.
+fn scatter() {
+    var row: ptr u8 = addr(cavemap.cells) + cavemap.COLUMNS
+    for _ in 1..cavemap.ROWS - 1 {
+        for x in 1..cavemap.COLUMNS - 1 {
+            if random.next16().lo >= ROCK {
+                row[x] = 0
+            }
+        }
+        row += cavemap.COLUMNS
+    }
+}
+
+// One pass, from cells to next, which is then copied back.
+fn smooth() {
+    mem.copy(addr(cavemap.next), addr(cavemap.cells), cavemap.SIZE)
+    var above: ptr u8 = addr(cavemap.cells)
+    var row: ptr u8 = addr(cavemap.cells) + cavemap.COLUMNS
+    var below: ptr u8 = addr(cavemap.cells) + 2 * cavemap.COLUMNS
+    var out: ptr u8 = addr(cavemap.next) + cavemap.COLUMNS
+    for _ in 1..cavemap.ROWS - 1 {
+        for x in 1..cavemap.COLUMNS - 1 {
+            var rock = above[x - 1] + above[x] + above[x + 1]
+            rock += row[x - 1] + row[x] + row[x + 1]
+            rock += below[x - 1] + below[x] + below[x + 1]
+            out[x] = 0
+            if rock >= 5 {
+                out[x] = 1
+            }
+        }
+        above += cavemap.COLUMNS
+        row += cavemap.COLUMNS
+        below += cavemap.COLUMNS
+        out += cavemap.COLUMNS
+    }
+    mem.copy(addr(cavemap.cells), addr(cavemap.next), cavemap.SIZE)
+}

@@ -668,11 +668,11 @@ a $0003 u8 = 21 ($15)
   calls `level_api.update()` and whichever level is loaded answers. Each function must match its
   routine's registers and `keeps`; each `volatile var` of the interface is `data` of the same name,
   type and address in the module. See `examples/c64/stages.tern`.
-- Banks (NES, UxROM): `import level1 @ levels[0]` puts a module in bank 0 of the bank area
-  `levels` (`$8000..=$BFFF bank levels` after `cartridge uxrom vertical`). It is not loaded: the
-  program shows the bank with `uxrom.select(0)` before calling into it, and the compiler does not
+- Banks (NES, UxROM and MMC1): `import level1 @ levels[0]` puts a module in bank 0 of the bank area
+  `levels` (`$8000..=$BFFF bank levels` after `cartridge uxrom vertical` or `cartridge mmc1 vertical`). It is not loaded: the
+  program shows the bank with `uxrom.select(0)` (`mmc1.select(0)`) before calling into it, and the compiler does not
   check that. Modules with the same number share the bank; `implements` works as for overlays. See
-  `examples/nes/scroll.tern`.
+  `examples/nes/scroll.tern` and `examples/nes/caves.tern`.
 - Plug-ins: `export level_api` in a binary takes its entries from a hand-written interface module
   (routines at fixed addresses, with `setup` at the start of the binary's first program area, and
   `volatile var`s the binary defines as `data` at the same address); each function must match its
@@ -784,6 +784,7 @@ out $0974 [u8; 3] (3 bytes):
 | `apple2` (Apple II) | `put` (COUT itself), `print`, `cursor`, `inverse`, `flashing`, `normal`, `home`, `put_hex`, `read_key`, `bell`, `wait`; `TEXT_ROWS`; soft switches `show_text`, `show_graphics`, `show_mixed`, `show_full`, `show_page1`, `show_page2`, `show_lores`, `show_hires`; hi-res: `draw_page` (`$20` or `$40`), `clear`, `plot(x, y)`, `HIRES_ROWS`; `kbd`, `key()`, `click`, `tone`; `mli(command, parameters)`, `exit` |
 | `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; the NMI part `vblank()` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank: `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |
 | `uxrom` (NES) | `select(n)`: shows bank n at `$8000-$BFFF` on UxROM (writes n over a table holding n, for the board's bus conflicts) |
+| `mmc1` (NES) | `select(n)`: shows bank n (0-14) at `$8000-$BFFF` on MMC1, in five writes; a compile error where an interrupt handler reaches it |
 | `io` (C64) | disk files through the KERNAL: `load`, `save`, `open`, `read`, `write`, `close`, the command channel |
 | `io` (Apple II) | files through the ProDOS MLI, one open at a time (a 1 KB buffer `@ align(256)`), ProDOS paths in `apple2` codes, partial (`"SCORES"`, next to the program) or full (`"/GAMES/SCORES"`), at most 64 characters, lowercase allowed: the Atari's `open` (`io.READ`, `io.WRITE`: creates a BIN file or empties it), `read`, `write`, `close`, `load`, `save` (a BIN file with `src` as its aux type), `status()` (the MLI's code: 0 is success; `ST_EOF` `$4C`, `ST_NOT_FOUND` `$46`), and `load_bin(name, n)` for overlay files (a BIN file loads at its aux type; another type or aux type 0 fails with `$4A`); `true` means it failed |
 | `io` (Atari) | files through CIO on IOCB 1, one open at a time, names with their device (`"D1:SCORES.DAT"`, `"H:..."`): `open(name, n, io.READ or io.WRITE)`, `read(dst, n: u16)` (returns the count), `write`, `close`, `status()` (CIO's code: below 128 is success, not only `ST_OK`; `ST_EOF`, `ST_NOT_FOUND`), `load(name, n, dst, max)`, `save(name, n, src, count)`, `load_xex(name, n)` for overlay files; `true` means it failed |

@@ -1,0 +1,10 @@
+// The cave example's map, in the fixed bank, where the code of both banks uses it. The map and its
+// next version are 3,840 bytes, more than the NES's own RAM, so they go in the board's.
+
+const COLUMNS = 64
+const ROWS = 30
+const SIZE = COLUMNS * ROWS
+
+// Row by row: 1 for rock, 0 for open. An array longer than 256 is used through pointers.
+var cells: [u8; SIZE]
+var next: [u8; SIZE]

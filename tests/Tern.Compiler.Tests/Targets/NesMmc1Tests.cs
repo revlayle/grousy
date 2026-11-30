@@ -191,6 +191,95 @@ public class NesMmc1Tests : TempFolderTest
         Assert.Equal(0, r.Address("nes.oam") & 0xFF);
     }
 
+    [Fact]
+    public void A_reset_from_any_state_of_the_board_starts_the_program_again()
+    {
+        // Run in Mesen too. The first run leaves bank 1 at $C000 (PRG mode 2 keeps bank 0, where the code is, at $8000),
+        // the RAM off and two bits in the shift register, so the reset goes through bank 1's vector and stub.
+        Write("trash", """
+            asm fn reset() {
+                lda #$08
+                ldy #5
+            .control:
+                sta $8000
+                lsr a
+                dey
+                bne .control
+                lda #$1F
+                ldy #5
+            .chr:
+                sta $A000
+                lsr a
+                dey
+                bne .chr
+                lda #$11
+                ldy #5
+            .prg:
+                sta $E000
+                lsr a
+                dey
+                bne .prg
+                lda #1
+                sta $8000
+                sta $8000
+                jmp ($FFFC)
+            }
+            """);
+        var main = """
+            import nes
+            import mmc1
+            import trash @ levels[0]
+            import other @ levels[1]
+            memory {
+                cartridge mmc1 horizontal
+                $8000..=$BFFF bank levels
+            }
+            var big: [u8; 1537]
+            var runs: u8
+            var cleared: u8
+            fn main() {
+                // CHR RAM keeps its bytes through the reset. The first read of ppu.value gives its old buffer.
+                nes.ppu_address($1FF0)
+                runs = nes.ppu.value
+                runs = nes.ppu.value
+                var p: ptr u8 = addr(big) + 1530
+                cleared = p[6]
+                p[6] = 99
+                if runs != 3 {
+                    nes.ppu_fill($1FF0, 3, 1)
+                    mmc1.select(0)
+                    trash.reset()
+                }
+            }
+            """;
+        Write("other", "data MARK: [u8; 4] = [1, 2, 3, 4]\n");
+        var r = RunNes(main, Write("main", main));
+        Assert.Equal((3, 0, 99), (r.U8("runs"), r.U8("cleared"), r.U8("big", 1536)));
+        Assert.Equal(4, r.Result.File[4]);      // bank 1 is not the fixed one
+        Assert.Equal((0x2000, 0x2400), (r.Nes!.Map(0x2400), r.Nes.Map(0x2800)));
+    }
+
+    [Fact]
+    public void The_caves_example_makes_the_same_cave_as_in_mesen()
+    {
+        // The done-when example of MMC1: code in two banks, and 3,840 bytes of variables past $0800.
+        var path = AsmTests.FindExample("caves.tern", "nes");
+        var program = TernCompiler.Compile(File.ReadAllText(path), Platform.Nes, sourcePath: path);
+        Assert.InRange(program.Symbols["cavegen.make"], 0x8000, 0xBFEF);
+        Assert.InRange(program.Symbols["cavedraw.draw"], 0x8000, 0xBFEF);
+        int cells = program.Symbols["cavemap.cells"];
+        Assert.InRange(cells, 0x6000, 0x7FFF);
+        var run = Runner.Run(program, new RunOptions { MaxCycles = 120 * NesBus.FrameCycles });
+        Assert.Empty(run.IndexErrors);
+        Assert.Equal(1, run.Nes!.SelectedBank);
+        Assert.Equal(0x1E, run.Nes.Mask);
+        // Mesen's hash of both maps ($6000-$6EFF).
+        Assert.Equal(358562, run.Ram.Bytes[0x6000..0x6F00].Aggregate(0, (hash, b) => (hash * 31 + b) % 1000003));
+        // The map is on the two nametables, 32 columns each.
+        for (int row = 0; row < 30; row++)
+            Assert.Equal(run.Ram.Bytes[(cells + row * 64)..][..64], run.Nes.Nametable(0)[row].Concat(run.Nes.Nametable(1)[row]));
+    }
+
     // ---------- Variables ----------
 
     [Fact]

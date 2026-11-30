@@ -1,0 +1,72 @@
+// Random caves on MMC1, whose RAM holds what the NES's 2 KB cannot: the map and its next version,
+// 3,840 bytes (cavemap.tern). The generator is in bank 0 (cavegen.tern), and the graphics in bank 1
+// (cavedraw.tern). Left and right scroll over the cave, and A makes a new one.
+//
+// tern --target nes caves.tern writes caves.nes; Mesen runs it.
+
+import nes
+import mmc1
+import random
+import cavegen @ world[GENERATOR]
+import cavedraw @ world[GRAPHICS]
+
+memory {
+    cartridge mmc1 vertical
+    $8000..=$BFFF bank world
+}
+
+const GENERATOR = 0
+const GRAPHICS = 1
+
+var scroll_x: u8
+var nametable: u8           // NAMETABLE_2400 while the second nametable is at the left edge
+
+// Vblank. It selects no bank: on MMC1 only main may.
+interrupt fn frame() {
+    nes.vblank()
+    nes.ppu.ctrl = nes.NMI_ON | nametable
+    nes.scroll(scroll_x, 0)
+}
+data nmi_vector: u16 @ $FFFA = addr(frame)
+
+// Makes a cave and draws it, with rendering off.
+fn new_cave() {
+    nes.render_off()
+    mmc1.select(GENERATOR)
+    cavegen.make()
+    mmc1.select(GRAPHICS)
+    cavedraw.draw()
+    nes.wait_frame()
+    nes.render_on()
+}
+
+fn main() {
+    random.seed(1)
+    mmc1.select(GRAPHICS)
+    cavedraw.load()
+    nes.hide_sprites()
+    nes.ppu.ctrl = nes.NMI_ON
+    new_cave()
+    var before: u8 = 0
+    while true {
+        nes.wait_frame()
+        var now = nes.pad(1)
+        if now & nes.BTN_RIGHT != 0 {
+            scroll_x += 1
+            if scroll_x == 0 {
+                nametable ^= nes.NAMETABLE_2400
+            }
+        } else if now & nes.BTN_LEFT != 0 {
+            if scroll_x == 0 {
+                nametable ^= nes.NAMETABLE_2400
+            }
+            scroll_x -= 1
+        }
+        // A, newly pressed. The seed is the number of frames so far, so it depends on when A is pressed.
+        if now & nes.BTN_A != 0 && before & nes.BTN_A == 0 {
+            random.seed(nes.frames as u16 + 1)
+            new_cave()
+        }
+        before = now
+    }
+}
