@@ -21,7 +21,7 @@ fn load() {
 }
 
 // Draws the map: its left 32 columns in the first nametable, the others in the second. A cell is
-// its tile's number.
+// its tile's number. Called just after an NMI, so that none comes while half() sets an address.
 fn draw() {
     half(addr(cavemap.cells), $2000)
     half(addr(cavemap.cells) + 32, $2400)

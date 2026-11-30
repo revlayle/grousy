@@ -280,6 +280,39 @@ public class NesMmc1Tests : TempFolderTest
             Assert.Equal(run.Ram.Bytes[(cells + row * 64)..][..64], run.Nes.Nametable(0)[row].Concat(run.Nes.Nametable(1)[row]));
     }
 
+    [Fact]
+    public void The_caves_example_sets_its_ppu_addresses_away_from_the_nmi()
+    {
+        // The handler's read of $2002 between the two writes of an address would break it. A is pressed
+        // every 150 frames, and after each cave is made comes a longer delay (an eighth of a frame more), so
+        // that the caves are ready at different times in the frame.
+        const int caves = 9, every = 150;
+        var path = AsmTests.FindExample("caves.tern", "nes");
+        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes);
+        int make = program.Symbols["cavegen.make"], select = program.Symbols["mmc1.select"], setAddress = program.Symbols["nes.ppu_address"];
+        int made = 0;
+        bool delay = false;
+        var set = new List<int>();          // cycles after the start of the frame
+        Run.Of(program, maxCycles: (caves + 1L) * every * NesBus.FrameCycles, buttons: (frame, _) => (byte)(frame % every == 0 ? 0x80 : 0), until: run =>
+        {
+            if ((run.Nes!.Control & 0x80) == 0) return false;
+            if (run.Cpu.PC == make && run.Nes.SelectedBank == 0) delay = true;
+            if (run.Cpu.PC == select && delay)
+            {
+                run.Cpu.Stall(made++ * NesBus.FrameCycles / 8);
+                delay = false;
+            }
+            if (run.Cpu.PC == setAddress) set.Add((int)(run.Cpu.Cycles % NesBus.FrameCycles));
+            return set.Count == 2 * caves;
+        });
+        Assert.Equal(caves, made);
+        for (int i = 0; i < caves; i++)
+        {
+            Assert.InRange(set[2 * i], 0, 2_000);               // just after the handler
+            Assert.InRange(set[2 * i + 1], 10_000, 25_000);     // and long before the next one
+        }
+    }
+
     // ---------- Variables ----------
 
     [Fact]

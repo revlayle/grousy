@@ -29,12 +29,15 @@ interrupt fn frame() {
 }
 data nmi_vector: u16 @ $FFFA = addr(frame)
 
-// Makes a cave and draws it, with rendering off.
+// Makes a cave and draws it, with rendering off. The handler still runs: if it came between
+// ppu_address()'s two writes, its scroll() would break the address. So the drawing starts just after
+// a frame's handler: it sets the first address at once, and the second about half a frame later.
 fn new_cave() {
     nes.render_off()
     mmc1.select(GENERATOR)
     cavegen.make()
     mmc1.select(GRAPHICS)
+    nes.wait_frame()
     cavedraw.draw()
     nes.wait_frame()
     nes.render_on()

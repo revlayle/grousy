@@ -100,7 +100,12 @@ module's variables are in RAM, usable from anywhere. Code is in ROM and variable
 default encoding: text needs an `encoding` of the game's tiles and `default encoding` (or a prefix).
 The program sets the NMI vector itself: `data nmi_vector: u16 @ $FFFA = addr(frame)`, with
 `frame` an `interrupt fn` that calls `nes.vblank()` first (sprite DMA, frame count); `main` loops on
-`nes.wait_frame()`. `tern run` models PPU memory and sprite memory (not pixels), the vblank flag
+`nes.wait_frame()`. Turning rendering off is not enough for `main` to write PPU memory while that
+handler runs: an NMI between the two writes of `nes.ppu_address` (`nes.ppu_copy`, `nes.ppu_fill` and
+`nes.set_palette` start with it) breaks the address, since `nes.scroll` reads `$2002`. Write with the
+NMI off, or call `nes.wait_frame()` (with the NMI on) just before and set every address well before
+the next NMI, as `caves.tern` does. If the handler sets the PPU address itself, keep the NMI off for
+all of `main`'s `nes.ppu.value` reads and writes. `tern run` models PPU memory and sprite memory (not pixels), the vblank flag
 (cleared by a read of `$2002` or at the end of vblank, as on the NES), the NMI each frame, the UxROM
 latch, MMC1's banks, mirroring and RAM, `brk` into the program's IRQ handler, and no buttons on the pads; `--screen` shows nametable
 0, each tile as the character the program's default encoding gives it. Graphics show in Mesen:
