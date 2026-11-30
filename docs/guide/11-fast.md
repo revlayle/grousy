@@ -122,3 +122,48 @@ tern run --target c64 game.tern --profile                      // the cycles of 
 The emulator is a 6502 with plain RAM and stand-ins for a few ROM routines on each machine; the chips are not emulated. What each target has: [C64](06-c64.md#67-tern-run-on-the-c64), [Atari](07-atari.md#76-tern-run-on-the-atari), [Apple II](08-apple2.md#85-tern-run-on-the-apple-ii), [NES](09-nes.md#97-tern-run-on-the-nes). `--screen` shows the text screen (on the NES, nametable 0).
 
 A run does not start from a cleared machine. Memory outside the program is filled with bytes from a fixed seed, and A, X, Y and the carry, overflow and negative flags are not zero (decimal mode is off), so a program that reads memory it never wrote, or a register it never loaded, goes wrong in `tern run` as it would on the machine, rather than getting a lucky 0. The seed is fixed, so every run repeats exactly. The text screen starts blank, and input reads as idle: no key pressed, joysticks centered, buttons up (each machine's section lists the values). Give input with `--set`. Other I/O registers and OS variables hold the seeded bytes.
+
+## 11.12 Build a 16-bit value or a pointer from two bytes, one half at a time
+
+Shifting one byte and combining it with the other makes the compiler widen both bytes and use a 16-bit temporary:
+
+```
+p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8     // 34 bytes, 53 cycles
+```
+
+Set each half of a local `u16` instead, and each byte goes straight to its place:
+
+```
+data lo: [u8; 4] = [1, 2, 3, 4]
+data hi: [u8; 4] = [$20, $24, $28, $2C]
+var y: u8
+var page: u8
+var col: u8
+var p: ptr u8 @ zp
+
+fn set_row() {
+    var t: u16 = 0               // no code for the 0, and no copy of t
+    t.lo = lo[y] + col
+    t.hi = hi[y] ^ page
+    p = t as ptr u8              // 18 bytes, 31 cycles
+}
+```
+
+Both counts include the function's `rts`, with the tables not crossing a page. Use a local for `t`: with a global `u16`, which must also be stored, it is 26 bytes and 43 cycles. When the addresses can be in a table of pointers, `p = rows[y] + base` (with a `u16` `base`) costs the same: 18 bytes and 31 cycles.
+
+## 11.13 An index used next to `p[k]`: try an `inline fn` with `using X`
+
+`d[0]` through a pointer needs Y. If a loop's counter is in X, another index in the same statement needs Y too, so Y is loaded again and again. An `inline fn` that takes the index `using X` leaves Y for the pointer:
+
+```
+inline fn put(b: u8 using X) { d[0] = (d[0] | opaque[b]) ^ flip[b] }
+```
+
+The loop's counter then moves to memory, which costs cycles on every pass. So the gain depends on how much work each pass does:
+
+| Loop | Without the helper | With it |
+|---|---|---|
+| One byte per pass, 14 passes | 769 cycles | 744 |
+| Three bytes per pass, 14 passes (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.tern`) | 2,565 | 2,326 |
+
+With one byte per pass it saves only about 2 cycles per pass; with three, about 17. Compare both versions of your loop with `tern bench`.
