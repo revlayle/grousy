@@ -17,7 +17,8 @@ namespace Tern.Compiler.Tests;
 /// </list>
 /// <see cref="Rom"/> puts the ROM's machine bytes and its WAIT routine in memory.
 /// </summary>
-/// <param name="key">The key held in a frame (its code, bit 7 clear), or 0.</param>
+/// <param name="key">The code of the last key pressed while any key is down in a frame, or 0: a key let go while
+/// another stays down changes nothing. Bit 7 set where it was clear: the same key pressed again, or a repeat.</param>
 /// <param name="button">Whether button 0 (Open Apple) is down in a frame.</param>
 /// <param name="stick">The joystick's position in a frame (0-255 each way, 128 the centre); null: no joystick.</param>
 public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func<long, bool> button,
@@ -80,7 +81,8 @@ public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func
     private void Keys()
     {
         byte now = key(Frame);
-        if (now != _down && now != 0) _code = (byte)(now | 0x80);
+        bool again = now >= 0x80 && _down < 0x80;
+        if (now != 0 && (again || (now & 0x7F) != (_down & 0x7F))) _code = (byte)(now | 0x80);
         _down = now;
     }
 

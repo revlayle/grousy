@@ -12,7 +12,7 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,247 bytes, and attract.bin
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,340 bytes, and attract.bin
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
@@ -29,7 +29,7 @@ that keeps the program off the hi-res pages and has an overlay area in page 2: t
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
 - **Apple II** (in progress): put the `.system` file and the overlay on a ProDOS disk (in the Tern repository, in
   PowerShell, ``pwsh tests/tools/apple2-disk.ps1 smashy-smashy.system smashy.po attract.bin@`$4000``) and boot it, on
-  a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game. A joystick, or on a IIe the arrow keys with Open Apple or the space bar as fire.
+  a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game. A joystick, or on a IIe the arrow keys with Open Apple or the space bar as fire. The keyboard gives only the last key pressed, so the space bar keeps the left or right arrow held just before it.
 
 ## Controls
 
@@ -98,7 +98,8 @@ none of these, so these results are the test harness's.
   button and a joystick) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; check
   a II+'s speed with the joystick on three levels, and each game's random seed on both machines; play a scripted
   game on a IIe (level 1 with the keys, level 5 with the joystick) and check the background of both pages, the
-  player's pixels, the ticks and the time between polls; check the joystick's limits, and that each burst of
+  player's pixels, the ticks and the time between polls; check the joystick's limits, the space bar pressed
+  with an arrow held (on the reads, and as two jumps to the right in play), and that each burst of
   noise differs; complete a level; load the title again after a game, or wait for the disk;
   and time the title and the pages on both machines.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra

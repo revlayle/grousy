@@ -736,3 +736,72 @@ The build is 22,247 bytes (33 more: 11 for the polls, 22 for the noise). There a
 
 **The AppleWin check:** it matched at 30 s on this build (one run, 0.00% of the pixels different). An error while
 a shot is compared now stops the script and is the error shown (a test, with `TERN_REAL=1`).
+
+## V1 batch 4, Apple II third follow-up review, and the space bar with an arrow held (2026-11-30)
+
+**The poll in `pick()`.** One before each try for a respawned enemy's place. Scratch runs in the harness: 6,000 frames
+each, without pauses, on levels 1, 5, 9, 14 and 20, with 4 pseudo-random scripts each. The scripts for the keys use
+the space bar as fire in half of the runs and button 0 in the others.
+
+| Machine | Runs | Ticks a second | Longest gap between polls | Without the poll in `pick()` |
+|---|---|---|---|---|
+| IIe, keys | 20 | 49.98 to 50.10 | 3,525 | 3,604 |
+| IIe, joystick | 20 | 49.3 to 49.9 | 3,525 | 3,534 |
+| II+, joystick | 20 | 49.3 to 50.9 | not used there | not run |
+
+The review's gaps of 3,836 and 3,703 (3,507 and 3,467 with the poll) come from its own scripts, which are not
+recorded, so they were not reproduced here. Its estimate of 4,800 for four slow tries no longer applies. The 3,538
+above is from the build before this one, with other scripts, which were not run again. All 60 runs are on the final
+build, and none had an index error.
+
+**The space bar with an arrow held** (found by the developer, on a IIe's keys): the player jumped straight up. The
+keyboard has only the last key pressed, so the space bar hid the arrow.
+
+A probe in AppleWin (an enhanced IIe) printed `$C000`, `$C010` and a count of frames at each press and each change
+of the bit for a key down. Window messages were the keys:
+
+| Keys | What the program saw |
+|---|---|
+| Right down, then space down | the space bar's code; a key is down |
+| Space held for 2 s, with no repeats sent | nothing more |
+| 30 repeats of the space bar, sent about every 50 ms | presses, 2 to 8 frames apart |
+| Space let go, right still down | nothing: still the space bar's code, and a key is down |
+| Space again | one press |
+| Space and right let go | no key is down |
+
+So keeping the arrow is not enough: while it is down, each later press of the space bar would look like the first one
+still held, and only the first would jump. `input.read()` now does two things:
+
+- **It keeps the left or right arrow held just before the space bar** (`key_dir`), until no key is down or another
+  key is pressed. Down is not kept, since it would end the jump. READY? does not read the controls, so
+  `draw_level()` forgets the arrow.
+- **While an arrow is kept, the space bar again is a new press** if 10 reads (`NEW_PRESS`) have passed since the
+  last press or repeat. AppleWin's repeats above were at most 8 frames, about 7 reads, apart. With no arrow, the
+  bit for a key down shows when the space bar is let go, so nothing changes.
+
+What is left, since the keyboard does not show it:
+
+- An arrow let go while the space bar is down still counts until the space bar is let go too.
+- The space bar let go while the arrow is down still counts as fire, so such a jump always has its full height.
+- The first repeat of a held space bar counts as a press. It comes after a longer wait, when a jump is usually
+  still in the air, where it does nothing. After a short jump, under something low, it can make one more.
+- Presses less than 10 reads (0.2 s) apart count as repeats.
+- An arrow pressed during a jump hides the space bar, as before, so the jump ends early.
+- **A real IIe's own repeat was not tried.** If it goes on with the space bar's code after the space bar is let go
+  with the arrow down, later presses are taken as repeats until the arrow is let go. An Apple key as fire has none
+  of these limits.
+
+Tests: the reads (what is kept and what is not, and a II+), presses 3, 9, 10 and 40 reads apart with each arrow and
+with none, the arrow forgotten over READY?, and two jumps to the right in play with the arrow down all the time (55 and
+56 pixels). The first versions of four cases failed on the old code: the steps, the
+two later presses, and the jumps. The reads' tests then moved from the title to play, and the READY? test was added.
+Each part of the fix undone alone (the kept arrow, the new press, the wait, the check for an arrow, 11 reads, the
+READY? line) fails at least one test.
+
+In AppleWin (an enhanced IIe), with the same kind of messages and no repeats: the space bar started a game. With right
+down all the time, two presses of the space bar each gave a jump, and the player went to the right. Two of the 8 shots
+were black, and the cause was not looked into. Nobody has played it with a real keyboard yet.
+
+The build is 22,340 bytes (93 more: 3 for the poll, 90 for the keys). There are 46 bytes free at the end of `$1FFF`
+and 103 after the variables, and 143 bytes of padding before them. The variables moved up by a page, so the room
+after them went down by 255. The C64's and the Atari's builds are byte for byte the same.

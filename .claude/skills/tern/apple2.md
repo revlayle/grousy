@@ -733,8 +733,19 @@ Its estimates now keep the game within about 6% of 50 ticks a second in the runs
 - **Keys.** `apple2.key()` takes a waiting key (bit 7 set), or returns 0. It sees presses, not holds.
   On a IIe or later, bit 7 of `$C010` says a key is down now, and `$C000` keeps its code after the
   key was taken. A read of `$C010` takes the waiting key, so read `$C000` first.
-- **One key at a time.** Holding an arrow hides the space bar. The Open Apple and Solid Apple keys
-  are the joystick's buttons 0 and 1 and work with any key, so make them the keyboard's fire buttons.
+- **One key at a time.** The keyboard gives only the last key pressed: the space bar hides an arrow
+  that is still held. When either key is let go while the other stays down, nothing changes. The Open
+  Apple and Solid Apple keys are the joystick's buttons 0 and 1 and work with any key, so make them
+  the keyboard's fire buttons.
+- **The space bar as fire or jump** needs two more things, or it stops the player, and only the first
+  press counts while an arrow stays down. `controls.tern` below does not do them; smashy smashy's
+  `apple2/input.tern` does:
+  - Keep the arrow held just before the space bar. Forget it when no key is down, when another key is
+    pressed, and after a time with no reads.
+  - While an arrow is kept, take a new press of the space bar (bit 7 of `$C000`) as fire pressed
+    again, but not a repeat. AppleWin passes on Windows' repeats, up to 8 frames apart when measured,
+    so smashy smashy wants 10 reads since the last press or repeat. The first repeat comes after
+    a longer wait, so it still counts as a press. A real IIe's own repeat has not been tried.
 - **A II+ shows no held key** and has no up or down arrow. A game that needs holds needs a joystick
   there.
 - **The joystick** is two timers. A read of `$C070` starts them, and bit 7 of `$C064` (x) and `$C065`

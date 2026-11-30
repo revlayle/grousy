@@ -304,6 +304,150 @@ public partial class ValidationTests
         Assert.Equal(used, r.U8("input.has_stick") != 0);
     }
 
+    private const byte LeftKey = 0x08, DownKey = 0x0A, RightKey = 0x15, EscKey = 0x1B, SpaceKey = 0x20, Again = 0x80;
+    private const byte EscBit = 0x20;
+
+    /// <summary>Runs the game's own reads of the controls (in play, after READY?) with one of
+    /// <see cref="Apple2Chips"/>'s keys for each, and gives held and pressed after each read.</summary>
+    private static (byte Held, byte Pressed)[] ReadKeys(CompileResult result, bool iie, byte[] keys)
+    {
+        int read = result.Symbols["input.read"], reads = 0;
+        byte at = 0;
+        Apple2Chips? chips = null;
+        var got = new List<(byte, byte)>();
+        Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
+                if (run.Cpu.PC != read || chips!.Frame < 400) return false;
+                if (++reads > 1) got.Add((run.U8("input.held"), run.U8("input.pressed")));
+                if (reads <= keys.Length) at = keys[reads - 1];
+                return reads > keys.Length;
+            },
+            bus: b => chips = new Apple2Chips(b, iie, _ => at, f => f is >= 60 and < 70));
+        Assert.Equal(keys.Length, got.Count);
+        return [.. got];
+    }
+
+    [Fact]
+    public void Smashy_smashy_keeps_the_arrow_held_before_the_space_bar_on_the_apple2()
+    {
+        // The developer's finding: the keyboard gives the last key pressed, so the space bar hid the arrow held and
+        // the player jumped straight up. Each step is a key and a number of reads: what is held in all of them, and
+        // pressed in the first only.
+        var result = CompileSmashyForTheApple2();
+        (byte Key, int Reads, byte Held, byte Pressed)[] steps =
+        [
+            (SpaceKey, 3, Fire, Fire),              // alone: no direction
+            (0, 3, 0, 0),
+            (RightKey, 3, Right, Right),
+            (SpaceKey, 3, Right | Fire, Fire),
+            (LeftKey, 3, Left, Left),               // another arrow: the new one, and no fire
+            (SpaceKey, 3, Left | Fire, Fire),
+            (0, 1, 0, 0),                           // no key is down: nothing is held
+            (SpaceKey, 3, Fire, Fire),              // and nothing is kept
+            (0, 1, 0, 0),
+            (RightKey, 3, Right, Right),
+            (DownKey, 3, Down, Down),
+            (SpaceKey, 3, Fire, Fire),              // down is not kept (it would end the jump), nor the arrow before it
+            (RightKey, 3, Right, Right),
+            (EscKey, 3, EscBit, EscBit),
+            (SpaceKey, 3, Fire, Fire),              // nor the arrow before another key
+            (LeftKey, 3, Left, Left),
+            ((byte)'A', 3, 0, 0),
+            (SpaceKey, 3, Fire, Fire),
+            (0, 1, 0, 0),
+        ];
+        var got = ReadKeys(result, true, [.. steps.SelectMany(s => Enumerable.Repeat(s.Key, s.Reads))]);
+        Assert.Equal(steps.SelectMany(s => Enumerable.Range(0, s.Reads).Select(i => (s.Held, i == 0 ? s.Pressed : (byte)0))), got);
+        // A II+ shows a press in one read, and no key held.
+        Assert.Equal([(Right, Right), (0, 0), (0, 0), (Fire, Fire), (0, 0)],
+            ReadKeys(result, false, [RightKey, RightKey, RightKey, SpaceKey, SpaceKey]));
+    }
+
+    [Theory]
+    [InlineData(40, true)]
+    [InlineData(10, true)]
+    [InlineData(9, false)]
+    [InlineData(3, false)]
+    public void Smashy_smashy_takes_the_space_bar_again_with_an_arrow_held_on_the_apple2(int after, bool press)
+    {
+        // With an arrow down, nothing shows that the space bar was let go, so its next press is told from a
+        // repeat by the reads since the last one. With no arrow, the repeats of a held space bar are never presses.
+        var result = CompileSmashyForTheApple2();
+        foreach (byte arrow in new byte[] { RightKey, LeftKey, 0 })
+        {
+            byte[] keys = [arrow, arrow, .. Enumerable.Repeat(SpaceKey, after), SpaceKey | Again, SpaceKey, SpaceKey];
+            int[] expected = press && arrow != 0 ? [2, 2 + after] : [2];
+            Assert.Equal(expected, ReadKeys(result, true, keys).Select((g, i) => (g.Pressed & Fire) != 0 ? i : -1).Where(i => i >= 0));
+        }
+    }
+
+    [Fact]
+    public void Smashy_smashy_jumps_twice_to_the_right_with_the_arrow_held_on_the_apple2()
+    {
+        // The same in play: the right arrow stays down, and the space bar is pressed twice, each time after a few
+        // ticks on the ground. Nothing shows when it is let go. The level is only its floor, with no enemies, and
+        // the player starts near its left edge.
+        const byte grounded = 0, rising = 1, dead = 6;
+        var result = CompileSmashyForTheApple2();
+        int read = result.Symbols["input.read"];
+        Apple2Chips? chips = null;
+        byte key = RightKey, last = grounded;
+        int reads = 0, ground = 0;
+        var jumps = new List<(int From, int To)>();
+        Run.Of(result, maxCycles: 900L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
+                if (run.Cpu.PC != read || chips!.Frame < 400) return false;
+                if (reads++ == 0)
+                {
+                    Array.Clear(run.Ram.Bytes, run.Address("tilemap.tiles"), 11 * 20);
+                    (run.Ram.Bytes[run.Address("actors.x")], run.Ram.Bytes[run.Address("actors.x") + 6]) = (20, 0);
+                    for (int i = 1; i <= 5; i++)
+                    {
+                        run.Ram.Bytes[run.Address("actors.state") + i] = dead;
+                        run.Ram.Bytes[run.Address("enemies.respawn_timer") + i] = 200;
+                    }
+                }
+                byte state = run.U8("actors.state");
+                int x = run.U16At("actors.x", 0, 6);
+                if (state == rising && last != rising) jumps.Add((x, x));
+                if (state == rising) jumps[^1] = (jumps[^1].From, x);
+                ground = state == grounded ? ground + 1 : 0;
+                last = state;
+                if (ground == 5) key = SpaceKey | Again;
+                else if (key != RightKey) key = SpaceKey;
+                return jumps.Count == 2 && state != rising;
+            },
+            bus: b => chips = new Apple2Chips(b, true, _ => key, f => f is >= 60 and < 70));
+        output.WriteLine(string.Join(", ", jumps));
+        Assert.Equal(2, jumps.Count);
+        Assert.All(jumps, j => Assert.InRange(j.To - j.From, 50, 60));      // 1.5 px a tick for about 38 ticks
+    }
+
+    [Fact]
+    public void Smashy_smashy_forgets_the_arrow_over_ready_on_the_apple2()
+    {
+        // READY? does not read the controls. An arrow held on the title and let go meanwhile does not count when
+        // the space bar is down as play starts: its first read has fire only.
+        var result = CompileSmashyForTheApple2();
+        int read = result.Symbols["input.read"], newGame = result.Symbols["game.new_game"], reads = 0;
+        bool started = false;
+        byte title = 0;
+        var r = Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == newGame) (started, title) = (true, run.U8("input.held"));
+                return started && run.Cpu.PC == read && ++reads == 2;
+            },
+            bus: b => new Apple2Chips(b, true, _ => started ? SpaceKey : RightKey, f => f is >= 60 and < 70));
+        Assert.Equal(2, reads);
+        Assert.Equal(Right | Fire, title);
+        Assert.Equal(Fire, r.U8("input.held"));
+    }
+
     [Fact]
     public void Smashy_smashy_makes_each_burst_of_noise_different_on_the_apple2()
     {
