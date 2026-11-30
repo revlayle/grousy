@@ -12,9 +12,6 @@ memory {
     $6000..=$BEFF program
 }
 
-// Names the overlay, or its import above would be warned as unused: only title and pages call it (gaps.md, 8).
-const _ATTRACT = attract.LETTERS
-
 fn main() {
     game.run()
 }
