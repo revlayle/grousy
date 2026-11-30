@@ -7,7 +7,7 @@ namespace Tern.Compiler.Tests;
 /// The NES platform (spec 12.2, M27): the cartridge line, the memory map, the startup code, the
 /// interrupt vectors and the iNES image, on NROM.
 /// </summary>
-public class NesTests
+public class NesTests : TempFolderTest
 {
     private const string Nrom = "memory {\n    cartridge nrom vertical\n}\n";
 
@@ -325,6 +325,87 @@ public class NesTests
     {
         var r = RunNes(Nrom + "var cartridge: u8\nfn main() { cartridge = 3 }");
         Assert.Equal(3, r.U8("cartridge"));
+    }
+
+    // ---------- A program needs main (spec 12.3) ----------
+
+    private const string NoBinary = "A NES program is a cartridge that starts in 'main', so it cannot be a binary without one. ";
+
+    /// <summary>Each board, with each way to export without main, the error's fix, and the export line with the fix followed.</summary>
+    public static TheoryData<string, string, string, string> ExportsWithoutMain()
+    {
+        var rows = new TheoryData<string, string, string, string>();
+        foreach (var board in Platform.Nes.Boards)
+        {
+            rows.Add(board.Name, "export f", "Add 'fn main()', and remove the 'export' line or give its table an address", "export f @ $E000");
+            rows.Add(board.Name, "export f, g", "Add 'fn main()', and remove the 'export' line or give its table an address", "");
+            rows.Add(board.Name, "export f @ $E000", "Add 'fn main()'", "export f @ $E000");
+            // A program with main cannot export a module, with or without an address.
+            rows.Add(board.Name, "export level_api", "Add 'fn main()', and remove the 'export' line", "");
+            rows.Add(board.Name, "export level_api @ $E000", "Add 'fn main()', and remove the 'export' line", "");
+        }
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(ExportsWithoutMain))]
+    public void Export_without_main_is_an_error_on_every_board(string board, string export, string fix, string followed)
+    {
+        File.WriteAllText(Path.Combine(_dir.FullName, "level_api.tern"), "fn setup() @ $C000\nfn f() @ $C003\n");
+        var path = Path.Combine(_dir.FullName, "main.tern");
+        string start = $"import level_api\nmemory {{\n    cartridge {board} vertical\n}}\n";
+        const string functions = "\nvar n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\n";
+
+        var e = Assert.Throws<CompileError>(() => TernCompiler.Compile(start + export + functions, Platform.Nes, sourcePath: path));
+        Expect.Message(e, 5, 8, NoBinary + fix);
+        Assert.Single(e.All);
+        Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
+
+        // Following the fix gives a program that builds.
+        TernCompiler.Compile(start + followed + functions + "fn main() { }\n", Platform.Nes, sourcePath: path);
+    }
+
+    [Fact]
+    public void Without_main_or_export_the_error_does_not_suggest_a_binary()
+    {
+        foreach (var board in Platform.Nes.Boards)
+            Expect.Error(() => Compile($"memory {{\n    cartridge {board.Name} vertical\n}}\nfn f() {{ }}"), 1, 1,
+                "The program has no 'fn main()'. Add 'fn main() { }'");
+    }
+
+    [Theory]
+    // main is there, but has an error of its own: only that one is reported.
+    [InlineData("export f\nfn f() { }\nfn main( { }")]
+    [InlineData("export f\nfn f() { }\nfn main(x: nothing) { }")]
+    // The parser drops this one without its name.
+    [InlineData("export f\nfn f() { }\nfunc main() { }")]
+    public void A_main_with_an_error_is_not_reported_missing(string source) =>
+        Assert.DoesNotContain(Error(Nrom + source).All, e => e.Description.Contains("cannot be a binary"));
+
+    [Fact]
+    public void A_program_with_main_exports_a_table_at_an_address_on_every_board()
+    {
+        foreach (var board in Platform.Nes.Boards)
+        {
+            var r = RunNes($$"""
+                memory {
+                    cartridge {{board.Name}} vertical
+                }
+                export f, g @ $E000
+                var n: u8
+                fn f() { n += 1 }
+                fn g() { n += 2 }
+                fn main() {
+                    asm {
+                        jsr $E000
+                        jsr $E003
+                        jsr $E003
+                    }
+                }
+                """);
+            Assert.Equal(5, r.U8("n"));
+            Assert.Equal(new[] { ("f", 0xE000), ("g", 0xE003) }, r.Result.Entries);
+        }
     }
 
     // ---------- Vectors and data ----------

@@ -246,6 +246,8 @@ public sealed partial class Checker
             // A main whose declaration had an error: the checks below would report it missing.
             if (mainModule.Scope.GetValueOrDefault("main") is ErrorSymbol) throw new FollowOnError();
             bool hasMain = mainModule.Scope.TryGetValue("main", out var mainSymbol) && mainSymbol is FunctionSymbol;
+            if (_platform.CartridgeRequired && !hasMain && mainModule.Syntax.Exports.Count > 0)
+                throw NoMainOnCartridge(mainModule);
             if (mainModule.Syntax.ExportTable is { } table)
             {
                 // export f, g @ $0900 in a program with main (spec 12.3).
@@ -277,7 +279,7 @@ public sealed partial class Checker
                     // main may be in a declaration the parser dropped.
                     if (mainModule.Syntax.HasSyntaxErrors) throw new FollowOnError();
                     throw new CompileError(new SourcePos(1, 1, mainModule.Path),
-                        "The program has no 'fn main()'. Add 'fn main() { }', or an 'export' line for a binary that another program calls");
+                        "The program has no 'fn main()'. Add 'fn main() { }'" + (_platform.CartridgeRequired ? "" : ", or an 'export' line for a binary that another program calls"));
                 }
                 main = realMain;
                 if (main.Parameters.Count > 0 || main.ReturnType.Kind != TypeKind.Void)
@@ -304,6 +306,23 @@ public sealed partial class Checker
             }
         });
         return new Entry(main, exports, exportedAs, exportTable);
+    }
+
+    /// <summary>
+    /// The error for <c>export</c> without <c>main</c> where every program is a cartridge, which no program
+    /// loads as a binary (spec 12.3). Following the fix leads to no other error about the export line.
+    /// </summary>
+    private CompileError NoMainOnCartridge(Module mainModule)
+    {
+        // main may be in a declaration the parser dropped.
+        if (mainModule.Syntax.HasSyntaxErrors) throw new FollowOnError();
+        var exports = mainModule.Syntax.Exports;
+        // A program with main cannot export a module (export level_api), with or without an address.
+        bool namesModule = exports.Any(e => !mainModule.Scope.ContainsKey(e.Name) && mainModule.Imports.ContainsKey(e.Name));
+        return new CompileError(exports[0].Pos,
+            $"A {_platform.Title} program is a cartridge that starts in 'main', so it cannot be a binary without one. Add 'fn main()'" +
+            (namesModule ? ", and remove the 'export' line"
+                : mainModule.Syntax.ExportTable is null ? ", and remove the 'export' line or give its table an address" : ""));
     }
 
     /// <summary>The bodies of every file's functions.</summary>

@@ -464,7 +464,9 @@ public class BinaryTests
     [InlineData("fn f() { f() }\nexport f", 1, 1, "Recursion is not allowed: f -> f. Use a loop instead, with an array as the stack if needed")]
     public void Reports_errors(string source, int line, int column, string expected)
     {
-        Expect.Error(source, line, column, expected);
+        // The NES has no binaries (spec 12.3; its own errors are in NesTests), so these use the C64 there.
+        var platform = TestTarget.Default.CartridgeRequired ? Platform.C64 : TestTarget.Default;
+        Expect.Error(() => TernCompiler.Compile(source, platform), line, column, expected);
     }
 
     /// <summary>The rows of <see cref="Reports_errors"/> that name a C64 fact (an address, the C64's areas or encoding), so they fail on the other targets (review R8, finding 2).</summary>
