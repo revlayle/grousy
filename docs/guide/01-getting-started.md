@@ -79,4 +79,4 @@ The compiler also warns about code that does nothing: an unused local, an unused
 
 ## 1.6 Where things are
 
-The standard library sits in `lib/` next to the compiler (source in `src/lib/`), with each machine's modules in `lib/c64/`, `lib/atari/`, `lib/apple2/` and `lib/nes/`. Your own modules go next to your main file. Examples are in `examples/c64/`, `examples/atari/`, `examples/apple2/` and `examples/nes/`.
+The standard library sits in `lib/` next to the compiler (source in `src/lib/`), with each machine's modules in `lib/c64/`, `lib/atari/`, `lib/apple2/` and `lib/nes/`. Your own modules go next to your main file. Examples are in `examples/c64/`, `examples/atari/`, `examples/apple2/` and `examples/nes/`. [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game for several machines (C64 and Atari; the Apple II version is in progress).

@@ -859,9 +859,9 @@ Decision 2026-11-22 (question 188). A coding milestone on its own branch, review
 
 Done when: a program on `mmc1` with code in two banks and variables past `$0800` runs in the test emulator and in Mesen; each error has its test; the guide's NES chapter covers the board.
 
-### MMC1 follow-up (small, after MMC1, before smashy smashy's NES batch)
+### MMC1 follow-up and overlay import warning (small, after MMC1, before smashy smashy's NES batch)
 
-Decision 2026-11-30 (question 201 and the reviews of MMC1). Questions 199 and 200 are as built (spec 12.2).
+Decisions 2026-11-30 (questions 198 and 201, and the reviews of MMC1). Questions 199 and 200 are as built (spec 12.2).
 
 - **A vector that names `mmc1.select` itself** gives its error at the vector's `data` line, not in the library's file (spec 12.2). Test: the error's position and message. For other handlers the error stays at the handler's declaration.
 - **A NES program without `main` is an error** (spec 12.3). Today `export` without `main` ends in an internal error ("Label rti is not defined") on `nrom` and `uxrom`, and on `mmc1` writes a `.nes` file whose reset goes to the jump table.
@@ -869,7 +869,11 @@ Decision 2026-11-30 (question 201 and the reviews of MMC1). Questions 199 and 20
   - With neither `main` nor `export`, the message on the NES does not suggest an `export` line.
   - Tests: the new error on all three boards, also with `export level_api`; the NES's "no `main`" message; `export f @ address` in a program with `main` still builds on all three boards (it does today).
 
-Done when: both errors are built with their tests, the other targets' binaries and messages are unchanged, and the benchmarks are unchanged.
+- **An import that places a module in an overlay is never warned as unused** (question 198; spec 8.5, 13), as for banks.
+  - Tests: no warning for an overlay that only another module uses, one that nothing uses, and one with `implements`; an ordinary unused import is still warned.
+  - Smashy smashy's Apple II main file drops the `_ATTRACT` constant, its built files stay the same, and `gaps.md` (gap 8) says it is fixed. The skill changes too if it recommends the workaround.
+
+Done when: both errors and the warning's exception are built with their tests, the other targets' binaries and all other messages are unchanged, smashy smashy's Apple II build gives the same files without `_ATTRACT`, and the benchmarks are unchanged.
 
 ### V1: Apple II controls and 50 Hz (small, after the MMC1 follow-up, before smashy smashy's NES batch)
 

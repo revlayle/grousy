@@ -79,6 +79,6 @@ The built-in emulator has stand-ins for COUT, HOME, the routines the startup cod
 
 ## 8.6 Examples
 
-In `examples/apple2/`: `hello.tern` (text, inverse and numbers), `hires.tern` (hi-res graphics), `files.tern` with `greet.tern` (files and an overlay).
+In `examples/apple2/`: `hello.tern` (text, inverse and numbers), `hires.tern` (hi-res graphics), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([2.11](02-language.md#211-modules)); its Apple II version, with an overlay, is in progress.
 
 Not built yet: interrupt helpers (an interrupt needs a card) and waiting for the vertical blank, which differs between models.

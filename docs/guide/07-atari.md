@@ -74,7 +74,7 @@ The OS takes every interrupt and calls the program's handlers through vectors; a
 
 `examples/atari/dli.tern` gives each row of text its own background color: a DLI sets the next row's color, and a VBI starts the colors again each frame.
 
-**Frame time.** ANTIC's DMA takes its cycles from the CPU: a full-width character mode with player-missile graphics on every line leaves about 20,000 of a PAL frame's 35,568 cycles, and about 15,000 of an NTSC frame's 29,868. A game whose frame runs long now and then should not lose a tick for it. Count ticks in the VBI and run one whenever one is owed, so a long frame borrows from the next:
+**Frame time.** ANTIC's DMA takes its cycles from the CPU: a full-width character mode with player-missile graphics on every line leaves about 22,070 of a PAL frame's 35,568 cycles, and about 17,000 of an NTSC frame's 29,868 (measured in Altirra with AltirraOS, with the OS's frame work and no display-list interrupts; your own interrupts take more). The skill's Atari page, [`atari.md`](../../.claude/skills/tern/atari.md), has the measured cost of every ANTIC mode. A game whose frame runs long now and then should not lose a tick for it. Count ticks in the VBI and run one whenever one is owed, so a long frame borrows from the next:
 
 ```tern
 var owed: u8
@@ -91,7 +91,7 @@ fn wait_tick() {
 }
 ```
 
-A game timed for PAL keeps its speed on NTSC when the VBI adds no tick every sixth frame. The OS's frame work costs about 1,500 cycles; a handler installed with `set_vbi_immediate` replaces it, and copies only the shadow registers the program uses and reads the joystick itself (`atari.pia.porta`, `atari.gtia_in.trig`).
+A game timed for PAL keeps its speed on NTSC when the VBI adds no tick every sixth frame. The OS's frame work costs about 900 cycles on PAL and 730 on NTSC (measured with AltirraOS; Atari's own ROMs may differ); a handler installed with `set_vbi_immediate` replaces it, and copies only the shadow registers the program uses and reads the joystick itself (`atari.pia.porta`, `atari.gtia_in.trig`).
 
 ## 7.5 Files: `io`
 
@@ -112,7 +112,7 @@ The built-in emulator has no ANTIC, GTIA, POKEY or PIA. CIO's screen output has 
 
 ## 7.7 Examples
 
-In `examples/atari/`: `hello.tern` (text and numbers), `dli.tern` (a display list and display-list interrupts), `files.tern` with `greet.tern` (files and an overlay).
+In `examples/atari/`: `hello.tern` (text and numbers), `dli.tern` (a display list and display-list interrupts), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([2.11](02-language.md#211-modules)).
 
 Not built yet: the 130XE's extra memory banks and cartridge images.
 
@@ -142,7 +142,7 @@ What Atari programmers have worked out over the years, as Tern. Cycle facts come
 
 **Player-missile graphics.**
 
-- Memory: single-line resolution takes 2 KB on a 2 KB boundary (`noinit var pm: [u8; 2048] @ align(2048)`; missiles at `+$300`, players 0-3 at `+$400` to `+$700`), double-line 1 KB on a 1 KB boundary (missiles at `+$180`, players at `+$200` to `+$380`). `atari.antic.pmbase = addr(pm).hi` has no shadow register; then `atari.sdmctl = $3E` (single line; `$2E` for double) and `atari.gtia.gractl = 3`.
+- Memory: single-line resolution takes 2 KB on a 2 KB boundary (`noinit var pm: [u8; 2048] @ align(2048)`; missiles at `+$300`, players 0-3 at `+$400` to `+$700`), double-line 1 KB on a 1 KB boundary (missiles at `+$180`, players at `+$200` to `+$380`). Double-line saves memory, not time: both take the same DMA. `atari.antic.pmbase = addr(pm).hi` has no shadow register; then `atari.sdmctl = $3E` (single line; `$2E` for double) and `atari.gtia.gractl = 3`.
 - Horizontal moves are free (`hposp`); a vertical move rewrites the player's bytes. Pad each frame with blank rows above and below, as many as the most it moves between two draws, and a move overwrites the old image with no clear. When a move is larger, clear only the rows between the old and the new place, not the whole image.
 - **Compiled sprites:** a frame as code, made by a generator ([4.3](04-compile-time.md#43-generators)): each row an immediate, rows with the same value sharing one load. The padded 11-row ship below takes about 98 cycles against 186 for a copy loop (measured), and its blank rows clear as it draws. The cost is memory: about 4 bytes of code per row.
 
@@ -178,7 +178,7 @@ What Atari programmers have worked out over the years, as Tern. Cycle facts come
 
 **Scrolling.** A coarse scroll rewrites the screen addresses in the display list (an `DL_LMS` on every row), never copies the screen: 2 bytes a row. A fine scroll sets `atari.antic.hscrol` (0-15 color clocks) or `vscrol` (lines) on rows marked `DL_HSCROLL` / `DL_VSCROLL`; a horizontally scrolled row fetches the next wider playfield's bytes, so its screen rows are laid out wider and its DMA grows.
 
-**The vertical blank.** `set_vbi` runs after the OS's frame work, about 1,500 cycles a frame (shadow registers, the clock, controllers, attract mode); the OS skips it while time-critical I/O runs. A game that needs those cycles uses `set_vbi_immediate`, copies only the shadow registers it uses, and reads the joystick from `atari.pia.porta` (player 0 in bits 0-3) and `atari.gtia_in.trig[0]`; the keyboard (`ch`) still works, since an IRQ sets it. `atari.atract = 0` once a frame keeps the colors from cycling under the OS's VBI.
+**The vertical blank.** `set_vbi` runs after the OS's frame work, about 900 cycles a frame on PAL and 730 on NTSC with AltirraOS (shadow registers, the clock, controllers, attract mode); the OS skips it while time-critical I/O runs. A game that needs those cycles uses `set_vbi_immediate`, copies only the shadow registers it uses, and reads the joystick from `atari.pia.porta` (player 0 in bits 0-3) and `atari.gtia_in.trig[0]`; the keyboard (`ch`) still works, since an IRQ sets it. `atari.atract = 0` once a frame keeps the colors from cycling under the OS's VBI.
 
 **PAL and NTSC.** `atari.gtia_in.pal & $0E == 0` on a PAL machine. Colors differ a little between the two (PAL's reds lean to magenta), and a game timed in frames runs 20% faster on NTSC unless it skips a tick every sixth frame (7.4).
 
