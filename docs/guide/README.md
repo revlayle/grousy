@@ -2,7 +2,7 @@
 
 <img src="../logo.svg" alt="Tern logo: a bird made of five purple triangles" width="120">
 
-A guide to the Tern language and compiler as built for the first release (through milestone M27): the Commodore 64, the Atari 8-bit, the Apple II and the NES. The full rules are in [`docs/spec-v0.md`](../spec-v0.md); this guide shows how to use them. Every example here compiles with the current compiler.
+A guide to the Tern language and compiler as built for the first release (through milestone M27, and the NES's MMC1 board): the Commodore 64, the Atari 8-bit, the Apple II and the NES. The full rules are in [`docs/spec-v0.md`](../spec-v0.md); this guide shows how to use them. Every example here compiles with the current compiler.
 
 ## What Tern is
 
@@ -45,5 +45,5 @@ Read chapters 1 to 3 in order, then the chapter for your machine; the others whe
 - **Doc comments (`///`) and a language server** (M28), which shows errors, types and costs in your editor.
 - **Platform packages** (P1): each platform, the four built-in ones included, as a folder with a description file, startup code, `tern run` stand-ins in 6502 code and its library, through a published interface, so other developers can add 6502 targets.
 - **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30; C64 programs already run in its C64 mode).
-- Not scheduled yet: calls through function variables (`var handler: fn() targets [idle, walk]`), import paths with subfolders and aliases, MMC1 for the NES, cartridges and RAM banks for the C64 and the Atari, a generator that also returns a value (such as the cycles of the code it emitted).
+- Not scheduled yet: calls through function variables (`var handler: fn() targets [idle, walk]`), import paths with subfolders and aliases, the rest of MMC1 (CHR banks, mirroring changed at run time, saves), raw NES binaries (to include in another program's ROM, or for music files), cartridges and RAM banks for the C64 and the Atari, a generator that also returns a value (such as the cycles of the code it emitted).
 - Far off, after the compiler is complete: a standalone assembler extracted from Tern, with its generators, memory block and listing.

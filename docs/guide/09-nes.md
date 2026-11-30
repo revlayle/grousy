@@ -4,18 +4,20 @@
 
 ## 9.1 The target
 
-`--target nes` writes a `.nes` file, an iNES cartridge image that emulators and flash cartridges read. Every NES program is a cartridge, so its `memory` block names the board (the cartridge's wiring) and its mirroring:
+`--target nes` writes a `.nes` file, an iNES cartridge image that emulators and flash cartridges read. Every NES program is a cartridge, so its `memory` block names the board (the cartridge's wiring) and its mirroring, `vertical` or `horizontal` (fixed by the wiring on `nrom` and `uxrom`, set by the startup code on `mmc1`):
 
 | Board | Program ROM | Tiles | Banks |
 |---|---|---|---|
 | `nrom` (mapper 0) | 16 or 32 KB at `$8000`, the size following from the program | 8 KB of ROM, a `chr` area | none |
 | `uxrom` (mapper 2) | 16 KB banks at `$8000-$BFFF`; the last bank fixed at `$C000-$FFFF` | 8 KB of RAM, loaded by the program | up to 16 ([9.5](#95-rom-banks)) |
+| `mmc1` (mapper 1) | as `uxrom`, plus 8 KB of RAM at `$6000-$7FFF` for variables | 8 KB of RAM, loaded by the program | up to 16 ([9.5](#95-rom-banks)) |
 
-- Memory: code and `data` in ROM; variables in RAM at `$0200-$07FF`; all of zero page `$00-$FF` is free, since there is no OS. 2 KB of RAM is little, so frame sharing and zero page matter most. A global's initial value is kept in ROM and copied to RAM at startup.
-- The startup code (the reset vector) turns interrupts and rendering off, selects bank 0 on `uxrom`, waits two frames for the PPU while it clears RAM, copies initial values and calls `main`. When `main` returns, the program stops in an endless loop and the NMI handler keeps running.
+- Memory: code and `data` in ROM; variables in RAM at `$0200-$07FF`; all of zero page `$00-$FF` is free, since there is no OS. 2 KB of RAM is little, so frame sharing and zero page matter most. A global's initial value is kept in ROM and copied to RAM at startup. When the variables do not fit, use `mmc1` ([9.5](#95-rom-banks)).
+- The startup code (the reset vector) turns interrupts and rendering off, selects bank 0 on `uxrom`, waits two frames for the PPU while it clears RAM, copies initial values and calls `main`. On `mmc1` it first sets the board up (bank 0, the mirroring, the RAM on), and it clears the board's RAM too. When `main` returns, the program stops in an endless loop and the NMI handler keeps running.
 - The PPU, APU and controller registers at `$2000-$401F` are volatile with no keyword.
 - The NES has no character set, so there is no default encoding: a program declares one for its tiles ([2.12](02-language.md#212-encodings)).
 - A `program` line in the `memory` block is an error, since the board gives the code areas; `reserved` and `region` lines narrow ROM and RAM as elsewhere.
+- A NES program needs a `main`: it is one cartridge image that starts at reset, so it cannot be a binary for another program to load ([3.3](03-memory.md#33-binaries-without-main)). To share code between Tern programs, import a module.
 - Run it in Mesen: `Mesen game.nes`. The `.mlb` file next to it gives Mesen the program's labels.
 
 ## 9.2 A first program
@@ -67,7 +69,35 @@ fn main() {
 }
 ```
 
-This is how most NES games are built: game logic in `main`, PPU work in the NMI handler. `nes.vblank()` is a part ([2.9](02-language.md#29-interrupts)) of your handler that sends the sprite buffer `nes.oam` to the PPU and counts the frame, and `nes.wait_frame()` waits for that count to change. PPU memory (palettes, nametables, CHR RAM) is written with rendering off, as here, or inside vblank; `nes.scroll` comes last in vblank, since writing the PPU address changes the scroll position.
+This is how most NES games are built: game logic in `main`, PPU work in the NMI handler. `nes.vblank()` is a part ([2.9](02-language.md#29-interrupts)) of your handler that sends the sprite buffer `nes.oam` to the PPU and counts the frame, and `nes.wait_frame()` waits for that count to change. `nes.scroll` comes last in vblank, since writing the PPU address changes the scroll position.
+
+**Writing PPU memory** (palettes, nametables, CHR RAM). Turning rendering off is not enough once the NMI is on. `nes.ppu_address` makes two writes, and `ppu_copy`, `ppu_fill` and `set_palette` each start with it. If the NMI comes between the two, the handler's `nes.scroll` resets the PPU's address latch. The address is then not set, and the data goes to the wrong place. This is rare, so it is hard to find. Write in one of these ways:
+
+| When | How |
+|---|---|
+| At startup | Before turning the NMI on, as the program above does. Rendering is already off |
+| Later, from `main` | Turn rendering off. Then either turn the NMI off until the writes are done, or leave it on, call `nes.wait_frame()` just before setting the first address, and set any others well before the next NMI |
+| With rendering on | From the NMI handler, after `nes.vblank()` and before `nes.scroll()`, short enough to finish in vblank. `main` is too late: `wait_frame()` returns after the handler has set the scroll position, and `main`'s writes would change it |
+
+For example, this function draws a new screen with the NMI on:
+
+```
+fn redraw() {
+    nes.render_off()
+    nes.wait_frame()                   // returns just after the handler, far from the next NMI
+    nes.ppu_fill($2000, ' ', 960)      // sets its address at once
+    nes.ppu_copy(addr(TITLE), $2000 + 12 * 32 + 13, len(TITLE))
+    nes.wait_frame()                   // the handler sets the scroll position again
+    nes.render_on()
+}
+```
+
+The fill takes about 12,400 cycles, so the second address is set well before the next NMI: one comes every 29,781 cycles.
+
+- **A handler that sets the PPU address or uses `ppu.value`** can also break `main`'s data, not only its address. Turn the NMI off for both.
+- **While the NMI is off**, `nes.frames` does not count, so `nes.wait_frame()` never returns.
+- **Turning the NMI back on:** `ppu.ctrl` cannot be read, so write all its bits (`nes.NMI_ON | nametable`), not only `NMI_ON`. If the vblank flag is still set, the NMI comes at once.
+- **Before turning rendering back on**, with the NMI on, call `nes.wait_frame()`, so that the handler has set the scroll position again.
 
 ## 9.3 Interrupt vectors
 
@@ -77,7 +107,7 @@ The 6502 takes its handlers' addresses from `$FFFA` (NMI), `$FFFC` (reset) and `
 data nmi_vector: u16 @ $FFFA = addr(frame)
 ```
 
-- Each must be the address of an `interrupt fn` or `asm fn`; a plain `fn` ends with `rts` and is an error. A vector the program does not set points to an `rti`.
+- Each must be the address of an `interrupt fn` or `asm fn`; a plain `fn` ends with `rts` and is an error. A vector the program does not set points to an `rti`. On `uxrom` and `mmc1` the vectors you set are in the fixed bank.
 - Reset is the compiler's: `data` at `$FFFC` is an error, since the program starts in `main` after the startup code.
 - A vector may not point into a bank area: an interrupt can come with any bank selected. Keep the handler in the fixed bank, and call bank code from it through an interface ([9.5](#95-rom-banks)).
 - A handler that changes at run time is a fixed handler that jumps through a variable.
@@ -86,7 +116,7 @@ data nmi_vector: u16 @ $FFFA = addr(frame)
 
 On `nrom` a `chr` line declares the tile ROM, with a name of your choice, and `data` placed there goes into it: `@ art` in order from the start, `@ art + $1000` at an offset, which is also the PPU address when the area starts at `$0000`. Any initializer works, `include_bytes` or a table from a `const fn`; a tile is 16 bytes (bitplane 0, then bitplane 1). The CPU cannot read it, so code may use only `addr(font)`, its PPU address, and `len(font)`; `font[i]` is an error.
 
-On `uxrom` the tiles are in CHR RAM, empty at power-on: they are ordinary `data` in a bank, which the program copies to the PPU with `nes.ppu_copy(addr(tiles), $0000, len(tiles))`. A `chr` line is an error there.
+On `uxrom` and `mmc1` the tiles are in CHR RAM, empty at power-on: they are ordinary `data` in a bank, which the program copies to the PPU with `nes.ppu_copy(addr(tiles), $0000, len(tiles))`. A `chr` line is an error there.
 
 ## 9.5 ROM banks
 
@@ -117,8 +147,8 @@ fn main() {
 
 - Code in the fixed bank (the main file, the library, modules imported without `@`) is always visible. Modules in the same bank may call each other and use each other's `data`; calls and data uses between two banks of one area are errors, since they are never visible together. The bank is on the import only, not on single functions; a binary file goes in a bank through a module that holds its `data` line.
 - A bank's global variables are in RAM, with initial values set at startup.
-- The image has as many banks as the highest number used needs, with the fixed bank, rounded up to a power of two (UxROM: up to 16). A named constant used both on the import and in `uxrom.select` keeps the two in step.
-- `uxrom.select(n)` writes through a table in the fixed bank, since the board sees the ROM's byte as well as the CPU's (a bus conflict).
+- The image has as many banks as the highest number used needs, with the fixed bank, rounded up to a power of two (up to 16). A named constant used both on the import and in the board's `select` keeps the two in step.
+- `uxrom.select(n)` writes through a table in the fixed bank, since the board sees the ROM's byte as well as the CPU's (a bus conflict). `mmc1.select(n)` is five writes, 28 cycles and the `rts`.
 - `implements` ([3.6](03-memory.md#36-overlay-interfaces)) works for banks too, with each implementing module in its own bank. An NMI handler can then call whichever bank is selected:
 
 ```
@@ -133,6 +163,34 @@ interrupt fn frame() {
 
 Which bank is selected is not checked ([10.9](10-behavior.md#109-overlays-and-banks)).
 
+**MMC1** is for a game whose variables do not fit in the NES's 2 KB, such as one with a large map. It has the same banks as `uxrom`; write `cartridge mmc1 vertical` (or `horizontal`), and import `mmc1` in place of `uxrom`:
+
+```
+import nes
+import mmc1
+import art @ world[ART]
+
+memory {
+    cartridge mmc1 vertical
+    $8000..=$BFFF bank world
+}
+
+const ART = 0
+
+var cave: [u8; 1920]             // does not fit in $0200-$07FF, so it goes to $6000
+
+fn main() {
+    mmc1.select(ART)
+    art.load()
+    ...
+}
+```
+
+- **Variables use two memories**, which cost the same cycles. If everything outside zero page fits in `$0200-$07FF`, it goes there. If not, all the functions' locals go there together (or all in `$6000-$7FFF`, if they do not fit). Then each global, in order, goes in `$0200-$07FF` if it still fits, and in `$6000-$7FFF` if not. No variable is split. "Fits" counts alignment and the page placement that stops indexed reads from crossing a page. If the variables do not fit that way, or a fixed-address variable is in the way, the compiler tries again without the page placement. To choose a variable's place yourself, use an address or a `region` ([3.2](03-memory.md#32-the-memory-block)). The report shows how much of each memory is used. There is no battery, so nothing is saved.
+- **The last 16 bytes of every bank are the compiler's**: MMC1 may start with any bank at `$C000`, so every bank ends with a short reset routine and the vectors. A module can use `$8000-$BFEF`, 16,368 bytes of its bank. The `bank` line is still `$8000..=$BFFF`, and the report shows the room a module has. In the fixed bank, `data` may set the NMI and IRQ vectors there; on the reset routine it is an error.
+- **Select banks in `main` only.** An interrupt that selects a bank between the five writes would break the switch, so an interrupt handler that reaches `mmc1.select` is an error. It names the calls (`frame -> tick -> mmc1.select`). Calls through an address are not checked ([10.9](10-behavior.md#109-overlays-and-banks)).
+- Not built: CHR banks, mirroring changed at run time, and saves.
+
 ## 9.6 The `nes` library
 
 | Name | Purpose |
@@ -144,12 +202,12 @@ Which bank is selected is not checked ([10.9](10-behavior.md#109-overlays-and-ba
 | `ppu_address`, `ppu_copy`, `ppu_fill`, `set_palette`, `scroll`, `render_on`, `render_off` | PPU memory and the display |
 | `pad(n)`, `BTN_A` ... `BTN_RIGHT` | The buttons of pad 1 or 2 |
 
-`uxrom` (`import uxrom`) has `select(n)`. Not built yet: sound, text helpers, and the MMC1 board.
+`uxrom` (`import uxrom`) and `mmc1` (`import mmc1`) each have `select(n)` for their board; importing the other board's module is an error. Not built yet: sound and text helpers.
 
 ## 9.7 `tern run` on the NES
 
-The built-in emulator models PPU memory and sprite memory, not pixels: writes through `$2006`/`$2007` go to a 16 KB PPU memory, and DMA to the 256-byte OAM. `$2002` reports vblank from the start of each frame until a read or the end of vblank, an NMI comes every frame when bit 7 of `$2000` is set (at once if it is set during vblank), a `brk` runs your IRQ handler if you set one, and writes to the UxROM latch switch the bank at `$8000`. The controllers read as no buttons. `--screen` shows nametable 0, each tile as the character the program's default encoding gives it. Graphics are checked in Mesen.
+The built-in emulator models PPU memory and sprite memory, not pixels: writes through `$2006`/`$2007` go to a 16 KB PPU memory, and DMA to the 256-byte OAM. `$2002` reports vblank from the start of each frame until a read or the end of vblank, an NMI comes every frame when bit 7 of `$2000` is set (at once if it is set during vblank), a `brk` runs your IRQ handler if you set one, and writes to the UxROM latch switch the bank at `$8000`. For MMC1 it models the shift register, the program ROM's bank modes, the mirroring and the board's RAM, but not CHR banks. The controllers read as no buttons. `--screen` shows nametable 0, each tile as the character the program's default encoding gives it. Graphics are checked in Mesen.
 
 ## 9.8 Examples
 
-In `examples/nes/`: `hello.tern` (a font in CHR ROM and a line of text, on NROM), `scroll.tern` with `art.tern` and `motion.tern` (a scrolling background and bouncing sprites, on UxROM with code in two banks).
+In `examples/nes/`: `hello.tern` (a font in CHR ROM and a line of text, on NROM), `scroll.tern` with `art.tern` and `motion.tern` (a scrolling background and bouncing sprites, on UxROM with code in two banks), `caves.tern` with `cavemap.tern`, `cavegen.tern` and `cavedraw.tern` (random caves that scroll, on MMC1 with code in two banks and 3,840 bytes of maps in the board's RAM).

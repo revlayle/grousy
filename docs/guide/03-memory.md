@@ -11,7 +11,7 @@ Each target has a default memory map:
 | `c64` | `$0801` (BASIC line) | `$9FFF` | `$02-$8F`, `$FB-$FE` |
 | `atari` | `$2000` | `$BC1F`, below the OS's screen | `$80-$FF` |
 | `apple2` | `$2000` | `$BEFF`, below ProDOS's global page | `$50-$FF`, then `$00-$1F` |
-| `nes` | `$8000` (NROM) or `$C000` (UxROM's fixed bank), in ROM | `$0200-$07FF` (RAM) | `$00-$FF` |
+| `nes` | `$8000` (NROM) or `$C000` (the fixed bank of UxROM and MMC1), in ROM | `$0200-$07FF` (RAM), on MMC1 also `$6000-$7FFF` | `$00-$FF` |
 
 Code, `data` and variables go after each other from the code start; the compiler chooses which variables go in zero page, those used most first. Functions that never run at the same time share their variables' memory ([10.11](10-behavior.md#1011-functions-that-never-run-together-share-memory)). The Apple II's default program area covers hi-res page 1; a program that draws hi-res graphics moves itself out of the way ([Apple II](08-apple2.md)).
 
@@ -57,7 +57,7 @@ A function is never split across areas. `data` with a placement (an address, a r
 
 ## 3.3 Binaries without `main`
 
-A main file with `export` and no `main` builds a **binary** for another program to call, such as a music player. It starts with a jump table (`setup`, then the exports in order), and the compiler also writes `name_api.tern` for the host to import.
+A main file with `export` and no `main` builds a **binary** for another program to call, such as a music player. It starts with a jump table (`setup`, then the exports in order), and the compiler also writes `name_api.tern` for the host to import. Binaries are for targets that load files from disk or tape, so the NES has none: a NES program is one cartridge image that starts in `main` ([9.1](09-nes.md#91-the-target)).
 
 `player.tern`, built on its own:
 

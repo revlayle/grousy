@@ -134,7 +134,8 @@ A module's `private` variable used from two roots is an error, since the library
 ## 10.9 Overlays and banks
 
 - **A call into an overlay that is not loaded runs whatever is in the area.** The compiler cannot know which file is loaded, and a check on every call would cost every call. Load first, then call.
-- **Which ROM bank is selected is not checked either.** On the NES, `level1.start()` with bank 1 selected jumps into bank 1's bytes at `level1.start`'s address. Select the bank before calling into it; a named constant used on the import and in `uxrom.select` keeps them in step.
+- **Which ROM bank is selected is not checked either.** On the NES, `level1.start()` with bank 1 selected jumps into bank 1's bytes at `level1.start`'s address. Select the bank before calling into it; a named constant used on the import and in `uxrom.select` or `mmc1.select` keeps them in step.
+- **On MMC1, a handler must not select a bank**, since an interrupt in the middle of `main`'s switch would break it. A handler that reaches `mmc1.select` is an error, but the compiler cannot see where a call through an address goes. If a handler jumps through a variable (`jmp (v)` in assembly), make sure no function it can reach selects a bank. A table of functions that only `main` calls may select banks.
 - **Loading an overlay resets its variables** to their initial values, since they are in its file. Keep anything that must survive in resident memory.
 - **An overlay's zero-page bytes at a fixed address** (`var p: ptr u8 @ $FB`) are not in its file: they hold whatever was there before it loaded, and the overlay sets them itself.
 - **An interrupt handler installed from an overlay** must be removed before another overlay replaces it; otherwise the interrupt jumps into the new overlay's bytes.
