@@ -496,7 +496,10 @@ public partial class ValidationTests
     public void Smashy_smashy_shows_its_scoring_page_in_applewin()
     {
         // An enhanced IIe, with no input: the title (10 s), HOW TO PLAY (10 s), then SCORING for 12 s, all from the
-        // overlay that ProDOS loads. AppleWin runs by the clock, so one run takes four shots and the closest is compared.
+        // overlay that ProDOS loads. AppleWin's speed varies (82% of real speed as a rule here, 12 or 13% in some runs:
+        // gaps.md), so this waits for the page, not for a time: a shot every 3 s until one matches, which also
+        // passes over a bad capture. At 12% SCORING starts after about 3 minutes; a run with no match in 5 fails.
+        // TERN_UPDATE_VALIDATION=1 writes the 31 s shot, which must be looked at: in a slow run it is another page.
         string dir = FindExample("smashy-smashy"), tools = Path.Combine(FindRepositoryFolder("tests"), "tools");
         var result = CompileSmashyForTheApple2();
         string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
@@ -507,27 +510,55 @@ public partial class ValidationTests
         File.WriteAllBytes(bin, overlay.File);
         RunScript(Path.Combine(tools, "apple2-disk.ps1"), system, disk, $"{bin}@{overlay.LoadAddress:X4}");
         string expected = Path.Combine(dir, "expected", "applewin-iie-scoring.png");
-        int[] seconds = [28, 31, 34, 37];
-        string[] shots = [.. seconds.Select(t => Path.Combine(work, $"applewin-{t}.png"))];
-        RunScript(Path.Combine(tools, "applewin-shot.ps1"), disk, Path.Combine(work, "applewin.png"), string.Join(",", seconds), "-model", "apple2ee");
-        foreach (string shot in shots) Assert.True(File.Exists(shot), $"AppleWin gave no screenshot {Path.GetFileName(shot)}");
-        string best = File.Exists(expected) && Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") != "1"
-            ? shots.MinBy(shot => Png.Difference(shot, expected))!
-            : shots[1];
-        ExpectScreenshot(best, expected);
+        string shots = Path.Combine(work, "applewin"), script = Path.Combine(tools, "applewin-shot.ps1");
+        if (Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") == "1")
+        {
+            RunScript(script, disk, shots + ".png", "31", "-model", "apple2ee");
+            ExpectScreenshot(shots + ".png", expected);
+            Directory.Delete(work, recursive: true);
+            return;
+        }
+        Assert.True(File.Exists(expected), $"{expected} is missing: run the tests with TERN_UPDATE_VALIDATION=1 to write it, and look at it");
+        double closest = 1;
+        int? matched = null;
+        int[] seconds = [.. Enumerable.Range(1, 100).Select(i => 3 * i)];
+        void Compare(string line)
+        {
+            if (matched is not null || !line.StartsWith("saved ")) return;
+            string shot = line["saved ".Length..];
+            double difference = Png.Difference(shot, expected);
+            closest = Math.Min(closest, difference);
+            if (difference > ScreenshotTolerance) return;
+            matched = int.Parse(Path.GetFileNameWithoutExtension(shot).Split('-')[^1]);
+            File.WriteAllText(shots + ".stop", "");
+        }
+        RunScript(script, TimeSpan.FromSeconds(seconds[^1] + 60), Compare,
+            disk, shots + ".png", string.Join(",", seconds), "-model", "apple2ee");
+        Assert.True(matched is not null, $"no shot in {seconds[^1]} s matched {expected}: the closest differs in {closest:P2} of its "
+            + $"pixels (at most {ScreenshotTolerance:P0} may). If the shots in {work} end before SCORING, AppleWin ran too slowly");
+        output.WriteLine($"SCORING matched at {matched} s, {closest:P2} of the pixels different");
         Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
     }
 
-    private static void RunScript(string script, params string[] arguments)
+    private static void RunScript(string script, params string[] arguments) =>
+        RunScript(script, TimeSpan.FromMinutes(2), _ => { }, arguments);
+
+    /// <summary>Runs a script, at most for a time, and gives each line it prints to <paramref name="line"/>.</summary>
+    private static void RunScript(string script, TimeSpan limit, Action<string> line, params string[] arguments)
     {
-        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false };
+        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false, RedirectStandardOutput = true };
         foreach (string a in new[] { "-NoProfile", "-File", script }.Concat(arguments)) start.ArgumentList.Add(a);
         using var run = System.Diagnostics.Process.Start(start)!;
-        if (!run.WaitForExit(TimeSpan.FromMinutes(2)))
+        var reading = Task.Run(() =>
+        {
+            while (run.StandardOutput.ReadLine() is { } text) line(text);
+        });
+        if (!run.WaitForExit(limit))
         {
             run.Kill(entireProcessTree: true);
-            Assert.Fail($"{Path.GetFileName(script)} did not stop within 2 minutes");
+            Assert.Fail($"{Path.GetFileName(script)} did not stop within {limit.TotalMinutes:0.#} minutes");
         }
+        reading.Wait();         // an error in it fails the test
         Assert.True(run.ExitCode == 0, $"{Path.GetFileName(script)} failed with exit code {run.ExitCode}");
     }
 }

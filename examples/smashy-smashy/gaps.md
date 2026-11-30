@@ -650,3 +650,31 @@ not told apart from others in the same work. On a II+ a pass is 321 cycles, so p
 
 The build is 22,214 bytes (45 more), with 363 free after the variables and 23 at the end of `$1FFF`, as before.
 The longest time between polls in the sprite test's game is still 4,177 cycles.
+
+## V1 batch 4, Apple II follow-up review: the AppleWin check (2026-11-29)
+
+The check with four shots, the last at 37 s, failed in 3 of the review's 6 runs of one binary. At least in the
+third, the title was on show at 28 and at 37 s. The check now takes a shot every 3 s until one matches, for 5
+minutes, and stops there. A bad capture is passed over, since the next shot is compared too. A run with no match
+fails, and keeps its shots.
+
+| Run | Result |
+|---|---|
+| As first built, 2 runs | matched at 27 s in both |
+| The final check but for a message, 5 runs | matched at 27 s, then at 162 s in 4 (AppleWin was slow by itself) |
+| AppleWin slowed on purpose (below), 2 runs | matched at 174 s in both |
+| Another picture as the expected one (the Atari's, of another size) | failed after 300 s |
+
+Each of these matches was exact (0.00% of the pixels different). One more run, with the last change (a
+message), matched at 27 s with 0.61% different, which was not looked into. The old check would have failed in the 4 slow runs and the 2 slowed ones.
+
+- **The slow state can be made.** A control program fills one text cell for each 0.1 s of emulated time. It ran
+  at 82 to 84% of real speed, and at 13% when Windows was told to ignore AppleWin's timer resolution
+  (`SetProcessInformation` with `PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION`). The first review saw 12%.
+- **What slows AppleWin by itself is still not known.** The same throttle is one candidate. Covering its window,
+  minimizing it, 40 busy processes and Windows' other throttle (execution speed) did not change the control
+  program's speed. While the check's AppleWin was slow, the control program, started by another script, ran
+  at 82 to 84%, with the throttle turned off for it and without. So turning it off was not shown to help, and
+  the script does not do so.
+- **A new expected picture** (`TERN_UPDATE_VALIDATION=1`) is still one shot at 31 s, which a person must look at: in
+  a slow run it shows another page.
