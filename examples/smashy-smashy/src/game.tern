@@ -114,6 +114,7 @@ fn play() -> bool {
     while true {
         video.wait_frame()
         input.read()
+        video.poll()
         if input.pressed & input.STOP != 0 {
             pause()
         }

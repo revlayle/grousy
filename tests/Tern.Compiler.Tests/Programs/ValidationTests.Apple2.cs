@@ -72,13 +72,14 @@ public partial class ValidationTests
     }
 
     /// <summary>
-    /// Plays smashy smashy, on a IIe with the keyboard or on a II+ with a joystick: fire, pressed once a second, starts a game from the title and leaves a game
+    /// Plays smashy smashy, on a IIe with the keyboard (or a joystick) or on a II+ with a joystick: fire, pressed once a second, starts a game from the title and leaves a game
     /// over. Each game has a set seed, and the play script starts again with it and goes on by its ticks of play, not
     /// by the time, its directions as arrow keys (or the joystick's) and its fire as button 0. So the game's logic does the same
     /// whatever the code's speed.
     /// </summary>
-    private static Run PlaySmashyOnTheApple2(CompileResult result, int frames, Func<Run, bool> until, bool iie = true)
+    private static Run PlaySmashyOnTheApple2(CompileResult result, int frames, Func<Run, bool> until, bool iie = true, bool stick = false)
     {
+        stick |= !iie;
         int newGame = result.Symbols["game.new_game"], over = result.Symbols["game.game_over"], tick = result.Symbols["score.tick"];
         Apple2Chips? chips = null;
         int ticks = -1;             // of play in this game; -1 outside a game
@@ -101,14 +102,14 @@ public partial class ValidationTests
             bus: b => chips = new Apple2Chips(b, iie,
                 _ => Joystick() switch
                 {
-                    _ when !iie => 0,
+                    _ when stick => 0,
                     var j when (j & Left) != 0 => 0x08,
                     var j when (j & Right) != 0 => 0x15,
                     var j when (j & Down) != 0 => 0x0A,
                     _ => 0,
                 },
                 f => ticks < 0 ? f % 60 < 8 : (Joystick() & Fire) != 0,
-                iie ? null : _ => (Axis(Left, Right), Axis(0, Down))));
+                stick ? _ => (Axis(Left, Right), Axis(0, Down)) : null));
         byte Axis(int low, int high) => (byte)((Joystick() & low) != 0 ? 0 : (Joystick() & high) != 0 ? 255 : 128);
     }
 
@@ -286,16 +287,21 @@ public partial class ValidationTests
         }
     }
 
-    [Fact]
-    public void Smashy_smashy_draws_its_sprites_on_the_apple2()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(5, true)]
+    public void Smashy_smashy_draws_its_sprites_on_the_apple2(int level, bool stick)
     {
         // V1 batch 4, step 2: a scripted game on a IIe. On every tick of play, both pages hold the map's tiles
         // everywhere but in the boxes of the objects drawn there (nothing is left behind, and a changed tile reaches
         // both), and the player, drawn last, is there pixel for pixel on the page on show (its frame shifted and
-        // masked here in C#). Every tick comes, 50 a second, so the vertical blank is never missed.
+        // masked here in C#). The longest time between two polls is less than the
+        // vertical blank, so none is missed: on level 1 with the keys, and on level 5, where more enemies decide, with
+        // the joystick, whose read is long. There some ticks are dropped when three are already owed, so it runs a little slow
+        // (gaps.md).
         var result = CompileSmashyForTheApple2();
         int read = result.Symbols["input.read"], render = result.Symbols["sprites.render"], tick = result.Symbols["score.tick"];
-        int poll = result.Symbols["video.poll"];
+        int poll = result.Symbols["video.poll"], load = result.Symbols["game.load_level"];
         long lastTick = -1, playCycles = 0, lastPoll = 0, longestGap = 0;
         int playTicks = 0, renders = 0, players = 0, shifts = 0;
         bool drawn = false, playing = false;
@@ -304,6 +310,7 @@ public partial class ValidationTests
         {
             long now = run.Cpu.Cycles;
             int pc = run.Cpu.PC;
+            if (pc == load) run.Ram.Bytes[result.Symbols["score.level"]] = (byte)level;
             if (now - lastTick > 200_000) playing = false;      // READY?, a message
             if (pc == tick)
             {
@@ -336,16 +343,18 @@ public partial class ValidationTests
                 }
             }
             return wrong.Count > 0;
-        });
-        output.WriteLine($"{playTicks} ticks of play, {playCycles / Math.Max(playTicks, 1)} cycles a tick, {renders} drawings, "
+        }, stick: stick);
+        output.WriteLine($"level {level}, joystick {stick}: {playTicks} ticks of play, {playCycles / Math.Max(playTicks, 1)} cycles a tick, {renders} drawings, "
             + $"the longest time between polls {longestGap} cycles");
         Assert.Empty(wrong);
         Assert.Empty(r.IndexErrors);
         Assert.True(playTicks > 900, $"only {playTicks} ticks of play");
         Assert.True(players > 300, $"the player was drawn only {players} times");
         Assert.Equal(0b1111111, shifts);                        // each of the 7 shifts was drawn
-        Assert.InRange(playCycles / playTicks, 20_250, 20_650); // 50 ticks in 60 frames: 20,436
-        Assert.True(longestGap < 70 * Apple2Chips.LineCycles, $"no poll for {longestGap} cycles: the vertical blank can be missed");
+        // 50 ticks in 60 frames: 20,436. With the joystick, ticks are dropped when three are owed: within 4%, as on a II+.
+        Assert.InRange(playCycles / playTicks, stick ? 20_436 * 96 / 100 : 20_250, stick ? 20_436 * 104 / 100 : 20_650);
+        // Other games have longer gaps than this script, so the limit is 4,000, not the blank's 4,550 cycles.
+        Assert.True(longestGap < 4000, $"no poll for {longestGap} cycles: the vertical blank (4,550) can be missed in another game");
         Assert.True(renders * 3 >= playTicks, $"{renders} drawings in {playTicks} ticks");
     }
 

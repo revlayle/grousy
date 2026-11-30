@@ -562,7 +562,9 @@ fn carry_decide(i: u8, e: u8, p: u8) {
         var dr: u8 = abs_diff((actors.y[0] + actors.BOX_H / 2) >> 4, (actors.y[i] + actors.BOX_H / 2) >> 4)
         var near: bool = p == e || dc + dr <= NEAR_TILES
         if near || hideout[i] == NONE || replan[i] == 0 || shared(i) {
+            video.poll()
             hideout[i] = find_hideout(i, e, p, near)
+            video.poll()
             replan[i] = REPLAN_DECISIONS
         }
         replan[i] -= 1
