@@ -637,7 +637,9 @@ reached 197. The speed is sensitive to the estimates: `STICK` as 6 gave 50.9 to 
 | Level 9 | 20,223, 50.6 | 20,373, 50.2 |
 
 It draws in about two ticks of five (about 20 drawings a second; before, in about half the ticks). What is
-left of the difference from 50 is the estimate's error, which changes with the game. The title, HOW TO PLAY and
+left of the difference from 50 is the estimate's error, which changes with the game. That is for one script: with
+others, the follow-up review measured 49.5 to 52.6 ticks a second on this build, and the final one ran at 49.0 to
+52.8 ("the suggestions", below). The title, HOW TO PLAY and
 SCORING take 501, 505 and 602 ticks' time with a centred joystick, and 504, 508 and 606 without one (500, 511 and
 609 on a IIe).
 
@@ -678,3 +680,59 @@ message), matched at 27 s with 0.61% different, which was not looked into. The o
   the script does not do so.
 - **A new expected picture** (`TERN_UPDATE_VALIDATION=1`) is still one shot at 31 s, which a person must look at: in
   a slow run it shows another page.
+
+## V1 batch 4, Apple II second follow-up review: the suggestions (2026-11-30)
+
+**The polls.** Scratch runs in the harness: a IIe with the joystick, 6,000 frames each, on levels 5, 9 and 14, with 8
+pseudo-random scripts each, with pauses and completed levels.
+
+| Build | The longest time between polls in play, 24 runs |
+|---|---|
+| Before | 4,481 cycles (`nav.decide()`, through `find_hideout`, to the enemy's next poll) |
+| A poll after `find_hideout`, and one after `input.read()` | 4,072 (to the end of `find_hideout`) |
+| Also one before `find_hideout` | 3,539 (a sound's burst) |
+
+- The limit is 4,550. The follow-up review's gap of 4,580 was not reproduced: its set-up is not recorded in full.
+  The final build, with the noise change below, has 3,538 in 36 runs: these 24, and 12 without pauses (levels 1, 5,
+  9 and 14, the suite's script and 2 pseudo-random ones).
+- These are gaps in play. At the end of a level, before its first wait, `level_complete()` draws the HUD's score
+  again and starts the player's float, in up to 5,183 cycles. A blank missed there only makes that screen a tick
+  longer. This was not changed.
+- The C64's and the Atari's builds are byte for byte the same. The sprite test also plays level 5 with the joystick,
+  and its limit is 4,000 cycles: without the polls its two cases have 4,177 and 4,118, and fail.
+
+**A IIe with a joystick runs a little slow,** which the gaps do not explain. The 36 runs ran at 49.1 to 50.0 ticks a
+second, and 12 without a joystick (the build with the first two polls) at 50.0 to 50.1. No blank is missed: the frames that
+`poll()` counted are the frames that passed, within 5 in each run, where the counts start and stop. The ticks are
+dropped when three are already owed (`MAX_OWED`): 7 to 69 in each run, about what is missing from the total. Reading the joystick adds about
+1,700 cycles to a tick, so there is more to catch up, and `MAX_SKIP` has a drawing at least every third tick. Nothing
+was changed for this.
+
+**A II+ with a joystick, the final build:** 20 runs of 6,000 frames, without pauses, on levels 1, 5, 9 and 14.
+
+| Stick script | Ticks a second |
+|---|---|
+| The suite's (levels 1, 5, 9, 14) | 50.0, 50.0, 50.4, 50.1 |
+| Pseudo-random, 2 scripts for each level | 49.0 to 51.7 |
+| Centred | 52.7, 52.6, 52.7, 52.8 |
+| Held down and right | 50.0, 49.8, 51.5, 50.0 |
+
+So the range is 49.0 to 52.8, at most 5.6% from 50. The follow-up review's, on the build before these changes, was
+49.5 to 52.6.
+
+**The joystick's limits** in `input.read_stick()`, in the harness, on a IIe and on a II+: left up to 62, right from
+195 and down from 195, 196 or 197 (with x at 0, 128 or 255; y did not change left's or right's). The intended
+limits are 64 and 192, and a pass of the loop is 3 counts. Up is not used in the game. Its limit counts only in the
+look for a joystick at the start, which is tested at 60 and 68. A limit moved by 8 counts fails the tests. The
+joystick has still not been tried in AppleWin.
+
+**The noise** now keeps its place in the ROM's page from burst to burst. Its 8 bursts for a cracked tile, with set
+bytes in place of the ROM's, all had the same times between their 4 clicks; now each has its own. Two instructions in
+each click take 8 cycles more. **It was not heard, before or after.**
+
+The build is 22,247 bytes (33 more: 11 for the polls, 22 for the noise). There are 10 bytes free at the end of
+`$1FFF` and 358 after the variables. `noise()` itself grew by 4 bytes: its new variable, in zero page, moved
+`video.tile_ptr.t` out of it.
+
+**The AppleWin check:** it matched at 30 s on this build (one run, 0.00% of the pixels different). An error while
+a shot is compared now stops the script and is the error shown (a test, with `TERN_REAL=1`).

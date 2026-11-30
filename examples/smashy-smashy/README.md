@@ -12,7 +12,7 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,214 bytes, and attract.bin
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,247 bytes, and attract.bin
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
@@ -97,7 +97,9 @@ none of these, so these results are the test harness's.
 - More Apple II tests (`Apple2Chips`: the vertical blank, the keyboard, a
   button and a joystick) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; check
   a II+'s speed with the joystick on three levels, and each game's random seed on both machines; play a scripted
-  game on a IIe and check the background of both pages, the player's pixels and the ticks; complete a level; load the title again after a game, or wait for the disk;
+  game on a IIe (level 1 with the keys, level 5 with the joystick) and check the background of both pages, the
+  player's pixels, the ticks and the time between polls; check the joystick's limits, and that each burst of
+  noise differs; complete a level; load the title again after a game, or wait for the disk;
   and time the title and the pages on both machines.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
   (an 800, PAL, `expected/altirra-800-pal-scoring.png`) and in
