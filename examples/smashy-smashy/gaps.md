@@ -865,3 +865,14 @@ bytes free at the end of `$1FFF` and 103 after the variables, and the overlay is
 instructions take at most 7 cycles in each read of the controls. The speeds and the longest gap between polls were
 not measured again, but the suite's tests of them pass. The AppleWin check of SCORING matched (0.00% different). The
 new sequences were not tried in AppleWin or on a real keyboard.
+
+## Requested by the developer: jump on the Apple keys (2026-11-30, not built)
+
+Played in AppleWin (enhanced IIe) after the merge: with the keyboard, the space bar cannot give a high jump with
+control in the air, since the IIe's keyboard gives only the last key and whether any key is down, so an arrow
+pressed while the space bar is held is not seen as held. Open Apple and Solid Apple are joystick buttons 0 and 1
+(`$C061`, `$C062`), read apart from the keyboard, so they can be held with an arrow. The developer's request: on the
+keyboard, jump is a modifier key (Open Apple or Solid Apple; Left and Right Alt in AppleWin). Open question for the
+developer: drop the space bar as fire (and with it `key_dir`, `key_age`, `NEW_PRESS` and their tests), or keep it
+as a fallback. Either way the help page, the README, the skill's Apple II page and the tests change with it. A
+II+ loses nothing: its keyboard shows no key held, so it already needs a joystick.

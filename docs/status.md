@@ -6,6 +6,7 @@ Owned by the coding session. Updated at the end of every coding session.
 
 - **Milestone:** V1 batch 4, smashy smashy on the **Apple II** (roadmap V1; decisions 2026-11-22, questions 188-189).
 - **Branch:** `v1-smashy-apple2`, with `main` at `a6c2351` (the fourth follow-up review, `docs/reviews/v1-batch-4-apple2-followup4.md`: **ready to merge**, two suggestions, both done below) merged in. It changes only `examples/smashy-smashy/`, the test harness and tests, `tests/tools/applewin-shot.ps1`, the skill and this file (no compiler or library change). The suite: 11,923 compiler tests on the C64 (6 skipped: `TERN_COMPARE` and the five `TERN_REAL` checks), 50 CPU tests. `ValidationTests` and `SkillTests` without the C64 tests also pass with `TERN_TARGET` atari, apple2 and nes (59 passed and 3 skipped on each); the whole suite was not run on them. Of the `TERN_REAL` checks, only AppleWin's was run on this build (matched at 27 s, 0.00% different).
+- **Next, before MMC1 (the developer's request, 2026-11-30):** smashy smashy's jump on the Apple II keyboard becomes Open Apple / Solid Apple, so it can be held with an arrow; whether the space bar stays as a fallback is still to ask. `examples/smashy-smashy/gaps.md`, "Requested by the developer: jump on the Apple keys".
 - **Waiting:** nothing blocks. Questions 194, 196, 197 and 198 do not.
 - **The batch's plan:**
   1. **Done:** the fit measured; the screen, HUD, messages, input, sound and ticks.
