@@ -311,7 +311,8 @@ public static class Allocator
     /// <summary>
     /// The globals and the frames in one block after the program. On a cartridge they fill the board's
     /// memories in order (spec 12.2): when they do not all fit in one, it gets the frames (as one unit) if they
-    /// fit, then each global, in order, that still fits; the rest go in the next memory.
+    /// fit, then each global, in order, that still fits; the rest go in the next memory. Whether they fit
+    /// counts the space for alignment and, with <paramref name="byPage"/>, for placing by page.
     /// </summary>
     /// <param name="frames">The frames' variables, as offsets from the first frame (<see cref="Frames"/>).</param>
     private static void PlaceRam(CheckedProgram program, bool byPage, IReadOnlyDictionary<VariableSymbol, List<int>>? indexed,

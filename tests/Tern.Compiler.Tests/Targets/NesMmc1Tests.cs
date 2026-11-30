@@ -413,6 +413,43 @@ public class NesMmc1Tests : TempFolderTest
         NoOverlap(r.Result);
     }
 
+    [Fact]
+    public void Whether_the_variables_fit_in_the_nes_ram_counts_the_placing_by_page()
+    {
+        // Seven arrays of 200 bytes are 1,400 of the NES RAM's 1,536. Indexed, each takes a page of its own (F12), so
+        // only six fit and the last is in the board's RAM. Without indexed reads, all seven fit.
+        static string Source(string main) => Memory + $$"""
+            {{string.Join("\n", "abcdefg".Select(v => $"var {v}: [u8; 200]"))}}
+            var s: u8
+            fn main() { {{main}} }
+            """;
+        var indexed = RunNes(Source("for i in 0..200 { g[i] = i\n s += a[i] + b[i] + c[i] + d[i] + e[i] + f[i] + g[i] }"));
+        Assert.Equal(unchecked((byte)Enumerable.Range(0, 200).Sum()), indexed.U8("s"));
+        Assert.Equal([0x0200, 0x0300, 0x0400, 0x0500, 0x0600, 0x0700, 0x6000], "abcdefg".Select(v => indexed.Address($"{v}")));
+        var plain = Compile(Source("g[199] = 1"));
+        Assert.All("abcdefg", v => Assert.InRange(plain.Symbols[$"{v}"], 0x0200, 0x07FF - 199));
+    }
+
+    [Fact]
+    public void When_the_placing_by_page_does_not_fit_in_both_memories_it_is_left_out()
+    {
+        // 38 pages (6 and 32) hold one array of 200 bytes each; one after another, all 39 fit.
+        var names = Enumerable.Range(0, 39).Select(i => $"v{i}").ToList();
+        var r = RunNes(Memory + $$"""
+            {{string.Join("\n", names.Select(v => $"var {v}: [u8; 200]"))}}
+            var s: u8
+            fn main() {
+                for i in 0..200 {
+                    {{string.Join("\n        ", names.Select(v => $"{v}[i] = i"))}}
+                    {{string.Join("\n        ", names.Select(v => $"s += {v}[i]"))}}
+                }
+            }
+            """);
+        Assert.Equal(unchecked((byte)(39 * Enumerable.Range(0, 200).Sum())), r.U8("s"));
+        Assert.Equal(0x0200 + 200, r.Address("v1"));
+        NoOverlap(r.Result);
+    }
+
     /// <summary>The globals lie in the two memories, and no two share a byte.</summary>
     private static void NoOverlap(CompileResult result)
     {
