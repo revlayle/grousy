@@ -69,7 +69,9 @@ The Apple II's `io` has the same functions as the Atari's where the machine allo
 | `load_bin(name, n)` | Load a BIN file at the address in its aux type: the loader for overlays ([3.5](03-memory.md#35-overlays)) |
 | `status()` | The MLI's error code for the last call, 0 for success; `ST_OK`, `ST_EOF`, `ST_NOT_FOUND` |
 
-Results that are `bool` are true on failure. Overlays are written as `.bin` files, and the disk script stores them with their load address as aux type, ProDOS's own convention. `examples/apple2/files.tern` saves a file, loads it back and loads an overlay.
+Results that are `bool` are true on failure. A program that uses a function that opens a file (`open`, `load`, `save` or `load_bin`) has `io`'s 1 KB buffer reserved for its whole run; the import alone does not reserve it. If that is too much, make the OPEN, READ and CLOSE calls yourself with `apple2.mli`, with a page-aligned buffer in memory that is free during the load, as `examples/smashy-smashy/src/apple2/title.tern` does with the end of hi-res page 2. Unlike `load_bin`, that loader does not check the file's type, loads to a fixed address, and does not notice a file that has been cut short.
+
+Overlays are written as `.bin` files, and the disk script stores them with their load address as aux type, ProDOS's own convention. `examples/apple2/files.tern` saves a file, loads it back and loads an overlay.
 
 ## 8.5 `tern run` on the Apple II
 

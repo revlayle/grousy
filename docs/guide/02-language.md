@@ -356,6 +356,43 @@ fn main() {
 ```
 - A module can take parameters in a header line, `module sprites(COUNT: u8 = 32, FLICKER: bool = false)`, and check them with `assert COUNT >= 8, "message"` at compile time.
 
+**Programs for several machines.** Keep the shared modules in one folder, and each machine's own modules in a subfolder named after the target (`c64`, `atari`, `apple2`, `nes`):
+
+```
+game/
+  main.tern  game.tern          // shared: main.tern is for targets with the default memory layout
+  c64/       video.tern
+  apple2/    video.tern  main.tern
+```
+
+- `import video` in a shared file finds `c64/video.tern` in a C64 build and `apple2/video.tern` in an Apple II build. A file in a platform folder imports as if it were in the folder above, so `apple2/main.tern` can `import game`. Another platform's folder is never searched. Build every target you support, since a function missing from one machine's module shows only in that build.
+- **Use a small main file for each memory layout.** Only the main file can have a `memory` block ([3.2](03-memory.md#32-the-memory-block)) or place modules in overlays or banks, and it cannot be imported. So put the program in a shared module. `main.tern` then calls it on every target that uses the default layout:
+
+```
+import game
+
+fn main() {
+    game.run()
+}
+```
+
+`apple2/main.tern` does the same, and also keeps the program off the hi-res pages:
+
+```
+import game
+
+memory {
+    $0800..=$1FFF program
+    $6000..=$BEFF program
+}
+
+fn main() {
+    game.run()
+}
+```
+
+Name the right main file in each build: `tern --target c64 game/main.tern`, `tern --target apple2 game/apple2/main.tern`. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file also places an overlay.
+
 ## 2.12 Encodings
 
 A game with its own character set says which byte each character is, and its text stays readable. The name of the encoding is then a prefix, like `screen`:

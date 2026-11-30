@@ -17,7 +17,7 @@ Code, `data` and variables go after each other from the code start; the compiler
 
 ## 3.2 The memory block
 
-A `memory` block in the main file changes the map:
+A `memory` block in the main file changes the map. A program for several machines that need different blocks has a main file for each layout ([2.11](02-language.md#211-modules)).
 
 ```
 memory {
