@@ -370,17 +370,60 @@ public partial class ValidationTests
     [InlineData(10, true)]
     [InlineData(9, false)]
     [InlineData(3, false)]
-    public void Smashy_smashy_takes_the_space_bar_again_with_an_arrow_held_on_the_apple2(int after, bool press)
+    public void Smashy_smashy_takes_the_space_bar_again_with_another_key_held_on_the_apple2(int after, bool press)
     {
-        // With an arrow down, nothing shows that the space bar was let go, so its next press is told from a
-        // repeat by the reads since the last one. With no arrow, the repeats of a held space bar are never presses.
+        // With another key down, nothing shows that the space bar was let go, so its next press is told from a
+        // repeat by the reads since the last one. With none, the repeats of a held space bar are never presses.
         var result = CompileSmashyForTheApple2();
-        foreach (byte arrow in new byte[] { RightKey, LeftKey, 0 })
+        foreach (byte other in new byte[] { RightKey, LeftKey, DownKey, EscKey, (byte)'A', 0 })
         {
-            byte[] keys = [arrow, arrow, .. Enumerable.Repeat(SpaceKey, after), SpaceKey | Again, SpaceKey, SpaceKey];
-            int[] expected = press && arrow != 0 ? [2, 2 + after] : [2];
+            byte[] keys = [other, other, .. Enumerable.Repeat(SpaceKey, after), SpaceKey | Again, SpaceKey, SpaceKey];
+            int[] expected = press && other != 0 ? [2, 2 + after] : [2];
             Assert.Equal(expected, ReadKeys(result, true, keys).Select((g, i) => (g.Pressed & Fire) != 0 ? i : -1).Where(i => i >= 0));
         }
+    }
+
+    [Theory]
+    [InlineData(DownKey)]
+    [InlineData(EscKey)]
+    public void Smashy_smashy_takes_the_space_bar_after_another_key_with_an_arrow_held_on_the_apple2(byte tapped)
+    {
+        // V1 batch 4's fourth follow-up review: the right arrow stays down, and another key is tapped, then the
+        // space bar three times. Only its first press counted. The arrow is not held any more, as nothing shows it.
+        byte[] keys = [RightKey, RightKey, tapped, tapped, .. Enumerable.Repeat(SpaceKey, 15),
+            SpaceKey | Again, .. Enumerable.Repeat(SpaceKey, 15), SpaceKey | Again, SpaceKey];
+        var got = ReadKeys(CompileSmashyForTheApple2(), true, keys);
+        Assert.Equal([4, 19, 35], Enumerable.Range(0, got.Length).Where(i => (got[i].Pressed & Fire) != 0));
+        Assert.All(got[4..], g => Assert.Equal(Fire, g.Held));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Smashy_smashy_takes_the_space_bar_after_ready_on_the_apple2(bool held)
+    {
+        // READY? does not read the controls, so another key may be down when play starts with the space bar's code:
+        // button 0 starts the game, the space bar goes down over READY?, and again at reads 20 and 40 of play. Or
+        // (held) the space bar starts the game and stays down, with repeats: no read of play has a press.
+        var result = CompileSmashyForTheApple2();
+        int read = result.Symbols["input.read"], newGame = result.Symbols["game.new_game"], reads = 0;
+        bool started = false;
+        byte key = 0;
+        var presses = new List<int>();
+        Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == newGame) (started, key) = (true, SpaceKey);
+                if (!started || run.Cpu.PC != read) return false;
+                if (reads > 0 && (run.U8("input.pressed") & Fire) != 0) presses.Add(reads - 1);
+                bool again = held ? reads % 7 == 0 : reads is 20 or 40;
+                key = again ? (byte)(SpaceKey | Again) : SpaceKey;
+                return ++reads == 60;
+            },
+            bus: b => new Apple2Chips(b, true, f => started ? key : held && f >= 60 ? SpaceKey : (byte)0,
+                f => !held && f is >= 60 and < 70));
+        Assert.Equal(60, reads);
+        Assert.Equal(held ? [] : [0, 20, 40], presses);
     }
 
     [Fact]

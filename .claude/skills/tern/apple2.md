@@ -737,15 +737,21 @@ Its estimates now keep the game within about 6% of 50 ticks a second in the runs
   that is still held. When either key is let go while the other stays down, nothing changes. The Open
   Apple and Solid Apple keys are the joystick's buttons 0 and 1 and work with any key, so make them
   the keyboard's fire buttons.
-- **The space bar as fire or jump** needs two more things, or it stops the player, and only the first
-  press counts while an arrow stays down. `controls.tern` below does not do them; smashy smashy's
+- **The space bar as fire or jump** needs three more things, or it stops the player, and only the first
+  press counts while another key stays down. `controls.tern` below does not do them; smashy smashy's
   `apple2/input.tern` does:
   - Keep the arrow held just before the space bar. Forget it when no key is down, when another key is
     pressed, and after a time with no reads.
-  - While an arrow is kept, take a new press of the space bar (bit 7 of `$C000`) as fire pressed
-    again, but not a repeat. AppleWin passes on Windows' repeats, up to 8 frames apart when measured,
-    so smashy smashy wants 10 reads since the last press or repeat. The first repeat comes after
-    a longer wait, so it still counts as a press. A real IIe's own repeat has not been tried.
+  - Remember also that some other key (down, Esc) came before the space bar, though it gives no
+    direction: that key, or an arrow pressed before it, may still be down. Forget it when no key is
+    down. After a time with no reads, any key may be down, so start as if one came before.
+  - While an arrow or another key is remembered, take a new press of the space bar (bit 7 of `$C000`)
+    as fire pressed again, but not a repeat. AppleWin passes on Windows' repeats, up to 8 frames
+    apart when measured, so smashy smashy wants 10 reads since the last press or repeat. The first
+    repeat comes after a longer wait, so it still counts as a press. A real IIe's own repeat has not
+    been tried.
+- **Other keys pressed twice** have the same problem: with an arrow kept down, a second Esc is not
+  seen as a new press, so it does not end a pause. Smashy smashy does not solve this.
 - **A II+ shows no held key** and has no up or down arrow. A game that needs holds needs a joystick
   there.
 - **The joystick** is two timers. A read of `$C070` starts them, and bit 7 of `$C064` (x) and `$C065`

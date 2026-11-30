@@ -12,14 +12,14 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,340 bytes, and attract.bin
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,346 bytes, and attract.bin
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
 Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
 VICE, `.lbl` for Altirra, `.sym` for AppleWin). The Apple II has its own main file, which adds the `memory` block
 that keeps the program off the hi-res pages and has an overlay area in page 2: the same build writes the overlay,
-`attract.bin` (1,987 bytes: the title and the pages).
+`attract.bin` (2,053 bytes: the title and the pages).
 
 ## Run
 
@@ -99,7 +99,7 @@ none of these, so these results are the test harness's.
   a II+'s speed with the joystick on three levels, and each game's random seed on both machines; play a scripted
   game on a IIe (level 1 with the keys, level 5 with the joystick) and check the background of both pages, the
   player's pixels, the ticks and the time between polls; check the joystick's limits, the space bar pressed
-  with an arrow held (on the reads, and as two jumps to the right in play), and that each burst of
+  with an arrow or another key held (on the reads, as two jumps to the right in play, and after READY?), and that each burst of
   noise differs; complete a level; load the title again after a game, or wait for the disk;
   and time the title and the pages on both machines.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra

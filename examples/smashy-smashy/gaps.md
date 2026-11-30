@@ -776,8 +776,9 @@ still held, and only the first would jump. `input.read()` now does two things:
   key is pressed. Down is not kept, since it would end the jump. READY? does not read the controls, so
   `draw_level()` forgets the arrow.
 - **While an arrow is kept, the space bar again is a new press** if 10 reads (`NEW_PRESS`) have passed since the
-  last press or repeat. AppleWin's repeats above were at most 8 frames, about 7 reads, apart. With no arrow, the
-  bit for a key down shows when the space bar is let go, so nothing changes.
+  last press or repeat. AppleWin's repeats above were at most 8 frames, about 7 reads, apart. With no other key
+  down, the bit for a key down shows when the space bar is let go, so nothing changes. (With another key down but no
+  arrow kept, it does not show that: the next section has the fix.)
 
 What is left, since the keyboard does not show it:
 
@@ -804,4 +805,63 @@ were black, and the cause was not looked into. Nobody has played it with a real 
 
 The build is 22,340 bytes (93 more: 3 for the poll, 90 for the keys). There are 46 bytes free at the end of `$1FFF`
 and 103 after the variables, and 143 bytes of padding before them. The variables moved up by a page, so the room
-after them went down by 255. The C64's and the Atari's builds are byte for byte the same.
+after them went down by 255. The overlay grew by 66 bytes, to 2,053 of its 7,168. `attract.tern` did not change, but
+several of its variables are no longer in zero page (found by the fourth follow-up review). The C64's and the Atari's builds are byte for byte the same.
+
+## V1 batch 4, Apple II fourth follow-up review: the space bar after another key (2026-11-30)
+
+**The finding:** after Down or Esc with an arrow still held, only the first press of the space bar counted. A later
+press counted only while left or right was kept, and any other key cleared that, though the arrow could still be down.
+
+**The fix:** `key_dir` is now `OTHER` (`$80`, not a control's bit) after any key but left, right and the space bar.
+It is not a direction, so the arrow is still forgotten and Down is not kept. But the space bar's next press counts,
+by the same rule of 10 reads. With right down all the time, then Down or Esc tapped, presses of the space bar at
+reads 4, 19 and 35 all count now (before, only the one at 4). Each read starts from `OTHER` when a key is down, so
+these keys need no code of their own. The whole fix, with READY? below, is 6 bytes. The review's version, with a
+line for each key and without READY?, was 17.
+
+**Over READY?** `draw_level()` now sets `OTHER`, not 0, since any key may be down when play starts. The old code
+failed the new test: button 0 starts the game, the space bar goes down over READY?, and reads 0, 20 and 40 of play
+should each have a press, but none did. The other choice was to leave this as a limit.
+
+The cost is for a space bar held alone from before play, which gives the same reads: a repeat 10 reads or more after
+the last press or repeat counts as a press. Scratch runs, with button 0 starting the game, the space bar down from
+then on, and a repeat every 7 reads:
+
+| The first repeat in play | Reads that start a press |
+|---|---|
+| Read 0 | 0 |
+| Read 5 | 0 |
+| Read 12 | 0 and 12 |
+| Read 25 | 0 and 25 |
+
+The press at read 0 is the space bar's own, so these runs had at most one more, which can make one more jump. A space
+bar that starts the game itself and stays down, with a repeat every 7 reads, gives no press in play (a test). From
+the code, one held from 10 reads or more before the end of a level, with no repeat read until play starts again,
+gives a press then. That was not run.
+
+What is left, besides the list in the section before:
+
+- After another key, as after an arrow, the first repeat of a held space bar counts as a press.
+- A jump after Down or Esc goes straight up, also with the arrow still down. The keyboard does not show the arrow.
+- Another key and then the space bar, both pressed between two reads, look like the space bar alone: no direction,
+  and its later presses do not count until no key is down or another key is pressed. Only `draw_level()` sets
+  `OTHER` for a time with no reads, so the same can happen in the wait of the game over and while the title loads.
+  This is worked out from the code, not run.
+- **Esc has the same kind of problem, as before:** with right down all the time, Esc pressed three times, 21 reads
+  apart, gave one press (a scratch run). So the second does not end a pause until a read finds no key down or
+  another key. Down gave one press too, but the game uses only whether Down is held. From the code, Down let go with
+  an arrow down still counts as held until a read finds no key down or another key.
+
+Tests: the presses 3, 9, 10 and 40 reads apart now also after Down, Esc and A; right, then Down or Esc, then three
+presses of the space bar, with only fire held after the tap; and the two READY? cases. Five cases failed on the old
+code: the presses 10 and 40 reads apart, both sequences, and the press over READY?. The other READY? case is for the
+wait between presses. Each of these changes alone fails at least one test: no `OTHER` in the reads; in
+`draw_level()`, 0 in its place or no line at all; `OTHER` not masked out of the controls; no wait between presses;
+no check of `key_dir`.
+
+The build is 22,346 bytes (6 more), which the padding before the variables takes (137 bytes now). There are still 46
+bytes free at the end of `$1FFF` and 103 after the variables, and the overlay is still 2,053 bytes. The new
+instructions take at most 7 cycles in each read of the controls. The speeds and the longest gap between polls were
+not measured again, but the suite's tests of them pass. The AppleWin check of SCORING matched (0.00% different). The
+new sequences were not tried in AppleWin or on a real keyboard.
