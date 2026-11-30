@@ -101,11 +101,16 @@ const HIGH_COL: u8 = 11
 data PRESS_FIRE = "PRESS FIRE"
 data HIGH_SCORE = "HIGH SCORE"
 
+// A tick's work on a II+, whose ticks are estimated (video.logic), in its units of about 290 cycles
+const TITLE_LOGIC: u8 = 27
+const PAGE_LOGIC: u8 = 2
+
 var phase: u8                       // sweep phase (0 until the letters are down)
 
 fn title(frames: u16) -> bool {
     // Show the title (the letters fall first) for the given ticks. True if fire was pressed.
     sprites.reset()
+    video.logic = TITLE_LOGIC
     for r in 0..TEXT_ROWS {
         var v: u8 = 0
         if r >= GRAPHICS_ROWS {
@@ -337,6 +342,7 @@ fn scoring() -> bool {
 fn start_page() {
     // Page 1 cleared, on show and drawn on.
     sprites.reset()
+    video.logic = PAGE_LOGIC
     video.clear_page($20)
     video.back = 0
     apple2.show_hires()

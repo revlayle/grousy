@@ -280,6 +280,7 @@ fn set_game_mode() {
     // Both hi-res pages cleared, page 1 on show, no sprites. This overwrites the overlay. The pages are cleared
     // first, behind the title if it is on show.
     attract_loaded = false
+    logic = LOGIC
     clear_page($20)
     clear_page($40)
     sprites.reset()
@@ -566,7 +567,7 @@ fn stop_shake() {
 // Atari (question 190), for 50 ticks a second; a 50 Hz machine is not told apart and runs at 41.7. A frame is
 // missed, and its tick lost, when poll() does not run for longer than the blank (70 lines, 4,550 cycles). So it
 // runs in the waits, in the drawing before each piece, and in the shared logic before each enemy (there it is an
-// empty inline function on the other machines). The longest time between two in play is 4,299 cycles (gaps.md).
+// empty inline function on the other machines). The longest time between two measured in play is 4,299 cycles (gaps.md).
 // A II+ has no such bit (a IIc has it only with interrupts on): there the time a tick takes is estimated, in
 // units of UNIT cycles, for its logic and each object drawn, and the rest of the tick is a delay.
 // Either way the game keeps its speed and the drawing gives way: when the next tick is already due, the sprites
@@ -579,6 +580,7 @@ var vbl_prev: u8
 var skip: u8                        // frames since the last frame with no tick, 0-5
 var owed: u8                        // ticks owed, 0-MAX_OWED; on a II+, whether the next tick is due
 var skipped: u8                     // ticks since the sprites were drawn
+var logic: u8                       // on a II+: a tick's units without the drawing: LOGIC, or attract's own
 var spent: u8                       // on a II+: units spent since the last tick was due
 var frames: u8                      // counts ticks
 var spins: u16                      // passes spent waiting for a tick (input.seed_random())
@@ -592,8 +594,9 @@ const LOGIC: u8 = 32                // a tick of play without the drawing: about
 const DRAWN: u8 = 15                // an object erased and drawn: about 4,250 cycles
 
 // The map rebuild's budget (question 189: each machine its own): a counted number of slices a tick, whatever
-// the time. A slice takes up to about 4,400 cycles (nav.BUILD_START_LINES: 70 raster lines).
-const BUILD_STEPS: u8 = 1
+// the time. With 3, a rebuild takes about as many ticks as on the C64 (gaps.md).
+const BUILD_STEPS: u8 = 3
+const SLICE: u8 = 6                 // units: a slice takes about 1,700 cycles on average
 var build_steps: u8                 // slices started this tick
 
 fn start_frame_irq() {
@@ -650,6 +653,7 @@ fn frame_lines() -> u8 {
         return 255
     }
     build_steps += 1
+    spent += SLICE
     return 0
 }
 
@@ -657,7 +661,7 @@ fn wait_frame() {
     if has_vbl {
         poll()
     } else {
-        spent += LOGIC
+        spent += logic
         owed = 0
         if spent >= TICK {
             owed = 1

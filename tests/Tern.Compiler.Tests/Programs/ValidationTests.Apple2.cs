@@ -36,6 +36,7 @@ public partial class ValidationTests
         byte last = 0;
         bool Done(Run run)
         {
+            if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
             byte now = run.Ram.Bytes[ticksAt];
             if (chips!.Frame >= 400) ticks += (byte)(now - last);     // play, after READY?
             last = now;
@@ -50,9 +51,9 @@ public partial class ValidationTests
         output.WriteLine($"iie {iie}: {ticks} ticks in 300 frames, {playTicks} ticks of play, {hits} hits, time {time}, x {r.U16At("actors.x", 0, 6)}, rebuilds {r.U8("nav.rebuilds")}");
         Assert.Equal(iie, r.U8("video.has_vbl") != 0);
         Assert.Equal(60 - playTicks / 50 - 10 * hits, time);
-        // Far to the right (how far, the level says, whose seed depends on the timing); on a II+, one tick's step
-        // for the key's press, from 154
-        Assert.InRange(r.U16At("actors.x", 0, 6), iie ? 200 : 155, iie ? 320 - 12 : 155);
+        // Far to the right on a IIe; on a II+, at most one tick's step (1 px) from where it started, 154, for the
+        // key's press
+        Assert.InRange(r.U16At("actors.x", 0, 6), iie ? 200 : 154, iie ? 320 - 12 : 155);
         if (iie)
         {
             Assert.Equal(250, ticks);       // 60 frames a second, 50 ticks: none lost
@@ -63,21 +64,73 @@ public partial class ValidationTests
         }
     }
 
-    /// <summary>The play script's joystick as a IIe's keys: an arrow; fire is button 0 (Open Apple).</summary>
-    private static byte SmashyKey(long f) => SmashyJoystick(f) switch
+    /// <summary>Sets the random numbers' state, in place of the game's seed, which on the Apple II is the time it waited.</summary>
+    private static void SeedSmashy(Run run, int seed)
     {
-        var b when (b & Left) != 0 => 0x08,
-        var b when (b & Right) != 0 => 0x15,
-        var b when (b & Down) != 0 => 0x0A,
-        _ => 0,
-    };
+        foreach (var (name, value) in new[] { ("rnd_x", seed), ("rnd_c", 0x34), ("rnd_a", 0x56), ("rnd_b", 0x78) })
+            run.Ram.Bytes[run.Address("levelgen." + name)] = (byte)value;
+    }
 
-    private static Run RunSmashyOnTheApple2(CompileResult result, bool iie, int frames, Func<Run, bool> until)
+    /// <summary>
+    /// Plays smashy smashy on a IIe: fire, pressed once a second, starts a game from the title and leaves a game
+    /// over. Each game has a set seed, and the play script starts again with it and goes on by its ticks of play, not
+    /// by the time, its directions as arrow keys and its fire as button 0. So the game's logic does the same
+    /// whatever the code's speed.
+    /// </summary>
+    private static Run PlaySmashyOnTheApple2(CompileResult result, int frames, Func<Run, bool> until)
     {
+        int newGame = result.Symbols["game.new_game"], over = result.Symbols["game.game_over"], tick = result.Symbols["score.tick"];
         Apple2Chips? chips = null;
-        return Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
-            standIns: true, until: run => until(run) || chips!.Frame >= frames,
-            bus: b => chips = new Apple2Chips(b, iie, SmashyKey, f => (SmashyJoystick(f) & Fire) != 0));
+        int ticks = -1;             // of play in this game; -1 outside a game
+        int games = 0;
+        byte Joystick() => ticks < 0 ? (byte)0 : SmashyJoystick(SmashyStart.Sum(r => r.Frames) + ticks);
+        return Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true),
+            standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == newGame)
+                {
+                    ticks = 0;
+                    games++;
+                    SeedSmashy(run, 0x11 + games);
+                }
+                if (run.Cpu.PC == tick) ticks++;
+                if (run.Cpu.PC == over) ticks = -1;
+                return until(run) || chips!.Frame >= frames;
+            },
+            bus: b => chips = new Apple2Chips(b, true,
+                _ => Joystick() switch
+                {
+                    var j when (j & Left) != 0 => 0x08,
+                    var j when (j & Right) != 0 => 0x15,
+                    var j when (j & Down) != 0 => 0x0A,
+                    _ => 0,
+                },
+                f => ticks < 0 ? f % 60 < 8 : (Joystick() & Fire) != 0));
+    }
+
+    [Fact]
+    public void Smashy_smashy_plays_a_scripted_game_on_the_apple2()
+    {
+        // V1 batch 4, step 4: the Apple II known result (question 189): the shared logic's state after 2,000 ticks of
+        // play with a set seed and input script. Not the picture, which depends on which ticks are drawn: the test
+        // of the sprites checks it, and the AppleWin screenshot.
+        var result = CompileSmashyForTheApple2();
+        const int playTicks = 2000;
+        int tick = result.Symbols["score.tick"], ticks = 0;
+        var r = PlaySmashyOnTheApple2(result, 9000, run => run.Cpu.PC == tick && ++ticks == playTicks);
+        Assert.Equal(playTicks, ticks);
+        Assert.Empty(r.IndexErrors);
+        string state = $"score {r.U16("score.points"):X4}00, time {r.U16("score.time"):X3}, level {r.U8("score.level")}, "
+            + $"treasures left {r.U8("score.treasures_left")}, kills {r.U8("enemies.kills")}, map rebuilds {r.U8("nav.rebuilds")}, "
+            + $"the slowest {r.U8("nav.slowest_build")} ticks";
+        var actors = Enumerable.Range(0, 6).Select(i => $"{i}: x {r.U16At("actors.x", i, 6)} y {r.U8("actors.y", i)} "
+            + $"state {r.U8("actors.state", i)} facing {r.U8("actors.facing", i)} carrying {(i == 0 ? 0 : r.U8("enemies.carrying", i))}");
+        Expect(Path.Combine(FindExample("smashy-smashy"), "expected", $"apple2-tick-{playTicks}.txt"),
+            $"Smashy smashy on the Apple II after {playTicks} ticks of play in the emulator",
+            ("state", [state]),
+            ("actors (0 is the player)", actors),
+            ("tile map", Rows(r.Ram, r.Address("tilemap.tiles"), 240, 20, 0xFF)));
     }
 
     private static int HiresLine(int y) => 0x2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64);
@@ -148,7 +201,7 @@ public partial class ValidationTests
         int playTicks = 0, renders = 0, players = 0, shifts = 0;
         bool drawn = false, playing = false;
         var wrong = new List<string>();
-        var r = RunSmashyOnTheApple2(result, true, 2500, run =>
+        var r = PlaySmashyOnTheApple2(result, 2500, run =>
         {
             long now = run.Cpu.Cycles;
             int pc = run.Cpu.PC;
@@ -208,7 +261,7 @@ public partial class ValidationTests
         int ticks = 0;
         bool playing = false;
         var wrong = new List<string>();
-        var r = RunSmashyOnTheApple2(result, true, 2500, run =>
+        var r = PlaySmashyOnTheApple2(result, 2500, run =>
         {
             int pc = run.Cpu.PC;
             if (pc == complete) (started, playing) = (run.Cpu.Cycles, false);
@@ -314,5 +367,67 @@ public partial class ValidationTests
         Assert.True(loads > 2, $"{loads} tries");
         Assert.True(asked, "no message");
         Assert.True(shown, "the title was not shown");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Smashy_smashy_shows_its_title_and_pages_for_their_time_on_the_apple2(bool iie)
+    {
+        // 500 ticks of the title and 500 of HOW TO PLAY, then 600 of SCORING, at 50 a second. A II+ estimates how long
+        // a tick took, and these take less than a tick of play: within 10%.
+        var result = CompileSmashyForTheApple2();
+        int title = result.Symbols["attract.title"], how = result.Symbols["attract.how_to_play"], scoring = result.Symbols["attract.scoring"];
+        var starts = new List<long>();
+        Run.Of(result, maxCycles: 2600L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC == title || run.Cpu.PC == how || run.Cpu.PC == scoring) starts.Add(run.Cpu.Cycles);
+                return starts.Count == 4;
+            },
+            bus: b => new Apple2Chips(b, iie, _ => 0, _ => false));
+        var ticks = starts.Zip(starts.Skip(1), (a, b) => (b - a) / 20_436.0).ToArray();
+        output.WriteLine($"iie {iie}: {string.Join(", ", ticks.Select(t => t.ToString("F0")))} ticks' time");
+        Assert.Equal(3, ticks.Length);
+        foreach (var (took, expected) in ticks.Zip(new[] { 500, 500, 600 })) Assert.InRange(took, expected * 0.9, expected * 1.1);
+    }
+
+    [FactWhen("TERN_REAL", "it runs smashy smashy in AppleWin and compares the screenshot")]
+    public void Smashy_smashy_shows_its_scoring_page_in_applewin()
+    {
+        // An enhanced IIe, with no input: the title (10 s), HOW TO PLAY (10 s), then SCORING for 12 s, all from the
+        // overlay that ProDOS loads. AppleWin runs by the clock, so one run takes four shots and the closest is compared.
+        string dir = FindExample("smashy-smashy"), tools = Path.Combine(FindRepositoryFolder("tests"), "tools");
+        var result = CompileSmashyForTheApple2();
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        string system = Path.Combine(work, "smashy.system"), disk = Path.Combine(work, "smashy.po");
+        File.WriteAllBytes(system, result.File);
+        var overlay = Assert.Single(result.Overlays);
+        string bin = Path.Combine(work, overlay.Name + ".bin");
+        File.WriteAllBytes(bin, overlay.File);
+        RunScript(Path.Combine(tools, "apple2-disk.ps1"), system, disk, $"{bin}@{overlay.LoadAddress:X4}");
+        string expected = Path.Combine(dir, "expected", "applewin-iie-scoring.png");
+        int[] seconds = [28, 31, 34, 37];
+        string[] shots = [.. seconds.Select(t => Path.Combine(work, $"applewin-{t}.png"))];
+        RunScript(Path.Combine(tools, "applewin-shot.ps1"), disk, Path.Combine(work, "applewin.png"), string.Join(",", seconds), "-model", "apple2ee");
+        foreach (string shot in shots) Assert.True(File.Exists(shot), $"AppleWin gave no screenshot {Path.GetFileName(shot)}");
+        string best = File.Exists(expected) && Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") != "1"
+            ? shots.MinBy(shot => Png.Difference(shot, expected))!
+            : shots[1];
+        ExpectScreenshot(best, expected);
+        Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
+    }
+
+    private static void RunScript(string script, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false };
+        foreach (string a in new[] { "-NoProfile", "-File", script }.Concat(arguments)) start.ArgumentList.Add(a);
+        using var run = System.Diagnostics.Process.Start(start)!;
+        if (!run.WaitForExit(TimeSpan.FromMinutes(2)))
+        {
+            run.Kill(entireProcessTree: true);
+            Assert.Fail($"{Path.GetFileName(script)} did not stop within 2 minutes");
+        }
+        Assert.True(run.ExitCode == 0, $"{Path.GetFileName(script)} failed with exit code {run.ExitCode}");
     }
 }

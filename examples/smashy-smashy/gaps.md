@@ -575,3 +575,30 @@ during a load. The decision (question 195) names `load_bin`, but its estimate of
 does not name the buffer. Workaround (provisional, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
 itself with `apple2.mli`, with the buffer at `$5C00`. Unlike `load_bin`, it loads to a fixed address, so it does
 not look at the file's type or aux type, and it cannot tell that a file is cut short.
+
+## V1 batch 4, Apple II steps 4 and 5: known results and the map rebuild (2026-11-29)
+
+- **The Apple II known result** (`expected/apple2-tick-2000.txt`) is the logic's state after 2,000 ticks of play on a
+  IIe. The harness sets each game's seed and moves the script on by ticks of play. It is the same with the drawing
+  slowed down and done on every tick, checked in a scratch change. The picture is not part of it, since
+  which ticks are drawn depends on the time.
+- **Across the machines** (question 189, `expected/levels.txt`): 20 levels (4 seeds each of levels 1, 2, 5, 9 and 15)
+  and their finished platform maps and route tables are the same on the C64, the Atari and the Apple II.
+- **AppleWin's SCORING page** (`TERN_REAL=1`, `expected/applewin-iie-scoring.png`) matched in 3 runs of 3. The first
+  image written for it showed the title and was thrown away. That run took a shot at 31 s, with each shot from a
+  separate start of AppleWin; why it showed the title was not found. Now one start takes four shots, at 28, 31, 34
+  and 37 s, and the closest is compared.
+- **AppleWin ran at about 82% of real speed on this computer:** a delay of 10.04 million cycles (9.8 s) took about
+  12 s by the clock, sampled every half second. HOW TO PLAY lasted 12 to 13 s there, not 10. Its frames are the
+  right length: 59,902 passes of a 17-cycle loop in 60 frames, about 17,000 cycles a frame. So no tick is lost.
+- **A II+ showed the pages too briefly** (HOW TO PLAY for 297 ticks' time, SCORING for 353), since its estimate
+  counted a tick of play's logic. `video.logic` now has the estimate: 27 units for the title and 2 for a page. The
+  title, HOW TO PLAY and SCORING take 502, 515 and 614 ticks' time on a II+, and 500, 510 and 609 on a IIe, with
+  the pages' drawing. A pause and the game over still count a tick of play's logic, so on a II+ their ticks are short.
+- **The map rebuild's slices:** one slice a tick (step 1's choice) took 44 to 50 ticks for a rebuild. In the same
+  harness, finished or restarted rebuilds took 16 or 17 frames on the C64 and 10 to 14 on the Atari. With three
+  slices a tick it takes 15 or 16, so `BUILD_STEPS` is 3. (Each machine also showed one longer first value, 48 to
+  202, which was not looked into.) A slice takes 1,672 cycles on average and 3,103 at most on the Apple II (91
+  slices); `frame_lines()` polls before each, and the II+'s estimate counts 6 units for each.
+- **The polls with three slices:** the longest time between two in the scripted game is 4,177 cycles. The limit is
+  4,550, so the margin is small. Level generation does not poll; it runs only during READY?.

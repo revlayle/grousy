@@ -3,7 +3,7 @@
 A single-screen platformer for the Commodore 64 and the Atari 8-bit, written in Tern: one game logic, shared, and a
 front end for each machine that shows what that machine does well. Run and jump across the platforms, smash bricks
 and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version is in
-progress (its known results are still to come), and the NES version follows (roadmap V1).
+progress (its controls and sound have not been tried by hand), and the NES version follows (roadmap V1).
 
 ## Build
 
@@ -12,14 +12,14 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,172 bytes, and attract.bin
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,169 bytes, and attract.bin
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
 Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
 VICE, `.lbl` for Altirra, `.sym` for AppleWin). The Apple II has its own main file, which adds the `memory` block
 that keeps the program off the hi-res pages and has an overlay area in page 2: the same build writes the overlay,
-`attract.bin` (1,979 bytes: the title and the pages).
+`attract.bin` (1,987 bytes: the title and the pages).
 
 ## Run
 
@@ -82,7 +82,7 @@ front end's choices.
 
 ## Known results
 
-The test suite (`tests/Tern.Compiler.Tests/Programs/ValidationTests.cs`) builds both versions and plays each in
+The test suite (`ValidationTests*.cs` in `tests/Tern.Compiler.Tests/Programs/`) builds each version and plays each in
 its emulator, with the chips the game needs added to the CPU (`C64Chips`: the raster line and its interrupt, the
 joystick; `AtariChips`: VCOUNT, WSYNC, the VBI and the DLIs from the display list, the joystick). `tern run` has
 none of these, so these results are the test harness's.
@@ -90,12 +90,17 @@ none of these, so these results are the test harness's.
 - `expected/frame-2500.txt` (C64) and `expected/atari-frame-2500.txt` (Atari): the score, time, level, treasures,
   kills, high score, the screen and the sprites after 2,500 frames of a scripted joystick (through the title into
   a game, running, jumping and smashing; the first game ends and the second is being played).
-- The Apple II version has no known result yet: its tests (`Apple2Chips`: the vertical blank, the keyboard and a
+- `expected/apple2-tick-2000.txt` (Apple II): the game logic's state after 2,000 ticks of play, over more than one
+  game, each with a set seed, the script going on by ticks. It does not depend on how fast the code runs.
+- `expected/levels.txt` (the C64, the Atari and the Apple II): 20 levels generated from set seeds, with their
+  platforms and links, and a hash of their route tables. Every machine is compared with this one file.
+- More Apple II tests (`Apple2Chips`: the vertical blank, the keyboard and a
   button) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; play a scripted
-  game on a IIe and check the background of both pages, the player's pixels and the ticks; complete a level; and load the title again after a game, or wait for the
-  disk.
+  game on a IIe and check the background of both pages, the player's pixels and the ticks; complete a level; load the title again after a game, or wait for the disk;
+  and time the title and the pages on both machines.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
-  (an 800, PAL, `expected/altirra-800-pal-scoring.png`), each screenshot within 1% of the pixels of the expected
+  (an 800, PAL, `expected/altirra-800-pal-scoring.png`) and in
+  AppleWin (an enhanced IIe, `expected/applewin-iie-scoring.png`), each screenshot within 1% of the pixels of the expected
   one.
 
 ## History and license
