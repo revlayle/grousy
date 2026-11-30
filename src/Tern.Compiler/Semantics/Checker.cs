@@ -310,7 +310,9 @@ public sealed partial class Checker
 
     /// <summary>
     /// The error for <c>export</c> without <c>main</c> where every program is a cartridge, which no program
-    /// loads as a binary (spec 12.3). Following the fix leads to no other error about the export line.
+    /// loads as a binary (spec 12.3). Following the fix does not lead to the errors for an <c>export</c>
+    /// without an address, or of a module, in a program with <c>main</c>; the table's address and its
+    /// functions can still have errors of their own.
     /// </summary>
     private CompileError NoMainOnCartridge(Module mainModule)
     {

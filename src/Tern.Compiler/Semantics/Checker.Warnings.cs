@@ -71,7 +71,7 @@ public sealed partial class Checker
             // a module in an overlay or a bank (@ area, @ area[n]) decides where its code goes (spec 8.5).
             foreach (var import in syntax.Imports)
             {
-                if (import.Args.Count > 0 || import.Area is not null ||!module.Imports.ContainsKey(import.Name)) continue;
+                if (import.Args.Count > 0 || import.Area is not null || !module.Imports.ContainsKey(import.Name)) continue;
                 if (_usedImports.Contains((module, import.Name)) || module.IsMain && exported.Contains(import.Name)) continue;
                 Warn(import.Pos, $"'{import.Name}' is imported but not used. Remove the import");
             }
