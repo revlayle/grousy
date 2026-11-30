@@ -656,25 +656,57 @@ public partial class ValidationTests
         Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
     }
 
+    [FactWhen("TERN_REAL", "it runs a PowerShell script, as only the emulator checks do")]
+    public void RunScript_gives_the_error_in_reading_a_line_and_not_the_time_limit()
+    {
+        // V1 batch 4's review: far more lines than an output pipe holds, with an error at the second, then a wait. Before,
+        // nothing read the rest, and the test failed with "did not stop".
+        string script = Path.Combine(Path.GetTempPath(), $"tern-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(script, "1..20000 | ForEach-Object { \"line $_ of the output\" }; Start-Sleep 60");
+        try
+        {
+            int lines = 0;
+            var e = Assert.Throws<InvalidDataException>(() => RunScript(script, TimeSpan.FromSeconds(30),
+                _ => { if (++lines == 2) throw new InvalidDataException("a bad shot"); }));
+            Assert.Equal("a bad shot", e.Message);
+            Assert.Equal(2, lines);
+        }
+        finally
+        {
+            File.Delete(script);
+        }
+    }
+
     private static void RunScript(string script, params string[] arguments) =>
         RunScript(script, TimeSpan.FromMinutes(2), _ => { }, arguments);
 
-    /// <summary>Runs a script, at most for a time, and gives each line it prints to <paramref name="line"/>.</summary>
+    /// <summary>Runs a script, at most for a time, and gives each line it prints to <paramref name="line"/>. An error
+    /// in <paramref name="line"/> stops the script and is the error thrown.</summary>
     private static void RunScript(string script, TimeSpan limit, Action<string> line, params string[] arguments)
     {
         var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false, RedirectStandardOutput = true };
         foreach (string a in new[] { "-NoProfile", "-File", script }.Concat(arguments)) start.ArgumentList.Add(a);
         using var run = System.Diagnostics.Process.Start(start)!;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
         var reading = Task.Run(() =>
         {
-            while (run.StandardOutput.ReadLine() is { } text) line(text);
+            try
+            {
+                while (run.StandardOutput.ReadLine() is { } text) line(text);
+            }
+            catch (Exception e)
+            {
+                error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+                run.Kill(entireProcessTree: true);      // nothing reads its output now: it could wait forever to write more
+            }
         });
         if (!run.WaitForExit(limit))
         {
             run.Kill(entireProcessTree: true);
             Assert.Fail($"{Path.GetFileName(script)} did not stop within {limit.TotalMinutes:0.#} minutes");
         }
-        reading.Wait();         // an error in it fails the test
+        reading.Wait();
+        error?.Throw();
         Assert.True(run.ExitCode == 0, $"{Path.GetFileName(script)} failed with exit code {run.ExitCode}");
     }
 }
