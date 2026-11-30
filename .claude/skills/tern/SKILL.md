@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Tern, a small language 
 
 Tern is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's. You have not seen Tern code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's and `apple2.md` the Apple II's. You have not seen Tern code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -24,6 +24,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `errors.md` | a compile error you do not understand: the common ones, with fixes |
 | `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64 |
 | `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |
+| `apple2.md` | writing for the Apple II: memory around the hi-res pages, the frame's cycles, text, lo-res and hi-res, two pages, software sprites, ticks without an interrupt, the keyboard and the joystick, the speaker, overlays, and a whole program |
 
 ## 1. The tools
 
@@ -78,6 +79,7 @@ AppleWin: put the file on a ProDOS boot disk with `pwsh tests/tools/apple2-disk.
 game.po` (overlays after it as `level1.bin@$6000`, the overlay area's first address, so the disk
 gives each its load address as aux type) and boot `game.po`; in its debugger, `symuser load "..\path\game.sym"` (in quotes, relative to AppleWin's folder) loads
 the labels.
+`apple2.md` covers the hardware.
 
 For the NES, `tern --target nes game.tern` writes `game.nes` (an iNES cartridge image) and
 `game.mlb` (Mesen labels, which Mesen loads with the image). Every NES program is a cartridge, so its

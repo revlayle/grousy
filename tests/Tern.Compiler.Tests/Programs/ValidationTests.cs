@@ -14,7 +14,7 @@ namespace Tern.Compiler.Tests;
 /// KERNAL IRQ entry (<see cref="Kernal"/>), which <c>tern run</c> does not have, so their known results are the test
 /// harness's (docs/status.md, question 185). Whole programs: they cover several spec sections.
 /// </summary>
-public class ValidationTests
+public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Vice = "C:/Vice/bin/x64sc.exe";
 

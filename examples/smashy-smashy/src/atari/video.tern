@@ -601,7 +601,7 @@ fn stop_shake() {
 // keeps them whole). On NTSC the VBI owes no tick every sixth frame: the game, timed for PAL, runs at PAL's 50
 // ticks a second there too, its timer and sound included, and each tick has about a fifth more time.
 // frame_ready is true while a tick is owed: nav.idle_build() starts a rebuild slice only when it is false.
-// (main.level_start() clears it to start on a fresh frame; the owed ticks stay, and are run at once.)
+// (game.level_start() clears it to start on a fresh frame; the owed ticks stay, and are run at once.)
 var frame_ready: bool
 var owed: u8                        // ticks owed by the VBI, 0-2
 var frames: u8                      // counts ticks (50 a second on PAL and NTSC)
@@ -661,6 +661,9 @@ interrupt fn frame_vbi() {
     }
     frame_ready = true
 }
+
+fn idle() { }                       // the frame interrupt counts the frames
+inline fn poll() { }                // likewise (the Apple II looks for the vertical blank between pieces of work)
 
 fn frame_lines() -> u8 {
     // Scan lines since the vertical blank started (0-255; later lines read as 255), as the C64's raster

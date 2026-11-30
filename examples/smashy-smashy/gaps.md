@@ -435,3 +435,433 @@ Two cuts in plain Tern: `place()` makes the DLIs' groups as it makes the entries
 a frame at most. In Altirra on PAL, two runs of about 2,750 play frames: 15 and 12 frames ending with a tick owed
 (about 0.5%; the level layouts differ between runs), none during a rebuild. The developer: "pal version
 performance looking great".
+
+## V1 batch 4, Apple II step 1 (2026-11-29)
+
+### What fits (measured first, as the roadmap asks)
+
+Outside the hi-res pages there are 30,464 bytes (`$0800-$1FFF` and `$6000-$BEFF`).
+
+| | Code and data | Variables |
+|---|---|---|
+| The shared logic, with an empty front end | 13,563 | 7,577 |
+| With step 1 (screen, HUD, text, input, sound, ticks; placeholders for the rest) | 17,162 | 7,576 |
+
+After step 1, 5,479 bytes are free after the variables (which end at `$A998`) and 64 at the end of `$1FFF`.
+Still to come besides the sprites: the title, the pages and the popups (3,501 bytes of code and data on the C64,
+an estimate for here) and the sprite routine.
+
+The sprites, pre-shifted (7 shifts of 23 frames, 7 colour pixels by 14 lines, 3 bytes a line), worked out from
+`sprites.bin` with a script: 13,524 bytes with masks, 6,762 without. Trimmed to each frame's used rows and
+columns: 11,512 and 5,756. Slimming nav's route tables frees at most the `next` and `pof` tables, about 2.5 KB. So
+pre-shifted, masked sprites do not fit, slimmed or not (question 195).
+
+### Gaps and notes
+
+- **A shared main file cannot have one target's `memory` block** (question 196). Only the main file may have one
+  (spec 8.4), and a main file cannot import a module that has `fn main`. The game's states moved from `main.tern`
+  to a module, `game`, and each main file calls `game.run()`: 4 bytes more on the C64 and the Atari.
+- **Not a Tern gap:** READY? waited in an empty loop on `video.frames`, which an interrupt counts on the C64 and
+  the Atari. The Apple II has none, so the first build hung there. The loop now calls `video.idle()`, empty on
+  the other two (7 bytes more on each); both known results are unchanged.
+- **Ticks** in the harness, over 300 frames of 60 Hz: 250 on a IIe (exactly 50 a second, none lost, with no sprites
+  to draw yet) and 263 on a II+ (a fixed delay after each tick's work).
+- **The map rebuild** has one slice a tick (a slice is up to about 4,400 cycles on the C64). Neither the slice's
+  cost nor how long a rebuild takes is measured here yet: no rebuild has run in a test.
+- The joystick's loop takes 34 cycles a pass (from the listing): about 2,100 cycles a tick at most.
+
+## V1 batch 4, Apple II step 2: the sprites (2026-11-29)
+
+Built as decided (question 195): each frame and its mask once, shifted through tables at draw time, on the page
+not on show. The masks are worked out from the shifted data through two 128-byte tables (the decision's second
+choice): 256 bytes against 644 for stored masks. They are the frame's pixels and their neighbours in the byte,
+which suits this art: its only black pixels are an enemy's eyes, inside the body. Nothing is saved under an
+object: erasing draws the map's tiles again (save-under buffers for both pages would take 616 bytes).
+
+| | Bytes |
+|---|---|
+| 31 frames (the C64's 23, and 8 more for an enemy carrying a treasure), 28 bytes each | 868 |
+| Shift tables (7 shifts, 2 tables of 128 each) | 1,792 |
+| Mask tables | 256 |
+| The whole build with sprites and popups (title and pages still placeholders) | 22,128 |
+| Free after the variables (to `$BEFF`), and at the end of `$1FFF` | 363 and 144 |
+
+Cycles, in the harness over the scripted game on a IIe (6,000 frames, 3,781 ticks of play; a
+scratch test on the final build):
+
+| | Cycles |
+|---|---|
+| `draw_lines`, an actor's 14 lines of 3 bytes | 2,372 on average |
+| `draw`, an object with its place worked out | 2,785 on average |
+| `erase`, an object | 1,417 on average (`blank`, the lines of one tile row of empty tiles: 819) |
+| `render`, all of it | 22,894 on average, 32,426 at most |
+| `put_char`, one character on one page | 517 |
+
+So a drawing takes a bit more than a tick (20,460), and the game draws about every second tick: 1,908 drawings in
+3,781 ticks, 25 a second. The logic keeps its 50 ticks a second: 20,410 cycles a tick on a IIe (20,436 is exactly
+50 ticks in 60 frames). On a II+ the ticks are estimated from what was done. The speeds first given for it here
+(20,575 and 20,885 cycles a tick) were without the joystick it needs: "Apple II review fixes", below.
+
+- **The vertical blank was missed at first** (a IIe ran 44 ticks a second): it lasts 4,550 cycles, and the shared
+  logic had gaps of more than 13,000 with no `video.poll()`. The logic now calls it before each enemy, after an
+  enemy's decision and before `enemies.contact()`. On the C64 and the Atari it is an empty `inline fn`: the
+  `.prg` and `.xex` are byte for byte the same. The longest gap in play on the final build is 3,958 cycles, and 4,299 was the
+  longest on a build shortly before it (another level).
+  Not a rule the compiler checks: more work in one piece can bring the problem back (the test measures it).
+- **Level complete** takes 129 ticks' time (the C64's takes 100): its text is drawn again on every tick. It took
+  292 until `message()` was changed to draw line by line instead of character by character.
+
+### Plain Tern against assembly
+
+`draw_lines` alone in `tern bench` (the same data, the same result in hi-res memory; two calls averaged):
+
+| | Bytes | Cycles a call |
+|---|---|---|
+| Plain Tern, written the obvious way, the address from two byte tables (gap 6) | 129 | 2,863 |
+| The same, the address from a table of pointers plus a `u16` | 113 | 2,565 |
+| And each byte through an `inline fn` with a `using X` parameter (gap 7): the game's | 101 | 2,326 |
+| Assembly, the same method | 94 | 2,254 |
+
+3.2% slower than the assembly, so it stays plain Tern (the 5% rule, question 181). The assembly was not checked
+for further speedups, such as table addresses written into the code.
+
+### 6. A pointer built from two bytes goes through a 16-bit temporary
+
+`p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8`: each half is widened and stored, with a 0
+in its other byte, and the two are then `ora`ed together (15 instructions, 44 cycles after `ldy y`). Each byte
+goes to its place unchanged: `lda lo,y` / `clc` / `adc col` / `sta p` / `lda hi,y` / `eor page` / `sta p+1` (7
+instructions, 22 cycles). Workaround, as good: a `data` table of `ptr u8` (two byte tables underneath) plus a
+`u16`.
+
+### 7. A loop counter in X pushes every other index into Y, beside `p[k]`
+
+In `p[0] = (p[0] | opaque[b]) ^ flip[b]`, `p[0]` needs Y, and so does `[b]` while X holds the loop's counter.
+`b` is stored, and Y is loaded three times (0, `b`, 0). With `b` in X: `tax` / `ldy #0` / `lda (p),y` /
+`ora opaque,x` / `eor flip,x` / `sta (p),y`, 6 cycles less for each of the 42 bytes
+(252 a call; the workaround below saves 239). The counter is used only
+to load Y (`l[i]`, `r[i]`). Counting in memory with `while` did not help: the compiler kept the variable in X
+for the loop. Workaround: an `inline fn` that takes the byte `using X`. It writes through a global pointer, one
+function for each offset: passing the pointer and the offset copied them to its parameters on each call (an
+inline call's plain parameters are stored, constants too).
+
+## V1 batch 4, Apple II step 3: the title and the attract pages (2026-11-29)
+
+`attract.tern` holds the title (lo-res blocks and four lines of text) and both pages. It is an overlay in hi-res
+page 2's memory, 1,979 bytes of 7,168 (`$4000-$47BA`). `title.tern` and `pages.tern` stay resident: the loader
+and calls into the overlay. The resident program is 22,172 bytes, with 360 free after the variables and 3 at the end
+of `$1FFF`. In AppleWin (an enhanced IIe, and a II+ with a language card): the title, and a scratch build that
+plays a 5-second game by itself and goes back to the title, which loads again; on the IIe also HOW TO PLAY and
+SCORING. Nothing on the pages moves. The time a load takes was not measured.
+
+- **A title letter's cell** is one byte of text page 1 (two blocks, one over the other), so the C64's layout is
+  used as it is. Its corner triangles are one block of the two, and the colour bands are one block high.
+- **The pages draw on page 1 while it is on show**, never with `video.message()`, which draws on both pages and
+  would overwrite the overlay.
+- **Tiles are at even byte columns only:** at an odd one, blue and orange swap (so do violet and green). The
+  scoring grid starts at column 2, not 3.
+
+### 8. An overlay's import that only other modules use is warned as unused
+
+Only `title` and `pages` call `attract`, and the main file has `import attract @ page2`. The build warns "'attract'
+is imported but not used. Remove the import", but removing it would move the module into the resident program.
+Spec 8.5 leaves out this warning for an import that places a module in a bank, and says an overlay import is
+warned as before. Workaround: `const _ATTRACT = attract.LETTERS` in the main file.
+
+### 9. `io`'s 1 KB file buffer cannot go anywhere else
+
+`io.load_bin()` needs `io`'s private 1 KB buffer, on a page boundary, and more bytes for its code, path and
+parameter lists. The buffer alone is more than the game has free, though 6 KB of page 2 would be free for it
+during a load. The decision (question 195) names `load_bin`, but its estimate of the room left (about 670 bytes)
+does not name the buffer. Workaround (provisional, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
+itself with `apple2.mli`, with the buffer at `$5C00`. Unlike `load_bin`, it loads to a fixed address, so it does
+not look at the file's type or aux type, and it cannot tell that a file is cut short.
+
+## V1 batch 4, Apple II steps 4 and 5: known results and the map rebuild (2026-11-29)
+
+- **The Apple II known result** (`expected/apple2-tick-2000.txt`) is the logic's state after 2,000 ticks of play on a
+  IIe. The harness sets each game's seed and moves the script on by ticks of play. It is the same with the drawing
+  slowed down and done on every tick, checked in a scratch change. The picture is not part of it, since
+  which ticks are drawn depends on the time.
+- **Across the machines** (question 189, `expected/levels.txt`): 20 levels (4 seeds each of levels 1, 2, 5, 9 and 15)
+  and their finished platform maps and route tables are the same on the C64, the Atari and the Apple II.
+- **AppleWin's SCORING page** (`TERN_REAL=1`, `expected/applewin-iie-scoring.png`) matched in 3 runs of 3. The first
+  image written for it showed the title and was thrown away. That run took a shot at 31 s, with each shot from a
+  separate start of AppleWin; why it showed the title was not found. Now one start takes four shots, at 28, 31, 34
+  and 37 s, and the closest is compared.
+- **AppleWin ran at about 82% of real speed on this computer:** a delay of 10.04 million cycles (9.8 s) took about
+  12 s by the clock, sampled every half second. HOW TO PLAY lasted 12 to 13 s there, not 10. Its frames are the
+  right length: 59,902 passes of a 17-cycle loop in 60 frames, about 17,000 cycles a frame. So no tick is lost.
+- **A II+ showed the pages too briefly** (HOW TO PLAY for 297 ticks' time, SCORING for 353), since its estimate
+  counted a tick of play's logic. `video.logic` now has the estimate: 27 units for the title and 2 for a page. The numbers here are
+  from before the review fixes below. The title, HOW TO PLAY and SCORING take 502, 515 and 614 ticks' time on a II+, and 500, 510 and 609 on a IIe, with
+  the pages' drawing. A pause and the game over still count a tick of play's logic, so on a II+ their ticks are short.
+- **The map rebuild's slices:** one slice a tick (step 1's choice) took 44 to 50 ticks for a rebuild. In the same
+  harness, finished or restarted rebuilds took 16 or 17 frames on the C64 and 10 to 14 on the Atari. With three
+  slices a tick it takes 15 or 16, so `BUILD_STEPS` is 3. (Each machine also showed one longer first value, 48 to
+  202, which was not looked into.) A slice takes 1,672 cycles on average and 3,103 at most on the Apple II (91
+  slices); `frame_lines()` polls before each, and the II+'s estimate counts 6 units for each.
+- **The polls with three slices:** the longest time between two in the scripted game is 4,177 cycles. The limit is
+  4,550, so the margin is small. Level generation does not poll; it runs only during READY?.
+
+## V1 batch 4, Apple II review fixes: the II+'s speed and the random seed (2026-11-29)
+
+**The II+'s speed.** A II+ needs a joystick, and the harness had none, so the joystick's time was never measured.
+With one added to `Apple2Chips` (11 cycles a count), a scripted game ran at 44.3, 43.6 and 43.9 ticks a second on
+levels 1, 5 and 9 (6,000 frames each). There were two causes:
+
+- **The joystick was not in the estimate:** `read_stick()` takes 1,450 to 2,200 cycles, about 1,750 on average.
+- **Time was lost after each drawing:** at most 70 units were carried to the next tick, less than a drawing of 6
+  objects (90). Drawing every second tick, the estimate came to 154 units for 140, but the 14 over were dropped each
+  time, so it never skipped a second drawing to catch up. `MAX_SPENT` is now more than a drawing of 6 objects.
+
+Measured in the same runs, and the estimate now. A unit is a pass of `pass()`, 321 cycles: 290 before, but it now also
+looks at the buttons and the keyboard for the seed, below.
+
+| | Cycles | Units |
+|---|---|---|
+| A tick | 20,436 (exactly 50 a second) | 64 (`TICK`) |
+| A tick of play, without the joystick, the drawing and the waits | 8,740 to 9,080 | 28 (`LOGIC`) |
+| `read_stick()` | 1,710 | 5 (`STICK`) |
+| An object drawn, with its share of the erasing | 4,330 to 4,600 | 14 (`DRAWN`) |
+| A rebuild slice | 1,680 | 5 (`SLICE`) |
+| The most carried | | 90 (`MAX_SPENT`) |
+
+`spent`, a `u8`, can reach at most 250 in play (90, 3 slices, the joystick, the logic and 8 objects); in the runs it
+reached 197. The speed is sensitive to the estimates: `STICK` as 6 gave 50.9 to 51.3 ticks a second, and `DRAWN` as
+13 (with `STICK` as 5 and `MAX_SPENT` as 100) gave 48.5 to 48.8. The final build:
+
+| II+ with a joystick | 6,000 frames (a scratch test) | 2,500 frames (the suite's test) |
+|---|---|---|
+| Level 1 | 20,366 cycles a tick, 50.2 a second | 20,708, 49.4 |
+| Level 5 | 20,386, 50.2 | 20,652, 49.5 |
+| Level 9 | 20,223, 50.6 | 20,373, 50.2 |
+
+It draws in about two ticks of five (about 20 drawings a second; before, in about half the ticks). What is
+left of the difference from 50 is the estimate's error, which changes with the game. That is for one script: with
+others, the follow-up review measured 49.5 to 52.6 ticks a second on this build, and the final one ran at 49.0 to
+52.8 ("the suggestions", below). The title, HOW TO PLAY and
+SCORING take 501, 505 and 602 ticks' time with a centred joystick, and 504, 508 and 606 without one (500, 511 and
+609 on a IIe).
+
+**The random seed.** On a II+ (and a IIc) the wait's passes were not counted, so there were only 256 seeds, all from
+the number of reads. On a IIe they were counted to the end of the tick, so all presses in one tick gave the same
+seed: the 8 presses in one tick of the new test gave one seed on each machine. Now `input.count_wait()`, in
+each pass of both waits, stops counting when a button or a key goes down. The 8 presses, 600 cycles apart, give 8
+seeds on both machines, and a press 256 reads later gives another. A press during a tick's work, not in its wait, is
+not told apart from others in the same work. On a II+ a pass is 321 cycles, so presses closer than that may not be either.
+
+The build is 22,214 bytes (45 more), with 363 free after the variables and 23 at the end of `$1FFF`, as before.
+The longest time between polls in the sprite test's game is still 4,177 cycles.
+
+## V1 batch 4, Apple II follow-up review: the AppleWin check (2026-11-29)
+
+The check with four shots, the last at 37 s, failed in 3 of the review's 6 runs of one binary. At least in the
+third, the title was on show at 28 and at 37 s. The check now takes a shot every 3 s until one matches, for 5
+minutes, and stops there. A bad capture is passed over, since the next shot is compared too. A run with no match
+fails, and keeps its shots.
+
+| Run | Result |
+|---|---|
+| As first built, 2 runs | matched at 27 s in both |
+| The final check but for a message, 5 runs | matched at 27 s, then at 162 s in 4 (AppleWin was slow by itself) |
+| AppleWin slowed on purpose (below), 2 runs | matched at 174 s in both |
+| Another picture as the expected one (the Atari's, of another size) | failed after 300 s |
+
+Each of these matches was exact (0.00% of the pixels different). One more run, with the last change (a
+message), matched at 27 s with 0.61% different, which was not looked into. The old check would have failed in the 4 slow runs and the 2 slowed ones.
+
+- **The slow state can be made.** A control program fills one text cell for each 0.1 s of emulated time. It ran
+  at 82 to 84% of real speed, and at 13% when Windows was told to ignore AppleWin's timer resolution
+  (`SetProcessInformation` with `PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION`). The first review saw 12%.
+- **What slows AppleWin by itself is still not known.** The same throttle is one candidate. Covering its window,
+  minimizing it, 40 busy processes and Windows' other throttle (execution speed) did not change the control
+  program's speed. While the check's AppleWin was slow, the control program, started by another script, ran
+  at 82 to 84%, with the throttle turned off for it and without. So turning it off was not shown to help, and
+  the script does not do so.
+- **A new expected picture** (`TERN_UPDATE_VALIDATION=1`) is still one shot at 31 s, which a person must look at: in
+  a slow run it shows another page.
+
+## V1 batch 4, Apple II second follow-up review: the suggestions (2026-11-30)
+
+**The polls.** Scratch runs in the harness: a IIe with the joystick, 6,000 frames each, on levels 5, 9 and 14, with 8
+pseudo-random scripts each, with pauses and completed levels.
+
+| Build | The longest time between polls in play, 24 runs |
+|---|---|
+| Before | 4,481 cycles (`nav.decide()`, through `find_hideout`, to the enemy's next poll) |
+| A poll after `find_hideout`, and one after `input.read()` | 4,072 (to the end of `find_hideout`) |
+| Also one before `find_hideout` | 3,539 (a sound's burst) |
+
+- The limit is 4,550. The follow-up review's gap of 4,580 was not reproduced: its set-up is not recorded in full.
+  The final build, with the noise change below, has 3,538 in 36 runs: these 24, and 12 without pauses (levels 1, 5,
+  9 and 14, the suite's script and 2 pseudo-random ones).
+- These are gaps in play. At the end of a level, before its first wait, `level_complete()` draws the HUD's score
+  again and starts the player's float, in up to 5,183 cycles. A blank missed there only makes that screen a tick
+  longer. This was not changed.
+- The C64's and the Atari's builds are byte for byte the same. The sprite test also plays level 5 with the joystick,
+  and its limit is 4,000 cycles: without the polls its two cases have 4,177 and 4,118, and fail.
+
+**A IIe with a joystick runs a little slow,** which the gaps do not explain. The 36 runs ran at 49.1 to 50.0 ticks a
+second, and 12 without a joystick (the build with the first two polls) at 50.0 to 50.1. No blank is missed: the frames that
+`poll()` counted are the frames that passed, within 5 in each run, where the counts start and stop. The ticks are
+dropped when three are already owed (`MAX_OWED`): 7 to 69 in each run, about what is missing from the total. Reading the joystick adds about
+1,700 cycles to a tick, so there is more to catch up, and `MAX_SKIP` has a drawing at least every third tick. Nothing
+was changed for this.
+
+**A II+ with a joystick, the final build:** 20 runs of 6,000 frames, without pauses, on levels 1, 5, 9 and 14.
+
+| Stick script | Ticks a second |
+|---|---|
+| The suite's (levels 1, 5, 9, 14) | 50.0, 50.0, 50.4, 50.1 |
+| Pseudo-random, 2 scripts for each level | 49.0 to 51.7 |
+| Centred | 52.7, 52.6, 52.7, 52.8 |
+| Held down and right | 50.0, 49.8, 51.5, 50.0 |
+
+So the range is 49.0 to 52.8, at most 5.6% from 50. The follow-up review's, on the build before these changes, was
+49.5 to 52.6.
+
+**The joystick's limits** in `input.read_stick()`, in the harness, on a IIe and on a II+: left up to 62, right from
+195 and down from 195, 196 or 197 (with x at 0, 128 or 255; y did not change left's or right's). The intended
+limits are 64 and 192, and a pass of the loop is 3 counts. Up is not used in the game. Its limit counts only in the
+look for a joystick at the start, which is tested at 60 and 68. A limit moved by 8 counts fails the tests. The
+joystick has still not been tried in AppleWin.
+
+**The noise** now keeps its place in the ROM's page from burst to burst. Its 8 bursts for a cracked tile, with set
+bytes in place of the ROM's, all had the same times between their 4 clicks; now each has its own. Two instructions in
+each click take 8 cycles more. **It was not heard, before or after.**
+
+The build is 22,247 bytes (33 more: 11 for the polls, 22 for the noise). There are 10 bytes free at the end of
+`$1FFF` and 358 after the variables. `noise()` itself grew by 4 bytes: its new variable, in zero page, moved
+`video.tile_ptr.t` out of it.
+
+**The AppleWin check:** it matched at 30 s on this build (one run, 0.00% of the pixels different). An error while
+a shot is compared now stops the script and is the error shown (a test, with `TERN_REAL=1`).
+
+## V1 batch 4, Apple II third follow-up review, and the space bar with an arrow held (2026-11-30)
+
+**The poll in `pick()`.** One before each try for a respawned enemy's place. Scratch runs in the harness: 6,000 frames
+each, without pauses, on levels 1, 5, 9, 14 and 20, with 4 pseudo-random scripts each. The scripts for the keys use
+the space bar as fire in half of the runs and button 0 in the others.
+
+| Machine | Runs | Ticks a second | Longest gap between polls | Without the poll in `pick()` |
+|---|---|---|---|---|
+| IIe, keys | 20 | 49.98 to 50.10 | 3,525 | 3,604 |
+| IIe, joystick | 20 | 49.3 to 49.9 | 3,525 | 3,534 |
+| II+, joystick | 20 | 49.3 to 50.9 | not used there | not run |
+
+The review's gaps of 3,836 and 3,703 (3,507 and 3,467 with the poll) come from its own scripts, which are not
+recorded, so they were not reproduced here. Its estimate of 4,800 for four slow tries no longer applies. The 3,538
+above is from the build before this one, with other scripts, which were not run again. All 60 runs are on the final
+build, and none had an index error.
+
+**The space bar with an arrow held** (found by the developer, on a IIe's keys): the player jumped straight up. The
+keyboard has only the last key pressed, so the space bar hid the arrow.
+
+A probe in AppleWin (an enhanced IIe) printed `$C000`, `$C010` and a count of frames at each press and each change
+of the bit for a key down. Window messages were the keys:
+
+| Keys | What the program saw |
+|---|---|
+| Right down, then space down | the space bar's code; a key is down |
+| Space held for 2 s, with no repeats sent | nothing more |
+| 30 repeats of the space bar, sent about every 50 ms | presses, 2 to 8 frames apart |
+| Space let go, right still down | nothing: still the space bar's code, and a key is down |
+| Space again | one press |
+| Space and right let go | no key is down |
+
+So keeping the arrow is not enough: while it is down, each later press of the space bar would look like the first one
+still held, and only the first would jump. `input.read()` now does two things:
+
+- **It keeps the left or right arrow held just before the space bar** (`key_dir`), until no key is down or another
+  key is pressed. Down is not kept, since it would end the jump. READY? does not read the controls, so
+  `draw_level()` forgets the arrow.
+- **While an arrow is kept, the space bar again is a new press** if 10 reads (`NEW_PRESS`) have passed since the
+  last press or repeat. AppleWin's repeats above were at most 8 frames, about 7 reads, apart. With no other key
+  down, the bit for a key down shows when the space bar is let go, so nothing changes. (With another key down but no
+  arrow kept, it does not show that: the next section has the fix.)
+
+What is left, since the keyboard does not show it:
+
+- An arrow let go while the space bar is down still counts until the space bar is let go too.
+- The space bar let go while the arrow is down still counts as fire, so such a jump always has its full height.
+- The first repeat of a held space bar counts as a press. It comes after a longer wait, when a jump is usually
+  still in the air, where it does nothing. After a short jump, under something low, it can make one more.
+- Presses less than 10 reads (0.2 s) apart count as repeats.
+- An arrow pressed during a jump hides the space bar, as before, so the jump ends early.
+- **A real IIe's own repeat was not tried.** If it goes on with the space bar's code after the space bar is let go
+  with the arrow down, later presses are taken as repeats until the arrow is let go. An Apple key as fire has none
+  of these limits.
+
+Tests: the reads (what is kept and what is not, and a II+), presses 3, 9, 10 and 40 reads apart with each arrow and
+with none, the arrow forgotten over READY?, and two jumps to the right in play with the arrow down all the time (55 and
+56 pixels). The first versions of four cases failed on the old code: the steps, the
+two later presses, and the jumps. The reads' tests then moved from the title to play, and the READY? test was added.
+Each part of the fix undone alone (the kept arrow, the new press, the wait, the check for an arrow, 11 reads, the
+READY? line) fails at least one test.
+
+In AppleWin (an enhanced IIe), with the same kind of messages and no repeats: the space bar started a game. With right
+down all the time, two presses of the space bar each gave a jump, and the player went to the right. Two of the 8 shots
+were black, and the cause was not looked into. Nobody has played it with a real keyboard yet.
+
+The build is 22,340 bytes (93 more: 3 for the poll, 90 for the keys). There are 46 bytes free at the end of `$1FFF`
+and 103 after the variables, and 143 bytes of padding before them. The variables moved up by a page, so the room
+after them went down by 255. The overlay grew by 66 bytes, to 2,053 of its 7,168. `attract.tern` did not change, but
+several of its variables are no longer in zero page (found by the fourth follow-up review). The C64's and the Atari's builds are byte for byte the same.
+
+## V1 batch 4, Apple II fourth follow-up review: the space bar after another key (2026-11-30)
+
+**The finding:** after Down or Esc with an arrow still held, only the first press of the space bar counted. A later
+press counted only while left or right was kept, and any other key cleared that, though the arrow could still be down.
+
+**The fix:** `key_dir` is now `OTHER` (`$80`, not a control's bit) after any key but left, right and the space bar.
+It is not a direction, so the arrow is still forgotten and Down is not kept. But the space bar's next press counts,
+by the same rule of 10 reads. With right down all the time, then Down or Esc tapped, presses of the space bar at
+reads 4, 19 and 35 all count now (before, only the one at 4). Each read starts from `OTHER` when a key is down, so
+these keys need no code of their own. The whole fix, with READY? below, is 6 bytes. The review's version, with a
+line for each key and without READY?, was 17.
+
+**Over READY?** `draw_level()` now sets `OTHER`, not 0, since any key may be down when play starts. The old code
+failed the new test: button 0 starts the game, the space bar goes down over READY?, and reads 0, 20 and 40 of play
+should each have a press, but none did. The other choice was to leave this as a limit.
+
+The cost is for a space bar held alone from before play, which gives the same reads: a repeat 10 reads or more after
+the last press or repeat counts as a press. Scratch runs, with button 0 starting the game, the space bar down from
+then on, and a repeat every 7 reads:
+
+| The first repeat in play | Reads that start a press |
+|---|---|
+| Read 0 | 0 |
+| Read 5 | 0 |
+| Read 12 | 0 and 12 |
+| Read 25 | 0 and 25 |
+
+The press at read 0 is the space bar's own, so these runs had at most one more, which can make one more jump. A space
+bar that starts the game itself and stays down, with a repeat every 7 reads, gives no press in play (a test). From
+the code, one held from 10 reads or more before the end of a level, with no repeat read until play starts again,
+gives a press then. That was not run.
+
+What is left, besides the list in the section before:
+
+- After another key, as after an arrow, the first repeat of a held space bar counts as a press.
+- A jump after Down or Esc goes straight up, also with the arrow still down. The keyboard does not show the arrow.
+- Another key and then the space bar, both pressed between two reads, look like the space bar alone: no direction,
+  and its later presses do not count until no key is down or another key is pressed. Only `draw_level()` sets
+  `OTHER` for a time with no reads, so the same can happen in the wait of the game over and while the title loads.
+  This is worked out from the code, not run.
+- **Esc has the same kind of problem, as before:** with right down all the time, Esc pressed three times, 21 reads
+  apart, gave one press (a scratch run). So the second does not end a pause until a read finds no key down or
+  another key. Down gave one press too, but the game uses only whether Down is held. From the code, Down let go with
+  an arrow down still counts as held until a read finds no key down or another key.
+
+Tests: the presses 3, 9, 10 and 40 reads apart now also after Down, Esc and A; right, then Down or Esc, then three
+presses of the space bar, with only fire held after the tap; and the two READY? cases. Five cases failed on the old
+code: the presses 10 and 40 reads apart, both sequences, and the press over READY?. The other READY? case is for the
+wait between presses. Each of these changes alone fails at least one test: no `OTHER` in the reads; in
+`draw_level()`, 0 in its place or no line at all; `OTHER` not masked out of the controls; no wait between presses;
+no check of `key_dir`.
+
+The build is 22,346 bytes (6 more), which the padding before the variables takes (137 bytes now). There are still 46
+bytes free at the end of `$1FFF` and 103 after the variables, and the overlay is still 2,053 bytes. The new
+instructions take at most 7 cycles in each read of the controls. The speeds and the longest gap between polls were
+not measured again, but the suite's tests of them pass. The AppleWin check of SCORING matched (0.00% different). The
+new sequences were not tried in AppleWin or on a real keyboard.

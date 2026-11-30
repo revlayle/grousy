@@ -1,0 +1,66 @@
+// The title: loads the overlay that has it and the pages (attract.tern) when the game goes to the title. The
+// overlay's memory is hi-res page 2, which the game draws on, so it has to be loaded again after each game.
+// ProDOS reads it with three MLI calls of its own, not io.load_bin(): io's 1 KB file buffer does not fit beside
+// the game, so the file's buffer is here the end of page 2 (provisional, question 197).
+import apple2
+import attract
+import input
+import sprites
+import video
+
+const OVERLAY: ptr u8 = $4000       // the overlay area (main.tern) ...
+const OVERLAY_SIZE: u16 = $1C00     // ... up to the file's buffer, the last 1 KB of page 2
+const FILE_BUFFER: ptr u8 = $5C00
+
+// The file's name as the MLI wants it: its length, then plain ASCII.
+data NAME = "ATTRACT.BIN"
+const fn path_byte(i: int) -> int {
+    if i == 0 {
+        return len(NAME)
+    }
+    return NAME[i - 1] & $7F
+}
+data PATH: [u8; _] = [path_byte(i) for i in 0..len(NAME) + 1]
+
+const MLI_OPEN = $C8
+const MLI_READ = $CA
+// The MLI's parameter lists: each starts with its count of parameters.
+struct OpenList { count: u8, path: ptr u8, buffer: ptr u8, ref: u8 }
+struct ReadList { count: u8, ref: u8, bytes: ptr u8, request: u16, done: u16 }
+struct CloseList { count: u8, ref: u8 }
+var open_list = OpenList { count = 3, path = addr(PATH), buffer = FILE_BUFFER }
+var read_list = ReadList { count = 4, bytes = OVERLAY, request = OVERLAY_SIZE }
+var close_list = CloseList { count = 1 }
+
+data INSERT_DISK = screen"insert the disk"
+
+fn init() {
+    input.init()                    // here: the shared game calls no input.init()
+}
+
+fn run(frames: u16) -> bool {
+    // Show the title for the given ticks. True if fire was pressed.
+    if !video.attract_loaded {
+        sprites.reset()
+        video.ready = false
+        apple2.show_page1()         // the game's last picture stays there meanwhile
+        while load() {
+            video.message(12, 12, addr(INSERT_DISK), len(INSERT_DISK))
+            apple2.wait(0)          // a sixth of a second
+        }
+        video.attract_loaded = true
+    }
+    return attract.title(frames)
+}
+
+fn load() -> bool {
+    // Load the overlay. Returns true on failure. A request longer than the file reads all of it.
+    if apple2.mli(MLI_OPEN, addr(open_list) as u16) != 0 {
+        return true
+    }
+    read_list.ref = open_list.ref
+    close_list.ref = open_list.ref
+    var err: u8 = apple2.mli(MLI_READ, addr(read_list) as u16)
+    err |= apple2.mli(apple2.MLI_CLOSE, addr(close_list) as u16)
+    return err != 0
+}

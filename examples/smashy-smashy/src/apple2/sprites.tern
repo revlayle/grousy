@@ -1,0 +1,316 @@
+// Software sprites in hi-res: the player and 5 enemies (14 x 14 hi-res pixels) and 2 score popups (4 characters
+// of the message font), drawn on the page not on show.
+//
+// The game writes shadows (set_actor, hide). render() works on the page not on show: it puts the tiles back
+// where that page's objects were drawn, then draws the objects at their new places; video.show() then shows
+// that page. So no object is ever seen half drawn. Nothing is saved under an object: the tile map says what is
+// there.
+//
+// An object's x is a multiple of 2, which keeps its colours (an even column is violet or blue, an odd one green
+// or orange). A frame is stored once, 2 bytes a line, and shifted as it is drawn (decision 2026-11-29, question
+// 195): for each of the 7 shifts, a table has what stays in a byte and one what moves into the next. A third
+// pair of tables, read with a shifted byte, masks it: opaque has the byte's pixels and their neighbours (and
+// the palette bit, if there are any), and flip turns off the ones that are not the object's. So an object has
+// a black edge one pixel wide, but not past the edge of a byte.
+import assets
+import tilemap
+import video
+
+const OBJECTS: u8 = 8
+const ACTORS: u8 = 6                // objects 0-5; 6 and 7 are the popups
+const POPUP_W: u8 = 4               // characters
+const HEIGHT: u8 = video.TILE_H     // an actor's lines; a popup has video.CELL_H
+const MAX_X: u16 = 302              // the C64's pixels: three bytes from byte 37
+const MAX_Y: u8 = 176
+
+// ---- the frames, converted from the C64's sprites at compile time ----
+// Colour pixel x (0-6) of line r (0-13) is the C64's multicolour pixel video.src_col(x) of row sprite_row(r)
+// (of 8 and 16: column 3 and rows 2 and 10 go, so the faces stay whole). The C64's pixel values: 1 skin, 2 the
+// own colour, 3 the dark grey. The player's are white, blue and orange; the enemies' white, orange and black
+// (the eyes; white at the feet). 8 frames more are the enemies carrying a treasure: orange, white and black,
+// with orange feet.
+data sprites_bin = include_bytes("../../data/sprites.bin")
+const FRAMES = assets.SPRITE_COUNT + 8
+const FIRST_ENEMY = assets.SPR_ENEMY_WALK_R_0 - assets.SPR_PLAYER_RUN_R_0
+const FRAME_BYTES = 14              // of left, and of right
+const fn sprite_row(r: int) -> int {
+    if r < 2 {
+        return r
+    }
+    if r < 9 {
+        return r + 1
+    }
+    return r + 2
+}
+// The colour pixel's bits: 1 the even column, 2 the odd one, 3 both.
+const fn pixel_bits(f: int, r: int, v: int) -> int {
+    if v == 0 {
+        return 0
+    }
+    if f < FIRST_ENEMY {
+        if v == 1 {
+            return 3
+        }
+        return v - 1                // 2 blue, 3 orange
+    }
+    var body = 2
+    var detail = 3
+    if f >= assets.SPRITE_COUNT {
+        body = 3
+        detail = 2
+    }
+    if v == 2 {
+        return body
+    }
+    if v == 3 && r < 8 {
+        return 0
+    }
+    return detail
+}
+// Line i % 14 of frame i / 14: its 14 pixels, the leftmost in bit 0, 7 to a byte.
+const fn frame_byte(i: int, half: int) -> int {
+    var f = i / FRAME_BYTES
+    var r = sprite_row(i % FRAME_BYTES)
+    var c64 = f
+    if f >= assets.SPRITE_COUNT {
+        c64 = f - 8
+    }
+    var line = 0
+    for x in 0..7 {
+        var sx = video.src_col(x)
+        var v = (sprites_bin[c64 * 64 + r * 3 + sx / 4] >> (6 - 2 * (sx % 4))) & 3
+        line = line | (pixel_bits(f, r, v) << (2 * x))
+    }
+    return (line >> (7 * half)) & 127
+}
+data left: [u8; _] = [frame_byte(i, 0) for i in 0..FRAMES * FRAME_BYTES]
+data right: [u8; _] = [frame_byte(i, 1) for i in 0..FRAMES * FRAME_BYTES]
+
+// The shift tables: 128 bytes a shift. Byte b moved right on the screen by s pixels (a higher bit is further
+// right): what stays, and what moves into the next byte.
+data stays: [u8; _] = [((i & 127) << (i >> 7)) & 127 for i in 0..7 * 128]
+data moves: [u8; _] = [(i & 127) >> (7 - (i >> 7)) for i in 0..7 * 128]
+const fn spread(b: int) -> int {
+    return (b | b << 1 | b >> 1) & 127
+}
+const fn opaque_byte(b: int) -> int {
+    if b == 0 {
+        return 0
+    }
+    return spread(b) | $80
+}
+data opaque: [u8; 128] = [opaque_byte(b) for b in 0..128]
+data flip: [u8; 128] = [spread(b) ^ b for b in 0..128]
+
+// ---- shadows, written by the game ----
+var on: [bool; OBJECTS]
+var frame: [u8; ACTORS]             // 0-30
+var col: [u8; OBJECTS]              // the first byte's column
+var shift: [u8; ACTORS]             // pixels into it, 0-6
+var y: [u8; OBJECTS]                // the C64's pixels
+var text: [u8; 2 * POPUP_W]         // each popup's glyphs
+var dy: u8                          // the shake: added to every actor's y
+var changed: bool                   // a shadow was written since the last render()
+
+fn set_actor(n: u8, f: u8, carrying: bool, px: u16, py: u8) {
+    // px, py: the C64's pixels. A C64 cell is a byte, so pixel 8c + r is hi-res pixel 7c + r.
+    var x: u16 = px
+    if x > MAX_X {
+        if x < $8000 {
+            x = MAX_X
+        } else {
+            x = 0                   // a little left of the screen
+        }
+    }
+    var c: u8 = (x >> 3) as u8
+    var r: u8 = x as u8 & 7
+    if (c ^ r) & 1 != 0 {           // 7c + r is odd: one pixel left
+        if r == 0 {
+            c -= 1
+            r = 7
+        }
+        r -= 1
+    }
+    if r == 7 {
+        c += 1
+        r = 0
+    }
+    col[n] = c
+    shift[n] = r
+    y[n] = py
+    var g: u8 = f - assets.SPR_PLAYER_RUN_R_0
+    if carrying {
+        g += 8
+    }
+    frame[n] = g
+    on[n] = true
+    changed = true
+}
+
+fn hide(n: u8) {
+    if on[n] {
+        on[n] = false
+        changed = true
+    }
+}
+
+// ---- what is drawn on each page: objects 0-7 of page 1, then of page 2 ----
+var drawn_h: [u8; 2 * OBJECTS]      // lines, 0 = not drawn
+var drawn_col: [u8; 2 * OBJECTS]
+var drawn_row: [u8; 2 * OBJECTS]    // the tile row of the first line ...
+var drawn_line: [u8; 2 * OBJECTS]   // ... and the line in it, 0-13
+
+fn reset() {
+    // Both pages were cleared: no object is drawn on them, or shown.
+    for k in 0..2 * OBJECTS {
+        drawn_h[k] = 0
+    }
+    for n in 0..OBJECTS {
+        on[n] = false
+    }
+    changed = false
+}
+
+fn render() {
+    // Draw the objects on the page not on show.
+    var base: u8 = 0
+    if video.back != 0 {
+        base = OBJECTS
+    }
+    changed = false
+    for k in base..base + OBJECTS {
+        video.poll()
+        if drawn_h[k] != 0 {
+            erase(k)
+            drawn_h[k] = 0
+        }
+    }
+    for n in OBJECTS - 1..=0 step -1 {          // the player last, in front
+        if on[n] {
+            video.poll()
+            draw(n, base + n)
+            video.spent += video.DRAWN
+        }
+    }
+    video.ready = true
+}
+
+fn draw(n: u8, k: u8) {
+    // Draw object n, which is k in the tables of what is drawn.
+    var py: u8 = y[n]
+    if n < ACTORS {
+        py += dy
+    }
+    if py > MAX_Y {
+        py = MAX_Y
+    }
+    // Line py - py / 8 of the playfield: in tile row py / 16 (of 14 lines), or the next row's first line
+    var row: u8 = py >> 4
+    var line: u8 = py & 15
+    if line >= 8 {
+        line -= 1
+        if line == HEIGHT {
+            line = 0
+            row += 1
+        }
+    }
+    drawn_row[k] = row
+    drawn_line[k] = line
+    drawn_col[k] = col[n]
+    var top: u8 = video.PF_TOP + video.row_line[row] + line
+    if n < ACTORS {
+        drawn_h[k] = HEIGHT
+        draw_actor(n, top)
+    } else {
+        drawn_h[k] = video.CELL_H
+        draw_popup(n, top)
+    }
+}
+
+fn erase(k: u8) {
+    // Put the tiles back under drawn object k: parts of one or two tile rows.
+    var row: u8 = drawn_row[k]
+    var line: u8 = drawn_line[k]
+    var h: u8 = drawn_h[k]
+    var n: u8 = HEIGHT - line
+    if n >= h {
+        erase_row(k, row, line, h)
+    } else {
+        erase_row(k, row, line, n)
+        erase_row(k, row + 1, 0, h - n)
+    }
+}
+
+fn erase_row(k: u8, row: u8, line: u8, n: u8) {
+    // Lines line to line + n - 1 of a tile row.
+    var c: u8 = drawn_col[k]
+    var last: u8 = c + 2
+    if k & 7 >= ACTORS {
+        last = c + POPUP_W - 1
+    }
+    var at: u8 = tilemap.row_start[row]
+    var top: u8 = video.PF_TOP + video.row_line[row] + line
+    var any: u8 = 0
+    for t in at + (c >> 1)..=at + (last >> 1) {
+        any |= tilemap.tiles[t]
+    }
+    if any == tilemap.T_EMPTY {
+        blank(c, top, n, k & 7 >= ACTORS)
+        return
+    }
+    for t in c >> 1..=last >> 1 {
+        video.put_lines(t << 1, top, n, video.cell_gfx(at + t) + (line << 1))
+    }
+}
+
+fn blank(c: u8, top: u8, n: u8, wide: bool) {
+    // n lines of the empty tile, 3 bytes (wide: 4) from byte column c.
+    var base: u16 = video.back + c
+    for i in top..top + n {
+        var p: ptr u8 = video.line_addr[i] + base
+        p[0] = $80
+        p[1] = $80
+        p[2] = $80
+        if wide {
+            p[3] = $80
+        }
+    }
+}
+
+fn draw_actor(n: u8, top: u8) {
+    var at: u16 = frame[n] as u16
+    at = (at << 4) - (at << 1)                  // frame * 14
+    var s: u16 = shift[n] as u16 << 7
+    draw_lines(top, video.back + col[n], addr(left) + at, addr(right) + at, addr(stays) + s, addr(moves) + s)
+}
+
+// One byte of an object at dst, in plain Tern (measured against assembly: gaps.md). The byte comes in X, the
+// register its tables are read with, since dst[k] needs Y.
+var dst: ptr u8 @ zp
+inline fn put0(b: u8 using X) { dst[0] = (dst[0] | opaque[b]) ^ flip[b] }
+inline fn put1(b: u8 using X) { dst[1] = (dst[1] | opaque[b]) ^ flip[b] }
+inline fn put2(b: u8 using X) { dst[2] = (dst[2] | opaque[b]) ^ flip[b] }
+
+fn draw_lines(top: u8, base: u16, l: ptr u8, r: ptr u8, stay: ptr u8, move: ptr u8) {
+    var yy: u8 = top
+    for i in 0..HEIGHT {
+        dst = video.line_addr[yy] + base
+        var a: u8 = l[i]
+        var b: u8 = r[i]
+        put0(stay[a])
+        put1(move[a] | stay[b])
+        put2(move[b])
+        yy += 1
+    }
+}
+
+fn draw_popup(n: u8, top: u8) {
+    // 4 characters of the message font, in white on black.
+    var g: u8 = (n - ACTORS) << 2
+    for c in col[n]..col[n] + POPUP_W {
+        if text[g] != video.G_SPACE {
+            video.put_char(c, top, text[g], 0)
+        }
+        g += 1
+    }
+}
