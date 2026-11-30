@@ -202,15 +202,15 @@ public class NesTests
     public void A_nes_program_needs_a_cartridge_line()
     {
         var e = Error("fn main() { }");
-        Assert.Equal("A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom; mirroring: vertical or horizontal)", e.Description);
+        Assert.Equal("A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)", e.Description);
         Assert.Equal((1, 1), (e.Pos.Line, e.Pos.Column));
         var e2 = Error("memory {\n    $0300..=$03FF reserved\n}\nfn main() { }");
-        Expect.Message(e2, 1, 1, "A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom; mirroring: vertical or horizontal)");
+        Expect.Message(e2, 1, 1, "A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
         Assert.Equal(1, e2.Pos.Line);
     }
 
     [Theory]
-    [InlineData("cartridge mmc1 vertical", "The NES has no board 'mmc1'. Use one of: nrom, uxrom", 2, 15)]
+    [InlineData("cartridge mmc3 vertical", "The NES has no board 'mmc3'. Use one of: nrom, uxrom, mmc1", 2, 15)]
     [InlineData("cartridge nrom diagonal", "The board 'nrom' has no option 'diagonal'. Use one of: vertical, horizontal", 2, 20)]
     [InlineData("cartridge nrom", "The board 'nrom' is wired for one mirroring, which the line must name. Write 'cartridge nrom vertical' or 'cartridge nrom horizontal'", 2, 15)]
     [InlineData("cartridge nrom vertical horizontal", "The board has one mirroring, and the line names 2. Remove 'horizontal'", 2, 29)]

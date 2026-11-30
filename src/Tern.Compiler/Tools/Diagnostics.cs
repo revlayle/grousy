@@ -45,7 +45,7 @@ public sealed record Diagnostic(string File, int Line, int Column, Severity Seve
     {
         "Add", "Assign", "Call", "Change", "Check", "Choose", "Compare", "Convert", "Declare", "Define", "Export", "Fill", "Free", "Give",
         "Import", "Install", "Join", "Keep", "Leave", "Make", "Mark", "Match", "Move", "Name", "Pass", "Place", "Prefer", "Put",
-        "Read", "Remove", "Rename", "Replace", "Return", "Separate", "Set", "Split", "Start", "Store", "Take", "Use", "Write",
+        "Read", "Remove", "Rename", "Replace", "Return", "Select", "Separate", "Set", "Split", "Start", "Store", "Take", "Use", "Write",
     };
 
     public static Diagnostic From(CompileError e, string defaultFile)

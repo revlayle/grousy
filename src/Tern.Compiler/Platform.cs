@@ -227,6 +227,6 @@ public sealed class Platform
         Labels = LabelFormat.Mesen,
         NewMachine = (_, _) => new Tools.NesMachine(),
         Rom = [],
-        Boards = [Board.Nrom, Board.Uxrom],
+        Boards = [Board.Nrom, Board.Uxrom, Board.Mmc1],
     };
 }

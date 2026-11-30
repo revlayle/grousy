@@ -22,7 +22,20 @@ public sealed class Board
     /// <summary>The library module that selects banks, or null.</summary>
     public string? BankModule { get; init; }
 
-    /// <summary>The options of the NES boards in M27: the mirroring, one of the two, required.</summary>
+    /// <summary>RAM on the board, for the variables that do not fit in the machine's, or null. The startup code clears it.</summary>
+    public AddressRange? WorkRam { get; init; }
+    /// <summary>
+    /// The board's registers are set one bit at a time, by five writes to a shift register (MMC1). Its state at
+    /// power-on is not known, so every bank ends with a reset stub (<see cref="BankTail"/>); the startup code
+    /// sets the mirroring; and an interrupt between the writes breaks them, so only main selects banks.
+    /// </summary>
+    public bool SerialRegisters { get; init; }
+    /// <summary>The last bytes of every bank that the compiler fills: with <see cref="SerialRegisters"/>, the reset stub and the vectors.</summary>
+    public int BankTail => SerialRegisters ? 16 : 0;
+    /// <summary>The part of <see cref="BankArea"/> that modules fill.</summary>
+    public AddressRange? BankRoom => BankArea is { } area ? area with { Last = area.Last - BankTail } : null;
+
+    /// <summary>The options of the NES boards: the mirroring, one of the two, required.</summary>
     public static readonly string[] Mirroring = ["vertical", "horizontal"];
 
     /// <summary>NROM (mapper 0): 16 or 32 KB of PRG ROM, filled from $C000 so that a program of up to 16 KB is NROM-128, and 8 KB of CHR ROM.</summary>
@@ -43,6 +56,22 @@ public sealed class Board
         BankArea = new(0x8000, 0xBFFF),
         MaxBanks = 16,
         BankModule = "nes/uxrom",
+    };
+
+    /// <summary>
+    /// MMC1 (mapper 1), SNROM-like: UxROM's banks, 8 KB of PRG RAM at $6000-$7FFF and 8 KB of CHR RAM. The
+    /// startup code sets it up once; only the bank changes after that.
+    /// </summary>
+    public static readonly Board Mmc1 = new()
+    {
+        Name = "mmc1",
+        Mapper = 1,
+        CodeAreas = [new(0xC000, 0xFFFF)],
+        BankArea = new(0x8000, 0xBFFF),
+        MaxBanks = 16,
+        BankModule = "nes/mmc1",
+        WorkRam = new(0x6000, 0x7FFF),
+        SerialRegisters = true,
     };
 }
 

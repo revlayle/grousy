@@ -40,7 +40,7 @@ public sealed class MemoryLayout
     public List<AddressRange> Volatile { get; } = [];
     /// <summary>
     /// The memories for the variables when code is in ROM, in the order they are filled: the platform's
-    /// (<see cref="Platform.VariableRam"/>), each less the memory block's other areas and left out if nothing
+    /// (<see cref="Platform.VariableRam"/>), then the board's (<see cref="Board.WorkRam"/>), each less the memory block's other areas and left out if nothing
     /// remains of it. Each takes one block of variables. Empty when the variables follow the program in <see cref="Program"/>.
     /// </summary>
     public List<List<AddressRange>> VariableRam { get; private init; } = [];
@@ -84,7 +84,9 @@ public sealed class MemoryLayout
         var mirroring = line.Options.Where(o => Board.Mirroring.Contains(o.Name)).ToList();
         if (mirroring.Count == 0)
             throw new CompileError(line.BoardPos,
-                $"The board '{board.Name}' is wired for one mirroring, which the line must name. Write 'cartridge {board.Name} vertical' or 'cartridge {board.Name} horizontal'");
+                (board.SerialRegisters ? $"The startup code sets the mirroring of the board '{board.Name}', which the line must name. "
+                    : $"The board '{board.Name}' is wired for one mirroring, which the line must name. ") +
+                $"Write 'cartridge {board.Name} vertical' or 'cartridge {board.Name} horizontal'");
         if (mirroring.Count > 1)
             throw new CompileError(mirroring[1].Pos, $"The board has one mirroring, and the line names {mirroring.Count}. Remove '{mirroring[1].Name}'");
         return new Cartridge(board, mirroring[0].Name == "vertical");
@@ -128,6 +130,7 @@ public sealed class MemoryLayout
                 ? $"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}. Leave room for the program"
                 : $"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}. Leave room for the program");
         List<AddressRange> memories = platform.VariableRam is var (ramFirst, ramLast) ? [new AddressRange(ramFirst, ramLast)] : [];
+        if (cartridge?.Board.WorkRam is { } workRam) memories.Add(workRam);
         var layout = new MemoryLayout
         {
             Program = programAreas,
@@ -168,7 +171,7 @@ public sealed class MemoryLayout
             throw new CompileError(line.Pos, $"The board '{board.Name}' has one bank area, and the block already declares it as '{areas.Banks.Keys.First()}'. Remove the line");
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!) || areas.Chr.ContainsKey(line.Name!))
             throw new CompileError(line.Pos, $"The area '{line.Name}' is declared twice. Give each area its own name");
-        areas.Banks[line.Name!] = range;
+        areas.Banks[line.Name!] = board.BankRoom!.Value;
     }
 
     /// <summary>A <c>chr</c> line: the board's CHR ROM, in the PPU's pattern tables, once (spec 8.4).</summary>
@@ -192,24 +195,27 @@ public sealed class MemoryLayout
     {
         var ram = new AddressRange(0, platform.RamEnd);
         var board = cartridge.Board;
+        bool inRam = ram.Contains(range) || board.WorkRam?.Contains(range) == true;
+        string allRam = board.WorkRam is { } work ? $"{ram}, or in the board's RAM, {work}" : $"{ram}";
         var rom = new AddressRange(board.CodeAreas.Concat(board.BankArea is { } b ? [b] : []).Min(a => a.First),
             board.CodeAreas.Concat(board.BankArea is { } b2 ? [b2] : []).Max(a => a.Last));
         // Decision 2026-11-14 (question 160): the board gives the code areas, so the line has no meaning.
         if (line.Kind == MemoryKind.Program)
             throw new CompileError(line.Pos,
-                $"A 'program' line has no meaning on the {platform.Title}: the board '{board.Name}' gives the code areas ({List(board.CodeAreas)}), and the variables are in RAM, {ram}. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM");
+                $"A 'program' line has no meaning on the {platform.Title}: the board '{board.Name}' gives the code areas ({List(board.CodeAreas)}), and the variables are in RAM, {ram}{(board.WorkRam is { } more ? $" and {more}" : "")}. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM");
         if (line.Kind == MemoryKind.Overlay)
             throw new CompileError(line.Pos,
-                $"A cartridge has no disk to load an overlay from, and the board '{board.Name}' no RAM at {range} to load it into. " +
+                "A cartridge has no disk to load an overlay from" + (board.WorkRam?.Contains(range) == true ? ". " : $", and the board '{board.Name}' no RAM at {range} to load it into. ") +
                 (board.BankArea is { } window
                     ? $"Remove the line, and place modules in banks: '${window.First:X4}..=${window.Last:X4} bank {line.Name}' and 'import m @ {line.Name}[0]'"
                     : "Remove the line, or use a board with banks ('cartridge uxrom') and place modules in a bank area"));
-        if (line.Kind == MemoryKind.Region && !ram.Contains(range))
+        if (line.Kind == MemoryKind.Region && !inRam)
+            throw new CompileError(line.Pos, board.WorkRam is not null
+                ? $"A region must lie in RAM, {allRam}; {range} does not. Use addresses in one of them"
+                : $"A region must lie in RAM, {ram}; {range} does not ({new AddressRange(platform.RamEnd + 1, 0x1FFF)} repeats the RAM, and the board '{board.Name}' has no RAM elsewhere). Use addresses in that range");
+        if (line.Kind == MemoryKind.Reserved && !inRam && !rom.Contains(range))
             throw new CompileError(line.Pos,
-                $"A region must lie in RAM, {ram}; {range} does not ({new AddressRange(platform.RamEnd + 1, 0x1FFF)} repeats the RAM, and the board '{board.Name}' has no RAM elsewhere). Use addresses in that range");
-        if (line.Kind == MemoryKind.Reserved && !ram.Contains(range) && !rom.Contains(range))
-            throw new CompileError(line.Pos,
-                $"A reserved range must lie in RAM, {ram}, or in the board's ROM, {rom}; {range} does not. Use addresses in one of them");
+                $"A reserved range must lie in RAM, {allRam}, or in the board's ROM, {rom}; {range} does not. Use addresses in one of them");
     }
 
     /// <summary>A program, zeropage, reserved, region, volatile or overlay line; no range but a volatile one may overlap another.</summary>

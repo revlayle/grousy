@@ -39,6 +39,38 @@ public sealed partial class Checker
         }
     }
 
+    /// <summary>
+    /// On a board with <see cref="Board.SerialRegisters"/> (MMC1), no interrupt handler may reach the function that
+    /// selects banks: an interrupt between its writes in main would break them (spec 12.2). The handlers are
+    /// the interrupt roots (spec 8.1) and the asm fns the vectors name.
+    /// </summary>
+    private void CheckBankSelection(List<Module> modules, List<FunctionSymbol> reachable)
+    {
+        if (_layout.Cartridge?.Board is not { SerialRegisters: true, BankModule: { } path }) return;
+        string name = path[(path.LastIndexOf('/') + 1)..];
+        if (modules.Find(m => m.Name == name)?.Scope.GetValueOrDefault("select") is not FunctionSymbol select) return;
+        var vectors = _globals.Where(g => g.IsData && g.FixedAddress is int at && at + g.Type.Size > InterruptVectors);
+        var handlers = reachable.Where(f => f.IsInterrupt && !f.IsPart).Concat(vectors.SelectMany(g => g.FunctionAddresses)).Distinct();
+        foreach (var handler in handlers)
+            if (PathTo(handler, select, []) is { } calls)
+                throw new CompileError(handler.Pos,
+                    $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " +
+                    "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+    }
+
+    /// <summary>The NMI, reset and IRQ vectors start here.</summary>
+    private const int InterruptVectors = 0xFFFA;
+
+    /// <summary>The functions from <paramref name="from"/> to <paramref name="to"/>, each called by the one before it, or null.</summary>
+    private static List<FunctionSymbol>? PathTo(FunctionSymbol from, FunctionSymbol to, HashSet<FunctionSymbol> seen)
+    {
+        if (from == to) return [to];
+        if (!seen.Add(from)) return null;
+        foreach (var callee in from.Callees)
+            if (PathTo(callee, to, seen) is { } rest) return [from, .. rest];
+        return null;
+    }
+
     /// <summary>Why two placed modules of one area are never there together: overlays share the area, banks are switched.</summary>
     private static string NeverTogether(Module a, Module b) =>
         a.InBank ? $"in banks {a.Bank} and {b.Bank} of the bank area '{a.OverlayArea}'" : $"in the same overlay area '{a.OverlayArea}'";

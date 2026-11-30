@@ -1,0 +1,17 @@
+// MMC1 (mapper 1): 16 KB banks at $8000-$BFFF; the last bank is fixed at $C000-$FFFF. The
+// startup code sets the rest up: the mirroring, 8 KB of CHR RAM, and the RAM at $6000-$7FFF on.
+
+// Shows bank n (0-14) at $8000-$BFFF. MMC1 takes the number a bit at a time, in five writes, and an
+// interrupt that selects a bank between them would break the switch, so only main may call this
+// (a call that an interrupt handler reaches is an error).
+asm fn select(n: u8 using A) {
+    sta $E000
+    lsr a
+    sta $E000
+    lsr a
+    sta $E000
+    lsr a
+    sta $E000
+    lsr a
+    sta $E000
+}

@@ -36,17 +36,18 @@ public class RunModelTests
 
     [Theory]
     [InlineData(0)]
+    [InlineData(1)]
     [InlineData(2)]
     public void The_modelled_mappers_run(int mapper) => Assert.NotNull(new NesBus(new Ram(), Image(mapper)));
 
     [Theory]
-    [InlineData(1)]
+    [InlineData(3)]
     [InlineData(4)]
     [InlineData(18)]
     public void Another_mapper_is_an_error_not_a_run_as_nrom(int mapper)
     {
         var e = Assert.Throws<RunError>(() => new NesBus(new Ram(), Image(mapper)));
-        Assert.Equal($"The cartridge has mapper {mapper}, which tern run does not model: it runs mappers 0 (NROM) and 2 (UxROM). Use an emulator such as Mesen to run it", e.Message);
+        Assert.Equal($"The cartridge has mapper {mapper}, which tern run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM). Use an emulator such as Mesen to run it", e.Message);
     }
 
     // ---------- Each platform names its machine (tools 1) ----------
