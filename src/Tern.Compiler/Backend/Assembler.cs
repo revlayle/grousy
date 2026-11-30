@@ -57,7 +57,7 @@ public static class CodePlace
 public sealed record CheckedIndex(int Base, bool UsesY, bool ZeroPage, int First, IndexCheck Check);
 
 public sealed class AssembledCode(
-    List<(int Address, byte[] Bytes)> segments, string listing, List<PlacedSection> sections, List<PlacedArea> areas, AddressRange? variables,
+    List<(int Address, byte[] Bytes)> segments, string listing, List<PlacedSection> sections, List<PlacedArea> areas, List<PlacedVariables> variables,
     Dictionary<string, List<(int Address, byte[] Bytes)>> overlays, List<PlacedInstruction> instructions)
 {
     /// <summary>Every instruction, in address order within each section, with its source line.</summary>
@@ -69,11 +69,13 @@ public sealed class AssembledCode(
     public string Listing { get; } = listing;
     public List<PlacedSection> Sections { get; } = sections;
     public List<PlacedArea> Areas { get; } = areas;
-    /// <summary>Where the program's variables (<see cref="Reserve"/>) were placed, or null if there are none.</summary>
-    public AddressRange? Variables { get; } = variables;
-    /// <summary>Where the area's used bytes ended before the variables' block, which starts at <see cref="Variables"/>.</summary>
-    public int VariablesAfter { get; init; }
+    /// <summary>Where the program's blocks of variables (<see cref="Reserve"/>) were placed, in order, without empty ones.</summary>
+    public List<PlacedVariables> Variables { get; } = variables;
 }
+
+/// <summary>Where a block of variables (<see cref="Reserve"/>) was placed.</summary>
+/// <param name="After">Where its area's used bytes ended before it: the bytes from there to <paramref name="Range"/> are padding.</param>
+public sealed record PlacedVariables(Reserve Block, AddressRange Range, int After);
 
 /// <summary>
 /// The built-in assembler. Places sections in the program areas (a section never crosses from one
@@ -107,20 +109,15 @@ public static partial class Assembler
     /// </param>
     /// <param name="overlayImports">Where each overlay module is imported, for the error when it does not fit.</param>
     /// <param name="overlayAreas">For each overlay module, the area its sections start in (spec 8.5). Each module is laid out from the start of its area.</param>
-    /// <param name="variableAreas">
-    /// RAM for the variables' block when code is in ROM (the NES): the block goes there, in the first
-    /// area with room, instead of after the code in <paramref name="areas"/>. Null or empty: after the code.
-    /// </param>
     /// <returns>
     /// The code, or null when the variables were to start at a place in a page or at an alignment (<see cref="Reserve.Modulus"/>)
     /// and no area has room for that, or a <c>jmp (...)</c> vector would then start at $xxFF: the caller places them another way
     /// (review code-quality-backend 15: an outcome, not an exception).
     /// </returns>
     public static AssembledCode? Assemble(IReadOnlyList<AsmItem> items, IReadOnlyList<AddressRange> areas, InstructionSet cpu, Action? beforeEncode = null,
-        IReadOnlyDictionary<string, AddressRange>? overlayAreas = null, IReadOnlyDictionary<string, SourcePos>? overlayImports = null,
-        IReadOnlyList<AddressRange>? variableAreas = null)
+        IReadOnlyDictionary<string, AddressRange>? overlayAreas = null, IReadOnlyDictionary<string, SourcePos>? overlayImports = null)
     {
-        try { return new Assembly(items, areas, cpu, overlayAreas, overlayImports, variableAreas).Run(beforeEncode); }
+        try { return new Assembly(items, areas, cpu, overlayAreas, overlayImports).Run(beforeEncode); }
         catch (NoPageStart) { return null; }
     }
 
@@ -133,6 +130,23 @@ public static partial class Assembler
         var list = offsets.ToList();
         for (int skip = 0; ; skip++)
             if (list.All(o => ((pc + skip + o) & 0xFF) != 0xFF)) return skip;
+    }
+
+    /// <summary>
+    /// Where <paramref name="block"/> starts in the free bytes <paramref name="from"/> to <paramref name="last"/>: at
+    /// the place in a page or the alignment it asks for, where no vector then ends a page. Null: it has no room there.
+    /// </summary>
+    internal static int? StartIn(Reserve block, int from, int last)
+    {
+        int at = from;
+        if (block.Modulus == 1) at += AvoidPageEnd(at, block.VectorOffsets);
+        else
+        {
+            at -= (at - block.Residue) % block.Modulus;
+            if (at < from) at += block.Modulus;
+            if (AvoidPageEnd(at, block.VectorOffsets) != 0) return null;
+        }
+        return at + block.Size <= last + 1 ? at : null;
     }
 
     /// <summary>The error for a section (null: the variables' block) that fits in no program area, listing the areas and what is in them.</summary>

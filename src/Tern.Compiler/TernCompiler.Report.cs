@@ -19,12 +19,16 @@ public static partial class TernCompiler
                 : $"Code and data: {string.Join(", ", code.Segments.Select(s => $"${s.Address:X4}-${s.Address + s.Bytes.Length - 1:X4}"))} ({code.Segments.Sum(s => s.Bytes.Length)} bytes)");
             foreach (var line in Output.ReportLines(plan)) report.AppendLine(line);
             string variablesAt = platform.VariableRam is null ? "after the program" : "in RAM";
-            report.AppendLine(code.Variables is { } vars
-                ? $"Variables {variablesAt}: {plan.TotalSize} bytes, up to ${vars.Last:X4}"
-                  + (plan.PageArrays.Count > 0
-                      ? $", from ${vars.First:X4}, placed so that indexed reads do not cross a page: {string.Join(", ", plan.PageArrays.Select(a => $"{a.QualifiedName} ${a.Address:X4}"))}"
-                      : "")
-                : $"Variables {variablesAt}: 0 bytes");
+            var placed = code.Variables.Where(v => v.Block.Size > 0).ToList();
+            foreach (var (reserve, range, _) in placed)
+            {
+                var arrays = plan.Blocks.First(b => b.Start == reserve.Label).PageArrays;
+                report.AppendLine($"Variables {variablesAt}: {reserve.Size} bytes, up to ${range.Last:X4}"
+                  + (arrays.Count > 0
+                      ? $", from ${range.First:X4}, placed so that indexed reads do not cross a page: {string.Join(", ", arrays.Select(a => $"{a.QualifiedName} ${a.Address:X4}"))}"
+                      : ""));
+            }
+            if (placed.Count == 0) report.AppendLine($"Variables {variablesAt}: 0 bytes");
             foreach (var g in program.Globals.Where(g => g.Alignment > 1).OrderBy(g => g.Address))
                 report.AppendLine($"Aligned {g.Name}: ${g.Address:X4} (@ align({g.Alignment})), {Plural(AlignmentPadding(g, plan, code), "byte", "bytes")} of padding before it");
             foreach (var table in program.Globals.Where(g => g.IsOffsetTable))
@@ -60,7 +64,7 @@ public static partial class TernCompiler
         private void Areas(StringBuilder report, RamPlan plan, AssembledCode code, List<Module> banks, List<OverlayFile> overlayFiles)
         {
             // The variables' own RAM (the NES) has its line above (review M27, suggestion 7).
-            var programAreas = code.Areas.Where(a => !layout.Variables.Any(v => v.Contains(a.Free))).ToList();
+            var programAreas = code.Areas.Where(a => !layout.VariableRam.Any(m => m.Any(v => v.Contains(a.Free)))).ToList();
             if (programAreas.Count > 1 || layout.Regions.Count > 0)
             {
                 report.AppendLine("Program areas:");

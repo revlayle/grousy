@@ -55,6 +55,6 @@ public class PlatformDataTests
     public void A_platform_that_requires_a_cartridge_says_so_by_its_title()
     {
         var e = Assert.Throws<CompileError>(() => TernCompiler.Compile("fn main() { }", Like(Platform.Nes, "famicom", cartridgeRequired: true)));
-        Expect.Message(e, 1, 1, "A FAMICOM program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom; mirroring: vertical or horizontal)");
+        Expect.Message(e, 1, 1, "A FAMICOM program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
     }
 }

@@ -15,7 +15,8 @@
 //         while true { nes.wait_frame(); update() }
 //     }
 //
-// PPU memory (ppu_copy, ppu_fill, set_palette) is written with rendering off, or in vblank.
+// PPU memory (ppu_copy, ppu_fill, set_palette) is written with rendering off, or in vblank, and
+// never while the handler can break the PPU address (see ppu_address).
 
 // ---------- Hardware registers (volatile: every read and write happens) ----------
 
@@ -124,7 +125,11 @@ fn wait_frame() {
 // ---------- PPU memory: with rendering off, or in vblank ----------
 
 // Sets the PPU address for the next ppu.value reads and writes. Reads PPUSTATUS first, which resets
-// the address latch.
+// the address latch. If the NMI comes between the two writes, a handler that reads PPUSTATUS too (as
+// scroll() does) breaks the address, also with rendering off. From main, set each address with the
+// NMI off, or well before the next NMI (the first one just after wait_frame(), which needs the NMI
+// on). ppu_copy(), ppu_fill() and set_palette() set one each, at their start. If the handler sets
+// the PPU address itself, keep the NMI off until main's reads or writes of ppu.value are done too.
 asm fn ppu_address(at: u16 using XY) {
     bit $2002
     sty $2006
@@ -177,7 +182,7 @@ fn render_on() {
     ppu.mask = SHOW_BG | SHOW_SPRITES | SHOW_LEFT_BG | SHOW_LEFT_SPRITES
 }
 
-// Stops drawing, so that PPU memory can be written at any time.
+// Stops drawing, so that PPU memory can be written outside vblank too (see ppu_address for the NMI).
 fn render_off() {
     ppu.mask = 0
 }

@@ -5,7 +5,7 @@ namespace Tern.Compiler.Tools;
 /// <summary>
 /// The NES for <c>tern run</c>: no ROM routines (the cartridge is the program); its chips are modelled
 /// by <see cref="NesBus"/>, the bus the program runs on, with its frames and NMIs after each
-/// instruction and its UxROM banks. The screen is nametable 0 in PPU memory, shown as text through the
+/// instruction and its board's banks. The screen is nametable 0 in PPU memory, shown as text through the
 /// program's encoding (<see cref="ScreenText"/>).
 /// </summary>
 internal sealed class NesMachine : Machine
@@ -15,7 +15,7 @@ internal sealed class NesMachine : Machine
 
     public override string Help =>
         "On the NES: PPU memory and sprite memory (not pixels); the vblank flag, set at the start of vblank and cleared by a read of $2002 or at the end of vblank; " +
-        "an NMI every frame when bit 7 of $2000 is set, and at once when it is set during vblank; the UxROM bank latch; the controllers read as no buttons; " +
+        "an NMI every frame when bit 7 of $2000 is set, and at once when it is set during vblank; the UxROM bank latch; MMC1 with its PRG RAM; the controllers read as no buttons; " +
         "a brk runs the program's IRQ handler when the program sets the IRQ vector.";
 
     public override string ScreenHelp => "on the NES nametable 0, each tile as the character the program's default encoding gives it";

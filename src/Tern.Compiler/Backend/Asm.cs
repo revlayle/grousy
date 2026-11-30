@@ -151,4 +151,8 @@ public enum SectionKind
 /// <param name="Modulus">With <paramref name="Residue"/>: start the block at an address that is <c>Residue</c> more than a multiple of
 /// this, since its indexed arrays (M18 F12) and aligned variables (spec 4) are placed for that; 1 to start anywhere.</param>
 /// <param name="Reason">Why the block starts there, for the listing.</param>
-public sealed record Reserve(Label Label, int Size, IReadOnlyList<int> VectorOffsets, int Modulus = 1, int Residue = 0, string Reason = "") : AsmItem;
+public sealed record Reserve(Label Label, int Size, IReadOnlyList<int> VectorOffsets, int Modulus = 1, int Residue = 0, string Reason = "") : AsmItem
+{
+    /// <summary>RAM for the block when code is in ROM (the NES): it goes there, in the first range with room. Empty: after the code.</summary>
+    public IReadOnlyList<AddressRange> Ram { get; init; } = [];
+}

@@ -336,16 +336,14 @@ public static partial class TernCompiler
     /// Startup code: the platform's own first steps (<paramref name="prelude"/>), then set up zero-page
     /// globals and clear the uninitialized ones in RAM (except noinit ones).
     /// </summary>
-    /// <param name="ramCleared">The RAM the prelude cleared (the NES's): zeros there are not stored again.</param>
-    /// <param name="initial">The initial values in ROM that the startup copies (<see cref="RamPlan.CopiedGlobals"/>).</param>
-    private static List<AsmItem> Startup(RamPlan plan, Label bss, Func<FunctionSymbol, Label> labelOf, IEnumerable<AsmItem> prelude,
-        AddressRange? ramCleared = null, Label? initial = null)
+    /// <param name="ramCleared">The prelude cleared all the RAM (the NES's), so zeros are not stored again.</param>
+    private static List<AsmItem> Startup(RamPlan plan, Func<FunctionSymbol, Label> labelOf, IEnumerable<AsmItem> prelude, bool ramCleared = false)
     {
         var items = new List<AsmItem> { new Instr(Cld) };
         items.AddRange(prelude);
 
         int? a = null;
-        foreach (var g in plan.ZeroPageGlobals.Where(g => !g.NoInit && !(ramCleared is not null && g.InitialBytes is null)))
+        foreach (var g in plan.ZeroPageGlobals.Where(g => !g.NoInit && !(ramCleared && g.InitialBytes is null)))
         {
             var bytes = ByteLayout(g, g.InitialBytes ?? new byte[g.Type.Size]);
             var addresses = AddressBytes(g);
@@ -368,14 +366,15 @@ public static partial class TernCompiler
             }
         }
 
-        if (plan.CopiedSize > 0)
+        foreach (var block in plan.Blocks.Where(b => b.CopiedSize > 0))
         {
             items.Add(new Comment("copy the initial values from ROM"));
-            CopyBlock(items, plan.CopiedSize, p => new LabelOperand(initial!, p), p => new LabelOperand(bss, plan.CopiedStart + p), "copy");
+            CopyBlock(items, block.CopiedSize, p => new LabelOperand(block.Initial, p), p => new LabelOperand(block.Start, block.CopiedStart + p), "copy");
         }
-        if (plan.ZeroedSize > 0 && ramCleared is null)
-            ClearBlock(items, plan.ZeroedSize, p => new LabelOperand(bss, plan.ZeroedStart + p), "clear");
-        foreach (var block in plan.RegionClears.Where(b => ramCleared is not { } cleared || b.First > cleared.Last))
+        if (ramCleared) return items;
+        foreach (var block in plan.Blocks.Where(b => b.ZeroedSize > 0))
+            ClearBlock(items, block.ZeroedSize, p => new LabelOperand(block.Start, block.ZeroedStart + p), "clear");
+        foreach (var block in plan.RegionClears)
             ClearBlock(items, block.Size, p => new AddrOperand(block.First + p), $"clear_{block.First:X4}_");
         return items;
     }
@@ -435,11 +434,11 @@ public static partial class TernCompiler
     }
 
     /// <summary>The initial values of the variables the startup code copies to RAM: their bytes in the block's order, gaps as zeros.</summary>
-    private static List<AsmItem> InitialValues(RamPlan plan, Label initial, Func<FunctionSymbol, Label> labelOf)
+    private static List<AsmItem> InitialValues(RamBlock block, Func<FunctionSymbol, Label> labelOf)
     {
-        var items = new List<AsmItem> { new SectionStart("initial values"), new LabelDef(initial) };
-        int at = plan.CopiedStart;
-        foreach (var (g, offset) in plan.CopiedGlobals.OrderBy(e => e.Offset))
+        var items = new List<AsmItem> { new SectionStart("initial values"), new LabelDef(block.Initial) };
+        int at = block.CopiedStart;
+        foreach (var (g, offset) in block.CopiedGlobals.OrderBy(e => e.Offset))
         {
             if (offset > at) items.Add(new DataBytes(new byte[offset - at]));
             items.AddRange(ImageBytes(g, labelOf));

@@ -6,7 +6,8 @@ namespace Tern.Compiler.Tools;
 /// The NES as <c>tern run</c> models it (spec 12.2): PPU memory and OAM, not pixels. CPU RAM ($0000-$07FF,
 /// mirrored to $1FFF) is <see cref="Ram"/>'s bytes, so tests read variables as on the other targets; the
 /// visible PRG ROM is copied there too, at $8000-$FFFF, and a write to the UxROM latch copies the bank it
-/// selects to $8000-$BFFF. Writes through $2006/$2007 go to <see cref="Ppu"/>, 16 KB with the nametable
+/// selects to $8000-$BFFF. MMC1 (<see cref="WriteMmc1"/>) has its shift register, PRG modes, mirroring and the
+/// PRG RAM at $6000-$7FFF with its enable bits, but not CHR banks: CHR RAM is always the same 8 KB. Writes through $2006/$2007 go to <see cref="Ppu"/>, 16 KB with the nametable
 /// mirroring of the board and the palette's mirrors; OAM DMA ($4014) copies a page to <see cref="Oam"/>.
 /// <see cref="Tick"/> starts a frame every 29,781 cycles: it sets the vblank flag that $2002 reports, which
 /// a read clears and the end of vblank (<see cref="VblankCycles"/> later) clears too, and with bit 7 of
@@ -26,8 +27,16 @@ public sealed class NesBus : IBus
     private readonly Ram _ram;
     private readonly byte[] _prg;
     private readonly bool _chrRam;
-    private readonly bool _vertical;
+    /// <summary>MMC1's numbers: 0 and 1 for one nametable, 2 vertical, 3 horizontal.</summary>
+    private int _mirroring;
     private readonly int _mapper;
+    // MMC1 at power-on: its state is not known, so it is one in which a program needs the reset stub and the
+    // whole setup: bits left in the shift register, the first bank fixed at $8000 and bank 0 at $C000,
+    // one nametable, and the RAM off.
+    private int _shift = 0x05, _shiftCount = 3;
+    private int _control = 0x08, _chrBank = 0x10, _prgBank = 0x10;
+    /// <summary>The cycle count at the last write to MMC1: of two writes by one instruction, it takes the first.</summary>
+    private long _lastWrite = -1;
     private long _nextFrame = FrameCycles;
     private bool _vblank;
     /// <summary>The cycle at which the current vblank ends.</summary>
@@ -55,7 +64,7 @@ public sealed class NesBus : IBus
     public byte Mask { get; private set; }
     public byte ScrollX { get; private set; }
     public byte ScrollY { get; private set; }
-    /// <summary>The bank visible at $8000-$BFFF on UxROM.</summary>
+    /// <summary>The bank visible at $8000-$BFFF on UxROM and MMC1.</summary>
     public int SelectedBank { get; private set; }
     /// <summary>The OAM DMA copies made.</summary>
     public int Dmas { get; private set; }
@@ -70,21 +79,22 @@ public sealed class NesBus : IBus
     public void Attach(Cpu6502 cpu) => Cpu = cpu;
 
     /// <param name="image">The .nes file: the iNES header, PRG ROM, CHR ROM.</param>
-    /// <exception cref="RunError">A mapper other than 0 (NROM) or 2 (UxROM), which the model does not have.</exception>
+    /// <exception cref="RunError">A mapper other than 0 (NROM), 1 (MMC1) and 2 (UxROM), which the model does not have.</exception>
     public NesBus(Ram ram, byte[] image)
     {
         _ram = ram;
         int prgSize = image[4] * Bank, chrSize = image[5] * 0x2000;
         _prg = image[16..(16 + prgSize)];
         _chrRam = chrSize == 0;
-        _vertical = (image[6] & 1) != 0;
+        _mirroring = (image[6] & 1) != 0 ? 2 : 3;
         _mapper = image[6] >> 4 | (image[7] & 0xF0);
-        if (_mapper is not (0 or 2))
-            throw new RunError($"The cartridge has mapper {_mapper}, which tern run does not model: it runs mappers 0 (NROM) and 2 (UxROM). Use an emulator such as Mesen to run it");
+        if (_mapper is not (0 or 1 or 2))
+            throw new RunError($"The cartridge has mapper {_mapper}, which tern run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM). Use an emulator such as Mesen to run it");
         image.AsSpan(16 + prgSize, chrSize).CopyTo(Ppu);
         // NROM-128 is seen twice; otherwise the first bank at $8000 and the last at $C000.
         _prg.AsSpan(0, Bank).CopyTo(ram.Bytes.AsSpan(0x8000));
         _prg.AsSpan(prgSize - Bank, Bank).CopyTo(ram.Bytes.AsSpan(0xC000));
+        if (_mapper == 1) ApplyMmc1();
     }
 
     /// <summary>Starts the frames that are due by the CPU's cycle count: vblank, and the NMI if it is on.</summary>
@@ -139,8 +149,8 @@ public sealed class NesBus : IBus
         }
         if (address == 0x4016) return Serial(ref _shift1);
         if (address == 0x4017) return Serial(ref _shift2);
-        // NROM and UxROM have no PRG RAM at $4020-$7FFF: nothing answers there.
-        if (address < 0x8000) return 0;
+        // Only MMC1 has PRG RAM, at $6000-$7FFF: elsewhere in $4020-$7FFF nothing answers.
+        if (address < 0x8000 && !IsWorkRam(address)) return 0;
         return _ram.Bytes[address];
     }
 
@@ -189,14 +199,63 @@ public sealed class NesBus : IBus
             if (_strobe) Latch();
             return;
         }
-        if (address < 0x8000) return;
-        if (_mapper == 2)
+        if (address < 0x8000)
         {
-            // UxROM's latch sees the ROM's byte at the address as well as the CPU's (bus conflicts).
-            int bank = (value & _ram.Bytes[address]) % (_prg.Length / Bank);
-            SelectedBank = bank;
-            _prg.AsSpan(bank * Bank, Bank).CopyTo(_ram.Bytes.AsSpan(0x8000));
+            if (IsWorkRam(address)) _ram.Bytes[address] = value;
+            return;
         }
+        if (_mapper == 1) WriteMmc1(address, value);
+        // UxROM's latch sees the ROM's byte at the address as well as the CPU's (bus conflicts).
+        else if (_mapper == 2) ShowLow(value & _ram.Bytes[address]);
+    }
+
+    /// <summary>Shows a bank at $8000-$BFFF.</summary>
+    private void ShowLow(int bank)
+    {
+        SelectedBank = bank % (_prg.Length / Bank);
+        _prg.AsSpan(SelectedBank * Bank, Bank).CopyTo(_ram.Bytes.AsSpan(0x8000));
+    }
+
+    /// <summary>MMC1's PRG RAM, when bit 4 of the PRG register and (on SNROM) of the CHR register is 0.</summary>
+    private bool IsWorkRam(int address) => _mapper == 1 && address is >= 0x6000 and < 0x8000 && ((_prgBank | _chrBank) & 0x10) == 0;
+
+    /// <summary>
+    /// A write to MMC1's shift register. With bit 7 set it is reset, and the last bank is fixed at $C000; otherwise it
+    /// takes bit 0, and the fifth such write sets the register that its address names: control ($8000),
+    /// CHR bank 0 ($A000), CHR bank 1 ($C000, not modelled) or the PRG bank ($E000).
+    /// </summary>
+    private void WriteMmc1(int address, byte value)
+    {
+        if (Cpu is not null && Cpu.Cycles == _lastWrite) return;
+        _lastWrite = Cpu?.Cycles ?? -1;
+        if ((value & 0x80) != 0)
+        {
+            (_shift, _shiftCount) = (0, 0);
+            _control |= 0x0C;
+        }
+        else
+        {
+            _shift |= (value & 1) << _shiftCount++;
+            if (_shiftCount < 5) return;
+            switch (address >> 13 & 3)
+            {
+                case 0: _control = _shift; break;
+                case 1: _chrBank = _shift; break;
+                case 3: _prgBank = _shift; break;
+            }
+            (_shift, _shiftCount) = (0, 0);
+        }
+        ApplyMmc1();
+    }
+
+    /// <summary>The mirroring and the PRG banks that MMC1's registers give: 32 KB at once (PRG modes 0 and 1), the first bank fixed (2) or the last (3).</summary>
+    private void ApplyMmc1()
+    {
+        _mirroring = _control & 3;
+        int bank = _prgBank & 0x0F, last = _prg.Length / Bank - 1;
+        var (low, high) = (_control >> 2 & 3) switch { 2 => (0, bank), 3 => (bank, last), _ => (bank & ~1, bank | 1) };
+        ShowLow(low);
+        _prg.AsSpan(high % (last + 1) * Bank, Bank).CopyTo(_ram.Bytes.AsSpan(0xC000));
     }
 
     /// <summary>The nametable at <paramref name="table"/> (0-3) as 30 rows of 32 tile numbers.</summary>
@@ -214,7 +273,13 @@ public sealed class NesBus : IBus
             return at;
         }
         if (at >= 0x3000) at -= 0x1000;
-        if (at >= 0x2000) at = _vertical ? at & ~0x0800 : (at & ~0x0C00) | (at & 0x0800) >> 1;
+        if (at >= 0x2000)
+            at = _mirroring switch
+            {
+                2 => at & ~0x0800,
+                3 => (at & ~0x0C00) | (at & 0x0800) >> 1,
+                var table => (at & ~0x0C00) | table << 10,
+            };
         return at;
     }
 

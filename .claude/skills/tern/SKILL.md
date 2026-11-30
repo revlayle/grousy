@@ -90,18 +90,28 @@ and filled with `data font: [u8; _] @ tiles = ...` or `@ tiles + $1000`; code ma
 `$8000..=$BFFF bank levels` (16 KB banks; `import level1 @ levels[0]` puts a module's code and data
 in bank 0, modules with the same number share a bank, and `uxrom.select(n)` from `import uxrom`
 shows bank n; the resident program is in the fixed bank at `$C000`, tiles are ordinary `data` that
-`nes.ppu_copy` copies to CHR RAM). Calls and data uses between two banks are errors; a bank
-module's variables are in RAM, usable from anywhere. Code is in ROM and variables in `$0200-$07FF`
+`nes.ppu_copy` copies to CHR RAM). When the variables do not fit in the NES's RAM, use
+`cartridge mmc1 vertical`: UxROM's layout, where a module may use 16,368 bytes of a bank, plus 8 KB of
+RAM at `$6000-$7FFF`. The compiler fills `$0200-$07FF` first, then that RAM; each variable goes
+whole in one of them, and all locals go together in one. Its `mmc1.select(n)` (`import mmc1`) is a
+compile error where an interrupt handler reaches it: select banks in `main` only. Calls and data uses between two banks are errors; a bank
+module's variables are in RAM, usable from anywhere. Code is in ROM and variables in `$0200-$07FF`, on `mmc1` also in `$6000-$7FFF`
 (all of zero page is free); a variable's initial value is copied from ROM at startup. The NES has no
 default encoding: text needs an `encoding` of the game's tiles and `default encoding` (or a prefix).
 The program sets the NMI vector itself: `data nmi_vector: u16 @ $FFFA = addr(frame)`, with
 `frame` an `interrupt fn` that calls `nes.vblank()` first (sprite DMA, frame count); `main` loops on
-`nes.wait_frame()`. `tern run` models PPU memory and sprite memory (not pixels), the vblank flag
+`nes.wait_frame()`. Turning rendering off is not enough for `main` to write PPU memory while that
+handler runs: an NMI between the two writes of `nes.ppu_address` (`nes.ppu_copy`, `nes.ppu_fill` and
+`nes.set_palette` start with it) breaks the address, since `nes.scroll` reads `$2002`. Write with the
+NMI off, or call `nes.wait_frame()` (with the NMI on) just before and set every address well before
+the next NMI, as `caves.tern` does. If the handler sets the PPU address itself, keep the NMI off for
+all of `main`'s `nes.ppu.value` reads and writes. `tern run` models PPU memory and sprite memory (not pixels), the vblank flag
 (cleared by a read of `$2002` or at the end of vblank, as on the NES), the NMI each frame, the UxROM
-latch, `brk` into the program's IRQ handler, and no buttons on the pads; `--screen` shows nametable
+latch, MMC1's banks, mirroring and RAM, `brk` into the program's IRQ handler, and no buttons on the pads; `--screen` shows nametable
 0, each tile as the character the program's default encoding gives it. Graphics show in Mesen:
 `pwsh tests/tools/mesen-shot.ps1 game.nes shot.png 60` saves a screenshot after 60 frames (more
-frame counts, more screenshots). See `examples/nes/hello.tern` and `examples/nes/scroll.tern`.
+frame counts, more screenshots). See `examples/nes/hello.tern`, `examples/nes/scroll.tern` (UxROM)
+and `examples/nes/caves.tern` (MMC1).
 
 The program never checks an array index, but `tern run` does: an index outside its array, and an
 `indexed match` value outside its patterns (which also stops the run), are printed with the source
