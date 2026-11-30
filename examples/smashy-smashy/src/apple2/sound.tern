@@ -66,6 +66,7 @@ var request: u8                     // 1 + effect, taken by the next step()
 var at: u8                          // the next tick's entry in half and clicks
 var left: u8                        // ticks left, 0 = nothing playing
 var noise_on: bool
+var noise_at: u8                    // noise()'s next byte of the ROM, kept so that each burst's clicks differ
 
 fn init() { }
 
@@ -96,11 +97,13 @@ fn step() {
     at += 1
 }
 
-// count clicks, each after a delay of 5 to 320 cycles from a byte of the monitor ROM: noise.
+// count clicks, with a delay of 5 to 320 cycles after each from the next byte of a page of the monitor ROM: noise.
 asm fn noise(count: u8 using X) {
 .wave:
     bit $C030
-    lda $F900,x
+    ldy noise_at
+    inc noise_at
+    lda $F900,y
     and #$3F
     ora #1
     tay

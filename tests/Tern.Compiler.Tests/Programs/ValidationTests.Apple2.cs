@@ -233,6 +233,42 @@ public partial class ValidationTests
         Assert.Empty(r.IndexErrors);
     }
 
+    [Fact]
+    public void Smashy_smashy_makes_each_burst_of_noise_different_on_the_apple2()
+    {
+        // V1 batch 4's review: the noise of a cracked tile, in a burst on each of 8 ticks, gave the same clicks on
+        // every tick. Here the ROM page it reads has set random bytes, and no two bursts have the same times between
+        // their clicks. Nothing here hears it.
+        var result = CompileSmashyForTheApple2();
+        int tick = result.Symbols["score.tick"], step = result.Symbols["sound.step"];
+        Apple2Chips? chips = null;
+        var starts = new List<int>();   // the clicks made before each burst, and after the last
+        int ticks = 0;
+        Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, standIns: true,
+            setup: ram =>
+            {
+                Apple2Chips.Rom(ram, true);
+                var random = new Random(1);
+                for (int i = 0; i < 256; i++) ram.Bytes[0xF900 + i] = (byte)random.Next(256);
+            },
+            until: run =>
+            {
+                if (run.Cpu.PC == tick && ++ticks == 5) run.Ram.Bytes[result.Symbols["sound.request"]] = 1 + 1;   // DAMAGE
+                if (run.Cpu.PC == step && ticks >= 5) starts.Add(chips!.Clicks.Count);
+                return starts.Count == 9;
+            },
+            bus: b => chips = new Apple2Chips(b, true, _ => 0, f => f is >= 60 and < 70));
+        Assert.Equal(9, starts.Count);
+        var spacings = Enumerable.Range(0, 8).Select(i =>
+        {
+            var clicks = chips!.Clicks.GetRange(starts[i], starts[i + 1] - starts[i]);
+            return string.Join(" ", clicks.Zip(clicks.Skip(1), (a, b) => b - a));
+        }).ToArray();
+        output.WriteLine(string.Join("; ", spacings));
+        Assert.All(spacings, s => Assert.Contains(" ", s));     // at least three clicks
+        Assert.Equal(8, spacings.Distinct().Count());
+    }
+
     private static int HiresLine(int y) => 0x2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64);
 
     /// <summary>The bytes of the playfield on one hi-res page (0 or 1) that are not the map's tiles and not inside

@@ -13,6 +13,7 @@ namespace Tern.Compiler.Tests;
 /// <item>The joystick, if there is one: an access to <c>$C070</c> starts the paddle timers that are not running, and
 /// bit 7 of <c>$C064</c> (x) and <c>$C065</c> (y) is set until 11 cycles a count have passed. With no joystick they
 /// never time out.</item>
+/// <item>The speaker: <see cref="Clicks"/> has the cycle of each read of <c>$C030</c>. There is no sound.</item>
 /// </list>
 /// <see cref="Rom"/> puts the ROM's machine bytes and its WAIT routine in memory.
 /// </summary>
@@ -26,6 +27,8 @@ public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func
     private Cpu6502? _cpu;
     private byte _down, _code;
     private readonly long[] _timeout = new long[2];     // the cycle each paddle timer runs until
+
+    public List<long> Clicks { get; } = [];
 
     public long Frame => _cpu!.Cycles / FrameCycles;
 
@@ -48,6 +51,7 @@ public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func
                 _code &= 0x7F;
                 return (byte)(iie && _down != 0 ? _code | 0x80 : _code);
             case 0xC019: return (byte)(iie && _cpu!.Cycles % FrameCycles / LineCycles < BlankLine ? 0x80 : 0);
+            case 0xC030: Clicks.Add(_cpu!.Cycles); return 0;
             case 0xC061: return (byte)(button(Frame) ? 0x80 : 0);
             case 0xC062: return 0;
             case 0xC064 or 0xC065: return (byte)(stick is null || _cpu!.Cycles < _timeout[address - 0xC064] ? 0x80 : 0);
