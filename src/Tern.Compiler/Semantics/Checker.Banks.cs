@@ -49,11 +49,12 @@ public sealed partial class Checker
         if (_layout.Cartridge?.Board is not { SerialRegisters: true, BankModule: { } path }) return;
         string name = path[(path.LastIndexOf('/') + 1)..];
         if (modules.Find(m => m.Name == name)?.Scope.GetValueOrDefault("select") is not FunctionSymbol select) return;
-        var vectors = _globals.Where(g => g.IsData && g.FixedAddress is int at && at + g.Type.Size > InterruptVectors);
+        var vectors = _globals.Where(g => g.IsData && g.FixedAddress is int at && at + g.Type.Size > InterruptVectors).ToList();
         var handlers = reachable.Where(f => f.IsInterrupt && !f.IsPart).Concat(vectors.SelectMany(g => g.FunctionAddresses)).Distinct();
         foreach (var handler in handlers)
             if (PathTo(handler, select, []) is { } calls)
-                throw new CompileError(handler.Pos,
+                // A vector that names select itself: the library's file is not where to fix it.
+                throw new CompileError(handler == select ? vectors.First(g => g.FunctionAddresses.Contains(select)).Pos : handler.Pos,
                     $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " +
                     "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
     }
