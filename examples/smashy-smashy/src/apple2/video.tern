@@ -569,7 +569,7 @@ fn stop_shake() {
 // missed, and its tick lost, when poll() does not run for longer than the blank (70 lines, 4,550 cycles). So it
 // runs in the waits, in the drawing before each piece, and in the shared logic after the controls, before each
 // enemy and around its longest decision (there it is an empty inline function on the other machines). The longest
-// time between two measured in play is 3,539 cycles, over a sound's burst (gaps.md).
+// time between two measured in play is 3,538 cycles, over a sound's burst (gaps.md).
 // A II+ has no such bit (a IIc has it only with interrupts on): there the time a tick takes is estimated, in
 // units of about 321 cycles, for its logic, the joystick, each rebuild slice and each object drawn, and the rest
 // of the tick is a delay. What a drawing takes past the end of its tick is carried to the next ones, which then

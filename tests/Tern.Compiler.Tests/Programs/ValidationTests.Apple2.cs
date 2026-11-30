@@ -233,6 +233,77 @@ public partial class ValidationTests
         Assert.Empty(r.IndexErrors);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Smashy_smashy_reads_the_joystick_on_both_sides_of_its_limits_on_the_apple2(bool iie)
+    {
+        // V1 batch 4's review: the game's own reads of the joystick (on the title, each tick), at each position near
+        // the limits, 64 and 192, and at the ends, on one axis, with the other at 0, 128 and 255. So one axis's timer
+        // often stops before the other's. A pass of the loop is 3 counts, so a limit is right within 4. The game does
+        // not use up, so up's limit is checked only by the look for a joystick at the start, below.
+        var result = CompileSmashyForTheApple2();
+        int read = result.Symbols["input.read"];
+        int[] near = [0, 1, .. Enumerable.Range(52, 25), 128, .. Enumerable.Range(180, 25), 254, 255];
+        int[] others = [0, 128, 255];
+        var cases = (from other in others from v in near select (X: v, Y: other))
+            .Concat(from other in others from v in near select (X: other, Y: v)).ToArray();
+        (int X, int Y) at = (128, 128);
+        int reads = 0;
+        var held = new List<byte>();
+        var r = Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
+            until: run =>
+            {
+                if (run.Cpu.PC != read) return false;
+                if (++reads > 1) held.Add(run.U8("input.held"));
+                if (reads <= cases.Length) at = cases[reads - 1];
+                return reads > cases.Length;
+            },
+            bus: b => new Apple2Chips(b, iie, _ => 0, _ => false, _ => ((byte)at.X, (byte)at.Y)));
+        Assert.NotEqual(0, r.U8("input.has_stick"));
+        Assert.Equal(cases.Length, held.Count);
+        var wrong = new List<string>();
+        void Check((int X, int Y) c, int v, int bit, bool on, bool off, int got)
+        {
+            if (on && (got & bit) == 0) wrong.Add($"{c}: ${got:X2}, without ${bit:X2} (at {v})");
+            if (off && (got & bit) != 0) wrong.Add($"{c}: ${got:X2}, with ${bit:X2} (at {v})");
+        }
+        foreach (var (c, got) in cases.Zip(held))
+        {
+            Check(c, c.X, Left, c.X <= 60, c.X >= 68, got);
+            Check(c, c.X, Right, c.X >= 200, c.X <= 188, got);
+            Check(c, c.Y, Down, c.Y >= 200, c.Y <= 188, got);
+        }
+        Assert.Empty(wrong);
+        string Limits(Func<(int X, int Y), int> axis, Func<(int X, int Y), int> other, int bit, bool low) =>
+            string.Join("/", others.Select(o =>
+            {
+                var on = cases.Zip(held).Where(p => other(p.First) == o && (p.Second & bit) != 0).Select(p => axis(p.First));
+                return low ? on.Max() : on.Min();
+            }));
+        output.WriteLine($"iie {iie}: left to {Limits(c => c.X, c => c.Y, Left, true)}, right from "
+            + $"{Limits(c => c.X, c => c.Y, Right, false)}, down from {Limits(c => c.Y, c => c.X, Down, false)} (the other axis at 0/128/255)");
+    }
+
+    [Theory]
+    [InlineData(128, 128, true)]
+    [InlineData(68, 68, true)]
+    [InlineData(188, 188, true)]
+    [InlineData(60, 128, false)]
+    [InlineData(128, 60, false)]
+    [InlineData(200, 128, false)]
+    [InlineData(128, 200, false)]
+    public void Smashy_smashy_uses_a_joystick_that_starts_near_its_centre_on_the_apple2(int x, int y, bool used)
+    {
+        // Between the limits on both axes at the start (up's limit too), or it is not there.
+        var result = CompileSmashyForTheApple2();
+        int read = result.Symbols["input.read"];
+        var r = Run.Of(result, maxCycles: 100L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, false), standIns: true,
+            until: run => run.Cpu.PC == read, bus: b => new Apple2Chips(b, false, _ => 0, _ => false, _ => ((byte)x, (byte)y)));
+        Assert.Equal(read, r.Cpu.PC);
+        Assert.Equal(used, r.U8("input.has_stick") != 0);
+    }
+
     [Fact]
     public void Smashy_smashy_makes_each_burst_of_noise_different_on_the_apple2()
     {
