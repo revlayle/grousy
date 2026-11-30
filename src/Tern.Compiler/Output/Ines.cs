@@ -44,7 +44,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     private int RomFirst => Board.CodeAreas.Append(Board.BankArea ?? Fixed).Min(a => a.First);
 
     public override byte Padding => 0xFF;
-    public override AddressRange? RamCleared => new(0, Platform.RamEnd);
+    public override bool RamCleared => true;
     public override bool SetsIrqVector => vectors.Irq;
 
     public override void Planned(RamPlan plan) => vectors = CheckVectors(plan);

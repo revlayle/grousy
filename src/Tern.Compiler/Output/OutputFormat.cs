@@ -115,8 +115,8 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>Bytes before an aligned global in the image: zeros, or $FF in ROM, as erased ROM reads.</summary>
     public virtual byte Padding => 0;
 
-    /// <summary>The RAM the startup code clears itself, before the variables are set up: its zeros are not stored again. Null: none.</summary>
-    public virtual AddressRange? RamCleared => null;
+    /// <summary>The startup code clears all the RAM itself, before the variables are set up: zeros are not stored again.</summary>
+    public virtual bool RamCleared => false;
 
     /// <summary>The program sets the IRQ vector, so <c>tern run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
     public virtual bool SetsIrqVector => false;

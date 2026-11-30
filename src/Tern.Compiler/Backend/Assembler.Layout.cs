@@ -20,23 +20,18 @@ public static partial class Assembler
         private readonly InstructionSet cpu;
         private readonly IReadOnlyDictionary<string, AddressRange>? overlayAreas;
         private readonly IReadOnlyDictionary<string, SourcePos>? overlayImports;
-        private readonly IReadOnlyList<AddressRange>? variableAreas;
 
-        /// <summary>The slots from one <see cref="SectionStart"/> to the next; a <see cref="Reserve"/> ends the last one.</summary>
+        /// <summary>The slots from one <see cref="SectionStart"/> to the next; the first <see cref="Reserve"/> ends the last one.</summary>
         private readonly List<Section> sections = [];
-        private readonly Reserve? reserve;
-        private readonly int reserveSlot = -1;
 
         // Set by each layout pass.
         private List<PlacedArea> placedAreas = [];
-        private AddressRange? variables;
-        private (int From, int Size) variablePadding = (0, 0);
-        private bool variablesOnPage;
+        private List<PlacedVariables> variables = [];
 
         public Assembly(IReadOnlyList<AsmItem> items, IReadOnlyList<AddressRange> areas, InstructionSet cpu,
-            IReadOnlyDictionary<string, AddressRange>? overlayAreas, IReadOnlyDictionary<string, SourcePos>? overlayImports, IReadOnlyList<AddressRange>? variableAreas)
+            IReadOnlyDictionary<string, AddressRange>? overlayAreas, IReadOnlyDictionary<string, SourcePos>? overlayImports)
         {
-            (this.areas, this.cpu, this.overlayAreas, this.overlayImports, this.variableAreas) = (areas, cpu, overlayAreas, overlayImports, variableAreas);
+            (this.areas, this.cpu, this.overlayAreas, this.overlayImports) = (areas, cpu, overlayAreas, overlayImports);
             slots = items.Select(i => new Slot(i)).ToList();
             foreach (var s in slots)
                 if (s.Item is Instr instr)
@@ -49,13 +44,7 @@ public static partial class Assembler
                 bool boundary = i == slots.Count || slots[i].Item is SectionStart or Reserve;
                 if (!boundary) continue;
                 if (i > start) sections.Add(new Section(start, i, info));
-                if (i == slots.Count) break;
-                if (slots[i].Item is Reserve r)
-                {
-                    reserve = r;
-                    reserveSlot = i;
-                    break;
-                }
+                if (i == slots.Count || slots[i].Item is Reserve) break;
                 info = (SectionStart)slots[i].Item;
                 start = i;
             }
@@ -215,67 +204,40 @@ public static partial class Assembler
         }
 
         /// <summary>
-        /// The variables' block (<see cref="Reserve"/>): after the code, or in the RAM given for it, at the place in a page
-        /// asked for, else first fit. Sets <see cref="placedAreas"/> and the variables' place.
+        /// The variables' blocks (<see cref="Reserve"/>): after the code, or in the RAM a block names, at the place in a
+        /// page asked for, else first fit. Sets <see cref="placedAreas"/> and the variables' places.
         /// </summary>
         private void PlaceVariables(List<AddressRange> free, int[] used, List<string>[] names)
         {
-            variables = null;
-            variablePadding = (0, 0);
-            variablesOnPage = false;
-            int codeAreas = free.Count;
-            if (variableAreas is { Count: > 0 })
-            {
-                free = [.. free, .. variableAreas];
-                used = [.. used, .. variableAreas.Select(a => a.First)];
-                names = [.. names, .. variableAreas.Select(_ => new List<string>())];
-            }
-            // The areas the variables' block may go in: after the code, or the RAM given for it.
-            int firstForVariables = variableAreas is { Count: > 0 } ? codeAreas : 0;
-            if (reserve is not null)
-            {
-                int placedAt = -1;
-                // At the place in a page that was asked for (the first area with room, where no vector then ends a page), else first fit.
-                int? Aligned(int a)
-                {
-                    if (reserve.Modulus == 1) return null;
-                    int at = used[a] - (used[a] - reserve.Residue) % reserve.Modulus;
-                    if (at < used[a]) at += reserve.Modulus;
-                    return AvoidPageEnd(at, reserve.VectorOffsets) == 0 && at + reserve.Size <= free[a].Last + 1 ? at : null;
-                }
-                int alignedArea = Enumerable.Range(firstForVariables, free.Count - firstForVariables).FirstOrDefault(a => Aligned(a) is not null, -1);
-                if (reserve.Modulus > 1 && alignedArea < 0) throw new NoPageStart();
-                for (int a = firstForVariables; a < free.Count && placedAt < 0; a++)
-                {
-                    if (alignedArea >= 0 && a != alignedArea) continue;
-                    int at = a == alignedArea ? Aligned(a)!.Value : used[a] + AvoidPageEnd(used[a], reserve.VectorOffsets);
-                    if (at + reserve.Size <= free[a].Last + 1)
-                    {
-                        placedAt = at;
-                        variablePadding = (used[a], at - used[a]);
-                        variablesOnPage = a == alignedArea;
-                        used[a] = at + reserve.Size;
-                        if (reserve.Size > 0) names[a].Add("variables");
-                    }
-                }
-                if (placedAt < 0)
-                {
-                    // In RAM of its own (the NES): name only that RAM (review M27, suggestion 5).
-                    if (firstForVariables > 0)
-                    {
-                        var ram = free.Skip(firstForVariables).ToList();
-                        int room = ram.Select((a, i) => a.Last + 1 - used[firstForVariables + i]).Max();
-                        throw new CompileError(new SourcePos(1, 1),
-                            $"The variables need {reserve.Size} bytes, but the RAM for variables, {MemoryLayout.List(ram)} ({ram.Sum(a => a.Size)} bytes), has room for {room}. " +
-                            "Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp'") { Reason = new AreasFull() };
-                    }
-                    throw NoRoom(null, reserve.Size, free, used, names);
-                }
-                reserve.Label.Address = placedAt;
-                slots[reserveSlot].Address = placedAt;
-                if (reserve.Size > 0) variables = new AddressRange(placedAt, placedAt + reserve.Size - 1);
-            }
+            variables = [];
             placedAreas = free.Select((a, i) => new PlacedArea(a, used[i], names[i])).ToList();
+            foreach (var slot in slots.Where(s => s.Item is Reserve))
+            {
+                var block = (Reserve)slot.Item;
+                int first = block.Ram.Count > 0 ? placedAreas.Count : 0;
+                placedAreas.AddRange(block.Ram.Select(a => new PlacedArea(a, a.First, [])));
+                int area = placedAreas.FindIndex(first, a => StartIn(block, a.UsedEnd, a.Free.Last) is not null);
+                if (area < 0 && first > 0 && block.Size > block.Ram.Max(a => a.Size)) throw NoRam(block);
+                if (area < 0 && block.Modulus > 1) throw new NoPageStart();
+                if (area < 0) throw first > 0 ? NoRam(block) : NoRoom(null, block.Size, free, used, names);
+                var (range, after, inArea) = placedAreas[area];
+                int at = StartIn(block, after, range.Last)!.Value;
+                placedAreas[area] = new PlacedArea(range, at + block.Size, block.Size > 0 ? [.. inArea, "variables"] : inArea);
+                block.Label.Address = at;
+                slot.Address = at;
+                if (block.Size > 0 || at > after) variables.Add(new PlacedVariables(block, new AddressRange(at, at + block.Size - 1), after));
+            }
+        }
+
+        /// <summary>In RAM of its own (the NES): names only that RAM (review M27, suggestion 5), and the RAM of the blocks before it, which is full.</summary>
+        private CompileError NoRam(Reserve block)
+        {
+            var full = slots.Select(s => s.Item).OfType<Reserve>().TakeWhile(r => r != block).SelectMany(r => r.Ram).ToList();
+            return new CompileError(new SourcePos(1, 1),
+                (full.Count == 0 ? $"The variables need {block.Size} bytes, but the RAM for variables, "
+                    : $"The variables that do not fit in {MemoryLayout.List(full)} need {block.Size} bytes, but the board's RAM, ") +
+                $"{MemoryLayout.List(block.Ram)} ({block.Ram.Sum(a => a.Size)} bytes), has room for {block.Ram.Max(a => a.Size)}. " +
+                "Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp'") { Reason = new AreasFull() };
         }
 
         /// <summary>Turns each branch that does not reach into a long one (an inverted branch over a <c>jmp</c>); true if any changed.</summary>
@@ -340,12 +302,12 @@ public static partial class Assembler
                 }
             }
             output.Flush();
-            if (variablePadding.Size > 0 && variablesOnPage)
-                listing.AppendLine($"; ${variablePadding.From:X4}: {variablePadding.Size} byte(s) left free so that {reserve!.Reason} (not in the file)");
-            else if (variablePadding.Size > 0)
-                listing.AppendLine($"${variablePadding.From:X4}  {variablePadding.Size} byte(s) of padding: no jmp (...) vector may start at $xxFF (before the variables; not in the file)");
+            foreach (var (block, range, after) in variables.Where(v => v.Range.First > v.After))
+                listing.AppendLine(block.Modulus > 1
+                    ? $"; ${after:X4}: {range.First - after} byte(s) left free so that {block.Reason} (not in the file)"
+                    : $"${after:X4}  {range.First - after} byte(s) of padding: no jmp (...) vector may start at $xxFF (before the variables; not in the file)");
             return new AssembledCode(Merge(output.Segments), listing.ToString(), placed, placedAreas, variables,
-                output.OverlaySegments.ToDictionary(p => p.Key, p => Merge(p.Value)), instructions) { VariablesAfter = variablePadding.From };
+                output.OverlaySegments.ToDictionary(p => p.Key, p => Merge(p.Value)), instructions);
         }
 
         private PlacedInstruction EncodeInstruction(Slot s, Instr i, Output output, StringBuilder listing, SourceLine? source, string sectionName)

@@ -22,7 +22,7 @@ public class NesTests
     {
         var layout = MemoryLayout.Default(Platform.Nes);
         Assert.Equal([new AddressRange(0xC000, 0xFFFF), new AddressRange(0x8000, 0xBFFF)], layout.Program);
-        Assert.Equal([new AddressRange(0x0200, 0x07FF)], layout.Variables);
+        Assert.Equal([new AddressRange(0x0200, 0x07FF)], Assert.Single(layout.VariableRam));
         Assert.Equal([new AddressRange(0x00, 0xFF)], layout.ZeroPage);
         Assert.Null(Platform.Nes.DefaultEncoding);
         Assert.Equal(Tern.Cpu.CpuVariant.Ricoh2A03, Platform.Nes.Cpu);

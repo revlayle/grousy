@@ -34,10 +34,9 @@ public static partial class TernCompiler
     /// </summary>
     private static int AlignmentPadding(VariableSymbol g, RamPlan plan, AssembledCode code)
     {
-        var block = plan.ZeroedGlobals.Concat(plan.NoinitGlobals).Concat(plan.CopiedGlobals).Concat(plan.FrameVariables).Select(e => e.Var).ToList();
-        if (block.Contains(g))
-            return g.Address - block.Where(v => v != g && v.Address + v.Type.Size <= g.Address)
-                .Select(v => v.Address + v.Type.Size).Append(code.VariablesAfter).Max();
+        if (plan.Blocks.Find(b => b.Variables.Any(e => e.Var == g)) is { } block)
+            return g.Address - block.Variables.Select(e => e.Var).Where(v => v != g && v.Address + v.Type.Size <= g.Address)
+                .Select(v => v.Address + v.Type.Size).Append(code.Variables.First(v => v.Block.Label == block.Start).After).Max();
         // In a file: its section starts with the padding.
         var section = code.Sections.First(s => s.Name == g.Name && s.Address <= g.Address && g.Address < s.Address + Math.Max(1, s.Size));
         return g.Address - section.Address;

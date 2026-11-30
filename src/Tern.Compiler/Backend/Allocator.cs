@@ -4,9 +4,17 @@ using Tern.Compiler.Syntax;
 
 namespace Tern.Compiler.Backend;
 
-/// <summary>Where variables go after the program: offsets from the end of the program.</summary>
-public sealed class RamPlan
+/// <summary>
+/// Variables placed together: offsets from <see cref="Start"/>, which the assembler places (<see cref="Reserve"/>).
+/// </summary>
+public sealed class RamBlock
 {
+    /// <summary>Where the block starts, set by the assembler.</summary>
+    public Label Start { get; } = new("bss");
+    /// <summary>On a cartridge: the initial values in ROM of <see cref="CopiedGlobals"/>.</summary>
+    public Label Initial { get; } = new("initial");
+    /// <summary>The RAM the block goes in when code is in ROM: in the first range with room. Empty: after the program.</summary>
+    public IReadOnlyList<AddressRange> Ram { get; init; } = [];
     /// <summary>Uninitialized globals, zeroed at startup: <see cref="ZeroedSize"/> bytes from <see cref="ZeroedStart"/>, first in the block but for aligned noinit globals.</summary>
     public List<(VariableSymbol Var, int Offset)> ZeroedGlobals { get; } = [];
     public int ZeroedStart { get; set; }
@@ -27,8 +35,6 @@ public sealed class RamPlan
     /// <summary>Function frames (parameters, locals, temporaries), after the globals.</summary>
     public List<(VariableSymbol Var, int Offset)> FrameVariables { get; } = [];
     public int TotalSize { get; set; }
-    /// <summary>Globals with an initial value that live in the program image (on a cartridge, only <c>data</c>).</summary>
-    public List<VariableSymbol> ImageGlobals { get; } = [];
     /// <summary>
     /// On a cartridge (code in ROM): variables with an initial value, in the block from <see cref="CopiedStart"/>,
     /// <see cref="CopiedSize"/> bytes. Their initial values are a table in ROM that the startup code copies (spec 12.2).
@@ -36,6 +42,36 @@ public sealed class RamPlan
     public List<(VariableSymbol Var, int Offset)> CopiedGlobals { get; } = [];
     public int CopiedStart { get; set; }
     public int CopiedSize { get; set; }
+
+    public IEnumerable<(VariableSymbol Var, int Offset)> Globals => ZeroedGlobals.Concat(NoinitGlobals).Concat(CopiedGlobals);
+    public IEnumerable<(VariableSymbol Var, int Offset)> Variables => Globals.Concat(FrameVariables);
+
+    /// <summary>The block as the assembler places it, with the reason when it may not start anywhere.</summary>
+    public Reserve Reserve()
+    {
+        // The whole block moves, if needed, so that no jmp (...) vector in it starts at an address ending in $FF.
+        var vectors = Variables.SelectMany(e => e.Var.JumpVectorOffsets.Select(o => e.Offset + o)).ToList();
+        string reason = string.Join(" and ", new[]
+        {
+            PageArrays.Count > 0 ? "indexed reads of the variables do not cross a page" : null,
+            Globals.Any(e => e.Var.Alignment > 1) ? "aligned variables start at a multiple of their alignment" : null,
+        }.OfType<string>());
+        return new Reserve(Start, TotalSize, vectors, StartModulus, StartResidue, reason) { Ram = Ram };
+    }
+}
+
+/// <summary>Where the variables go: those in RAM in <see cref="Blocks"/>, the others at their addresses.</summary>
+public sealed class RamPlan
+{
+    /// <summary>
+    /// The variables in RAM: one block after the program, or on a cartridge one in each memory of
+    /// <see cref="MemoryLayout.VariableRam"/> that the variables need (at least one block).
+    /// </summary>
+    public List<RamBlock> Blocks { get; } = [];
+    /// <summary>The bytes of initial values that the startup code copies to RAM.</summary>
+    public int CopiedSize => Blocks.Sum(b => b.CopiedSize);
+    /// <summary>Globals with an initial value that live in the program image (on a cartridge, only <c>data</c>).</summary>
+    public List<VariableSymbol> ImageGlobals { get; } = [];
     /// <summary>Globals in zero page, initialized by the startup code.</summary>
     public List<VariableSymbol> ZeroPageGlobals { get; } = [];
     public string ZeroPageMap { get; set; } = "";
@@ -79,8 +115,7 @@ public static class Allocator
         var plan = new RamPlan();
         PlaceZeroPage(program, callers, inZp, plan);
         PlaceRegions(program, plan);
-        int offset = PlaceRamBlock(program, byPage, indexed, inZp, plan);
-        PlaceFrames(functions, callers, inZp, offset, plan);
+        PlaceRam(program, byPage, indexed, Frames(functions, callers, inZp), inZp, plan);
         plan.ZeroPageMap = DescribeZeroPage(program, functions, inZp);
         return plan;
     }
@@ -273,25 +308,67 @@ public static class Allocator
         plan.OverlayGlobals.AddRange(program.Globals.Where(g => g.IsOverlayImage));
     }
 
-    /// <summary>The globals in the variables' block after the program (or in RAM on a cartridge); returns where the frames start in it.</summary>
-    private static int PlaceRamBlock(CheckedProgram program, bool byPage, IReadOnlyDictionary<VariableSymbol, List<int>>? indexed, HashSet<VariableSymbol> inZp, RamPlan plan)
+    /// <summary>
+    /// The globals and the frames in one block after the program. On a cartridge they fill the board's
+    /// memories in order (spec 12.2): when they do not all fit in one, it gets the frames (as one unit) if they
+    /// fit, then each global, in order, that still fits; the rest go in the next memory.
+    /// </summary>
+    /// <param name="frames">The frames' variables, as offsets from the first frame (<see cref="Frames"/>).</param>
+    private static void PlaceRam(CheckedProgram program, bool byPage, IReadOnlyDictionary<VariableSymbol, List<int>>? indexed,
+        List<(VariableSymbol Var, int Offset)> frames, HashSet<VariableSymbol> inZp, RamPlan plan)
     {
-        var layout = program.Layout;
+        var memories = program.Layout.VariableRam;
+        bool rom = memories.Count > 0;
+        // On a cartridge the initial values are in ROM and the variables in RAM: the variables are in a
+        // block, and the startup code copies their values (spec 12.2).
+        var ram = program.Globals.Where(g => g.FixedAddress is null && g.Region is null && !g.IsOverlayImage && !inZp.Contains(g)).ToList();
+        bool InBlock(VariableSymbol g) => g.InitialBytes is null || (rom && !g.IsData);
+        plan.ImageGlobals.AddRange(ram.Where(g => !InBlock(g)));
+        var globals = ram.Where(InBlock).ToList();
+        var spans = new Dictionary<VariableSymbol, List<(int From, int To)>>();
+        if (byPage && indexed is not null)
+            foreach (var g in globals)
+                if (Spans(g, indexed) is { } list) spans[g] = list;
+
+        foreach (var memory in memories.SkipLast(1))
+        {
+            RamBlock? Fitting(List<VariableSymbol> some, List<(VariableSymbol Var, int Offset)> itsFrames)
+            {
+                var block = PlaceRamBlock(some, itsFrames, rom, spans, memory);
+                var reserve = block.Reserve();
+                return memory.Any(area => Assembler.StartIn(reserve, area.First, area.Last) is not null) ? block : null;
+            }
+            if (Fitting(globals, frames) is { } all)
+            {
+                plan.Blocks.Add(all);
+                return;
+            }
+            var framesHere = Fitting([], frames) is null ? [] : frames;
+            var here = new List<VariableSymbol>();
+            foreach (var g in globals)
+            {
+                here.Add(g);
+                if (Fitting(here, framesHere) is null) here.RemoveAt(here.Count - 1);
+            }
+            plan.Blocks.Add(PlaceRamBlock(here, framesHere, rom, spans, memory));
+            globals = globals.Except(here).ToList();
+            if (framesHere.Count > 0) frames = [];
+        }
+        plan.Blocks.Add(PlaceRamBlock(globals, frames, rom, spans, rom ? memories[^1] : []));
+    }
+
+    /// <summary>A block of these globals, then the frames (offsets from the first frame).</summary>
+    private static RamBlock PlaceRamBlock(List<VariableSymbol> ram, List<(VariableSymbol Var, int Offset)> frames, bool rom,
+        Dictionary<VariableSymbol, List<(int From, int To)>> allSpans, IReadOnlyList<AddressRange> memory)
+    {
+        var plan = new RamBlock { Ram = memory };
+        var spans = ram.Where(allSpans.ContainsKey).ToDictionary(g => g, g => allSpans[g]);
         // RAM after the program: aligned noinit globals, zeroed globals, the other noinit globals, then
         // the overlaid frames, so that the block starts with the aligned ones and has no gap. Arrays read
         // through an index register are placed so that no such read crosses a page, and aligned
         // variables at a multiple of their alignment (spec 4), counting the offsets from a block that
         // starts at a multiple of the largest alignment (256 with such arrays, F12).
-        // On a cartridge the initial values are in ROM and the variables in RAM: the variables are in the
-        // block, after the aligned noinit ones, and the startup code copies their values (spec 12.2).
-        var ram = program.Globals.Where(g => g.FixedAddress is null && g.Region is null && !g.IsOverlayImage && !inZp.Contains(g)).ToList();
-        bool rom = layout.Variables.Count > 0;
-        bool InBlock(VariableSymbol g) => g.InitialBytes is null || (rom && !g.IsData);
-        plan.ImageGlobals.AddRange(ram.Where(g => !InBlock(g)));
-        var spans = new Dictionary<VariableSymbol, List<(int From, int To)>>();
-        if (byPage && indexed is not null)
-            foreach (var g in ram.Where(InBlock))
-                if (Spans(g, indexed) is { } list) spans[g] = list;
+        // On a cartridge the variables with an initial value follow the aligned noinit ones.
         var noinit = ram.Where(g => g.NoInit).ToList();
         int offset = PlaceByPage(noinit.Where(g => g.Alignment > 1).ToList(), 0, plan.NoinitGlobals, spans);
         // On a cartridge the startup code clears all of RAM, so the zeroed variables need not be one
@@ -302,7 +379,7 @@ public static class Allocator
         offset = PlaceByPage(ram.Where(g => g.InitialBytes is null && !g.NoInit && !(rom && g.Alignment > 1)).ToList(), offset, plan.ZeroedGlobals, spans);
         int zeroedEnd = offset;
         offset = PlaceByPage(noinit.Where(g => g.Alignment == 1).ToList(), offset, plan.NoinitGlobals, spans);
-        var globals = plan.ZeroedGlobals.Concat(plan.NoinitGlobals).Concat(plan.CopiedGlobals).ToList();
+        var globals = plan.Globals.ToList();
         plan.PageArrays.AddRange(spans.Keys.OrderBy(v => globals.First(e => e.Var == v).Offset));
         // Only the block's own variables count: data and initialized variables are aligned in the file (review M26 follow-up, finding 1).
         int modulus = Math.Max(spans.Count > 0 ? 256 : 1, globals.Select(e => e.Var.Alignment).DefaultIfEmpty(1).Max());
@@ -326,25 +403,26 @@ public static class Allocator
             plan.StartModulus = modulus;
             plan.StartResidue = globals.Count == 0 ? 0 : globals.Min(e => e.Offset) % modulus;
         }
-        return offset;
+        plan.FrameVariables.AddRange(frames.Select(f => (f.Var, offset + f.Offset)));
+        plan.TotalSize = plan.FrameVariables.Select(f => f.Offset + f.Var.Type.Size).Append(offset).Max();
+        return plan;
     }
 
-    /// <summary>The frames not in zero page, overlaid after <paramref name="offset"/> in the block: a frame after its callers' frames.</summary>
-    private static void PlaceFrames(List<FunctionSymbol> functions, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, HashSet<VariableSymbol> inZp, int offset, RamPlan plan)
+    /// <summary>The frames not in zero page, overlaid (a frame after its callers' frames): offsets from the first frame.</summary>
+    private static List<(VariableSymbol Var, int Offset)> Frames(List<FunctionSymbol> functions, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, HashSet<VariableSymbol> inZp)
     {
+        var frames = new List<(VariableSymbol Var, int Offset)>();
         var ramOffsets = FrameOffsets(functions, callers, f => f.FrameVariables.Where(v => !inZp.Contains(v)).Sum(v => v.Type.Size));
-        int framesEnd = offset;
         foreach (var f in functions)
         {
-            int at = offset + ramOffsets[f];
+            int at = ramOffsets[f];
             foreach (var v in f.FrameVariables.Where(v => !inZp.Contains(v)))
             {
-                plan.FrameVariables.Add((v, at));
+                frames.Add((v, at));
                 at += v.Type.Size;
             }
-            framesEnd = Math.Max(framesEnd, at);
         }
-        plan.TotalSize = framesEnd;
+        return frames;
     }
 
     /// <summary>

@@ -39,10 +39,11 @@ public sealed class MemoryLayout
     /// <summary>Volatile ranges added by the memory block, in addition to the platform's.</summary>
     public List<AddressRange> Volatile { get; } = [];
     /// <summary>
-    /// RAM for the variables' block when code is in ROM (<see cref="Platform.VariableRam"/>, less the
-    /// block's other areas); empty when the variables follow the program in <see cref="Program"/>.
+    /// The memories for the variables when code is in ROM, in the order they are filled: the platform's
+    /// (<see cref="Platform.VariableRam"/>), each less the memory block's other areas and left out if nothing
+    /// remains of it. Each takes one block of variables. Empty when the variables follow the program in <see cref="Program"/>.
     /// </summary>
-    public List<AddressRange> Variables { get; private init; } = [];
+    public List<List<AddressRange>> VariableRam { get; private init; } = [];
     /// <summary>
     /// The <c>chr</c> areas (NES): CHR ROM, in the PPU's addresses, so they take no CPU memory. Only
     /// <c>data</c> is placed there, and its bytes go in the image's CHR ROM (spec 12.2).
@@ -63,7 +64,7 @@ public sealed class MemoryLayout
     public static MemoryLayout Default(Platform platform) => new()
     {
         Program = platform.CartridgeRequired ? [.. platform.Boards[0].CodeAreas] : [new AddressRange(platform.LoadAddress, platform.RamEnd)],
-        Variables = platform.VariableRam is var (first, last) ? [new AddressRange(first, last)] : [],
+        VariableRam = platform.VariableRam is var (first, last) ? [[new AddressRange(first, last)]] : [],
         ZeroPage = PlatformZeroPage(platform),
     };
 
@@ -126,16 +127,17 @@ public sealed class MemoryLayout
             throw new CompileError(lines[0].Line.Pos, cartridge is not null
                 ? $"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}. Leave room for the program"
                 : $"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}. Leave room for the program");
+        List<AddressRange> memories = platform.VariableRam is var (ramFirst, ramLast) ? [new AddressRange(ramFirst, ramLast)] : [];
         var layout = new MemoryLayout
         {
             Program = programAreas,
             ProgramReplaced = areas.Program.Count > 0,
             ZeroPage = areas.ZeroPage.Count > 0 ? areas.ZeroPage.OrderBy(z => z.First).ToList() : Subtract(PlatformZeroPage(platform), taken.Concat(areas.Program)),
-            Variables = platform.VariableRam is var (ramFirst, ramLast) ? Subtract([new AddressRange(ramFirst, ramLast)], taken) : [],
+            VariableRam = memories.Select(m => Subtract([m], taken)).Where(m => m.Count > 0).ToList(),
             Cartridge = cartridge,
         };
-        if (platform.VariableRam is var (vFirst, vLast) && layout.Variables.Count == 0)
-            throw new CompileError(block, $"No RAM is left for variables: the block's ranges cover all of {new AddressRange(vFirst, vLast)}. Leave room for the variables");
+        if (memories.Count > 0 && layout.VariableRam.Count == 0)
+            throw new CompileError(block, $"No RAM is left for variables: the block's ranges cover all of {List(memories)}. Leave room for the variables");
         layout.Reserved.AddRange(areas.Reserved);
         foreach (var (name, range) in areas.Regions) layout.Regions[name] = range;
         foreach (var (name, range) in areas.Overlays) layout.Overlays[name] = range;

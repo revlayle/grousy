@@ -35,8 +35,7 @@ public static partial class TernCompiler
         private readonly MemoryLayout layout = program.Layout;
         private readonly bool binary = program.IsBinary;
 
-        private readonly Label start = new("start"), halt = new("halt"), bss = new("bss"), setup = new("setup");
-        private readonly Label initial = new("initial");
+        private readonly Label start = new("start"), halt = new("halt"), setup = new("setup");
 
         private OutputBuild? output;
         /// <summary>
@@ -116,17 +115,16 @@ public static partial class TernCompiler
                 // (review M18 part 3, finding 1): then place them one after another. That try reports
                 // any error as before. Only errors whose reason says they depend on the layout are retried
                 // (review code-quality-backend 15); any other is the program's, whatever the layout.
-                bool retryPlain = byPage && plan.PageArrays.Count > 0;
+                bool retryPlain = byPage && plan.Blocks.Any(b => b.PageArrays.Count > 0);
                 AssembledCode? code;
                 try
                 {
                     code = Assembler.Assemble(items, codeAreas, platform.InstructionSet, () =>
                     {
                         foreach (var (g, label) in imageLabels) g.Address = label.Address;
-                        foreach (var (v, offset) in plan.ZeroedGlobals.Concat(plan.NoinitGlobals).Concat(plan.CopiedGlobals)) v.Address = bss.Address + offset;
-                        foreach (var (v, offset) in plan.FrameVariables) v.Address = bss.Address + offset;
-                    }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().ImportedBy!.Pos),
-                    layout.Variables);
+                        foreach (var block in plan.Blocks)
+                            foreach (var (v, offset) in block.Variables) v.Address = block.Start.Address + offset;
+                    }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().ImportedBy!.Pos));
                     if (code is not null) CheckFixedAddresses(program, platform, code, plan);
                 }
                 catch (CompileError e) when (e.Reason is AreasFull && Output.Rejoined(codeAreas) is { } joined)
@@ -144,9 +142,9 @@ public static partial class TernCompiler
                 {
                     // The variables placed by page have no start: one after another, unless only aligned variables are left to place the block for.
                     if (retryPlain) { byPage = false; continue; }
-                    var widest = plan.ZeroedGlobals.Concat(plan.NoinitGlobals).Concat(plan.CopiedGlobals).Select(e => e.Var).MaxBy(v => v.Alignment)!;
+                    var widest = plan.Blocks.SelectMany(b => b.Globals).Select(e => e.Var).MaxBy(v => v.Alignment)!;
                     throw new CompileError(widest.Pos,
-                        $"The variables after the program ({plan.TotalSize} bytes) must start where '{widest.Name}' is at a multiple of ${widest.Alignment:X}, and no program area has room for them there. " +
+                        $"The variables after the program ({plan.Blocks.Sum(b => b.TotalSize)} bytes) must start where '{widest.Name}' is at a multiple of ${widest.Alignment:X}, and no program area has room for them there. " +
                         "Make a program area larger, or use a smaller alignment");
                 }
                 if (!Output.Settled(code)) continue;
@@ -185,7 +183,7 @@ public static partial class TernCompiler
 
         /// <summary>
         /// What the assembler places: the startup code or the jump table, the functions, the tables after them,
-        /// the globals' bytes, and the block of variables after the program. The labels are those of the globals in the image.
+        /// the globals' bytes, and the variables' blocks. The labels are those of the globals in the image.
         /// </summary>
         private (List<AsmItem> Items, Dictionary<VariableSymbol, Label> ImageLabels) Items(List<AsmItem> functionCode, RamPlan plan)
         {
@@ -193,7 +191,7 @@ public static partial class TernCompiler
             items.AddRange(functionCode);
             items.AddRange(Output.AfterCode());
             // Code in ROM (Platform.VariableRam): the initial values the startup code copies to RAM.
-            if (plan.CopiedSize > 0) items.AddRange(InitialValues(plan, initial, gen.LabelOf));
+            foreach (var block in plan.Blocks.Where(b => b.CopiedSize > 0)) items.AddRange(InitialValues(block, gen.LabelOf));
             // implements (spec 8.5): a jmp at each interface routine's address, in the overlay's file; its code goes around them.
             foreach (var entry in program.Implementations)
             {
@@ -208,16 +206,7 @@ public static partial class TernCompiler
                     items.Add(new Instr(Jmp, Absolute, new LabelOperand(gen.LabelOf(export))));
             }
             var imageLabels = ImageItems(items, plan);
-            // Variables after the program start at bss. Move them all, if needed, so that no jmp (...)
-            // vector among them starts at an address ending in $FF.
-            var ramVectors = plan.ZeroedGlobals.Concat(plan.NoinitGlobals).Concat(plan.CopiedGlobals).Concat(plan.FrameVariables)
-                .SelectMany(e => e.Var.JumpVectorOffsets.Select(o => e.Offset + o)).ToList();
-            string reason = string.Join(" and ", new[]
-            {
-                plan.PageArrays.Count > 0 ? "indexed reads of the variables do not cross a page" : null,
-                plan.ZeroedGlobals.Concat(plan.NoinitGlobals).Concat(plan.CopiedGlobals).Any(e => e.Var.Alignment > 1) ? "aligned variables start at a multiple of their alignment" : null,
-            }.OfType<string>());
-            items.Add(new Reserve(bss, plan.TotalSize, ramVectors, plan.StartModulus, plan.StartResidue, reason));
+            items.AddRange(plan.Blocks.Select(b => b.Reserve()));
             return (items, imageLabels);
         }
 
@@ -227,7 +216,7 @@ public static partial class TernCompiler
             var title = platform.HeaderName is { } header ? $"{header} and startup code" : "startup code";
             List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: title), new DataBytes(platform.Header), new LabelDef(start), new Comment("startup")];
             items.AddRange(Output.BeforeStartup());
-            items.AddRange(TernCompiler.Startup(plan, bss, gen.LabelOf, Output.Prelude(), Output.RamCleared, initial));
+            items.AddRange(TernCompiler.Startup(plan, gen.LabelOf, Output.Prelude(), Output.RamCleared));
             items.Add(new Instr(Jsr, Absolute, new LabelOperand(gen.LabelOf(program.Main))));
             items.Add(new LabelDef(halt));
             items.Add(new Instr(Jmp, Absolute, new LabelOperand(halt)));
@@ -255,7 +244,7 @@ public static partial class TernCompiler
             }
             items.Add(new SectionStart("setup"));
             items.Add(new LabelDef(setup));
-            items.AddRange(TernCompiler.Startup(plan, bss, gen.LabelOf, []));
+            items.AddRange(TernCompiler.Startup(plan, gen.LabelOf, []));
             items.Add(new Instr(Rts));
             return items;
         }
@@ -415,7 +404,7 @@ public static partial class TernCompiler
                     emitted.Add(piece);
                 }
             }
-            if (assembled.Code.Variables is { } vr) Emit("VARS", "variables, zeroed by setup", vr);
+            foreach (var block in assembled.Code.Variables.Where(v => v.Block.Size > 0)) Emit("VARS", "variables, zeroed by setup", block.Range);
             foreach (var (name, use2) in assembled.Plan.RegionUse) Emit(name.ToUpperInvariant(), $"region {name}", use2);
             var zpUsed = program.Globals.Where(g => g.FixedAddress is null && g.Region is null)
                 .Concat(program.Functions.SelectMany(f => f.FrameVariables))
