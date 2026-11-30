@@ -159,6 +159,7 @@ fn pick(i: u8) -> bool {
     pcol = ((actors.x[0] + actors.BOX_W / 2) >> 4) as u8
     prow = (actors.y[0] + actors.BOX_H / 2) >> 4
     while pick_work != 0 {
+        video.poll()
         pick_work -= 1
         if pick_tries[i] != 0 {
             pick_tries[i] -= 1
