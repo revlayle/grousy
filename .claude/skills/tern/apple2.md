@@ -26,12 +26,13 @@ file, not a disk. In the Tern repository, in PowerShell:
 
 ```text
 pwsh tests/tools/apple2-disk.ps1 game.system game.po
-C:\AppleWin\AppleWin-x64.exe -model apple2ee -s7 empty -d1 game.po
-C:\AppleWin\AppleWin-x64.exe -model apple2p -s0 languagecard -s7 empty -d1 game.po
+C:\AppleWin\AppleWin-x64.exe -conf C:\AppleWin\AppleWin.ini -model apple2ee -s7 empty -d1 game.po
+C:\AppleWin\AppleWin-x64.exe -conf C:\AppleWin\AppleWin.ini -model apple2p -s0 languagecard -s7 empty -d1 game.po
 pwsh tests/tools/applewin-shot.ps1 game.po shot.png 10 -model apple2ee
 ```
 
-The last one saves a screenshot after 10 seconds (`22,26` takes one at each time). AppleWin does not
+`-conf` keeps AppleWin's settings in that file, not in the registry. The last command saves a
+screenshot after 10 seconds (`22,26` takes one at each time). AppleWin does not
 always run at full speed (82% here as a rule, 12 or 13% in some runs), so a script that waits for a
 picture takes shots until one matches, not one shot at a set time. Never time a program by the clock
 there: count frames or cycles in the program.
@@ -437,9 +438,10 @@ Memory (zp: zero page bytes, other: the rest; the measured function's variables 
   clear.tern: none
 ```
 
-The fast clear takes less than half of `apple2.clear()`'s time, for about 600 bytes. Scrolling costs
-about 9 cycles a byte: 160 lines would take more than three frames, so full-screen smooth scrolling
-is out of reach. Design for still screens, or scroll a small band. A shake needs a trick too: in smashy
+The fast clear takes less than half of `apple2.clear()`'s time, for about 600 bytes. The band moves
+by one byte, which swaps its colors (violet and green, blue and orange: 7 pixels is an odd number),
+so it suits a white picture. Move a colored one by 2 bytes at a time. Scrolling costs about 9 cycles
+a byte: 160 lines would take more than three frames, so full-screen smooth scrolling is out of reach. Design for still screens, or scroll a small band. A shake needs a trick too: in smashy
 smashy the actors jitter up and down instead, and the speaker thumps.
 
 ## 6. Software sprites
@@ -587,9 +589,9 @@ Memory (zp: zero page bytes, other: the rest; the measured function's variables 
 
 - **XOR** is the smallest code and erases itself: draw it again at the old place. Over a background
   the colors mix, so it suits a black background. Erase an object with the place and shift it was drawn with.
-- **Masks** give the object a black edge one pixel wide, which keeps it readable over tiles. The last
-  two methods draw exactly the same pixels (checked on all 7 shifts). Their edge stops at the end of
-  a byte.
+- **Masks** give the object a black edge one pixel wide to its left and right, which keeps it readable
+  over tiles. `spread()` works along a line, so there is no edge above or below, and the edge stops at
+  the end of a byte. The last two methods draw exactly the same pixels (checked on all 7 shifts).
 - **Shifting through tables** costs about 9% more time than pre-shifted masks here, and 16 bytes an
   image instead of 336. With these sizes it takes less memory from the 7th image on. smashy smashy
   has 31 images of 28 bytes; pre-shifted with masks they did not fit at all.
@@ -598,8 +600,9 @@ Memory (zp: zero page bytes, other: the rest; the measured function's variables 
   smashy smashy's 14-line sprite). Its `draw_lines`, the same method for 14 lines, takes 2,326 cycles in
   Tern and 2,254 in assembly, so plain Tern is enough.
 - **None of the three changes bit 7.** The image's pixels are in pairs, so they are white in either
-  palette. For a blue or orange image, add `$80` to each entry of `OPAQUE` whose byte has pixels, as
-  smashy smashy does.
+  palette. For a blue or orange image, set bit 7 in the bytes that have pixels: in the third method, add
+  `$80` to each entry of `OPAQUE` whose byte has pixels, as smashy smashy does; with stored masks,
+  add it to those bytes of `PRE`. XOR would flip the bit, not set it.
 
 **Erasing.** Three ways:
 
@@ -648,6 +651,7 @@ const MAX_OWED = 3
 const MAX_SKIP = 2
 // With no bit to read: apple2.wait(DELAY) is 16,682 cycles, for a tick of 20,436 with about 3,800
 // of work (section 11's game with its joystick centered). Set it for your program's tick.
+// One long wait cannot count a seed's passes: see section 8 before you use one.
 const DELAY = 79
 
 var has_vbl: bool
@@ -720,8 +724,8 @@ first version ran at 44 ticks a second on a II+:
 3. Check that the sum cannot pass 255 if it is a `u8`.
 4. Measure the speed with a joystick attached, since a II+ needs one (section 8).
 
-Its estimates now keep the game within about 5% of 50 ticks a second in the runs measured (49.5 to
-52.6, without pauses). Use a unit of a few hundred cycles, with `apple2.wait` in a loop as the delay.
+Its estimates now keep the game within about 6% of 50 ticks a second in the runs measured (49.0 to
+52.8, without pauses). Use a unit of a few hundred cycles, with `apple2.wait` in a loop as the delay.
 `apple2.wait(t)` takes `(26 + 27 t + 5 t t) / 2` cycles.
 
 ## 8. The keyboard, the buttons and the joystick
@@ -818,8 +822,12 @@ longer the further right or down the stick is.
 **A random seed.** The Apple II has no timer and no random register. Count the passes of the wait for
 the player's first press, in a `u16`, and stop when a key or a button goes down. Counting only the
 ticks gives few seeds (256 with a `u8`), and a count that goes on to the end of the tick gives every
-press in one tick the same seed. Count in the waits on every machine, with a vertical blank or without. A game that must
-repeat a run sets its own seed instead.
+press in one tick the same seed. Count in the waits on every machine, with a vertical blank or without. `pace.tern`'s II+ delay is
+one call, `apple2.wait(DELAY)`, with no passes to count in: presses in one tick would share a seed.
+Replace it with a loop of short waits that calls `count_wait()` in each pass, and measure the loop's
+length again. In smashy smashy a pass with `apple2.wait(8)` is about 321 cycles. A press in the
+tick's work, outside the waits, is still not told apart from others in the same work. A game that
+must repeat a run sets its own seed instead.
 
 ```tern
 // seed.tern
@@ -1157,9 +1165,17 @@ $66  1  draw._t1
 - In the test harness, on a IIe, a tick took 20,436 cycles, exactly 50 a second, and every tick was
   drawn. The work of a tick was about 2,300 cycles with the keys and 3,800 with a joystick at its
   center.
-- On a II+ the delay decides the speed: with `DELAY = 79`, a tick took 20,429
-  cycles with the joystick at its center, 20,430 held left and 20,989 held right (about 49 a
-  second). With no joystick connected it took 18,957.
-  With the first value tried (84, from a guess of 1,600 cycles of work), a tick took 22,534 cycles with
+- On a II+ the delay decides the speed, about 48 to 54 ticks a second here with `DELAY = 79`,
+  since reading the joystick takes a different time at each position:
+
+  | Joystick on a II+ | Cycles a tick | Ticks a second |
+  |---|---|---|
+  | centered | 20,429 | 50 |
+  | left, or up | 20,425, 20,423 | 50 |
+  | right, or down, also with another direction | 21,148 to 21,194 | 48 |
+  | left and up together: both timers stop early | 19,011 | 54 |
+  | not connected, so not read | 18,957 | 54 |
+
+  With the first value tried for `DELAY` (84, from a guess of 1,600 cycles of work), a tick took 22,534 cycles with
   the joystick at its center, 10% too long. Measure the work, with the joystick connected.
 - `drawn` is per page. With one place for both pages, the ship would leave copies of itself behind.
