@@ -1,6 +1,6 @@
 // Smashy Smashy, a C64 platformer: the Tern port of ../src/main.p8. Game flow (spec section 9): title, READY?
-// pause, play, level complete dissolve, game over. run() is the game; main.tern (and apple2/main.tern, which
-// also needs a memory block) calls it.
+// pause, play, level complete dissolve, game over. run() is the game; main.tern (and apple2/main.tern and nes/main.tern, which
+// also need a memory block) calls it.
 // Not ported: main.p8's self-test switches and readouts (DEBUG_HUD, REGEN_KEY, GEN_STATS, GEN_SOAK,
 // FRAME_STATS, TEST and its scenarios, NAV_DEBUG, POSE_STATS).
 import mem

@@ -972,3 +972,119 @@ way up); the space bar in play, on a II+ and on the title; the seed with a key p
 the sprites at 50 Hz too. Four changes were tried alone, and each fails at least one test: `count_wait()` also
 stopping at a key, only button 0 as fire, no check for a IIgs, and the skip also at 50 Hz. The 60 Hz known results did
 not change, and the C64's and the Atari's builds are byte for byte the same.
+
+## V1 batch 5, the NES (2026-12-01)
+
+`src/nes/`, on the `mmc1` board, with its own main file. The rules of the game did not change, and the only shared
+change is `score.tern`'s arithmetic (gap 10). The C64's, the Atari's and the Apple II's files, `attract.bin` too, are
+byte for byte the same as before, built with the same compiler.
+
+### What fits
+
+| | Used | Of |
+|---|---|---|
+| Fixed bank (the game, the enemies, the player and most of the front end) | 12,087 bytes, with the 16 at the end (spec 12.2) | 16,384 |
+| Bank 0 (`levelgen`, `nav`, `art`, `title`, `pages`) | 14,931 bytes | 16,368 |
+| RAM from `$0200`, with the 256-byte sprite buffer and the padding for pages | 1,533 bytes | 1,536 |
+| RAM from `$6000`, with the padding for pages | 8,108 bytes | 8,192 |
+
+The image has 32 KB of program. The startup code selects bank 0 and it stays selected, so the game never selects a bank
+and does not import `mmc1`. The variables fit with the placing by page. If more are added, the compiler makes the
+layout again without it (spec 12.2), and indexed reads then cost a cycle more where they cross a page.
+
+### The screen
+
+- **The playfield keeps its size** (provisional, question 207). It is 320 pixels wide and the NES shows 256. So it is
+  in two nametables side by side, and the screen scrolls with the player, up to 8 empty pixels past each end. The
+  other ways were not built. At 4/5 of the width a tile is 12.8 pixels. At 3/4 it is 12, so the tiles share characters
+  and the palettes (16 x 16 pixels) do not match the tiles. Between 64 and 72 pixels of the playfield's width
+  are off the screen at a time, so an enemy there is not seen.
+- **The HUD's row does not scroll.** Sprite 0 is behind the E of SCORE, on its bottom row of pixels. The handler waits
+  for its hit and sets the playfield's scroll in the empty lines below. MMC1 has no scan-line interrupt, so this wait
+  is the handler's: at 60 Hz it ends about 5,000 cycles after the NMI. It waits only once the HUD has been sent, and
+  each of its two loops ends by itself after 500 passes.
+- **Cells and the queue.** A cell of the map is 2 x 2 tiles with its own palette. Drawing changes a copy in RAM and
+  puts the cell in a queue, unless it is there already. So the queue (256 entries for 240 cells) cannot overflow, and
+  no drawing waits for it. The handler sends at most 9 cells in a vblank, about 140 cycles each by the listing. When
+  the HUD is sent (32 bytes, unrolled by a generator) it sends 3 fewer, and with the palette 2 fewer. A whole level
+  takes 27 frames.
+- **In time:** in 2,000 ticks of play and at a level's end, the handler's
+  last write to the PPU came at most 1,953 cycles into the vblank, which is 2,273 cycles at 60 Hz. No write to
+  `$2006`, `$2007` or `$4014` with rendering on came outside it, also on the title and the pages, and every split was set in lines 23-31 (25-31 in a
+  shake).
+- **Colours:** white is colour 3 of all four background palettes, so text needs no palette of its own. Red is with the
+  bricks, and green and cyan, and purple and yellow, share a palette. So every treasure has its C64 colour, also next
+  to others, but not the C64's dark grey shading. The score flashes yellow with a second set of digits.
+- **Sprites:** 8 x 16. The player is first in the buffer, and the other objects start from a different one each tick.
+  With all 8 objects on one line (20 sprites, and the PPU draws 8), each was drawn whole at least once in 7 ticks, and
+  the player in all 7. Objects that overlap also change places. A sprite whose left edge is off the left of the screen
+  is left out, so an object there goes in steps of 8 pixels. The popups have the C64's colours.
+- **The title's** letters fall as white sprites and land as tiles. Their 10 rows use 10 of the 12 colours of the
+  background palettes, so a step of the colour bands sends 16 bytes of palette. **The pages** are laid out again for 32
+  columns. The chain values are white, since no background palette has all of the popups' colours.
+
+### Ticks, the rebuild and the seed
+
+- **50 ticks a second,** as on the other machines (question 190's rule; provisional on the NES, question 207). At
+  60 Hz every sixth frame has no tick. `start_frame_irq()` times a frame with a loop of 17 cycles a pass. The harness's
+  60 Hz NES, 50 Hz NES and 50 Hz clone are told apart. **Found by the test:** the first version timed a frame with the
+  split's wait in it, which is longer at 50 Hz, and took a 50 Hz NES for a 60 Hz one.
+- **The time:** from reading the pad to the wait for the next tick, with any handler that ran in between, over 3,001
+  ticks a run (scratch runs in the harness, not committed):
+
+  | | Average | Longest |
+  |---|---|---|
+  | 60 Hz, level 1 | 10,299 cycles | 20,002 |
+  | 60 Hz and 50 Hz, level 9 | 10,018 | 17,573 |
+
+  A 60 Hz frame is 29,781 cycles, and the handler takes about 5,000 of them (from the line it ends on), so about 24,700 are left. No tick was owed
+  at the start of a wait in any run. `sprites.render()` took at most 3,962 cycles. It is plain Tern and was not
+  compared with assembly.
+- **The rebuild** (question 189): 3 slices a tick, as on the Apple II. The slowest took 15 ticks.
+- **The random seed:** the number of pad reads, and the passes of the waits for a tick until a button that starts a game
+  goes down. Presses at 8 times in one wait, and one 256 reads later, gave 9 different states.
+
+### Sound
+
+Pulse 1 (a duty cycle of 50% for the C64's pulse, 25% for its saw) and the noise channel, with the registers' values for
+all 113 ticks of the effects worked out at compile time. `$4003` is written only when it changes, since each write
+restarts the wave. The periods are a 60 Hz NES's. A 50 Hz one's clock is 7% slower, so its notes are about a semitone
+lower. **Nobody has listened to it.**
+
+### 10. The library's decimal arithmetic is wrong on the NES (a library bug)
+
+The NES's CPU has no decimal mode (spec 12.1), so `sed` does nothing there. The routines of `bcd` that add and subtract
+use it, and so do `wide`'s decimal output and `float.dec`. They compile for the NES without an error and give wrong
+results. Found in Mesen: the timer went from 060 to 05F, which the HUD showed as "05?". With this branch's compiler, in
+`tern run` (the library has not changed):
+
+| | C64 | NES |
+|---|---|---|
+| `bcd.dec` of `$60, $00` | `$59, $00` | `$5F, $00` |
+| `wide.dec32` of 12345 | `12345`, 5 digits | `3039`, 4 digits |
+| `float.dec` of 1234, 0 decimals | `1234`, 4 characters | the codes `$34 $04 $32`, 3 characters |
+
+The tests of `bcd` and `wide` that check these results have the trait "Platform c64", since their fixed addresses
+(`$4000`) are not RAM on the NES. So the runs with `TERN_TARGET=nes` leave them out (without the filter, 22 of the 27
+tests in `BcdTests` and `WideTests` fail; not all of them need decimal mode).
+
+Not changed here, since validation programs are written without changing the compiler or its library (question 206).
+**Workaround:** `score.tern` calls a module of its own, `decimal`, which calls `bcd`. `nes/decimal.tern` replaces it and
+works a digit at a time. Once the library is fixed, both modules can go. `decimal` has score's five changes, not
+general routines: an inline function with a pointer parameter copied the pointer first, which made the C64's build 19
+bytes larger. Its values are `using A`: as plain parameters, the sizes stayed the same but zero page addresses moved.
+A test compares every two digits, at 11 starting values, with C# on all four machines.
+
+### Known results
+
+- **`expected/nes-tick-2000.txt`:** the state after 2,000 ticks of play, with the Apple II test's seeds and script. It
+  is the same at 60 Hz, at 50 Hz and on the clone, and the same as `apple2-tick-2000.txt` but for the title line. Both
+  machines run 3 rebuild slices a tick, so the whole logic did the same on both.
+- **`expected/levels.txt`:** the NES makes the same levels and route tables as the other three machines.
+- **Mesen** (2.1.1): the SCORING page at frame 1,500, `expected/mesen-scoring.png`.
+- **Also looked at in Mesen, at 60 Hz:** the title, HOW TO PLAY, READY?, play with the scroll at both ends, a shake,
+  the score's flash, level complete and game over. At 50 Hz (Mesen takes a file with `(E)` in its name for a PAL one):
+  a shake and the pause. The game's own `ntsc` was 1 and 0. A script pressed the buttons.
+- **Not checked:** play by hand, the sound, a real NES, and a 50 Hz clone in Mesen. The harness's PPU has the vblank,
+  the NMI and sprite 0's hit, but no pixels and no limit of 8 sprites a line (the test of it takes the first 8 from
+  the buffer).
