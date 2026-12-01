@@ -95,10 +95,10 @@ const BLANK: u8 = ' '
 // Text page 1's rows. The 8 bytes after every third row are ProDOS's and the cards': never written.
 data text_row: [ptr u8; TEXT_ROWS] = [$0400 + 128 * (r % 8) + 40 * (r / 8) for r in 0..TEXT_ROWS]
 const FIRE_ROW: u8 = 21
-const FIRE_COL: u8 = 15
+const FIRE_COL: u8 = 8
 const HIGH_ROW: u8 = 23
 const HIGH_COL: u8 = 11
-data PRESS_FIRE = "PRESS FIRE"
+data PRESS_FIRE = "PRESS FIRE OR OPEN APPLE"
 data HIGH_SCORE = "HIGH SCORE"
 
 // A tick's work on a II+, whose ticks are estimated (video.logic), without the joystick, in units of about 321
@@ -232,6 +232,7 @@ data H1 = screen"left/right"
 data H2 = screen"run"
 data H3 = screen"fire"
 data H4 = screen"jump - hold for higher"
+data H4A = screen"fire - open apple or solid apple"
 data H5 = screen"down in air"
 data H6 = screen"smash down"
 data H7 = screen"smash a brick twice to break it"
@@ -241,15 +242,16 @@ data H10 = screen"grab all 10 treasures"
 data H11 = screen"enemies steal them - bonk them back!"
 data H12 = screen"beat the clock"
 // Never on two rows one after the other, since a letter takes all 7 lines of its row: the C64's rows 17, 21 and
-// 22 are 18, 22 and 24 here.
+// 22 are 18, 22 and 24 here. Row 10 is 11, below the line that names fire's keys.
 data how: [Line; _] = [
     Line { row = 1, col = 14, text = addr(H0), n = len(H0) },
     Line { row = 4, col = 4, text = addr(H1), n = len(H1) },
     Line { row = 4, col = 16, text = addr(H2), n = len(H2) },
     Line { row = 7, col = 4, text = addr(H3), n = len(H3) },
     Line { row = 7, col = 16, text = addr(H4), n = len(H4) },
-    Line { row = 10, col = 4, text = addr(H5), n = len(H5) },
-    Line { row = 10, col = 16, text = addr(H6), n = len(H6) },
+    Line { row = 9, col = 4, text = addr(H4A), n = len(H4A) },
+    Line { row = 11, col = 4, text = addr(H5), n = len(H5) },
+    Line { row = 11, col = 16, text = addr(H6), n = len(H6) },
     Line { row = 13, col = 6, text = addr(H7), n = len(H7) },
     Line { row = 16, col = 4, text = addr(H8), n = len(H8) },
     Line { row = 18, col = 4, text = addr(H9), n = len(H9) },
@@ -260,7 +262,7 @@ data how: [Line; _] = [
 // sprites 0-3, art centred on the rows of the single lines, top-aligned with the enemy's two
 data how_frame: [u8; _] = [assets.SPR_PLAYER_RUN_R_0, assets.SPR_PLAYER_JUMP_R_0, assets.SPR_PLAYER_FASTFALL_0,
                            assets.SPR_ENEMY_WALK_R_0]
-data how_spr_y: [u8; _] = [4 * 8 - 4, 7 * 8 - 4, 10 * 8 - 4, 16 * 8]     // the C64's pixel rows from char row 0
+data how_spr_y: [u8; _] = [4 * 8 - 4, 7 * 8 - 4, 11 * 8 - 4, 16 * 8]     // the C64's pixel rows from char row 0
 const HOW_SPR_X: u16 = 8
 // tiles: (char row, column, tile). A tile's column is even, for its colours.
 data how_tile_row: [u8; _] = [13, 13, 20]

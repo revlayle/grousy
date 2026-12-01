@@ -373,10 +373,7 @@ fn highlight_tile(col: u8, row: u8) {
 }
 
 fn draw_level() {
-    // One page, shown with the sprites, then the other. The controls are not read until play starts, so the
-    // arrow the space bar keeps is forgotten: it may be let go meanwhile. But any key may be down then, so a
-    // space bar down as play starts counts again when it is pressed again (input.read()).
-    input.key_dir = input.OTHER
+    // One page, shown with the sprites, then the other.
     target = NO_TARGET
     draw_map()
     sprites.render()

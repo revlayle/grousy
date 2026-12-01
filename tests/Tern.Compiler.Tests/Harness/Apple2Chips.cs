@@ -9,7 +9,7 @@ namespace Tern.Compiler.Tests;
 /// <item>On a IIe, the vertical blank in bit 7 of <c>$C019</c>: 0 from line 192 to the frame's end. On a II+ it
 /// always reads 0.</item>
 /// <item>The keyboard: <c>$C000</c> has the last key, with bit 7 set from its press until <c>$C010</c> is
-/// accessed; on a IIe <c>$C010</c>'s bit 7 says a key is down. Button 0 (<c>$C061</c>); button 1 is up.</item>
+/// accessed; on a IIe <c>$C010</c>'s bit 7 says a key is down. Buttons 0 and 1 (<c>$C061</c>, <c>$C062</c>).</item>
 /// <item>The joystick, if there is one: an access to <c>$C070</c> starts the paddle timers that are not running, and
 /// bit 7 of <c>$C064</c> (x) and <c>$C065</c> (y) is set until 11 cycles a count have passed. With no joystick they
 /// never time out.</item>
@@ -21,8 +21,9 @@ namespace Tern.Compiler.Tests;
 /// another stays down changes nothing. Bit 7 set where it was clear: the same key pressed again, or a repeat.</param>
 /// <param name="button">Whether button 0 (Open Apple) is down in a frame.</param>
 /// <param name="stick">The joystick's position in a frame (0-255 each way, 128 the centre); null: no joystick.</param>
+/// <param name="button1">Whether button 1 (Solid Apple) is down in a frame; null: it is always up.</param>
 public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func<long, bool> button,
-    Func<long, (byte X, byte Y)>? stick = null) : IBus
+    Func<long, (byte X, byte Y)>? stick = null, Func<long, bool>? button1 = null) : IBus
 {
     public const int LineCycles = 65, Lines = 262, FrameCycles = LineCycles * Lines, BlankLine = 192, PaddleCount = 11;
     private Cpu6502? _cpu;
@@ -54,7 +55,7 @@ public sealed class Apple2Chips(IBus inner, bool iie, Func<long, byte> key, Func
             case 0xC019: return (byte)(iie && _cpu!.Cycles % FrameCycles / LineCycles < BlankLine ? 0x80 : 0);
             case 0xC030: Clicks.Add(_cpu!.Cycles); return 0;
             case 0xC061: return (byte)(button(Frame) ? 0x80 : 0);
-            case 0xC062: return 0;
+            case 0xC062: return (byte)(button1?.Invoke(Frame) == true ? 0x80 : 0);
             case 0xC064 or 0xC065: return (byte)(stick is null || _cpu!.Cycles < _timeout[address - 0xC064] ? 0x80 : 0);
             case 0xC070: StartPaddles(); return 0;
             default: return inner.Read(address);

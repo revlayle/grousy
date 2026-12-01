@@ -1,13 +1,13 @@
 // The controls on the Apple II (V1 batch 4, step 1; provisional): a joystick, or the keyboard on a IIe or IIgs,
 // with edge detection. The same interface as c64/input.tern.
-// - Fire: joystick button 0 or 1, which are also the Open Apple and Solid Apple keys (held with an arrow), or
-//   the space bar.
+// - Fire: joystick button 0 or 1, which are also the Open Apple and Solid Apple keys. They are read apart from
+//   the keyboard, so they can be held with an arrow.
 // - Left, right, down: the joystick, if one reads near its centre when the game starts (with none, each axis
 //   reads as far right and down); or the arrow keys, held, on a IIe or IIgs, whose keyboard shows whether a
-//   key is down ($C010's bit 7). The keyboard gives only the last key pressed, so the space bar keeps the left
-//   or right arrow held just before it, and can be pressed again with any key held before it (key_dir). A II+'s
-//   keyboard shows no key held: the II+ needs the joystick.
-// - Esc: pause.
+//   key is down ($C010's bit 7). The keyboard gives only the last key pressed, so no key of it can be fire. A
+//   II+'s keyboard shows no key held: the II+ needs the joystick.
+// - Esc: pause. With an arrow kept down, a second Esc is not seen, so the game stays paused until the arrow is let
+//   go or another key is pressed.
 import apple2
 import levelgen
 import video
@@ -26,7 +26,6 @@ const F1: u8 = 0b1000000            // not on the Apple II: never set
 const KEY_LEFT: u8 = $08
 const KEY_RIGHT: u8 = $15
 const KEY_DOWN: u8 = $0A
-const KEY_SPACE: u8 = $20
 const KEY_ESC: u8 = $1B
 
 var held: u8        // bits held this tick
@@ -41,19 +40,8 @@ var paddle: [u8; 2] @ $C064         // bit 7 while paddle 0 (x) or 1 (y) times o
 var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
 var has_stick: bool
 var key_held: bool                  // the keyboard shows a key held (IIe, IIgs)
-var key_dir: u8                     // the key down, or down just before the space bar: LEFT, RIGHT, OTHER or 0
-var key_age: u8                     // reads since a key's last press or repeat, up to NEW_PRESS
 var seed: u8                        // counts reads, for seed_random()
-var waited: u16                     // passes of the waits for a tick with nothing pressed, for seed_random()
-
-// key_dir for any other key: not a direction, but it may still be down with the space bar. Not a control's bit.
-const OTHER: u8 = $80
-
-// With another key down, nothing shows that the space bar was let go. So when it comes again this many reads after
-// its last press or repeat, it is a new press. Sooner, it is taken as a repeat: AppleWin's were up to 8 frames
-// (about 7 reads) apart (gaps.md). The first repeat of a held space bar counts as a press too, but a jump is
-// usually still in the air then.
-const NEW_PRESS: u8 = 10
+var waited: u16                     // passes of the waits for a tick with fire up, for seed_random()
 
 // The paddle timers run about 11 cycles a count, 0-255 (the monitor's PREAD); read_stick()'s loop takes
 // STICK_LOOP cycles a pass, so a count c is c * 11 / STICK_LOOP passes. Left or up below 64, right or down
@@ -112,31 +100,14 @@ fn read() {
     // the key still down; a new press shows by the strobe, also when the key is already up again (or on a II+).
     var k: u8 = apple2.kbd
     var down: u8 = kbd_down
-    if key_age != NEW_PRESS {
-        key_age += 1
-    }
-    var dir: u8 = 0
     if k >= $80 || key_held && down >= $80 {
-        dir = OTHER
         match k & $7F {
-            KEY_LEFT => dir = LEFT
-            KEY_RIGHT => dir = RIGHT
+            KEY_LEFT => joy |= LEFT
+            KEY_RIGHT => joy |= RIGHT
             KEY_DOWN => joy |= DOWN
-            KEY_SPACE => {
-                joy |= FIRE
-                dir = key_dir
-                if dir != 0 && k >= $80 && key_age == NEW_PRESS {
-                    prev &= ~FIRE
-                }
-            }
             KEY_ESC => joy |= STOP
             _ => { }
         }
-    }
-    key_dir = dir
-    joy |= dir & (LEFT | RIGHT)
-    if k >= $80 {
-        key_age = 0
     }
     pressed = joy & ~prev
     held = joy
@@ -144,9 +115,10 @@ fn read() {
 }
 
 inline fn count_wait() {
-    // In each pass of video's waits for a tick: it stops counting when a button or a key goes down, so the count
-    // has the time of the press within the wait, not only the tick that reads it.
-    if (apple2.kbd | button[0] | button[1]) < $80 {
+    // In each pass of video's waits for a tick: it stops counting when fire goes down, so the count has the time
+    // of the press within the wait, not only the tick that reads it. A key does not stop it: one pressed earlier
+    // in the same wait would hide that time.
+    if (button[0] | button[1]) < $80 {
         waited += 1
     }
 }
