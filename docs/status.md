@@ -4,6 +4,31 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **V1: Apple II controls and 50 Hz** (roadmap section of that name; decisions 2026-11-30: the Apple keys, question 194, and gaps 6 and 7).
+- **Branch:** `v1-apple2-controls`, from `main` at `a249add`. All of the milestone is done and ready for review. It changes `examples/smashy-smashy/` (its Apple II front end, `README.md` and `gaps.md`), the Apple II test harness and tests, the skill and this file, with no compiler or library change. `dotnet test` passes: 12,034 compiler tests on the C64 (6 skipped: `TERN_COMPARE` and the five `TERN_REAL` checks) and 50 CPU tests. `ValidationTests` and `SkillTests` without the C64 tests also pass with `TERN_TARGET` apple2, atari and nes (72 passed and 3 skipped on each); the whole suite was not run on them. No benchmark changed. The C64's and the Atari's builds of smashy smashy are byte for byte the same as before.
+- **Waiting:** nothing blocks. Question 204 is new and does not block.
+- **Done** (details and numbers in `examples/smashy-smashy/gaps.md`, "V1, Apple II controls and 50 Hz"):
+  1. **Fire is the buttons only** (`385531a`): the space bar's code is gone, 115 bytes less with the new text.
+     - **`input.count_wait()`** stopped at any key, so a key pressed before fire in the same tick hid the time of fire's press. It now reads only the buttons. The new test fails with the old line.
+     - **Text:** the title says PRESS FIRE OR OPEN APPLE (also on a II+, which has no such key), and HOW TO PLAY has a new line that names both Apple keys.
+     - **Tests** replace the space bar's: the Apple keys with each arrow and Esc, the jump's height, the space bar doing nothing, and the seed with a key pressed first. `Apple2Chips` has button 1.
+  2. **50 ticks a second on a 50 Hz IIe** (`bf86f2b`): it fits, in 32 bytes (22,263 in all, with 8 free at the end of `$1FFF` and 363 after the variables).
+     - **How:** `video.start_frame_irq()` reads `$C019` 18,787 cycles after a blank starts. The ROM routine at `$FE1F` tells a IIgs, which keeps the 60 Hz rule. Only search-result summaries of Apple's technical note on it were read, not the note.
+     - **Tests:** `Apple2Chips` has `FrameLines`, `CpuLineCycles` and `Gs`. The 60 Hz known results are unchanged, and the known result is the same at 50 Hz.
+  3. **The speeds, measured again** (100 scratch runs, not committed), since `count_wait()` made a II+'s unit 317 cycles (it was 321). They are in the README and `gaps.md`: a IIe 49.1 to 50.1 at both rates, a II+ 49.0 to 51.3, and at most 3,552 cycles between polls on a IIe. The estimates did not change.
+  4. **Gaps 6 and 7** (`254323f`): `costs.md`, sections 11 and 12, and sorted in `gaps.md`. Gap 6's numbers are the guide's. Gap 7's helper is faster in one example and slower in another (question 204).
+  5. **The skill's Apple II page** (`254323f`): the Apple keys in place of the space bar's rules. `pace.tern` tells a 50 Hz IIe, and `controls.tern` and `seed.tern` use only the buttons for fire. The example game's ticks were timed again in the harness (a scratch test, not committed), also at 50 Hz. The example was not run in AppleWin again.
+- **AppleWin** (an enhanced IIe): the SCORING check matched (0.00% different). A probe with the game's own modules gave `hz50` 1 with `-50hz` and 0 with `-60hz`, and read Left and Right Alt as expected with the arrows and Esc. The game was played briefly at 50 Hz with Alt. Window messages were the keys.
+- **Not checked:**
+  - **Alt+Esc on a real keyboard.** AppleWin's manual says that it keeps Alt+Esc from Windows by default, and the README says so. The session sent no real key presses, since they could have reached another of the developer's windows.
+  - Any play with a real keyboard, the joystick in AppleWin, the sound, and a real IIe, IIc or IIgs. The IIgs was only simulated, at two CPU speeds. An accelerated IIe could be taken for 50 Hz (worked out, not run). A 50 Hz II+ was not run.
+- **Next step:** `/review v1-apple2-controls`, then `/merge`. After that comes smashy smashy's NES batch (roadmap V1). The developer still needs to try the Apple keys and Alt+Esc on a real keyboard, and to listen to the sound.
+- **Methods over 100 lines:** none added.
+
+### MMC1 follow-up and overlay import warning (merged into `main` at `a249add`)
+
+As it was before the merge. The review of its two suggestions was ready (`15799af`).
+
 - **Milestone:** the **MMC1 follow-up and overlay import warning** (roadmap section of that name; spec 8.5, 12.2, 12.3, 13; decisions 2026-11-30, questions 198 and 201, and the reviews of MMC1).
 - **Branch:** `mmc1-followup`, from `main` at `6dccf37`, with `main` at `381cb88` merged in (the first review, `docs/reviews/mmc1-followup-milestone.md`: **ready**, two suggestions, both done below). All of the milestone is done. After the suggestions, `dotnet test` passes: 12,021 compiler tests on the C64 (6 skipped: `TERN_COMPARE` and the five `TERN_REAL` checks) and 50 CPU tests. The compiler tests without the C64 ones passed with `TERN_TARGET` nes, atari and apple2 before the suggestions (11,438 on each, 4 skipped; the review ran them too). They were not run again, since only a space and a comment changed. No benchmark changed.
 - **The review's two suggestions, done** (`9da03d5`, not reviewed yet; they do not change what the compiler does):
@@ -1388,6 +1413,8 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 - V1 fixes 2: code that got shorter can put a loop's branch across a page, a cycle per pass (Galaxy Stars' `stars.next_busy` after gap 31). The layout does not place code to avoid it.
 
 ## Questions for the spec session
+
+- **204 (V1, Apple II controls; not blocking): guide 11.13 does not say that the helper can be slower.** Its one-byte loop saves about 2 cycles a pass. When the index comes straight from an array (`ldy image,x`), the plain loop stores nothing, and the helper was slower: 678 cycles to 793 for one byte a pass. With an index made of two array bytes it was 819 to 850 for one byte, and 1,850 to 1,795 (faster) for three. With the index read through a pointer it was faster: 833 to 808 for one byte (25 cycles, as in the guide's 769 to 744), and 1,775 to 1,626 for three. `costs.md`, section 12, shows one of each kind. Should the guide add the slower case?
 
 - **202 (MMC1 follow-up; not blocking): the messages about `export` on the NES.**
   - (a) Built (provisional): the new error's fix depends on the `export` line. For `export f` it is the roadmap's text. For `export f @ $E000` it is only "Add 'fn main()'". For a module (`export level_api`), with or without an address, it is "Add 'fn main()', and remove the 'export' line", since a program with `main` cannot export a module. Keep that?
