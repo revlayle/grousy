@@ -605,7 +605,7 @@ same, and in the listing and the `.lines` file only the main file's line numbers
 `io.load_bin()` needs `io`'s private 1 KB buffer, on a page boundary, and more bytes for its code, path and
 parameter lists. The buffer alone is more than the game has free, though 6 KB of page 2 would be free for it
 during a load. The decision (question 195) names `load_bin`, but its estimate of the room left (about 670 bytes)
-does not name the buffer. Workaround (provisional, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
+does not name the buffer. Workaround (kept, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
 itself with `apple2.mli`, with the buffer at `$5C00`. Unlike `load_bin`, it loads to a fixed address, so it does
 not look at the file's type or aux type, and it cannot tell that a file is cut short.
 

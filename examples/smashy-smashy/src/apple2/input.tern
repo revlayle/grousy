@@ -1,4 +1,4 @@
-// The controls on the Apple II (V1 batch 4, step 1; provisional): a joystick, or the keyboard on a IIe or IIgs,
+// The controls on the Apple II (decided 2026-11-30): a joystick, or the keyboard on a IIe or IIgs,
 // with edge detection. The same interface as c64/input.tern.
 // - Fire: joystick button 0 or 1, which are also the Open Apple and Solid Apple keys. They are read apart from
 //   the keyboard, so they can be held with an arrow.
