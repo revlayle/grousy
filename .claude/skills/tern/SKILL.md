@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Tern, a small language 
 
 Tern is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's and `apple2.md` the Apple II's. You have not seen Tern code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Tern code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -25,6 +25,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64 |
 | `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |
 | `apple2.md` | writing for the Apple II: memory around the hi-res pages, the frame's cycles, text, lo-res and hi-res, two pages, software sprites, ticks without an interrupt, the keyboard and the joystick, the speaker, overlays, and a whole program |
+| `nes.md` | writing for the NES: the boards and their memory, no decimal mode, the frame's cycles, tiles and palettes, changing the screen in vblank, sprites, scrolling, a score that stays still (sprite 0), 60 and 50 Hz, the pads, the APU, and a whole program |
 
 ## 1. The tools
 
@@ -111,7 +112,7 @@ latch, MMC1's banks, mirroring and RAM, `brk` into the program's IRQ handler, an
 0, each tile as the character the program's default encoding gives it. Graphics show in Mesen:
 `pwsh tests/tools/mesen-shot.ps1 game.nes shot.png 60` saves a screenshot after 60 frames (more
 frame counts, more screenshots). See `examples/nes/hello.tern`, `examples/nes/scroll.tern` (UxROM)
-and `examples/nes/caves.tern` (MMC1).
+and `examples/nes/caves.tern` (MMC1). `nes.md` covers the hardware.
 
 The program never checks an array index, but `tern run` does: an index outside its array, and an
 `indexed match` value outside its patterns (which also stops the run), are printed with the source
