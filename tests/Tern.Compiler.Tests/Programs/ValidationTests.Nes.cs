@@ -6,12 +6,15 @@ namespace Tern.Compiler.Tests;
 /// <summary>Smashy smashy on the NES (V1 batch 5), run with <see cref="NesChips"/>.</summary>
 public partial class ValidationTests
 {
-    private static CompileResult CompileSmashyForTheNes()
+    /// <summary>Compiled once for all its tests: its tables are worked out at compile time, which takes about a second.</summary>
+    private static readonly Lazy<CompileResult> SmashyForTheNes = new(() =>
     {
         // Its own main file, which has the memory block (src/nes/main.tern).
         string path = Path.Combine(FindExample("smashy-smashy"), "src", "nes", "main.tern");
         return TernCompiler.Compile(File.ReadAllText(path), Platform.ByName("nes")!, sourcePath: path);
-    }
+    });
+
+    private static CompileResult CompileSmashyForTheNes() => SmashyForTheNes.Value;
 
     private static NesChips.Timing NesTiming(string name) =>
         name switch { "ntsc" => NesChips.Ntsc, "pal" => NesChips.Pal, _ => NesChips.Dendy };
