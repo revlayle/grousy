@@ -4,6 +4,36 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** V1 batch 5, smashy smashy on the **NES** (roadmap V1; decisions 2026-11-22, questions 188-189, and 2026-11-30, question 196).
+- **Branch:** `v1-smashy-nes-game`, from `main` at `90dd7a7`. All of the batch is done; not reviewed yet. It changes `examples/smashy-smashy/`, the test harness and tests, the skill and this file, with **no compiler or library change**. `dotnet test` passes: 12,087 compiler tests on the C64 (7 skipped: `TERN_COMPARE` and the six `TERN_REAL` checks) and 50 CPU tests. `ValidationTests` and `SkillTests` without the C64 tests also pass with `TERN_TARGET` nes, atari and apple2 (102 passed and 4 skipped on each); the whole suite was not run on them. No benchmark changed. The C64's, the Atari's and the Apple II's builds of smashy smashy (`attract.bin` too) are byte for byte the same as before.
+- **Waiting:** nothing blocks. Questions 206 and 207 are new and do not block. **206 is a library bug:** `bcd`, `wide`'s decimal output and `float.dec` give wrong results on the NES.
+- **Done** (details and numbers in `examples/smashy-smashy/gaps.md`, "V1 batch 5, the NES"):
+  1. **The front end,** `src/nes/` (`713b26e`), with its own main file: 32 KB of program on `mmc1`. `levelgen`, `nav`, `art`, `title` and `pages` are in bank 0, which stays selected, so nothing selects a bank.
+     - **Screen:** the 320-pixel playfield at its full size in two nametables, scrolled with the player. The HUD stays still above a sprite 0 split. Cells that change are queued once each, and the handler sends at most 9 in a vblank.
+     - **Sprites:** 8 x 16, with the player first. The others start from a different one each tick, so none stays hidden on a crowded line.
+     - **The rest:** the title (letters fall as sprites, and the bands are palette changes), the pages for 32 columns, the shake by the scroll registers, APU sound, 50 ticks a second (a 60 Hz NES is told by timing a frame), 3 rebuild slices a tick.
+  2. **The decimal workaround:** `score.tern` calls the new shared module `decimal`, which calls `bcd`. `nes/decimal.tern` replaces it. Both can go once 206 is fixed.
+  3. **The harness,** `NesChips` (`560c10f`): frames at 60 Hz, 50 Hz and on a 50 Hz clone, sprite 0's hit, writes to the PPU outside vblank, and each scroll write's line. It wraps `NesBus`, which did not change.
+  4. **Tests,** `ValidationTests.Nes.cs`:
+     - **The known result:** `nes-tick-2000.txt` is the same at all three timings. It is also the Apple II's state, since both run the same seeds, script and 3 slices a tick.
+     - **The same on all machines:** the levels and route tables now on the NES too, and the decimal arithmetic against C# on all four.
+     - **Others:** the PPU's timing, the map's tiles and palettes, the sprites and the camera, a crowded line, a level's end, the title and the pages, the ticks at each rate, the pad, and the seeds.
+     - The Apple II test's state lines are now in a shared helper, `SmashyState`.
+  5. **Found by the first test runs and fixed:** a 50 Hz NES was taken for a 60 Hz one, since the timed frame had the split's wait in it. The split also waited in vain before the HUD was first sent. An earlier Mesen picture showed unused sprites at the top left (`y` 0 after RAM is cleared).
+  6. **The time:** in scratch runs (not committed), a tick's work took 20,002 cycles at most, of about 24,700 that a 60 Hz frame leaves after the handler. No tick was owed at any wait. The last write to the PPU came 1,953 cycles into vblank at most, in play and at a level's end (a 60 Hz vblank is 2,273).
+  7. **The skill's NES page,** `nes.md` (`6161b5f`), with eleven sections. `SkillTests` checks its examples and outputs. It warns about 206, and so do `language.md`'s rows for `bcd` and `wide` (not its row for `float`).
+- **Mesen** (2.1.1): the SCORING check, `expected/mesen-scoring.png` (`TERN_REAL=1`), passed on the game's final code. A script also played the game. The title, HOW TO PLAY, READY?, play at both ends of the scroll, a shake, the score's flash, level complete and game over were looked at, at 60 Hz. At 50 Hz (a file name with `(E)`), a shake and the pause were. The game's `ntsc` was right in both. The skill's `frame.tern`, `split.tern` and `game.tern` were run at both rates. `game.tern`'s 50 Hz picture was not looked at. `split.tern`'s motion was seen only in stills.
+- **Not checked:** play by hand, the sound (never heard), a real NES, a 50 Hz clone in Mesen, and the other three `TERN_REAL` screenshot checks of smashy smashy (its other builds did not change). `nes.md`'s other examples ran only in `tern run` or `tern bench`.
+- **A note on this session:** `Mesen.exe --help` opens Mesen's window instead of printing help. The session closed the copy it had started, and `C:\Mesen\settings.json` did not change. Use `--testRunner` with a timeout.
+- **RAM is nearly full:** 3 bytes are free at the end of `$0200-$07FF` and 84 at the end of `$6000-$7FFF`, with the padding for pages not counted as free. With more variables the compiler makes the layout again without the placing by page.
+- **The NES tests add over a minute** (74 s for 24 tests run alone, most of them the NES's). They share one compiled game.
+- **Next step:** `/review v1-smashy-nes-game`. The spec session answers 206 and 207 (and 205), and adds the game to the guide's NES chapter (decision 193). The developer still needs to play the NES version and listen to it. From the Apple II controls, the Apple keys and Alt+Esc still need a real keyboard, and the sound needs a listener. After the batch comes the test of treasure colours on the Atari (roadmap), then the rest of V1.
+- **Methods over 100 lines:** none added.
+
+### NES messages (merged into `main` at `90dd7a7`)
+
+As it was before the merge. The review (`9e05dd2`) was ready.
+
 - **Milestone:** **NES messages** (roadmap section of that name; spec 12.2 and 12.3; decisions 2026-12-01, questions 202 and 203).
 - **Branch:** `nes-messages`, from `main` at `86cb1fb`. All of the milestone is done; not reviewed yet. `dotnet test` passes: 12,057 compiler tests on the C64 (6 skipped: `TERN_COMPARE` and the five `TERN_REAL` checks) and 50 CPU tests. The compiler tests without the C64 ones pass with `TERN_TARGET` nes, atari and apple2 (11,474 on each, 4 skipped). Only error messages change. No benchmark changed.
 - **Waiting:** nothing blocks. Question 205 is new and does not block.
@@ -1442,6 +1472,16 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
+- **206 (V1 batch 5; not blocking; a library bug): decimal arithmetic is wrong on the NES.** Its CPU has no decimal mode (spec 12.1), so `sed` does nothing. `bcd`'s `add`, `sub`, `add_byte`, `sub_byte`, `inc` and `dec`, `wide`'s decimal output and `float.dec` use it. They compile for the NES with no error and give wrong results. Examples: `bcd.dec` of 60 gives `$5F`, `wide.dec32` of 12345 writes `3039`, and `float.dec` of 1234 writes three wrong codes (`gaps.md`, gap 10). Spec 10.1 makes no exception for the NES. The tests of `bcd` and `wide` that check this are marked "Platform c64" because of their fixed addresses, so the NES runs leave them out. `float`'s tests were not looked at.
+  - **Not fixed here,** since validation programs are written without changing the compiler or its library. The game has a workaround (`decimal`), and the skill warns about it.
+  - **To decide:** whether the NES gets its own versions of these routines (`lib/nes/` can replace a module, as `lib/atari/text_digits.tern` does, but for `wide` and `float` that means a copy of the whole module, or moving the decimal parts to a module of their own), or an error. Suggested: correct routines on the NES, in a small milestone before the release. Its tests should run on every target. A check for other code in `lib/` that assumes decimal mode belongs in it, and perhaps a warning for `sed` in a program's assembly for the NES. Until then, the spec and guide (10.1 and chapter 5) could say so.
+
+- **207 (V1 batch 5; not blocking): choices in smashy smashy's NES front end.** All are in `examples/smashy-smashy/src/nes/`, and only the first is more than a small change to undo. Provisional; the developer may change them after playing it:
+  - **The playfield scrolls.** It is 320 pixels wide and the screen 256, and the roadmap does not say how it fits. Built at full size, with the camera on the player and up to 8 empty pixels past each end. Between 64 and 72 pixels of the playfield are off the screen, so an enemy there is not seen, which is not so on the other machines. The rules did not change. Keeping all of it on the screen would need narrower tiles (12 or 12.8 pixels), which do not match the NES's 8-pixel characters and 16-pixel palettes. That would mean new tiles, sprites and drawing code.
+  - **50 ticks a second at 60 Hz too** (question 190's rule, decided for the Atari and used on the Apple II): every sixth frame has no tick.
+  - **The controls:** A or B is fire, Start pauses, and Start, A or B starts a game. Only A or B leaves a game over, since that is in the shared logic.
+  - **The look:** the colours, treasures with no dark grey, white chain values on SCORING, the pages' new layout, PRESS START, and the title's white falling letters.
+
 - **205 (NES messages; not blocking): `export level_api, level_api` in a program with `main`.** The roadmap adds ", or remove 'main'" "when the line names only the module". This line does, but twice. Built (provisional): no ", or remove 'main'", since the line is an error without `main` too ("Remove the second 'level_api'"), which is the decision's reason for leaving it out when the line also names functions. Keep that?
 
 - **176 (review R5, finding 4): what a `///` comment belongs to. Waiting for M28** (decision 2026-11-21): M28's spec session decides the rule, and the built rule stays until then. Built: the `///` lines go to the next token, also across blank lines and plain `//` comments (Rust's rule), and only top-level functions, variables, constants and structs keep them (`Doc`). Spec 2 says nothing about doc comments yet. For M28: confirm the rule, and say whether a `///` before a statement, a struct field or a parameter means anything (now it is dropped silently).
@@ -1503,4 +1543,4 @@ Questions 1-63 and 65-75 are settled (decisions.md; 44, 45 and 59-63 on 2026-11-
 
 ## Provisional choices made while coding
 
-Question 205 above; the rule in question 176 stays as built until M28. Also: `import`, `private` and `volatile` are reserved words.
+Questions 205 and 207 above, and the `decimal` workaround of 206; the rule in question 176 stays as built until M28. Also: `import`, `private` and `volatile` are reserved words.
