@@ -567,6 +567,10 @@ is imported but not used. Remove the import", but removing it would move the mod
 Spec 8.5 leaves out this warning for an import that places a module in a bank, and says an overlay import is
 warned as before. Workaround: `const _ATTRACT = attract.LETTERS` in the main file.
 
+**Fixed** (decision 2026-11-30, question 198; the MMC1 follow-up): an import that places a module in an overlay is
+never warned as unused, as for banks. The constant is gone: the `.system` file, `attract.bin` and the labels are the
+same, and in the listing and the `.lines` file only the main file's line numbers moved.
+
 ### 9. `io`'s 1 KB file buffer cannot go anywhere else
 
 `io.load_bin()` needs `io`'s private 1 KB buffer, on a page boundary, and more bytes for its code, path and

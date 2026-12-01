@@ -26,7 +26,6 @@ public class ErrorTests
     [InlineData("struct S { name: [u8; 4] }\nvar p: ptr S\nfn main() { for i in 0..6 { p.name[i] = 1 } }", 3, 36, "The loop reaches 5, past the end of 'p.name' (length 4). Make the loop stop before 4")]
     [InlineData("fn main() { var x: u8 }", 1, 13, "Local variable 'x' needs an initial value. Write one: var x: u8 = 0")]
     [InlineData("fn main() { x = 1 }", 1, 13, "'x' is not declared. Check the spelling, or declare it")]
-    [InlineData("fn other() { }", 1, 1, "The program has no 'fn main()'. Add 'fn main() { }', or an 'export' line for a binary that another program calls")]
     [InlineData("fn main() { var b: bool = 1 as bool }", 1, 29, "Numbers cannot be converted to bool; compare instead, e.g. 'x != 0'")]
     [InlineData("var b: u8\nvar c: u8\nfn main() { c = b[0] }", 3, 18, "Only arrays and pointers can be indexed. Use .lo or .hi for a byte of a 16-bit value")]
     [InlineData("fn addr(x: u8) -> u8 { return x }\nfn main() { }", 1, 1, "'addr' is a built-in function; choose another name")]
@@ -35,6 +34,12 @@ public class ErrorTests
     {
         Expect.Error(source, line, column, expected);
     }
+
+    // Every NES program is a cartridge, so the error does not suggest a binary there (spec 12.3; NesTests).
+    [Fact]
+    public void A_program_without_main_is_an_error() =>
+        Expect.Error("fn other() { }", 1, 1, "The program has no 'fn main()'. Add 'fn main() { }'" +
+            (TestTarget.Default.CartridgeRequired ? "" : ", or an 'export' line for a binary that another program calls"));
 
     // Habits from C get the Tern spelling (spec 13), at the habit's own position.
     [Theory]

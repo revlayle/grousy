@@ -270,7 +270,8 @@ tidy.tern:12:5: warning: This statement is never reached, since the 'return' on 
   it used. `main`, exports, globals at a fixed address (`@ $D020`, `@ zp`), parameters, fields and
   public module declarations are never warned, nor is anything in the library.
 - **Unused import**: a file imports a module and names nothing of it. An import that sets module
-  parameters (`import sprites(COUNT = 40)`) is not warned.
+  parameters (`import sprites(COUNT = 40)`) is not warned, nor is one that places a module in an
+  overlay or a bank (`import level1 @ levels`), even when only other modules use it or nothing does.
 - **Unreachable statement**: one after `return`, `break`, `continue`, a `while true` with no `break`
   of its own, or an `if`/`else` (a `match` with `_`) none of whose branches finishes. Conditions are
   not evaluated: `if DEBUG { return }` finishes, and so does an `asm` block. One warning per block.

@@ -304,6 +304,48 @@ public sealed class WarningTests : TempFolderTest
             """));
     }
 
+    /// <summary>A C64 program with an overlay area, <paramref name="imports"/> and a <c>main</c> that does <paramref name="body"/>.</summary>
+    private static string WithOverlays(string imports, string body = "") => $$"""
+        {{imports}}
+        memory {
+            $0801..=$5FFF program
+            $6000..=$6FFF overlay levels
+        }
+        fn main() { {{body}} }
+        """;
+
+    // Removing the import would make the module resident (question 198, spec 8.5). Banks: NesBankTests.
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void An_import_that_places_a_module_in_an_overlay_is_not_warned()
+    {
+        // Only another module uses the overlay.
+        var source = WithOverlays("import game\nimport level1 @ levels", "game.run()");
+        (string, string)[] modules = [("game", "import level1\nfn run() { level1.go() }"), ("level1", "var n: u8\nfn go() { n += 1 }")];
+        var r = Compile(source, WarningMode.Report, modules);
+        Assert.Empty(r.Warnings);
+        Assert.Equal(["level1"], r.Overlays.Select(o => o.Name));
+
+        // Nothing uses it.
+        Assert.Empty(Warnings(WithOverlays("import level1 @ levels"), ("level1", "fn go() { }")));
+
+        // It implements an interface.
+        Assert.Empty(Warnings(WithOverlays("import level_api\nimport level1 @ levels implements level_api", "level_api.go()"),
+            ("level_api", "fn go() @ $6000"), ("level1", "fn go() { }")));
+    }
+
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void An_unused_import_next_to_one_that_places_a_module_is_still_warned()
+    {
+        Assert.Equal(["2: 'text' is imported but not used. Remove the import"],
+            Warnings(WithOverlays("import level1 @ levels\nimport text"), ("level1", "fn go() { }")));
+        // Only the import that places the module is left out, not another module's import of it.
+        Assert.Equal(["game.tern:1: 'level1' is imported but not used. Remove the import"],
+            Warnings(WithOverlays("import game\nimport level1 @ levels", "game.run()"),
+                ("game", "import level1\nfn run() { }"), ("level1", "fn go() { }")));
+    }
+
     [Fact]
     public void An_import_used_in_a_type_or_in_assembly_is_used_and_one_setting_parameters_is_not_warned()
     {
