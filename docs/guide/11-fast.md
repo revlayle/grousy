@@ -151,7 +151,7 @@ fn set_row() {
 
 Both counts include the function's `rts`, with the tables not crossing a page. Use a local for `t`: with a global `u16`, which must also be stored, it is 26 bytes and 43 cycles. When the addresses can be in a table of pointers, `p = rows[y] + base` (with a `u16` `base`) costs the same: 18 bytes and 31 cycles.
 
-## 11.13 An index used next to `p[k]`: try an `inline fn` with `using X`
+## 11.13 An index used next to `p[k]`: compare with an `inline fn` with `using X`
 
 `d[0]` through a pointer needs Y. If a loop's counter is in X, another index in the same statement needs Y too, so Y is loaded again and again. An `inline fn` that takes the index `using X` leaves Y for the pointer:
 
@@ -159,11 +159,12 @@ Both counts include the function's `rts`, with the tables not crossing a page. U
 inline fn put(b: u8 using X) { d[0] = (d[0] | opaque[b]) ^ flip[b] }
 ```
 
-The loop's counter then moves to memory, which costs cycles on every pass. So the gain depends on how much work each pass does:
+The loop's counter then moves to memory, which costs cycles on every pass. So the helper can make the loop faster or slower. Each of these loops makes 14 passes:
 
 | Loop | Without the helper | With it |
 |---|---|---|
-| One byte per pass, 14 passes | 769 cycles | 744 |
-| Three bytes per pass, 14 passes (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.tern`) | 2,565 | 2,326 |
+| One byte per pass, index straight from an array (`image[i]`) | 678 cycles | 793 |
+| One byte per pass, another loop | 769 | 744 |
+| Three bytes per pass (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.tern`) | 2,565 | 2,326 |
 
-With one byte per pass it saves only about 2 cycles per pass; with three, about 17. Compare both versions of your loop with `tern bench`.
+In the first loop the helper is slower. Without it, the index is loaded straight into Y and never stored, so the helper has little to save, and the counter in memory still costs cycles. In the other two loops it saves about 2 and 17 cycles per pass. More work per pass does not always mean that the helper is faster, so compare both versions of your loop with `tern bench`.
