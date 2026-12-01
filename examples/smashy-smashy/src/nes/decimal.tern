@@ -1,0 +1,62 @@
+// The score's packed decimal arithmetic for the NES, whose CPU has no decimal mode, so the bcd library's routines
+// give wrong results there (gaps.md, gap 10): add_byte() and sub_byte() are theirs a digit at a time. Counters are
+// n bytes, two digits each, low byte first.
+import score
+
+inline fn inc_level() {
+    add_byte(addr(score.level_bcd), 1, 1)
+}
+
+inline fn add_points(v: u8) {
+    add_byte(addr(score.points) as ptr u8, 2, v)
+}
+
+inline fn add_time(v: u8) {
+    add_byte(addr(score.time) as ptr u8, 2, v)
+}
+
+inline fn sub_time(v: u8) {
+    sub_byte(addr(score.time) as ptr u8, 2, v)
+}
+
+inline fn dec_time() {
+    sub_byte(addr(score.time) as ptr u8, 2, 1)
+}
+
+fn add_byte(p: ptr u8, n: u8, v: u8) {
+    // Add the two digits in v. A carry out of the last byte is lost.
+    var digits: u8 = v              // what to add to this byte: after the first, the carry
+    for i in 0..n {
+        var low: u8 = (p[i] & 15) + (digits & 15)
+        var high: u8 = (p[i] >> 4) + (digits >> 4)
+        if low >= 10 {
+            low -= 10
+            high += 1
+        }
+        digits = 0
+        if high >= 10 {
+            high -= 10
+            digits = 1
+        }
+        p[i] = (high << 4) | low
+    }
+}
+
+fn sub_byte(p: ptr u8, n: u8, v: u8) {
+    // Subtract the two digits in v. Below 0 it wraps to 99...9.
+    var digits: u8 = v              // what to subtract from this byte: after the first, the borrow
+    for i in 0..n {
+        var low: u8 = (p[i] & 15) - (digits & 15)
+        var high: u8 = (p[i] >> 4) - (digits >> 4)
+        if low >= $80 {             // below 0
+            low += 10
+            high -= 1
+        }
+        digits = 0
+        if high >= $80 {
+            high += 10
+            digits = 1
+        }
+        p[i] = (high << 4) | low
+    }
+}

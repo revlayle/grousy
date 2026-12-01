@@ -40,7 +40,10 @@ public partial class ValidationTests
         }
         """;
 
-    public static TheoryData<string> SmashyMachines => ["c64", "atari", "apple2"];      // and the NES, with its batch
+    public static TheoryData<string> SmashyMachines => ["c64", "atari", "apple2", "nes"];
+
+    /// <summary>The memory block that a small program with smashy smashy's modules needs: on the NES, the game's board.</summary>
+    private static string SmashyMemory(string machine) => machine == "nes" ? "memory { cartridge mmc1 vertical }" : "";
 
     [Theory]
     [MemberData(nameof(SmashyMachines))]
@@ -49,7 +52,8 @@ public partial class ValidationTests
         // What does not depend on timing: the levels generated from a set of seeds, and the finished platform map and
         // route tables of each. Every machine is compared with one file.
         string dir = FindExample("smashy-smashy");
-        var result = TernCompiler.Compile(SmashyLevels, Platform.ByName(machine)!, sourcePath: Path.Combine(dir, "src", "levels.tern"));
+        string source = SmashyLevels.Replace("const SEEDS", $"{SmashyMemory(machine)}\nconst SEEDS");
+        var result = TernCompiler.Compile(source, Platform.ByName(machine)!, sourcePath: Path.Combine(dir, "src", "levels.tern"));
         int done = result.Symbols["done"];
         var parts = new List<(string, IEnumerable<string>)>();
         var r = Run.Of(result, maxCycles: 200_000_000, until: run =>

@@ -1,0 +1,183 @@
+// The NES front end's sprites and camera: 8 objects (the player and 5 enemies, two 8 x 16 sprites each; two score
+// popups, four each) and the split's marker. The game writes shadows (set_actor, hide, popup.tern). render() makes
+// the sprite buffer from them, together with the scroll position that goes with it, and the NMI handler shows both
+// in the next vblank.
+//
+// The PPU draws at most 8 sprites on a line, in the buffer's order, and 6 actors and 2 popups side by side are 20. The
+// player always comes first. The others start from a different one on each tick, so those left out on a crowded line
+// are different each time, and flicker.
+import nes
+import actors
+import art
+import video
+
+const OBJECTS: u8 = 8
+const ACTORS: u8 = actors.COUNT     // objects 0-5
+const DIGITS: u8 = 4                // a popup's sprites ...
+const DIGIT_W: u16 = 6              // ... this far apart
+
+// ---- shadows, written by the game ----
+var x: [u16; OBJECTS]               // playfield position of the top-left, a little negative at most (wrapped)
+var y: [u8; OBJECTS]
+var pair: [u8; OBJECTS]             // an actor's first pair of tiles
+var palette: [u8; OBJECTS]
+var on: [bool; OBJECTS]
+var digit: [u8; 2 * DIGITS]         // the popups' pairs of tiles, 0 = none (a blank first digit)
+var dy: u8                          // the shake: lines added to everything
+var stale: bool                     // a shadow has changed since render()
+
+fn set_actor(n: u8, frame: u8, pal: u8, px: u16, py: u8) {
+    // frame: the sprite frame, from 0.
+    x[n] = px
+    y[n] = py
+    pair[n] = frame << 1
+    palette[n] = pal
+    on[n] = true
+    stale = true
+}
+
+fn hide(n: u8) {
+    on[n] = false
+    stale = true
+}
+
+fn reset() {
+    // No objects, and nothing in the buffer.
+    for n in 0..OBJECTS {
+        on[n] = false
+    }
+    begin()
+    end()
+}
+
+// ---- the camera ----
+// The scroll position of the screen's left edge, plus MARGIN: 0 to CAMERA_MAX. The playfield is 320 pixels wide, and
+// the screen shows 256 of them and up to MARGIN empty ones past each end, so a player at the wall is on the screen
+// (its sprite starts 2 pixels outside the playfield) and not at the edge of the picture, which a television may hide.
+const MARGIN: u8 = 8
+const CAMERA_MAX: u8 = 320 + 2 * MARGIN - 256
+// The player's collision box in the middle of the screen: this much is left of it, with the margin.
+const CAMERA_LEFT: u16 = 128 - actors.BOX_W / 2 - MARGIN
+var camera: u8
+
+// For the NMI handler, with the buffer.
+var building: bool                  // the buffer and these are being changed
+var scroll_x: u8
+var nametable: u8
+var scroll_y: u8
+
+fn move_camera() {
+    camera = MARGIN                 // scroll 0, without the split
+    if video.split {
+        camera = 0
+        if actors.x[0] > CAMERA_LEFT {
+            camera = CAMERA_MAX
+            var c: u16 = actors.x[0] - CAMERA_LEFT
+            if c < CAMERA_MAX {
+                camera = c as u8
+            }
+        }
+    }
+}
+
+// ---- the sprite buffer ----
+const HIDDEN: u8 = $FF              // a y below the screen
+var next: u8                        // the next sprite of the buffer
+var used: u8                        // the sprites used last time, and the marker
+
+fn begin() {
+    // Start the buffer, with the marker and the scroll position.
+    building = true
+    stale = false
+    move_camera()
+    scroll_x = camera - MARGIN
+    nametable = 0
+    if camera < MARGIN {
+        nametable = nes.NAMETABLE_2400      // the empty columns to the left are the second nametable's last
+    }
+    scroll_y = 0
+    if dy != 0 {
+        scroll_y = 240 - dy
+    }
+    nes.oam[0].y = HIDDEN
+    if video.split {
+        nes.oam[0].y = video.MARKER_LINE - art.MARKER_ROW - 1 + dy
+        nes.oam[0].tile = (art.SPR_MARKER << 1) | 1
+        nes.oam[0].attributes = nes.BEHIND_BG
+        nes.oam[0].x = video.HUD_E_COL * 8
+    }
+    next = 1
+}
+
+fn add(sx: u8, line: u8, pair_: u8, attributes: u8) {
+    // A sprite at screen x sx whose first line is `line` + 1. Bit 0 of an 8 x 16 sprite's tile is its table, $1000.
+    var i: u8 = next
+    nes.oam[i].y = line
+    nes.oam[i].tile = (pair_ << 1) | 1
+    nes.oam[i].attributes = attributes
+    nes.oam[i].x = sx
+    next = i + 1
+}
+
+fn end() {
+    // Hide the sprites that were used last time and are not now.
+    var n: u8 = next
+    while n < used {
+        nes.oam[n].y = HIDDEN
+        n += 1
+    }
+    used = next
+    building = false
+}
+
+var first: u8 = 1                   // the object that comes after the player
+
+fn render() {
+    begin()
+    add_object(0)
+    var n: u8 = first
+    for _ in 1..OBJECTS {
+        add_object(n)
+        n += 1
+        if n == OBJECTS {
+            n = 1
+        }
+    }
+    first += 1
+    if first == OBJECTS {
+        first = 1
+    }
+    end()
+}
+
+fn add_object(n: u8) {
+    // The object's sprites whose left edge is on the screen.
+    if !on[n] {
+        return
+    }
+    var sx: u16 = x[n] + MARGIN - camera
+    var line: u8 = y[n] + (video.PF_LINE - 1) + dy
+    var pal: u8 = palette[n]
+    if n < ACTORS {
+        var p: u8 = pair[n]
+        if sx.hi == 0 {
+            add(sx.lo, line, p, pal)
+        }
+        sx += 8
+        if sx.hi == 0 {
+            add(sx.lo, line, p + 1, pal)
+        }
+        return
+    }
+    var d: u8 = 0
+    if n != ACTORS {
+        d = DIGITS
+    }
+    for _ in 0..DIGITS {
+        if sx.hi == 0 && digit[d] != 0 {
+            add(sx.lo, line, digit[d], pal)
+        }
+        sx += DIGIT_W
+        d += 1
+    }
+}

@@ -1,7 +1,7 @@
 // BCD score, level timer and treasure count (spec section 8). The HUD is redrawn only when a value changes.
 // Port of ../src/score.p8. Prog8's bcd.adduw and friends return the sum; Tern's bcd library adds to a
 // counter in memory, so the values are added in place.
-import bcd
+import decimal
 import video
 
 const START_TIME: u16 = $0060       // BCD seconds
@@ -43,7 +43,7 @@ fn new_game() {
 
 fn next_level() {
     level += 1
-    bcd.inc(addr(level_bcd), 1)
+    decimal.inc_level()
     video.hud_level(level_bcd)
     add_time(LEVEL_TIME_BONUS)
 }
@@ -67,7 +67,7 @@ fn collect(t: u8) {
 fn add_points(bcd_hundreds: u8) {
     // Clamps at MAX_POINTS. The largest add is far below $9999, so a wrap always ends below the old value.
     var old: u16 = points
-    bcd.add_byte(addr(points) as ptr u8, 2, bcd_hundreds)
+    decimal.add_points(bcd_hundreds)
     if points < old {
         points = MAX_POINTS
     }
@@ -92,7 +92,7 @@ fn stop_flash() {
 }
 
 fn add_time(bcd_seconds: u8) {
-    bcd.add_byte(addr(time) as ptr u8, 2, bcd_seconds)
+    decimal.add_time(bcd_seconds)
     video.hud_time(time)
 }
 
@@ -101,7 +101,7 @@ fn lose_time(bcd_seconds: u8) {
     if time < bcd_seconds as u16 {
         time = 0
     } else {
-        bcd.sub_byte(addr(time) as ptr u8, 2, bcd_seconds)
+        decimal.sub_time(bcd_seconds)
     }
     video.hud_time(time)
 }
@@ -114,7 +114,7 @@ fn tick() -> bool {
     time_frames -= 1
     if time_frames == 0 {
         time_frames = FRAMES_PER_SECOND
-        bcd.dec(addr(time) as ptr u8, 2)
+        decimal.dec_time()
         video.hud_time(time)
     }
     return time == 0

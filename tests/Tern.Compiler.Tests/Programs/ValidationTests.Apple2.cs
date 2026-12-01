@@ -179,17 +179,23 @@ public partial class ValidationTests
         Assert.Equal(!iie, r.U8("input.has_stick") != 0);
         Assert.Equal(playTicks, ticks);
         Assert.Empty(r.IndexErrors);
-        string state = $"score {r.U16("score.points"):X4}00, time {r.U16("score.time"):X3}, level {r.U8("score.level")}, "
-            + $"treasures left {r.U8("score.treasures_left")}, kills {r.U8("enemies.kills")}, map rebuilds {r.U8("nav.rebuilds")}, "
-            + $"the slowest {r.U8("nav.slowest_build")} ticks";
-        var actors = Enumerable.Range(0, 6).Select(i => $"{i}: x {r.U16At("actors.x", i, 6)} y {r.U8("actors.y", i)} "
-            + $"state {r.U8("actors.state", i)} facing {r.U8("actors.facing", i)} carrying {(i == 0 ? 0 : r.U8("enemies.carrying", i))}");
         Expect(Path.Combine(FindExample("smashy-smashy"), "expected", $"apple2-tick-{playTicks}.txt"),
-            $"Smashy smashy on the Apple II after {playTicks} ticks of play in the emulator",
-            ("state", [state]),
-            ("actors (0 is the player)", actors),
-            ("tile map", Rows(r.Ram, r.Address("tilemap.tiles"), 240, 20, 0xFF)));
+            $"Smashy smashy on the Apple II after {playTicks} ticks of play in the emulator", SmashyState(r));
     }
+
+    /// <summary>The state of smashy smashy's shared logic, for the machines where it does not depend on their speed.</summary>
+    private static (string, IEnumerable<string>)[] SmashyState(Run r) =>
+    [
+        ("state",
+        [
+            $"score {r.U16("score.points"):X4}00, time {r.U16("score.time"):X3}, level {r.U8("score.level")}, "
+                + $"treasures left {r.U8("score.treasures_left")}, kills {r.U8("enemies.kills")}, map rebuilds {r.U8("nav.rebuilds")}, "
+                + $"the slowest {r.U8("nav.slowest_build")} ticks"
+        ]),
+        ("actors (0 is the player)", Enumerable.Range(0, 6).Select(i => $"{i}: x {r.U16At("actors.x", i, 6)} y {r.U8("actors.y", i)} "
+            + $"state {r.U8("actors.state", i)} facing {r.U8("actors.facing", i)} carrying {(i == 0 ? 0 : r.U8("enemies.carrying", i))}")),
+        ("tile map", Rows(r.Ram, r.Address("tilemap.tiles"), 240, 20, 0xFF)),
+    ];
 
     [Theory]
     [InlineData(true, false)]

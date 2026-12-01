@@ -1,0 +1,156 @@
+// Attract pages (spec section 9): HOW TO PLAY and SCORING, shown after the title between games, with tiles and
+// sprites as in play. All page text is in the tables below. The C64's pages (c64/pages.tern) are 40 characters
+// wide, so these are laid out again for 32, inside what a television shows: columns 1-30. A tile's cell is
+// 2 x 2 characters, at an even column and an odd char row. The chain values are white, not in the popups' colours:
+// each 2 x 2 characters have one palette, and no background palette has all of those colours.
+import assets
+import enemies
+import input
+import score
+import tilemap
+import video
+
+// [TUNE] ticks each page is shown
+const TITLE_FRAMES: u16 = 500
+const HOW_FRAMES: u16 = 500
+const SCORING_FRAMES: u16 = 600
+
+// A line of page text: char row, column, the text and its length.
+struct Line { row: u8, col: u8, text: ptr u8, n: u8 }
+
+// ---- HOW TO PLAY ----
+data H0 = screen"how to play"
+data H1 = screen"left/right"
+data H2 = screen"run"
+data H3 = screen"a"
+data H4 = screen"jump - hold for higher"
+data H5 = screen"down in air"
+data H6 = screen"smash down"
+data H7 = screen"smash a brick twice"
+data H8 = screen"to break it"
+data H9 = screen"land on enemies to bonk"
+data H10 = screen"smash them to destroy them"
+data H11 = screen"grab all 10 treasures"
+data H12 = screen"enemies steal them"
+data H13 = screen"bonk them back!"
+data H14 = screen"beat the clock"
+data how: [Line; _] = [
+    Line { row = 1, col = 10, text = addr(H0), n = len(H0) },
+    Line { row = 4, col = 5, text = addr(H1), n = len(H1) },
+    Line { row = 4, col = 18, text = addr(H2), n = len(H2) },
+    Line { row = 7, col = 5, text = addr(H3), n = len(H3) },
+    Line { row = 7, col = 8, text = addr(H4), n = len(H4) },
+    Line { row = 10, col = 5, text = addr(H5), n = len(H5) },
+    Line { row = 10, col = 18, text = addr(H6), n = len(H6) },
+    Line { row = 13, col = 7, text = addr(H7), n = len(H7) },
+    Line { row = 14, col = 7, text = addr(H8), n = len(H8) },
+    Line { row = 16, col = 5, text = addr(H9), n = len(H9) },
+    Line { row = 17, col = 5, text = addr(H10), n = len(H10) },
+    Line { row = 19, col = 5, text = addr(H11), n = len(H11) },
+    Line { row = 20, col = 5, text = addr(H12), n = len(H12) },
+    Line { row = 21, col = 5, text = addr(H13), n = len(H13) },
+    Line { row = 23, col = 5, text = addr(H14), n = len(H14) },
+]
+// sprites 0-3, centred on the rows of the single lines and level with the enemy's two
+data how_frame: [u8; _] = [assets.SPR_PLAYER_RUN_R_0, assets.SPR_PLAYER_JUMP_R_0, assets.SPR_PLAYER_FASTFALL_0,
+                           assets.SPR_ENEMY_WALK_R_0]
+data how_spr_col: [u8; _] = [video.PLAYER_COLOR, video.PLAYER_COLOR, video.PLAYER_COLOR, video.ENEMY_COLOR]
+data how_spr_y: [u8; _] = [3 * 8 - 4, 6 * 8 - 4, 9 * 8 - 4, 15 * 8]      // playfield lines, from char row 1
+const HOW_SPR_X: u16 = 16
+// tiles: cells of the map
+data how_tile_row: [u8; _] = [6, 6, 9]
+data how_tile_col: [u8; _] = [1, 2, 1]
+data how_tile: [u8; _] = [tilemap.T_SOLID, tilemap.T_DAMAGED, tilemap.T_TREASURE]
+
+// ---- SCORING ----
+data S0 = screen"scoring"
+data S1 = screen"smash chain"
+data S2 = screen"no kill bonus 2500"
+data S3 = screen"time +60 per level"
+data S4 = screen"hit -10 seconds"
+data S5 = screen"high score"
+data scoring_lines: [Line; _] = [
+    Line { row = 1, col = 12, text = addr(S0), n = len(S0) },
+    Line { row = 15, col = 10, text = addr(S1), n = len(S1) },
+    Line { row = 18, col = 7, text = addr(S2), n = len(S2) },
+    Line { row = 19, col = 7, text = addr(S3), n = len(S3) },
+    Line { row = 20, col = 7, text = addr(S4), n = len(S4) },
+    Line { row = 22, col = 7, text = addr(S5), n = len(S5) },
+]
+// The treasures: 3 lines of 5, each 4 char rows (the tile, its value, a gap) and 6 columns.
+const GRID_ROW: u8 = 1              // cells of the map: char row 3 ...
+const GRID_COL: u8 = 1              // ... and column 2
+const CHAIN_ROW: u8 = 16
+const CHAIN_COL: u8 = 5
+const HIGH_ROW: u8 = 22
+const HIGH_COL: u8 = 18
+
+fn how_to_play() -> bool {
+    // Show HOW TO PLAY for HOW_FRAMES ticks. True if a game was started.
+    video.set_page_mode()
+    for i in 0..len(how) {
+        video.message(how[i].row, how[i].col, how[i].text, how[i].n)
+    }
+    for i in 0..len(how_tile) {
+        video.draw_cell(how_tile_col[i], how_tile_row[i], how_tile[i])
+    }
+    for i in 0..len(how_frame) {
+        video.set_sprite(i, how_frame[i], how_spr_col[i], HOW_SPR_X, how_spr_y[i])
+    }
+    return wait(HOW_FRAMES)
+}
+
+fn scoring() -> bool {
+    // Show SCORING for SCORING_FRAMES ticks. True if a game was started.
+    video.set_page_mode()
+    for i in 0..len(scoring_lines) {
+        video.message(scoring_lines[i].row, scoring_lines[i].col, scoring_lines[i].text, scoring_lines[i].n)
+    }
+    // the 15 treasures, each value centred under its tile
+    var row: u8 = GRID_ROW
+    var col: u8 = GRID_COL
+    for i in 0..15 {
+        video.draw_cell(col, row, tilemap.T_TREASURE + i)
+        var p: u8 = score.treasure_points[i]
+        var at: u8 = col << 1
+        if p >= $10 {
+            at -= 1
+        }
+        put_value((row << 1) + 3, at, p)
+        col += 3
+        if col > GRID_COL + 4 * 3 {
+            col = GRID_COL
+            row += 2
+        }
+    }
+    // the chain values
+    var at: u8 = CHAIN_COL
+    for i in 0..len(enemies.kill_points) {
+        at += put_value(CHAIN_ROW, at, enemies.kill_points[i]) + 1
+    }
+    video.message_score(HIGH_ROW, HIGH_COL, score.high)
+    return wait(SCORING_FRAMES)
+}
+
+fn wait(frames: u16) -> bool {
+    // Wait the given ticks or until a game is started (true).
+    for _ in 0..frames {
+        video.wait_frame()
+        input.read()
+        if input.start_pressed() {
+            return true
+        }
+    }
+    return false
+}
+
+fn put_value(row: u8, col: u8, bcd_hundreds: u8) -> u8 {
+    // Points given in BCD hundreds as 3 or 4 digits (no leading zero) from col. Returns the width.
+    var n: u8 = 1
+    if bcd_hundreds >= $10 {
+        n = 2
+    }
+    video.put_digits(row, col, bcd_hundreds as u16, n)
+    video.put_digits(row, col + n, 0, 2)
+    return n + 2
+}

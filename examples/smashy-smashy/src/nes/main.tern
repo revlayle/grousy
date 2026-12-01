@@ -1,0 +1,19 @@
+// Smashy smashy's main file for the NES: the game is the shared module game. Only the main file may have a memory
+// block (spec 8.4). The board is MMC1, for its 8 KB of RAM: the logic's variables do not fit in the NES's 2 KB.
+// The program is 32 KB: the fixed bank, and bank 0, which has the modules below. The startup code selects bank 0 and
+// it stays selected, so nothing here selects a bank.
+import game
+import levelgen @ rom[0]
+import nav @ rom[0]
+import art @ rom[0]
+import title @ rom[0]
+import pages @ rom[0]
+
+memory {
+    cartridge mmc1 vertical         // two screens side by side, for the 320-pixel playfield
+    $8000..=$BFFF bank rom
+}
+
+fn main() {
+    game.run()
+}

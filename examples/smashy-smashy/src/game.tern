@@ -1,6 +1,6 @@
 // Smashy Smashy, a C64 platformer: the Tern port of ../src/main.p8. Game flow (spec section 9): title, READY?
-// pause, play, level complete dissolve, game over. run() is the game; main.tern (and apple2/main.tern, which
-// also needs a memory block) calls it.
+// pause, play, level complete dissolve, game over. run() is the game; main.tern (and apple2/main.tern and nes/main.tern, which
+// also need a memory block) calls it.
 // Not ported: main.p8's self-test switches and readouts (DEBUG_HUD, REGEN_KEY, GEN_STATS, GEN_SOAK,
 // FRAME_STATS, TEST and its scenarios, NAV_DEBUG, POSE_STATS).
 import mem
@@ -29,6 +29,7 @@ data READY = screen"ready?"
 data PAUSED = screen"paused"
 data GAME_OVER = screen"game over"
 data HIGH_SCORE = screen"high score"
+const HIGH_SCORE_LINE: u8 = 17      // HIGH_SCORE, a space and the score
 data LEVEL_COMPLETE = screen"level complete"
 data NO_KILL = screen"no kill bonus 2500"
 data TIME_BONUS = screen"time +60"
@@ -142,6 +143,7 @@ fn play() -> bool {
 fn pause() {
     // Run/Stop again resumes. Everything is frozen meanwhile, the timer too.
     video.stop_shake()
+    video.center_line(len(PAUSED))
     video.message(MSG_ROW, 17, addr(PAUSED), len(PAUSED))
     while true {
         video.wait_frame()
@@ -151,6 +153,7 @@ fn pause() {
         }
     }
     video.restore_tiles(MSG_ROW, 17, 6)
+    video.center_end()
     player.show_target()
     input.pressed = 0               // the resume press is not a game input
 }
@@ -224,9 +227,12 @@ fn game_over() {
     popup.clear()
     score.stop_flash()
     score.update_high()
+    video.center_line(len(GAME_OVER))
     video.message(10, 15, addr(GAME_OVER), len(GAME_OVER))
+    video.center_line(HIGH_SCORE_LINE)
     video.message(14, 11, addr(HIGH_SCORE), len(HIGH_SCORE))
     video.message_score(14, 22, score.high)
+    video.center_end()
     for _ in 0..GAME_OVER_WAIT {
         video.wait_frame()
     }
