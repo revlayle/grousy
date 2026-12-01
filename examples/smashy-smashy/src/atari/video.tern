@@ -497,6 +497,9 @@ fn clear_text(row: u8, col: u8, n: u8) {
     mem.fill(text_row[row] + col, CHAR_SPACE, n as u16)
 }
 
+inline fn center_line(n: u8) { }    // the playfield's centre is the screen's (the NES's playfield scrolls)
+inline fn center_end() { }
+
 fn restore_tiles(row: u8, col: u8, n: u8) {
     // Redraw the tiles under n chars of a message at char row 1-24, starting at col.
     var trow: u8 = (row - 1) >> 1

@@ -300,9 +300,136 @@ public partial class ValidationTests
         CheckNesTiming(chips, NesTiming(machine));
     }
 
-    /// <summary>Char row (1-24) of the first nametable as text: the font's tiles are the C64's screen codes.</summary>
-    private static string NesText(Run run, int row) =>
-        new([.. run.Nes!.Nametable(0)[row + 3].Select(t => t is >= 1 and <= 26 ? (char)(t + 64) : t is > 32 and < 64 ? (char)t : ' ')]);
+    /// <summary>Char row (1-24) of a nametable as text: the font's tiles are the C64's screen codes.</summary>
+    private static string NesText(Run run, int row, int table = 0) =>
+        new([.. run.Nes!.Nametable(table)[row + 3].Select(t => t is >= 1 and <= 26 ? (char)(t + 64) : t is > 32 and < 64 ? (char)t : ' ')]);
+
+    /// <summary>The player's places in the tests of the messages: at both walls, and 8 in a row around the middle, one for
+    /// each place of the camera between two columns.</summary>
+    private static readonly int[] MessagePlaces = [0, 150, 151, 152, 153, 154, 155, 156, 157, 308];
+
+    /// <summary>The place of text in char row 1-24 of the two nametables (its column, 0-63), and how many pixels its centre
+    /// is to the right of the screen's, with the scroll that the last whole frame's playfield had.</summary>
+    private static (int Column, int Off, int Scroll) NesMessage(Run run, NesChips chips, int row, string pattern)
+    {
+        string line = NesText(run, row) + NesText(run, row, 1);
+        var match = Assert.Single(System.Text.RegularExpressions.Regex.Matches(line, pattern));
+        var shown = chips.Scrolls.Last(s => s.Frame < chips.Frame);
+        int scroll = shown.Nametable * 256 + shown.X;
+        if (scroll >= 504) scroll -= 512;       // the empty columns to the left of the playfield
+        return (match.Index, match.Index * 8 + match.Length * 4 - scroll - 128, scroll);
+    }
+
+    private static void SetNesPlayerX(Run run, int x)
+    {
+        int at = run.Address("actors.x");       // 6 u16s: their low bytes, then their high bytes
+        (run.Ram.Bytes[at], run.Ram.Bytes[at + 6]) = ((byte)x, (byte)(x >> 8));
+    }
+
+    [Theory]
+    [InlineData("ntsc")]
+    [InlineData("pal")]
+    public void Smashy_smashy_centres_paused_on_the_screen_on_the_nes(string machine)
+    {
+        // Question 207's decision: PAUSED is at most 4 pixels from the screen's centre, wherever the player is. While it
+        // is shown, the cells under it are the only ones that differ from the map, and after the pause none does. Its
+        // row of the map is filled with bricks and treasures of every type, so no cell there is empty.
+        var result = CompileSmashyForTheNes();
+        int play = result.Symbols["game.play"], draw = result.Symbols["video.draw_level"], waits = result.Symbols["video.wait_tick"];
+        byte buttons = 0;
+        bool playing = false;
+        int place = 0, step = 0;
+        var offs = new List<int>();
+        var scrolls = new List<int>();
+        var wrong = new List<string>();
+        var (r, chips) = RunSmashyOnTheNes(result, 1800, NesTiming(machine), f => f is >= 60 and < 66 ? PadStart : buttons, (run, c) =>
+        {
+            int pc = run.Cpu.PC;
+            if (pc == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
+            if (pc == draw)
+                for (int col = 0; col < 20; col++)
+                    run.Ram.Bytes[run.Address("tilemap.tiles") + 5 * 20 + col] = (byte)(col % 7 < 2 ? 1 + col % 7 : 14 + col % 7);
+            if (pc == play) playing = true;
+            if (pc != waits || !playing) return false;
+            if (++step <= 5) SetNesPlayerX(run, MessagePlaces[place]);
+            buttons = step is >= 5 and < 10 or >= 30 and < 35 ? PadStart : (byte)0;
+            if (step is 25 or 55) Assert.Equal(run.U8("video.head"), run.U8("video.tail"));
+            if (step == 25)
+            {
+                var (column, off, scroll) = NesMessage(run, c, 12, "PAUSED");
+                offs.Add(off);
+                scrolls.Add(scroll);
+                var under = Enumerable.Range(column / 2, (column + 5) / 2 - column / 2 + 1).Select(cell => $"cell {cell}, 5 ");
+                var covered = WrongNesBackground(run).Select(w => w[..w.IndexOf('(')]);
+                Assert.Equal(under, covered);
+            }
+            if (step == 55)
+            {
+                Assert.DoesNotContain("PAUSED", NesText(run, 12) + NesText(run, 12, 1));
+                Assert.Equal(0, run.U8("video.shift"));
+                wrong.AddRange(WrongNesBackground(run).Select(w => $"after the pause at {MessagePlaces[place]}: {w}"));
+                (place, step) = (place + 1, 0);
+            }
+            return place == MessagePlaces.Length;
+        });
+        output.WriteLine($"{machine}: scrolls {string.Join(" ", scrolls)}, pixels off {string.Join(" ", offs)}");
+        Assert.Equal(MessagePlaces.Length, place);
+        Assert.Equal([-8, 28, 29, 30, 31, 32, 33, 34, 35, 72], scrolls);
+        Assert.All(offs, off => Assert.InRange(off, -4, 4));
+        Assert.Empty(wrong);
+        Assert.Empty(r.IndexErrors);
+        CheckNesTiming(chips, NesTiming(machine));
+    }
+
+    [Theory]
+    [InlineData("ntsc")]
+    [InlineData("pal")]
+    public void Smashy_smashy_centres_the_game_over_on_the_screen_on_the_nes(string machine)
+    {
+        // The same for GAME OVER, and for HIGH SCORE with its score as one line. The time runs out with the player
+        // running left, so it moves in the last tick, after the camera's last change in play. READY? stays centred on
+        // the playfield, also in the games after the first.
+        var result = CompileSmashyForTheNes();
+        int play = result.Symbols["game.play"], over = result.Symbols["game.game_over"], tick = result.Symbols["score.tick"], waits = result.Symbols["video.wait_tick"];
+        byte buttons = 0;
+        int place = 0, ticks = -1, shown = -1;      // -1: not in play, not in a game over
+        var offs = new List<int>();
+        var scrolls = new List<int>();
+        var ready = new List<int>();
+        var (r, chips) = RunSmashyOnTheNes(result, 6000, NesTiming(machine),
+            f => ticks < 0 && shown < 0 ? (byte)(f % 60 < 8 ? PadStart : 0) : buttons, (run, c) =>
+        {
+            int pc = run.Cpu.PC;
+            if (pc == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
+            if (pc == result.Symbols["video.restore_tiles"]) ready.Add(NesMessage(run, c, 12, @"READY\?").Column);
+            if (pc == play && ticks < 0) (ticks, buttons) = (0, PadLeft);      // play() starts with its loop
+            if (pc == tick && ++ticks == 12) run.Ram.Bytes[run.Address("score.time")] = 0;
+            if (pc == over) (ticks, shown, buttons) = (-1, 0, 0);
+            if (pc != waits) return false;
+            if (ticks == 6) SetNesPlayerX(run, MessagePlaces[place]);
+            if (shown < 0) return false;
+            if (++shown == 40)
+            {
+                Assert.Equal(run.U8("video.head"), run.U8("video.tail"));
+                var (_, off, scroll) = NesMessage(run, c, 10, "GAME OVER");
+                var (_, scoreOff, _) = NesMessage(run, c, 14, @"HIGH SCORE \d{6}");
+                offs.AddRange([off, scoreOff]);
+                scrolls.Add(scroll);
+                place++;
+            }
+            buttons = shown is >= 60 and < 65 ? PadA : (byte)0;
+            if (shown == 65) shown = -1;
+            return place == MessagePlaces.Length;
+        });
+        output.WriteLine($"{machine}: scrolls {string.Join(" ", scrolls)}, pixels off {string.Join(" ", offs)}");
+        Assert.Equal(MessagePlaces.Length, place);
+        Assert.Equal(Enumerable.Repeat(17, MessagePlaces.Length), ready);
+        Assert.Equal((-8, 72), (scrolls[0], scrolls[^1]));
+        Assert.Equal(8, scrolls[1..^1].Select(s => s & 7).Distinct().Count());
+        Assert.All(offs, off => Assert.InRange(off, -4, 4));
+        Assert.Empty(r.IndexErrors);
+        CheckNesTiming(chips, NesTiming(machine));
+    }
 
     [Theory]
     [InlineData("ntsc")]

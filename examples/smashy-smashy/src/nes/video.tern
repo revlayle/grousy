@@ -234,21 +234,45 @@ fn put_char(row: u8, col: u8, ch: u8) {
     changed(cell)
 }
 
+// The playfield scrolls, so its centre is the screen's only when the camera is in the middle. Between center_line()
+// and center_end(), message(), message_score() and restore_tiles() add `shift` to their column, which centres the
+// line on the screen instead. The camera must be still until the text is erased.
+var shift: u8
+
+fn center_line(n: u8) {
+    // For a line of n characters, centred on the playfield (an odd one is half a character left of that): the shift
+    // to the column nearest to the screen's centre, at most 4 pixels off. The player may have moved since render().
+    sprites.move_camera()
+    shift = sprites.camera
+    if n & 1 == 0 {
+        shift += 4                  // round to the nearest column; an odd line's half character does that
+    } else {
+        shift += 8
+    }
+    shift = (shift >> 3) - sprites.CAMERA_MAX / 16
+}
+
+fn center_end() {
+    shift = 0
+}
+
 fn message(row: u8, col: u8, s: ptr u8, n: u8) {
     // Text over the playfield. draw_level() or restore_tiles() erases it. Sprites that have changed are shown
     // first: the game does not wait for a tick while it makes a level.
     if sprites.stale {
         sprites.render()
     }
+    var c: u8 = col + shift
     for i in 0..n {
-        put_char(row, col + i, s[i])
+        put_char(row, c + i, s[i])
     }
 }
 
 fn restore_tiles(row: u8, col: u8, n: u8) {
     // Redraw the tiles under n chars of a message at char row 1-24, starting at col.
     var trow: u8 = (row - 1) >> 1
-    for tcol in col >> 1..=(col + n - 1) >> 1 {
+    var c: u8 = col + shift
+    for tcol in c >> 1..=(c + n - 1) >> 1 {
         draw_tile(tcol, trow)
     }
 }
@@ -266,8 +290,9 @@ fn put_digits(row: u8, col: u8, bcd: u16, digits: u8) {
 
 fn message_score(row: u8, col: u8, bcd_hundreds: u16) {
     // A score (4 BCD digits and "00") over the playfield.
-    put_digits(row, col, bcd_hundreds, 4)
-    put_digits(row, col + 4, 0, 2)
+    var c: u8 = col + shift
+    put_digits(row, c, bcd_hundreds, 4)
+    put_digits(row, c + 4, 0, 2)
 }
 
 // ---- the HUD ----

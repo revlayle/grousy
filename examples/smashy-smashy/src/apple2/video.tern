@@ -441,6 +441,9 @@ fn message(row: u8, col: u8, s: ptr u8, n: u8) {
     show()
 }
 
+inline fn center_line(n: u8) { }    // the playfield's centre is the screen's (the NES's playfield scrolls)
+inline fn center_end() { }
+
 fn restore_tiles(row: u8, col: u8, n: u8) {
     // Redraw the tiles under n chars of a message at char row 1-24 from col: the char row's 7 lines of them.
     var trow: u8 = (row - 1) >> 1

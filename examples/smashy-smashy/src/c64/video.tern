@@ -201,6 +201,9 @@ fn message(row: u8, col: u8, s: ptr u8, n: u8) {
     mem.fill(scr + (COLOR_RAM - SCREEN), COLOR_HUD, n as u16)
 }
 
+inline fn center_line(n: u8) { }    // the playfield's centre is the screen's (the NES's playfield scrolls)
+inline fn center_end() { }
+
 fn restore_tiles(row: u8, col: u8, n: u8) {
     // Redraw the tiles under n chars of a message at char row 1-24, starting at col.
     var trow: u8 = (row - 1) >> 1
