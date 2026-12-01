@@ -40,8 +40,8 @@ None.
 - **Earlier must-fix items:** there were none.
 - **Provisional choices:** the branch has no new ones. Question 204 is still open and does not block, since it is
   only about the guide's text.
-- **The status** describes these changes correctly, including the comparisons it left out. I did not repeat its
-  comparison of the C64's `.lines` file, as noted above.
+- **The status** describes these changes correctly. It says that it did not compare the C64's and the Atari's
+  listings. I compared the Atari's, and nobody has compared the C64's.
 
 ## Done when
 
