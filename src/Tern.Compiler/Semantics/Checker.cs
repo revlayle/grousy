@@ -260,8 +260,7 @@ public sealed partial class Checker
             {
                 // A binary for another program to call (spec 12.3): its entries are one root.
                 if (hasMain)
-                    throw new CompileError(mainModule.Syntax.Exports[0].Pos,
-                        "A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'. Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'");
+                    throw ExportWithoutAddress(mainModule);
                 if (ExportedModule(mainModule) is { } api)
                 {
                     exportedAs = MatchInterface(mainModule, api);
@@ -293,8 +292,7 @@ public sealed partial class Checker
                 if (exportTable is not null)
                 {
                     if (ExportedModule(mainModule) is { } api)
-                        throw new CompileError(mainModule.Syntax.Exports[0].Pos,
-                            $"'export {api.Name}' builds a binary that plugs into {api.Name}'s jump table, which a program with 'main' does not. Write the program's own functions instead: 'export f, g @ address'");
+                        throw ModuleWithMain(mainModule, api, orRemoveMain: false);
                     // Plug-ins call the entries, so their callers are unknown, as for functions whose address is taken (6.5).
                     exports = ResolveExports(mainModule, inProgram: true);
                     foreach (var e in exports)
@@ -320,12 +318,33 @@ public sealed partial class Checker
         if (mainModule.Syntax.HasSyntaxErrors) throw new FollowOnError();
         var exports = mainModule.Syntax.Exports;
         // A program with main cannot export a module (export level_api), with or without an address.
-        bool namesModule = exports.Any(e => !mainModule.Scope.ContainsKey(e.Name) && mainModule.Imports.ContainsKey(e.Name));
+        bool namesModule = ModuleOnExportLine(mainModule) is not null;
         return new CompileError(exports[0].Pos,
             $"A {_platform.Title} program is a cartridge that starts in 'main', so it cannot be a binary without one. Add 'fn main()'" +
             (namesModule ? ", and remove the 'export' line"
                 : mainModule.Syntax.ExportTable is null ? ", and remove the 'export' line or give its table an address" : ""));
     }
+
+    /// <summary>
+    /// The error for <c>export</c> without an address in a program with <c>main</c> (spec 12.3). A module is
+    /// an error with an address too, so its fix does not add one. Removing <c>main</c> makes a binary, which
+    /// a cartridge cannot be, and which cannot export anything else with the module.
+    /// </summary>
+    private CompileError ExportWithoutAddress(Module mainModule)
+    {
+        var exports = mainModule.Syntax.Exports;
+        if (ModuleOnExportLine(mainModule) is { } api)
+            return ModuleWithMain(mainModule, api, orRemoveMain: exports.Count == 1 && !_platform.CartridgeRequired);
+        return new CompileError(exports[0].Pos, _platform.CartridgeRequired
+            ? "A program with 'main' cannot export functions without an address. Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line"
+            : "A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'. Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'");
+    }
+
+    /// <summary>The error for <c>export level_api</c> in a program with <c>main</c>.</summary>
+    private static CompileError ModuleWithMain(Module mainModule, Module api, bool orRemoveMain) =>
+        new CompileError(mainModule.Syntax.Exports[0].Pos,
+            $"'export {api.Name}' builds a binary that plugs into {api.Name}'s jump table, which a program with 'main' does not. Write the program's own functions instead: 'export f, g @ address'" +
+            (orRemoveMain ? ", or remove 'main'" : ""));
 
     /// <summary>The bodies of every file's functions.</summary>
     private void CheckBodies(List<Module> modules)
@@ -437,12 +456,15 @@ public sealed partial class Checker
         return (int)a;
     }
 
-    /// <summary><c>export level_api</c>: a name on the export line that is a module the main file imports (spec 12.3).</summary>
+    /// <summary>The first name on the export line that is a module the main file imports, or null.</summary>
+    private static Module? ModuleOnExportLine(Module mainModule) =>
+        mainModule.Syntax.Exports.Select(e => mainModule.Scope.ContainsKey(e.Name) ? null : mainModule.Imports.GetValueOrDefault(e.Name)).FirstOrDefault(m => m is not null);
+
+    /// <summary><c>export level_api</c>: the module on the export line, which must be its only name (spec 12.3).</summary>
     private static Module? ExportedModule(Module mainModule)
     {
         var names = mainModule.Syntax.Exports;
-        var module = names.Select(e => mainModule.Scope.ContainsKey(e.Name) ? null : mainModule.Imports.GetValueOrDefault(e.Name)).FirstOrDefault(m => m is not null);
-        if (module is null) return null;
+        if (ModuleOnExportLine(mainModule) is not { } module) return null;
         if (names.Count > 1)
         {
             var other = names.Skip(names.FindIndex(e => e.Name == module.Name) == 0 ? 1 : 0).First();

@@ -408,6 +408,44 @@ public class NesTests : TempFolderTest
         }
     }
 
+    /// <summary>Each board, with each kind of export line in a program with main, the error and its fix.</summary>
+    public static TheoryData<string, string, string, string> ExportsWithMain()
+    {
+        const string functions = "A program with 'main' cannot export functions without an address. ";
+        const string address = "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line";
+        const string module = "'export level_api' builds a binary that plugs into level_api's jump table, which a program with 'main' does not. ";
+        const string own = "Write the program's own functions instead: 'export f, g @ address'";
+        var rows = new TheoryData<string, string, string, string>();
+        foreach (var board in Platform.Nes.Boards)
+        {
+            rows.Add(board.Name, "export f", functions, address);
+            rows.Add(board.Name, "export f, g", functions, address);
+            rows.Add(board.Name, "export level_api", module, own);
+            rows.Add(board.Name, "export level_api, f", module, own);
+            rows.Add(board.Name, "export f, level_api", module, own);
+            rows.Add(board.Name, "export level_api @ $E000", module, own);
+        }
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(ExportsWithMain))]
+    public void Export_of_a_module_or_without_an_address_in_a_program_with_main_is_an_error_on_every_board(string board, string export, string problem, string fix)
+    {
+        File.WriteAllText(Path.Combine(_dir.FullName, "level_api.tern"), "fn setup() @ $C000\nfn f() @ $C003\n");
+        var path = Path.Combine(_dir.FullName, "main.tern");
+        string Program(string line) => $"import level_api\nmemory {{\n    cartridge {board} vertical\n}}\n{line}\n" +
+            "var n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\nfn main() { }\n";
+
+        var e = Expect.Error(() => TernCompiler.Compile(Program(export), Platform.Nes, sourcePath: path), 5, 8, problem + fix);
+        Assert.Single(e.All);
+        Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
+
+        // Following a fix gives a program that builds.
+        foreach (var followed in new[] { "export f @ $E000", "export f, g @ $E000", "" })
+            TernCompiler.Compile(Program(followed), Platform.Nes, sourcePath: path);
+    }
+
     // ---------- Vectors and data ----------
 
     [Fact]
