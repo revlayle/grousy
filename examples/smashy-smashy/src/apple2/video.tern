@@ -373,10 +373,7 @@ fn highlight_tile(col: u8, row: u8) {
 }
 
 fn draw_level() {
-    // One page, shown with the sprites, then the other. The controls are not read until play starts, so the
-    // arrow the space bar keeps is forgotten: it may be let go meanwhile. But any key may be down then, so a
-    // space bar down as play starts counts again when it is pressed again (input.read()).
-    input.key_dir = input.OTHER
+    // One page, shown with the sprites, then the other.
     target = NO_TARGET
     draw_map()
     sprites.render()
@@ -564,17 +561,18 @@ fn stop_shake() {
     sprites.dy = 0
 }
 
-// ---- the ticks (provisional, question 194) ----
+// ---- the ticks (question 194, decided 2026-11-30) ----
 // The Apple II has no frame interrupt. On a IIe or a IIgs the vertical blank shows in bit 7 of $C019 (0 in the
 // blank on the IIe, 1 on the IIgs): poll() counts a frame each time the bit changes to 0, once a frame on both,
-// and owes the game at most MAX_OWED ticks. On a 60 Hz machine no tick is owed every sixth frame, as on an NTSC
-// Atari (question 190), for 50 ticks a second; a 50 Hz machine is not told apart and runs at 41.7. A frame is
-// missed, and its tick lost, when poll() does not run for longer than the blank (70 lines, 4,550 cycles). So it
-// runs in the waits, in the drawing before each piece, and in the shared logic after the controls, before each
-// enemy, around its longest decision and before each try for a respawn's place (there it is an empty inline
-// function on the other machines). The longest time between two measured in play is 3,525 cycles (gaps.md).
+// and owes the game at most MAX_OWED ticks. At 60 Hz no tick is owed every sixth frame, as on an NTSC Atari
+// (question 190), for 50 ticks a second. At 50 Hz every frame owes one: start_frame_irq() tells a 50 Hz IIe by the
+// time of a frame. A IIgs always skips, so a 50 Hz one runs at 41.7: its faster CPU could look like 50 Hz. A frame
+// is missed, and its tick lost, when poll() does not run for longer than the blank (at 60 Hz 70 lines, 4,550
+// cycles). So it runs in the waits, in the drawing before each piece, and in the shared logic after the controls,
+// before each enemy, around its longest decision and before each try for a respawn's place (there it is an empty
+// inline function on the other machines). The longest time between two measured in play is 3,552 cycles (gaps.md).
 // A II+ has no such bit (a IIc has it only with interrupts on): there the time a tick takes is estimated, in
-// units of about 321 cycles, for its logic, the joystick, each rebuild slice and each object drawn, and the rest
+// units of about 317 cycles, for its logic, the joystick, each rebuild slice and each object drawn, and the rest
 // of the tick is a delay. What a drawing takes past the end of its tick is carried to the next ones, which then
 // do not draw. So MAX_SPENT is more than a drawing of 6 objects (84 units): with less, the time over it is lost,
 // and the game slows down instead of drawing less often.
@@ -584,6 +582,7 @@ var rdvbl: u8 @ $C019
 var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
 var rom_id2: u8 @ $FBC0             // $00 on a IIc
 var has_vbl: bool
+var hz50: bool                      // a 50 Hz IIe: a tick every frame
 var vbl_prev: u8
 var skip: u8                        // frames since the last frame with no tick, 0-5
 var owed: u8                        // ticks owed, 0-MAX_OWED; on a II+, whether the next tick is due
@@ -597,8 +596,8 @@ const MAX_OWED: u8 = 3
 const MAX_SKIP: u8 = 2
 // On a II+, in units. The most `spent` (a u8) can reach in play is 250: MAX_SPENT carried, BUILD_STEPS slices,
 // the joystick, the logic and 8 objects drawn. Only 5 more fit.
-const UNIT_WAIT: u8 = 8             // a pass of pass() with apple2.wait(8) takes about 321 cycles: a unit
-const TICK: u8 = 64                 // 20,500 cycles, 50 ticks a second
+const UNIT_WAIT: u8 = 8             // a pass of pass() with apple2.wait(8) takes about 317 cycles: a unit
+const TICK: u8 = 64                 // 20,300 cycles, 50 ticks a second
 const MAX_SPENT: u8 = 90            // the most carried to the next tick
 const LOGIC: u8 = 28                // a tick of play without the joystick and the drawing: about 9,000 cycles
 const STICK: u8 = 5                 // input.read_stick(): 1,450 to 2,200 cycles, about 1,750 on average
@@ -610,8 +609,21 @@ const BUILD_STEPS: u8 = 3
 const SLICE: u8 = 5                 // units: a slice takes about 1,700 cycles on average
 var build_steps: u8                 // slices started this tick
 
+// The ROM's routine that tells a IIgs (Apple's technical note Misc #7): it clears the carry there. On the others
+// it is an rts.
+fn not_a_gs(true using carry) -> bool using carry @ $FE1F
+
+const FRAME_WAIT: u8 = 84           // apple2.wait(84) takes 18,787 cycles: a 60 Hz frame is 17,030, a 50 Hz one 20,280
+
 fn start_frame_irq() {
     has_vbl = rom_id == $06 && rom_id2 != $00
+    if has_vbl && not_a_gs() {
+        // From the start of a blank, one 60 Hz frame and part of the next blank, but not yet a whole 50 Hz frame.
+        while rdvbl < $80 { }
+        while rdvbl >= $80 { }
+        apple2.wait(FRAME_WAIT)
+        hz50 = rdvbl >= $80
+    }
 }
 
 fn poll() {
@@ -626,10 +638,12 @@ fn poll() {
     if v != 0 {
         return
     }
-    skip += 1
-    if skip == 6 {
-        skip = 0
-        return
+    if !hz50 {
+        skip += 1
+        if skip == 6 {
+            skip = 0
+            return
+        }
     }
     frames += 1
     if owed < MAX_OWED {

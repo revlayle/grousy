@@ -2,7 +2,7 @@
 
 Operators compile to a few fixed instructions; anything that needs a loop is a library call. The
 listing (`.lst`) shows every line's instructions with the cycles of each (`2+`: a taken branch or a
-page crossing adds a cycle). Sections 2 to 10 are rules measured with `tern bench`; they describe
+page crossing adds a cycle). Sections 2 to 12 are rules measured with `tern bench`; they describe
 this compiler, so measure your own code when it matters.
 
 ## 1. Code shapes
@@ -734,3 +734,236 @@ Results:
   code 1: n = 62
   code 2: n = 62
 ```
+
+## 11. A 16-bit value or a pointer from two bytes: one half at a time
+
+A shift and a `|` widen both bytes and go through 16-bit temporaries. Set the halves of a local `u16`
+instead (`t.lo`, `t.hi`), and each byte goes straight to its place:
+
+```tern
+// combine.tern
+data lo: [u8; 4] = [1, 2, 3, 4]
+data hi: [u8; 4] = [$20, $24, $28, $2C]
+var y: u8
+var page: u8
+var col: u8
+var p: ptr u8 @ zp
+
+fn set_row() {
+    p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8
+}
+
+fn main() {
+    y = 2
+    page = $60
+    col = 5
+    set_row()
+}
+```
+
+```tern
+// halves.tern
+data lo: [u8; 4] = [1, 2, 3, 4]
+data hi: [u8; 4] = [$20, $24, $28, $2C]
+var y: u8
+var page: u8
+var col: u8
+var p: ptr u8 @ zp
+
+fn set_row() {
+    var t: u16 = 0                  // no code for the 0, and no copy of t
+    t.lo = lo[y] + col
+    t.hi = hi[y] ^ page
+    p = t as ptr u8
+}
+
+fn main() {
+    y = 2
+    page = $60
+    col = 5
+    set_row()
+}
+```
+
+```tern
+// global.tern
+data lo: [u8; 4] = [1, 2, 3, 4]
+data hi: [u8; 4] = [$20, $24, $28, $2C]
+var y: u8
+var page: u8
+var col: u8
+var p: ptr u8 @ zp
+var t: u16                          // a global is stored too
+
+fn set_row() {
+    t.lo = lo[y] + col
+    t.hi = hi[y] ^ page
+    p = t as ptr u8
+}
+
+fn main() {
+    y = 2
+    page = $60
+    col = 5
+    set_row()
+}
+```
+
+```console
+$ tern bench --target c64 combine.tern halves.tern global.tern --fn set_row --dump p
+variant       program  set_row bytes   calls     cycles  per call    zp  other
+combine.tern       89          34       1         53        53     5      0
+halves.tern        73          18       1         31        31     7      0
+global.tern        85          26       1         43        43     7      0
+Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
+  combine.tern: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8
+  halves.tern: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8, set_row.t $0007 u16
+  global.tern: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8, t $0007 u16
+Results:
+  combine.tern: p = 18440
+  halves.tern: p = 18440
+  global.tern: p = 18440
+```
+
+Keep `t` local. A table of pointers (`data rows: [ptr u8; N]`) and `p = rows[y] + base`, with a `u16`
+`base`, is another good way when the addresses can be in a table.
+
+## 12. An index next to `p[k]`: compare with an `inline fn` that takes it `using X`
+
+`d[0]` through a pointer needs Y. With the loop's counter in X, another index in the same statement
+needs Y too, so Y is loaded again and again. An `inline fn` with the index `using X` leaves Y for the
+pointer, but the counter moves to memory, which costs cycles on every pass. Which is faster depends on
+the loop, so **measure both versions with `tern bench`**. Here the helper is faster: each pass draws
+three bytes, and the image is read through a pointer, which needs Y as well.
+
+```tern
+// three.tern
+data opaque: [u8; 128] = [(i * 37 + 11) % 256 for i in 0..128]
+data flip: [u8; 128] = [(i * 91 + 7) % 256 for i in 0..128]
+data image: [u8; 14] = [i * 9 for i in 0..14]
+var screen: [u8; 256]
+var d: ptr u8 @ zp
+
+fn draw(l: ptr u8) {
+    for i in 0..14 {
+        var a: u8 = l[i]
+        d[0] = (d[0] | opaque[a]) ^ flip[a]
+        var b: u8 = a ^ 5
+        d[1] = (d[1] | opaque[b]) ^ flip[b]
+        var c: u8 = a >> 1
+        d[2] = (d[2] | opaque[c]) ^ flip[c]
+        d += 16
+    }
+}
+
+fn main() {
+    d = addr(screen)
+    draw(addr(image))
+}
+```
+
+```tern
+// three_x.tern
+data opaque: [u8; 128] = [(i * 37 + 11) % 256 for i in 0..128]
+data flip: [u8; 128] = [(i * 91 + 7) % 256 for i in 0..128]
+data image: [u8; 14] = [i * 9 for i in 0..14]
+var screen: [u8; 256]
+var d: ptr u8 @ zp
+
+inline fn put0(b: u8 using X) { d[0] = (d[0] | opaque[b]) ^ flip[b] }
+inline fn put1(b: u8 using X) { d[1] = (d[1] | opaque[b]) ^ flip[b] }
+inline fn put2(b: u8 using X) { d[2] = (d[2] | opaque[b]) ^ flip[b] }
+
+fn draw(l: ptr u8) {
+    for i in 0..14 {
+        var a: u8 = l[i]
+        put0(a)
+        put1(a ^ 5)
+        put2(a >> 1)
+        d += 16
+    }
+}
+
+fn main() {
+    d = addr(screen)
+    draw(addr(image))
+}
+```
+
+```console
+$ tern bench --target c64 three.tern three_x.tern --fn draw --dump screen:20
+variant       program  draw bytes   calls     cycles  per call    zp  other
+three.tern        407          82       1       1775      1775     7    256
+three_x.tern      398          73       1       1626      1626     6    256
+Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
+  three.tern: d $0002 ptr u8, screen $0998 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
+  three_x.tern: d $0002 ptr u8, screen $098F [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
+Results:
+  three.tern: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
+  three_x.tern: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
+```
+
+Here it is slower: each pass draws one byte, and its index comes straight from an array, so it can be
+loaded into Y when it is needed and is never stored:
+
+```tern
+// one.tern
+data opaque: [u8; 128] = [(i * 37 + 11) % 256 for i in 0..128]
+data flip: [u8; 128] = [(i * 91 + 7) % 256 for i in 0..128]
+data image: [u8; 14] = [i * 9 for i in 0..14]
+var screen: [u8; 256]
+var d: ptr u8 @ zp
+
+fn draw() {
+    for i in 0..14 {
+        var a: u8 = image[i]
+        d[0] = (d[0] | opaque[a]) ^ flip[a]
+        d += 16
+    }
+}
+
+fn main() {
+    d = addr(screen)
+    draw()
+}
+```
+
+```tern
+// one_x.tern
+data opaque: [u8; 128] = [(i * 37 + 11) % 256 for i in 0..128]
+data flip: [u8; 128] = [(i * 91 + 7) % 256 for i in 0..128]
+data image: [u8; 14] = [i * 9 for i in 0..14]
+var screen: [u8; 256]
+var d: ptr u8 @ zp
+
+inline fn put(b: u8 using X) { d[0] = (d[0] | opaque[b]) ^ flip[b] }
+
+fn draw() {
+    for i in 0..14 {
+        put(image[i])
+        d += 16
+    }
+}
+
+fn main() {
+    d = addr(screen)
+    draw()
+}
+```
+
+```console
+$ tern bench --target c64 one.tern one_x.tern --fn draw --dump screen:20
+variant     program  draw bytes   calls     cycles  per call    zp  other
+one.tern        353          36       1        678       678     3    256
+one_x.tern      358          41       1        793       793     3    256
+Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
+  one.tern: d $0002 ptr u8, screen $0962 [u8; 256], draw.a $0004 u8
+  one_x.tern: d $0002 ptr u8, screen $0967 [u8; 256], draw.i $0004 u8
+Results:
+  one.tern: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
+  one_x.tern: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
+```
+
+The helper writes through a global pointer, with one function for each offset: a pointer or an offset
+passed as a plain parameter would be stored on every call. smashy smashy's `draw_lines` (`apple2.md`,
+section 6) is the three-byte kind: 2,565 cycles without the helpers and 2,326 with them.

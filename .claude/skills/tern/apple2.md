@@ -636,8 +636,14 @@ II+ has no such bit, and a IIc shows it only with its interrupts on: there, wait
   twice in a row, so that the screen always moves. The game then keeps its speed, whatever is on
   screen.
 - **The speed.** Leaving out every sixth frame gives 50 ticks a second on a 60 Hz machine, the speed
-  of a PAL C64 or Atari. A 50 Hz Apple II runs such a program at 41.7, and nothing here tells the
-  two apart.
+  of a PAL C64 or Atari. A 50 Hz machine must not leave any out, or it runs at 41.7.
+- **50 Hz on a IIe.** Time one frame at the start, as `init()` below does: 18,787 cycles after a blank
+  starts, a 60 Hz frame (17,030) is over and the next blank shows, but a 50 Hz one (20,280) is not.
+  A IIgs's faster CPU can look like 50 Hz to a loop that counts cycles, so tell it apart first: the ROM
+  routine at `$FE1F`, called with the carry set, clears it on a IIgs only. A IIgs keeps the 60 Hz rule
+  here, so a 50 Hz one runs at 41.7. An accelerator card in a IIe can fool the timing too. smashy smashy
+  does the same. AppleWin's `-50hz` and `-60hz` gave the right answer on a IIe. A IIgs was only
+  simulated in the test harness.
 
 ```tern
 // pace.tern
@@ -646,6 +652,7 @@ import apple2
 var rdvbl: u8 @ $C019               // bit 7: 0 in the vertical blank on a IIe, 1 on a IIgs
 var rom_id: u8 @ $FBB3              // $06: a IIe, IIc or IIgs
 var rom_id2: u8 @ $FBC0             // $00: a IIc
+fn not_a_gs(true using carry) -> bool using carry @ $FE1F
 
 const MAX_OWED = 3
 const MAX_SKIP = 2
@@ -653,8 +660,10 @@ const MAX_SKIP = 2
 // of work (section 11's game with its joystick centered). Set it for your program's tick.
 // One long wait cannot count a seed's passes: see section 8 before you use one.
 const DELAY = 79
+const FRAME = 84                    // apple2.wait(84): 18,787 cycles, between a 60 Hz and a 50 Hz frame
 
 var has_vbl: bool
+var hz50: bool                      // a 50 Hz IIe: a tick every frame
 var was: u8
 var sixth: u8
 var owed: u8
@@ -662,6 +671,12 @@ var skipped: u8
 
 fn init() {
     has_vbl = rom_id == $06 && rom_id2 != $00
+    if has_vbl && not_a_gs() {
+        while rdvbl < $80 { }       // until a blank starts
+        while rdvbl >= $80 { }
+        apple2.wait(FRAME)
+        hz50 = rdvbl >= $80         // not in the next blank yet
+    }
 }
 
 // Counts a frame when the bit goes from 1 to 0.
@@ -677,10 +692,12 @@ fn poll() {
     if now != 0 {
         return
     }
-    sixth += 1
-    if sixth == 6 {
-        sixth = 0
-        return                      // 60 frames, 50 ticks: leave this out for 60 ticks a second
+    if !hz50 {
+        sixth += 1
+        if sixth == 6 {
+            sixth = 0
+            return                  // 60 frames, 50 ticks: leave this out for 60 ticks a second
+        }
     }
     if owed < MAX_OWED {
         owed += 1
@@ -724,8 +741,9 @@ first version ran at 44 ticks a second on a II+:
 3. Check that the sum cannot pass 255 if it is a `u8`.
 4. Measure the speed with a joystick attached, since a II+ needs one (section 8).
 
-Its estimates now keep the game within about 6% of 50 ticks a second in the runs measured (49.0 to
-52.8, without pauses). Use a unit of a few hundred cycles, with `apple2.wait` in a loop as the delay.
+Its estimates keep the game within about 6% of 50 ticks a second in the runs measured (49.0 to 51.3
+now, and up to 52.8 in an earlier build, without pauses). Use a unit of a few hundred cycles, with
+`apple2.wait` in a loop as the delay.
 `apple2.wait(t)` takes `(26 + 27 t + 5 t t) / 2` cycles.
 
 ## 8. The keyboard, the buttons and the joystick
@@ -733,25 +751,20 @@ Its estimates now keep the game within about 6% of 50 ticks a second in the runs
 - **Keys.** `apple2.key()` takes a waiting key (bit 7 set), or returns 0. It sees presses, not holds.
   On a IIe or later, bit 7 of `$C010` says a key is down now, and `$C000` keeps its code after the
   key was taken. A read of `$C010` takes the waiting key, so read `$C000` first.
-- **One key at a time.** The keyboard gives only the last key pressed: the space bar hides an arrow
-  that is still held. When either key is let go while the other stays down, nothing changes. The Open
-  Apple and Solid Apple keys are the joystick's buttons 0 and 1 and work with any key, so make them
-  the keyboard's fire buttons.
-- **The space bar as fire or jump** needs three more things, or it stops the player, and only the first
-  press counts while another key stays down. `controls.tern` below does not do them; smashy smashy's
-  `apple2/input.tern` does:
-  - Keep the arrow held just before the space bar. Forget it when no key is down, when another key is
-    pressed, and after a time with no reads.
-  - Remember also that some other key (down, Esc) came before the space bar, though it gives no
-    direction: that key, or an arrow pressed before it, may still be down. Forget it when no key is
-    down. After a time with no reads, any key may be down, so start as if one came before.
-  - While an arrow or another key is remembered, take a new press of the space bar (bit 7 of `$C000`)
-    as fire pressed again, but not a repeat. AppleWin passes on Windows' repeats, up to 8 frames
-    apart when measured, so smashy smashy wants 10 reads since the last press or repeat. The first
-    repeat comes after a longer wait, so it still counts as a press. A real IIe's own repeat has not
-    been tried.
-- **Other keys pressed twice** have the same problem: with an arrow kept down, a second Esc is not
-  seen as a new press, so it does not end a pause. Smashy smashy does not solve this.
+- **An action held with a direction: use the Apple keys.** Open Apple and Solid Apple are the
+  joystick's buttons 0 and 1 (`$C061`, `$C062`), read apart from the keyboard. They can be held with
+  any key, whichever is pressed first, and let go at any time. In AppleWin they are Left Alt and Right
+  Alt. Name them on the title or the help page, since a player cannot guess them. A II+ has neither
+  key, but it needs a joystick anyway (below), which has the buttons.
+- **The space bar cannot be that action,** nor can any other key. The keyboard gives only the last key
+  pressed and whether any key is down. So the space bar hides an arrow that is still held, and an
+  arrow pressed while the space bar is held hides the space bar, which ends a jump early. When
+  either is let go while the other stays down, nothing changes. Code can guess some of this but not
+  all of it: smashy smashy tried, its jumps still went wrong, and it took the space bar out.
+- **A key pressed twice** has the same problem: with an arrow kept down, a second Esc is not seen as a
+  new press, so it does not end a pause until the arrow is let go or another key is pressed. smashy
+  smashy accepts this, since a key repeat could otherwise end the pause. AppleWin keeps Alt+Esc from
+  Windows, unless it was started with `-no-hook-system-key`.
 - **A II+ shows no held key** and has no up or down arrow. A game that needs holds needs a joystick
   there.
 - **The joystick** is two timers. A read of `$C070` starts them, and bit 7 of `$C064` (x) and `$C065`
@@ -823,7 +836,6 @@ fn read() -> u8 {
             $15 => j |= RIGHT
             $0B => j |= UP
             $0A => j |= DOWN
-            $20 => j |= FIRE
             _ => { }
         }
     }
@@ -837,18 +849,18 @@ smashy smashy a read took 1,450 to 2,200 cycles in the harness, about 1,750 on a
 longer the further right or down the stick is.
 
 **A random seed.** The Apple II has no timer and no random register. Count the passes of the wait for
-the player's first press, in a `u16`, and stop when a key or a button goes down. Counting only the
-ticks gives few seeds (256 with a `u8`), and a count that goes on to the end of the tick gives every
-press in one tick the same seed. Count in the waits on every machine, with a vertical blank or without. `pace.tern`'s II+ delay is
-one call, `apple2.wait(DELAY)`, with no passes to count in: presses in one tick would share a seed.
+the player's press of fire, in a `u16`, and stop when a button goes down. Do not stop at a key if keys
+do not start the game: one pressed before fire in the same tick would hide the time of fire's press.
+Counting only the ticks gives few seeds (256 with a `u8`), and a count that goes on to the end of the
+tick gives every press in one tick the same seed. Count in the waits on every machine, with a vertical
+blank or without. `pace.tern`'s II+ delay is one call, `apple2.wait(DELAY)`, with no passes to count in: presses in one tick would share a seed.
 Replace it with a loop of short waits that calls `count_wait()` in each pass, and measure the loop's
-length again. In smashy smashy a pass with `apple2.wait(8)` is about 321 cycles. A press in the
+length again. In smashy smashy a pass with `apple2.wait(8)` is about 317 cycles. A press in the
 tick's work, outside the waits, is still not told apart from others in the same work. A game that
 must repeat a run sets its own seed instead.
 
 ```tern
 // seed.tern
-import apple2
 import random
 
 var button: [u8; 2] @ $C061
@@ -856,7 +868,7 @@ var waited: u16
 
 // Call it in each pass of every wait, on the title too.
 inline fn count_wait() {
-    if (apple2.kbd | button[0] | button[1]) < $80 {
+    if (button[0] | button[1]) < $80 {
         waited += 1
     }
 }
@@ -1135,63 +1147,64 @@ fn main() {
 ```console
 $ tern --target apple2 game.tern
 Wrote game.system
-Code and data: $0800-$0EDF (1760 bytes)
-System file: 1760 bytes, loaded at $2000-$26DF; the startup code copies 1 area into place: $2000 to $0800, 1760 bytes
-Variables after the program: 6 bytes, up to $0F05, from $0F00, placed so that indexed reads do not cross a page: drawn $0F00, drawn_x $0F02, drawn_y $0F04
+Code and data: $0800-$0F02 (1795 bytes)
+System file: 1795 bytes, loaded at $2000-$2702; the startup code copies 1 area into place: $2000 to $0800, 1795 bytes
+Variables after the program: 6 bytes, up to $1005, from $1000, placed so that indexed reads do not cross a page: drawn $1000, drawn_x $1002, drawn_y $1004
 Program areas:
-  $0800-$1FFF: 1798 of 6144 bytes used
+  $0800-$1FFF: 2054 of 6144 bytes used
   $6000-$BEFF: 0 of 24320 bytes used
 Zero page:
 $50  1  apple2.draw_page
 $51  1  controls.has_stick
 $52  1  controls.shows_held
 $53  1  pace.has_vbl
-$54  1  pace.was
-$55  1  pace.sixth
-$56  1  pace.owed
-$57  1  pace.skipped
-$58  1  ship.x
-$59  1  ship.y
-$5A  1  ship.shots
-$5B  2  back
-$5D  2  dst
-$5F  1  main.before
-$60  2  apple2.clear.p
-$60  1  apple2.tone.h
-$60  1  controls.read.j
-$60  1  pace.poll.now
-$60  1  ship.move.j
-$60  1  show.page
-$61  1  controls.read.k
-$61  1  draw.x
-$62  1  controls.read.down
-$62  1  draw.y
-$63  1  controls.read_stick.j
-$63  2  draw.base
-$64  1  controls.read_stick._start
-$65  1  controls.read_stick.x
-$65  1  draw.i
-$66  1  controls.read_stick.y
-$66  1  draw._t1
+$54  1  pace.hz50
+$55  1  pace.was
+$56  1  pace.sixth
+$57  1  pace.owed
+$58  1  pace.skipped
+$59  1  ship.x
+$5A  1  ship.y
+$5B  1  ship.shots
+$5C  2  back
+$5E  2  dst
+$60  1  main.before
+$61  2  apple2.clear.p
+$61  1  apple2.tone.h
+$61  1  controls.read.j
+$61  1  pace.poll.now
+$61  1  ship.move.j
+$61  1  show.page
+$62  1  controls.read.k
+$62  1  draw.x
+$63  1  controls.read.down
+$63  1  draw.y
+$64  1  controls.read_stick.j
+$64  2  draw.base
+$65  1  controls.read_stick._start
+$66  1  controls.read_stick.x
+$66  1  draw.i
+$67  1  controls.read_stick.y
+$67  1  draw._t1
 ```
 
 - In `tern run` this program stops at `apple2.wait`, a ROM routine with no stand-in, or waits forever
   for a blank. Run it in AppleWin.
-- Use the arrow keys on a IIe, or a joystick on either machine. The space bar, an Apple key or a
-  joystick button clicks the speaker.
+- Use the arrow keys on a IIe, or a joystick on either machine. An Apple key or a joystick button
+  clicks the speaker.
 - In the test harness, on a IIe, a tick took 20,436 cycles, exactly 50 a second, and every tick was
-  drawn. The work of a tick was about 2,300 cycles with the keys and 3,800 with a joystick at its
-  center.
+  drawn. At 50 Hz a tick was a frame, 20,280 cycles. The work of a tick was about 2,300 cycles with
+  the keys and 3,800 with a joystick at its center.
 - On a II+ the delay decides the speed, about 48 to 54 ticks a second here with `DELAY = 79`,
   since reading the joystick takes a different time at each position:
 
   | Joystick on a II+ | Cycles a tick | Ticks a second |
   |---|---|---|
-  | centered | 20,429 | 50 |
-  | left, or up | 20,425, 20,423 | 50 |
-  | right, or down, also with another direction | 21,148 to 21,194 | 48 |
-  | left and up together: both timers stop early | 19,011 | 54 |
-  | not connected, so not read | 18,957 | 54 |
+  | centered | 20,441 | 50 |
+  | left, or up | 20,437, 20,422 | 50 |
+  | right, or down, also with another direction | 21,148 to 21,197 | 48 |
+  | left and up together: both timers stop early | 19,009 | 54 |
+  | not connected, so not read | 18,969 | 54 |
 
   With the first value tried for `DELAY` (84, from a guess of 1,600 cycles of work), a tick took 22,534 cycles with
   the joystick at its center, 10% too long. Measure the work, with the joystick connected.

@@ -533,6 +533,21 @@ goes to its place unchanged: `lda lo,y` / `clc` / `adc col` / `sta p` / `lda hi,
 instructions, 22 cycles). Workaround, as good: a `data` table of `ptr u8` (two byte tables underneath) plus a
 `u16`.
 
+**Also as good, the halves of a local `u16`:**
+
+```
+var t: u16 = 0
+t.lo = lo[y] + col
+t.hi = hi[y] ^ page
+p = t as ptr u8
+```
+
+As a whole function with its `rts`: 18 bytes and 31 cycles, the seven instructions above. The shift and the `|` are
+34 and 53, and the same halves of a global `u16` 26 and 43.
+
+**Sorted** (decision 2026-11-30): a technique, not a compiler change before the release. It is in guide 11.12 and the
+skill's `costs.md`, section 11. `draw_lines` does not change: its table of pointers costs the same.
+
 ### 7. A loop counter in X pushes every other index into Y, beside `p[k]`
 
 In `p[0] = (p[0] | opaque[b]) ^ flip[b]`, `p[0]` needs Y, and so does `[b]` while X holds the loop's counter.
@@ -543,6 +558,20 @@ to load Y (`l[i]`, `r[i]`). Counting in memory with `while` did not help: the co
 for the loop. Workaround: an `inline fn` that takes the byte `using X`. It writes through a global pointer, one
 function for each offset: passing the pointer and the offset copied them to its parameters on each call (an
 inline call's plain parameters are stored, constants too).
+
+**Sorted** (decision 2026-11-30): a technique, not a compiler change before the release. It is in guide 11.13 and the
+skill's `costs.md`, section 12, with the advice to compare both versions, since the helper moves the loop's counter
+to memory. Small loops of 14 passes, measured on 2026-11-30 (`tern bench`, C64, whole function):
+
+| Loop | Without the helper | With it |
+|---|---|---|
+| One byte a pass, its index read through a pointer | 833 | 808 |
+| Three bytes a pass, the first index read through a pointer | 1,775 | 1,626 |
+| One byte a pass, its index read from an array (`ldy image,x`) | 678 | 793 |
+| One byte a pass, its index two array bytes combined with `|` | 819 | 850 |
+| Three bytes a pass, each index two array bytes combined | 1,850 | 1,795 |
+
+So with one byte a pass the helper was slower when the index came from arrays. `draw_lines` does not change.
 
 ## V1 batch 4, Apple II step 3: the title and the attract pages (2026-11-29)
 
@@ -576,7 +605,7 @@ same, and in the listing and the `.lines` file only the main file's line numbers
 `io.load_bin()` needs `io`'s private 1 KB buffer, on a page boundary, and more bytes for its code, path and
 parameter lists. The buffer alone is more than the game has free, though 6 KB of page 2 would be free for it
 during a load. The decision (question 195) names `load_bin`, but its estimate of the room left (about 670 bytes)
-does not name the buffer. Workaround (provisional, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
+does not name the buffer. Workaround (kept, question 197): `title.load()` makes the OPEN, READ and CLOSE calls
 itself with `apple2.mli`, with the buffer at `$5C00`. Unlike `load_bin`, it loads to a fixed address, so it does
 not look at the file's type or aux type, and it cannot tell that a file is cut short.
 
@@ -870,7 +899,10 @@ instructions take at most 7 cycles in each read of the controls. The speeds and 
 not measured again, but the suite's tests of them pass. The AppleWin check of SCORING matched (0.00% different). The
 new sequences were not tried in AppleWin or on a real keyboard.
 
-## Requested by the developer: jump on the Apple keys (2026-11-30, not built)
+## Requested by the developer: jump on the Apple keys (2026-11-30, done)
+
+**Done on `v1-apple2-controls`** (the next section): the space bar was dropped, with its code and tests. The request
+as it was written:
 
 Played in AppleWin (enhanced IIe) after the merge: with the keyboard, the space bar cannot give a high jump with
 control in the air, since the IIe's keyboard gives only the last key and whether any key is down, so an arrow
@@ -880,3 +912,63 @@ keyboard, jump is a modifier key (Open Apple or Solid Apple; Left and Right Alt 
 developer: drop the space bar as fire (and with it `key_dir`, `key_age`, `NEW_PRESS` and their tests), or keep it
 as a fallback. Either way the help page, the README, the skill's Apple II page and the tests change with it. A
 II+ loses nothing: its keyboard shows no key held, so it already needs a joystick.
+
+## V1, Apple II controls and 50 Hz (2026-11-30)
+
+**1. Fire is the buttons only.** The space bar does nothing. `key_dir`, `OTHER`, `key_age`, `NEW_PRESS` and
+`draw_level()`'s reset are gone: 115 bytes less with the new text (22,231). The title says PRESS FIRE OR OPEN APPLE,
+since a player with a keyboard sees it before HOW TO PLAY. HOW TO PLAY has a new line, FIRE - OPEN APPLE OR SOLID
+APPLE, on row 9, and the line below it moved from row 10 to 11. The overlay is 2,038 bytes.
+
+`input.count_wait()` stopped at any key. A key pressed before fire in the same tick then hid the time of fire's
+press: with the old line, the new test (8 presses of fire in one tick, after a key) fails on a IIe and on a II+. Now
+only the buttons stop it. That also makes a pass of a II+'s wait 4 cycles shorter: a unit is about 317 cycles (it
+was 321), and a tick of 64 about 20,300. The estimates themselves did not change.
+
+**2. 50 Hz on a IIe: it fits,** in 32 bytes more (22,263). There are 8 bytes free at the end of `$1FFF` and 363 after
+the variables. `start_frame_irq()` waits for the start of a blank, then for `apple2.wait(84)`, 18,787 cycles. A 60 Hz
+frame (17,030 cycles) is then over, and `$C019` shows the next blank. A 50 Hz frame (20,280) is not over, and it
+shows the picture. The harness's frames of 275 lines count as 60 Hz and of 300 as 50 Hz. The ROM routine at `$FE1F`
+tells a IIgs (Apple's technical note Misc #7; only summaries of it in search results were read). Without that check,
+the harness's 50 Hz IIgs at a IIe's speed is taken for a 50 Hz IIe. An accelerator card in a IIe could also be taken
+for 50 Hz (worked out, not run).
+
+**3. The speeds, measured again** (scratch runs in the harness, not committed): 6,000 frames each on levels 1, 5, 9, 14
+and 20, with 4 scripts each. One script of each 4 has no input in play (the joystick stays centred); the others are
+pseudo-random. A second is 1,021,800 cycles at 60 Hz and 1,014,000 at 50 Hz (60 or 50 whole frames). There were no
+index errors.
+
+| Machine | Runs | Ticks a second | Longest gap between polls |
+|---|---|---|---|
+| IIe, keys, 60 Hz | 20 | 49.90 to 50.08 | 3,552 |
+| IIe, keys, 50 Hz | 20 | 49.96 to 50.10 | 3,552 |
+| IIe, joystick, 60 Hz | 20 | 49.24 to 50.06 | 3,538 |
+| IIe, joystick, 50 Hz | 20 | 49.13 to 50.08 | 3,552 |
+| II+, joystick, 60 Hz | 20 | 49.02 to 51.30 | not used there |
+
+A blank is 4,550 cycles at 60 Hz and 7,800 at 50 Hz. The scripts are not those of the sections before, so their gaps
+(3,525) are not compared with these. A 50 Hz II+ was not run.
+
+**4. AppleWin** (1.32.1.0, an enhanced IIe, no joystick, window messages as the keys):
+
+- **The reads:** a probe with the game's own `input` and `video` modules printed what was held and pressed. Left Alt
+  and Right Alt were tried with the left arrow, and Left Alt with the right and down arrows and with Esc, with the
+  key or Alt first for the right arrow and Esc. All 25 changes were as expected, at 60 Hz and at 50 Hz. The space bar
+  gave none.
+- **50 Hz:** with `-50hz` the probe showed `hz50` as 1, and with `-60hz` as 0, so `$FE1F` in the IIe's real ROM keeps
+  the carry. Ticks were not counted in AppleWin.
+- **The game at 50 Hz:** the space bar did not start it, and Left Alt did. Right with Left Alt jumped to the right.
+  Right Alt with Esc, with the right arrow down and the player in the air, paused it. A second Esc with the arrow
+  still down did not end the pause (the known limit). The title and HOW TO PLAY were looked at, at AppleWin's default
+  rate. The SCORING check matched at 30 s (0.00% different).
+- **Alt+Esc in Windows:** AppleWin's manual says that it keeps Alt+Esc from Windows unless it is started with
+  `-no-hook-system-key`, so pausing during a jump should not switch windows. **Nobody has pressed it on a real
+  keyboard:** window messages do not go through Windows' shortcuts.
+
+**Tests:** either Apple key with each arrow and Esc, with either first, and with another arrow pressed while fire is
+held; the jump's height (93 pixels, 23 when the key is let go after 10 ticks, and 93 with the arrow changed on the
+way up); the space bar in play, on a II+ and on the title; the seed with a key pressed first; which machines count as
+50 Hz; the ticks in 300 frames (250 on a 60 Hz IIe, 300 at 50 Hz, 250 on a IIgs at either rate); the known result and
+the sprites at 50 Hz too. Four changes were tried alone, and each fails at least one test: `count_wait()` also
+stopping at a key, only button 0 as fire, no check for a IIgs, and the skip also at 50 Hz. The 60 Hz known results did
+not change, and the C64's and the Atari's builds are byte for byte the same.

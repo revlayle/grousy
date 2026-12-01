@@ -12,14 +12,14 @@ Only the compiler is needed: the art is in `data/` in the form the build reads. 
 ```
 tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
 tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,346 bytes, and attract.bin
+tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,263 bytes, and attract.bin
 ```
 
 In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
 Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
 VICE, `.lbl` for Altirra, `.sym` for AppleWin). The Apple II has its own main file, which adds the `memory` block
 that keeps the program off the hi-res pages and has an overlay area in page 2: the same build writes the overlay,
-`attract.bin` (2,053 bytes: the title and the pages).
+`attract.bin` (2,038 bytes: the title and the pages).
 
 ## Run
 
@@ -29,14 +29,30 @@ that keeps the program off the hi-res pages and has an overlay area in page 2: t
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
 - **Apple II** (in progress): put the `.system` file and the overlay on a ProDOS disk (in the Tern repository, in
   PowerShell, ``pwsh tests/tools/apple2-disk.ps1 smashy-smashy.system smashy.po attract.bin@`$4000``) and boot it, on
-  a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game. A joystick, or on a IIe the arrow keys with Open Apple or the space bar as fire. The keyboard gives only the last key pressed, so the space bar keeps the left or right arrow held just before it.
+  a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game.
+  - **Controls:** a joystick (a II+ needs one), or on a IIe the arrow keys, with Open Apple or Solid Apple as fire.
+    Those are joystick buttons 0 and 1; in AppleWin they are Left Alt and Right Alt. With an arrow kept down, a
+    second Esc is not seen, so the game stays paused until the arrow is let go or another key is pressed. AppleWin
+    keeps Alt+Esc from Windows, so pausing during a jump should not switch windows there. With its
+    `-no-hook-system-key` switch, Windows gets Alt+Esc instead.
+  - **Speed,** in ticks a second (50 is the C64's speed), from play in the test suite's emulator, 20 runs of 6,000
+    frames for each row:
+
+    | Machine | Ticks a second |
+    |---|---|
+    | IIe with the keys, 60 Hz / 50 Hz | 49.9 to 50.1 / 50.0 to 50.1 |
+    | IIe with a joystick, 60 Hz / 50 Hz | 49.2 to 50.1 / 49.1 to 50.1 |
+    | II+ with a joystick, 60 Hz | 49.0 to 51.3 (an earlier build: up to 52.8, about 6% fast) |
+
+    The IIgs and the IIc are not tested. From the code, a 50 Hz IIgs runs at 41.7: the game always leaves out every
+    sixth frame on a IIgs, since its faster CPU could be taken for a 50 Hz machine.
 
 ## Controls
 
 | | |
 |---|---|
 | Left / right | run |
-| Fire | jump; hold it for a higher jump |
+| Fire (Open Apple or Solid Apple on a IIe's keyboard) | jump; hold it for a higher jump |
 | Down in the air | smash down |
 | Fire on the title | start a game |
 | Run/Stop (C64), Esc (Atari, Apple II) | pause and resume |
@@ -73,7 +89,7 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   colours. The sprites (`sprites`) are drawn in software on the page not on show, each frame stored once
   and shifted and masked through tables; erasing one draws the map's tiles again. No scrolling, so the actors
   jitter and the speaker thumps in place of the shake. The logic runs 50 ticks a second, counted from the vertical
-  blank on a IIe and estimated from the work done on a II+; the drawing, about every second tick (on a II+ with
+  blank on a IIe (which times a frame at the start to tell 50 Hz from 60) and estimated from the work done on a II+; the drawing, about every second tick (on a II+ with
   a joystick about two in five), gives way when a tick is due. Speaker sound. The title is lo-res with four lines of text; it and the pages (`attract`) are an
   overlay in hi-res page 2's memory, which the game draws over, so `title` loads it again after each game.
 
@@ -91,16 +107,16 @@ none of these, so these results are the test harness's.
   kills, high score, the screen and the sprites after 2,500 frames of a scripted joystick (through the title into
   a game, running, jumping and smashing; the first game ends and the second is being played).
 - `expected/apple2-tick-2000.txt` (Apple II): the game logic's state after 2,000 ticks of play, over more than one
-  game, each with a set seed, the script going on by ticks, on a IIe with the keys and a II+ with the joystick. It does not depend on how fast the code runs.
+  game, each with a set seed, the script going on by ticks, on a IIe with the keys (at 60 and 50 Hz) and a II+ with the joystick. It does not depend on how fast the code runs.
 - `expected/levels.txt` (the C64, the Atari and the Apple II): 20 levels generated from set seeds, with their
   platforms and links, and a hash of their route tables. Every machine is compared with this one file.
-- More Apple II tests (`Apple2Chips`: the vertical blank, the keyboard, a
-  button and a joystick) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; check
+- More Apple II tests (`Apple2Chips`: the vertical blank at 60 or 50 Hz, the keyboard, the
+  buttons and a joystick) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; check
   a II+'s speed with the joystick on three levels, and each game's random seed on both machines; play a scripted
-  game on a IIe (level 1 with the keys, level 5 with the joystick) and check the background of both pages, the
-  player's pixels, the ticks and the time between polls; check the joystick's limits, the space bar pressed
-  with an arrow or another key held (on the reads, as two jumps to the right in play, and after READY?), and that each burst of
-  noise differs; complete a level; load the title again after a game, or wait for the disk;
+  game on a IIe at 60 and 50 Hz (level 1 with the keys, level 5 with the joystick) and check the background of both pages, the
+  player's pixels, the ticks and the time between polls; check which machines are taken for a 50 Hz IIe, and the ticks at both rates
+  (also on a simulated IIgs); check the joystick's limits, the Apple keys with each arrow and Esc, how high a jump
+  goes when its key is let go early, that the space bar does nothing, and that each burst of noise differs; complete a level; load the title again after a game, or wait for the disk;
   and time the title and the pages on both machines.
 - With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
   (an 800, PAL, `expected/altirra-800-pal-scoring.png`) and in
