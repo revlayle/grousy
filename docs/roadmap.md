@@ -895,9 +895,26 @@ Decision 2026-11-30 (the developer's request, and question 194). Changes smashy 
 
 Done when: fire is the buttons only, with its tests; the 50 Hz change is built with its tests, or left out with its size recorded in `gaps.md`; the known results pass; the AppleWin checks are done; the help page, the README and the skill match; and gaps 6 and 7 are in `costs.md` and sorted in `gaps.md`.
 
+### V1: Atari treasure colours, a test (small, after smashy smashy's NES batch, or earlier when the developer asks)
+
+Decision 2026-11-30. A test to see whether more treasure colours are worth adding to smashy smashy on the Atari. **It does not change the game:** it uses a scratch build that is not committed, and the developer decides from the pictures. It does not hold up the NES batch or the release.
+
+The colour is in each treasure's own characters, so it works wherever the treasure is. Treasures can touch, side by side and stacked: the 3-cell spacing holds only when a level is made, not for the ones enemies drop (`enemies.drop()`, `fall_treasures()`). So nothing that sets a colour for a whole row or needs a gap between treasures is tried.
+
+- **The five looks of a tier:** gold (PF3, as now), red (PF2, the high bit clear), silver (the body's pixels as PF1), dark grey (as PF0), and two-tone. Two-tone either sets the high bit for each character (`draw_tile()` now uses the same one for all four) or is made of PF0, PF1 and PF3 pixels. Silver and dark grey need other pixels for the highlight and shadow. Try more than one version of a look where it helps, and choose which of the five types gets which look.
+- **Pictures in Altirra**, on an 800 (PAL) and an 800XL (NTSC), of all three tiers' shapes, each with and without today's marks (dots and bar), next to today's game:
+  - all five types in one row, 3 columns apart;
+  - all five touching, side by side and stacked, with different types next to each other;
+  - in a real level, among bricks, enemies and the floor. By the code, a treasure cannot be in the floor's rows, where PF2 is blue: check that the row above them still shows red;
+  - the SCORING page.
+- **Record in `gaps.md`:** what was tried, the pictures' findings (dark grey on black, red next to bricks and enemies), and the bytes and cycles that the best version would add, for tile drawing too. The pictures are kept for the developer, outside the repository.
+- **Then the developer decides:** add the colours (and whether to keep the marks), or keep today's gold treasures with marks. A spec session records the decision, and schedules the change if there is one. The findings about mode 4's colours may go in the skill's Atari page then.
+
+Done when: the developer has seen the pictures, the findings are in `gaps.md`, and the game's builds are unchanged.
+
 ## First release (after R7)
 
-Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1, V1 fixes, V1 fixes 2, MMC1 and the MMC1 follow-up are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
+Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test does not hold up the release), V1 fixes, V1 fixes 2, MMC1 and the MMC1 follow-up are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
 
 ## After the first release
 
