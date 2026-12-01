@@ -231,12 +231,35 @@ public sealed class PluginTests : TempFolderTest
         Assert.Equal("Write 'fn leave()' in the main file", d.Suggestion);
     }
 
-    [Fact]
-    public void A_program_with_main_cannot_export_a_module()
+    private const string ModuleWithMain = "'export level_api' builds a binary that plugs into level_api's jump table, which a program with 'main' does not. ";
+
+    private const string OwnFunctions = "Write the program's own functions instead: 'export f, g @ address'";
+
+    // The NES, which never suggests removing main, is in NesTests.
+    [Theory]
+    [InlineData("export level_api", OwnFunctions + ", or remove 'main'")]
+    // A line that names more than the module is an error without main too.
+    [InlineData("export level_api, go", OwnFunctions)]
+    [InlineData("export go, level_api", OwnFunctions)]
+    [InlineData("export level_api, level_api", OwnFunctions)]
+    [InlineData("export level_api @ $0900", OwnFunctions)]
+    public void A_program_with_main_cannot_export_a_module(string export, string fix)
     {
         Write("level_api.tern", LevelApi);
-        var e = Assert.Throws<CompileError>(() => TernCompiler.Compile("import level_api\nfn main() { }\nexport level_api @ $0900", sourcePath: PathOf("host.tern")));
-        Assert.Equal("'export level_api' builds a binary that plugs into level_api's jump table, which a program with 'main' does not. Write the program's own functions instead: 'export f, g @ address'", e.Description);
+        foreach (var platform in Platform.All.Where(p => !p.CartridgeRequired))
+        {
+            var e = Expect.Error(() => TernCompiler.Compile("import level_api\nfn main() { }\nfn go() { }\n" + export, platform, sourcePath: PathOf("host.tern")),
+                4, 8, ModuleWithMain + fix);
+            Assert.Single(e.All);
+            Assert.Equal(fix, Tern.Compiler.Tools.Diagnostic.From(e, "host.tern").Suggestion);
+        }
+    }
+
+    [Fact]
+    public void Removing_main_from_a_program_that_exports_only_a_module_gives_a_binary()
+    {
+        Expect.Message(Error(Level + "\nfn main() { }\n"), 6, 8, ModuleWithMain + OwnFunctions + ", or remove 'main'");
+        Build(Level);
     }
 
     // ---------- Done when (roadmap M21): the example ----------

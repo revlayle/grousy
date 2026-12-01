@@ -4,6 +4,33 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **NES messages** (roadmap section of that name; spec 12.2 and 12.3; decisions 2026-12-01, questions 202 and 203).
+- **Branch:** `nes-messages`, from `main` at `86cb1fb`. All of the milestone is done; not reviewed yet. `dotnet test` passes: 12,057 compiler tests on the C64 (6 skipped: `TERN_COMPARE` and the five `TERN_REAL` checks) and 50 CPU tests. The compiler tests without the C64 ones pass with `TERN_TARGET` nes, atari and apple2 (11,474 on each, 4 skipped). Only error messages change. No benchmark changed.
+- **Waiting:** nothing blocks. Question 205 is new and does not block.
+- **Done:**
+  1. **A vector that names `mmc1.select`** (`f515909`, `Checker.CheckBankSelection`): the decision's text. The name is the one on the `data` line, so in a module it is `irq_vector`, not `music.irq_vector`. The error's place and the message for other handlers did not change.
+  2. **`export` without an address in a program with `main`** (`299ce58`, `Checker.ExportWithoutAddress`): the roadmap's texts, at the first name on the line.
+     - **Functions:** the NES has its own message. The other targets' message did not change.
+     - **A module** (`Checker.ModuleWithMain`, also used for a module with an address): checked before the message about addresses, on every target. ", or remove 'main'" comes only when the line has one name and the target is not the NES (question 205).
+     - **`ModuleOnExportLine`** is now the only lookup of a module on the export line. `NoMainOnCartridge` had its own copy; its messages did not change.
+     - **Where the texts are:** in the `new CompileError(...)` calls, because `FixSentenceTests` checks only messages written there.
+  3. **Tests**, with each message's text and place, and the fix that `--json` gives:
+     - **`NesTests`:** six kinds of export line on all three boards. `export f @ $E000`, `export f, g @ $E000` and no export line each build with `main` on each board.
+     - **`PluginTests`:** five kinds of line with a module, on the C64, the Atari and the Apple II. Another test follows "remove 'main'" on the C64, and the binary builds.
+     - **`NesMmc1Tests`:** the vector's three cases, in the main file and in a module.
+     - The existing rows for functions on other targets (`BinaryTests`, `PluginTests`) pass unchanged.
+  4. **The skill** shows none of these messages, so it did not change.
+  5. **Cleanup in this file,** as the roadmap lists it. The note on reserved words is kept, since the spec does not say that `import`, `private` and `volatile` are reserved.
+- **Builds compared with `main`'s compiler** (`86cb1fb`, against `299ce58`): the `.tern` files with a `main` or an `export` line at the start of a line in `examples/`, `validation/` and `tests/benchmarks/`, for their path's target, or tried for all four when the path names none. That is 163 tries, made twice, since the plug-ins in `examples/c64/plugins/` need the `game_api.tern` that `game.tern` writes. In the second pass each compiler built 131. The other 32 fail with both: NES tries, at smashy smashy's shared main file and at benchmarks that name no board. All files written are the same, and so is all printed output (errors too), apart from the two copies' folder names.
+- **Not checked:** nothing was run in VICE, Altirra, AppleWin or Mesen, since no compared program's files changed.
+- **Seen, not changed:** the compiler warning CS8602 at `Checker.Banks.cs:33` (`CheckBoardModules`), already listed under the MMC1 follow-up.
+- **Next step:** `/review nes-messages`, then `/merge nes-messages`. After the merge, the spec session updates spec 12.2 (`mmc1.select`) and 12.3, which say that these messages are not built yet, and answers question 205. After that comes smashy smashy's NES batch (roadmap V1). From the Apple II controls, the developer still needs to try the Apple keys and Alt+Esc on a real keyboard, and to listen to the sound.
+- **Methods over 100 lines:** none added.
+
+### V1, Apple II controls and 50 Hz (merged into `main` at `eacccec`)
+
+As it was before the merge. The review of its suggestion was ready (`6b4a21c`).
+
 - **Milestone:** **V1: Apple II controls and 50 Hz** (roadmap section of that name; decisions 2026-11-30: the Apple keys, question 194, and gaps 6 and 7).
 - **Branch:** `v1-apple2-controls`, from `main` at `a249add`, with `main` at `289dab8` merged in (the first review, `docs/reviews/v1-apple2-controls.md`: **ready**, one suggestion, done below). All of the milestone is done. It changes `examples/smashy-smashy/` (its Apple II front end, `README.md` and `gaps.md`), the Apple II test harness and tests, the skill and this file, with no compiler or library change. `dotnet test` passes: 12,034 compiler tests on the C64 (6 skipped: `TERN_COMPARE` and the five `TERN_REAL` checks) and 50 CPU tests. `ValidationTests` and `SkillTests` without the C64 tests also pass with `TERN_TARGET` apple2, atari and nes (72 passed and 3 skipped on each); the whole suite was not run on them, and nothing was run on them again after the suggestion, since only comments and `gaps.md` changed. No benchmark changed. The C64's and the Atari's builds of smashy smashy are byte for byte the same as before.
 - **The review's suggestion, done** (`9dc0509`, not reviewed yet): the comments in `input.tern`, `title.tern` and `video.tern` no longer say "provisional", and give the decision's date (2026-11-30). `gaps.md` (gap 9) also called question 197 provisional, which the review did not list, and now says "kept". No "provisional" is left in `examples/`. The long line in `video.tern` is wrapped. The three programs, `attract.bin` and the Apple II's listing, labels and `.lines` file are the same as before the edits, built with the same compiler (the other two machines' listings were not compared). `dotnet test` passes with the same counts.
@@ -1415,16 +1442,13 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-- **204 (V1, Apple II controls; not blocking): guide 11.13 does not say that the helper can be slower.** Its one-byte loop saves about 2 cycles a pass. When the index comes straight from an array (`ldy image,x`), the plain loop stores nothing, and the helper was slower: 678 cycles to 793 for one byte a pass. With an index made of two array bytes it was 819 to 850 for one byte, and 1,850 to 1,795 (faster) for three. With the index read through a pointer it was faster: 833 to 808 for one byte (25 cycles, as in the guide's 769 to 744), and 1,775 to 1,626 for three. `costs.md`, section 12, shows one of each kind. Should the guide add the slower case?
+- **205 (NES messages; not blocking): `export level_api, level_api` in a program with `main`.** The roadmap adds ", or remove 'main'" "when the line names only the module". This line does, but twice. Built (provisional): no ", or remove 'main'", since the line is an error without `main` too ("Remove the second 'level_api'"), which is the decision's reason for leaving it out when the line also names functions. Keep that?
 
-- **202 (MMC1 follow-up; not blocking): the messages about `export` on the NES.**
-  - (a) Built (provisional): the new error's fix depends on the `export` line. For `export f` it is the roadmap's text. For `export f @ $E000` it is only "Add 'fn main()'". For a module (`export level_api`), with or without an address, it is "Add 'fn main()', and remove the 'export' line", since a program with `main` cannot export a module. Keep that?
-  - (b) Not changed, since the roadmap keeps all other messages: `export f` without an address in a program **with** `main` still says, on the NES too, "'export' alone builds a binary for another program to call, which has no 'main'. Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'". On the NES, removing `main` now leads to the new error. `$0900` is not in ROM, so using it is an error too ("The export table at $0900-$0902 is not in a program or reserved area"). Proposed for the NES: "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line".
-- **203 (MMC1 follow-up; not blocking): the text for a vector that names `mmc1.select` itself.** The milestone moved the error but gave no new text, so it still reads "The interrupt handler 'mmc1.select' reaches 'mmc1.select' (mmc1.select), and an interrupt between the five writes ...". Proposed: "The vector 'irq' names 'mmc1.select', and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only". Change it?
+- **176 (review R5, finding 4): what a `///` comment belongs to. Waiting for M28** (decision 2026-11-21): M28's spec session decides the rule, and the built rule stays until then. Built: the `///` lines go to the next token, also across blank lines and plain `//` comments (Rust's rule), and only top-level functions, variables, constants and structs keep them (`Doc`). Spec 2 says nothing about doc comments yet. For M28: confirm the rule, and say whether a `///` before a statement, a struct field or a parameter means anything (now it is dropped silently).
 
-- **190 (V1 batch 3, Atari): smashy smashy on an NTSC Atari runs 20% faster.** The shared logic steps once per frame, and the C64 version is PAL only (50 frames a second: the 60-second timer, `READY_FRAMES` 150 for 3 s, speeds in pixels per frame). The Atari comes as PAL and NTSC machines; on NTSC (60 frames a second) everything, the timer included, runs 20% faster, as Altirra shows. Built: that (provisional). Options: (a) as built, a known difference of the NTSC machines; (b) the front end skips one tick in six on NTSC (`video.wait_frame()` waits two frames every sixth), so the game's speed and timer match PAL at the cost of a slight judder; (c) the shared timer and speeds in time instead of frames (a change to the shared logic and to the C64's frame-for-frame match with Prog8). The Apple II has no frame rate of its own, and the NES batch will meet the same question (an NTSC NES).
+Questions 202-204 were settled on 2026-12-01 (decisions.md): 202 (a) as built; 202 (b) and 203 are built on `nes-messages`; 204 is in guide 11.13.
 
-- **191 (V1 batch 3, Atari): smashy smashy's frame time on the Atari.** The sprites cost `render()` about 6,900 cycles a frame (plain Tern: the sort, the slot search, the DLIs' tables, the drawn parts), on top of the logic's 8,100; after ANTIC's DMA a PAL frame leaves about 19,000-20,000, an NTSC frame about 15,000. Built: plain Tern; PAL overruns about 1% of play frames, NTSC about a third (`gaps.md`, Atari step 5). Options: (a) as built, recorded; (b) `render()`'s hot path in assembly (the roadmap's rule for the ports: plain Tern where it is close enough, assembly with its numbers recorded where not), aiming at about 3,000 cycles; (c) a different sprite scheme with less bookkeeping (e.g. fixed slots for the player and popups, multiplexing only the enemies). Asked in the session (2026-11-23): the developer takes it to the spec session.
+Questions 190-191 were settled on 2026-11-23 (decisions.md): 190, 50 ticks a second on an NTSC Atari too; 191, `render()` stays plain Tern.
 
 Questions 192-194 and 196-201 were settled on 2026-11-30 (decisions.md): 196, 197, 199 and 200 as built. 192's Atari figures are in the guide, and 193's patterns are in `.gitignore`. 194's 50 Hz part is in the milestone "V1: Apple II controls and 50 Hz", and the rest is as built. 198, and the part of 201 that changed, are built on `mmc1-followup`. Gaps 6 and 7, which 198's entry also named, were settled the same day as techniques to document, in that V1 milestone too.
 
@@ -1438,19 +1462,11 @@ Questions 182-183 were settled on 2026-11-21 (decisions.md): as built.
 
 Questions 179-181 were settled on 2026-11-21 (decisions.md): 181's fixes are the V1 fixes milestone (built on `v1-fixes`) and its 5% threshold is in the roadmap; 180's gaps 27-29 are spec 11 rows and `keeps` on functions (built); 179, `validation/`, is the coding session's (Galaxy Stars is copied there at the end of batch 1, not done yet).
 
-- **178 (R8, review R6 suggestion 7): the bool-to-number message for a literal.** Built: `x = b` says "Convert with 'b as u8' (0 or 1), or use 'if' to choose another number", as the roadmap gives it; for the literal `true` or `false` it says "Write 1 for true, 0 for false" instead, since converting a literal is not what a user means. Provisional. Keep the literal's own message, or use the one message everywhere ("Convert with 'as u8' ...")? The skill's example (`total = true`) now shows the literal's message.
-
-- **177 (R6, tools 7): where a message's fix sentence starts.** Built: an error is one text, and `Diagnostic.FixStart` finds the fix by the first sentence (after ". " or "; ") that starts with a `FixVerbs` word; `--json`'s suggestion and the "(called from ...)" note both use that place. Provisional. The review asks for the suggestion not to be cut out by words; the alternative is a `CompileError(pos, problem, fix)` at each of the ~460 places that make one. Should messages carry the fix as its own part (then `FixVerbs` becomes a check of the fix's first word, not the way to find it)?
-
-- **176 (review R5, finding 4): what a `///` comment belongs to.** Built: the `///` lines go to the next token, also across blank lines and plain `//` comments (Rust's rule), and only top-level functions, variables, constants and structs keep them (`Doc`). Spec 2 says nothing about doc comments yet. For M28: confirm the rule, and say whether a `///` before a statement, a struct field or a parameter means anything (now it is dropped silently).
-
-- **175 (review R4, suggestion 1): idle input in `tern run`.** Since question 171, `tern run` fills all of memory with the seeded bytes before the machine's `Start`, so I/O registers and OS variables the ROM sets read pseudo-random values: the Apple II's keyboard `$C000` reads `$C6` (a key pressed), the C64's `$DC00` reads `$97` (joystick right), `$D012` reads `$18`; before, they read 0, which was also wrong (`$DC00 = 0` is every direction pressed). Question 171 speaks of memory the program never wrote, to catch reads of uninitialized RAM; input registers hold "no input" on the machine. Should each machine's `Start` set the idle values (`$C000` below `$80` on the Apple II, `$DC00`/`$DC01 = $FF` on the C64, `CH ($2FC) = $FF` on the Atari, ...), or is `--set` the way to give them? Answered (decision 2026-11-21: idle values in each `Machine.Start`) and built in R8 (`798284b`); the `SkillTests` outputs did not move after all (R8 table).
-
-- **174 (R4, tests 12): the library tests' fake ROMs stay.** `IoTests.FakeKernal`, `AtariIoTests.FakeCio` and `Apple2IoTests.FakeMli` model a disk that can be written to, a full disk, injected failures and recorded calls, which `tern run` does not have: its stand-ins only read the build's overlay files, and a call that writes stops the run. Folding them into `tern run` would change what `tern run` does, so R4 (behavior-neutral) leaves them; the traps that only copied a stand-in are gone. Provisional. Should `tern run` model a writable disk (then the fakes become its stand-ins), or do the fakes stay as the tests' programmable disk? And where do the real-emulator runs (`TERN_REAL=1`, the finding's main fix) go: R6 (the rest of theme 7) or after the release?
+Questions 174, 175, 177 and 178 were settled on 2026-11-21 (decisions.md): 174, 177 and 178 as built (174's real-emulator checks became part of V1, and 177's separate fix is M28's); 175 is built in R8 (`798284b`).
 
 Questions 170-173 (from R1, R2 and R3) were settled on 2026-11-15 (decisions.md) and are built at the start of R4 (173 as built).
 
-- Provisional (R1): "the bus log on for the whole suite" (roadmap R1, done when) is read as: every `Run` can log (`watch:`), and every test that checked volatile reads or writes by counting listing lines now uses the log. The log does not check anything by itself, since only the test knows what the source reads and writes.
+- Accepted (R1; decision 2026-12-01): "the bus log on for the whole suite" (roadmap R1, done when) is read as: every `Run` can log (`watch:`), and every test that checked volatile reads or writes by counting listing lines now uses the log. The log does not check anything by itself, since only the test knows what the source reads and writes.
 
 Questions 157-169 (from M27) were settled on 2026-11-14 (decisions.md): as built, except 160, 166 and 169 (errors), built on `m27-followup`.
 
@@ -1464,17 +1480,7 @@ Questions 131, 132 and 136 were settled on 2026-11-13 and are built on `m25-atar
 
 Questions 133, 134 and 137 (from M25) were settled on 2026-11-13 (CLAUDE.md, the guide, `.gitignore`; decisions.md for 137).
 
-Open, from the encodings milestone (provisional, as built):
-
-124. **`pub encoding`.** Spec 2.1 says "a module's `pub encoding` is used with the module's name" and "`encoding` is a word only at the start of a top-level declaration (after `pub`)"; spec 13 also mentions `pub` declarations. Tern has no `pub`: a module's top-level declarations are public unless `private` (2.2), and the parser treats `pub fn` as a word from another language. Built: an encoding is public unless `private encoding`, like other declarations. Proposed: write "a module's encoding" and "(after `private`)" in 2.1, and drop `pub` from 13.
-125. **Details of the encoding declaration** the spec does not state. Built:
-     - A byte may be any constant expression with a value 0-255 (`'A'..='Z' = LETTERS`), not only a literal.
-     - A range is written with `..=` only; `'a'..'z'` is an error ("A range of characters includes its last one. Write '..='"), as is a range that goes down (`'Z'..='A'`).
-     - `'\0'` and `'\$NN'` cannot be listed (they are bytes, not characters); `'\n'`, `'\''`, `'\\'` can.
-     - A declared encoding may not have a built-in's name (`encoding screen { }` is an error), since the prefix would have two meanings.
-     - Encoding names share the module's namespace with its other declarations: `var tiles` and `encoding tiles` in one file are "already declared". Since encodings are declared first, the error is at the other declaration, whichever comes first in the file.
-     - `default encoding` may name a built-in encoding (`default encoding screen`), and a module's encoding (`font.tiles`).
-     - An unused encoding of the main file, or a private one of a module, is warned (spec 13 lists encodings).
+Questions 124-125 were settled on 2026-11-13 (decisions.md): as built.
 
 Questions 126-130 were settled on 2026-11-13 (decisions.md): 126, 127, 129 and 130 as built; 128 (assert in a const fn) is built in the M24 follow-up.
 
@@ -1497,4 +1503,4 @@ Questions 1-63 and 65-75 are settled (decisions.md; 44, 45 and 59-63 on 2026-11-
 
 ## Provisional choices made while coding
 
-Listed as questions 32-37 and 183 above. Also: `import`, `private` and `volatile` are reserved words.
+Question 205 above; the rule in question 176 stays as built until M28. Also: `import`, `private` and `volatile` are reserved words.

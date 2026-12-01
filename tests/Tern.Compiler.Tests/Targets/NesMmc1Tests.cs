@@ -608,20 +608,21 @@ public class NesMmc1Tests : TempFolderTest
 
     // The library's file is not the programmer's, so the error is at the vector (decision 2026-11-30, question 201).
     [Theory]
-    [InlineData("data irq: u16 @ $FFFE = addr(mmc1.select)", 3)]
-    [InlineData("data irq: [u16; 1] @ $FFFE = [\n    addr(mmc1.select)\n]", 3)]
-    [InlineData("data irq: u16 @ $FFFE = addr(frame)\ndata nmi: u16 @ $FFFA = addr(mmc1.select)", 4)]
-    public void A_vector_that_names_select_gets_the_error_at_its_data_line(string vectors, int line)
+    [InlineData("data irq_vector: u16 @ $FFFE = addr(mmc1.select)", "irq_vector", 3)]
+    [InlineData("data irq: [u16; 1] @ $FFFE = [\n    addr(mmc1.select)\n]", "irq", 3)]
+    [InlineData("data irq: u16 @ $FFFE = addr(frame)\ndata nmi: u16 @ $FFFA = addr(mmc1.select)", "nmi", 4)]
+    public void A_vector_that_names_select_gets_the_error_at_its_data_line(string vectors, string name, int line)
     {
-        const string message = "The interrupt handler 'mmc1.select' reaches 'mmc1.select' (mmc1.select), and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only";
+        string message = $"The vector '{name}' names 'mmc1.select', and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only";
         var declarations = "interrupt fn frame() { }\n" + vectors + "\n";
         var main = "import mmc1\n" + Memory + declarations + "fn main() { mmc1.select(1) }\n";
         var path = Write("main", main);
         var e = Error(main, path);
         Expect.Message(e, line + 3, 1, message);
         Assert.NotEqual("mmc1.tern", Path.GetFileName(e.Pos.File));
+        Assert.Equal("Select banks in main only", Diagnostic.From(e, path).Suggestion);
 
-        // The vector may be in a module of the program.
+        // The vector may be in a module of the program: the name is still the one its data line declares.
         Write("music", "import mmc1\n" + declarations);
         main = "import music\n" + Memory + "fn main() { }\n";
         e = Error(main, Write("main", main));

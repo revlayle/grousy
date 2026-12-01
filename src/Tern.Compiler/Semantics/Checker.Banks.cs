@@ -52,11 +52,21 @@ public sealed partial class Checker
         var vectors = _globals.Where(g => g.IsData && g.FixedAddress is int at && at + g.Type.Size > InterruptVectors).ToList();
         var handlers = reachable.Where(f => f.IsInterrupt && !f.IsPart).Concat(vectors.SelectMany(g => g.FunctionAddresses)).Distinct();
         foreach (var handler in handlers)
-            if (PathTo(handler, select, []) is { } calls)
+        {
+            if (PathTo(handler, select, []) is not { } calls) continue;
+            if (handler == select)
+            {
                 // A vector that names select itself: the library's file is not where to fix it.
-                throw new CompileError(handler == select ? vectors.First(g => g.FunctionAddresses.Contains(select)).Pos : handler.Pos,
-                    $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " +
+                var vector = vectors.First(g => g.FunctionAddresses.Contains(select));
+                string declared = vector.Name[(vector.Name.LastIndexOf('.') + 1)..];
+                throw new CompileError(vector.Pos,
+                    $"The vector '{declared}' names '{select.Name}', " +
                     "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+            }
+            throw new CompileError(handler.Pos,
+                $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " +
+                "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+        }
     }
 
     /// <summary>The NMI, reset and IRQ vectors start here.</summary>
