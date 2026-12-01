@@ -169,8 +169,9 @@ Mesen shows 1712 at 60 Hz, as `tern run` gives, and 1916 at 50 Hz. The differenc
 - **A short flash or highlight** can be other tiles rather than another palette: a second set of
   digits in color 2, or a tile drawn in color 3. That changes no attribute.
 - **Moving colors are cheap:** when all that moves is the color, draw the tiles once and change only
-  the palette. 16 bytes are a whole set of background colors. With 4 palettes of 3 colors, 12 bands
-  can each have their own, as in smashy smashy's title.
+  the palette. 16 bytes are a whole set of background colors. 4 palettes of 3 colors give at
+  most 12 bands a color each. Each palette that is also used for text gives up one: smashy smashy's
+  title has 10 bands, with the text's white in two palettes.
 - **Keep text and the score off the screen's edges:** a television may hide the first and last 8 lines
   and some pixels at the sides.
 
@@ -869,7 +870,8 @@ sound.timers $C0F2 [u16; 10] (20 bytes):
   $C102  01 01 01 01
 ```
 
-Nobody has listened to this example, or to smashy smashy's sound, which works the same way.
+Nobody has listened to this example. Smashy smashy's sound works the same way. Its developer played
+it in Mesen and, asked about the sound, found no problem.
 
 ## 11. A whole program: a ship moved by the pad
 

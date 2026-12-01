@@ -976,14 +976,14 @@ not change, and the C64's and the Atari's builds are byte for byte the same.
 ## V1 batch 5, the NES (2026-12-01)
 
 `src/nes/`, on the `mmc1` board, with its own main file. The rules of the game did not change, and the only shared
-change is `score.tern`'s arithmetic (gap 10). The C64's, the Atari's and the Apple II's files, `attract.bin` too, are
+changes are `score.tern`'s arithmetic (gap 10) and `game.tern`'s calls that centre messages (below). The C64's, the Atari's and the Apple II's files, `attract.bin` too, are
 byte for byte the same as before, built with the same compiler.
 
 ### What fits
 
 | | Used | Of |
 |---|---|---|
-| Fixed bank (the game, the enemies, the player and most of the front end) | 12,087 bytes, with the 16 at the end (spec 12.2) | 16,384 |
+| Fixed bank (the game, the enemies, the player and most of the front end) | 12,171 bytes, with the 16 at the end (spec 12.2) | 16,384 |
 | Bank 0 (`levelgen`, `nav`, `art`, `title`, `pages`) | 14,931 bytes | 16,368 |
 | RAM from `$0200`, with the 256-byte sprite buffer and the padding for pages | 1,533 bytes | 1,536 |
 | RAM from `$6000`, with the padding for pages | 8,108 bytes | 8,192 |
@@ -994,11 +994,21 @@ layout again without it (spec 12.2), and indexed reads then cost a cycle more wh
 
 ### The screen
 
-- **The playfield keeps its size** (provisional, question 207). It is 320 pixels wide and the NES shows 256. So it is
+- **The playfield keeps its size** (question 207, settled on 2026-12-01 as built). It is 320 pixels wide and the NES shows 256. So it is
   in two nametables side by side, and the screen scrolls with the player, up to 8 empty pixels past each end. The
   other ways were not built. At 4/5 of the width a tile is 12.8 pixels. At 3/4 it is 12, so the tiles share characters
   and the palettes (16 x 16 pixels) do not match the tiles. Between 64 and 72 pixels of the playfield's width
   are off the screen at a time, so an enemy there is not seen.
+- **PAUSED and the game over's lines are centred on the screen** (the same decision). They were centred on the
+  playfield, so up to 40 pixels off. Now each is background text at the column nearest to the screen's centre, at most
+  4 pixels off. HIGH SCORE and its score are one line of 17 characters. The game calls `video.center_line(n)`
+  before each line, and `video.center_end()` after them, or after a pause once the tiles are back. On the NES, the
+  first works out the camera again, since the player moves in the tick in which the time runs out, and then a shift
+  that the text and `restore_tiles()` add to their column. It takes 84 bytes. On the other machines both are empty inline
+  functions, and the builds are byte for byte the same. A call that returned the column did not work out: as an
+  inline function it changed those builds (the order in which the arguments are stored), and as a `const fn` it did
+  not compile, since one cannot be called in a function's code. HIGH SCORE's 17 is a number, since a constant made
+  with `len(HIGH_SCORE)` moved that text to the start of the data. READY?, and LEVEL COMPLETE with its bonus lines, stay centred on the playfield.
 - **The HUD's row does not scroll.** Sprite 0 is behind the E of SCORE, on its bottom row of pixels. The handler waits
   for its hit and sets the playfield's scroll in the empty lines below. MMC1 has no scan-line interrupt, so this wait
   is the handler's: at 60 Hz it ends about 5,000 cycles after the NMI. It waits only once the HUD has been sent, and
@@ -1025,7 +1035,7 @@ layout again without it (spec 12.2), and indexed reads then cost a cycle more wh
 
 ### Ticks, the rebuild and the seed
 
-- **50 ticks a second,** as on the other machines (question 190's rule; provisional on the NES, question 207). At
+- **50 ticks a second,** as on the other machines (question 190's rule; on the NES, question 207, settled as built). At
   60 Hz every sixth frame has no tick. `start_frame_irq()` times a frame with a loop of 17 cycles a pass. The harness's
   60 Hz NES, 50 Hz NES and 50 Hz clone are told apart. **Found by the test:** the first version timed a frame with the
   split's wait in it, which is longer at 50 Hz, and took a 50 Hz NES for a 60 Hz one.
@@ -1049,7 +1059,8 @@ layout again without it (spec 12.2), and indexed reads then cost a cycle more wh
 Pulse 1 (a duty cycle of 50% for the C64's pulse, 25% for its saw) and the noise channel, with the registers' values for
 all 113 ticks of the effects worked out at compile time. `$4003` is written only when it changes, since each write
 restarts the wave. The periods are a 60 Hz NES's. A 50 Hz one's clock is 7% slower, so its notes are about a semitone
-lower. **Nobody has listened to it.**
+lower. The developer played the game in Mesen and,
+asked about the sound, found no problem (below).
 
 ### 10. The library's decimal arithmetic is wrong on the NES (a library bug)
 
@@ -1085,6 +1096,11 @@ A test compares every two digits, at 11 starting values, with C# on all four mac
 - **Also looked at in Mesen, at 60 Hz:** the title, HOW TO PLAY, READY?, play with the scroll at both ends, a shake,
   the score's flash, level complete and game over. At 50 Hz (Mesen takes a file with `(E)` in its name for a PAL one):
   a shake and the pause. The game's own `ntsc` was 1 and 0. A script pressed the buttons.
-- **Not checked:** play by hand, the sound, a real NES, and a 50 Hz clone in Mesen. The harness's PPU has the vblank,
+- **PAUSED and the game over's lines, in Mesen:** with the player at each wall, at 60 and 50 Hz, they were in the
+  middle of the screen, and the tiles were back after the pause. A script pressed the buttons, and set the player's
+  place and the end of the time.
+- **Played by the developer** in Mesen to level 3, with no problems found: the build of `d3b7375`, before the messages
+  were centred on the screen. The sound, the shake and busy scenes were asked about. The frame rate was not noted.
+- **Not checked:** play by hand since the messages were centred, a real NES, and a 50 Hz clone in Mesen. The harness's PPU has the vblank,
   the NMI and sprite 0's hit, but no pixels and no limit of 8 sprites a line (the test of it takes the first 8 from
   the buffer).

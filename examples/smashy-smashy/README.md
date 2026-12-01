@@ -1,9 +1,12 @@
 # Smashy Smashy
 
-A single-screen platformer for the Commodore 64, the Atari 8-bit and the NES, written in Tern: one game logic, shared, and a
-front end for each machine that shows what that machine does well. Run and jump across the platforms, smash bricks
+A platformer for the Commodore 64, the Atari 8-bit and the NES, written in Tern: one game logic, shared, and a
+front end for each machine that shows what that machine does well. Each level is one screen, except on the NES, whose
+screen is narrower and scrolls across the level with the player. Run and jump across the platforms, smash bricks
 and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version is in
-progress (its controls and sound have not been tried by hand). The NES version is new: nobody has played it by hand or listened to its sound yet.
+progress (its controls and sound have not been tried by hand). The NES version was played in Mesen
+to level 3, with no problems found. That was the build of `d3b7375`, before PAUSED and the game over's lines were
+centred on the screen. Nobody has played it since that change, or on a real NES.
 
 ## Build
 
@@ -103,7 +106,9 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   The game changes a copy in RAM, and the NMI handler sends the cells that changed, a few in each vblank. The player,
   the enemies and the popups are 8 x 16 sprites in the C64's colours. Their order changes on each tick, so on a
   crowded line they flicker and none stays hidden. The title's letters fall as sprites and land as tiles, and its
-  colour bands only change the palette. The shake is the scroll registers, and the sound is the APU with the C64's
+  colour bands only change the palette. PAUSED and the game over's lines are centred on the
+  screen, to within 4 pixels, and the other messages are centred on the playfield. The shake is the scroll
+  registers, and the sound is the APU with the C64's
   effect tables. 50 ticks a second: at 60 Hz every sixth frame has none. The map rebuild does 3 slices a tick. `decimal`
   replaces the shared module of the same name, since the NES's CPU has no decimal mode (`gaps.md`, gap 10).
 
@@ -128,7 +133,8 @@ none of these, so these results are the test harness's.
   platforms and links, and a hash of their route tables. Every machine is compared with this one file.
 - More NES tests (`NesChips`: the vblank and its NMI at 60 or 50 Hz, sprite 0's hit, and when the PPU is written) check
   that the PPU is written only in vblank and the split comes under the HUD, the map's tiles and palettes and the
-  sprites in play, a crowded line, a level's end, the title and the pages, the ticks at each rate, the pad, and each
+  sprites in play, the places of PAUSED and the game over's lines, the tiles after a pause, a crowded line, a level's
+  end, the title and the pages, the ticks at each rate, the pad, and each
   game's random seed. The decimal arithmetic is compared with C# on all four machines.
 - More Apple II tests (`Apple2Chips`: the vertical blank at 60 or 50 Hz, the keyboard, the
   buttons and a joystick) start a game on a IIe and a II+ and check the ticks, the timer and the player's move; check
