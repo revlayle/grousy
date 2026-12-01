@@ -75,6 +75,7 @@ data TIME_LABEL = screen"time"
 data LEVEL_LABEL = screen"level"
 var hud: [u8; 32]
 var hud_changed: bool
+var hud_sent: bool                  // the HUD is on the screen, so the split has something to hit
 
 // ---- palettes ----
 var bg_palette: [u8; 16]            // sent in the next vblank after palette_changed
@@ -124,6 +125,7 @@ fn clear(with_split: bool) {
     sprites.reset()
     mem.fill(addr(hud), art.SPACE, len(hud))
     hud_changed = false
+    hud_sent = false
     palette_changed = false
     mem.fill(addr(waiting) as ptr u8, 0, CELLS)
     head = 0
@@ -405,6 +407,7 @@ interrupt fn nmi() {
     }
     if hud_changed {
         hud_changed = false
+        hud_sent = true
         n -= HUD_CELLS
         nes.ppu.address = (($2000 + HUD_ROW * 32) >> 8)
         nes.ppu.address = (($2000 + HUD_ROW * 32) & $FF)
@@ -417,7 +420,7 @@ interrupt fn nmi() {
         tail += 1
         n -= 1
     }
-    if split {
+    if hud_sent {
         nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16
         nes.scroll(0, scroll_y)
     } else {
@@ -427,7 +430,7 @@ interrupt fn nmi() {
     nes.render_on()
 
     tick()
-    if split {
+    if hud_sent {
         wait_split()
         nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16 | nametable
         nes.scroll(scroll_x, scroll_y)
@@ -498,7 +501,7 @@ fn wait_split() {
 }
 
 // Passes of start_frame_irq()'s loop in a frame: fewer than this on a 60 Hz NES, more on a 50 Hz one.
-const PASSES_60HZ: u16 = 1600
+const PASSES_60HZ: u16 = 1800
 
 fn start_frame_irq() {
     // Turns the NMI on, then times a frame: 29,781 cycles at 60 Hz, 33,248 (or 35,464 on a clone) at 50 Hz.
