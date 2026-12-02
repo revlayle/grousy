@@ -10,6 +10,7 @@
 // Constants: var g: float.F32 = float.F32 { bytes = float.of(9.81) }
 //
 // The work bytes are private, so use the routines from main only, or from one interrupt handler only.
+import bcd
 import text_digits
 
 struct F32 { bytes: [u8; 4] }
@@ -38,7 +39,7 @@ private var wz: u8
 
 // dec: the number as an integer (16 bytes, low first) and its packed decimal digits (20 bytes, low first).
 private var big: [u8; 16]
-private var bcd: [u8; 20]
+private var digits: [u8; 20]
 
 private data LOW_BITS: [u8; 8] = [$00, $01, $03, $07, $0F, $1F, $3F, $7F]
 private data BIT: [u8; 8] = [$01, $02, $04, $08, $10, $20, $40, $80]
@@ -917,13 +918,16 @@ fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
     var d: u8 = decimals
     if d > 9 { d = 9 }
     var zeros: u8 = to_digits(p, d)
+    for _ in 0..wt {
+        bcd.double_add(addr(digits), wm, shift_big())
+    }
     // The highest digit that is not 0.
     var top: u8 = 0
     var nonzero = false
     var i: u8 = 20
     while i > 0 {
         i -= 1
-        var b: u8 = bcd[i]
+        var b: u8 = digits[i]
         if b != 0 {
             top = i << 1
             if b >= 16 { top += 1 }
@@ -931,7 +935,7 @@ fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
             break
         }
     }
-    // The digits after the point that are in bcd: d, or none when they are the zeros added below.
+    // The digits after the point that are in digits: d, or none when they are the zeros added below.
     var point: u8 = d - zeros
     if top < point { top = point }
     var count: u8 = 0
@@ -941,7 +945,7 @@ fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
     }
     for k in 0..=top {
         var pos: u8 = top - k
-        var b: u8 = bcd[pos >> 1]
+        var b: u8 = digits[pos >> 1]
         if (pos & 1) != 0 { b = b >> 4 }
         dst[count] = text_digits.DIGITS[b & 15]
         count += 1
@@ -961,9 +965,10 @@ fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
     return count
 }
 
-// The packed decimal digits of round(|p| * 10^d) in bcd, or of |p| when it has no fraction bits
-// (2^23 or more); the sign in ws. Returns the number of zeros to write after the point: d when the
-// digits are of |p|, else 0.
+// The integer round(|p| * 10^d) in big, or |p| when it has no fraction bits (2^23 or more); the sign
+// in ws. Sets up its conversion to packed decimal in digits: wt bits from the top of the wn bytes of
+// big, into wm bytes of digits (all cleared). Returns the number of zeros to write after the point: d
+// when the integer is |p|, else 0.
 private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     lda p
     sta pa
@@ -971,9 +976,10 @@ private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     sta pa+1
     lda #0
     sta wz
+    sta wt              // no bits to convert, unless found below
     ldx #19
 .clear_bcd:
-    sta bcd,x
+    sta digits,x
     dex
     bpl .clear_bcd
     ldx #15
@@ -1143,7 +1149,7 @@ private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     dey
     bne .round
 .convert:
-    // The bytes of big that are not 0, and the bcd bytes their digits need: n + (n + 3) / 4.
+    // The bytes of big that are not 0, and the digits bytes their digits need: n + (n + 3) / 4.
     ldx #16
 .size:
     lda big-1,x
@@ -1167,7 +1173,11 @@ private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     asl
     asl
     sta wt              // 8 bits a byte, at most 128
-.bcd_bit:
+    lda wz
+}
+
+// Shift the wn bytes of big left by one bit. Returns the bit shifted out of the top.
+private inline asm fn shift_big() -> u8 using A {
     ldx #0
     ldy wn
     clc
@@ -1176,20 +1186,8 @@ private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     inx
     dey
     bne .shift
-    ldx #0
-    ldy wm
-    sed
-.double:
-    lda bcd,x
-    adc bcd,x
-    sta bcd,x
-    inx
-    dey
-    bne .double
-    cld
-    dec wt
-    bne .bcd_bit
-    lda wz
+    lda #0
+    rol a
 }
 
 // ---- Shared steps ----

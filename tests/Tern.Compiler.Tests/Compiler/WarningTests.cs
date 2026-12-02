@@ -585,6 +585,79 @@ public sealed class WarningTests : TempFolderTest
         Assert.Empty(kinds.Except(used).Select(t => t.Name));
     }
 
+    // ---------- sed on the NES ----------
+
+    private const string SedSource = """
+        import tools
+        const fn set_decimal() {
+            emit { sed }
+        }
+        asm fn decimal_add(v: u8 using A) {
+            sed
+            clc
+            adc #1
+            cld
+        }
+        inline asm fn decimal_on() { sed }
+        fn main() {
+            asm {
+                sed
+                cld
+                set_decimal()
+                cld
+            }
+            decimal_add(5)
+            decimal_on()
+            tools.on()
+        }
+        """;
+
+    private const string SedModule = "fn on() {\n    asm { sed }\n}\n";
+
+    [Fact]
+    public void Sed_on_the_nes_is_warned_at_each_sed_and_cld_is_not()
+    {
+        File.WriteAllText(Path.Combine(_dir.FullName, "tools.tern"), SedModule);
+        var result = TernCompiler.Compile(TestTarget.Adapt(SedSource, Platform.Nes), Platform.Nes, sourcePath: MainPath);
+        const string Text = "'sed' does nothing on the NES, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic";
+        // The generator's emit line once, though its sed is also in main's block; the module's with its file name.
+        Assert.Equal([$"3: {Text}", $"6: {Text}", $"11: {Text}", $"14: {Text}", $"tools.tern:2: {Text}"], result.Warnings.Select(Line));
+        Assert.Equal([(3, 12), (6, 5), (11, 30), (14, 9), (2, 11)], result.Warnings.Select(w => (w.Pos.Line, w.Pos.Column)));
+    }
+
+    [Theory]
+    [InlineData("c64")]
+    [InlineData("atari")]
+    [InlineData("apple2")]
+    public void Sed_is_not_warned_on_the_other_targets(string target)
+    {
+        File.WriteAllText(Path.Combine(_dir.FullName, "tools.tern"), SedModule);
+        var platform = Platform.ByName(target)!;
+        Assert.Empty(TernCompiler.Compile(TestTarget.Adapt(SedSource, platform), platform, sourcePath: MainPath).Warnings);
+    }
+
+    [Fact]
+    public void The_nes_bcd_library_and_its_users_build_without_the_sed_warning()
+    {
+        var result = TernCompiler.Compile(TestTarget.Adapt("""
+            import bcd
+            import wide
+            import float
+            var score: [u8; 3]
+            var big: wide.U32
+            var f: float.F32
+            var text: [u8; 20]
+            var n: u8
+            fn main() {
+                bcd.inc(addr(score), 3)
+                n = wide.dec32(addr(text), addr(big))
+                n = float.dec(addr(text), addr(f), 2)
+            }
+            """, Platform.Nes), Platform.Nes, warnLibrary: true);
+        Assert.Empty(result.Warnings);
+        Assert.DoesNotMatch(@"\$[0-9A-F]{4}  F8 ", result.Listing);   // no sed instruction
+    }
+
     // ---------- The report's functions with memory reachable from two roots ----------
 
     [Fact]

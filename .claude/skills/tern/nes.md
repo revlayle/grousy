@@ -49,10 +49,12 @@ buttons; a Lua script of your own can, with `emu.setInput` in an `inputPolled` c
   call each other. Keep the NMI handler, and what it calls, in the fixed bank.
 - **Two tables of tiles:** background tiles come from `$0000` or `$1000` of the PPU's
   memory (`nes.BG_TILES_1000`), and so do 8 x 8 sprites (`nes.SPRITE_TILES_1000`).
-- **There is no decimal mode.** The CPU ignores `sed`. In this version of the library, `bcd`'s routines
-  that add and subtract, `wide`'s decimal output and `float.dec` use it, so they give **wrong results
-  on the NES, with no error**. `text.dec8` and `text.dec16` are fine. Section 11 has a score kept as
-  one digit a byte.
+- **There is no decimal mode.** The CPU ignores `sed`, and the compiler warns about a `sed` in an
+  `asm` block. The library's `bcd` has a NES version with the same functions and results, without
+  decimal mode, so `bcd`, `wide`'s decimal output and `float.dec` work as on the other machines,
+  only slower. In cycles, NES (C64): a 3-byte `bcd.add` 267-303 (88), `bcd.inc` 93-290 (79),
+  `wide.dec32` 9781-10007 (6558-6725), `float.dec` below 65536 up to 10532 (8575). Section 11 keeps
+  its score as one digit a byte, which needs neither.
 - **There is no encoding of its own.** Declare one, or give the tiles a known encoding's codes. With
   the digits at tiles `$30`-`$39`, what `text.dec8` and `text.dec16` write can be shown as it is, and
   C64 text (`screen"score"`) can be used if the font has the C64's screen codes.

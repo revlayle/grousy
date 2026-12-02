@@ -196,10 +196,11 @@ Library routines, roughly, in cycles per call (measure your own case with `tern 
 | `text.hex8` | about 57 |
 | `mem.copy` / `mem.fill` | 16-19 / 13-17 per byte |
 | `random.next8` | about 57 |
-| `wide.dec32` | about 4000 |
+| `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 267-303 / 93-290) |
+| `wide.dec32` | about 6600 (NES: about 9900) |
 | `float.add` / `float.sub` | 110-960 |
 | `float.mul` / `float.div` | up to about 2500 / 4400 |
-| `float.dec` | 1250-7700 below 65536 |
+| `float.dec` | 1250-8600 below 65536 (NES: up to about 10500) |
 
 ## 2. Arrays before pointers
 

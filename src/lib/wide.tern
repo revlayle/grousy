@@ -6,6 +6,7 @@
 // changes, or keep a score that is only displayed in a bcd counter.
 //
 // The work bytes are private, so use the routines from main only, or from one interrupt handler only.
+import bcd
 import text
 import text_digits
 
@@ -35,6 +36,21 @@ private fn put_digits(dst: ptr u8, top: u8, skip: bool) -> u8 {
         count += 1
     }
     return count
+}
+
+// Copy bytes 0 to last at p into wm, and clear digits.
+private asm fn start_bcd(p: ptr u8, last: u8 using Y) {
+.copy:
+    lda (p),y
+    sta wm,y
+    dey
+    bpl .copy
+    lda #0
+    sta digits
+    sta digits+1
+    sta digits+2
+    sta digits+3
+    sta digits+4
 }
 
 // ---- 24-bit ----
@@ -288,40 +304,20 @@ fn hex24(dst: ptr u8, p: ptr U24) {
 
 // Convert p to packed decimal in the private bytes `digits`: shift the bits out of a copy, doubling
 // the decimal number and adding each bit.
-private asm fn to_bcd24(p: ptr U24) {
-    ldy #2
-.copy:
-    lda (p),y
-    sta wm,y
-    dey
-    bpl .copy
-    lda #0
-    sta digits
-    sta digits+1
-    sta digits+2
-    sta digits+3
-    sta digits+4
-    ldx #24
-.loop:
+private fn to_bcd24(p: ptr U24) {
+    start_bcd(p as ptr u8, 2)
+    for _ in 0..24 {
+        bcd.double_add(addr(digits), 4, shift24())
+    }
+}
+
+// Shift the copy in wm left by one bit. Returns the bit shifted out of the top.
+private inline asm fn shift24() -> u8 using A {
     asl wm
     rol wm+1
     rol wm+2
-    sed
-    lda digits
-    adc digits
-    sta digits
-    lda digits+1
-    adc digits+1
-    sta digits+1
-    lda digits+2
-    adc digits+2
-    sta digits+2
-    lda digits+3
-    adc digits+3
-    sta digits+3
-    cld
-    dex
-    bne .loop
+    lda #0
+    rol a
 }
 
 // ---- 32-bit ----
@@ -597,42 +593,19 @@ fn hex32(dst: ptr u8, p: ptr U32) {
 
 // Convert p to packed decimal in the private bytes `digits`: shift the bits out of a copy, doubling
 // the decimal number and adding each bit.
-private asm fn to_bcd32(p: ptr U32) {
-    ldy #3
-.copy:
-    lda (p),y
-    sta wm,y
-    dey
-    bpl .copy
-    lda #0
-    sta digits
-    sta digits+1
-    sta digits+2
-    sta digits+3
-    sta digits+4
-    ldx #32
-.loop:
+private fn to_bcd32(p: ptr U32) {
+    start_bcd(p as ptr u8, 3)
+    for _ in 0..32 {
+        bcd.double_add(addr(digits), 5, shift32())
+    }
+}
+
+// Shift the copy in wm left by one bit. Returns the bit shifted out of the top.
+private inline asm fn shift32() -> u8 using A {
     asl wm
     rol wm+1
     rol wm+2
     rol wm+3
-    sed
-    lda digits
-    adc digits
-    sta digits
-    lda digits+1
-    adc digits+1
-    sta digits+1
-    lda digits+2
-    adc digits+2
-    sta digits+2
-    lda digits+3
-    adc digits+3
-    sta digits+3
-    lda digits+4
-    adc digits+4
-    sta digits+4
-    cld
-    dex
-    bne .loop
+    lda #0
+    rol a
 }

@@ -73,9 +73,10 @@ public static partial class Cli
             imported; by line and column), then their number. Errors of the later stages
             (memory allocation, code generation, layout) come only when there are no others.
             Warnings are for code that does nothing: an unused local, declaration or import,
-            and a statement that is never reached. A name starting with '_' is never warned
-            as unused. Warnings come only when the checks found no error, listed by place with
-            the errors; they do not stop the build.
+            a statement that is never reached, and 'sed' on the NES, whose CPU has no
+            decimal mode. A name starting with '_' is never warned as unused. Warnings come
+            only when the checks found no error, listed by place with the errors; they do not
+            stop the build.
 
 
             """);

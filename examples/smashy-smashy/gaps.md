@@ -1086,6 +1086,13 @@ general routines: an inline function with a pointer parameter copied the pointer
 bytes larger. Its values are `using A`: as plain parameters, the sizes stayed the same but zero page addresses moved.
 A test compares every two digits, at 11 starting values, with C# on all four machines.
 
+**Fixed** (milestone "Decimal arithmetic on the NES", branch `nes-decimal`): the NES has its own `bcd`
+(`lib/nes/bcd.tern`), and `wide` and `float` convert to decimal through `bcd.double_add`, so all three give the C64's
+results on the NES. The workaround is gone: `score.tern` and `nes/popup.tern` call `bcd` again. The C64's, the Atari's
+and the Apple II's files (`attract.bin` too) are byte for byte the same as with the workaround; the NES's fixed bank is
+48 bytes smaller (12,123), and its RAM did not change. The test of every two digits now calls `bcd` as `score.tern`
+does, on all four machines.
+
 ### Known results
 
 - **`expected/nes-tick-2000.txt`:** the state after 2,000 ticks of play, with the Apple II test's seeds and script. It

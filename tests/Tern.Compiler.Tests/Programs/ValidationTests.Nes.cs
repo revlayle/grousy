@@ -550,13 +550,13 @@ public partial class ValidationTests
     [MemberData(nameof(SmashyMachines))]
     public void Smashy_smashy_adds_and_subtracts_decimals_on_every_machine(string machine)
     {
-        // Its score's arithmetic, through the decimal module, which the NES replaces since its CPU has no decimal mode
-        // (gap 10): every two digits added to and taken from a four-digit counter, at values that carry or borrow
+        // Its score's arithmetic, the bcd calls of score.tern (the NES has its own bcd, since its CPU has no decimal
+        // mode; gap 10): every two digits added to and taken from a four-digit counter, at values that carry or borrow
         // once, twice, and past the end, and the level's two digits counted up from 99.
         string dir = FindExample("smashy-smashy");
         int[] starts = [0, 1, 9, 10, 99, 100, 4321, 5050, 9899, 9900, 9999];
         string source = $$"""
-            import decimal
+            import bcd
             import score
 
             {{SmashyMemory(machine)}}
@@ -577,15 +577,15 @@ public partial class ValidationTests
                         score.points = starts[s]
                         score.time = starts[s]
                         score.level_bcd = v
-                        decimal.add_points(v)
-                        decimal.sub_time(v)
-                        decimal.inc_level()
+                        bcd.add_byte(addr(score.points) as ptr u8, 2, v)
+                        bcd.sub_byte(addr(score.time) as ptr u8, 2, v)
+                        bcd.inc(addr(score.level_bcd), 1)
                         done()
                         score.time = starts[s]
-                        decimal.add_time(v)
+                        bcd.add_byte(addr(score.time) as ptr u8, 2, v)
                         score.points = score.time
                         score.time = starts[s]
-                        decimal.dec_time()
+                        bcd.dec(addr(score.time) as ptr u8, 2)
                         done()
                         v += 1
                         if v & 15 == 10 {

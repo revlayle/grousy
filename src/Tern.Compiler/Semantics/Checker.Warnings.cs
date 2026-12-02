@@ -1,4 +1,5 @@
 using Tern.Compiler.Syntax;
+using Tern.Cpu;
 
 namespace Tern.Compiler.Semantics;
 
@@ -51,6 +52,8 @@ public sealed partial class Checker
                 Unreachable.Check(f.Body, Warn);
             }
 
+            if (!_platform.InstructionSet.DecimalMode) WarnSed(syntax, Warn);
+
             // Unused declarations: private ones of a module, any of the main file.
             var declarations = syntax.Consts.Select(c => (c.Name, c.Pos, Fixed: false))
                 .Concat(syntax.Globals.Select(g => (g.Name, g.Pos, Fixed: g.Placement.Kind is not (PlacementKind.None or PlacementKind.Align))))
@@ -77,6 +80,20 @@ public sealed partial class Checker
             }
         }
         return warnings;
+    }
+
+    /// <summary>
+    /// Each <c>sed</c> in the assembly of a file, on a CPU without decimal mode (the NES's, spec 13): it does
+    /// nothing. Asm blocks, asm fn bodies and generators' emit lines; a line a generator emitted into a block has
+    /// the emit line's place, so it is warned once.
+    /// </summary>
+    private void WarnSed(ProgramSyntax syntax, Action<SourcePos, string> warn)
+    {
+        var places = new HashSet<SourcePos>();
+        foreach (var f in syntax.Functions.Concat(syntax.ConstFns))
+            foreach (var sed in f.Body.Descendants().OfType<AsmInstruction>().Where(i => i.Mnemonic == Mnemonic.Sed))
+                if (places.Add(sed.Pos))
+                    warn(sed.Pos, $"'sed' does nothing on the {_platform.Title}, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic");
     }
 
     /// <summary>A name in a const fn's body that is not one of its locals: a top-level name of its module, or <c>m.name</c>.</summary>
