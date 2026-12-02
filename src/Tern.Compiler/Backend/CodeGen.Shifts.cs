@@ -5,7 +5,7 @@ using static Tern.Cpu.Mnemonic;
 
 namespace Tern.Compiler.Backend;
 
-/// <summary>16-bit shifts by a constant that go through the carry or work on one byte (V1 fixes 3; spec 11).</summary>
+/// <summary>16-bit shifts by a constant: by bytes, through the carry, of a widened byte, and as an operand (spec 11).</summary>
 public sealed partial class CodeGen
 {
     /// <summary>
@@ -108,5 +108,136 @@ public sealed partial class CodeGen
             if (q is BinaryExpr shift && WidenedByte(shift) is not null && Narrow(e) is { ConstValue: null } small && !ReadsVar(small, d.Var))
                 return (shift, small);
         return null;
+    }
+
+    /// <summary>
+    /// <c>x op (y &gt;&gt; k)</c> (or <c>&lt;&lt;</c>, either side unless op is <c>-</c>) with y and x
+    /// needing no code: the shifted low byte stays in A and only its high byte goes to a temporary,
+    /// <c>lda y+1 / sta t / lda y / lsr t / ror a ... / clc / adc x / sta d / lda t / adc x+1 / sta d+1</c>.
+    /// y may be a widened byte (<c>(b as u16) &lt;&lt; k</c>), whose bytes are made from b on its own. By 7 the bits
+    /// come round through the carry; with <c>&amp;</c>, <c>|</c> or <c>^</c> there is no temporary, each byte used while
+    /// it is in A (<c>x ^= x &lt;&lt; 7</c>). Not for a signed <c>&gt;&gt;</c>. False if the expression is not of this form.
+    /// </summary>
+    private bool ShiftedOperand16(BinaryExpr b, Loc d)
+    {
+        if (b.Op is not (TokenKind.Plus or TokenKind.Minus or TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret) || d.Offset != 0)
+            return false;
+        static bool IsShift(Expr e) =>
+            e is BinaryExpr { Op: TokenKind.Shl or TokenKind.Shr, Type.Size: 2, Right.ConstValue: not null } s
+            && !(s.Op == TokenKind.Shr && s.Type.IsSigned);
+        Expr shift, other;
+        if (IsShift(b.Right) && b.Op != TokenKind.Minus) (shift, other) = (b.Right, b.Left);
+        else if (IsShift(b.Left)) (shift, other) = (b.Left, b.Right);
+        else return false;
+        var s = (BinaryExpr)shift;
+        // A widened byte is the byte and 0 (V1 fixes 3).
+        var pair = Simple2(s.Left) ?? (WidenedByte(s) is { } wb && Simple1(wb) is { } wop ? (wop, Byte(0)) : null);
+        if (pair is not { } y || InPlace16(other, d.Var) is not { } x) return false;
+        int k = (int)s.Right.ConstValue!.Value;
+        bool zeroHigh = y.Hi is Imm { Value: 0 };
+        bool left = s.Op == TokenKind.Shl;
+
+        // By 7 the bits come round through the carry (spec 11): << 7 gives the high byte in A and the
+        // low byte's bit 7 in the carry, >> 7 the low byte and the high byte's bit 0.
+        void SevenIntoA()
+        {
+            if (left && zeroHigh) { Op(Lda, y.Lo); Emit(Lsr, Accumulator); return; }
+            Op(Lda, left ? y.Hi : y.Lo);
+            Emit(left ? Lsr : Asl, Accumulator);
+            Op(Lda, left ? y.Lo : y.Hi);
+            Emit(left ? Ror : Rol, Accumulator);
+        }
+        if (k == 7 && b.Op is TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret)
+        {
+            // No carry between the bytes: each byte is used while it is in A, with no temporary (x ^= x << 7).
+            var lm = ArithMnemonic(b.Op);
+            SevenIntoA();
+            x(lm, left ? 1 : 0); Op(Sta, left ? d.Hi : d.Lo);
+            Op(Lda, Byte(0)); Emit(left ? Ror : Rol, Accumulator);
+            x(lm, left ? 0 : 1); Op(Sta, left ? d.Lo : d.Hi);
+            return true;
+        }
+
+        var t = AcquireTemp(1);
+        if (k >= 8)
+        {
+            // A byte moves first: << puts the shifted low byte in t and 0 in A; >> 0 in t and the shifted high byte in A.
+            if (s.Op == TokenKind.Shr) { Op(Lda, Byte(0)); Op(Sta, Var(t)); }
+            Op(Lda, s.Op == TokenKind.Shl ? y.Lo : y.Hi);
+            for (int i = 8; i < k; i++) Emit(s.Op == TokenKind.Shl ? Asl : Lsr, Accumulator);
+            if (s.Op == TokenKind.Shl) { Op(Sta, Var(t)); Op(Lda, Byte(0)); }
+        }
+        else if (k == 7 && left)
+        {
+            SevenIntoA();
+            Op(Sta, Var(t));
+            Op(Lda, Byte(0)); Emit(Ror, Accumulator);
+        }
+        else if (k == 7)
+        {
+            Op(Lda, Byte(0)); Op(Sta, Var(t));
+            SevenIntoA();
+            Op(Rol, Var(t));
+        }
+        else if (left && zeroHigh && k >= 3)
+        {
+            // A widened byte: each byte made from it on its own.
+            Op(Lda, y.Lo); ShiftA(TokenKind.Shr, 8 - k, signed: false); Op(Sta, Var(t));
+            Op(Lda, y.Lo); ShiftA(TokenKind.Shl, k, signed: false);
+        }
+        else
+        {
+            Op(Lda, y.Hi); Op(Sta, Var(t)); Op(Lda, y.Lo);
+            for (int i = 0; i < k; i++)
+            {
+                if (s.Op == TokenKind.Shl) { Emit(Asl, Accumulator); Op(Rol, Var(t)); }
+                else { Op(Lsr, Var(t)); Emit(Ror, Accumulator); }
+            }
+        }
+        var m = ArithMnemonic(b.Op);
+        CarryFor(b.Op);
+        x(m, 0); Op(Sta, d.Lo);
+        Op(Lda, Var(t)); x(m, 1); Op(Sta, d.Hi);
+        Release(t);
+        return true;
+    }
+
+    /// <summary>
+    /// A 16-bit shift by k = 8 to 15 moves a byte first (spec 11): <c>w = v &lt;&lt; 8</c> is
+    /// <c>lda v / sta w+1 / lda #0 / sta w</c>, <c>w = v &gt;&gt; 8</c> is <c>lda v+1 / sta w / lda #0 / sta w+1</c>,
+    /// with k - 8 more shifts of the moved byte in A before its store. A signed <c>&gt;&gt;</c> shifts with
+    /// <c>cmp #$80 / ror</c> and fills the high byte from the sign.
+    /// </summary>
+    private void ShiftByBytes(BinaryExpr b, int k, Loc d)
+    {
+        Operand lo, hi;
+        if (Simple2(b.Left) is { } s) (lo, hi) = s;
+        else { Gen16(b.Left, d); (lo, hi) = (d.Lo, d.Hi); }
+        if (b.Op == TokenKind.Shl)
+        {
+            Op(Lda, lo);
+            for (int i = 8; i < k; i++) Emit(Asl, Accumulator);
+            Op(Sta, d.Hi);
+            Op(Lda, Byte(0)); Op(Sta, d.Lo);
+            return;
+        }
+        Op(Lda, hi);
+        for (int i = 8; i < k; i++)
+        {
+            if (b.Type.IsSigned) { Op(Cmp, Byte(0x80)); Emit(Ror, Accumulator); }
+            else Emit(Lsr, Accumulator);
+        }
+        Op(Sta, d.Lo);
+        if (b.Type.IsSigned)
+        {
+            var positive = NewLabel("sx");
+            Op(Ora, Byte(0x7F));
+            Branch(Bmi, positive);
+            Op(Lda, Byte(0));
+            Place(positive);
+        }
+        else
+            Op(Lda, Byte(0));
+        Op(Sta, d.Hi);
     }
 }
