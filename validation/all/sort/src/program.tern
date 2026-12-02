@@ -1,0 +1,51 @@
+// The sort's program: sorts 256 numbers, then shows the sums before and after, the number of moves,
+// whether the numbers are in order, and the first and last 12 of them. The same on every machine;
+// show is each machine's front end.
+import sort
+import show
+
+data TITLE = "SHELL SORT OF 256 NUMBERS"
+data BEFORE = "SUM BEFORE:"
+data AFTER = "SUM AFTER:"
+data MOVES = "MOVES:"
+data ORDER = "IN ORDER:"
+data YES = "YES"
+data NO = "NO"
+data FIRST = "THE FIRST 12:"
+data LAST = "THE LAST 12:"
+
+// Shows 12 values from values[from] in hex, 6 to a row.
+fn values(row: u8, from: u8) {
+    var col: u8 = 2
+    for i in 0..12 {
+        show.hex(row, col, sort.values[from + i])
+        col += 5
+        if col == 32 {
+            col = 2
+            row += 1
+        }
+    }
+}
+
+fn run() {
+    show.start()
+    show.put(1, 1, addr(TITLE), len(TITLE))
+    sort.run()
+    show.put(3, 1, addr(BEFORE), len(BEFORE))
+    show.hex(3, 13, sort.sum_before)
+    show.put(4, 1, addr(AFTER), len(AFTER))
+    show.hex(4, 13, sort.sum_after)
+    show.put(5, 1, addr(MOVES), len(MOVES))
+    show.number(5, 13, sort.moves)
+    show.put(6, 1, addr(ORDER), len(ORDER))
+    if sort.in_order {
+        show.put(6, 13, addr(YES), len(YES))
+    } else {
+        show.put(6, 13, addr(NO), len(NO))
+    }
+    show.put(8, 1, addr(FIRST), len(FIRST))
+    values(10, 0)
+    show.put(13, 1, addr(LAST), len(LAST))
+    values(15, 244)
+    show.finish()
+}

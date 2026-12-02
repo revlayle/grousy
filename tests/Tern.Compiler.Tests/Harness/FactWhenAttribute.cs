@@ -11,3 +11,12 @@ public sealed class FactWhenAttribute : FactAttribute
         if (Environment.GetEnvironmentVariable(variable) != "1") Skip = $"Runs with {variable}=1: {what}";
     }
 }
+
+/// <summary>A theory that runs only when an environment variable is "1", as <see cref="FactWhenAttribute"/>.</summary>
+public sealed class TheoryWhenAttribute : TheoryAttribute
+{
+    public TheoryWhenAttribute(string variable, string what)
+    {
+        if (Environment.GetEnvironmentVariable(variable) != "1") Skip = $"Runs with {variable}=1: {what}";
+    }
+}

@@ -1,0 +1,67 @@
+// Shell sort of 256 16-bit numbers from a xorshift generator, with Ciura's gaps.
+
+const SEED: u16 = $ACE1
+
+var values: [u16; 256]
+var sum_before: u16                     // the sum of the values (wrapping), before and after sorting
+var sum_after: u16
+var moves: u16                          // how many values were moved up by a gap
+var in_order: bool
+
+private data GAPS: [u8; _] = [132, 57, 23, 10, 4, 1]
+
+// Fills values from the generator (xorshift 7, 9, 8), and adds them up.
+fn fill() {
+    var x: u16 = SEED
+    for i in 0..256 {
+        x ^= x << 7
+        x ^= x >> 9
+        x ^= x << 8
+        values[i] = x
+        sum_before += x
+    }
+}
+
+// Sorts values in increasing order: an insertion sort over each gap, the last gap 1.
+fn sort() {
+    for g in 0..len(GAPS) {
+        var gap: u8 = GAPS[g]
+        var i: u8 = gap
+        while true {
+            var v: u16 = values[i]
+            var j: u8 = i
+            while j >= gap {
+                var w: u16 = values[j - gap]
+                if w <= v {
+                    break
+                }
+                values[j] = w
+                moves += 1
+                j -= gap
+            }
+            values[j] = v
+            i += 1
+            if i == 0 {
+                break
+            }
+        }
+    }
+}
+
+// Checks the order and adds the values up again.
+fn check() {
+    in_order = true
+    sum_after = values[0]
+    for i in 1..256 {
+        sum_after += values[i]
+        if values[i] < values[i - 1] {
+            in_order = false
+        }
+    }
+}
+
+fn run() {
+    fill()
+    sort()
+    check()
+}

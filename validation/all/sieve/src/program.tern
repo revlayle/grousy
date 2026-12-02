@@ -1,0 +1,31 @@
+// The sieve's program: works out the primes below 4096, then shows how many there are, the
+// largest and the first 36. The same on every machine; show is each machine's front end.
+import sieve
+import show
+
+data TITLE = "SIEVE OF ERATOSTHENES"
+data BELOW = "PRIMES BELOW 4096:"
+data LARGEST = "LARGEST:"
+data FIRST = "THE FIRST 36:"
+
+fn run() {
+    show.start()
+    show.put(1, 1, addr(TITLE), len(TITLE))
+    sieve.run()
+    show.put(3, 1, addr(BELOW), len(BELOW))
+    show.number(3, 20, sieve.count)
+    show.put(4, 1, addr(LARGEST), len(LARGEST))
+    show.number(4, 20, sieve.largest)
+    show.put(6, 1, addr(FIRST), len(FIRST))
+    var row: u8 = 8
+    var col: u8 = 2
+    for i in 0..sieve.FIRST {
+        show.number(row, col, sieve.first[i])
+        col += 5
+        if col == 32 {
+            col = 2
+            row += 1
+        }
+    }
+    show.finish()
+}

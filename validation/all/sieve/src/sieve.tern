@@ -1,0 +1,51 @@
+// The sieve of Eratosthenes for the numbers below 4096, odd numbers only: bit k of composite
+// stands for 2k + 1, and is set when that number is not prime.
+import math
+
+const LIMIT: u16 = 4096
+const FIRST: u8 = 36                    // how many of the first primes are kept
+
+var composite: [u8; 256]                // 2048 bits: 1, 3, 5, ..., 4095
+var count: u16                          // the primes below LIMIT, 2 included
+var largest: u16
+var first: [u16; FIRST]                 // the first primes, from 2
+
+private data BIT: [u8; 8] = [1, 2, 4, 8, 16, 32, 64, 128]
+
+// Marks every odd multiple of each odd prime below 64 (the square root of LIMIT), from its square.
+fn mark() {
+    composite[0] = 1                    // 1 is not prime
+    for p in 3..64 step 2 {
+        var k: u8 = p >> 1
+        if composite[k >> 3] & BIT[k & 7] == 0 {
+            var m: u16 = math.mul8(p, p) >> 1   // the bit of p * p
+            while m < LIMIT >> 1 {
+                composite[(m >> 3) as u8] |= BIT[m.lo & 7]
+                m += p as u16
+            }
+        }
+    }
+}
+
+// Counts the primes, notes the largest, and keeps the first FIRST of them.
+fn collect() {
+    count = 1
+    first[0] = 2
+    for i in 0..256 {
+        var bits: u8 = composite[i]
+        for b in 0..8 {
+            if bits & BIT[b] == 0 {
+                largest = ((i as u16) << 4) + ((b << 1) + 1) as u16
+                if count < FIRST as u16 {
+                    first[count.lo] = largest
+                }
+                count += 1
+            }
+        }
+    }
+}
+
+fn run() {
+    mark()
+    collect()
+}

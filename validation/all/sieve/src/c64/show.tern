@@ -1,0 +1,44 @@
+// The C64 front end: text written straight to screen memory at $0400, light blue on blue.
+// The shared code's text is PETSCII (the C64's default encoding); put() turns its letters into
+// screen codes. Digits from the text module are already screen codes.
+import mem
+import text
+
+const SCREEN: ptr u8 = $0400
+const COLOR: ptr u8 = $D800
+
+private data ROWS: [ptr u8; 25] = [SCREEN + 40 * r for r in 0..25]
+private var digits: [u8; 5]
+
+// Clears the screen.
+fn start() {
+    mem.fill(SCREEN, $20, 1000)
+    mem.fill(COLOR, 14, 1000)
+}
+
+// Writes n characters of text at a row and column.
+fn put(row: u8, col: u8, s: ptr u8, n: u8) {
+    var p: ptr u8 = ROWS[row] + col
+    for i in 0..n using Y {
+        var c: u8 = s[i]
+        if c >= $40 {
+            c -= $40
+        }
+        p[i] = c
+    }
+}
+
+// Writes a number in decimal at a row and column.
+fn number(row: u8, col: u8, v: u16) {
+    var n: u8 = text.dec16(addr(digits), v)
+    put(row, col, addr(digits), n)
+}
+
+// Writes a number as 4 hex digits at a row and column.
+fn hex(row: u8, col: u8, v: u16) {
+    text.hex16(addr(digits), v)
+    put(row, col, addr(digits), 4)
+}
+
+// The program's results are on the screen.
+fn finish() { }

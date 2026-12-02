@@ -1,0 +1,46 @@
+// The Atari front end: text written straight to the screen editor's screen (SAVMSC), in ANTIC's
+// codes. The shared code's text is ATASCII (the Atari's default encoding); put() turns it into
+// screen codes, as do the digits from the text module.
+import atari
+import text
+
+private var rows: [ptr u8; 24]
+private var digits: [u8; 5]
+
+// Clears the screen (the screen editor's clear, with the cursor hidden) and finds its rows.
+fn start() {
+    atari.crsinh = 1
+    atari.put($7D)
+    var p: ptr u8 = atari.savmsc as ptr u8
+    for r in 0..24 {
+        rows[r] = p
+        p += 40
+    }
+}
+
+// Writes n characters of text at a row and column.
+fn put(row: u8, col: u8, s: ptr u8, n: u8) {
+    var p: ptr u8 = rows[row] + col
+    for i in 0..n using Y {
+        var c: u8 = s[i]
+        if c < $60 {
+            c -= $20
+        }
+        p[i] = c
+    }
+}
+
+// Writes a number in decimal at a row and column.
+fn number(row: u8, col: u8, v: u16) {
+    var n: u8 = text.dec16(addr(digits), v)
+    put(row, col, addr(digits), n)
+}
+
+// Writes a number as 4 hex digits at a row and column.
+fn hex(row: u8, col: u8, v: u16) {
+    text.hex16(addr(digits), v)
+    put(row, col, addr(digits), 4)
+}
+
+// The program's results are on the screen.
+fn finish() { }

@@ -1,0 +1,67 @@
+// Conway's Life on a 32 x 16 grid whose edges wrap around (a torus): a cell is born with 3
+// neighbours and lives on with 2 or 3. A byte per cell, 1 for alive.
+import mem
+
+const WIDTH: u8 = 32
+const HEIGHT: u8 = 16
+const GENERATIONS: u8 = 64
+
+var cells: [u8; 512]                    // row y is the 32 bytes from y * 32
+var next: [u8; 512]
+var generation: u8
+var population: u16
+
+// A glider at the top left, an R-pentomino in the middle and a blinker at the right.
+private data START: [u8; _] = [
+    0, 2,  1, 3,  2, 1, 2, 2, 2, 3,      // glider: (row, column) pairs
+    7, 16, 7, 17, 8, 15, 8, 16, 9, 16,   // R-pentomino
+    12, 27, 12, 28, 12, 29,              // blinker
+]
+
+// Row y of a grid.
+fn row(grid: ptr u8, y: u8) -> ptr u8 {
+    return grid + ((y & (HEIGHT - 1)) as u16 << 5)
+}
+
+fn start() {
+    var i: u8 = 0
+    while i < len(START) {
+        row(addr(cells), START[i])[START[i + 1]] = 1
+        i += 2
+    }
+    count()
+}
+
+// Works out the next generation from cells into next, then copies it back.
+fn step() {
+    for y in 0..HEIGHT {
+        var up: ptr u8 = row(addr(cells), y - 1)
+        var mid: ptr u8 = row(addr(cells), y)
+        var down: ptr u8 = row(addr(cells), y + 1)
+        var out: ptr u8 = row(addr(next), y)
+        for x in 0..WIDTH {
+            var l: u8 = (x - 1) & (WIDTH - 1)
+            var r: u8 = (x + 1) & (WIDTH - 1)
+            var n: u8 = up[l] + up[x] + up[r] + mid[l] + mid[r] + down[l] + down[x] + down[r]
+            var alive: u8 = 0
+            if n == 3 || (n == 2 && mid[x] != 0) {
+                alive = 1
+            }
+            out[x] = alive
+        }
+    }
+    mem.copy(addr(cells), addr(next), 512)
+    generation += 1
+    count()
+}
+
+// Counts the live cells.
+fn count() {
+    population = 0
+    for y in 0..HEIGHT {
+        var p: ptr u8 = row(addr(cells), y)
+        for x in 0..WIDTH {
+            population += p[x]
+        }
+    }
+}

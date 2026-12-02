@@ -1,0 +1,32 @@
+// The checksum's program: the CRC-16 of "123456789" and of the bytes 0-255, each a bit at a time
+// and with a table, shown in hex. The same on every machine; show is each machine's front end.
+import crc
+import show
+
+data TITLE = "CRC-16/CCITT-FALSE"
+data HEAD = "           BITS  TABLE"
+data CHECK = "123456789"
+data BYTES = "0-255"
+data SAME = "THE SAME:"
+data YES = "YES"
+data NO = "NO"
+
+fn run() {
+    show.start()
+    show.put(1, 1, addr(TITLE), len(TITLE))
+    crc.run()
+    show.put(3, 1, addr(HEAD), len(HEAD))
+    show.put(4, 1, addr(CHECK), len(CHECK))
+    show.hex(4, 12, crc.check_bits)
+    show.hex(4, 18, crc.check_table)
+    show.put(5, 1, addr(BYTES), len(BYTES))
+    show.hex(5, 12, crc.bytes_bits)
+    show.hex(5, 18, crc.bytes_table)
+    show.put(7, 1, addr(SAME), len(SAME))
+    if crc.check_bits == crc.check_table && crc.bytes_bits == crc.bytes_table {
+        show.put(7, 11, addr(YES), len(YES))
+    } else {
+        show.put(7, 11, addr(NO), len(NO))
+    }
+    show.finish()
+}

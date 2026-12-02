@@ -1,0 +1,35 @@
+// The Apple II front end: text written straight to text page 1. The shared code's text is in
+// apple2 codes (the Apple II's default encoding), which are also the screen's codes for normal
+// text, as are the digits from the text module.
+import apple2
+import text
+
+private var digits: [u8; 5]
+
+// Clears the screen.
+fn start() {
+    apple2.home()
+}
+
+// Writes n characters of text at a row and column.
+fn put(row: u8, col: u8, s: ptr u8, n: u8) {
+    var p: ptr u8 = apple2.TEXT_ROWS[row] as ptr u8 + col
+    for i in 0..n using Y {
+        p[i] = s[i]
+    }
+}
+
+// Writes a number in decimal at a row and column.
+fn number(row: u8, col: u8, v: u16) {
+    var n: u8 = text.dec16(addr(digits), v)
+    put(row, col, addr(digits), n)
+}
+
+// Writes a number as 4 hex digits at a row and column.
+fn hex(row: u8, col: u8, v: u16) {
+    text.hex16(addr(digits), v)
+    put(row, col, addr(digits), 4)
+}
+
+// The program's results are on the screen.
+fn finish() { }
