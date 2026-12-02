@@ -80,10 +80,11 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   split for the SCORING page's colours, SID sound. The map rebuild's budget is counted in raster lines from the
   frame IRQ.
 - **`src/atari/`:** its own display list: a HUD row of ROM-font text (ANTIC mode 2), then the playfield in ANTIC
-  mode 4, whose characters are the C64's multicolour ones, so `video` loads `data/chars.bin` as it is. Each row's
-  own colour comes from a display-list interrupt (red bricks, the blue floor); PF3, the inverse characters' colour,
-  is for treasures and the fast-fall target, and each treasure has 1-4 dots or a bar over it (made at compile
-  time), since the C64 tells the five treasures of a tier apart only by colour. Messages and page text use a
+  mode 4, whose characters are the C64's multicolour ones, so `video` loads `data/chars.bin` with only the
+  treasures recoloured (at compile time). Each row's own colour comes from a display-list interrupt (red bricks,
+  the blue floor); PF3, the inverse characters' colour, is for the gold treasures and the fast-fall target. The
+  C64 tells the five treasures of a tier apart only by colour, so here they are dark grey, silver, dark grey over
+  red, red and gold, from the playfield's colours (the red is PF2, the bricks'). Messages and page text use a
   hand-made 3 x 7 font; the shake is VSCROL; sound is POKEY channel 1 with the C64's effect tables. The sprites
   (`sprites`): player-missile graphics reused down the screen by the DLIs, 5 slots (4 players and the missiles as
   a fifth) for the player, 5 enemies and 2 popups, one colour each, converted from `data/sprites.bin` at compile

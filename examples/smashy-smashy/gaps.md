@@ -1183,3 +1183,13 @@ two). Measured in the scratch build's listing:
 | total | | **+37 bytes**, **+6 cycles a tile** (1,440 for a whole `draw_level()`, 48 a frame in the level-complete dissolve) |
 
 Two-tone B (pixels only) costs nothing, but reads less clearly (above). Both cost nothing in RAM.
+
+### The choice: set C, without the marks (2026-12-02)
+
+After the review the developer asked for a set C: set A, but type 3 dark grey over red by pixels (the top two
+characters' body as PF0, the bottom two's left as their own colour, red, with no high bit). The developer played
+it and chose it without the marks, and it is now the game's (`atari/video.tern`, `treasure_row()`): dark grey,
+silver, dark grey over red, red, gold. Only gold has the high bit in `tile_char`; every other look is pixels made
+at compile time, so `draw_tile()` and `pages.put_tile()` are unchanged and the program is the same size (22,095
+bytes). The characters match the scratch build `C-nomarks-level1.xex` byte for byte; its `tile_char` also set the
+high bit on the dark grey and silver treasures, which have no pixels of their own colour left, so it showed nothing.
