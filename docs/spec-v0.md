@@ -1283,6 +1283,7 @@ These are the intended translations. The optimizer may produce something shorter
 | `return true` with `-> bool using carry` | `sec` / `rts` |
 | `-x` (u8) | `lda #0` / `sec` / `sbc x` |
 | `x << 2` | `asl` / `asl` (on A or directly on memory) |
+| `b << 7`, `b >> 7`, `b << 6`, `b >> 6` (8-bit; `>>` unsigned only) | Planned (roadmap "V1 fixes 3"; decision 2026-12-02): the bits come round through the carry instead of 6 or 7 shifts. `<< 7`: `lda b` / `lsr` / `lda #0` / `ror`; `>> 7`: `lda b` / `asl` / `lda #0` / `rol`; `<< 6`: `lda b` / `lsr` / `ror` / `ror` / `and #$C0`; `>> 6`: `lda b` / `asl` / `rol` / `rol` / `and #$03`. A signed `>>` keeps the row for `s = a >> 1` |
 | `(w << 5) + (w << 3)` (w: u16, i.e. w × 40) | shifts and one 16-bit add, inline |
 | `math.mul8(a, b)` | `ldx b` / `lda a` / `jsr math.mul8` (A is loaded last; result in A/X) |
 | `i & 7` (i.e. i mod 8) | `lda i` / `and #7` |
@@ -1296,6 +1297,9 @@ These are the intended translations. The optimizer may produce something shorter
 | `s = a >> 1` (`i8`) | `lda a` / `cmp #$80` / `ror` / `sta s` |
 | `w = v << 8` (u16) | `lda v` / `sta w+1` / `lda #0` / `sta w`; `<< k` for k from 9 to 15 adds `k - 8` `asl` on the high byte before its store |
 | `w = v >> 8` (u16) | `lda v+1` / `sta w` / `lda #0` / `sta w+1`; `>> k` for k from 9 to 15 adds `k - 8` `lsr` on the low byte before its store (signed: the high byte is `$00` or `$FF` from the sign, and the shifts are `cmp #$80` / `ror`) |
+| `w = v << 7`, `w = v >> 7` (16-bit; `>>` unsigned only) | Planned (roadmap "V1 fixes 3"; decision 2026-12-02): one shift the other way with the bytes moved one place. `<< 7`: `lda v+1` / `lsr` / `lda v` / `ror` / `sta w+1` / `lda #0` / `ror` / `sta w` (13 bytes, 20 cycles in zero page, against 37 and 73 for seven `asl`/`rol` pairs); `>> 7`: `lda v` / `asl` / `lda v+1` / `rol` / `sta w` / `lda #0` / `rol` / `sta w+1`. Also when `w` is `v` (`x = x << 7`), since `v` is read before either store, and as an operand (`x ^= x << 7`: each byte used while it is in A, with no 16-bit temporary where the existing rows allow it) |
+| `t = (b as u16) << k` (`b` a `u8`, k from 1 to 7) | Planned (roadmap "V1 fixes 3"; decision 2026-12-02): the high byte is known to start at 0, so it is never copied or shifted as a whole. k = 1 or 2: `lda #0` / `sta t+1` / `lda b` / then `asl` / `rol t+1` k times / `sta t`. k from 3 to 7: each byte from `b` on its own, the high byte `b >> (8 - k)` and the low byte `b << k` with the 8-bit rows above (k = 7: `lda b` / `lsr` / `sta t+1` / `lda #0` / `ror` / `sta t`). When `b` is an expression it is worked out once, into a temporary or X, since the second form reads it twice. As an operand of a 16-bit add, each byte goes into the add as the existing rows allow |
+| `w & K`, `if w & K != 0` (16-bit, `K` a constant with a byte of `$00` or `$FF`) | Planned (roadmap "V1 fixes 3"; decision 2026-12-02): a `$00` byte of `K` gives 0 for that byte with no instructions on `w`, an `$FF` byte gives `w`'s byte with no `and`. A test against 0 (`!= 0`, `== 0`) looks only at the other byte, with no temporary: `lda w+1` / `and #>K` / `beq skip`; when that byte of `K` is `$80`, `lda w+1` / `bpl skip` (`== 0`: `bmi skip`) |
 
 ## 12. Targets
 
