@@ -537,17 +537,18 @@ public sealed partial class CodeGen
         var target = a.Target;
         if (CompoundThroughPointer(a) || CompoundAtExpensiveIndex(a)) return;
         // a[e] op= v with e needing code: e computed once into a temporary of its own, the code of
-        // var i: u8 = e then a[i] op= v (spec 5).
+        // var i: u8 = e then a[i] op= v (spec 5). One such temporary per function, shared by its statements.
         if (OutermostComputedIndex(target) is { } computed)
         {
             var index = computed.Index;
-            var t = NewTemp(1);
+            if (!_indexTemps.TryGetValue(_ctx.Function, out var t)) _indexTemps[_ctx.Function] = t = NewTemp(1);
+            if (!_indexTempsBusy.Add(t)) t = NewTemp(1);
             t.Weight += 2 * (long)Math.Pow(8, Math.Min(_loopDepth, 5));
             GenA(index);
             Op(Sta, Var(t));
             computed.Index = new NameExpr(index.Pos, t.Name) { Symbol = t, Type = index.Type };
             try { GenAssign(a); }
-            finally { computed.Index = index; }
+            finally { computed.Index = index; _indexTempsBusy.Remove(t); }
             return;
         }
 

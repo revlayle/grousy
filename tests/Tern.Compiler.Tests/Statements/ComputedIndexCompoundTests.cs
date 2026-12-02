@@ -112,6 +112,69 @@ public class ComputedIndexCompoundTests
         Assert.Equal(3, Listing.Instructions(r, "array_computed").Count(i => i.StartsWith("lsr")));
     }
 
+
+    /// <summary>
+    /// The index stays in memory across the call in the value, so each statement needs its temporary; ten
+    /// statements in one function share one byte.
+    /// </summary>
+    [Fact]
+    public void A_function_s_statements_share_one_index_temporary()
+    {
+        var r = Run.Program("""
+            var a: [u8; 128]
+            var w: [u16; 128]
+            var k: u8 = 5
+            var calls: u8
+            fn g() -> u8 {
+                calls += 1
+                return calls
+            }
+            fn ten() {
+                a[(k << 2) + 1] += g()
+                a[(k << 2) + 2] -= g()
+                w[(k << 2) + 3] += g() as u16
+                a[(k << 2) + 4] ^= g()
+                a[(k << 2) + 5] += g()
+                a[(k << 3) + 1] |= g()
+                w[(k << 3) + 2] -= g() as u16
+                a[(k << 3) + 3] += g()
+                a[(k << 3) + 4] &= g()
+                a[(k << 3) + 5] += g()
+            }
+            fn main() {
+                for i in 0..128 {
+                    a[i] = i
+                    w[i] = 1000
+                }
+                ten()
+            }
+            """);
+        // Each index is stored just before the call: ten stores, all into one byte.
+        var code = Listing.Instructions(r, "ten");
+        var stores = code.Where((i, n) => n + 1 < code.Count && code[n + 1] == "jsr g").ToList();
+        Assert.Equal(10, stores.Count);
+        Assert.Single(stores.Distinct());
+        Assert.Matches(@"^sta ten\._t\d+$", stores[0]);
+        var a = Enumerable.Range(0, 128).ToArray();
+        var w = Enumerable.Repeat(1000, 128).ToArray();
+        int k = 5, c = 0;
+        a[(k << 2) + 1] += ++c;
+        a[(k << 2) + 2] -= ++c;
+        w[(k << 2) + 3] += ++c;
+        a[(k << 2) + 4] ^= ++c;
+        a[(k << 2) + 5] += ++c;
+        a[(k << 3) + 1] |= ++c;
+        w[(k << 3) + 2] -= ++c;
+        a[(k << 3) + 3] += ++c;
+        a[(k << 3) + 4] &= ++c;
+        a[(k << 3) + 5] += ++c;
+        for (int i = 0; i < 128; i++)
+        {
+            Assert.Equal((byte)a[i], r.U8("a", i));
+            Assert.Equal((ushort)w[i], r.U8("w", i) | r.U8("w", 128 + i) << 8);
+        }
+    }
+
     [Trait("Platform", "c64")]
     [Fact]
     public void A_volatile_read_in_the_index_is_read_once()

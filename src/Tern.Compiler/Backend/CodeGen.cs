@@ -361,6 +361,9 @@ public sealed partial class CodeGen
 
     /// <summary>Free temporaries of each inline function, kept between its copies, which never run at the same time.</summary>
     private readonly Dictionary<FunctionSymbol, List<VariableSymbol>> _inlineTemps = new();
+    /// <summary>Each function's temporary for a compound assignment's computed index, and those in use (a nested one takes its own).</summary>
+    private readonly Dictionary<FunctionSymbol, VariableSymbol> _indexTemps = new();
+    private readonly HashSet<VariableSymbol> _indexTempsBusy = [];
     /// <summary>The copy of an inline function's variable in a caller's frame (spec 6.2), for each caller.</summary>
     private readonly Dictionary<(FunctionSymbol Owner, VariableSymbol Original), VariableSymbol> _instances = new();
 
