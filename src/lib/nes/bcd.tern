@@ -1,7 +1,6 @@
 // Packed decimal counters of 1 or more bytes (two digits per byte, low byte first), for scores.
 // Replaces lib/bcd.tern on the NES, whose CPU has no decimal mode: the same functions with the same
-// results, in binary with a correction for each digit, and slower. They change no flag but the ones
-// they return in, and never use decimal mode.
+// results, in binary with a correction for each digit, and slower. They never use decimal mode.
 //
 // A counter is n bytes at a pointer; 3 bytes hold 000000 to 999999. Digits are written in the codes
 // of the module text_digits.
