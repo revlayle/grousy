@@ -863,33 +863,8 @@ public partial class ValidationTests
         File.WriteAllBytes(bin, overlay.File);
         RunScript(Path.Combine(tools, "apple2-disk.ps1"), system, disk, $"{bin}@{overlay.LoadAddress:X4}");
         string expected = Path.Combine(dir, "expected", "applewin-iie-scoring.png");
-        string shots = Path.Combine(work, "applewin"), script = Path.Combine(tools, "applewin-shot.ps1");
-        if (Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") == "1")
-        {
-            RunScript(script, disk, shots + ".png", "31", "-model", "apple2ee");
-            ExpectScreenshot(shots + ".png", expected);
-            Directory.Delete(work, recursive: true);
-            return;
-        }
-        Assert.True(File.Exists(expected), $"{expected} is missing: run the tests with TERN_UPDATE_VALIDATION=1 to write it, and look at it");
-        double closest = 1;
-        int? matched = null;
-        int[] seconds = [.. Enumerable.Range(1, 100).Select(i => 3 * i)];
-        void Compare(string line)
-        {
-            if (matched is not null || !line.StartsWith("saved ")) return;
-            string shot = line["saved ".Length..];
-            double difference = Png.Difference(shot, expected);
-            closest = Math.Min(closest, difference);
-            if (difference > ScreenshotTolerance) return;
-            matched = int.Parse(Path.GetFileNameWithoutExtension(shot).Split('-')[^1]);
-            File.WriteAllText(shots + ".stop", "");
-        }
-        RunScript(script, TimeSpan.FromSeconds(seconds[^1] + 60), Compare,
-            disk, shots + ".png", string.Join(",", seconds), "-model", "apple2ee");
-        Assert.True(matched is not null, $"no shot in {seconds[^1]} s matched {expected}: the closest differs in {closest:P2} of its "
-            + $"pixels (at most {ScreenshotTolerance:P0} may). If the shots in {work} end before SCORING, AppleWin ran too slowly");
-        output.WriteLine($"SCORING matched at {matched} s, {closest:P2} of the pixels different");
+        ExpectAppleWinScreenshot(disk, Path.Combine(work, "applewin"), expected, updateSeconds: 31, shotCount: 100,
+            hint: $". If the shots in {work} end before SCORING, AppleWin ran too slowly");
         Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
     }
 

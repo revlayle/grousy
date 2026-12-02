@@ -235,20 +235,21 @@ public partial class ValidationTests
     }
 
     /// <summary>Boots a disk in AppleWin on an enhanced IIe and takes a shot every 3 s until one matches the expected
-    /// one, for at most 2 minutes; TERN_UPDATE_VALIDATION=1 writes the shot at 30 s, which must be looked at.</summary>
-    private void ExpectAppleWinScreenshot(string disk, string shots, string expected)
+    /// one, for at most <paramref name="shotCount"/> shots; TERN_UPDATE_VALIDATION=1 writes the shot at
+    /// <paramref name="updateSeconds"/>, which must be looked at. <paramref name="hint"/> ends the failure message.</summary>
+    private void ExpectAppleWinScreenshot(string disk, string shots, string expected, int updateSeconds = 30, int shotCount = 40, string hint = "")
     {
         string script = Path.Combine(FindRepositoryFolder("tests"), "tools", "applewin-shot.ps1");
         if (Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") == "1")
         {
-            RunScript(script, disk, shots + ".png", "30", "-model", "apple2ee");
+            RunScript(script, disk, shots + ".png", updateSeconds.ToString(), "-model", "apple2ee");
             ExpectScreenshot(shots + ".png", expected);
             return;
         }
         Assert.True(File.Exists(expected), $"{expected} is missing: run the tests with TERN_UPDATE_VALIDATION=1 to write it, and look at it");
         double closest = 1;
         int? matched = null;
-        int[] seconds = [.. Enumerable.Range(1, 40).Select(i => 3 * i)];
+        int[] seconds = [.. Enumerable.Range(1, shotCount).Select(i => 3 * i)];
         void Compare(string line)
         {
             if (matched is not null || !line.StartsWith("saved ")) return;
@@ -262,7 +263,7 @@ public partial class ValidationTests
         RunScript(script, TimeSpan.FromSeconds(seconds[^1] + 60), Compare,
             disk, shots + ".png", string.Join(",", seconds), "-model", "apple2ee");
         Assert.True(matched is not null, $"no shot in {seconds[^1]} s matched {expected}: the closest differs in {closest:P2} of its "
-            + $"pixels (at most {ScreenshotTolerance:P0} may)");
+            + $"pixels (at most {ScreenshotTolerance:P0} may){hint}");
         output.WriteLine($"matched at {matched} s, {closest:P2} of the pixels different");
     }
 }
