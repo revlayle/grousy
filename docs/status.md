@@ -17,9 +17,9 @@ Owned by the coding session. Updated at the end of every coding session.
 
   | Finding | Commit | Fix |
   |---|---|---|
-  | 1 (must fix: VICE crashes, `RunVice` gives up) | see `git log` "RunVice tries VICE up to 3 times" | `RunVice` retries up to 3 times; this file describes the crash as it is |
-  | 2 (sieve gap 1 cites spec 5) | "Sieve gaps.md: gap 1 cites spec 5" | gap 1 quotes spec 5's compound-assignment sentence (question 185): likely the compiler breaking the spec |
-  | 3 (`ExpectAppleWinScreenshot` repeats smashy's loop) | "Smashy's AppleWin check calls ExpectAppleWinScreenshot" | the method takes the update time, the number of shots and a hint; smashy's check calls it (25 lines fewer) |
+  | 1 (must fix: VICE crashes, `RunVice` gives up) | `92a8c6e` | `RunVice` retries up to 3 times; this file describes the crash as it is |
+  | 2 (sieve gap 1 cites spec 5) | `4b6a553` | gap 1 quotes spec 5's compound-assignment sentence (question 185): likely the compiler breaking the spec |
+  | 3 (`ExpectAppleWinScreenshot` repeats smashy's loop) | `6a8fa65` | the method takes the update time, the number of shots and a hint; smashy's check calls it (25 lines fewer) |
 
 - **Next step:** `/review v1-suite-programs` (the follow-up review). After the merge, a spec session sorts the gaps and question 209. Then V1's ports of others' programs, once the developer has chosen and approved them (roadmap).
 - **Methods over 100 lines:** none added.
