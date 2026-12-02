@@ -256,6 +256,36 @@ public class WideTests
             }
     }
 
+    /// <summary>
+    /// Best and worst cycles of the decimal output over the test values, including jsr and rts: the numbers in
+    /// docs/status.md ("Library cycle counts"). A change in any of them fails here.
+    /// </summary>
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void Dec_cycle_counts()
+    {
+        var counts = new List<string>();
+        lock (Wide)
+            foreach (int w in new[] { 24, 32 })
+                foreach (string name in new[] { $"dec{w}", $"dec{w}z" })
+                {
+                    long min = long.MaxValue, max = 0;
+                    foreach (ulong a in Values(w))
+                    {
+                        Store(P, a, w);
+                        Wide.Set16($"wide.{name}.dst", Out);
+                        Wide.Set16($"wide.{name}.p", P);
+                        if (name.EndsWith('z')) Wide.Set8($"wide.{name}.width", w == 32 ? 10 : 8);
+                        long c = Wide.Call($"wide.{name}");
+                        min = Math.Min(min, c);
+                        max = Math.Max(max, c);
+                    }
+                    counts.Add($"{name} {min}-{max}");
+                }
+        string actual = string.Join(", ", counts);
+        Assert.Equal("dec24 4293-4390, dec24z 4328-4328, dec32 6558-6725, dec32z 6603-6603", actual);
+    }
+
     private static string Text(int address, int length) =>
         string.Concat(Enumerable.Range(0, length).Select(i => (char)(Wide.Ram.Bytes[address + i] - 0x30 + '0')));
 

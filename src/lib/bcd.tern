@@ -119,6 +119,25 @@ asm fn dec(p: ptr u8, n: u8 using X) {
     cld
 }
 
+// p = p + p + bit, where bit is 0 or 1: one step of a binary to decimal conversion (wide and float
+// use it). The bit is the next one from the top of the binary number. Inline, since the conversions
+// call it once per bit.
+inline fn double_add(p: ptr u8, n: u8 using X, bit: u8 using A) {
+    asm {
+        lsr a               // the bit into the carry
+        ldy #0
+        sed
+    .loop:
+        lda (p),y
+        adc (p),y
+        sta (p),y
+        iny
+        dex
+        bne .loop
+        cld
+    }
+}
+
 // True if p < q (n bytes each). Packed decimal compares like binary, so no decimal mode is needed.
 asm fn less(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     ldy #0
