@@ -72,7 +72,7 @@ bonk them to get them back. The pages after the title (HOW TO PLAY, SCORING) say
 
 The game logic is in `src/` and names no machine's addresses: `game` (the game's states: title, READY?, play,
 pause, level complete, game over), `actors`, `player`, `enemies`, `nav` (the enemies' route tables, rebuilt in
-slices in the time each frame leaves), `levelgen`, `score`, `decimal`, `tilemap`, and `assets` (the art's names). Each front
+slices in the time each frame leaves), `levelgen`, `score`, `tilemap`, and `assets` (the art's names). Each front
 end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `input`, `title`, `pages` and
 `popup`: a shared module that imports `video` gets the target's.
 
@@ -109,8 +109,7 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   colour bands only change the palette. PAUSED and the game over's lines are centred on the
   screen, to within 4 pixels, and the other messages are centred on the playfield. The shake is the scroll
   registers, and the sound is the APU with the C64's
-  effect tables. 50 ticks a second: at 60 Hz every sixth frame has none. The map rebuild does 3 slices a tick. `decimal`
-  replaces the shared module of the same name, since the NES's CPU has no decimal mode (`gaps.md`, gap 10).
+  effect tables. 50 ticks a second: at 60 Hz every sixth frame has none. The map rebuild does 3 slices a tick.
 
 `gaps.md` is the port's gap log: what writing the game in Tern found, and the cycle measurements behind the Atari
 front end's choices.

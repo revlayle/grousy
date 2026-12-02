@@ -1,7 +1,7 @@
 // Score popups: the points of a score event as 3 or 4 digits, rising from where it happened, in the C64's colours.
 // c64/popup.tern's rules (merge, stacking, rise, blink), on objects 6 and 7 of sprites.tern: four sprites each, 6
 // pixels apart, so a popup is as wide as the C64's.
-import decimal
+import bcd
 import art
 import sprites
 
@@ -49,7 +49,7 @@ fn show(cx: u16, cy: u8, points: u8, rk: u8) {
     // and restarts its life where it is. Otherwise takes a free slot, else the oldest (least time left).
     var s: u8 = newest
     if LIFE - timer[s] <= MERGE_FRAMES {
-        decimal.add_byte(addr(value) + s, 1, points)
+        bcd.add_byte(addr(value) + s, 1, points)
         if rk > rank[s] {
             rank[s] = rk
         }
