@@ -686,12 +686,16 @@ public sealed partial class CodeGen
         return true;
     }
 
-    /// <summary>Shifts of a memory byte: shift in place. A volatile byte only by one, so no value in between is written. False when it does not apply.</summary>
+    /// <summary>
+    /// Shifts of a memory byte: shift in place. A volatile byte only by one, so no value in between is written.
+    /// Not by 6 or 7, which go through A and the carry (spec 11). False when it does not apply.
+    /// </summary>
     private bool ShiftInPlace(AssignStmt a)
     {
         var target = a.Target;
         if (!(a.Op is TokenKind.ShlEq or TokenKind.ShrEq && target is NameExpr { Symbol: { InMemory: true } sv }
-            && sv.Type.Size == 1 && !(a.Op == TokenKind.ShrEq && sv.Type.IsSigned) && !(sv.IsVolatile && a.Value.ConstValue != 1)))
+            && sv.Type.Size == 1 && !(a.Op == TokenKind.ShrEq && sv.Type.IsSigned) && !(sv.IsVolatile && a.Value.ConstValue != 1)
+            && a.Value.ConstValue is not (6 or 7)))
             return false;
         for (int i = 0; i < a.Value.ConstValue; i++) Op(a.Op == TokenKind.ShlEq ? Asl : Lsr, Var(sv));
         return true;

@@ -566,33 +566,33 @@ fn main() {
 ```console
 $ tern bench --target apple2 sprite.tern --fn draw_xor
 variant      program  draw_xor bytes   calls     cycles  per call    zp  other
-sprite.tern     3424         104      14      13818       987    10      0
+sprite.tern     3396         104      14      13762       983    10      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sprite.tern: dst $0050 ptr u8, back $0052 u16, draw_xor.col $0055 u8, draw_xor.shift $0056 u8, draw_xor.y $0057 u8, draw_xor.base $0058 u16, draw_xor.i $005A u8
 $ tern bench --target apple2 sprite.tern --fn draw_masked
 variant      program  draw_masked bytes   calls     cycles  per call    zp  other
-sprite.tern     3424         133       7       9390      1341    10      0
+sprite.tern     3396         133       7       9285      1326    10      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sprite.tern: dst $0050 ptr u8, back $0052 u16, draw_masked.col $0055 u8, draw_masked.shift $0056 u8, draw_masked.y $0057 u8, draw_masked.base $0058 u16, draw_masked.i $005A u8
 $ tern bench --target apple2 sprite.tern --fn draw_shifted
 variant      program  draw_shifted bytes   calls     cycles  per call    zp  other
-sprite.tern     3424         178       7      10213      1459    19      0
+sprite.tern     3396         150       7       9721      1388    19      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sprite.tern: dst $0050 ptr u8, back $0052 u16, draw_shifted.col $0055 u8, draw_shifted.shift $0056 u8, draw_shifted.y $0057 u8, draw_shifted.base $0058 u16, draw_shifted.s $005A u16, draw_shifted.stay $005C ptr u8, draw_shifted.move $005E ptr u8, draw_shifted.l $0060 u8, draw_shifted.i $0061 u8, draw_shifted.a $0062 u8, draw_shifted.b $0063 u8
 ```
 
 | Method | Cycles | Bytes for each image | Shared tables |
 |---|---|---|---|
-| pre-shifted, XOR | 987 | 168 | none |
-| pre-shifted, with masks | 1,341 | 336 | none |
-| stored once, shifted through tables | 1,459 | 16 | 2,048 |
+| pre-shifted, XOR | 983 | 168 | none |
+| pre-shifted, with masks | 1,326 | 336 | none |
+| stored once, shifted through tables | 1,388 | 16 | 2,048 |
 
 - **XOR** is the smallest code and erases itself: draw it again at the old place. Over a background
   the colors mix, so it suits a black background. Erase an object with the place and shift it was drawn with.
 - **Masks** give the object a black edge one pixel wide to its left and right, which keeps it readable
   over tiles. `spread()` works along a line, so there is no edge above or below, and the edge stops at
   the end of a byte. The last two methods draw exactly the same pixels (checked on all 7 shifts).
-- **Shifting through tables** costs about 9% more time than pre-shifted masks here, and 16 bytes an
+- **Shifting through tables** costs about 5% more time than pre-shifted masks here, and 16 bytes an
   image instead of 336. With these sizes it takes less memory from the 7th image on. smashy smashy
   has 31 images of 28 bytes; pre-shifted with masks they did not fit at all.
 - **`inline fn ... (b: u8 using X)`** keeps the byte in X for both tables. Written as plain

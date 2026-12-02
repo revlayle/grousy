@@ -367,6 +367,21 @@ public sealed partial class CodeGen
 
     private void ShiftA(TokenKind op, long count, bool signed)
     {
+        // By 6 or 7 the bits come round through the carry (spec 11): << 7 is lsr / lda #0 / ror,
+        // >> 7 is asl / lda #0 / rol, << 6 is lsr / ror / ror / and #$C0, >> 6 is asl / rol / rol / and #$03.
+        if (count is 6 or 7 && !(op == TokenKind.Shr && signed))
+        {
+            bool left = op == TokenKind.Shl;
+            Emit(left ? Lsr : Asl, Accumulator);
+            if (count == 7) Op(Lda, Byte(0));
+            Emit(left ? Ror : Rol, Accumulator);
+            if (count == 6)
+            {
+                Emit(left ? Ror : Rol, Accumulator);
+                Op(And, Byte(left ? 0xC0 : 0x03));
+            }
+            return;
+        }
         for (int i = 0; i < count; i++)
         {
             if (op == TokenKind.Shl) Emit(Asl, Accumulator);
@@ -527,10 +542,35 @@ public sealed partial class CodeGen
         else if (IsShift(b.Left)) (shift, other) = (b.Left, b.Right);
         else return false;
         var s = (BinaryExpr)shift;
-        if (Simple2(s.Left) is not { } y || InPlace16(other, d.Var) is not { } x) return false;
+        // A widened byte is the byte and 0 (V1 fixes 3).
+        var pair = Simple2(s.Left) ?? (WidenedByte(s) is { } wb && Simple1(wb) is { } wop ? (wop, Byte(0)) : null);
+        if (pair is not { } y || InPlace16(other, d.Var) is not { } x) return false;
+        int k = (int)s.Right.ConstValue!.Value;
+        bool zeroHigh = y.Hi is Imm { Value: 0 };
+        bool left = s.Op == TokenKind.Shl;
+
+        // By 7 the bits come round through the carry (spec 11): << 7 gives the high byte in A and the
+        // low byte's bit 7 in the carry, >> 7 the low byte and the high byte's bit 0.
+        void SevenIntoA()
+        {
+            if (left && zeroHigh) { Op(Lda, y.Lo); Emit(Lsr, Accumulator); return; }
+            Op(Lda, left ? y.Hi : y.Lo);
+            Emit(left ? Lsr : Asl, Accumulator);
+            Op(Lda, left ? y.Lo : y.Hi);
+            Emit(left ? Ror : Rol, Accumulator);
+        }
+        if (k == 7 && b.Op is TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret)
+        {
+            // No carry between the bytes: each byte is used while it is in A, with no temporary (x ^= x << 7).
+            var lm = ArithMnemonic(b.Op);
+            SevenIntoA();
+            x(lm, left ? 1 : 0); Op(Sta, left ? d.Hi : d.Lo);
+            Op(Lda, Byte(0)); Emit(left ? Ror : Rol, Accumulator);
+            x(lm, left ? 0 : 1); Op(Sta, left ? d.Lo : d.Hi);
+            return true;
+        }
 
         var t = AcquireTemp(1);
-        int k = (int)s.Right.ConstValue!.Value;
         if (k >= 8)
         {
             // A byte moves first: << puts the shifted low byte in t and 0 in A; >> 0 in t and the shifted high byte in A.
@@ -538,6 +578,24 @@ public sealed partial class CodeGen
             Op(Lda, s.Op == TokenKind.Shl ? y.Lo : y.Hi);
             for (int i = 8; i < k; i++) Emit(s.Op == TokenKind.Shl ? Asl : Lsr, Accumulator);
             if (s.Op == TokenKind.Shl) { Op(Sta, Var(t)); Op(Lda, Byte(0)); }
+        }
+        else if (k == 7 && left)
+        {
+            SevenIntoA();
+            Op(Sta, Var(t));
+            Op(Lda, Byte(0)); Emit(Ror, Accumulator);
+        }
+        else if (k == 7)
+        {
+            Op(Lda, Byte(0)); Op(Sta, Var(t));
+            SevenIntoA();
+            Op(Rol, Var(t));
+        }
+        else if (left && zeroHigh && k >= 3)
+        {
+            // A widened byte: each byte made from it on its own.
+            Op(Lda, y.Lo); ShiftA(TokenKind.Shr, 8 - k, signed: false); Op(Sta, Var(t));
+            Op(Lda, y.Lo); ShiftA(TokenKind.Shl, k, signed: false);
         }
         else
         {
@@ -660,6 +718,14 @@ public sealed partial class CodeGen
 
             case BinaryExpr b when b.Op is TokenKind.Shl or TokenKind.Shr && b.Right.ConstValue >= 8:
                 ShiftByBytes(b, (int)b.Right.ConstValue!.Value, d);
+                return;
+
+            case BinaryExpr b when WidenedByte(b) is { } widened:
+                WidenedShift(widened, (int)b.Right.ConstValue!.Value, d);
+                return;
+
+            case BinaryExpr b when IsShiftBySeven(b):
+                ShiftBySeven(b, d);
                 return;
 
             case BinaryExpr b when b.Op is TokenKind.Shl or TokenKind.Shr:
