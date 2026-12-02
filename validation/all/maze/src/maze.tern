@@ -1,0 +1,101 @@
+// A maze of 15 x 10 cells, made by a depth-first search from the top left cell with an explicit
+// stack (no recursion), choosing among the unvisited neighbours with a xorshift generator.
+
+const WIDTH: u8 = 15
+const HEIGHT: u8 = 10
+const CELLS: u8 = WIDTH * HEIGHT
+const SEED: u16 = $1D2C
+
+// A cell's walls, as bits; VISITED is set once the search has reached it.
+const NORTH: u8 = 1
+const SOUTH: u8 = 2
+const WEST: u8 = 4
+const EAST: u8 = 8
+const VISITED: u8 = $80
+
+var walls: [u8; CELLS]                  // cell y * WIDTH + x
+var dead_ends: u8                       // cells with three walls
+var deepest: u8                         // the most cells on the stack at once
+var stack: [u8; CELLS]
+var depth: u8
+var seed: u16 = SEED
+
+private data COLUMN: [u8; CELLS] = [i % WIDTH for i in 0..CELLS]
+private var choices: [u8; 4]            // the unvisited neighbours of the cell on top of the stack
+private var sides: [u8; 4]              // and the wall towards each
+
+// The next number from the generator (xorshift 7, 9, 8).
+fn random() -> u16 {
+    seed ^= seed << 7
+    seed ^= seed >> 9
+    seed ^= seed << 8
+    return seed
+}
+
+// Notes neighbour n of a cell, through the wall side, if it is not visited yet; returns the number noted.
+fn note(n: u8, side: u8, count: u8) -> u8 {
+    if walls[n] & VISITED == 0 {
+        choices[count] = n
+        sides[count] = side
+        count += 1
+    }
+    return count
+}
+
+// The wall on the far side of a cell's wall.
+fn opposite(side: u8) -> u8 {
+    if side == NORTH { return SOUTH }
+    if side == SOUTH { return NORTH }
+    if side == WEST { return EAST }
+    return WEST
+}
+
+fn run() {
+    for i in 0..CELLS {
+        walls[i] = NORTH | SOUTH | WEST | EAST
+    }
+    walls[0] |= VISITED
+    stack[0] = 0
+    depth = 1
+    deepest = 1
+    while depth != 0 {
+        var c: u8 = stack[depth - 1]
+        var count: u8 = 0
+        if c >= WIDTH {
+            count = note(c - WIDTH, NORTH, count)
+        }
+        if c < CELLS - WIDTH {
+            count = note(c + WIDTH, SOUTH, count)
+        }
+        if COLUMN[c] != 0 {
+            count = note(c - 1, WEST, count)
+        }
+        if COLUMN[c] != WIDTH - 1 {
+            count = note(c + 1, EAST, count)
+        }
+        if count == 0 {
+            depth -= 1
+        } else {
+            var pick: u8 = random().lo & 3
+            while pick >= count {
+                pick -= count
+            }
+            var n: u8 = choices[pick]
+            walls[c] &= ~sides[pick]
+            walls[n] &= ~opposite(sides[pick])
+            walls[n] |= VISITED
+            stack[depth] = n
+            depth += 1
+            if depth > deepest {
+                deepest = depth
+            }
+        }
+    }
+    for i in 0..CELLS {
+        var w: u8 = walls[i] & ~VISITED
+        walls[i] = w
+        if w == NORTH | SOUTH | WEST || w == NORTH | SOUTH | EAST || w == NORTH | WEST | EAST || w == SOUTH | WEST | EAST {
+            dead_ends += 1
+        }
+    }
+}

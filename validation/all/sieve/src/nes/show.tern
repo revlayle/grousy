@@ -1,0 +1,132 @@
+// The NES front end: text written to nametable 0 with rendering off, shown by finish(). The tiles
+// are a font with the C64's screen codes (A-Z at 1-26, digits at $30), the codes of the main file's
+// encoding and of the text module's digits on the NES.
+import nes
+import text
+
+// ---- the font: 5 x 7, rows from the top, pixels in bits 4-0 ----
+private data LETTERS: [u8; _] = [
+    $0E, $11, $11, $1F, $11, $11, $11,      // A
+    $1E, $11, $11, $1E, $11, $11, $1E,      // B
+    $0E, $11, $10, $10, $10, $11, $0E,      // C
+    $1E, $11, $11, $11, $11, $11, $1E,      // D
+    $1F, $10, $10, $1E, $10, $10, $1F,      // E
+    $1F, $10, $10, $1E, $10, $10, $10,      // F
+    $0E, $11, $10, $13, $11, $11, $0E,      // G
+    $11, $11, $11, $1F, $11, $11, $11,      // H
+    $0E, $04, $04, $04, $04, $04, $0E,      // I
+    $01, $01, $01, $01, $01, $11, $0E,      // J
+    $11, $12, $14, $18, $14, $12, $11,      // K
+    $10, $10, $10, $10, $10, $10, $1F,      // L
+    $11, $1B, $15, $15, $11, $11, $11,      // M
+    $11, $19, $19, $15, $13, $13, $11,      // N
+    $0E, $11, $11, $11, $11, $11, $0E,      // O
+    $1E, $11, $11, $1E, $10, $10, $10,      // P
+    $0E, $11, $11, $11, $15, $12, $0D,      // Q
+    $1E, $11, $11, $1E, $14, $12, $11,      // R
+    $0E, $11, $10, $0E, $01, $11, $0E,      // S
+    $1F, $04, $04, $04, $04, $04, $04,      // T
+    $11, $11, $11, $11, $11, $11, $0E,      // U
+    $11, $11, $11, $11, $11, $0A, $04,      // V
+    $11, $11, $11, $15, $15, $1B, $11,      // W
+    $11, $11, $0A, $04, $0A, $11, $11,      // X
+    $11, $11, $0A, $04, $04, $04, $04,      // Y
+    $1F, $01, $02, $04, $08, $10, $1F,      // Z
+]
+private data DIGITS: [u8; _] = [
+    $0E, $11, $13, $15, $19, $11, $0E,      // 0
+    $04, $0C, $04, $04, $04, $04, $0E,      // 1
+    $0E, $11, $01, $02, $04, $08, $1F,      // 2
+    $1F, $02, $04, $02, $01, $11, $0E,      // 3
+    $02, $06, $0A, $12, $1F, $02, $02,      // 4
+    $1F, $10, $1E, $01, $01, $11, $0E,      // 5
+    $06, $08, $10, $1E, $11, $11, $0E,      // 6
+    $1F, $01, $02, $04, $08, $08, $08,      // 7
+    $0E, $11, $11, $0E, $11, $11, $0E,      // 8
+    $0E, $11, $11, $0F, $01, $02, $0C,      // 9
+]
+// The signs from $20 to $2F and $3A to $3F, as screen codes; zeros where there is none.
+private data SIGNS: [u8; _] = [
+    $00, $00, $00, $00, $00, $00, $00,      // $20 space
+    $04, $04, $04, $04, $04, $00, $04,      // $21 !
+    $00, $00, $00, $00, $00, $00, $00,      // $22
+    $0A, $1F, $0A, $0A, $0A, $1F, $0A,      // $23 #
+    $00, $00, $00, $00, $00, $00, $00,      // $24
+    $00, $00, $00, $00, $00, $00, $00,      // $25
+    $00, $00, $00, $00, $00, $00, $00,      // $26
+    $00, $00, $00, $00, $00, $00, $00,      // $27
+    $02, $04, $08, $08, $08, $04, $02,      // $28 (
+    $08, $04, $02, $02, $02, $04, $08,      // $29 )
+    $00, $15, $0E, $1F, $0E, $15, $00,      // $2A *
+    $00, $04, $04, $1F, $04, $04, $00,      // $2B +
+    $00, $00, $00, $00, $0C, $04, $08,      // $2C ,
+    $00, $00, $00, $1F, $00, $00, $00,      // $2D -
+    $00, $00, $00, $00, $00, $0C, $0C,      // $2E .
+    $01, $01, $02, $04, $08, $10, $10,      // $2F /
+    $00, $0C, $0C, $00, $0C, $0C, $00,      // $3A :
+    $00, $00, $00, $00, $00, $00, $00,      // $3B
+    $00, $00, $00, $00, $00, $00, $00,      // $3C
+    $00, $00, $1F, $00, $1F, $00, $00,      // $3D =
+    $00, $00, $00, $00, $00, $00, $00,      // $3E
+    $0E, $11, $01, $02, $04, $00, $04,      // $3F ?
+]
+
+// Row r (0-7) of the glyph of screen code s, as a tile's row of pixels (one pixel of space on the left).
+private const fn glyph_row(s: int, r: int) -> int {
+    if r == 7 {
+        return 0
+    }
+    if s >= 1 && s <= 26 {
+        return LETTERS[(s - 1) * 7 + r] << 1
+    }
+    if s >= $30 && s <= $39 {
+        return DIGITS[(s - $30) * 7 + r] << 1
+    }
+    if s >= $20 && s <= $2F {
+        return SIGNS[(s - $20) * 7 + r] << 1
+    }
+    if s >= $3A && s <= $3F {
+        return SIGNS[(s - $3A + 16) * 7 + r] << 1
+    }
+    return 0
+}
+
+// 64 tiles of 16 bytes: bitplane 0 is the glyph, bitplane 1 is empty, so text has colour 1.
+private data FONT: [u8; _] @ tiles = [glyph_row(i / 16, i % 8) * (1 - i / 8 % 2) for i in 0..1024]
+
+// Black, with white text.
+private data PALETTE: [u8; 32] = [$0F, $30, $10, $00, $0F, $30, $10, $00, $0F, $30, $10, $00, $0F, $30, $10, $00,
+                                  $0F, $30, $10, $00, $0F, $30, $10, $00, $0F, $30, $10, $00, $0F, $30, $10, $00]
+
+private var digits: [u8; 5]
+
+// Sets the palette and clears nametable 0 and its attributes. Rendering is off after the startup code.
+fn start() {
+    nes.set_palette(addr(PALETTE))
+    nes.ppu_fill($2000, $20, 960)
+    nes.ppu_fill($2000 + 960, 0, 64)
+    nes.hide_sprites()
+}
+
+// Writes n characters of text at a row and column (rendering off).
+fn put(row: u8, col: u8, s: ptr u8, n: u8) {
+    nes.ppu_copy(s, $2000 + ((row as u16) << 5) + col, n)
+}
+
+// Writes a number in decimal at a row and column.
+fn number(row: u8, col: u8, v: u16) {
+    var n: u8 = text.dec16(addr(digits), v)
+    put(row, col, addr(digits), n)
+}
+
+// Writes a number as 4 hex digits at a row and column.
+fn hex(row: u8, col: u8, v: u16) {
+    text.hex16(addr(digits), v)
+    put(row, col, addr(digits), 4)
+}
+
+// Shows the screen.
+fn finish() {
+    nes.scroll(0, 0)
+    nes.render_on()
+}

@@ -1,0 +1,46 @@
+// Life's program: 64 generations from a glider, an R-pentomino and a blinker, each drawn as it is
+// worked out, with the generation and the number of live cells. The same on every machine; show is
+// each machine's front end.
+import life
+import show
+
+data TITLE = "LIFE"
+data GENERATION = "GENERATION"
+data CELLS = "CELLS"
+data BLANK = "     "
+
+const TOP: u8 = 4                       // the grid's first row on the screen
+
+var line: [u8; 32]
+
+// Draws the grid, the generation and the number of live cells.
+fn draw() {
+    show.number(2, 12, life.generation as u16)
+    show.put(2, 23, addr(BLANK), len(BLANK))
+    show.number(2, 23, life.population)
+    for y in 0..life.HEIGHT {
+        var p: ptr u8 = life.row(addr(life.cells), y)
+        for x in 0..life.WIDTH {
+            var c: u8 = '.'
+            if p[x] != 0 {
+                c = '#'
+            }
+            line[x] = c
+        }
+        show.put(TOP + y, 0, addr(line), life.WIDTH)
+    }
+}
+
+fn run() {
+    show.start()
+    show.put(1, 0, addr(TITLE), len(TITLE))
+    show.put(2, 0, addr(GENERATION), len(GENERATION))
+    show.put(2, 17, addr(CELLS), len(CELLS))
+    life.start()
+    draw()
+    while life.generation != life.GENERATIONS {
+        life.step()
+        draw()
+    }
+    show.finish()
+}

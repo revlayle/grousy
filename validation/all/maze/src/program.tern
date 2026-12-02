@@ -1,0 +1,60 @@
+// The maze's program: makes a maze of 15 x 10 cells, then draws it as 31 x 21 characters, with the
+// number of dead ends and the deepest the search went. The same on every machine; show is each
+// machine's front end.
+import maze
+import show
+
+data TITLE = "MAZE"
+data DEAD = "DEAD ENDS"
+data DEEPEST = "DEEPEST"
+
+const TOP: u8 = 2                       // the maze's first row on the screen
+
+var line: [u8; 31]
+
+// Draws the cells of row y (and the walls below them): the line through the cells, then the line under them.
+fn draw_row(y: u8, c: u8) {
+    line[0] = '#'
+    var x: u8 = 1
+    for i in 0..maze.WIDTH {
+        line[x] = ' '
+        var e: u8 = '#'
+        if maze.walls[c + i] & maze.EAST == 0 {
+            e = ' '
+        }
+        line[x + 1] = e
+        x += 2
+    }
+    show.put(TOP + 1 + (y << 1), 0, addr(line), len(line))
+    x = 1
+    for i in 0..maze.WIDTH {
+        var s: u8 = '#'
+        if maze.walls[c + i] & maze.SOUTH == 0 {
+            s = ' '
+        }
+        line[x] = s
+        line[x + 1] = '#'
+        x += 2
+    }
+    show.put(TOP + 2 + (y << 1), 0, addr(line), len(line))
+}
+
+fn run() {
+    show.start()
+    show.put(1, 0, addr(TITLE), len(TITLE))
+    maze.run()
+    for x in 0..len(line) {
+        line[x] = '#'
+    }
+    show.put(TOP, 0, addr(line), len(line))
+    var c: u8 = 0
+    for y in 0..maze.HEIGHT {
+        draw_row(y, c)
+        c += maze.WIDTH
+    }
+    show.put(1, 6, addr(DEAD), len(DEAD))
+    show.number(1, 16, maze.dead_ends as u16)
+    show.put(1, 20, addr(DEEPEST), len(DEEPEST))
+    show.number(1, 28, maze.deepest as u16)
+    show.finish()
+}

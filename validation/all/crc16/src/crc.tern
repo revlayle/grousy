@@ -1,0 +1,68 @@
+// CRC-16/CCITT-FALSE (polynomial $1021, starting value $FFFF, not reflected), worked out two ways:
+// a bit at a time, and a byte at a time with a table made at compile time. Both must agree.
+
+const POLY: u16 = $1021
+const START: u16 = $FFFF
+
+// "123456789" as bytes (its CRC is $29B1), not text, so that every machine checks the same bytes.
+data CHECK: [u8; _] = [$31, $32, $33, $34, $35, $36, $37, $38, $39]
+
+var bytes: [u8; 256]                    // 0, 1, ..., 255
+var check_bits: u16                     // the CRCs of CHECK and bytes, each worked out both ways
+var check_table: u16
+var bytes_bits: u16
+var bytes_table: u16
+
+// The CRC of the byte i alone, starting from 0: the table's entry for i.
+private const fn entry(i: int) -> int {
+    var c = i << 8
+    for _ in 0..8 {
+        if c & $8000 != 0 {
+            c = ((c << 1) ^ POLY) & $FFFF
+        } else {
+            c = (c << 1) & $FFFF
+        }
+    }
+    return c
+}
+
+data TABLE: [u16; 256] = [entry(i) for i in 0..256]
+
+// The CRC of n bytes at p, a bit at a time.
+fn bits(p: ptr u8, n: u16) -> u16 {
+    var crc: u16 = START
+    while n != 0 {
+        crc ^= (p[0] as u16) << 8
+        for _ in 0..8 {
+            if crc & $8000 != 0 {
+                crc = (crc << 1) ^ POLY
+            } else {
+                crc <<= 1
+            }
+        }
+        p += 1
+        n -= 1
+    }
+    return crc
+}
+
+// The CRC of n bytes at p, a byte at a time.
+fn table(p: ptr u8, n: u16) -> u16 {
+    var crc: u16 = START
+    while n != 0 {
+        crc = (crc << 8) ^ TABLE[crc.hi ^ p[0]]
+        p += 1
+        n -= 1
+    }
+    return crc
+}
+
+fn run() {
+    for i in 0..256 {
+        bytes[i] = i
+    }
+    check_bits = bits(addr(CHECK), len(CHECK))
+    check_table = table(addr(CHECK), len(CHECK))
+    bytes_bits = bits(addr(bytes), 256)
+    bytes_table = table(addr(bytes), 256)
+}
