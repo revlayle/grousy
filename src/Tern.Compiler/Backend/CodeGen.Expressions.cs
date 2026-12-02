@@ -978,6 +978,7 @@ public sealed partial class CodeGen
         if (b.Op == TokenKind.Plus && b.Left.ConstValue is not null && b.Right.ConstValue is null)
             b = new BinaryExpr(b.Pos, b.Op, b.Right, b.Left) { Type = b.Type };
         if (HighByteConstant(b, d)) return;
+        if (MaskByBytes(b, d)) return;
         var right = Simple2(b.Right);
         // Both operands in place: lda a / adc b / sta d, one byte at a time (spec 11). Not for
         // w = w + (u8 operand), which adds with bcc / inc.

@@ -95,6 +95,8 @@ public sealed partial class CodeGen
         if (InSourceOrder(b.Left, b.Right, l => b.Left = l, () => GenCompare(b, target, jumpIf))) return;
         var op = jumpIf ? b.Op : Negate(b.Op);
         Expr left = b.Left, right = b.Right;
+        // w & K against 0: only the bytes K keeps, with no temporary (spec 11).
+        if (MaskTest(left, right, op, target)) return;
         var type = left.Type.Size >= right.Type.Size ? left.Type : right.Type;
         bool signed = type.IsSigned;
 
