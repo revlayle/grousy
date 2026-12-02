@@ -1342,3 +1342,21 @@ Spec 2 (doc comments, new), 13 (warnings); roadmap M28. Settles question 176 ahe
 - **Parameters and the result are documented in the function's comment,** with `@param <name>` and `@returns` after the description (the developer's; the form of Javadoc and Doxygen). Reason: signatures stay on one line, and one place documents a function. Rejected: `///` before each parameter (signatures split over lines, two ways to write the same thing); XML tags as in C#; an `@desc` tag (the text before the first tag is the description). This replaces the 2026-11-12 draft's "no `@param` tags".
 - **The tags are checked:** an `@param` naming no parameter (a stale comment after a rename) or naming one twice, `@returns` with no result, an unknown tag, and a tag outside a function's comment are warnings. An undocumented parameter is not, so short functions stay short. Unknown tags are warned so new ones can be added later without changing old comments' meaning.
 - **A `///` that documents nothing is a plain comment,** with no error or warning (the developer's). Reason: it is still a comment, and a comment should not stop a build or add noise. Cost: a blank line between a comment and its declaration goes unnoticed until hover shows no text. Rejected: an error (the 2026-11-12 draft and the 2026-11-21 lean) and a warning.
+
+## 2026-12-02: smashy smashy's Atari treasure colours, set C without the marks
+
+Roadmap "V1: Atari treasure colours, a test" (done). Spec unchanged. The developer's, after the test's pictures (`examples/smashy-smashy/gaps.md`, "V1, the Atari treasure colours test") and playing a set C build; built and merged as `v1-treasure-colours` (`ee1e630`).
+
+- **Set C, without the marks:** the five types of a tier are dark grey, silver, dark grey over red, red and gold. Set A, but the two-tone type made of pixels (the top two characters' body as PF0, the bottom two's as red) rather than by each character's high bit. Reason: the five types are told apart by colour, as on the C64, and the tiles look cleaner without the marks.
+- **Cost: none.** The looks are pixels made at compile time; only gold has the high bit in `tile_char`, so `draw_tile()` and `pages.put_tile()` are unchanged and the program is the same size (22,095 bytes). Rejected: set A's two-tone by character (+37 bytes, +6 cycles a tile), and today's gold with marks.
+- **Accepted:** the red type is the bricks' and the red enemies' colour, and on NTSC gold is yellow-green and red is brown (the test's findings). The findings about mode 4's colours may go in the skill's Atari page; not required.
+
+## 2026-12-02: question 208, the generator's `sed` warning, guide chapter 5, and V1 batch 6
+
+Spec unchanged; guide 5.5; roadmap V1. From the decimal arithmetic milestone (`docs/status.md`). The developer's, taking the spec session's recommendations.
+
+- **208: `bcd.double_add`'s cost on the machines with decimal mode is accepted, as built** (an `inline fn`): on the C64 `wide.dec32` takes 6,558-6,725 cycles (3,871-4,047 before), `wide.dec24` 4,293-4,390 (2,535-2,639) and `float.dec` up to 8,575 below 65536 (7,618). Reason: a conversion runs when a value changes, not every frame, and the guide says to keep a displayed score in `bcd`. Looked at again if a validation program shows the cost in its frame time. Rejected for now: a second form of `double_add` with the digits at a fixed place (more API), and `wide`'s unrolled loop on the machines with decimal mode (a NES copy of `wide`'s conversion again, which decision 206 rejected).
+- **A generator's `sed` is warned once, at its emit line, as built** (provisional on `nes-decimal`). Reason: it points at the line the user wrote.
+- **Guide 5.5** says the decimal routines work on all four machines and gives the NES's cycles next to the C64's.
+- **V1 batch 6: programs written for the suite, before ports of others' code.** A sieve, a sort, a checksum, Life and maze generation, each built for all four machines in `validation/all/`. Reason: no license check or source to approve, they use the shared library on every target, and their results are easy to compute in C#. Ports of existing programs follow, once the developer has chosen and approved them.
+
