@@ -117,7 +117,8 @@ public sealed partial class CodeGen
     /// y may be a widened byte (<c>(b as u16) &lt;&lt; k</c>), whose bytes are made from b on its own. By 7 the bits
     /// come round through the carry; with <c>&amp;</c>, <c>|</c> or <c>^</c> there is no temporary, each byte used while
     /// it is in A (<c>x ^= x &lt;&lt; 7</c>). Not for a signed <c>&gt;&gt;</c>, nor a volatile y, whose bytes these shapes
-    /// read out of order or twice (spec 4). False if the expression is not of this form.
+    /// read out of order or twice (spec 4); a volatile x by <c>&lt;&lt; 7</c> with <c>&amp;</c>, <c>|</c> or <c>^</c> takes the
+    /// temporary, so it is read low byte first. False if the expression is not of this form.
     /// </summary>
     private bool ShiftedOperand16(BinaryExpr b, Loc d)
     {
@@ -149,7 +150,8 @@ public sealed partial class CodeGen
             Op(Lda, left ? y.Lo : y.Hi);
             Emit(left ? Ror : Rol, Accumulator);
         }
-        if (k == 7 && b.Op is TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret)
+        // For << this shape uses x high byte first, so a volatile x takes the temporary path below (spec 4).
+        if (k == 7 && b.Op is TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret && !(left && ReadsVolatile(other)))
         {
             // No carry between the bytes: each byte is used while it is in A, with no temporary (x ^= x << 7).
             var lm = ArithMnemonic(b.Op);

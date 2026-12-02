@@ -22,6 +22,10 @@ public class VolatileShiftTests
         { "w = w + (vw >> 3)", "w", (W + (VW >> 3)) & 0xFFFF, "C000 C001" },
         { "w ^= vw << 7", "w", W ^ ((VW << 7) & 0xFFFF), "C000 C001" },
         { "vw ^= vw << 7", "vw", VW ^ ((VW << 7) & 0xFFFF), "C000 C001 C000 C001" },
+        { "vw ^= w << 7", "vw", VW ^ ((W << 7) & 0xFFFF), "C000 C001" },
+        { "vw &= w << 7", "vw", VW & ((W << 7) & 0xFFFF), "C000 C001" },
+        { "t = vw ^ (w << 7)", "t", VW ^ ((W << 7) & 0xFFFF), "C000 C001" },
+        { "t = (w << 7) | vw", "t", VW | ((W << 7) & 0xFFFF), "C000 C001" },
     };
 
     [Theory]
@@ -56,11 +60,13 @@ public class VolatileShiftTests
             fn widened_operand() { w = w + ((r as u16) << 4) }
             fn word_left() { t = vw << 7 }
             fn word_right() { t = vw >> 7 }
-            fn main() { widened4(); widened_operand(); word_left(); word_right() }
+            fn other_left() { t = vw ^ (w << 7) }
+            fn main() { widened4(); widened_operand(); word_left(); word_right(); other_left() }
             """);
         Assert.Equal("lda r|sta t|lsr a|lsr a|lsr a|lsr a|sta t+1|lda t|asl a|asl a|asl a|asl a|sta t|rts", Listing.Code(r, "widened4"));
         Assert.Equal("lda vw|sta t|lda vw+1|lsr a|lda t|ror a|sta t+1|lda #$00|ror a|sta t|rts", Listing.Code(r, "word_left"));
         Assert.Equal("lda vw|sta t|lda vw+1|sta t+1|lda t|asl a|lda t+1|rol a|sta t|lda #$00|rol a|sta t+1|rts", Listing.Code(r, "word_right"));
+        Assert.Equal("lda w+1|lsr a|lda w|ror a|sta other_left._t0|lda #$00|ror a|eor vw|sta t|lda other_left._t0|eor vw+1|sta t+1|rts", Listing.Code(r, "other_left"));
         Assert.Equal(1, Listing.Code(r, "widened_operand").Split('|').Count(i => i == "lda r"));
     }
 }
