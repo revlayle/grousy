@@ -178,14 +178,22 @@ public sealed partial class CodeGen
             _ctx.FreeTemps.RemoveAt(i);
         }
         else
-        {
-            temp = new VariableSymbol($"_t{_tempCounter++}", _lastSource, size == 1 ? TernType.U8 : TernType.U16, VariableKind.Temp, _ctx.Function)
-            {
-                Dereferenced = zeroPage,
-            };
-            _ctx.Function.FrameVariables.Add(temp);
-        }
+            temp = NewTemp(size, zeroPage);
         temp.Weight += 2 * (long)Math.Pow(8, Math.Min(_loopDepth, 5));
+        return temp;
+    }
+
+    /// <summary>
+    /// A temporary of its own, never taken from or given back to the free ones: like a local, its only
+    /// store is the one the caller writes, so the optimizer can read its value from where it came from.
+    /// </summary>
+    private VariableSymbol NewTemp(int size, bool zeroPage = false)
+    {
+        var temp = new VariableSymbol($"_t{_tempCounter++}", _lastSource, size == 1 ? TernType.U8 : TernType.U16, VariableKind.Temp, _ctx.Function)
+        {
+            Dereferenced = zeroPage,
+        };
+        _ctx.Function.FrameVariables.Add(temp);
         return temp;
     }
 

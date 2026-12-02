@@ -536,6 +536,20 @@ public sealed partial class CodeGen
 
         var target = a.Target;
         if (CompoundThroughPointer(a) || CompoundAtExpensiveIndex(a)) return;
+        // a[e] op= v with e needing code: e computed once into a temporary of its own, the code of
+        // var i: u8 = e then a[i] op= v (spec 5).
+        if (OutermostComputedIndex(target) is { } computed)
+        {
+            var index = computed.Index;
+            var t = NewTemp(1);
+            t.Weight += 2 * (long)Math.Pow(8, Math.Min(_loopDepth, 5));
+            GenA(index);
+            Op(Sta, Var(t));
+            computed.Index = new NameExpr(index.Pos, t.Name) { Symbol = t, Type = index.Type };
+            try { GenAssign(a); }
+            finally { computed.Index = index; }
+            return;
+        }
 
         var op = a.Op switch
         {
@@ -554,6 +568,28 @@ public sealed partial class CodeGen
         MemberExpr m => OutermostCallIndex(m.Target),
         _ => null,
     };
+
+    /// <summary>
+    /// The outermost element of an assignment's target whose index needs code to compute (<c>a[m &gt;&gt; 3]</c>,
+    /// <c>e[i * 2].hp</c>, <c>p[j + k]</c>), or null. An index the element's addressing takes as it is (a
+    /// variable, <c>i - c</c> folded into the address, an offset table read with <c>ldy table,x</c>) needs none.
+    /// </summary>
+    private IndexExpr? OutermostComputedIndex(Expr target)
+    {
+        switch (target)
+        {
+            case IndexExpr ix:
+                var index = ix.Index;
+                bool cheap = index.ConstValue is not null || IndexIsCheap(index)
+                    || !IsPointerIndex(ix) && ix.Target is NameExpr && IndexIsCheap(FoldIndexOffset(index, ArrayOf(ix)).Index)
+                    || index is IndexExpr { Target: NameExpr { Symbol: VariableSymbol { IsOffsetTable: true } } } table && IndexIsCheap(table.Index);
+                return cheap ? OutermostComputedIndex(ix.Target) : ix;
+            case MemberExpr m:
+                return OutermostComputedIndex(m.Target);
+            default:
+                return null;
+        }
+    }
 
     /// <summary>x += 1 / x -= 1 on a variable held in a register for a loop: inx / dex / iny / dey; x += 2 / x -= 2 twice (spec 11). False when it does not apply.</summary>
     private bool StepHeldRegister(AssignStmt a)
