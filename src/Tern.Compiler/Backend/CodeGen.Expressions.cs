@@ -738,6 +738,12 @@ public sealed partial class CodeGen
                 }
                 return;
 
+            case BinaryExpr b when WidenedShiftPlusByte(b, d) is var (shifted, added):
+                // ((i as u16) << 4) + e with e an unsigned byte: the shift into d, then d += e (spec 11).
+                Gen16(shifted, d);
+                AddByte16(b, added, d);
+                return;
+
             case BinaryExpr b when b.Op is TokenKind.Plus or TokenKind.Minus && AddsByteTo(b, d) is { } small:
                 AddByte16(b, small, d);
                 return;

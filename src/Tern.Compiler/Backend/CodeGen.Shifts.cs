@@ -92,4 +92,21 @@ public sealed partial class CodeGen
         ShiftA(TokenKind.Shl, k, signed: false);
         Op(Sta, d.Lo);
     }
+
+    /// <summary>
+    /// For <c>((b as u16) &lt;&lt; k) + e</c> (either order) with e an unsigned byte that is not a constant and
+    /// does not read d: the shift and e, so the shift goes into d and e is added with the carry into the
+    /// high byte (<see cref="AddByte16"/>), with no 16-bit temporary. Null otherwise.
+    /// </summary>
+    private (BinaryExpr Shift, Expr Small)? WidenedShiftPlusByte(BinaryExpr b, Loc d)
+    {
+        static Expr? Narrow(Expr e) =>
+            e.Type is { Size: 1, IsSigned: false } ? e
+            : e is CastExpr { Operand.Type: { Size: 1, IsSigned: false } } c ? c.Operand : null;
+        if (b is not { Op: TokenKind.Plus, Type.Size: 2 }) return null;
+        foreach (var (q, e) in new[] { (b.Left, b.Right), (b.Right, b.Left) })
+            if (q is BinaryExpr shift && WidenedByte(shift) is not null && Narrow(e) is { ConstValue: null } small && !ReadsVar(small, d.Var))
+                return (shift, small);
+        return null;
+    }
 }

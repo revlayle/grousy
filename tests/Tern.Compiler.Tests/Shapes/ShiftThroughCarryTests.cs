@@ -150,7 +150,7 @@ public class ShiftThroughCarryTests
     {
         var data = new TheoryData<int, string>();
         for (int k = 1; k <= 7; k++)
-            foreach (var form in new[] { "plain", "computed", "own", "sum", "xor" })
+            foreach (var form in new[] { "plain", "computed", "own", "sum", "byte", "xor" })
                 data.Add(k, form);
         return data;
     }
@@ -160,13 +160,14 @@ public class ShiftThroughCarryTests
     public void A_widened_byte_shifted_for_every_value(int k, string form)
     {
         // plain: a byte; computed: a byte that needs code; own: the destination's own high byte;
-        // sum and xor: the shift as an operand.
+        // sum, byte and xor: the shift as an operand (byte: of an unsigned byte that needs code).
         string line = form switch
         {
             "plain" => $"t = (v as u16) << {k}",
             "computed" => $"t = ((v ^ $5A) as u16) << {k}",
             "own" => $"t = (v as u16) << 8\n        t = (t.hi as u16) << {k}",
             "sum" => $"t = ((v as u16) << {k}) + base",
+            "byte" => $"t = (((v ^ $33) >> 1) as u16) + ((v as u16) << {k})",
             _ => $"t = base ^ ((v as u16) << {k})",
         };
         var r = Run.Program($$"""
@@ -187,6 +188,7 @@ public class ShiftThroughCarryTests
             {
                 "computed" => (v ^ 0x5A) << k,
                 "sum" => (v << k) + 0x1234,
+                "byte" => ((v ^ 0x33) >> 1) + (v << k),
                 "xor" => (v << k) ^ 0x1234,
                 _ => v << k,
             };
@@ -219,10 +221,11 @@ public class ShiftThroughCarryTests
             fn widened4() { w = (b as u16) << 4 }
             fn widened6() { w = (b as u16) << 6 }
             fn widened7() { w = (b as u16) << 7 }
+            fn widened_plus_byte() { w = ((b as u16) << 4) + ((c << 1) + 1) as u16 }
             fn main() {
                 left7(); right7(); left6(); right6(); in_place()
                 word_left(); word_right(); word_same(); word_xor(); word_xor_right()
-                widened1(); widened2(); widened4(); widened6(); widened7()
+                widened1(); widened2(); widened4(); widened6(); widened7(); widened_plus_byte()
             }
             """);
         Assert.Equal("lda b|lsr a|lda #$00|ror a|sta c|rts", Listing.Code(r, "left7"));
@@ -241,5 +244,8 @@ public class ShiftThroughCarryTests
         Assert.Equal("lda b|lsr a|lsr a|lsr a|lsr a|sta w+1|lda b|asl a|asl a|asl a|asl a|sta w|rts", Listing.Code(r, "widened4"));
         Assert.Equal("lda b|lsr a|lsr a|sta w+1|lda b|lsr a|ror a|ror a|and #$C0|sta w|rts", Listing.Code(r, "widened6"));
         Assert.Equal("lda b|lsr a|sta w+1|lda #$00|ror a|sta w|rts", Listing.Code(r, "widened7"));
+        // The shift into w, then the byte added with the carry into the high byte: no 16-bit temporary.
+        Assert.Matches(@"^lda b\|(lsr a\|){4}sta w\+1\|lda b\|(asl a\|){4}sta w\|lda c\|asl a\|(clc\|)?adc #\$01\|clc\|adc w\|sta w\|bcc widened_plus_byte\.c\d+\|inc w\+1\|rts$",
+            Listing.Code(r, "widened_plus_byte"));
     }
 }
