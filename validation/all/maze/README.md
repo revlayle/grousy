@@ -1,0 +1,58 @@
+# Maze
+
+One of V1's programs written for the test suite (roadmap V1, batch 6), built for all four machines. Written
+for this repository from the `tern` skill; no license check is needed. MIT-licensed, as the repository.
+
+A maze of 15 x 10 cells made by a depth-first search from the top left cell, with an explicit
+stack of cells (no recursion) and a 16-bit xorshift generator (seed `$1D2C`): at each step one of the
+unvisited neighbours (in the order north, south, west, east) is chosen from the generator's low two
+bits, less their count until it is below it. Each cell's walls are 4 bits. The screen shows the maze
+as 31 x 21 characters, the number of dead ends and the most cells the stack held.
+
+## Files
+
+- `src/maze.tern`: the logic, the same on every machine.
+- `src/program.tern`: runs the logic and shows its result through `show`, the same on every machine.
+- `src/main.tern`: the main file for the C64, the Atari and the Apple II (the default memory layout).
+- `src/c64/show.tern`, `src/atari/show.tern`, `src/apple2/show.tern`, `src/nes/show.tern`: each machine's front
+  end: clear the screen, write text and numbers at a row and column, show the result. The text is in each
+  machine's default encoding; the C64's and the Atari's `put()` turn it into screen codes.
+- `src/nes/main.tern`: the NES's main file: the board (NROM, the font in CHR ROM) and the font's encoding, which
+  gives each character its tile (the C64's screen codes, the codes the `text` module writes digits with on the NES).
+- `expected/`: the screenshots on each machine's emulator (`TERN_REAL=1`).
+- `gaps.md`: where the compiler, the language or the skill fell short.
+
+The front ends are the same in all five programs of the batch, since a module cannot be imported from another
+program's folder.
+
+## Building and running
+
+```
+tern --target c64 src/main.tern            # main.prg: x64sc -autostart src/main.prg
+tern --target atari src/main.tern          # main.xex: Altirra64 /hardware:800 /memsize:48K src/main.xex
+tern --target apple2 src/main.tern         # main.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
+tern --target nes src/nes/main.tern        # main.nes: Mesen src/nes/main.nes
+tern run --target c64 src/main.tern --screen
+```
+
+When `main` returns, the program stops in an endless loop with the result on the screen.
+
+## Known result
+
+Memory after `main` returns, in the test suite's emulator (`ValidationTests.Suite.cs`), the same on all four
+machines: `maze.walls` (all 150 cells), `maze.dead_ends`, `maze.deepest` and an empty stack, against the same search in C#. With `TERN_REAL=1` a screenshot on each machine's emulator is compared with the one in
+`expected/` (VICE; Altirra, an 800 with 48 KB, PAL; AppleWin, an enhanced IIe; Mesen).
+
+## Bytes and cycles of the logic
+
+The code of `maze.tern`, from the `.lines` table (the same on every machine), and the cycles of `maze.run()`
+in `tern run --profile`, which include the library calls; the whole run to the end of `main` for comparison.
+Data: the column table `COLUMN` (150 bytes, made at compile time); variables: `walls` and `stack` 300, the choices 8, the rest 6. The cycles differ between the machines only where a table crosses a page and in the library
+routines. Measured on 2026-12-02 with the batch's first commit.
+
+| Machine | Code bytes | Cycles of the logic | Cycles to the end of `main` |
+|---|---|---|---|
+| C64 | 400 | 127,423 | 201,839 |
+| Atari | 400 | 127,387 | 175,602 |
+| Apple II | 400 | 127,387 | 169,682 |
+| NES | 400 | 127,891 | 241,817 |
