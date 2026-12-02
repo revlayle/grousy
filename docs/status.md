@@ -4,6 +4,22 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **V1: Atari treasure colours, a test** (roadmap section of that name; decision 2026-11-30).
+- **Branch:** `v1-atari-treasure-colours`, from `main` at `d242ed1`. The test is done; not reviewed yet. **No compiler, library, test or game change:** the only change is the new section at the end of `examples/smashy-smashy/gaps.md` ("V1, the Atari treasure colours test"). `dotnet test` passes: 12,135 compiler tests on the C64 (7 skipped: `TERN_COMPARE` and the six `TERN_REAL` checks) and 50 CPU tests, as at the start.
+- **Waiting:** the developer looks at the pictures and decides (roadmap: add the colours and whether to keep the marks, or keep today's gold with marks); a spec session records it. Nothing blocks; no new questions.
+- **Done:**
+  1. **Scratch builds** outside the repository, in `C:\game-dev	reasure-colours\` (`README.txt` there explains the folders): a copy of the game with a `cfg` module choosing the look set (today's, A, B), the marks, and the scene (`show.tern`, a still layout of all 15 treasures apart, touching and above the floor; a generated level 1 or 11 straight from startup; SCORING only). `build.sh` builds a variant with this branch's `tern`.
+  2. **Looks:** gold (as now), red (the high bit clear), silver and dark grey as other pixels (two versions each: a light grey highlight or a gold glint), two-tone by the high bit per character (gold top, red bottom) and by pixels (gold over silver). Types got the look nearest their C64 colour (dark grey, silver, two-tone, red, gold, in order of value).
+  3. **Pictures** (80, `pictures\`), on an 800 (48 KB, PAL) and an 800XL (64 KB, NTSC) in Altirra 4.40 with AltirraOS, each set with and without marks: `show`, level 1 and level 11 at 7, 13 and 19 s, and SCORING. The captures must run from PowerShell: from Git Bash, `altirra-shot.ps1` saved black pictures.
+  4. **Findings and costs** in `gaps.md`: set A tells the five types apart without marks on both machines; red is the bricks' and the red enemies' colour; dark grey is dim but readable; the row above the floor stays red; the clearest version (set A) costs 37 bytes and 6 cycles a tile drawn, all for two-tone by character (the other looks cost nothing).
+- **Next step:** `/review v1-atari-treasure-colours`. After the merge, the developer decides from the pictures; then the rest of V1.
+- **Methods over 100 lines:** none added.
+
+### Decimal arithmetic on the NES (merged into `main` at `d242ed1`)
+
+As it was before the merge. The follow-up review (`4b2af77`) was ready.
+
+
 - **Milestone:** **Decimal arithmetic on the NES** (roadmap section of that name; spec 10.1, 12.1, 13; decision 2026-12-01, question 206).
 - **Branch:** `nes-decimal`, from `main` at `7fb4d84`, with `main` at `df5b18d` (the review, ready) merged in. All of the milestone is done and reviewed; the review's suggestion 1 is fixed (item 8), suggestion 2 is question 208, which waits for the spec session and needs no change now. `dotnet test` passes: 12,135 compiler tests on the C64 (7 skipped: `TERN_COMPARE` and the six `TERN_REAL` checks) and 50 CPU tests. The last full runs took about 6.5 minutes against 2m47s at the start; the NES scripted-game tests take the same time with and without the workaround (24-25 s), and no single test is slow, so it looks like load on the machine (Defender was busy), not this branch. A reviewer may want to time a run. `BcdTests`, `WideTests` and `FloatTests` (without their C64 tests) also passed with `TERN_TARGET` nes, atari and apple2 (86 on each); the rest of the suite was not run on them. No benchmark changed.
 - **Waiting:** nothing blocks. Question 208 (the cost of `double_add`) is new and does not block.

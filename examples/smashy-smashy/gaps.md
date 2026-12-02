@@ -1111,3 +1111,75 @@ does, on all four machines.
 - **Not checked:** play by hand since the messages were centred, a real NES, and a 50 Hz clone in Mesen. The harness's PPU has the vblank,
   the NMI and sprite 0's hit, but no pixels and no limit of 8 sprites a line (the test of it takes the first 8 from
   the buffer).
+
+## V1, the Atari treasure colours test (2026-12-02)
+
+Roadmap "V1: Atari treasure colours, a test" (decision 2026-11-30). A test only: **the game did not change.** The
+builds were scratch copies of `examples/smashy-smashy` outside the repository, in `C:\game-dev\treasure-colours\`
+(`README.txt` there lists the files), with this repository's compiler at `d242ed1`. The pictures are in its
+`pictures\` folder for the developer, who decides next (roadmap).
+
+### What was tried
+
+Each treasure (15: three tiers of shapes, five types each) has its own four characters, so a look made of other
+pixels costs no characters: the characters are recoloured at compile time, as the marks are today (`marked_row()`).
+In `chars.bin` a treasure's body is pixel value 11 (the cell's own colour), its highlight 10 (PF1, light grey `$0A`
+in play) and its shadow 01 (PF0, dark grey `$04`). In ANTIC mode 4 the high bit of a character makes its 11 pixels
+PF3 (gold, `$1C`) instead of PF2 (red, `$34`; blue on the floor's rows).
+
+| Look | How | Used for |
+|---|---|---|
+| gold | as today: body 11, the high bit set | type 5 (the C64's yellow) |
+| red | body 11, the high bit clear (PF2, the bricks' and red enemies' colour) | type 4 (the C64's red) |
+| silver A | body as PF1, highlight PF1 (none), shadow PF0 | type 2 (cyan), set A |
+| silver B | body as PF1, highlight as 11 with the high bit (a gold glint), shadow PF0 | type 2, set B |
+| dark grey A | body as PF0, highlight PF1, shadow PF0 (merges with the body) | type 1 (green), set A |
+| dark grey B | body as PF0, highlight as gold glint, shadow PF0 | type 1, set B |
+| two-tone A | the high bit per character: the top two gold, the bottom two red | type 3 (purple), set A |
+| two-tone B | pixels only: gold body, the bottom half's body as PF1 (gold over silver) | type 3, set B |
+
+The types were given the look nearest their C64 colour, which also orders them by value within a tier: dark grey
+(100), silver, two-tone, red, gold (500). Set A and set B were each built with and without today's marks (dots and
+bar, 11 pixels in the top characters: gold where the top characters have the high bit, red on the red type, whose
+characters cannot have it).
+
+Scenes, each on an 800 (48 KB, PAL) and an 800XL (64 KB, NTSC), AltirraOS, through `tests/tools/altirra-shot.ps1`:
+`show` (a still playfield: each tier's five types 3 columns apart; all 15 touching side by side and stacked with
+different types next to each other, bricks under them and beside them; a row of them right above the floor), a
+generated level 1 and level 11 straight from startup (shots at 7, 13 and 19 s, with enemies moving), and the SCORING
+page. Today's game is the `today` set (the scratch build with today's looks), 80 pictures in all.
+
+### What the pictures show
+
+- **All five types are told apart** without the marks, in every tier, apart and touching, on both machines, in set
+  A. In set B, the two-tone (gold over silver) and the silver with a gold glint are both gold and grey and are
+  harder to tell apart at a glance, more so on NTSC; set A's gold over red is clear.
+- **Dark grey on black:** `$04` is dim but readable on both machines; the light grey highlight (A) gives it an edge,
+  the gold glint (B) less so. On the black background nothing else is that dark, so it is not confused.
+- **Red next to bricks and enemies:** the red type is the bricks' colour (PF2) and the red enemies' (`$34`). On a
+  brick row the treasure still reads by shape (the bricks have the mortar pattern), but in a level a red treasure
+  beside a red enemy is the same colour, on PAL (crimson) and NTSC (rust brown, close to the bricks' brown). Gold
+  was already the colour of enemies carrying a treasure (`$1C`), so this is not new in kind.
+- **The row above the floor:** the floor's DLI changes PF2 to blue only from the floor's row; red treasures and the
+  red halves of two-tone A right above it stay red on both machines.
+- **NTSC:** gold `$1C` is yellow-green on the 800XL (it is today too), and red is brown.
+- **Marks:** with five colours the marks are not needed to tell the types apart; with them, set A's red type has
+  red marks (the gold marks need the high bit). Without marks the tiles look cleaner, as on the C64.
+- **SCORING:** the page shows the five looks per tier, readable on both machines.
+
+### What the best version would cost
+
+Set A (the clearest) without marks or with them: the dark grey, silver, red and gold looks cost nothing (the
+characters are made at compile time, the same 608 bytes; red only clears the high bit in `tile_char`). Two-tone A
+needs the bottom characters' high bit apart from the top's: a second table `tile_low` (31 bytes, as `tile_char`),
+and `draw_tile()` and `pages.put_tile()` read it for the bottom two characters (`ch = tile_low[t]` after the top
+two). Measured in the scratch build's listing:
+
+| | today | two-tone A |
+|---|---|---|
+| `video.draw_tile` | 68 bytes, 115 cycles | 72 bytes, 121 cycles |
+| `pages.put_tile` | 56 bytes | 58 bytes |
+| `tile_low` | | 31 bytes |
+| total | | **+37 bytes**, **+6 cycles a tile** (1,440 for a whole `draw_level()`, 48 a frame in the level-complete dissolve) |
+
+Two-tone B (pixels only) costs nothing, but reads less clearly (above). Both cost nothing in RAM.
