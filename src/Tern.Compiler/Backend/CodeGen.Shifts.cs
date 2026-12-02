@@ -19,12 +19,12 @@ public sealed partial class CodeGen
     /// <summary>
     /// <c>w = v &lt;&lt; 7</c>: <c>lda v+1 / lsr / lda v / ror / sta w+1 / lda #0 / ror / sta w</c>; <c>w = v &gt;&gt; 7</c>:
     /// <c>lda v / asl / lda v+1 / rol / sta w / lda #0 / rol / sta w+1</c>. Both bytes of v are read before
-    /// either store, so w may be v.
+    /// either store, so w may be v. A volatile v is copied into w first, low byte first (spec 4), and shifted there.
     /// </summary>
     private void ShiftBySeven(BinaryExpr b, Loc d)
     {
         Operand lo, hi;
-        if (Simple2(b.Left) is { } s) (lo, hi) = s;
+        if (Simple2(b.Left) is { } s && !ReadsVolatile(b.Left)) (lo, hi) = s;
         else { Gen16(b.Left, d); (lo, hi) = (d.Lo, d.Hi); }
         bool left = b.Op == TokenKind.Shl;
         Op(Lda, left ? hi : lo);
@@ -46,8 +46,8 @@ public sealed partial class CodeGen
     /// <c>t = (b as u16) &lt;&lt; k</c>: the high byte is known to start at 0 (spec 11). k = 1 or 2:
     /// <c>lda #0 / sta t+1 / lda b / (asl / rol t+1) k times / sta t</c>. k from 3 to 7: each byte from b on its own,
     /// <c>b &gt;&gt; (8 - k)</c> and <c>b &lt;&lt; k</c> (k = 7: <c>lda b / lsr / sta t+1 / lda #0 / ror / sta t</c>).
-    /// b is read once where the shape allows it; read twice only when it needs no code and does not read t,
-    /// otherwise it is kept in t's low byte between the two.
+    /// b is read once where the shape allows it; read twice only when it needs no code, is not volatile (spec 4)
+    /// and does not read t, otherwise it is kept in t's low byte between the two.
     /// </summary>
     private void WidenedShift(Expr e, int k, Loc d)
     {
@@ -75,7 +75,7 @@ public sealed partial class CodeGen
             return;
         }
         Operand again;
-        if (!readsDest && Simple1(e) is { } simple)
+        if (!readsDest && !ReadsVolatile(e) && Simple1(e) is { } simple)
         {
             Op(Lda, simple);
             again = simple;
@@ -116,7 +116,8 @@ public sealed partial class CodeGen
     /// <c>lda y+1 / sta t / lda y / lsr t / ror a ... / clc / adc x / sta d / lda t / adc x+1 / sta d+1</c>.
     /// y may be a widened byte (<c>(b as u16) &lt;&lt; k</c>), whose bytes are made from b on its own. By 7 the bits
     /// come round through the carry; with <c>&amp;</c>, <c>|</c> or <c>^</c> there is no temporary, each byte used while
-    /// it is in A (<c>x ^= x &lt;&lt; 7</c>). Not for a signed <c>&gt;&gt;</c>. False if the expression is not of this form.
+    /// it is in A (<c>x ^= x &lt;&lt; 7</c>). Not for a signed <c>&gt;&gt;</c>, nor a volatile y, whose bytes these shapes
+    /// read out of order or twice (spec 4). False if the expression is not of this form.
     /// </summary>
     private bool ShiftedOperand16(BinaryExpr b, Loc d)
     {
@@ -130,6 +131,7 @@ public sealed partial class CodeGen
         else if (IsShift(b.Left)) (shift, other) = (b.Left, b.Right);
         else return false;
         var s = (BinaryExpr)shift;
+        if (ReadsVolatile(s.Left)) return false;
         // A widened byte is the byte and 0 (V1 fixes 3).
         var pair = Simple2(s.Left) ?? (WidenedByte(s) is { } wb && Simple1(wb) is { } wop ? (wop, Byte(0)) : null);
         if (pair is not { } y || InPlace16(other, d.Var) is not { } x) return false;
