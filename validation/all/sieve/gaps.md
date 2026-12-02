@@ -19,3 +19,19 @@ compiler breaks the spec, a small language change, a code shape, or not a gap. N
 Not gaps: `/` at run time (`i / 6` for the layout of the primes) is an error whose message says what to do; the
 program counts rows and columns instead. The front end (`show`) is copied into each of the batch's five programs,
 since a module cannot be imported from another folder (spec 2.2's planned quoted paths would allow it).
+
+## V1 fixes 3
+
+The gaps above were fixed in the compiler (decision 2026-12-02, roadmap "V1 fixes 3"); the program is unchanged.
+C64 numbers, from `tern run --profile` (the per-line table: bytes, cycles once, cycles in the run).
+
+- **Gap 1, fixed** (spec 5: the index worked out once, the code of `var at: u8 = (m >> 3) as u8` then
+  `composite[at] |= ...`): line 23 is 36 bytes and 65 cycles instead of 68 and 126; 146,403 cycles in the run
+  instead of 283,248.
+- **Gap 2, fixed** (spec 11, `t = (b as u16) << k`, and the byte added with the carry into the high byte):
+  line 38 is 29 bytes and 49 cycles instead of 47 and 85; 25,335 cycles in the run instead of 47,855.
+
+| | Code bytes | Cycles of the logic | Cycles to the end of `main` |
+|---|---|---|---|
+| Before | 278 | 437,663 | 497,692 |
+| After | 225 | 278,527 | 338,556 |

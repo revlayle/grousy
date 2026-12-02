@@ -48,11 +48,11 @@ machines: `life.cells` (all 512), `life.generation` (64) and `life.population`, 
 The code of `life.tern`, from the `.lines` table (the same on every machine), and the cycles of `life.start()` and the 64 calls of `life.step()` (with `count()` and the copy)
 in `tern run --profile`, which include the library calls; the whole run to the end of `main` for comparison.
 Data: the start pattern `START` (26 bytes); variables: `cells` and `next` 1024, the generation and the population 3. The cycles differ between the machines only where a table crosses a page and in the library
-routines. Measured on 2026-12-02 with the batch's first commit.
+routines. Measured on 2026-12-02 with the batch's first commit, and again after V1 fixes 3 (the numbers below; `gaps.md` has those before).
 
 | Machine | Code bytes | Cycles of the logic | Cycles to the end of `main` |
 |---|---|---|---|
-| C64 | 381 | 6,879,731 | 8,969,220 |
-| Atari | 381 | 6,892,621 | 9,053,885 |
-| Apple II | 381 | 6,875,518 | 8,774,215 |
-| NES | 381 | 6,835,271 | 8,883,217 |
+| C64 | 367 | 6,676,168 | 8,726,333 |
+| Atari | 367 | 6,707,257 | 8,831,079 |
+| Apple II | 367 | 6,671,948 | 8,531,067 |
+| NES | 367 | 6,649,907 | 8,616,550 |

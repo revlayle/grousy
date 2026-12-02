@@ -13,3 +13,17 @@ the C64 build.
    the test harness. Status, question 209 (not blocking).
 
 The neighbour count (eight `adc (p),y` with the column in Y) compiled well: 45 bytes and 89 cycles for the line.
+
+## V1 fixes 3
+
+The gaps above were fixed in the compiler (decision 2026-12-02, roadmap "V1 fixes 3"); the program is unchanged.
+C64 numbers, from `tern run --profile` (the per-line table: bytes, cycles once, cycles in the run).
+
+- **Gap 1, fixed** (spec 11, `t = (b as u16) << k`: each byte made from the byte on its own): `row()`'s line is
+  31 bytes and 55 cycles instead of 45 and 91 (with the call and return); 340,395 cycles in the run instead of
+  563,199. A table of row addresses would still be faster.
+
+| | Code bytes | Cycles of the logic | Cycles to the end of `main` |
+|---|---|---|---|
+| Before | 381 | 6,879,731 | 8,969,220 |
+| After | 367 | 6,676,168 | 8,726,333 |

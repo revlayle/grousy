@@ -48,11 +48,11 @@ machines: `sieve.composite` (every bit), `sieve.count`, `sieve.largest` and `sie
 The code of `sieve.tern`, from the `.lines` table (the same on every machine), and the cycles of `sieve.run()`
 in `tern run --profile`, which include the library calls; the whole run to the end of `main` for comparison.
 Data: the bit table `BIT` (8 bytes); variables: `composite` 256, `first` 72, `count` and `largest` 4. The cycles differ between the machines only where a table crosses a page and in the library
-routines. Measured on 2026-12-02 with the batch's first commit.
+routines. Measured on 2026-12-02 with the batch's first commit, and again after V1 fixes 3 (the numbers below; `gaps.md` has those before).
 
 | Machine | Code bytes | Cycles of the logic | Cycles to the end of `main` |
 |---|---|---|---|
-| C64 | 278 | 437,663 | 497,692 |
-| Atari | 278 | 437,663 | 469,827 |
-| Apple II | 278 | 441,195 | 471,176 |
-| NES | 278 | 441,195 | 547,390 |
+| C64 | 225 | 278,527 | 338,556 |
+| Atari | 225 | 277,984 | 310,159 |
+| Apple II | 225 | 281,486 | 311,504 |
+| NES | 225 | 281,486 | 386,182 |

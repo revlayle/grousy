@@ -13,3 +13,16 @@ from the C64 build.
 Not gaps: the table is made by a `const fn` (a `for` over 8 bits) and a list comprehension, as `language.md`
 says, and costs nothing at run time. The bytes "123456789" are a list of numbers, since a string literal is in each
 machine's encoding (the Apple II's has the high bit set): written that way on purpose, as the spec says.
+
+## V1 fixes 3
+
+The gaps above were fixed in the compiler (decision 2026-12-02, roadmap "V1 fixes 3"); the program is unchanged.
+C64 numbers, from `tern run --profile` (the per-line table: bytes, cycles once, cycles in the run).
+
+- **Gap 1, fixed** (spec 11, `w & K`): `if crc & $8000 != 0` is `lda crc+1 / bpl`, 4 bytes and 5 cycles instead
+  of 20 and 26; 11,667 cycles in the run instead of 56,187. `crc.bits` takes 77,598 cycles instead of 125,277.
+
+| | Code bytes | Cycles of the logic | Cycles to the end of `main` |
+|---|---|---|---|
+| Before | 273 | 148,319 | 183,986 |
+| After | 255 | 100,606 | 136,273 |
