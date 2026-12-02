@@ -4,6 +4,35 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **Decimal arithmetic on the NES** (roadmap section of that name; spec 10.1, 12.1, 13; decision 2026-12-01, question 206).
+- **Branch:** `nes-decimal`, from `main` at `7fb4d84`. All of the milestone is done; not reviewed yet. `dotnet test` passes: 12,131 compiler tests on the C64 (7 skipped: `TERN_COMPARE` and the six `TERN_REAL` checks) and 50 CPU tests. The last full runs took about 6.5 minutes against 2m47s at the start; the NES scripted-game tests take the same time with and without the workaround (24-25 s), and no single test is slow, so it looks like load on the machine (Defender was busy), not this branch. A reviewer may want to time a run. `BcdTests`, `WideTests` and `FloatTests` (without their C64 tests) also passed with `TERN_TARGET` nes, atari and apple2 (86 on each); the rest of the suite was not run on them. No benchmark changed.
+- **Waiting:** nothing blocks. Question 208 (the cost of `double_add`) is new and does not block.
+- **Done:**
+  1. **`bcd.double_add`** (`16f2f8b`): `inline fn double_add(p: ptr u8, n: u8 using X, bit: u8 using A)`, `p = p + p + bit`, an asm block with `sed`. `wide`'s `to_bcd24`/`to_bcd32` are Tern loops of a shift (`shift24`/`shift32`, inline asm returning the top bit in A) and `double_add`, after `start_bcd` copies the value and clears `digits`. `float.dec` runs the loop after `to_digits`, which now only sets up `big`, `wn`, `wm` and `wt` (0 when nothing is converted); `shift_big` shifts. `float`'s private `bcd` bytes are now `digits`, since `float` imports `bcd`. No library module but `bcd` has `sed` now.
+     - **Measured on the C64** (cycles with `jsr`/`rts`, best-worst over the tests' values; `WideTests.Dec_cycle_counts`, `FloatTests.Cycle_counts`):
+
+       | Routine | Before | `double_add` an `asm fn` | `inline fn` (built) |
+       |---|---|---|---|
+       | `wide.dec24` | 2535-2639 | 4575-4679 | 4293-4390 |
+       | `wide.dec32` | 3871-4047 | 6934-7110 | 6558-6725 |
+       | `float.dec` | 1239-91101 (below 65536: 7618) | 1245-103870 (8858) | 1246-102372 (8575) |
+
+       The call cost far more than 1%, so `double_add` is inline, as the decision says. Most of what is left is not the call: the doubling is now a loop over `(p),y` (23 cycles a byte against 12 for the unrolled absolute code), and the pointer is stored and the bit saved for each bit (question 208). Other `float` routines moved by a few cycles with the layout (`div` 4418 to 4449, `trunc` 307 to 306, ...), and the pins were updated.
+  2. **`lib/nes/bcd.tern`** (`b533eb9`): every function with the same signature and results, without decimal mode. `add`, `sub`, `add_byte`, `sub_byte`, `inc` and `dec` go a byte at a time through the private `add_step` and `sub_step` (A, a byte in `wb` and the carry, as `adc`/`sbc` in decimal mode give them for packed decimal): the binary sum, then +6 for a digit of 10 or more (a binary half carry, or a low digit above 9) and +$60 for a carry (a binary carry, or a sum from $9A); for a subtraction -6 and -$60 where binary borrowed. `add_byte`, `sub_byte`, `inc` and `dec` stop at the first byte with no carry. `double_add` adds 3 to each digit of 5 or more and shifts left through the carry. `clear`, `less`, `equal`, `is_zero`, `digits` and `text` are copies.
+     - **Cycles, NES (C64)**, a counter of 3 bytes over the edge values (`BcdTests.Cycle_counts`): `add` 267-303 (88), `sub` 228-264 (88), `add_byte` 91-303 (77), `sub_byte` 78-264 (82), `inc` 93-290 (79), `dec` 80-251 (79), `double_add` through a function that passes its arguments in memory 165-171 (106). `wide.dec24` 6206-6351, `dec24z` 6248-6294, `dec32` 9781-10007, `dec32z` 9835-9912 (`WideTests.Dec_cycle_counts`). `float.dec` 1246-156872, below 65536 up to 10532 (measured once with `TERN_TARGET=nes`, not pinned).
+  3. **The rest of `lib/`** was searched for `sed`, `cld` and decimal mode: only `bcd` uses decimal mode. `text.dec8`/`dec16` and the other modules never did.
+  4. **The `sed` warning** (`9ff11d0`, `Checker.WarnSed`): on a CPU whose instruction set has no decimal mode (`InstructionSet.DecimalMode`, the NES's), each `sed` in a program file's asm blocks, asm fn bodies and generators' emit lines, with spec 13's text and the platform's title. A line a generator emitted into a block has the emit line's place, so it is warned once (provisional, cheap to change). `cld` is not warned; library modules are never warned. `WarningTests`: each kind of place with line and column and a module's, none on the other three targets, and the NES's `bcd`, `wide` and `float` building with no warning and no `sed`. The help text lists it.
+  5. **Tests on every target** (`b533eb9`): `BcdTests` (all but the C64's interrupt test), `WideTests.Dec_and_hex` and `FloatTests.Dec_writes_fixed_point_text`/`Dec_examples` are theories over the four targets. The values go in each target's scratch RAM (`Library.Scratch`, `TestTarget.ScratchRam`), not `$4000`. `Library` takes a platform. The other `wide` and `float` tests lost their "Platform c64" trait and use the default target's scratch RAM, so they run with `TERN_TARGET` too; `FloatTests.Cycle_counts` and `Example_prints_computed_values` keep it, and the cycle pins of `bcd` and `wide` name their targets. New: `double_add` over every value of two bytes with both bits and the edge values of 1-4 bytes; the edge values now include 19, 50, 98, 4999, 5000 and 50000000. Breaking `add_step`'s +6 and `double_add`'s +$30 failed four NES tests and no other.
+  6. **Smashy smashy** (`76a3b03`): `decimal.tern` and `nes/decimal.tern` are gone; `score.tern` and `nes/popup.tern` call `bcd`. The C64's, the Atari's and the Apple II's files (`attract.bin` too) are byte for byte the same as with the workaround, built with this branch's compiler; the NES's fixed bank is 48 bytes smaller (12,123) and its RAM the same. `ValidationTests` pass (the known results, `nes-tick-2000.txt` too); the test of every two digits calls `bcd` as `score.tern` does. README and `gaps.md` (gap 10, "Fixed") updated.
+  7. **The skill** (`acc5ffe`): `nes.md` says the NES has its own `bcd`, with its cycles next to the C64's, and that `sed` is warned about; `language.md`'s rows for `wide`, `bcd` and `float` lost the warning; `costs.md` has `bcd`'s cycles and the new `wide.dec32` and `float.dec` figures with the NES's.
+- **Not checked:** the game in Mesen since the change (its known result in the harness is the same); `float`'s other routines on the NES ran only in the `TERN_TARGET=nes` run of `FloatTests` (they use no decimal mode).
+- **Next step:** `/review nes-decimal`. After the merge the spec session gives the NES's cycles in guide chapter 5 (roadmap). Then the test of treasure colours on the Atari (roadmap), then the rest of V1.
+- **Methods over 100 lines:** none added.
+
+### V1 batch 5, smashy smashy on the NES (merged into `main` at `f94837e`)
+
+As it was before the merge. The second review (`c28375a`) was ready.
+
 - **Milestone:** V1 batch 5, smashy smashy on the **NES** (roadmap V1; decisions 2026-11-22, questions 188-189, 2026-11-30, question 196, and 2026-12-01, question 207).
 - **Branch:** `v1-smashy-nes-game`, from `main` at `90dd7a7`, with `main` at `b84a226` merged in (`d4e5ac5`). The first review (`docs/reviews/v1-smashy-nes-game.md`, at `92e2236`) was **not ready**: one must-fix, the decision on question 207, and three suggestions. All are done (below) and not reviewed yet. The branch changes `examples/smashy-smashy/`, the test harness and tests, the skill and this file, with **no compiler or library change**. `dotnet test` passes: 12,091 compiler tests on the C64 (7 skipped: `TERN_COMPARE` and the six `TERN_REAL` checks) and 50 CPU tests. Since the review, `SkillTests` and the new tests also passed with `TERN_TARGET` nes, atari and apple2, without the C64 tests (13 on each); the rest was not run on them again. Before the review, `ValidationTests` and `SkillTests` passed there (102 passed and 4 skipped on each), and the review ran more. No benchmark changed. The C64's, the Atari's and the Apple II's programs of smashy smashy (`attract.bin` too) are byte for byte the same as before this round's changes, built with the same compiler; the review found the same for the batch before them. Their listings and label files differ, since the empty hooks add labels.
 - **Since the review:**
@@ -1366,8 +1395,8 @@ Including `jsr` and `rts`; from the tests.
 | `wide.copy32` | 77 | |
 | `wide.mul24` / `mul32` | 1212-2100 / 1998-3566 | edge values |
 | `wide.div24` / `div32` | 1958-2966 / 3183-4943 | edge values |
-| `wide.dec24` / `dec32` | 2604-2688 / 3956-4038 | decimal-mode doubling; convert when the value changes |
-| `bcd.add` (3 bytes) | 88 | `sub`, `inc`, `add_byte` within 11 cycles of this |
+| `wide.dec24` / `dec32` | 4293-4390 / 6558-6725 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 6206-6351 / 9781-10007 (`WideTests.Dec_cycle_counts`) |
+| `bcd.add` (3 bytes) | 88 | `sub`, `inc`, `add_byte` within 11 cycles of this (`BcdTests.Cycle_counts`). NES: `add` 267-303, `sub` 228-264, `add_byte` 91-303, `sub_byte` 78-264, `inc` 93-290, `dec` 80-251 |
 | `bcd.text` (3 bytes) | 395-635 | |
 
 ### M24: float sizes and cycles
@@ -1378,17 +1407,17 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 |---|---|---|---|
 | `add` / `sub` | 22 / 28, + 329 shared | 108-960 / 116-950 | the most after cancelling, with a long normalization |
 | `mul` | 32 + 128 | 153-2490 | 153 when an operand is 0 |
-| `div` | 37 + 146 | 218-4418 | 32 steps of shift-and-subtract |
+| `div` | 37 + 146 | 218-4449 | 32 steps of shift-and-subtract |
 | `neg` / `abs` | 14 / 9 | 22-36 / 27 | |
 | `cmp` | 94 | 58-138 | |
 | `is_zero` | 5 | 19 | |
 | `copy` | 10 | 77 | |
 | `from_u16` / `from_i16` | 19 / 36, + 34 shared | 102-509 / 106-524 | |
-| `to_u16` / `round_u16` | 13 / 13, + 55 + 130 shared | 158-461 / 158-487 | `to_unsigned`, `int_part` |
-| `to_i16` / `round_i16` | 13 / 13, + 76 + `int_part` | 164-469 / 164-495 | |
-| `trunc` | 31 + 60 + 8 | 94-307 | `chop` and a mask table |
-| `floor` | 116 + `chop` + 8 | 94-395 | |
-| `dec` | 225 + 363 + 16 | 1239-7618 below 65536; up to 91101 (V1 fixes 2; was 1251-7633, 91222) | the most for 39-digit values near 1.7e38; the 16 are `text_digits.DIGITS`, shared with `text` and `wide` |
+| `to_u16` / `round_u16` | 13 / 13, + 55 + 130 shared | 157-461 / 157-487 | `to_unsigned`, `int_part` |
+| `to_i16` / `round_i16` | 13 / 13, + 76 + `int_part` | 163-469 / 163-495 | |
+| `trunc` | 31 + 60 + 8 | 95-306 | `chop` and a mask table |
+| `floor` | 116 + `chop` + 8 | 94-394 | |
+| `dec` | 225 + 363 + 16 (before `nes-decimal`; not measured again) | 1246-8575 below 65536; up to 102372 (`nes-decimal`, doubling with `bcd.double_add`; was 1239-7618, 91101). NES: below 65536 up to 10532, up to 156872 | the most for 39-digit values near 1.7e38; the 16 are `text_digits.DIGITS`, shared with `text` and `wide` |
 | `of` | none | none | compile time |
 
 ## Known limitations and technical debt
@@ -1482,13 +1511,11 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-- **206 (V1 batch 5; not blocking; a library bug): decimal arithmetic is wrong on the NES.** Its CPU has no decimal mode (spec 12.1), so `sed` does nothing. `bcd`'s `add`, `sub`, `add_byte`, `sub_byte`, `inc` and `dec`, `wide`'s decimal output and `float.dec` use it. They compile for the NES with no error and give wrong results. Examples: `bcd.dec` of 60 gives `$5F`, `wide.dec32` of 12345 writes `3039`, and `float.dec` of 1234 writes three wrong codes (`gaps.md`, gap 10). Spec 10.1 makes no exception for the NES. The tests of `bcd` and `wide` that check this are marked "Platform c64" because of their fixed addresses, so the NES runs leave them out. `float`'s tests were not looked at.
-  - **Not fixed here,** since validation programs are written without changing the compiler or its library. The game has a workaround (`decimal`), and the skill warns about it.
-  - **To decide:** whether the NES gets its own versions of these routines (`lib/nes/` can replace a module, as `lib/atari/text_digits.tern` does, but for `wide` and `float` that means a copy of the whole module, or moving the decimal parts to a module of their own), or an error. Suggested: correct routines on the NES, in a small milestone before the release. Its tests should run on every target. A check for other code in `lib/` that assumes decimal mode belongs in it, and perhaps a warning for `sed` in a program's assembly for the NES. Until then, the spec and guide (10.1 and chapter 5) could say so.
-
-- **205 (NES messages; not blocking): `export level_api, level_api` in a program with `main`.** The roadmap adds ", or remove 'main'" "when the line names only the module". This line does, but twice. Built (provisional): no ", or remove 'main'", since the line is an error without `main` too ("Remove the second 'level_api'"), which is the decision's reason for leaving it out when the line also names functions. Keep that?
+- **208 (Decimal arithmetic on the NES; not blocking): the cost of `bcd.double_add` on the other machines.** The decision expected "a call per doubling step"; built as an `inline fn` (the call cost far more than 1%), `wide.dec32` still takes 6558-6725 cycles against 3871-4047 before, `wide.dec24` 4293-4390 against 2535-2639, and `float.dec` up to 8575 below 65536 against 7618 ("Current" above). The cost is mostly the loop over `(p),y`, 23 cycles a byte against 12 for the unrolled absolute code `wide` had, and storing the pointer and the bit for each bit. Built as the decision says. Options if it matters: accept it (a conversion is done only when a value changes); a second form that takes the digits at a fixed place (an `inline asm fn` cannot take a pointer in memory); or `wide`'s own unrolled loop on the targets with decimal mode, which brings back a NES copy of `wide`'s conversion.
 
 - **176 (review R5, finding 4): what a `///` comment belongs to. Waiting for M28** (decision 2026-11-21): M28's spec session decides the rule, and the built rule stays until then. Built: the `///` lines go to the next token, also across blank lines and plain `//` comments (Rust's rule), and only top-level functions, variables, constants and structs keep them (`Doc`). Spec 2 says nothing about doc comments yet. For M28: confirm the rule, and say whether a `///` before a statement, a struct field or a parameter means anything (now it is dropped silently).
+
+Questions 205 and 206 were settled on 2026-12-01 (decisions.md): 205 as built; 206 is built on `nes-decimal`.
 
 Question 207 was settled on 2026-12-01 (decisions.md): as built, except that PAUSED and the game over's lines are centred on the screen, which is built on `v1-smashy-nes-game` (`021ba82`).
 
@@ -1549,4 +1576,4 @@ Questions 1-63 and 65-75 are settled (decisions.md; 44, 45 and 59-63 on 2026-11-
 
 ## Provisional choices made while coding
 
-Question 205 above, and the `decimal` workaround of 206; the rule in question 176 stays as built until M28. Also: `import`, `private` and `volatile` are reserved words.
+A generator's `sed` is warned once, at its emit line (`nes-decimal`); the rule in question 176 stays as built until M28. Also: `import`, `private` and `volatile` are reserved words.
