@@ -93,6 +93,26 @@ public class BcdTests
             }
     }
 
+    /// <summary>
+    /// Every pair as the upper byte of a 2-byte value whose low byte carries (99 + 01) or borrows (00 - 01), so the
+    /// carry or borrow into the upper byte is set (on the NES, add_step's other carry-in path).
+    /// </summary>
+    [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
+    public void Add_and_sub_for_every_pair_with_a_carry_in(string target)
+    {
+        var lib = Bcd(target);
+        int p = lib.Scratch, q = p + 0x10;
+        lock (lib)
+            for (int a = 0; a < 100; a++)
+            for (int b = 0; b < 100; b++)
+            {
+                TwoOperand(lib, "add", a * 100 + 99, b * 100 + 1, 2);
+                Assert.Equal((a + b + 1) % 100 * 100, Load(lib, p, 2));
+                TwoOperand(lib, "sub", a * 100, b * 100 + 1, 2);
+                Assert.Equal(((a - b - 1) % 100 + 100) % 100 * 100 + 99, Load(lib, p, 2));
+            }
+    }
+
     [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
     public void Add_and_sub_on_edge_values_for_every_width(string target)
     {
