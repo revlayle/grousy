@@ -10,9 +10,7 @@ namespace Tern.Compiler.Tests;
 /// </summary>
 public class FloatTests
 {
-    private const int P = 0x4000, Q = 0x4010, Out = 0x4020;
-
-    private static readonly Library Float = new("import float", """
+    private const string Calls = """
             float.add(0, 0)
             float.sub(0, 0)
             float.mul(0, 0)
@@ -31,7 +29,19 @@ public class FloatTests
             float.trunc(0)
             float.floor(0)
             var n: u8 = float.dec(0, 0, 0)
-        """);
+        """;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Library> Libraries = new();
+
+    /// <summary>The library compiled for a target, once. Values passed by pointer go in its scratch RAM.</summary>
+    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import float", Calls, platform: Platform.ByName(t)!));
+
+    /// <summary>The library on the default target, for the tests that run on one target.</summary>
+    private static Library Float => Lib(TestTarget.Default.Name);
+
+    private static int P => Float.Scratch;
+    private static int Q => Float.Scratch + 0x10;
+    private static int Out => Float.Scratch + 0x20;
 
     private static byte[] B(double x) => FloatModel.Bytes(x);
 
@@ -106,7 +116,6 @@ public class FloatTests
                 $"found {Show(actual)}{(Overflow ? " overflow" : "")}");
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Operations))]
     public void Arithmetic_matches_the_model(string name)
     {
@@ -116,7 +125,6 @@ public class FloatTests
                 Check(name, a, b);
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Operations))]
     public void Arithmetic_matches_the_model_on_random_values(string name)
     {
@@ -131,7 +139,6 @@ public class FloatTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void Ties_round_away_from_zero()
     {
@@ -165,7 +172,6 @@ public class FloatTests
         }
     }
 
-    [Trait("Platform", "c64")]
     /// <summary>The result pointer may be the operand pointer: each routine reads both before it stores (review M24).</summary>
     [Theory, MemberData(nameof(Operations))]
     public void An_operand_may_be_the_result(string name)
@@ -183,7 +189,6 @@ public class FloatTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void Overflow_gives_the_largest_value_and_results_too_small_become_0()
     {
@@ -222,7 +227,6 @@ public class FloatTests
         }
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void Neg_abs_copy_and_is_zero()
     {
@@ -246,7 +250,6 @@ public class FloatTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void Cmp_orders_values()
     {
@@ -260,7 +263,6 @@ public class FloatTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void From_u16_and_from_i16_are_exact()
     {
@@ -289,7 +291,6 @@ public class FloatTests
         -32768.4, -32768.5, -32769, 65534.5, 65535.4, 65535.5, 65536, -65535, 1e10, -1e10, 1e-10, 255.5, 256.5,
     }.Select(B)).ToArray();
 
-    [Trait("Platform", "c64")]
     [Theory]
     [InlineData("to_u16", false, 0, 65535)]
     [InlineData("round_u16", true, 0, 65535)]
@@ -307,7 +308,6 @@ public class FloatTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void Trunc_and_floor()
     {
@@ -332,38 +332,41 @@ public class FloatTests
         }
     }
 
-    private static string Text(int count) =>
-        new(Float.Ram.Bytes[Out..(Out + count)].Select(c => (char)c).ToArray());
+    /// <summary>The text at the scratch RAM's output: every target writes digits, '-' and '.' in ASCII, the Apple II with bit 7 set.</summary>
+    private static string Text(Library lib, int count) =>
+        new(lib.Ram.Bytes[(lib.Scratch + 0x20)..(lib.Scratch + 0x20 + count)].Select(c => (char)(c & 0x7F)).ToArray());
 
-    [Trait("Platform", "c64")]
-    [Fact]
-    public void Dec_writes_fixed_point_text()
+    [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
+    public void Dec_writes_fixed_point_text(string target)
     {
+        var lib = Lib(target);
+        int p = lib.Scratch, output = p + 0x20;
         var values = Conversions.Concat(new[] { 0.005, -0.005, 0.0049, 9.995, 99.5, -0.04, 1e-9, 5e-10, 4.9e-10, 3.14159265 }.Select(B));
-        lock (Float)
+        lock (lib)
             foreach (var a in values)
                 for (int d = 0; d <= 10; d++)
                 {
-                    Store(P, a);
-                    Array.Fill(Float.Ram.Bytes, (byte)0xEE, Out, 64);
-                    Float.Set16("float.dec.dst", Out);
-                    Float.Set16("float.dec.p", P);
-                    Float.Set8("float.dec.decimals", d);
-                    Float.Call("float.dec", maxCycles: 200_000);
+                    a.CopyTo(lib.Ram.Bytes, p);
+                    Array.Fill(lib.Ram.Bytes, (byte)0xEE, output, 64);
+                    lib.Set16("float.dec.dst", output);
+                    lib.Set16("float.dec.p", p);
+                    lib.Set8("float.dec.decimals", d);
+                    lib.Call("float.dec", maxCycles: 200_000);
                     string expected = FloatModel.Dec(a, d);
-                    int n = Float.Cpu.A;
-                    Assert.True(expected == Text(n), $"dec({Show(a)}, {d}): expected {expected}, found {Text(n)}");
-                    Assert.Equal(0xEE, Float.Ram.Bytes[Out + n]);
-                    Assert.False(Float.Cpu.D);
+                    int n = lib.Cpu.A;
+                    Assert.True(expected == Text(lib, n), $"dec({Show(a)}, {d}): expected {expected}, found {Text(lib, n)}");
+                    Assert.Equal(0xEE, lib.Ram.Bytes[output + n]);
+                    Assert.False(lib.Cpu.D);
                 }
         Assert.Equal("39", FloatModel.Dec(Largest, 0).Length.ToString());
     }
 
-    [Trait("Platform", "c64")]
-    [Fact]
-    public void Dec_examples()
+    [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
+    public void Dec_examples(string target)
     {
-        lock (Float)
+        var lib = Lib(target);
+        int p = lib.Scratch, output = p + 0x20;
+        lock (lib)
         {
             foreach (var (x, d, text) in new[]
             {
@@ -371,12 +374,12 @@ public class FloatTests
                 (-0.125, 2, "-0.13"), (0.125, 2, "0.13"), (100.0, 3, "100.000"), (1e10, 2, "10000000000.00"), (0.5, 0, "1"),
             })
             {
-                Store(P, B(x));
-                Float.Set16("float.dec.dst", Out);
-                Float.Set16("float.dec.p", P);
-                Float.Set8("float.dec.decimals", d);
-                Float.Call("float.dec", maxCycles: 200_000);
-                Assert.Equal(text, Text(Float.Cpu.A));
+                B(x).CopyTo(lib.Ram.Bytes, p);
+                lib.Set16("float.dec.dst", output);
+                lib.Set16("float.dec.p", p);
+                lib.Set8("float.dec.decimals", d);
+                lib.Call("float.dec", maxCycles: 200_000);
+                Assert.Equal(text, Text(lib, lib.Cpu.A));
             }
         }
     }
@@ -418,7 +421,6 @@ public class FloatTests
         Assert.Equal(2, e.CalledFrom!.Value.Line);
     }
 
-    [Trait("Platform", "c64")]
     [Fact]
     public void A_constant_in_a_var_and_in_code()
     {
@@ -436,7 +438,7 @@ public class FloatTests
                 n = float.dec(addr(text), addr(v), 2)
             }
             """);
-        Assert.Equal("-58.86", new string(r.Ram.Bytes[r.Address("text")..(r.Address("text") + r.U8("n"))].Select(c => (char)c).ToArray()));
+        Assert.Equal("-58.86", new string(r.Ram.Bytes[r.Address("text")..(r.Address("text") + r.U8("n"))].Select(c => (char)(c & 0x7F)).ToArray()));
     }
 
     [Trait("Platform", "c64")]

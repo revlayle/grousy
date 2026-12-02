@@ -21,9 +21,10 @@ public sealed class Library
     private readonly System.Text.StringBuilder _output = new();
 
     /// <param name="calls">Statements that call the routines to test, e.g. "math.mul8(0, 0)".</param>
-    public Library(string imports, string calls, Action<Ram>? setup = null)
+    /// <param name="platform">The target; <see cref="TestTarget.Default"/> if null.</param>
+    public Library(string imports, string calls, Action<Ram>? setup = null, Platform? platform = null)
     {
-        Result = Run.Compile($"{imports}\nvar go: bool\nfn main() {{\n    if go {{\n{calls}\n    }}\n}}\n");
+        Result = Run.Compile($"{imports}\nvar go: bool\nfn main() {{\n    if go {{\n{calls}\n    }}\n}}\n", platform: platform);
         StartState.Fill(Ram);
         // tern run's machine loads the file, as for a run (review code-quality-tests 6).
         _machine = Machine.For(Result.Platform, Result);
@@ -34,6 +35,9 @@ public sealed class Library
         StartState.Set(Cpu);
         RunToHalt(1_000_000);
     }
+
+    /// <summary>RAM the program leaves free (<see cref="TestTarget.ScratchRam"/>), for the values a test passes by pointer.</summary>
+    public int Scratch => TestTarget.ScratchRam(Result.Platform);
 
     public int Address(string name) =>
         Result.Symbols.TryGetValue(name, out var a) ? a : throw new KeyNotFoundException($"No symbol '{name}'");

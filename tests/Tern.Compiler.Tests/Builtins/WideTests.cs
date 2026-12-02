@@ -3,9 +3,7 @@ namespace Tern.Compiler.Tests;
 /// <summary>lib/wide (spec 10.1): 24- and 32-bit numbers on edge values and random values, against C#.</summary>
 public class WideTests
 {
-    private const int P = 0x4000, Q = 0x4010, Out = 0x4020;
-
-    private static readonly Library Wide = new("import wide", """
+    private const string Calls = """
             wide.set24(0, 0)
             wide.copy24(0, 0)
             wide.add24(0, 0)
@@ -36,7 +34,19 @@ public class WideTests
             var n32: u8 = wide.dec32(0, 0)
             wide.dec32z(0, 0, 1)
             wide.hex32(0, 0)
-        """);
+        """;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Library> Libraries = new();
+
+    /// <summary>The library compiled for a target, once. Values passed by pointer go in its scratch RAM.</summary>
+    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import wide", Calls, platform: Platform.ByName(t)!));
+
+    /// <summary>The library on the default target, for the tests that run on one target.</summary>
+    private static Library Wide => Lib(TestTarget.Default.Name);
+
+    private static int P => Wide.Scratch;
+    private static int Q => Wide.Scratch + 0x10;
+    private static int Out => Wide.Scratch + 0x20;
 
     private static readonly ulong[] Edges = new ulong[]
     {
@@ -51,9 +61,11 @@ public class WideTests
 
     private static IEnumerable<ulong> Values(int w) => Edges.Select(v => v & Mask(w)).Distinct();
 
-    private static void Store(int address, ulong value, int w)
+    private static void Store(int address, ulong value, int w) => Store(Wide, address, value, w);
+
+    private static void Store(Library lib, int address, ulong value, int w)
     {
-        for (int i = 0; i < w / 8; i++) Wide.Ram.Bytes[address + i] = (byte)(value >> (8 * i));
+        for (int i = 0; i < w / 8; i++) lib.Ram.Bytes[address + i] = (byte)(value >> (8 * i));
     }
 
     private static ulong Load(int address, int w)
@@ -63,8 +75,9 @@ public class WideTests
         return v;
     }
 
-    private static void Pointers(string function, int w, int dst = P, int src = Q)
+    private static void Pointers(string function, int w)
     {
+        int dst = P, src = Q;
         string name = $"wide.{function}{w}";
         string first = Wide.Result.Symbols.Keys.Contains($"{name}.p") ? "p" : "dst";
         string second = first == "p" ? "q" : "src";
@@ -81,7 +94,6 @@ public class WideTests
         Assert.False(Wide.Cpu.D, "decimal mode left on");
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Set_and_copy(int w)
     {
@@ -106,7 +118,6 @@ public class WideTests
         }
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Add_and_sub(int w)
     {
@@ -122,7 +133,6 @@ public class WideTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Add_and_sub_a_u16(int w)
     {
@@ -143,7 +153,6 @@ public class WideTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Inc(int w)
     {
@@ -157,7 +166,6 @@ public class WideTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Less_equal_and_is_zero(int w)
     {
@@ -187,7 +195,6 @@ public class WideTests
         }
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Mul_gives_the_low_bits_of_the_product(int w)
     {
@@ -201,7 +208,6 @@ public class WideTests
             }
     }
 
-    [Trait("Platform", "c64")]
     [Theory, MemberData(nameof(Widths))]
     public void Div_gives_quotient_and_remainder(int w)
     {
@@ -215,79 +221,87 @@ public class WideTests
             }
     }
 
-    [Trait("Platform", "c64")]
-    [Theory, MemberData(nameof(Widths))]
-    public void Dec_and_hex(int w)
+    /// <summary>Every target with each width: the decimal output uses bcd.double_add, which the NES has without decimal mode.</summary>
+    public static IEnumerable<object[]> TargetsAndWidths() =>
+        Platform.All.SelectMany(p => new object[][] { [p.Name, 24], [p.Name, 32] });
+
+    [Theory, MemberData(nameof(TargetsAndWidths))]
+    public void Dec_and_hex(string target, int w)
     {
-        lock (Wide)
+        var lib = Lib(target);
+        int p = lib.Scratch, output = p + 0x20;
+        // The codes of 0-9 and A-F in the target's text_digits.
+        var codes = lib.Ram.Bytes[lib.Address("text_digits.DIGITS")..(lib.Address("text_digits.DIGITS") + 16)];
+        string Text(int length) => string.Concat(Enumerable.Range(0, length).Select(i =>
+            Array.IndexOf(codes, lib.Ram.Bytes[output + i]) is var d and >= 0 ? "0123456789ABCDEF"[d] : '?'));
+        lock (lib)
             foreach (ulong a in Values(w))
             {
-                Store(P, a, w);
-                Array.Fill(Wide.Ram.Bytes, (byte)0xEE, Out, 16);
-                Wide.Set16($"wide.dec{w}.dst", Out);
-                Wide.Set16($"wide.dec{w}.p", P);
-                Wide.Call($"wide.dec{w}");
+                Store(lib, p, a, w);
+                Array.Fill(lib.Ram.Bytes, (byte)0xEE, output, 16);
+                lib.Set16($"wide.dec{w}.dst", output);
+                lib.Set16($"wide.dec{w}.p", p);
+                lib.Call($"wide.dec{w}");
                 string expected = a.ToString();
-                Assert.Equal(expected.Length, Wide.Cpu.A);
-                Assert.Equal(expected, Text(Out, expected.Length));
-                Assert.Equal(0xEE, Wide.Ram.Bytes[Out + expected.Length]);
-                Assert.False(Wide.Cpu.D);
+                Assert.Equal(expected.Length, lib.Cpu.A);
+                Assert.Equal(expected, Text(expected.Length));
+                Assert.Equal(0xEE, lib.Ram.Bytes[output + expected.Length]);
+                Assert.False(lib.Cpu.D);
 
                 int digits = w == 32 ? 10 : 8;
                 foreach (int width in new[] { 1, 2, 5, digits - 1, digits })
                 {
-                    Array.Fill(Wide.Ram.Bytes, (byte)0xEE, Out, 16);
-                    Wide.Set16($"wide.dec{w}z.dst", Out);
-                    Wide.Set16($"wide.dec{w}z.p", P);
-                    Wide.Set8($"wide.dec{w}z.width", width);
-                    Wide.Call($"wide.dec{w}z");
+                    Array.Fill(lib.Ram.Bytes, (byte)0xEE, output, 16);
+                    lib.Set16($"wide.dec{w}z.dst", output);
+                    lib.Set16($"wide.dec{w}z.p", p);
+                    lib.Set8($"wide.dec{w}z.width", width);
+                    lib.Call($"wide.dec{w}z");
                     string padded = a.ToString().PadLeft(digits, '0')[(digits - width)..];
-                    Assert.Equal(padded, Text(Out, width));
-                    Assert.Equal(0xEE, Wide.Ram.Bytes[Out + width]);
+                    Assert.Equal(padded, Text(width));
+                    Assert.Equal(0xEE, lib.Ram.Bytes[output + width]);
                 }
 
-                Array.Fill(Wide.Ram.Bytes, (byte)0xEE, Out, 16);
-                Wide.Set16($"wide.hex{w}.dst", Out);
-                Wide.Set16($"wide.hex{w}.p", P);
-                Wide.Call($"wide.hex{w}");
-                string hex = a.ToString($"X{w / 4}");
-                Assert.Equal(hex, string.Concat(Enumerable.Range(0, w / 4).Select(i => "0123456789ABCDEF"[Wide.Ram.Bytes[Out + i] is var c && c >= 0x30 ? c - 0x30 : c + 9])));
-                Assert.Equal(0xEE, Wide.Ram.Bytes[Out + w / 4]);
+                Array.Fill(lib.Ram.Bytes, (byte)0xEE, output, 16);
+                lib.Set16($"wide.hex{w}.dst", output);
+                lib.Set16($"wide.hex{w}.p", p);
+                lib.Call($"wide.hex{w}");
+                Assert.Equal(a.ToString($"X{w / 4}"), Text(w / 4));
+                Assert.Equal(0xEE, lib.Ram.Bytes[output + w / 4]);
             }
     }
 
     /// <summary>
     /// Best and worst cycles of the decimal output over the test values, including jsr and rts: the numbers in
-    /// docs/status.md ("Library cycle counts"). A change in any of them fails here.
+    /// docs/status.md ("Library cycle counts"), for the C64 and for the NES, whose bcd.double_add has no decimal
+    /// mode. A change in any of them fails here.
     /// </summary>
-    [Trait("Platform", "c64")]
-    [Fact]
-    public void Dec_cycle_counts()
+    [Theory]
+    [InlineData("c64", "dec24 4293-4390, dec24z 4328-4328, dec32 6558-6725, dec32z 6603-6603")]
+    [InlineData("nes", "dec24 6206-6351, dec24z 6248-6294, dec32 9781-10007, dec32z 9835-9912")]
+    public void Dec_cycle_counts(string target, string expected)
     {
+        var lib = Lib(target);
+        int p = lib.Scratch, output = p + 0x20;
         var counts = new List<string>();
-        lock (Wide)
+        lock (lib)
             foreach (int w in new[] { 24, 32 })
                 foreach (string name in new[] { $"dec{w}", $"dec{w}z" })
                 {
                     long min = long.MaxValue, max = 0;
                     foreach (ulong a in Values(w))
                     {
-                        Store(P, a, w);
-                        Wide.Set16($"wide.{name}.dst", Out);
-                        Wide.Set16($"wide.{name}.p", P);
-                        if (name.EndsWith('z')) Wide.Set8($"wide.{name}.width", w == 32 ? 10 : 8);
-                        long c = Wide.Call($"wide.{name}");
+                        Store(lib, p, a, w);
+                        lib.Set16($"wide.{name}.dst", output);
+                        lib.Set16($"wide.{name}.p", p);
+                        if (name.EndsWith('z')) lib.Set8($"wide.{name}.width", w == 32 ? 10 : 8);
+                        long c = lib.Call($"wide.{name}");
                         min = Math.Min(min, c);
                         max = Math.Max(max, c);
                     }
                     counts.Add($"{name} {min}-{max}");
                 }
-        string actual = string.Join(", ", counts);
-        Assert.Equal("dec24 4293-4390, dec24z 4328-4328, dec32 6558-6725, dec32z 6603-6603", actual);
+        Assert.Equal(expected, string.Join(", ", counts));
     }
-
-    private static string Text(int address, int length) =>
-        string.Concat(Enumerable.Range(0, length).Select(i => (char)(Wide.Ram.Bytes[address + i] - 0x30 + '0')));
 
     [Fact]
     public void Halves_are_plain_fields()
