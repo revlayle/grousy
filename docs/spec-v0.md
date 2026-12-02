@@ -930,7 +930,7 @@ Each function exists for both widths: `W` is `24` or `32`, and `UW` is `U24` or 
 | `decWz` | `(dst: ptr u8, p: ptr UW, width: u8)` | Fixed-width decimal with leading zeros, as `text.dec16z` |
 | `hexW` | `(dst: ptr u8, p: ptr UW)` | 6 or 8 hex digits |
 
-Decimal output converts a copy to BCD (doubling in decimal mode) and costs thousands of cycles: convert when the value changes, or keep a displayed-only score in `bcd`.
+Decimal output converts a copy to BCD (doubling with `bcd.double_add`) and costs thousands of cycles: convert when the value changes, or keep a displayed-only score in `bcd`.
 
 **`bcd`**: packed decimal counters of `n` bytes (two digits per byte, low byte first), passed as pointers; for scores
 
@@ -945,8 +945,11 @@ Decimal output converts a copy to BCD (doubling in decimal mode) and costs thous
 | `is_zero` | `(p: ptr u8, n: u8 using Y) -> bool using zero` | `p == 0` |
 | `digits` | `(dst: ptr u8, p: ptr u8, n: u8)` | All `2n` digits, with leading zeros |
 | `text` | `(dst: ptr u8, p: ptr u8, n: u8) -> u8` | Without leading zeros; returns the number of digits. Needs room for `2n` at `dst` |
+| `double_add` | `(p: ptr u8, n: u8 using X, bit: u8 using A)` | `p = p + p + bit`, `bit` 0 or 1: one step of a binary to decimal conversion, as `wide` and `float` use it |
 
 Values wrap modulo 10^(2n). The routines use `sed` and always leave decimal mode off; interrupt handlers clear decimal mode (6.3).
+
+**Decimal mode in the library** (decision 2026-12-01, question 206; not built yet, milestone "Decimal arithmetic on the NES"): `bcd` is the only library module that uses decimal mode. `wide`'s decimal output and `float.dec` do their doubling through `bcd.double_add`. The NES's CPU has no decimal mode (12.1), so `lib/nes/bcd.tern` replaces `bcd` there (2.2): the same functions with the same results, in binary with a correction for each digit, and slower (the guide gives the cycles for both). Every routine gives the same result on every target.
 
 **`float`** (M24; decisions 2026-11-13): floating-point numbers in 4 bytes
 
@@ -1300,7 +1303,7 @@ These are the intended translations. The optimizer may produce something shorter
 | Variant | Status | Notes |
 |---|---|---|
 | `nmos6502` | v0 | All 151 documented opcodes |
-| `ricoh2a03` | v0 (encoder/emulator) | NES CPU. Same opcodes; decimal mode has no effect |
+| `ricoh2a03` | v0 (encoder/emulator) | NES CPU. Same opcodes; decimal mode has no effect, so the library's `bcd` has its own version (10.1) and `sed` in an `asm` block is warned about (13) |
 | `wdc65c02` | Planned, after the first release | Adds `stz`, `bra`, `phx`/`phy`, `(zp)` mode, etc. Needed for the Commander X16 |
 | `nmos6502+undoc` | Planned, opt-in | Stable undocumented opcodes such as `lax`, `sax` |
 
@@ -1495,6 +1498,7 @@ source → lexer → parser → AST
   - **An unused declaration**: a function, variable, constant, `data`, struct or encoding that is `private` in a module, or declared at the top level of the main file (which no file can import), and named nowhere in the program, in Tern code or as an assembly operand. Not warned: `main`; a global variable at a fixed address (`@ zp`, `@ $C000`, `@ region`), in the main file or `private` in a module, which may reserve memory on purpose (2.2); `data` with a placement, which hardware may read (2.2); exports (12.3); parameters, struct fields and module parameters; and declarations of modules that are not `private`, which are the module's interface. A use counts even in a function that is itself unused, so removing an unused function can bring warnings for what only it used, at the next compile.
   - **An unused import**: a file that imports a module and names nothing of it, in Tern code or assembly. An import that sets module parameters (`import sprites(COUNT = 40)`) is not warned, since other modules use the values, nor is one that places a module in a bank or an overlay (`import music @ levels[1]`, `import level1 @ levels`, 8.5), since that decides where the module goes. "'text' is imported but not used. Remove the import".
   - **An unreachable statement**: a statement after one that never finishes: `return`, `break`, `continue`; a `while true` with no `break` of its own (a `break` of an inner loop does not count); an `if` with an `else`, or a `match` with `_`, whose every branch never finishes. Conditions are not evaluated, so `if DEBUG { return }` finishes, and an `asm` block and a call always finish. One warning per block, at the first such statement: "This statement is never reached, since the 'return' on line 12 ends the function. Remove it".
+  - **`sed` on the NES** (decision 2026-12-01, question 206; not built yet): an `asm` block's `sed` in a NES build does nothing, since the CPU has no decimal mode (12.1). "'sed' does nothing on the NES, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic". `cld` is not warned about, since it is harmless and shared code may need it on other targets.
   - **A name that starts with `_`** (`var _spare: u8`, `fn _dump()`) is never warned as unused; it is otherwise an ordinary name. `_` alone keeps its meaning (5.1, 5.2).
   - **Library modules** (found in the compiler's `lib/` folders, 2.2) are never warned about, since the program cannot change them. The program's own modules are.
   - Warnings are reported only when the checks found no error, since a statement left unchecked after an error could make a used name look unused. They are sorted by place with any later error (allocation, layout). Text output writes `warning:` where an error writes `error:`, and ends with both counts ("2 warnings", "1 error, 2 warnings"). `tern --json` gives them in `diagnostics` with `"severity": "warning"`, and `ok` stays true when there are only warnings. Warnings do not stop the build. `--max-errors` counts errors only.

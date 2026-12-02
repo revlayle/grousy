@@ -910,6 +910,23 @@ Decision 2026-12-01 (questions 202 and 203). Only error messages change. The err
 
 Done when: each message is built with its tests, all other messages are unchanged, the benchmarks and the example builds are unchanged, and the cleanup is done.
 
+### Decimal arithmetic on the NES (small, after smashy smashy's NES batch, before the Atari treasure colours test)
+
+Decision 2026-12-01 (question 206). The NES's CPU has no decimal mode, so `bcd`, `wide`'s decimal output and `float.dec` give wrong results there (`bcd.dec` of 60 gives `$5F`, `wide.dec32` of 12345 writes `3039`). Spec 10.1 (`bcd`, decimal mode in the library), 12.1, 13 (warnings).
+
+- **`bcd.double_add`** (`p = p + p + bit`): `wide`'s and `float`'s doubling loops call it instead of their own `sed` loops, so no other library module uses decimal mode. Measure `wide.dec32`, `wide.dec24` and `float.dec` before and after on the C64; if the call costs more than 1% of their cycles, make `double_add` an `inline fn`. Give the figures in `docs/status.md`.
+- **`lib/nes/bcd.tern`:** every `bcd` function, with the same signatures and results, without decimal mode (binary arithmetic with a correction for each digit). Measure each function's cycles on the NES next to the C64's.
+- **Check the rest of `lib/`** for code that assumes decimal mode, and list what was found.
+- **The warning for `sed`** in an `asm` block in a NES build, with its test (spec 13).
+- **Tests on every target:** the tests of `bcd`, `wide`'s decimal output and `float.dec` no longer use fixed addresses, so they run with `TERN_TARGET` nes (and the others), and check against C# results: edge values (0, 9, 10, 99, 100, the largest value, wrap-around) and carries through every byte.
+- **smashy smashy:** remove the `decimal` workaround (the shared `decimal` module and `nes/decimal.tern`); `score.tern` calls `bcd` again. Its known results stay the same on all four machines.
+- **The skill:** remove the warnings about 206 from `nes.md` and `language.md` (`bcd`, `wide`, `float`), and give the NES's `bcd` cycles where the skill gives costs.
+- **Cleanup in `docs/status.md`:** remove questions 205 and 206 and the `decimal` workaround from the provisional choices.
+
+After the merge, the spec session gives the NES's cycles in guide chapter 5 and says there that the routines work on every target.
+
+Done when: the decimal routines give the C# results on all four targets, the warning is built with its test, the other machines' benchmarks change only by `double_add`'s measured cost (or not at all), smashy smashy builds without its workaround with its known results unchanged, and the skill no longer warns about 206.
+
 ### V1: Atari treasure colours, a test (small, after smashy smashy's NES batch, or earlier when the developer asks)
 
 Decision 2026-11-30. A test to see whether more treasure colours are worth adding to smashy smashy on the Atari. **It does not change the game:** it uses a scratch build that is not committed, and the developer decides from the pictures. It does not hold up the NES batch or the release.
@@ -929,7 +946,7 @@ Done when: the developer has seen the pictures, the findings are in `gaps.md`, a
 
 ## First release (after R7)
 
-Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test does not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up and the NES messages are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
+Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test does not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
 
 ## After the first release
 
