@@ -426,20 +426,27 @@ public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output
         Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
     }
 
-    /// <summary>Runs a C64 program in VICE for a number of cycles, from the start of the machine, and saves the screen.</summary>
+    /// <summary>Runs a C64 program in VICE for a number of cycles, from the start of the machine, and saves the screen.
+    /// VICE crashes in about a third of its runs here, on any program, and writes no screenshot, so a run with no
+    /// screenshot is tried again, up to 3 times. The run is deterministic, so a retry cannot hide a wrong result.</summary>
     private static void RunVice(string prg, long cycles, string screenshot)
     {
         var start = new System.Diagnostics.ProcessStartInfo(Vice) { UseShellExecute = false };
         foreach (string a in new[] { "-default", "-silent", "-sounddev", "dummy", "-warp", "-autostartprgmode", "1",
             "-autostart", prg, "-limitcycles", cycles.ToString(), "-exitscreenshot", screenshot })
             start.ArgumentList.Add(a);
-        using var vice = System.Diagnostics.Process.Start(start)!;
-        if (!vice.WaitForExit(TimeSpan.FromMinutes(2)))
+        var exitCodes = new List<int>();
+        for (int run = 0; run < 3 && !File.Exists(screenshot); run++)
         {
-            vice.Kill();
-            Assert.Fail($"VICE did not stop within 2 minutes running {prg}");
+            using var vice = System.Diagnostics.Process.Start(start)!;
+            if (!vice.WaitForExit(TimeSpan.FromMinutes(2)))
+            {
+                vice.Kill();
+                Assert.Fail($"VICE did not stop within 2 minutes running {prg}");
+            }
+            exitCodes.Add(vice.ExitCode);
         }
-        Assert.True(File.Exists(screenshot), $"VICE wrote no screenshot running {prg}");
+        Assert.True(File.Exists(screenshot), $"VICE wrote no screenshot in 3 runs of {prg} (exit codes {string.Join(", ", exitCodes)})");
     }
 
     /// <summary>Runs an Atari program in Altirra and saves its screen after some seconds, or at each of a list of
