@@ -4,6 +4,12 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Change:** **smashy smashy on the Atari gets the treasure colours** the developer chose after the test (set C, without the marks; 2026-12-02, asked for in a session after the merge of the test). Not in `docs/decisions.md` or the roadmap yet: a spec session records it.
+- **Branch:** `v1-treasure-colours`, from `main` at `5eec03e`. Not reviewed yet. `atari/video.tern`: the marks are gone; `treasure_row()` recolours each treasure's body at compile time (dark grey, silver, dark grey over red, red, gold) and only gold has the high bit in `tile_char`. `draw_tile()` and `pages.put_tile()` are unchanged; the program is the same size (22,095 bytes). The characters match the scratch build `C:\game-dev\treasure-colours\out\C-nomarks-level1.xex` byte for byte. `expected/atari-frame-2500.txt` rewritten (`TERN_UPDATE_VALIDATION=1`): only 4 rows change, the dark grey, dark grey over red and red treasures' high bit; the play is the same. README (the Atari front end) and `gaps.md` (a note at the end) updated. `dotnet test` passes: 12,135 compiler tests (7 skipped) and 50 CPU tests.
+- **Next step:** `/review v1-treasure-colours`, then `/merge`.
+
+### V1: Atari treasure colours, a test (merged into `main` at `5eec03e`)
+
 - **Milestone:** **V1: Atari treasure colours, a test** (roadmap section of that name; decision 2026-11-30).
 - **Branch:** `v1-atari-treasure-colours`, from `main` at `d242ed1`. The test is done; not reviewed yet. **No compiler, library, test or game change:** the only change is the new section at the end of `examples/smashy-smashy/gaps.md` ("V1, the Atari treasure colours test"). `dotnet test` passes: 12,135 compiler tests on the C64 (7 skipped: `TERN_COMPARE` and the six `TERN_REAL` checks) and 50 CPU tests, as at the start.
 - **Waiting:** the developer looks at the pictures and decides (roadmap: add the colours and whether to keep the marks, or keep today's gold with marks); a spec session records it. Nothing blocks; no new questions.

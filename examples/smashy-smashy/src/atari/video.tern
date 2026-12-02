@@ -92,13 +92,14 @@ data tile_char: [u8; _] = [
     tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL),
     tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL),
     tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL), tl(assets.TILE_EMPTY_TL),
-    tl(assets.TILE_TREASURE_0_TL) | INVERSE, tl(assets.TILE_TREASURE_1_TL) | INVERSE,
-    tl(assets.TILE_TREASURE_2_TL) | INVERSE, tl(assets.TILE_TREASURE_3_TL) | INVERSE,
-    tl(assets.TILE_TREASURE_4_TL) | INVERSE, tl(assets.TILE_TREASURE_5_TL) | INVERSE,
-    tl(assets.TILE_TREASURE_6_TL) | INVERSE, tl(assets.TILE_TREASURE_7_TL) | INVERSE,
-    tl(assets.TILE_TREASURE_8_TL) | INVERSE, tl(assets.TILE_TREASURE_9_TL) | INVERSE,
-    tl(assets.TILE_TREASURE_10_TL) | INVERSE, tl(assets.TILE_TREASURE_11_TL) | INVERSE,
-    tl(assets.TILE_TREASURE_12_TL) | INVERSE, tl(assets.TILE_TREASURE_13_TL) | INVERSE,
+    // Only the gold treasures (each tier's fifth) are inverse; the red ones' own pixels stay PF2 (treasure_row()).
+    tl(assets.TILE_TREASURE_0_TL), tl(assets.TILE_TREASURE_1_TL),
+    tl(assets.TILE_TREASURE_2_TL), tl(assets.TILE_TREASURE_3_TL),
+    tl(assets.TILE_TREASURE_4_TL) | INVERSE, tl(assets.TILE_TREASURE_5_TL),
+    tl(assets.TILE_TREASURE_6_TL), tl(assets.TILE_TREASURE_7_TL),
+    tl(assets.TILE_TREASURE_8_TL), tl(assets.TILE_TREASURE_9_TL) | INVERSE,
+    tl(assets.TILE_TREASURE_10_TL), tl(assets.TILE_TREASURE_11_TL),
+    tl(assets.TILE_TREASURE_12_TL), tl(assets.TILE_TREASURE_13_TL),
     tl(assets.TILE_TREASURE_14_TL) | INVERSE,
 ]
 
@@ -196,41 +197,46 @@ data LEVEL_LABEL = atari_screen"LEVEL"
 
 data chars_bin = include_bytes("../../data/chars.bin")
 
-// Treasure marks (the developer's choice): on the C64 the five treasures of a tier have one shape and five
-// colours; a row here has one treasure colour, so each also gets 1 to 5 marks, gold, in its tile's top two
-// lines (0-1; every treasure leaves lines 0-2 empty, so a line stays between the marks and the shape, which
-// at the bottom ran into the trophies' base): one to four dots, and a bar for the fifth (five spaced dots do
-// not fit in 8 pixels). Made at compile time into the characters loaded at startup.
+// Treasure colours (the developer's choice, set C of the treasure colours test, gaps.md): on the C64 the five
+// treasures of a tier have one shape and five colours. Here each type gets its own look: dark grey, silver,
+// dark grey over red, red, gold. A treasure's body is pixel value 3 (the cell's own colour: PF3 gold with the
+// high bit, PF2 red without), its highlight 2 (PF1, light grey) and its shadow 1 (PF0, dark grey). The bodies
+// are recoloured at compile time into the characters loaded at startup; only gold uses the high bit
+// (tile_char), so no look costs bytes or cycles in draw_tile().
 const FIRST_TREASURE_CHAR = tl(assets.TILE_TREASURE_0_TL)   // the 15 treasures' characters follow, 4 each
-const fn mark_on(n: int, x: int) -> bool {
-    // Pixel x (0-7) of the mark for the n-th treasure of a tier (1-5).
-    if n == 5 {
-        return x <= 6
+const fn treasure_body(n: int, bottom: bool) -> int {
+    // The pixel value of the body of the n-th treasure of a tier (1-5), in its top or bottom characters.
+    if n == 1 || (n == 3 && !bottom) {
+        return 1                    // dark grey
     }
-    var first = 4 - n           // n dots 2 pixels apart, centred: 3; 2, 4; 1, 3, 5; 0, 2, 4, 6
-    return x >= first && x <= first + 2 * (n - 1) && (x - first) & 1 == 0
+    if n == 2 {
+        return 2                    // silver
+    }
+    return 3                        // red (3, 4 at the bottom) or gold (5)
 }
-const fn marked_row(i: int) -> int {
-    // Byte i of chars.bin, with the marks: a treasure's top characters (its 1st and 2nd), rows 0-1.
+const fn treasure_row(i: int) -> int {
+    // Byte i of chars.bin, with a treasure's body in its type's colour.
     var b = chars_bin[i]
     var c = (i >> 3) - FIRST_TREASURE_CHAR
-    if c < 0 || c >= 15 * 4 || (c & 3) >= 2 || (i & 7) >= 2 {
+    if c < 0 || c >= 15 * 4 {
         return b
     }
-    var n = (c >> 2) % 5 + 1
-    var left = (c & 3) * 4                // the tile's pixel at this character's left edge: 0 or 4
+    var body = treasure_body((c >> 2) % 5 + 1, (c & 2) != 0)   // characters: top left, top right, bottom left, bottom right
+    var r = 0
     for k in 0..4 {
-        if mark_on(n, left + k) {
-            b = b | (3 << (6 - 2 * k))
+        var p = (b >> (2 * k)) & 3
+        if p == 3 {
+            p = body
         }
+        r = r | (p << (2 * k))
     }
-    return b
+    return r
 }
-data chars_marked: [u8; _] = [marked_row(i) for i in 0..len(chars_bin)]
+data chars_coloured: [u8; _] = [treasure_row(i) for i in 0..len(chars_bin)]
 
 fn init() {
     mem.fill(addr(screen), 0, len(screen))
-    mem.copy(addr(charset), addr(chars_marked), len(chars_marked))
+    mem.copy(addr(charset), addr(chars_coloured), len(chars_coloured))
     make_font()
     mem.copy(addr(charset) + (CHAR_BLOCK as u16 << 3), addr(title_chars), len(title_chars))
     var p: ptr u8 = addr(screen)
