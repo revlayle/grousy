@@ -774,9 +774,9 @@ out $0974 [u8; 3] (3 bytes):
 | `math` | `mul8`, `mul8_fast` (tables), `mul16`, `div8`, `div16` (remainders in `math.remainder8/16`), `shl8`/`shr8`/`shl16`/`shr16` (variable count), `muls8`, `divs8`, `abs8`, `abs16`, inline `min8`/`max8`/`clamp8` and signed `mins8`/`maxs8`/`clamps8`, `sin8`/`cos8` |
 | `mem` | `copy(dst, src, count: u16)`, `copy_back`, `fill(dst, value, count: u16)` |
 | `text` | `put(dst, src, n)`, `dec8`/`dec16` (return the digit count), signed `dec8s`/`dec16s`, fixed width `dec8z`/`dec16z`, `hex8`/`hex16`, `equal`, `find` |
-| `wide` | `U24`, `U32` structs; `add32(addr(a), addr(b))` and the rest take pointers; its decimal output is wrong on the NES (`nes.md`) |
-| `bcd` | packed decimal counters of 1-4 bytes for scores; not on the NES, where adding and subtracting give wrong results (`nes.md`) |
-| `float` | `F32`, 4-byte floats (24-bit mantissa, about 7 digits): `add`, `sub`, `mul`, `div` (`float.mul(addr(v), addr(dt))`, result in the first), `neg`, `abs`, `cmp`, `is_zero`, `copy`, `from_u16`/`from_i16`, `to_`/`round_` `u16`/`i16`, `trunc`, `floor`, `dec` (text; wrong on the NES, `nes.md`); `float.overflow`; constants with `float.F32 { bytes = float.of(9.81) }` |
+| `wide` | `U24`, `U32` structs; `add32(addr(a), addr(b))` and the rest take pointers |
+| `bcd` | packed decimal counters of 1-4 bytes for scores: `add`, `sub`, `add_byte`, `sub_byte`, `inc`, `dec`, `less`, `equal`, `is_zero`, `digits`, `text`; on the NES a version without decimal mode, slower (`nes.md`) |
+| `float` | `F32`, 4-byte floats (24-bit mantissa, about 7 digits): `add`, `sub`, `mul`, `div` (`float.mul(addr(v), addr(dt))`, result in the first), `neg`, `abs`, `cmp`, `is_zero`, `copy`, `from_u16`/`from_i16`, `to_`/`round_` `u16`/`i16`, `trunc`, `floor`, `dec` (text); `float.overflow`; constants with `float.F32 { bytes = float.of(9.81) }` |
 | `random` | `seed`, `next8`, `next16`, `below(n)` |
 | `cpu` | `carry()`, `zero()`, `negative()`, `overflow()` after an `asm` block |
 | `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_nmi`, `interrupts_on`, `interrupts_off` |
