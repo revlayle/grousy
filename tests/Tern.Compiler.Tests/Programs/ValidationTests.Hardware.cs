@@ -107,8 +107,9 @@ public partial class ValidationTests
         var r = Run.Of(result, maxCycles: (frames + 3) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
             until: run => run.U8("frames") == frames, bus: b => new AtariChips(b, _ => 0));
 
-        // The rainbow's DLI comes at line 39 and colours 64 lines with WSYNC, then one more: it ends on line 104.
-        Assert.Equal(104 / 2, r.U8("ended"));
+        // The rainbow's DLI comes at line 39, colours 63 lines with WSYNC and makes the band's last line black with one
+        // more (V1 fixes 4): it ends on line 103.
+        Assert.Equal(103 / 2, r.U8("ended"));
         // lower() gave the players their lower colours at line 167; the stub copies no shadows back.
         int[] lower = [0x28, 0x48, 0x88, 0xC8];
         for (int p = 0; p < 4; p++) Assert.Equal(lower[p], r.Ram.Bytes[0xD012 + p]);

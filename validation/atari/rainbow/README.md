@@ -5,8 +5,10 @@ interrupts, player-missile graphics and POKEY. Written for this repository from 
 license check is needed. MIT-licensed, as the repository.
 
 - **A display list of its own:** a title row, a band of 64 blank lines, and 15 text rows.
-- **Display-list interrupts:** the title row's DLI colours each of the band's 64 lines (a store to
-  `WSYNC`, then to `COLBK`): a rainbow that scrolls a line a frame. It then points `VDSLST` at a
+- **Display-list interrupts:** the title row's DLI colours the band's first 63 lines (a store to
+  `WSYNC`, then to `COLBK`): a rainbow that scrolls a line a frame. Its last line is black: a colour
+  written after `WSYNC` lands a few colour clocks into the next line, so the line after a change keeps
+  the old colour at its corners, black on black at the band's end. It then points `VDSLST` at a
   second handler, whose DLI (at the end of the lower part's seventh row, line 167) gives the four
   players other colours below it; the vertical blank points `VDSLST` back at the first.
 - **Player-missile graphics:** four players, single-line resolution, each a ball drawn with a blank
@@ -38,7 +40,7 @@ Altirra64 /hardware:800 /memsize:48K /pal src/main.xex
 `ValidationTests.Hardware.cs`, `Rainbow_runs_its_display_list_interrupts_players_and_tune`: the program runs
 in the test suite's emulator with `AtariChips` (`VCOUNT`, `WSYNC`, the vertical blank and the display list's
 interrupts, read from the program's list) and the OS's NMI stub until the vertical blank counts frame 200.
-Checked against C#: `VCOUNT` when the rainbow ends (line 104: the DLI at line 39 and 65 `WSYNC`s), the
+Checked against C#: `VCOUNT` when the rainbow ends (line 103: the DLI at line 39 and 64 `WSYNC`s), the
 players' lower colours, each player's position and its ball in player memory, and POKEY's dividers and
 controls after 199 calls of `play()`. GTIA's and POKEY's registers, the players' memory and the screen
 are compared with `expected/frame-200.txt`. With `TERN_REAL=1`, Altirra runs it on an 800 with 48 KB
@@ -49,5 +51,5 @@ are compared with `expected/frame-200.txt`. With `TERN_REAL=1`, Altirra runs it 
 1,498 bytes from `$2000` (code, tables, the display list and the text; the display list is aligned to
 256 bytes, 76 bytes of padding), and 2,692 bytes of variables (player memory, 2 KB, and the screen).
 From the `.lines` table: `rainbow` 62 bytes, `lower` 24, `frame` 23, `move_players` 115, `play` 96.
-The rainbow's loop is 25 cycles a line before the wait for `WSYNC`, so it keeps the CPU for its 64
+The rainbow's loop is 25 cycles a line before the wait for `WSYNC`, so it keeps the CPU for the band's 64
 lines, about 7,400 cycles a frame.
