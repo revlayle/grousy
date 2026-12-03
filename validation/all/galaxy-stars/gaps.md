@@ -1090,3 +1090,33 @@ It compiles to `jsr video.draw_hostiles / rts` (4 bytes, 12 cycles a frame more 
 `jmp video.draw_hostiles` (3 bytes, 3 cycles) does the same, since nothing runs after the call. It has one caller
 (`game.play`) and is small; spec 6.2's automatic inlining of such functions is not built yet (Tern's
 `docs/status.md`, M7: "Not done"). For a spec session to sort: a tail call as `jmp`, or the automatic inlining.
+
+## The Atari front end, steps 1-2 (2026-12-03)
+
+Roadmap V1, Galaxy Stars on the Atari (branch `v1-galaxy-atari`). The program moved to `validation/all/galaxy-stars/`
+and `assets.tern` to the shared modules (the C64 build byte for byte the same). `src/atari/` provides the front end's
+interface. The logic's variables fit easily: 18,338 bytes of code and data from `$2000`, variables to `$9102`, the
+tile map and cover count at `$BA00`/`$BB00` (below `$BC1F`).
+
+- **Characters:** the art has 158 and ANTIC mode 4 has 128. Set A keeps the stars and swells (40), the specks (5,
+  converted from hi-res: a colour clock is PF1 where either of its pixels is on) and each different explosion
+  character once (70 of 108; worked out by const fns at compile time, `video.exp_char`): 116. Set B has the message
+  font in place of the explosions; a message's row switches to set B through a DLI. Messages share rows with
+  explosions only at the game over, which blanks the explosion characters on its rows.
+- **The DLI's timing:** with the HUD test and a table read before its `WSYNC`, the set changed a line late (a message
+  row's first line in set A). The set is now worked out by the DLI before (or the VBI) and written first: 16 cycles
+  of the handler before `WSYNC`.
+- **Colours:** a star's colour is the inverse bit (PF2 yellow or PF3 white), so the eight kinds differ by shape, and
+  hits, the big swell and the warning are white (the C64's warning is red). Hostiles `$34` read magenta on PAL's
+  palette, as smashy smashy's bricks did. Provisional, for the developer.
+- **Sprites:** smashy smashy's multiplexer (5 slots, DLI groups, double-buffered player-missile memory), with 21-line
+  objects squeezed from 24 hi-res pixels to 8 colour clocks at compile time. Each DLI group also carries the next
+  row's character set. Measured in the harness with a scripted game whose player never fights (15,000 frames): up to
+  7 objects shown; an object was left out in 10,454 frames, nearly always one of the six hostiles chasing the player
+  in one clump (nearly the same place, so the gap barely shows; a different one each frame); no slot ever held two
+  objects on overlapping rows. In the demo, at most 2-3 objects show at once. Not measured yet: `render()`'s cycles,
+  and overruns in Altirra.
+- **Bug found and fixed** (not a Tern gap): a hostile hurled below the playfield made a DLI group past the last row;
+  now left out (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`).
+
+No new language gap so far.

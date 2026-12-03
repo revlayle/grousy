@@ -4,6 +4,29 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **Galaxy Stars on the Atari** (roadmap V1, "Galaxy Stars on the Atari, the Apple II and the NES", the Atari batch; each front end using what its machine does well).
+- **Branch:** `v1-galaxy-atari`, from `main` at `8083b45`. In progress, not ready for review. **No compiler or library change:** the branch changes `validation/` (Galaxy Stars), adds `Programs/ValidationTests.GalaxyAtari.cs` (4 tests), edits the paths in `ValidationTests.cs`, and this file. `dotnet test` passes: 12,264 compiler tests (12 skipped: `TERN_COMPARE` and the eleven `TERN_REAL` checks) and 50 CPU tests.
+- **Waiting:** nothing blocks; no new questions.
+- **Done:**
+  0. (`6787675`) The game moved from `validation/c64/galaxy-stars/` to `validation/all/galaxy-stars/` (built for more than one machine; the split's status left this choice to this batch), and `assets.tern` (the art's names) from `src/c64/` to the shared `src/`, as smashy smashy's. The C64 `.prg` is byte for byte the same (18,605 bytes); its tests read the new path.
+  1. (`7940e65`) `src/atari/`: `video` (display list: 16 blank lines, the HUD in ANTIC mode 2 with a RAM copy of the ROM font holding the game's 4 icons at internal codes `$40-$43`, 24 playfield rows of mode 4; character sets A and B, see `gaps.md`; tiles, the stars' looks as the inverse bit, explosions in plain Tern with a dedup table `exp_char`, HUD, messages in a 3 x 7 font, the immediate VBI with owed ticks and NTSC at 50 ticks as smashy smashy's), `input` (PORTA, TRIG0, Esc, the demo's pilot), `sound` (POKEY, smashy smashy's SID conversion with Galaxy Stars' tables), placeholders `title` (name, PRESS FIRE, high score; game over) and `pages` (none). Tests `Galaxy_stars_builds_for_the_atari` (no warning, alignments) and `Galaxy_stars_on_the_atari_switches_message_rows_to_the_font_set`.
+  2. (`dfd4a00`, fix `6f35efb`) `src/atari/sprites.tern`: smashy smashy's multiplexer for 8 objects of 8 colour clocks by 21 lines (frames squeezed from 24 hi-res pixels at compile time); the HUD DLI is always group 0, every group also writes the next row's character set (`video.set_rows`, from `row_set`), set first in the DLI. Known result `expected/atari-frame-1200.txt` (`Galaxy_stars_plays_its_demo_on_the_atari`, the demo in the harness). Bug found by the index check and fixed: objects below the playfield are not shown (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`, checked to fail without the fix).
+  - Checked in Altirra: the title and the demo (stars, explosions, HUD, player and hostiles) on an 800 (48 KB, PAL); step 1 also on an 800XL (NTSC). 18,338 bytes of code and data; variables to `$9102`; tile map and cover at `$BA00`/`$BB00`.
+  - `gaps.md`, "The Atari front end, steps 1-2": the choices and the crowding measurement. README: an Atari line.
+- **Next step** (in this order):
+  3. The title (the C64's falling-star logo: `c64/title.tern` uses hi-res chars with all 16 colours and 7 flying sprites; on the Atari, e.g. the logo in mode 4 characters with per-row colours from DLIs, the fliers as sprites) and the two attract pages (`c64/pages.tern`: text, sprites and icons). Then rewrite `expected/atari-frame-1200.txt` (it moves with the title's length; read the diff) and check the frame count still lands in the demo.
+  4. Measure `render()`'s cycles and frames ending with a tick owed (in the harness and in Altirra, PAL and NTSC), as smashy smashy's step 5; cut if overruns show.
+  5. The `TERN_REAL` check: an Altirra screenshot (`tests/tools/altirra-shot.ps1`, run from PowerShell) of a still page, as `Smashy_smashy_shows_its_scoring_page_in_altirra`, with its expected PNG.
+  6. README (build, controls: joystick 1, fire to boost/start, Esc pauses) and `gaps.md`; then `/review`.
+- **Provisional (front-end choices, cheap to undo; in `gaps.md`):** star colours as the inverse bit (kinds by shape; hits, big swell and warning white); hostiles `$34` (magenta on PAL); the fifth player (missiles) shows its object in PF3 (white); specks orange (PF1); Esc pauses; TILES_AT/COVER_AT at `$BA00`/`$BB00`.
+- **Methods over 100 lines:** none (no C# beyond tests).
+- **Open problems:** none new. (`c64/pages.tern` has an unused `import hostiles`, a warning in the C64 build, older than this branch; left alone.)
+
+
+### Galaxy Stars split (merged into `main` at `8083b45`)
+
+As it was before the merge.
+
 - **Milestone:** **Galaxy Stars split: shared logic and a `c64/` front end** (roadmap V1, "Galaxy Stars on the Atari, the Apple II and the NES", first batch; decision 2026-12-02).
 - **Branch:** `v1-galaxy-split`, from `main` at `a58f2af`. Done; ready for review. **No compiler or library change:** the branch changes `validation/c64/galaxy-stars/` (source, `README.md`, `gaps.md`), adds one test to `Programs/ValidationTests.cs`, and this file. `dotnet test` passes: 12,260 compiler tests (one new; 12 skipped: `TERN_COMPARE` and the eleven `TERN_REAL` checks) and 50 CPU tests. With `TERN_REAL=1` (from PowerShell) `Galaxy_stars_plays_its_demo_in_vice` passes. `expected/frame-3000.txt` is unchanged (the known result is the same).
 - **Waiting:** nothing blocks; no new questions. Gap 34 is new in the port's `gaps.md` (for a spec session to sort).
