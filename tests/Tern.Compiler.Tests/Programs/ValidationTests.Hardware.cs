@@ -159,4 +159,72 @@ public partial class ValidationTests
         ExpectScreenshot(shot, Path.Combine(dir, "expected", "altirra-800-pal.png"));
         Directory.Delete(work, recursive: true);
     }
+
+    /// <summary>Hi-res page 1 as picture's draw() leaves it, worked out here: the frame, the stripes and the rose.</summary>
+    private static byte[] PicturePage()
+    {
+        var page = new byte[8192];
+        int Line(int y) => 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64);
+        for (int y = 0; y < 160; y++) (page[Line(y)], page[Line(y) + 39]) = (0x01, 0x40);
+        for (int c = 0; c < 40; c++) page[Line(0) + c] = page[Line(159) + c] = 0x7F;
+        byte[] stripes = [0x2A, 0x55, 0xAA, 0xD5];
+        for (int y = 6; y < 18; y++)
+            for (int c = 3; c < 37; c++) page[Line(y) + c] = stripes[((y - 6) >> 2 & 3) ^ (c & 1)];
+        for (int t = 0; t < 256; t++)
+        {
+            int x = Wave(3 * t, 256, 139, 120), y = Wave(2 * t, 256, 79, 70);
+            for (int dx = 0; dx < 2; dx++) page[Line(y) + (x + dx) / 7] |= (byte)(1 << (x + dx) % 7);
+        }
+        return page;
+    }
+
+    [Fact]
+    public void Picture_saves_its_hires_page_and_reads_it_back()
+    {
+        // main returns after the picture is drawn, saved as PICTURE, cleared and read back. The MLI is ProDosFiles,
+        // files in memory, since tern run's MLI does not write. The file holds the picture as C# draws it, a BIN file
+        // with $2000 as its aux type (io.save), and the page has it again.
+        string dir = FindValidation("apple2", "picture");
+        var files = new ProDosFiles();
+        var r = Run.Of(CompileHardware("apple2", "picture"), maxCycles: 10_000_000, traps: files.Traps, standIns: true);
+        byte[] page = PicturePage();
+        Assert.Equal(0, r.U8("error"));
+        Assert.Equal(8, r.U8("parts"));
+        var file = Assert.Single(files.Files);
+        Assert.Equal("PICTURE", file.Key);
+        Assert.Equal(6, file.Value.Type);
+        Assert.Equal(0x2000, file.Value.Aux);
+        Assert.Equal(page, file.Value.Bytes);
+        Assert.Equal(page, r.Ram.Bytes.AsSpan(0x2000, 8192).ToArray());
+        int sum = 0;
+        foreach (byte b in page) sum = ((sum << 1 | sum >> 15) + b) & 0xFFFF;
+        Assert.Equal(sum, r.U16("before"));
+        Assert.Equal(sum, r.U16("after"));
+
+        // The mixed screen's four text rows.
+        string Row(int row) => new([.. r.Ram.Bytes.AsSpan(0x400 + 128 * (row % 8) + 40 * (row / 8), 40).ToArray().Select(c => (char)(c & 0x7F))]);
+        string[] rows = [.. Enumerable.Range(20, 4).Select(Row)];
+        Assert.StartsWith("TERN ON THE APPLE II: HI-RES, PRODOS", rows[0]);
+        Assert.StartsWith("SAVED PICTURE, 8192 BYTES", rows[1]);
+        Assert.StartsWith("CLEARED, READ BACK IN 8 PARTS", rows[2]);
+        Assert.StartsWith($"CHECKSUM ${sum:X4}: THE SAME", rows[3]);
+
+        Expect(Path.Combine(dir, "expected", "end.txt"), "Picture when main returns, in the emulator",
+            ("MLI calls (command, error)", files.Calls.Select(c => $"{c.Command:X2} {c.Error:X2}")),
+            ("text rows 20-23", rows.Select(row => row.TrimEnd())),
+            ("hi-res page 1 $2000-$3FFF", Rows(r.Ram, 0x2000, 8192, 64, 0xFF)));
+    }
+
+    [FactWhen("TERN_REAL", "it runs picture in AppleWin and compares the screenshot")]
+    public void Picture_shows_its_picture_read_back_in_applewin()
+    {
+        // On an enhanced IIe, from a ProDOS disk that the program writes PICTURE to; a shot every 3 s until one matches.
+        string dir = FindValidation("apple2", "picture");
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        string system = Path.Combine(work, "picture.system"), disk = Path.Combine(work, "picture.po");
+        File.WriteAllBytes(system, CompileHardware("apple2", "picture").File);
+        RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "apple2-disk.ps1"), system, disk);
+        ExpectAppleWinScreenshot(disk, Path.Combine(work, "applewin"), Path.Combine(dir, "expected", "applewin-iie.png"));
+        Directory.Delete(work, recursive: true);
+    }
 }
