@@ -4,6 +4,7 @@ import c64
 import mem
 import assets
 import tilemap
+import explode
 import stars
 import sound
 
@@ -221,6 +222,238 @@ fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
     p[1] = co
     p[40] = co
     p[41] = co
+}
+
+// ---- explosions (explode.tern): 3 x 3 tiles of art, the newest explosion's frame on each tile ----
+const COVER_AT = $C600              // where explode.cover is (compare.py reads it there)
+var owner: [u8; MAP_W * MAP_H] @ $C700     // slot of the newest explosion over each tile
+const EXPLODE_COLOR: u8 = assets.TILE_EXPLODE_0_COLOR | MC
+const EXPLODE_ART: u8 = assets.TILE_EXPLODE_0_TL    // first char of the explosion art (for the assembly)
+data stage_art: [u8; _] = [assets.TILE_EXPLODE_0_TL, assets.TILE_EXPLODE_1_TL, assets.TILE_EXPLODE_2_TL]
+
+asm fn explosion_start(c: u8 using A, r: u8 using Y) -> u8 {
+    // Explosion start (explode.start), the tiles of the area c0-c1, r0-r1 (set by explode.area_at) around centre
+    // tile (c, r): the flash art (stored tile by tile, row by row, 4 chars each), one more in explode.cover,
+    // explode.cur_slot in owner, and the stars there listed in explode.caught_stars. Returns how many stars.
+    // Assembly: 36 chars and 36 colors (frame time).
+    var mid_c: u8
+    var mid_r: u8
+    var tr: u8
+    var tc: u8
+    var ch: u8
+    var n: u8
+    var scr: ptr u8
+    var clr: ptr u8
+    sta mid_c
+    sty mid_r
+    lda #0
+    sta n
+    lda explode.r0
+    sta tr
+.row:
+    // first char of the row's first tile: art + ((tr - r + 1) * 3 + (c0 - c + 1)) * 4
+    lda tr
+    sec
+    sbc mid_r
+    clc
+    adc #1                  // 0-2
+    sta ch
+    asl
+    clc
+    adc ch               // * 3
+    sta ch
+    lda explode.c0
+    sec
+    sbc mid_c
+    clc
+    adc #1                  // 0-2
+    clc
+    adc ch
+    asl
+    asl
+    clc
+    adc #EXPLODE_ART
+    sta ch
+    // screen and color RAM pointers of tile (c0, tr)
+    ldy tr
+    lda explode.c0
+    sta tc
+    asl
+    clc
+    adc tile_row_addr,y
+    sta scr
+    sta clr
+    lda tile_row_addr+MAP_H,y      // the high bytes
+    adc #0
+    sta scr+1
+    clc
+    adc #COLOR_PAGES
+    sta clr+1
+.tile:
+    ldy tr
+    lda tilemap.row_start,y
+    clc
+    adc tc
+    tax                     // tile index
+    inc explode.cover,x
+    lda explode.cur_slot
+    sta owner,x             // the newest explosion here
+    lda tilemap.tiles,x
+    beq .art
+    ldy n
+    sec
+    sbc #1
+    sta explode.caught_stars,y
+    inc n
+.art:
+    lda ch
+    ldy #0
+    sta (scr),y
+    clc
+    adc #1
+    iny
+    sta (scr),y
+    adc #1
+    ldy #40
+    sta (scr),y
+    adc #1
+    iny
+    sta (scr),y
+    lda #EXPLODE_COLOR
+    ldy #0
+    sta (clr),y
+    iny
+    sta (clr),y
+    ldy #40
+    sta (clr),y
+    iny
+    sta (clr),y
+    // next tile in the row
+    lda tc
+    cmp explode.c1
+    beq .rowdone
+    inc tc
+    lda ch
+    clc
+    adc #4
+    sta ch
+    lda scr
+    clc
+    adc #2
+    sta scr
+    sta clr
+    bcc .tile
+    inc scr+1
+    inc clr+1
+    jmp .tile
+.rowdone:
+    lda tr
+    cmp explode.r1
+    beq .done
+    inc tr
+    jmp .row
+.done:
+    lda n
+}
+
+asm fn explosion_step(c: u8 using A, r: u8 using Y) {
+    // Animation step of explosion explode.cur_slot (explode.step) around centre tile (c, r), area c0-c1, r0-r1
+    // (set by explode.area_at): the chars of its stage's frame, only on the tiles it owns (the colors stay).
+    // Assembly.
+    var mid_c: u8
+    var mid_r: u8
+    var tr: u8
+    var tc: u8
+    var ch: u8
+    var scr: ptr u8
+    var art_base: u8                // first char of the stage's frame
+    sta mid_c
+    sty mid_r
+    ldx explode.cur_slot
+    ldy explode.stage,x
+    lda stage_art,y
+    sta art_base
+    lda explode.r0
+    sta tr
+.row:
+    // first char of the row's first tile: art_base + ((tr - r + 1) * 3 + (c0 - c + 1)) * 4
+    lda tr
+    sec
+    sbc mid_r
+    clc
+    adc #1
+    sta ch
+    asl
+    clc
+    adc ch
+    sta ch
+    lda explode.c0
+    sec
+    sbc mid_c
+    clc
+    adc #1
+    clc
+    adc ch
+    asl
+    asl
+    clc
+    adc art_base
+    sta ch
+    ldy tr
+    lda explode.c0
+    sta tc
+    asl
+    clc
+    adc tile_row_addr,y
+    sta scr
+    lda tile_row_addr+MAP_H,y
+    adc #0
+    sta scr+1
+.tile:
+    ldy tr
+    lda tilemap.row_start,y
+    clc
+    adc tc
+    tax
+    lda owner,x
+    cmp explode.cur_slot
+    bne .next
+    lda ch
+    ldy #0
+    sta (scr),y
+    clc
+    adc #1
+    iny
+    sta (scr),y
+    adc #1
+    ldy #40
+    sta (scr),y
+    adc #1
+    iny
+    sta (scr),y
+.next:
+    lda tc
+    cmp explode.c1
+    beq .rowdone
+    inc tc
+    lda ch
+    clc
+    adc #4
+    sta ch
+    lda scr
+    clc
+    adc #2
+    sta scr
+    bcc .tile
+    inc scr+1
+    jmp .tile
+.rowdone:
+    lda tr
+    cmp explode.r1
+    beq .done
+    inc tr
+    jmp .row
+.done:
 }
 
 fn draw_playfield() {
