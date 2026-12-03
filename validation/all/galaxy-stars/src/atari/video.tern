@@ -22,6 +22,7 @@ import tilemap
 import stars
 import explode
 import hostiles
+import sprites
 
 // ---- colours (Atari: hue in the high nibble, luminance in the low one) ----
 const COLOR_BORDER: u8 = $00
@@ -287,20 +288,22 @@ fn init() {
     atari.color[3] = COLOR_FLASH
     atari.color[4] = COLOR_BORDER
     atari.chbas = addr(hud_font).hi
-    atari.sdmctl = $22              // normal playfield, display list DMA (no players yet)
+    sprites.init()
+    atari.sdmctl = $3E              // normal playfield, players and missiles, single-line resolution
     atari.set_display_list(addr(dlist))
 }
 
 // ---- the display list and the rows' character sets ----
 // 16 blank lines, the HUD row (a DLI at its end switches to the playfield's character set and colours), then the
-// 24 playfield rows, a DLI at the end of each row whose next row uses the other set.
+// 24 playfield rows. sprites.tern sets the playfield rows' DLI bits: the rows whose DLI moves sprites, and the rows
+// whose next row uses the other set (set_rows).
 const DL_MODE4: u8 = 4
 const DL_ROW1: u8 = 5               // the instruction of screen row 1 (with its address); rows 2-24 follow
 
 var row_set: [u8; ROWS + 1]         // each screen row's character set (its page); row 25 is a stop
-var set_list: [u8; ROWS]            // the sets the playfield's DLIs switch to, in order
-var dli_n: u8                       // the next of set_list
-var next_set: u8                    // the set the next DLI switches to (the VBI sets the HUD DLI's)
+var set_rows: [u8; ROWS]            // the rows whose next row uses another set, in order ...
+var set_count: u8                   // ... and how many
+var next_set: u8                    // the set the next DLI switches to (sprites.vbi() sets the HUD DLI's)
 var hud_dli: bool                   // the next DLI is the HUD's (set by the VBI)
 
 fn make_display_list() {
@@ -332,32 +335,29 @@ fn dl_op(row: u8) -> u8 {
     return DL_ROW1 + 1 + row
 }
 
-fn set_rows(set: u8) {
+fn set_all_rows(set: u8) {
     // Every playfield row in one set.
     mem.fill(addr(row_set), set, len(row_set))
-    update_dlis()
+    update_sets()
 }
 
-fn update_dlis() {
-    // The DLI bits from row_set: a DLI at the end of a row whose next row uses another set. (Written while ANTIC
-    // may be reading the list: a frame can show a row in the wrong set.)
+fn update_sets() {
+    // set_rows from row_set; the next render() makes their DLIs.
     var n: u8 = 0
     for row in 1..ROWS - 1 {
-        var i: u8 = dl_op(row)
         if row_set[row + 1] != row_set[row] {
-            dlist[i] |= atari.DL_DLI
-            set_list[n] = row_set[row + 1]
+            set_rows[n] = row
             n += 1
-        } else {
-            dlist[i] &= ~atari.DL_DLI
         }
     }
+    set_count = n
 }
 
 interrupt fn dli() {
-    // As short as it can be before its WSYNC: the set is worked out the DLI before (or by the VBI), so the change
-    // lands at the end of the row's last line. (With the HUD test and the table read first, it landed a line late:
-    // a message row's first line in set A.)
+    // A group of sprites.tern's table: the set first, as soon as it can be (it was worked out by the DLI before,
+    // or by the VBI), so the change lands at the end of the row's last line; then the group's sprite moves, and
+    // the next group's set. (With the HUD test and the table reads first, the set landed a line late: a message
+    // row's first line in set A.)
     var s: u8 = next_set
     atari.antic.wsync = s
     atari.antic.chbase = s
@@ -366,10 +366,30 @@ interrupt fn dli() {
         atari.gtia.colpf[1] = COLOR_GLOW
         atari.gtia.colpf[2] = COLOR_OWN
         hud_dli = false
-        dli_n = 0
     }
-    next_set = set_list[dli_n]
-    dli_n += 1
+    var g: u8 = sprites.dli_g
+    if g - sprites.shown_grp >= sprites.grp_count[sprites.shown] {
+        return                      // a DLI with no group (a bit left on by an old copy): nothing to do
+    }
+    sprites.dli_g = g + 1
+    var i: u8 = sprites.grp_first[g]
+    var e: u8 = sprites.grp_first[g + 1]
+    while i < e {
+        var k: u8 = sprites.ent_slot[i]
+        if k == sprites.MISSILES {
+            // as sprites.set_missiles(), which the VBI calls: written out, so the two share no memory
+            var h: u8 = sprites.ent_hpos[i]
+            atari.gtia.hposm[3] = h
+            atari.gtia.hposm[2] = h + 2
+            atari.gtia.hposm[1] = h + 4
+            atari.gtia.hposm[0] = h + 6
+        } else {
+            atari.gtia.hposp[k] = sprites.ent_hpos[i]
+            atari.gtia.colpm[k] = sprites.ent_col[i]
+        }
+        i += 1
+    }
+    next_set = sprites.grp_set[g + 1]
 }
 
 // ---- tiles ----
@@ -626,7 +646,7 @@ fn to_set_b(row: u8) {
         }
     }
     row_set[row] = addr(set_b).hi
-    update_dlis()
+    update_sets()
 }
 
 fn message_digits(row: u8, col: u8, bcd: u8) -> u8 {
@@ -682,41 +702,31 @@ fn restore_tiles(row: u8, col: u8, n: u8) {
     }
     if row_set[row] != addr(set_a).hi {
         row_set[row] = addr(set_a).hi
-        update_dlis()
+        update_sets()
     }
 }
 
 fn clear_screen() {
     mem.fill(addr(hud), CHAR_SPACE, len(hud))
     mem.fill(addr(screen), CHAR_SPACE, len(screen))
-    set_rows(addr(set_a).hi)
+    set_all_rows(addr(set_a).hi)
 }
 
 fn game_mode() { }                  // one mode here (the C64 switches its multicolour characters)
 
-// ---- sprites: shadows only so far (player-missile graphics come in step 2) ----
-const SPRITES: u8 = 8
-var spr_frame: [u8; SPRITES]
-var spr_col: [u8; SPRITES]
-var spr_x: [u16; SPRITES]           // playfield x of the frame's top-left
-var spr_y: [u8; SPRITES]
-var spr_ena: u8
-data sprite_bit: [u8; _] = [1, 2, 4, 8, 16, 32, 64, 128]
+// ---- sprites (sprites.tern draws them) ----
 
 fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
-    spr_frame[n] = frame
-    spr_col[n] = color
-    spr_x[n] = px
-    spr_y[n] = py
-    spr_ena |= sprite_bit[n]
+    // Playfield coordinates of the C64 sprite frame's top-left.
+    sprites.set(n, frame, color, px, py)
 }
 
 fn hide_sprite(n: u8) {
-    spr_ena &= ~sprite_bit[n]
+    sprites.hide(n)
 }
 
 fn hide_sprites() {
-    spr_ena = 0
+    sprites.ena = 0
 }
 
 fn draw_hostiles() {
@@ -756,7 +766,7 @@ interrupt fn frame_vbi() {
     atari.gtia.colpf[2] = atari.color[2]
     atari.gtia.colpf[3] = atari.color[3]
     atari.gtia.colbk = atari.color[4]
-    next_set = row_set[1]
+    sprites.vbi()
     hud_dli = true
     if ntsc {
         ntsc_count += 1
@@ -773,6 +783,10 @@ interrupt fn frame_vbi() {
 }
 
 fn wait_frame() {
+    // First the sprites as the frame left them, into the copy the next VBI shows.
+    if !sprites.rendered {
+        sprites.render()
+    }
     while owed == 0 { }
     owed -= 1
 }

@@ -42,9 +42,36 @@ public partial class ValidationTests
         var sets = Enumerable.Range(1, 24).Select(row => r.U8("video.row_set", row)).ToArray();
         for (int row = 1; row <= 24; row++)
             Assert.Equal(row is 8 or 19 or 22 ? b : a, sets[row - 1]);
-        Assert.Equal(new[] { b, a, b, a, b, a }, Enumerable.Range(0, 6).Select(i => (int)r.U8("video.set_list", i)));
+        // the rows whose DLI switches: the ones above and the text rows themselves
+        Assert.Equal(6, r.U8("video.set_count"));
+        Assert.Equal(new[] { 7, 8, 18, 19, 21, 22 }, Enumerable.Range(0, 6).Select(i => (int)r.U8("video.set_rows", i)));
         var expChars = Enumerable.Range(0, 108).Select(i => r.U8("video.exp_char", i)).Where(c => c != 0).Distinct().ToList();
         Assert.Equal(70, expChars.Count);
         Assert.Equal(116, expChars.Max() + 1);
+    }
+
+    [Fact]
+    public void Galaxy_stars_plays_its_demo_on_the_atari()
+    {
+        // Idle input: the title (a placeholder so far), then the demo, with the VBI, the DLIs, VCOUNT and the joystick
+        // from AtariChips and the OS's NMI handling from its stub. The frame's timing is the harness's (no ANTIC DMA),
+        // so this is the harness's known result, not a real Atari's frame for frame.
+        var result = CompileGalaxyStars(Platform.Atari);
+        const int frames = 1200;
+        AtariChips? chips = null;
+        var r = Run.Of(result, maxCycles: (frames + 10) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+            until: _ => chips!.Frames >= frames, bus: b => chips = new AtariChips(b, _ => 0));
+        string state = $"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
+            + $"time {r.U8("score.time"):X2}, galaxy {r.U8("score.galaxy")}, lives {r.U8("score.lives")}, "
+            + $"stars left {r.U8("stars.left")}, demo {r.U8("demo.on")}";
+        string sprites = "shown " + Convert.ToString(r.U8("sprites.ena"), 2).PadLeft(8, '0') + "; "
+            + string.Join(", ", Enumerable.Range(0, 8).Select(n =>
+                $"{n}: x {r.U8("sprites.hpos", n)} line {r.U8("sprites.line", n)} frame {r.U8("sprites.img", n)} colour ${r.U8("sprites.color", n):X2}"));
+        Expect(Path.Combine(FindValidation("all", "galaxy-stars"), "expected", $"atari-frame-{frames}.txt"),
+            $"Galaxy Stars on the Atari after {frames} frames in the emulator",
+            ("state", [state]),
+            ("sprites (shadows)", [sprites]),
+            ("HUD (video.hud, internal codes)", Rows(r.Ram, r.Address("video.hud"), 40, 40, 0xFF)),
+            ("playfield (video.screen, ANTIC's codes)", Rows(r.Ram, r.Address("video.screen"), 960, 40, 0xFF)));
     }
 }
