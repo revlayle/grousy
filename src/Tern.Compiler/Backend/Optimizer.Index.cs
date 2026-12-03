@@ -1,0 +1,109 @@
+using Tern.Compiler.Semantics;
+using Tern.Cpu;
+using static Tern.Cpu.AddressingMode;
+using static Tern.Cpu.Mnemonic;
+
+namespace Tern.Compiler.Backend;
+
+/// <summary>An index worked out once and kept in its register across statements (spec 11, V1 fixes 4).</summary>
+public static partial class Optimizer
+{
+    /// <summary>
+    /// <c>list[i].f = v</c> then <c>list[i].g = w</c>: the code that works out the index into X or Y
+    /// (<c>lda i / asl / asl / tay</c>, <c>txa / asl / asl / tay</c>, <c>ldx i / ldy list.offsets,x</c>) is left out
+    /// when the same code ran before it on the way there, with no label in between, and nothing since changed the
+    /// register, what the code reads (memory, or the register it starts from), or anything a call, an <c>asm</c>
+    /// instruction or a write through a pointer or to a fixed address could change. Only where the other registers
+    /// and flags the code sets are not read before they are set again. True if code was removed (one at a time).
+    /// </summary>
+    private static bool KeepComputedIndex(List<AsmItem> code, FunctionSymbol function)
+    {
+        List<Instr>? held = null;
+        CpuState heldReg = CpuState.None, depends = CpuState.None;
+        var reads = new List<VariableSymbol>();
+        Dictionary<Label, int>? positions = null;
+        CpuState[]? live = null;
+        for (int k = 0; k < code.Count; k++)
+        {
+            if (code[k] is not (Instr or SourceLine or Comment)) { held = null; continue; }
+            if (code[k] is not Instr i) continue;
+            if (IndexCode(code, k) is var (seq, reg, regs, vars))
+            {
+                if (held is not null && reg == heldReg && seq.SequenceEqual(held))
+                {
+                    int end = k + seq.Count - 1;
+                    var written = seq.Aggregate(CpuState.None, (w, s) => w | Instructions.Effects(s.Mnemonic, s.Mode).Writes) & ~reg;
+                    positions ??= Positions(code);
+                    live ??= RegistersLive(code, function, positions);
+                    if ((live[end + 1] & written & CpuState.Registers) == 0
+                        && !FlagsLiveAfter(code, end, function, positions, written & CpuState.Flags))
+                    {
+                        code.RemoveRange(k, seq.Count);
+                        return true;
+                    }
+                }
+                (held, heldReg, depends) = (seq, reg, regs);
+                reads.Clear();
+                reads.AddRange(vars);
+                k += seq.Count - 1;
+                continue;
+            }
+            if (held is null) continue;
+            var effects = Instructions.Effects(i.Mnemonic, i.Mode);
+            var memory = MemoryUse.Of(i);
+            if (i.AsmPos is not null || Instructions.Of(i.Mnemonic).Flow is Flow.Call
+                || (effects.Writes & (heldReg | depends)) != 0
+                || memory.Writes && (memory.Target is not (MemoryTarget.Byte or MemoryTarget.Element)
+                    || reads.Any(v => v.Storage == memory.Operand!.Variable.Storage)))
+                held = null;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The code at <paramref name="k"/> that works out an index into X or Y: <c>lda m</c>, <c>txa</c> or <c>tya</c>, then
+    /// shifts and adds or masks of constants, then <c>tax</c> or <c>tay</c>; or <c>ldy t,x</c>, after <c>ldx m</c> or not.
+    /// With the register it sets, the registers it starts from and the memory it reads. Null for anything else.
+    /// </summary>
+    private static (List<Instr> Seq, CpuState Reg, CpuState From, List<VariableSymbol> Reads)? IndexCode(List<AsmItem> code, int k)
+    {
+        static VariableSymbol? Memory(Instr i) =>
+            i is { AsmPos: null, Mode: ZeroPage or Absolute, Operand: VarOperand { Variable: { IsVolatile: false } v } } ? v : null;
+        var seq = new List<Instr>();
+        var reads = new List<VariableSymbol>();
+        Instr? At(int j) => j < code.Count && code[j] is Instr { AsmPos: null } x ? x : null;
+        var first = At(k);
+        if (first is null) return null;
+
+        // ldx m / ldy t,x, or ldy t,x on its own (the offset table of an indexed record array).
+        int j = k;
+        if (first.Mnemonic == Ldx && Memory(first) is { } m0 && At(k + 1) is { Mnemonic: Ldy, Mode: AbsoluteX })
+        {
+            seq.Add(first); reads.Add(m0); j++;
+        }
+        if (At(j) is { Mnemonic: Ldy, Mode: AbsoluteX, Operand: VarOperand { Variable: { IsVolatile: false } t } } table)
+        {
+            seq.Add(table); reads.Add(t);
+            return (seq, CpuState.Y, seq.Count == 1 ? CpuState.X : CpuState.None, reads);
+        }
+        if (seq.Count > 0) return null;
+
+        CpuState from;
+        if (first.Mnemonic == Lda && Memory(first) is { } m) { reads.Add(m); from = CpuState.None; }
+        else if (first.Mnemonic == Txa) from = CpuState.X;
+        else if (first.Mnemonic == Tya) from = CpuState.Y;
+        else return null;
+        seq.Add(first);
+        for (j = k + 1; At(j) is { } x; j++)
+        {
+            bool step = x is { Mnemonic: Asl or Lsr, Mode: Accumulator } or { Mnemonic: Clc or Sec }
+                || x is { Mnemonic: Adc or Sbc or And or Ora or Eor, Mode: Immediate, Operand: Imm };
+            if (step) { seq.Add(x); continue; }
+            var to = x.Mnemonic switch { Tax => CpuState.X, Tay => CpuState.Y, _ => CpuState.None };
+            if (to == CpuState.None || to == from || seq.Count < 2) return null;
+            seq.Add(x);
+            return (seq, to, from, reads);
+        }
+        return null;
+    }
+}

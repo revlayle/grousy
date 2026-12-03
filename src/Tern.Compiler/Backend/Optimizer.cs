@@ -81,7 +81,7 @@ public static partial class Optimizer
     private static void Improve(List<AsmItem> code, FunctionSymbol function, InstructionSet instructions)
     {
         while (RemoveRedundant(code, function) | FoldShiftTests(code, function) | UseOperandInA(code, function)
-            | RemoveDeadLoads(code, function) | RemoveDeadTransfers(code, function) | ReuseIncDecFlags(code, function) | TestCarryDirectly(code, function) | RemoveDeadStores(code, function) | ReadCopiesFromSource(code, function, instructions)
+            | RemoveDeadLoads(code, function) | RemoveDeadTransfers(code, function) | ReuseIncDecFlags(code, function) | TestCarryDirectly(code, function) | KeepComputedIndex(code, function) | RemoveDeadStores(code, function) | ReadCopiesFromSource(code, function, instructions)
             | SinkStoresFromLoops(code, function) | StoreWhereComputed(code, function) | RemoveJumpsToNext(code) | InvertBranchesOverJumps(code) | GroupConstantStores(code)
             | ThreadJumpsAgain(code)) { }
     }
