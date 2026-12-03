@@ -227,4 +227,123 @@ public partial class ValidationTests
         ExpectAppleWinScreenshot(disk, Path.Combine(work, "applewin"), Path.Combine(dir, "expected", "applewin-iie.png"));
         Directory.Delete(work, recursive: true);
     }
+
+    /// <summary>One of valley's nametables as its scenery.draw() fills it, worked out here from the world's tables.</summary>
+    private static byte[] ValleyNametable(bool night, int half)
+    {
+        // tables.hills() and tables.sky(): the ground's row and the sky's row of each of the 64 columns.
+        var (b, a, k, c, m, seed) = night ? (20, 3, 3, 1, 7, 2) : (21, 2, 2, 1, 5, 1);
+        int Ground(int i) => (int)Math.Round(b + a * Math.Sin(i * k * 2 * Math.PI / 64) + c * Math.Sin(i * m * 2 * Math.PI / 64), MidpointRounding.AwayFromZero);
+        int Sky(int i) => (i + seed) % 4 == 0 ? 2 + (i * 7 + seed * 5) % 12 : 30;
+        var table = new byte[1024];
+        for (int row = 0; row < 30; row++)
+            for (int column = 0; column < 32; column++)
+            {
+                int i = half * 32 + column, top = Ground(i);
+                table[row * 32 + column] = (byte)(row == top ? 1 : row > top ? 2 : row == Sky(i) ? 3 : 0);
+            }
+        return table;
+    }
+
+    private static (Run Run, NesChips Chips) RunValley(int frames, Func<long, byte> pad)
+    {
+        NesChips? chips = null;
+        var r = Run.Of(CompileHardware("nes", "valley"), maxCycles: (long)((frames + 10) * NesChips.Ntsc.FrameCycles),
+            until: run => chips!.Frame >= frames, buttons: (_, n) => n == 1 ? pad(chips!.Frame) : (byte)0,
+            bus: b => chips = new NesChips(b, NesChips.Ntsc));
+        return (r, chips!);
+    }
+
+    /// <summary>The checks of valley's state that hold whatever the input: the world in the nametables and the
+    /// bank, the sprites where the player and the birds are, the scroll set in vblank from the camera.</summary>
+    private static void CheckValley(Run r, NesChips chips, bool night)
+    {
+        Assert.Equal(night ? 2 : 1, r.U8("world"));
+        Assert.Equal(night ? 2 : 1, r.Nes!.SelectedBank);
+        for (int half = 0; half < 2; half++)
+            Assert.Equal(ValleyNametable(night, half), r.Nes.Ppu.AsSpan(0x2000 + 0x400 * half, 1024).ToArray());
+        Assert.Equal(night ? 0x0F : 0x21, r.Nes.Ppu[0x3F00]);
+        Assert.Equal([0xFF, 0xFF, 0xDB, 0, 0, 0, 0, 0], r.Nes.Ppu.AsSpan(16, 8).ToArray());      // bank 0's grass tile
+
+        int camera = r.U16("camera"), px = r.U16("px"), py = r.U8("py");
+        Assert.Equal(Math.Clamp(px - 120, 0, 256), camera);
+        // The sprite buffer, which place_sprites() fills after each move (the PPU's copy is a frame behind).
+        byte[] oam = r.Ram.Bytes.AsSpan(r.Address("nes.oam"), 256).ToArray();
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(py - 1 + (i >> 1) * 8, oam[4 * i]);
+            Assert.Equal(4 + i, oam[4 * i + 1]);
+            Assert.Equal(px - camera + (i & 1) * 8, oam[4 * i + 3]);
+        }
+        int[] birdY = [40, 64, 28];
+        for (int i = 0; i < 3; i++)
+        {
+            int x = r.U16At("bird_x", i, 3) - camera, s = 4 * (4 + i);
+            Assert.Equal(x is >= 0 and < 256 ? birdY[i] : 0xFF, oam[s]);
+            if (x is >= 0 and < 256) Assert.Equal(x, oam[s + 3]);
+        }
+
+        Assert.Empty(chips.Late);
+        var last = chips.Scrolls[^1];
+        Assert.InRange(last.Line, -NesChips.Ntsc.VblankLines - 1, -2);
+        Assert.Equal((camera >> 8, camera & 255, 0), (last.Nametable, (int)last.X, (int)last.Y));
+    }
+
+    [Fact]
+    public void Valley_plays_its_demo_with_no_input()
+    {
+        // The demo: 60 frames still, 90 right, A (night: bank 2), 30 right and up, 60 right; 400 frames is well after.
+        const int frames = 400;
+        var (r, chips) = RunValley(frames, _ => 0);
+        Assert.Equal(1, r.U8("demo"));
+        Assert.Equal(5, r.U8("demo_step"));
+        Assert.Equal(40 + 2 * (90 + 30 + 60), r.U16("px"));
+        Assert.Equal(80 - 2 * 30, r.U8("py"));
+        Assert.Equal(256, r.U16("camera"));
+        CheckValley(r, chips, night: true);
+        Expect(Path.Combine(FindValidation("nes", "valley"), "expected", $"demo-frame-{frames}.txt"), $"Valley's demo after {frames} frames in the emulator",
+            ("nametable $2000", ValleyRows(r, 0x2000)),
+            ("nametable $2400", ValleyRows(r, 0x2400)),
+            ("palette $3F00", [Convert.ToHexString(r.Nes!.Ppu.AsSpan(0x3F00, 32))]),
+            ("sprite buffer (nes.oam 0-6)", [Convert.ToHexString(r.Ram.Bytes.AsSpan(r.Address("nes.oam"), 28))]));
+    }
+
+    private static IEnumerable<string> ValleyRows(Run r, int at) =>
+        Enumerable.Range(0, 32).Select(row => Convert.ToHexString(r.Nes!.Ppu.AsSpan(at + 32 * row, 32)));
+
+    [Fact]
+    public void Valley_follows_the_pad()
+    {
+        // From frame 30 the pad: left to the world's left edge, right to its right edge, A (night), up to the top.
+        // Each part is held long enough to reach its edge, so the frames a world switch takes do not matter.
+        byte Pad(long f) => f switch
+        {
+            >= 30 and < 60 => PadLeft,
+            >= 60 and < 320 => PadRight,
+            >= 330 and < 333 => PadA,
+            >= 340 and < 400 => PadUp,
+            _ => 0,
+        };
+        var (atLeft, _) = RunValley(60, Pad);
+        Assert.Equal((0, 0), (atLeft.U16("px"), atLeft.U16("camera")));
+        var (r, chips) = RunValley(420, Pad);
+        Assert.Equal(0, r.U8("demo"));
+        Assert.Equal(512 - 16, r.U16("px"));
+        Assert.Equal(16, r.U8("py"));
+        Assert.Equal(256, r.U16("camera"));
+        CheckValley(r, chips, night: true);
+    }
+
+    [FactWhen("TERN_REAL", "it runs valley in Mesen and compares the screenshot")]
+    public void Valley_shows_its_demo_in_mesen()
+    {
+        // At frame 400, after the demo: the night world, scrolled to its right half.
+        string dir = FindValidation("nes", "valley");
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        string nes = Path.Combine(work, "valley.nes"), shot = Path.Combine(work, "shot.png");
+        File.WriteAllBytes(nes, CompileHardware("nes", "valley").File);
+        RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "mesen-shot.ps1"), nes, shot, "400");
+        ExpectScreenshot(shot, Path.Combine(dir, "expected", "mesen.png"));
+        Directory.Delete(work, recursive: true);
+    }
 }

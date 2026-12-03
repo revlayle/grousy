@@ -1,0 +1,15 @@
+// The day world, in its own bank: rolling green hills under a blue sky with clouds.
+import nes
+import scenery
+import tables
+
+data GROUND: [u8; 64] = tables.hills(64, 21, 2, 2, 1, 5)
+data SKY: [u8; 64] = tables.sky(64, 1)
+// Sky blue, grass green, brown soil, white clouds; the player red with a white shine, the birds black.
+data PALETTE: [u8; 32] = [$21, $2A, $17, $30,  $21, $2A, $17, $30,  $21, $2A, $17, $30,  $21, $2A, $17, $30,
+                          $21, $16, $06, $30,  $21, $0F, $0F, $0F,  $21, $16, $06, $30,  $21, $0F, $0F, $0F]
+
+fn fill() {
+    nes.set_palette(addr(PALETTE))
+    scenery.draw(addr(GROUND), addr(SKY))
+}

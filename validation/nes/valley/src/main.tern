@@ -1,0 +1,160 @@
+// Valley: scrolling, sprites, the controller and bank switching on the NES.
+// One of V1's hardware programs (roadmap V1, batch 7). A world 512 pixels wide, in the two nametables
+// side by side, scrolls with the player, a ball of four sprites that the pad moves; three birds fly
+// across the world and are placed on the screen by the scroll. The tiles are in bank 0 and each world
+// in a bank of its own: A switches between day (bank 1) and night (bank 2), which fills the
+// nametables again from the other bank. Until a button is pressed, a demo moves the player: right,
+// A, right and up, then it stops.
+import nes
+import uxrom
+import art @ banks[ART]
+import day @ banks[DAY] implements world_api
+import night @ banks[NIGHT] implements world_api
+import world_api
+
+memory {
+    cartridge uxrom vertical
+    $8000..=$BFFF bank banks
+}
+
+const ART = 0
+const DAY = 1
+const NIGHT = 2
+
+const SPEED = 2
+const MAX_X: u16 = 512 - 16             // the player's left edge in the world
+const MIN_Y = 16
+const MAX_Y = 120
+const BIRDS = 3
+
+var world: u8                           // DAY or NIGHT
+var px: u16 = 40                        // the player's place in the world
+var py: u8 = 80
+var camera: u16                         // the world's x at the screen's left edge: 0 to 256
+var last: u8                            // the buttons in the last frame
+var bird_x: [u16; BIRDS] = [100, 260, 420]
+data BIRD_Y: [u8; BIRDS] = [40, 64, 28]
+
+// The demo: a count of frames and the buttons held through them.
+data DEMO_FRAMES: [u8; _] = [60, 90, 1, 30, 60]
+data DEMO_BUTTONS: [u8; _] = [0, nes.BTN_RIGHT, nes.BTN_A, nes.BTN_RIGHT | nes.BTN_UP, nes.BTN_RIGHT]
+var demo: bool = true
+var demo_step: u8
+var demo_count: u8
+
+interrupt fn frame() {
+    nes.vblank()
+    nes.ppu.ctrl = nes.NMI_ON | camera.hi
+    nes.scroll(camera.lo, 0)
+}
+data nmi_vector: u16 @ $FFFA = addr(frame)
+
+// The pad's buttons, or the demo's until a button is pressed.
+fn buttons() -> u8 {
+    var b: u8 = nes.pad(1)
+    if b != 0 {
+        demo = false
+    }
+    if !demo || demo_step == len(DEMO_FRAMES) {
+        return b
+    }
+    var d: u8 = DEMO_BUTTONS[demo_step]
+    demo_count += 1
+    if demo_count == DEMO_FRAMES[demo_step] {
+        demo_count = 0
+        demo_step += 1
+    }
+    return d
+}
+
+fn move(b: u8) {
+    if b & nes.BTN_LEFT != 0 {
+        if px < SPEED { px = 0 } else { px -= SPEED }
+    }
+    if b & nes.BTN_RIGHT != 0 {
+        px += SPEED
+        if px > MAX_X { px = MAX_X }
+    }
+    if b & nes.BTN_UP != 0 && py > MIN_Y {
+        py -= SPEED
+    }
+    if b & nes.BTN_DOWN != 0 && py < MAX_Y {
+        py += SPEED
+    }
+    // The camera keeps the player 120 pixels from the screen's left edge, within the world.
+    if px < 120 {
+        camera = 0
+    } else {
+        camera = px - 120
+        if camera > 256 { camera = 256 }
+    }
+}
+
+// The player's four sprites and the birds', from their places in the world and the camera.
+fn place_sprites() {
+    var x: u8 = (px - camera) as u8
+    nes.oam[0].y = py - 1
+    nes.oam[0].x = x
+    nes.oam[1].y = py - 1
+    nes.oam[1].x = x + 8
+    nes.oam[2].y = py + 7
+    nes.oam[2].x = x
+    nes.oam[3].y = py + 7
+    nes.oam[3].x = x + 8
+    for i in 0..BIRDS {
+        bird_x[i] = (bird_x[i] + 1) & 511
+        var s: u8 = i + 4
+        var on_screen: u16 = bird_x[i] - camera
+        if on_screen.hi == 0 {
+            nes.oam[s].y = BIRD_Y[i]
+            nes.oam[s].x = on_screen.lo
+        } else {
+            nes.oam[s].y = $FF          // off the screen: hidden
+        }
+    }
+}
+
+// Selects the world's bank and fills the nametables from it, with rendering and the NMI off.
+fn show_world(w: u8) {
+    world = w
+    uxrom.select(w)
+    world_api.fill()
+}
+
+fn switch_world() {
+    nes.ppu.ctrl = 0                    // no NMI while the PPU's address is set
+    nes.render_off()
+    if world == DAY { show_world(NIGHT) } else { show_world(DAY) }
+    nes.ppu.ctrl = nes.NMI_ON
+    nes.wait_frame()
+    nes.render_on()
+}
+
+fn main() {
+    uxrom.select(ART)
+    art.load()
+    show_world(DAY)
+    nes.hide_sprites()
+    for i in 0..4 {
+        nes.oam[i].tile = art.PLAYER + i
+        nes.oam[i].attributes = 0
+    }
+    for i in 4..4 + BIRDS {
+        nes.oam[i].tile = art.BIRD
+        nes.oam[i].attributes = 1       // sprite palette 1
+    }
+    place_sprites()
+    nes.ppu.ctrl = nes.NMI_ON
+    nes.wait_frame()
+    nes.render_on()
+    while true {
+        nes.wait_frame()
+        var b: u8 = buttons()
+        move(b)
+        if b & nes.BTN_A != 0 && last & nes.BTN_A == 0 {
+            switch_world()
+        }
+        last = b
+        place_sprites()
+    }
+}
