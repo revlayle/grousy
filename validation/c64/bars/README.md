@@ -10,7 +10,8 @@ MIT-licensed, as the repository.
   border, counts the frame and moves the bars' top line along a sine wave. Each bar's interrupt waits
   for the next line to start before it changes the colour, so the edges are straight.
 - **Sprites:** eight sprites, the same ball (a filled circle worked out by a `const fn`), move on a sine
-  wave, each a little behind the one before; x goes past 255, so bit 8 is set in `$D010`.
+  wave, each 16 steps of 256 behind the one before; x goes from 48 to 296, so some sprites are past 255
+  with bit 8 set in `$D010` (two at frame 200, five in the still picture).
 - **The SID:** voice 1 plays a 16-note melody with a pulse wave, a note every 8 frames, and voice 2 a
   bass note with a triangle wave every 4 notes; each note's gate is released a frame before the next.
 
@@ -38,14 +39,14 @@ x64sc -autostart src/main.prg
 `ValidationTests.Hardware.cs`, `Bars_runs_its_raster_bars_sprites_and_tune`: the program runs in the test
 suite's emulator with `C64Chips` (the raster line and its interrupt) until the interrupt at line 250
 counts frame 200. Checked against C#: the line each bar's interrupt saw (`seen`, the frame's top line
-plus 6 for each bar), the eight sprites' positions and `$D010`, the SID's frequency of voice 1 (the last
-note played) and voice 2 (the last bass note), and the melody's step. The VIC's and the SID's
+plus 6 for each bar), the eight sprites' positions and `$D010` (not 0: some sprites are past 255), the
+SID's frequency of voice 1 (the last note played) and voice 2 (the last bass note), and the melody's step. The VIC's and the SID's
 registers, `seen` and the screen are compared with `expected/frame-200.txt`. With `TERN_REAL=1`, VICE
 runs the program for 12 million cycles and its screenshot is compared with `expected/vice.png`.
 
 ## Bytes and cycles
 
 1,357 bytes from `$0801` (code, tables, the sprite and the title; the sprite is aligned to 64 bytes,
-33 bytes of padding). From the `.lines` table: the raster interrupt 101 bytes, `move_sprites` 97,
+17 bytes of padding). From the `.lines` table: the raster interrupt 101 bytes, `move_sprites` 92,
 `play` 106. A bar's interrupt takes about 60 cycles plus the wait for the next line (up to a line,
 63 cycles); the frame's interrupt about 60.

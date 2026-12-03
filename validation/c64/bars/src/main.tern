@@ -17,7 +17,7 @@ const FRAME_LINE = 250          // the interrupt that ends a frame, in the lower
 data colours: [u8; BARS] = [c64.BLUE, c64.LIGHT_BLUE, c64.CYAN, c64.WHITE, c64.CYAN, c64.LIGHT_BLUE, c64.BLUE, c64.BLACK]
 data bar_offset: [u8; BARS] = [i * LINES for i in 0..BARS]
 data bar_wave: [u8; 256] = tables.wave(256, TOP + SWING, SWING)
-data sprite_wave: [u8; 256] = tables.wave(256, 100, 100)
+data sprite_wave: [u8; 256] = tables.wave(256, 128, 124)
 data ball: [u8; 64] @ align(64) = tables.ball()
 data title = screen"TERN: RASTER BARS, SPRITES AND THE SID"
 
@@ -61,12 +61,12 @@ interrupt fn raster() {
     }
 }
 
-// Each sprite follows the wave a quarter of a turn / 8 behind the one before it, x from 24 to 224 + 24
-// (bit 8 in sprite_x_msb), y on a slower wave.
+// Each sprite follows the wave 16 steps of 256 behind the one before it, x from 48 to 296 (past 255, bit 8
+// in sprite_x_msb), y on a slower wave.
 fn move_sprites(t: u8) {
     var msb: u8 = 0
     for i in 0..8 {
-        var x: u16 = sprite_wave[t + (i << 3)] as u16 + 24 + 24
+        var x: u16 = sprite_wave[t + (i << 4)] as u16 + 44
         msb >>= 1
         if x.hi != 0 { msb |= $80 }
         c64.sprite_xy[i << 1] = x.lo

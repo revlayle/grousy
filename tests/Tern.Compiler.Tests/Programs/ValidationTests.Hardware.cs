@@ -45,16 +45,17 @@ public partial class ValidationTests
             Assert.True(top + 6 * k == r.U8("seen", k), $"bar {k}: the interrupt came on line {r.U8("seen", k)}, not {top + 6 * k}");
         Assert.Equal(top, r.U8("top"));      // the run stops as frames becomes 200, before top moves
 
-        // The sprites of frame 199: x = wave[t + 8i] + 48 (bit 8 in $D010), y = wave[t / 2 + 16i] / 4 + 160.
+        // The sprites of frame 199: x = wave[t + 16i] + 44 (bit 8 in $D010), y = wave[t / 2 + 16i] / 4 + 160.
         const int t = frames - 1;
         int msb = 0;
         for (int i = 0; i < 8; i++)
         {
-            int x = Wave(t + 8 * i & 255, 256, 100, 100) + 48;
+            int x = Wave(t + 16 * i & 255, 256, 128, 124) + 44;
             if (x > 255) msb |= 1 << i;
             Assert.Equal(x & 255, r.Ram.Bytes[0xD000 + 2 * i]);
-            Assert.Equal((Wave((t >> 1) + 16 * i & 255, 256, 100, 100) >> 2) + 160, r.Ram.Bytes[0xD001 + 2 * i]);
+            Assert.Equal((Wave((t >> 1) + 16 * i & 255, 256, 128, 124) >> 2) + 160, r.Ram.Bytes[0xD001 + 2 * i]);
         }
+        Assert.NotEqual(0, msb);         // some sprites are past x = 255 at frame 199
         Assert.Equal(msb, r.Ram.Bytes[0xD010]);
         Assert.Equal(0xFF, r.Ram.Bytes[0xD015]);
         Assert.True(result.Variables["ball"].Address < 0x1000, "the sprite must be below $1000, where the VIC sees the character ROM");
