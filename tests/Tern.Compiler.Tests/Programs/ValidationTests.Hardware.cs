@@ -88,4 +88,75 @@ public partial class ValidationTests
         ExpectScreenshot(shot, Path.Combine(dir, "expected", "vice.png"));
         Directory.Delete(work, recursive: true);
     }
+
+    /// <summary>POKEY's divider of a MIDI note on a PAL Atari, as rainbow's const fn notes() works it out.</summary>
+    private static int PokeyNote(int midi) => midi == 0 ? 0
+        : (int)Math.Round(1773447 / 28.0 / (2 * 440 * Math.Pow(2, (midi - 69) / 12.0)), MidpointRounding.AwayFromZero) - 1;
+
+    [Fact]
+    public void Rainbow_runs_its_display_list_interrupts_players_and_tune()
+    {
+        // 200 frames with AtariChips (VCOUNT, WSYNC, the vertical blank and the display list's interrupts) and the
+        // OS's NMI stub. The run stops as the vertical blank counts frame 200: main has moved the players and
+        // played the tune for frame 199.
+        const int frames = 200, t = frames - 1;
+        string dir = FindValidation("atari", "rainbow");
+        var result = CompileHardware("atari", "rainbow");
+        var r = Run.Of(result, maxCycles: (frames + 3) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+            until: run => run.U8("frames") == frames, bus: b => new AtariChips(b, _ => 0));
+
+        // The rainbow's DLI comes at line 39 and colours 64 lines with WSYNC, then one more: it ends on line 104.
+        Assert.Equal(104 / 2, r.U8("ended"));
+        // lower() gave the players their lower colours at line 167; the stub copies no shadows back.
+        int[] lower = [0x28, 0x48, 0x88, 0xC8];
+        for (int p = 0; p < 4; p++) Assert.Equal(lower[p], r.Ram.Bytes[0xD012 + p]);
+
+        // The players of frame 199: x on one wave, the ball drawn at its top line with a blank row above and below.
+        int pm = r.Address("pm");
+        int[] top = [60, 100, 140, 180];
+        byte[] ball = [0, 0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C, 0];
+        for (int p = 0; p < 4; p++)
+        {
+            Assert.Equal(Wave((t << 1) + (p << 6) & 255, 256, 128, 72), r.Ram.Bytes[0xD000 + p]);
+            int y = top[p] + Wave(3 * t + (p << 6) & 255, 256, 6, 6);
+            Assert.Equal(y, r.U8("y", p));
+            Assert.Equal(ball, r.Ram.Bytes.AsSpan(pm + 0x400 + 0x100 * p + y - 1, ball.Length).ToArray());
+        }
+
+        // play() as written, 199 calls, in C#.
+        int[] melody = [60, 64, 67, 72, 67, 64, 60, 0, 62, 65, 69, 74, 69, 65, 62, 0];
+        int[] bass = [48, 50, 53, 55];
+        int step = 0, timer = 0, loud = 0, low = 0, audf1 = -1, audc1 = -1, audf2 = -1, audc2 = -1;
+        for (int call = 0; call < t; call++)
+        {
+            if (loud != 0) audc1 = 0xA0 | --loud;
+            if (low != 0 && (timer & 1) == 0) audc2 = 0xA0 | --low;
+            if (timer != 0) { timer--; continue; }
+            timer = 7;
+            if (melody[step] != 0) (audf1, loud, audc1) = (PokeyNote(melody[step]), 10, 0xAA);
+            if ((step & 3) == 0) (audf2, low, audc2) = (PokeyNote(bass[step >> 2]), 8, 0xA8);
+            step = step + 1 & 15;
+        }
+        Assert.Equal([audf1, audc1, audf2, audc2], r.Ram.Bytes.AsSpan(0xD200, 4).ToArray().Select(b => (int)b));
+        Assert.Equal(step, r.U8("step"));
+
+        Expect(Path.Combine(dir, "expected", $"frame-{frames}.txt"), $"Rainbow after {frames} frames in the emulator",
+            ("GTIA $D000-$D01F", Rows(r.Ram, 0xD000, 0x20, 0x20, 0xFF)),
+            ("POKEY $D200-$D208", Rows(r.Ram, 0xD200, 9, 9, 0xFF)),
+            ("players' memory, pm + $400 to + $7FF", Rows(r.Ram, pm + 0x400, 0x400, 32, 0xFF)),
+            ("screen", Rows(r.Ram, r.Address("screen"), 640, 40, 0xFF)));
+    }
+
+    [FactWhen("TERN_REAL", "it runs rainbow in Altirra and compares the screenshot")]
+    public void Rainbow_shows_its_rainbow_and_players_in_altirra()
+    {
+        // At 12 s on an 800 with 48 KB (PAL): the motion stopped at frame 255, about 5 s after the start.
+        string dir = FindValidation("atari", "rainbow");
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        string xex = Path.Combine(work, "rainbow.xex"), shot = Path.Combine(work, "shot.png");
+        File.WriteAllBytes(xex, CompileHardware("atari", "rainbow").File);
+        RunAltirra(xex, "12", shot, "/hardware:800", "/memsize:48K", "/pal");
+        ExpectScreenshot(shot, Path.Combine(dir, "expected", "altirra-800-pal.png"));
+        Directory.Delete(work, recursive: true);
+    }
 }

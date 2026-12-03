@@ -1,0 +1,25 @@
+// Tables worked out while the program compiles.
+
+// n bytes of a sine wave from base - amplitude to base + amplitude, starting at base and going up.
+const fn wave(n: int, base: int, amplitude: int) -> [int; _] {
+    return [round(base + amplitude * sin(i * TAU / n)) for i in 0..n]
+}
+
+// POKEY's dividers of MIDI notes on a PAL Atari, with the 64 kHz clock (1,773,447 / 28 Hz): a channel
+// gives clock / (2 * (divider + 1)). 0 is a rest.
+const fn notes(midi: [int; _]) -> [int; _] {
+    var t = repeat(0, len(midi))
+    for i in 0..len(midi) {
+        if midi[i] != 0 {
+            const hz = 440 * pow(2, (midi[i] - 69) / 12.0)
+            t[i] = round(1773447 / 28.0 / (2 * hz)) - 1
+        }
+    }
+    return t
+}
+
+// A rainbow of n colours: each hue at luminances 2 to 12 and back, hue by hue.
+const fn rainbow(n: int) -> [int; _] {
+    const lum = [2, 4, 6, 8, 10, 12, 10, 8]
+    return [(((i / 8) % 15 + 1) << 4) | lum[i % 8] for i in 0..n]
+}
