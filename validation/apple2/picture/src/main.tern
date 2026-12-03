@@ -138,8 +138,8 @@ fn main() {
 
     clear_page()
     if read_back() {
+        fail(22)                        // before the close, which sets the status again
         io.close()
-        fail(22)
         return
     }
     line(22, addr(READ_BACK), len(READ_BACK))

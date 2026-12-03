@@ -25,6 +25,13 @@ public sealed class ProDosFiles
 
     public Dictionary<string, File> Files { get; } = [];
 
+    /// <summary>A call to fail, for a test of a program's error path: the call at this place in <see cref="Calls"/>
+    /// returns <see cref="FailError"/> and does nothing else. -1 for none.</summary>
+    public int FailAt { get; set; } = -1;
+
+    /// <summary>The error code the call at <see cref="FailAt"/> returns.</summary>
+    public int FailError { get; set; }
+
     /// <summary>The MLI calls in the order they were made, with their error codes.</summary>
     public List<(int Command, int Error)> Calls { get; } = [];
 
@@ -38,7 +45,7 @@ public sealed class ProDosFiles
         int low = 0x100 + (byte)(run.Cpu.SP + 1), high = 0x100 + (byte)(run.Cpu.SP + 2);
         int at = (b[low] | b[high] << 8) + 1;
         int command = b[at], list = b[at + 1] | b[at + 2] << 8;
-        int error = Do(command, list, b);
+        int error = Calls.Count == FailAt ? FailError : Do(command, list, b);
         Calls.Add((command, error));
         int back = at + 2;
         (b[low], b[high]) = ((byte)back, (byte)(back >> 8));

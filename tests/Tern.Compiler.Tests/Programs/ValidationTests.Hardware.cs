@@ -215,6 +215,35 @@ public partial class ValidationTests
             ("hi-res page 1 $2000-$3FFF", Rows(r.Ram, 0x2000, 8192, 64, 0xFF)));
     }
 
+    [Theory]
+    [InlineData(0xC8, 0x46)]      // OPEN: the file is not found, so no file is open when main closes
+    [InlineData(0xCA, 0x27)]      // READ: an I/O error, with the file open
+    public void Picture_reports_the_prodos_error_when_the_read_back_fails(int command, int error)
+    {
+        // The read-back's first call with the command is the last OPEN or the first READ of a run that succeeds; it
+        // fails in a second run. main shows that error, not the result of the close after it.
+        var result = CompileHardware("apple2", "picture");
+        var files = new ProDosFiles();
+        Run.Of(result, maxCycles: 10_000_000, traps: files.Traps, standIns: true);
+        int at = command == 0xC8 ? files.Calls.FindLastIndex(c => c.Command == command) : files.Calls.FindIndex(c => c.Command == command);
+        files = new ProDosFiles { FailAt = at, FailError = error };
+        // PRBYTE ($FDDA), which tern run's stand-ins do not have: A as two hex digits at the cursor (BASL + CH).
+        var traps = new Dictionary<int, Action<Run>>(files.Traps)
+        {
+            [0xFDDA] = run =>
+            {
+                var b = run.Ram.Bytes;
+                foreach (char c in $"{run.Cpu.A:X2}") b[(b[0x28] | b[0x29] << 8) + b[0x24]++] = (byte)(c | 0x80);
+            },
+        };
+        var r = Run.Of(result, maxCycles: 10_000_000, traps: traps, standIns: true);
+        Assert.Equal(error, files.Calls[at].Error);
+        Assert.Equal(error, r.U8("error"));
+        Assert.Equal(0, r.U8("parts"));
+        string row = new([.. r.Ram.Bytes.AsSpan(0x400 + 128 * 6 + 40 * 2, 40).ToArray().Select(c => (char)(c & 0x7F))]);
+        Assert.StartsWith($"FAILED: PRODOS ERROR ${error:X2}", row);
+    }
+
     [FactWhen("TERN_REAL", "it runs picture in AppleWin and compares the screenshot")]
     public void Picture_shows_its_picture_read_back_in_applewin()
     {

@@ -40,6 +40,10 @@ and their codes, the text rows and the page are compared with `expected/end.txt`
 AppleWin (an enhanced IIe) boots a ProDOS disk with the program, which writes the file to it, and a
 screenshot is compared with `expected/applewin-iie.png`.
 
+`Picture_reports_the_prodos_error_when_the_read_back_fails`: `ProDosFiles` fails the read-back's OPEN
+(`$46`, no file open) or its first READ (`$27`, the file open), and the program shows that code on row 22
+and keeps it in `error`, not the result of the close after it.
+
 ## Bytes and cycles
 
 3,833 bytes from `$0800`, and 1,093 bytes of variables (most of them `io`'s 1 KB file buffer). From the
