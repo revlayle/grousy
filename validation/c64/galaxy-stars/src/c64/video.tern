@@ -1,6 +1,7 @@
 // VIC setup (bank 3), charset and sprite upload, HUD labels, sprite shadows and the frame IRQ.
 // Port of ../src/video.p8. Not ported: the DEBUG_HUD self-test switch.
 import c64
+import text
 import mem
 import assets
 import tilemap
@@ -616,6 +617,26 @@ fn message(row: u8, col: u8, s: ptr u8, color: u8) {
         i += 1
     }
     mem.fill(scr + (COLOR_RAM - SCREEN), color, i)
+}
+
+fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
+    // A value in hundreds (put_hundreds) as a message at a char row (the time bonus).
+    var a: ptr u8 = row_addr(row) + col
+    var n: u8 = put_hundreds(a, bcd_mid, bcd_lo)
+    mem.fill(a + (COLOR_RAM - SCREEN), color, n)
+}
+
+fn hud_clear(col: u8, n: u8) {
+    // n spaces at a column of the HUD row (PAUSED's columns after a pause).
+    var scr: ptr u8 = SCREEN
+    mem.fill(scr + col, CHAR_SPACE, n)
+}
+
+fn test_readout(x: u16, y: u8) {
+    // game.TEST: the frame count in hex at the top right, and the player's x and y in HUD columns 18-23.
+    text.hex8(SCREEN + 38, frames)
+    text.hex16(SCREEN + 18, x)
+    text.hex8(SCREEN + 22, y)
 }
 
 fn restore_tiles(row: u8, col: u8, n: u8) {
