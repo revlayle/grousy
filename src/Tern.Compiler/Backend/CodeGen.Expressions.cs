@@ -844,6 +844,7 @@ public sealed partial class CodeGen
     private void Arith16(BinaryExpr b, Loc d)
     {
         if (WidenedByteSum(b, d)) return;
+        if (ByteTermSum(b, d)) return;
         if (ShiftedOperand16(b, d)) return;
         // K + a is a + K, so the order of the operands does not change the code (spec 11).
         if (b.Op == TokenKind.Plus && b.Left.ConstValue is not null && b.Right.ConstValue is null)
