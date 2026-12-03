@@ -380,8 +380,8 @@ fn flash(c: u8) {
 }
 
 fn game_over() {
-    // GAME OVER and the high score over the frozen playfield; fire after 1 s returns to the title.
-    score.update_high()
+    // GAME OVER and the high score (score.update_high has run) over the frozen playfield; fire after 1 s returns
+    // to the title.
     video.message(10, 15, addr(game_over_text), TEXT_COLOR)
     video.message(13, 10, addr(high_score), TEXT_COLOR)
     var hs: ptr u8 = video.row_addr(13) + 20

@@ -41,6 +41,29 @@ public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output
             ("VIC $D000-$D02E", Rows(r.Ram, 0xD000, 0x2F, 0x2F, 0xFF)));
     }
 
+    [Fact]
+    public void Galaxy_stars_shared_modules_name_no_machine()
+    {
+        // The split (roadmap V1, Galaxy Stars on the other machines): the modules in src/ are the game logic for every
+        // machine, so they import no platform module and place nothing at a fixed address; what a machine needs
+        // (its addresses, art and colors) comes from its front end in src/<platform>/, by name.
+        string src = Path.Combine(FindValidation("c64", "galaxy-stars"), "src");
+        var bad = new List<string>();
+        foreach (string file in Directory.GetFiles(src, "*.tern"))
+        {
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string code = lines[i].Split("//")[0];
+                if (System.Text.RegularExpressions.Regex.IsMatch(code, @"^\s*import\s+(c64|atari|apple2|nes)\b|@\s*\$"))
+                    bad.Add($"{Path.GetFileName(file)}:{i + 1}: {lines[i].Trim()}");
+            }
+        }
+        Assert.True(Directory.GetFiles(src, "*.tern").Length >= 10, "the shared modules are in src/");
+        Assert.True(File.Exists(Path.Combine(src, "c64", "video.tern")), "the C64 front end is in src/c64/");
+        Assert.Empty(bad);
+    }
+
     [Trait("Platform", "c64")]
     [Fact]
     public void C64Chips_raises_the_raster_interrupt_at_the_compare_line_once_a_frame()
