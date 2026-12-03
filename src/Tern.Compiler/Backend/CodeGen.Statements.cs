@@ -536,6 +536,21 @@ public sealed partial class CodeGen
 
         var target = a.Target;
         if (CompoundThroughPointer(a) || CompoundAtExpensiveIndex(a)) return;
+        // a[e] op= v with e needing code: e computed once into a temporary of its own, the code of
+        // var i: u8 = e then a[i] op= v (spec 5). One such temporary per function, shared by its statements.
+        if (OutermostComputedIndex(target) is { } computed)
+        {
+            var index = computed.Index;
+            if (!_indexTemps.TryGetValue(_ctx.Function, out var t)) _indexTemps[_ctx.Function] = t = NewTemp(1);
+            if (!_indexTempsBusy.Add(t)) t = NewTemp(1);
+            t.Weight += 2 * (long)Math.Pow(8, Math.Min(_loopDepth, 5));
+            GenA(index);
+            Op(Sta, Var(t));
+            computed.Index = new NameExpr(index.Pos, t.Name) { Symbol = t, Type = index.Type };
+            try { GenAssign(a); }
+            finally { computed.Index = index; _indexTempsBusy.Remove(t); }
+            return;
+        }
 
         var op = a.Op switch
         {
@@ -554,6 +569,28 @@ public sealed partial class CodeGen
         MemberExpr m => OutermostCallIndex(m.Target),
         _ => null,
     };
+
+    /// <summary>
+    /// The outermost element of an assignment's target whose index needs code to compute (<c>a[m &gt;&gt; 3]</c>,
+    /// <c>e[i * 2].hp</c>, <c>p[j + k]</c>), or null. An index the element's addressing takes as it is (a
+    /// variable, <c>i - c</c> folded into the address, an offset table read with <c>ldy table,x</c>) needs none.
+    /// </summary>
+    private IndexExpr? OutermostComputedIndex(Expr target)
+    {
+        switch (target)
+        {
+            case IndexExpr ix:
+                var index = ix.Index;
+                bool cheap = index.ConstValue is not null || IndexIsCheap(index)
+                    || !IsPointerIndex(ix) && ix.Target is NameExpr && IndexIsCheap(FoldIndexOffset(index, ArrayOf(ix)).Index)
+                    || index is IndexExpr { Target: NameExpr { Symbol: VariableSymbol { IsOffsetTable: true } } } table && IndexIsCheap(table.Index);
+                return cheap ? OutermostComputedIndex(ix.Target) : ix;
+            case MemberExpr m:
+                return OutermostComputedIndex(m.Target);
+            default:
+                return null;
+        }
+    }
 
     /// <summary>x += 1 / x -= 1 on a variable held in a register for a loop: inx / dex / iny / dey; x += 2 / x -= 2 twice (spec 11). False when it does not apply.</summary>
     private bool StepHeldRegister(AssignStmt a)
@@ -650,12 +687,16 @@ public sealed partial class CodeGen
         return true;
     }
 
-    /// <summary>Shifts of a memory byte: shift in place. A volatile byte only by one, so no value in between is written. False when it does not apply.</summary>
+    /// <summary>
+    /// Shifts of a memory byte: shift in place. A volatile byte only by one, so no value in between is written.
+    /// Not by 6 or 7, which go through A and the carry (spec 11). False when it does not apply.
+    /// </summary>
     private bool ShiftInPlace(AssignStmt a)
     {
         var target = a.Target;
         if (!(a.Op is TokenKind.ShlEq or TokenKind.ShrEq && target is NameExpr { Symbol: { InMemory: true } sv }
-            && sv.Type.Size == 1 && !(a.Op == TokenKind.ShrEq && sv.Type.IsSigned) && !(sv.IsVolatile && a.Value.ConstValue != 1)))
+            && sv.Type.Size == 1 && !(a.Op == TokenKind.ShrEq && sv.Type.IsSigned) && !(sv.IsVolatile && a.Value.ConstValue != 1)
+            && a.Value.ConstValue is not (6 or 7)))
             return false;
         for (int i = 0; i < a.Value.ConstValue; i++) Op(a.Op == TokenKind.ShlEq ? Asl : Lsr, Var(sv));
         return true;

@@ -49,14 +49,14 @@ machines: the four CRCs: `$29B1` for "123456789" both ways, and what C# gives fo
 The code of `crc.tern`, from the `.lines` table (the same on every machine), and the cycles of `crc.run()`
 in `tern run --profile`, which include the library calls; the whole run to the end of `main` for comparison.
 Data: `TABLE` (512 bytes, made at compile time) and `CHECK` (9); variables: `bytes` 256, the four results 8. The cycles differ between the machines only where a table crosses a page and in the library
-routines. Measured on 2026-12-02 with the batch's first commit.
+routines. Measured on 2026-12-02 with the batch's first commit, and again after V1 fixes 3 (the numbers below; `gaps.md` has those before).
 
 | Machine | Code bytes | Cycles of the logic | Cycles to the end of `main` |
 |---|---|---|---|
-| C64 | 273 | 148,319 | 183,986 |
-| Atari | 273 | 148,245 | 155,917 |
-| Apple II | 273 | 148,259 | 153,978 |
-| NES | 273 | 148,685 | 227,374 |
+| C64 | 255 | 100,606 | 136,273 |
+| Atari | 255 | 100,522 | 108,171 |
+| Apple II | 255 | 100,534 | 106,325 |
+| NES | 255 | 100,936 | 179,263 |
 
-Of `crc.run()`'s cycles, `crc.bits` takes 125,277 on every machine for its 265 bytes (about 473 a
+Of `crc.run()`'s cycles, `crc.bits` takes 77,598 on every machine for its 265 bytes (about 293 a
 byte) and `crc.table` 19,761-20,201 (about 75 a byte).

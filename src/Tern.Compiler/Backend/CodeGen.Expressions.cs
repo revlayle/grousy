@@ -367,6 +367,21 @@ public sealed partial class CodeGen
 
     private void ShiftA(TokenKind op, long count, bool signed)
     {
+        // By 6 or 7 the bits come round through the carry (spec 11): << 7 is lsr / lda #0 / ror,
+        // >> 7 is asl / lda #0 / rol, << 6 is lsr / ror / ror / and #$C0, >> 6 is asl / rol / rol / and #$03.
+        if (count is 6 or 7 && !(op == TokenKind.Shr && signed))
+        {
+            bool left = op == TokenKind.Shl;
+            Emit(left ? Lsr : Asl, Accumulator);
+            if (count == 7) Op(Lda, Byte(0));
+            Emit(left ? Ror : Rol, Accumulator);
+            if (count == 6)
+            {
+                Emit(left ? Ror : Rol, Accumulator);
+                Op(And, Byte(left ? 0xC0 : 0x03));
+            }
+            return;
+        }
         for (int i = 0; i < count; i++)
         {
             if (op == TokenKind.Shl) Emit(Asl, Accumulator);
@@ -509,92 +524,6 @@ public sealed partial class CodeGen
         return null;
     }
 
-    /// <summary>
-    /// <c>x op (y &gt;&gt; k)</c> (or <c>&lt;&lt;</c>, either side unless op is <c>-</c>) with y and x
-    /// needing no code: the shifted low byte stays in A and only its high byte goes to a temporary,
-    /// <c>lda y+1 / sta t / lda y / lsr t / ror a ... / clc / adc x / sta d / lda t / adc x+1 / sta d+1</c>.
-    /// Not for a signed <c>&gt;&gt;</c>. False if the expression is not of this form.
-    /// </summary>
-    private bool ShiftedOperand16(BinaryExpr b, Loc d)
-    {
-        if (b.Op is not (TokenKind.Plus or TokenKind.Minus or TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret) || d.Offset != 0)
-            return false;
-        static bool IsShift(Expr e) =>
-            e is BinaryExpr { Op: TokenKind.Shl or TokenKind.Shr, Type.Size: 2, Right.ConstValue: not null } s
-            && !(s.Op == TokenKind.Shr && s.Type.IsSigned);
-        Expr shift, other;
-        if (IsShift(b.Right) && b.Op != TokenKind.Minus) (shift, other) = (b.Right, b.Left);
-        else if (IsShift(b.Left)) (shift, other) = (b.Left, b.Right);
-        else return false;
-        var s = (BinaryExpr)shift;
-        if (Simple2(s.Left) is not { } y || InPlace16(other, d.Var) is not { } x) return false;
-
-        var t = AcquireTemp(1);
-        int k = (int)s.Right.ConstValue!.Value;
-        if (k >= 8)
-        {
-            // A byte moves first: << puts the shifted low byte in t and 0 in A; >> 0 in t and the shifted high byte in A.
-            if (s.Op == TokenKind.Shr) { Op(Lda, Byte(0)); Op(Sta, Var(t)); }
-            Op(Lda, s.Op == TokenKind.Shl ? y.Lo : y.Hi);
-            for (int i = 8; i < k; i++) Emit(s.Op == TokenKind.Shl ? Asl : Lsr, Accumulator);
-            if (s.Op == TokenKind.Shl) { Op(Sta, Var(t)); Op(Lda, Byte(0)); }
-        }
-        else
-        {
-            Op(Lda, y.Hi); Op(Sta, Var(t)); Op(Lda, y.Lo);
-            for (int i = 0; i < k; i++)
-            {
-                if (s.Op == TokenKind.Shl) { Emit(Asl, Accumulator); Op(Rol, Var(t)); }
-                else { Op(Lsr, Var(t)); Emit(Ror, Accumulator); }
-            }
-        }
-        var m = ArithMnemonic(b.Op);
-        CarryFor(b.Op);
-        x(m, 0); Op(Sta, d.Lo);
-        Op(Lda, Var(t)); x(m, 1); Op(Sta, d.Hi);
-        Release(t);
-        return true;
-    }
-
-    /// <summary>
-    /// A 16-bit shift by k = 8 to 15 moves a byte first (spec 11): <c>w = v &lt;&lt; 8</c> is
-    /// <c>lda v / sta w+1 / lda #0 / sta w</c>, <c>w = v &gt;&gt; 8</c> is <c>lda v+1 / sta w / lda #0 / sta w+1</c>,
-    /// with k - 8 more shifts of the moved byte in A before its store. A signed <c>&gt;&gt;</c> shifts with
-    /// <c>cmp #$80 / ror</c> and fills the high byte from the sign.
-    /// </summary>
-    private void ShiftByBytes(BinaryExpr b, int k, Loc d)
-    {
-        Operand lo, hi;
-        if (Simple2(b.Left) is { } s) (lo, hi) = s;
-        else { Gen16(b.Left, d); (lo, hi) = (d.Lo, d.Hi); }
-        if (b.Op == TokenKind.Shl)
-        {
-            Op(Lda, lo);
-            for (int i = 8; i < k; i++) Emit(Asl, Accumulator);
-            Op(Sta, d.Hi);
-            Op(Lda, Byte(0)); Op(Sta, d.Lo);
-            return;
-        }
-        Op(Lda, hi);
-        for (int i = 8; i < k; i++)
-        {
-            if (b.Type.IsSigned) { Op(Cmp, Byte(0x80)); Emit(Ror, Accumulator); }
-            else Emit(Lsr, Accumulator);
-        }
-        Op(Sta, d.Lo);
-        if (b.Type.IsSigned)
-        {
-            var positive = NewLabel("sx");
-            Op(Ora, Byte(0x7F));
-            Branch(Bmi, positive);
-            Op(Lda, Byte(0));
-            Place(positive);
-        }
-        else
-            Op(Lda, Byte(0));
-        Op(Sta, d.Hi);
-    }
-
     private void Gen16(Expr e, Loc d)
     {
         if (e.ConstValue is long c)
@@ -662,6 +591,14 @@ public sealed partial class CodeGen
                 ShiftByBytes(b, (int)b.Right.ConstValue!.Value, d);
                 return;
 
+            case BinaryExpr b when WidenedByte(b) is { } widened:
+                WidenedShift(widened, (int)b.Right.ConstValue!.Value, d);
+                return;
+
+            case BinaryExpr b when IsShiftBySeven(b):
+                ShiftBySeven(b, d);
+                return;
+
             case BinaryExpr b when b.Op is TokenKind.Shl or TokenKind.Shr:
                 Gen16(b.Left, d);
                 for (int i = 0; i < b.Right.ConstValue; i++)
@@ -670,6 +607,12 @@ public sealed partial class CodeGen
                     else if (b.Type.IsSigned) { Op(Lda, d.Hi); Op(Cmp, Byte(0x80)); Op(Ror, d.Hi); Op(Ror, d.Lo); }
                     else { Op(Lsr, d.Hi); Op(Ror, d.Lo); }
                 }
+                return;
+
+            case BinaryExpr b when WidenedShiftPlusByte(b, d) is var (shifted, added):
+                // ((i as u16) << 4) + e with e an unsigned byte: the shift into d, then d += e (spec 11).
+                Gen16(shifted, d);
+                AddByte16(b, added, d);
                 return;
 
             case BinaryExpr b when b.Op is TokenKind.Plus or TokenKind.Minus && AddsByteTo(b, d) is { } small:
@@ -906,6 +849,7 @@ public sealed partial class CodeGen
         if (b.Op == TokenKind.Plus && b.Left.ConstValue is not null && b.Right.ConstValue is null)
             b = new BinaryExpr(b.Pos, b.Op, b.Right, b.Left) { Type = b.Type };
         if (HighByteConstant(b, d)) return;
+        if (MaskByBytes(b, d)) return;
         var right = Simple2(b.Right);
         // Both operands in place: lda a / adc b / sta d, one byte at a time (spec 11). Not for
         // w = w + (u8 operand), which adds with bcc / inc.

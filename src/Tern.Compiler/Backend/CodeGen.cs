@@ -178,14 +178,22 @@ public sealed partial class CodeGen
             _ctx.FreeTemps.RemoveAt(i);
         }
         else
-        {
-            temp = new VariableSymbol($"_t{_tempCounter++}", _lastSource, size == 1 ? TernType.U8 : TernType.U16, VariableKind.Temp, _ctx.Function)
-            {
-                Dereferenced = zeroPage,
-            };
-            _ctx.Function.FrameVariables.Add(temp);
-        }
+            temp = NewTemp(size, zeroPage);
         temp.Weight += 2 * (long)Math.Pow(8, Math.Min(_loopDepth, 5));
+        return temp;
+    }
+
+    /// <summary>
+    /// A temporary of its own, never taken from or given back to the free ones: like a local, its only
+    /// store is the one the caller writes, so the optimizer can read its value from where it came from.
+    /// </summary>
+    private VariableSymbol NewTemp(int size, bool zeroPage = false)
+    {
+        var temp = new VariableSymbol($"_t{_tempCounter++}", _lastSource, size == 1 ? TernType.U8 : TernType.U16, VariableKind.Temp, _ctx.Function)
+        {
+            Dereferenced = zeroPage,
+        };
+        _ctx.Function.FrameVariables.Add(temp);
         return temp;
     }
 
@@ -353,6 +361,9 @@ public sealed partial class CodeGen
 
     /// <summary>Free temporaries of each inline function, kept between its copies, which never run at the same time.</summary>
     private readonly Dictionary<FunctionSymbol, List<VariableSymbol>> _inlineTemps = new();
+    /// <summary>Each function's temporary for a compound assignment's computed index, and those in use (a nested one takes its own).</summary>
+    private readonly Dictionary<FunctionSymbol, VariableSymbol> _indexTemps = new();
+    private readonly HashSet<VariableSymbol> _indexTempsBusy = [];
     /// <summary>The copy of an inline function's variable in a caller's frame (spec 6.2), for each caller.</summary>
     private readonly Dictionary<(FunctionSymbol Owner, VariableSymbol Original), VariableSymbol> _instances = new();
 

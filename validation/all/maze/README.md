@@ -48,11 +48,11 @@ machines: `maze.walls` (all 150 cells), `maze.dead_ends`, `maze.deepest` and an 
 The code of `maze.tern`, from the `.lines` table (the same on every machine), and the cycles of `maze.run()`
 in `tern run --profile`, which include the library calls; the whole run to the end of `main` for comparison.
 Data: the column table `COLUMN` (150 bytes, made at compile time); variables: `walls` and `stack` 300, the choices 8, the rest 6. The cycles differ between the machines only where a table crosses a page and in the library
-routines. Measured on 2026-12-02 with the batch's first commit.
+routines. Measured on 2026-12-02 with the batch's first commit, and again after V1 fixes 3 (the numbers below; `gaps.md` has those before).
 
 | Machine | Code bytes | Cycles of the logic | Cycles to the end of `main` |
 |---|---|---|---|
-| C64 | 400 | 127,423 | 201,839 |
-| Atari | 400 | 127,387 | 175,602 |
-| Apple II | 400 | 127,387 | 169,682 |
-| NES | 400 | 127,891 | 241,817 |
+| C64 | 380 | 120,420 | 194,842 |
+| Atari | 380 | 120,918 | 169,133 |
+| Apple II | 380 | 120,934 | 162,579 |
+| NES | 380 | 120,750 | 233,740 |

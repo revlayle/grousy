@@ -47,11 +47,11 @@ machines: `sort.values` (all 256), the two sums, `sort.moves` and `sort.in_order
 The code of `sort.tern`, from the `.lines` table (the same on every machine), and the cycles of `sort.run()`
 in `tern run --profile`, which include the library calls; the whole run to the end of `main` for comparison.
 Data: the gaps `GAPS` (6 bytes); variables: `values` 512 (two tables of 256), the sums, the moves and the flag 7. The cycles differ between the machines only where a table crosses a page and in the library
-routines. Measured on 2026-12-02 with the batch's first commit.
+routines. Measured on 2026-12-02 with the batch's first commit, and again after V1 fixes 3 (the numbers below; `gaps.md` has those before).
 
 | Machine | Code bytes | Cycles of the logic | Cycles to the end of `main` |
 |---|---|---|---|
-| C64 | 278 | 268,518 | 316,638 |
-| Atari | 278 | 269,709 | 290,049 |
-| Apple II | 278 | 264,990 | 282,649 |
-| NES | 278 | 264,736 | 355,759 |
+| C64 | 258 | 256,486 | 304,606 |
+| Atari | 258 | 257,674 | 278,017 |
+| Apple II | 258 | 252,958 | 270,630 |
+| NES | 258 | 252,704 | 342,458 |

@@ -495,13 +495,13 @@ fn main() {
 
 ```console
 $ tern run --target nes check_objects.tern --dump objects.used --dump 'nes.oam:16' --profile
-Main returned: 64793 cycles (5208 in main)
+Main returned: 64493 cycles (4908 in main)
 A=$00 X=$1C Y=$C3 SP=$FF PC=$C043
 objects.used $0002 u8 = 8 ($08)
 nes.oam $0200 [nes.Sprite; 64] (16 bytes):
   $0200  63 09 02 44 63 0B 02 4C 63 0D 03 84 63 0F 03 8C
 Functions (cycles include the functions they call):
-  main                            1 calls       5208 cycles
+  main                            1 calls       4908 cycles
   objects.build                   2 calls       3422 cycles
   objects.add_object             12 calls       2788 cycles
   objects.add                    16 calls       1584 cycles

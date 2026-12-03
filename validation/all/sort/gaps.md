@@ -11,3 +11,17 @@ Numbers from the C64 build.
 
 Nothing else: the sort's inner loop (`while j >= gap` with `break`, `values[j - gap]` on two tables) compiled to
 what the skill's costs page says.
+
+## V1 fixes 3
+
+The gaps above were fixed in the compiler (decision 2026-12-02, roadmap "V1 fixes 3"); the program is unchanged.
+C64 numbers, from `tern run --profile` (the per-line table: bytes, cycles once, cycles in the run).
+
+- **Gap 1, fixed** (spec 11, `w = v << 7`, as an operand of `^` with no temporary): `x ^= x << 7` is 17 bytes
+  and 26 cycles instead of 37 and 73 (`lda x+1 / lsr / lda x / ror / eor x+1 / sta x+1 / lda #0 / ror / eor x /
+  sta x`); `sort.fill` 27,153 cycles instead of 39,185.
+
+| | Code bytes | Cycles of the logic | Cycles to the end of `main` |
+|---|---|---|---|
+| Before | 278 | 268,518 | 316,638 |
+| After | 258 | 256,486 | 304,606 |
