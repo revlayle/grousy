@@ -42,6 +42,6 @@ screenshot is compared with `expected/applewin-iie.png`.
 
 ## Bytes and cycles
 
-3,837 bytes from `$0800`, and 1,093 bytes of variables (most of them `io`'s 1 KB file buffer). From the
+3,833 bytes from `$0800`, and 1,093 bytes of variables (most of them `io`'s 1 KB file buffer). From the
 `.lines` table: `draw` 171 bytes, `checksum` 80, `clear_page` 24, `read_back` 89. `checksum()` takes
 762,236 cycles for the page's 8,192 bytes (`tern bench`; `gaps.md` has it written two other ways).

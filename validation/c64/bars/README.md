@@ -47,5 +47,5 @@ runs the program for 12 million cycles and its screenshot is compared with `expe
 
 1,357 bytes from `$0801` (code, tables, the sprite and the title; the sprite is aligned to 64 bytes,
 33 bytes of padding). From the `.lines` table: the raster interrupt 101 bytes, `move_sprites` 97,
-`play` 108. A bar's interrupt takes about 60 cycles plus the wait for the next line (up to a line,
+`play` 106. A bar's interrupt takes about 60 cycles plus the wait for the next line (up to a line,
 63 cycles); the frame's interrupt about 60.

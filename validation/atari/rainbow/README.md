@@ -48,6 +48,6 @@ are compared with `expected/frame-200.txt`. With `TERN_REAL=1`, Altirra runs it 
 
 1,498 bytes from `$2000` (code, tables, the display list and the text; the display list is aligned to
 256 bytes, 76 bytes of padding), and 2,692 bytes of variables (player memory, 2 KB, and the screen).
-From the `.lines` table: `rainbow` 56 bytes, `lower` 21, `frame` 22, `move_players` 114, `play` 96.
+From the `.lines` table: `rainbow` 62 bytes, `lower` 24, `frame` 23, `move_players` 115, `play` 96.
 The rainbow's loop is 25 cycles a line before the wait for `WSYNC`, so it keeps the CPU for its 64
 lines, about 7,400 cycles a frame.
