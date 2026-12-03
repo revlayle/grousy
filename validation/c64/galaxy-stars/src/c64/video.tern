@@ -55,8 +55,8 @@ var cpu_port: u8 @ $01              // memory configuration (bits 0-2)
 var hibase: u8 @ $0288              // the KERNAL's screen page (cbm.HIBASE)
 var sprite_ptrs: [u8; 8] @ $C3F8    // read by the VIC, so written every frame
 
-data chars_bin = include_bytes("../data/chars.bin")
-data sprites_bin = include_bytes("../data/sprites.bin")
+data chars_bin = include_bytes("../../data/chars.bin")
+data sprites_bin = include_bytes("../../data/sprites.bin")
 
 fn init() {
     c64.vic.sprite_enable = 0
