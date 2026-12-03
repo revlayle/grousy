@@ -255,7 +255,7 @@ fn run() -> bool {
                 frame = 0
             }
         }
-        video.set_sprite(0, assets.SPR_PLAYER_0 + frame, player.COLOR, STAR_X, STAR_Y)
+        video.set_sprite(0, assets.SPR_PLAYER_0 + frame, video.PLAYER_COLOR, STAR_X, STAR_Y)
         if blink == 0 {
             video.message(FIRE_ROW, FIRE_COL, addr(press_fire), TEXT_COLOR)
         } else if blink == BLINK_FRAMES {

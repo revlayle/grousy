@@ -9,7 +9,6 @@ import player
 import stars
 import explode
 import score
-import assets
 
 const MAX: u8 = 6
 const BOX: u8 = 12                  // collision box size [TUNE]
@@ -22,8 +21,6 @@ const FAR: u8 = 5                   // spawn: a star outside the 9x9 tiles aroun
 const TURN_FRAMES: u8 = 4           // [TUNE] one heading step towards the player every 4 frames
 const SPIN_DELAY: u8 = 3            // [TUNE] game frames per picture (1 while hurled)
 const SPIN_FRAMES: u8 = 6
-const COLOR: u8 = 2                 // red
-const FRAME_0: u8 = assets.SPR_HOSTILE_0       // first spin frame (for the assembly in draw())
 // [TUNE] hurl: 6 px/f for 16 frames (96 px)
 const HURL_SPEED: i8 = 96
 const HURL_DIAG: i8 = 68
@@ -80,8 +77,6 @@ var blasts: u8                      // hurl explosions
 var pushes: u8                      // respawn pushes started
 var hurl_x: u16                     // box x at the last hurl
 var blast_x: u16                    // box x where the last hurled hostile exploded
-
-data sprite_of: [u8; MAX] = [1, 2, 3, 4, 5, 6]     // slot -> sprite (for the assembly in draw())
 
 fn start_galaxy(galaxy: u8) {
     for i in 0..MAX {
@@ -569,47 +564,7 @@ fn free(i: u8) {
     video.hide_sprite(i + 1)
 }
 
-asm fn draw() {
-    // Sprite shadows of the hostiles in use (sprite = slot + 1), as video.set_sprite does: the frame starts
-    // BOX_INSET px up and left of the box, hardware x = px + 24, y = py + 58. FREE slots were hidden by free().
-    // Assembly: video.set_sprite costs about 250 cycles a call.
-    ldx #0
-.slot:
-    lda state,x
-    beq .next
-    ldy sprite_of,x
-    lda anim_frame,x
-    clc
-    adc #FRAME_0
-    sta video.spr_ptr,y
-    lda #COLOR
-    sta video.spr_col,y
-    lda y,x
-    clc
-    adc #58 - BOX_INSET
-    sta video.spr_y,y
-    lda x,x
-    clc
-    adc #24 - BOX_INSET
-    sta video.spr_x,y
-    lda x+MAX,x
-    adc #0
-    beq .low
-    lda video.spr_msb
-    ora video.sprite_bit,y
-    sta video.spr_msb
-    jmp .enable
-.low:
-    lda video.sprite_bit,y
-    eor #255
-    and video.spr_msb
-    sta video.spr_msb
-.enable:
-    lda video.spr_ena
-    ora video.sprite_bit,y
-    sta video.spr_ena
-.next:
-    inx
-    cpx #MAX
-    bne .slot
+fn draw() {
+    // Sprites of the hostiles in use (sprite = slot + 1), drawn by the front end. FREE slots were hidden by free().
+    video.draw_hostiles()
 }

@@ -95,9 +95,9 @@ fn how_to_play() -> bool {
             ch += 4
         }
     }
-    video.set_sprite(0, assets.SPR_PLAYER_0, player.COLOR, SPR_X, HOW_PLAYER_Y)
-    video.set_sprite(1, assets.SPR_HOSTILE_0, hostiles.COLOR, SPR_X, HOW_HOSTILE_Y)
-    video.set_sprite(7, assets.SPR_QUASAR_0, quasar.COLOR, SPR_X, HOW_QUASAR_Y)
+    video.set_sprite(0, assets.SPR_PLAYER_0, video.PLAYER_COLOR, SPR_X, HOW_PLAYER_Y)
+    video.set_sprite(1, assets.SPR_HOSTILE_0, video.HOSTILE_COLOR, SPR_X, HOW_HOSTILE_Y)
+    video.set_sprite(7, assets.SPR_QUASAR_0, video.QUASAR_COLOR, SPR_X, HOW_QUASAR_Y)
     return wait(HOW_FRAMES)
 }
 
@@ -124,7 +124,7 @@ fn scoring() -> bool {
     put_char(18, ICON_COL, assets.CHAR_LIVES, assets.CHAR_LIVES_COLOR)
     put_value(18, TEXT_COL + 14, score.EXTRA_LIFE_FIRST >> 8, score.EXTRA_LIFE_FIRST & $FF)
     put_value(19, TEXT_COL + 11, score.EVERY_MID, score.EVERY_LO)
-    video.set_sprite(1, assets.SPR_HOSTILE_0, hostiles.COLOR, SPR_X, SCORE_HOSTILE_Y)
+    video.set_sprite(1, assets.SPR_HOSTILE_0, video.HOSTILE_COLOR, SPR_X, SCORE_HOSTILE_Y)
     return wait(SCORING_FRAMES)
 }
 

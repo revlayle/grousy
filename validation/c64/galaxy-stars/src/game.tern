@@ -21,7 +21,7 @@ const TEST = false
 // [TUNE] game flow
 const START_FRAMES: u8 = 100        // GALAXY nn for 2 s while the stars appear, one per frame
 const CLEAR_FRAMES: u8 = 150        // GALAXY CLEAR and the time bonus for 3 s
-const MSG_COLOR: u8 = 1
+const MSG_COLOR: u8 = video.MSG_COLOR
 const START_ROW: u8 = 9             // GALAXY nn, above the player
 const START_COL: u8 = 15
 var galaxy_text: [u8; _] = screen"GALAXY 00\0"

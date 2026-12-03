@@ -5,6 +5,7 @@ import mem
 import assets
 import tilemap
 import explode
+import hostiles
 import stars
 import sound
 
@@ -17,6 +18,15 @@ const QUASAR_SPRITE_BIT: u8 = 0b1000_0000  // sprite 7 (the quasar) is multicolo
 const COLOR_SPRITE_MC0: u8 = 1      // $D025, art symbol '2' in msprites: white (the quasar's core)
 const COLOR_SPRITE_MC1: u8 = 3      // $D026, art symbol '3' in msprites: cyan (the quasar's jets)
 const COLOR_HUD: u8 = 1             // hi-res text, must be 0-7
+const MSG_COLOR: u8 = 1             // messages over the playfield (game.tern): white
+// the player (player.tern): yellow; boost glow, white, yellow, orange, yellow, every 2 frames; losing a life;
+// invincibility (spec section 9, [art phase]): white, yellow, light green, cyan, light blue, purple, light red,
+// orange
+const PLAYER_COLOR: u8 = 7
+data player_glow: [u8; _] = [1, 7, 8, 7]
+data player_die: [u8; _] = [1, 2, 7, 0]
+data player_invincible: [u8; _] = [1, 7, 13, 3, 14, 4, 10, 8]
+const QUASAR_COLOR: u8 = 14         // light blue disc; multicolor sprite, white core and cyan jets
 const MC: u8 = 8                    // color RAM bit 3: the cell is multicolor
 
 // ---- memory (spec section 3) ----
@@ -705,4 +715,54 @@ fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
 
 fn hide_sprite(n: u8) {
     spr_ena &= ~sprite_bit[n]
+}
+
+// ---- the hostiles' sprites (hostiles.draw) ----
+const HOSTILE_COLOR: u8 = 2         // red
+const HOSTILE_FRAME_0: u8 = assets.SPR_HOSTILE_0    // first spin frame (for the assembly in draw_hostiles())
+data hostile_sprite: [u8; hostiles.MAX] = [1, 2, 3, 4, 5, 6]     // slot -> sprite (for draw_hostiles())
+
+asm fn draw_hostiles() {
+    // Sprite shadows of the hostiles in use (hostiles.draw; sprite = slot + 1), as set_sprite does: the frame
+    // starts BOX_INSET px up and left of the box, hardware x = px + 24, y = py + 58. FREE slots were hidden by
+    // hostiles.free(). Assembly: set_sprite costs about 250 cycles a call.
+    ldx #0
+.slot:
+    lda hostiles.state,x
+    beq .next
+    ldy hostile_sprite,x
+    lda hostiles.anim_frame,x
+    clc
+    adc #HOSTILE_FRAME_0
+    sta spr_ptr,y
+    lda #HOSTILE_COLOR
+    sta spr_col,y
+    lda hostiles.y,x
+    clc
+    adc #58 - hostiles.BOX_INSET
+    sta spr_y,y
+    lda hostiles.x,x
+    clc
+    adc #24 - hostiles.BOX_INSET
+    sta spr_x,y
+    lda hostiles.x+hostiles.MAX,x
+    adc #0
+    beq .low
+    lda spr_msb
+    ora sprite_bit,y
+    sta spr_msb
+    jmp .enable
+.low:
+    lda sprite_bit,y
+    eor #255
+    and spr_msb
+    sta spr_msb
+.enable:
+    lda spr_ena
+    ora sprite_bit,y
+    sta spr_ena
+.next:
+    inx
+    cpx #hostiles.MAX
+    bne .slot
 }
