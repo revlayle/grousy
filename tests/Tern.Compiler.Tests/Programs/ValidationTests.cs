@@ -29,7 +29,7 @@ public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output
     {
         // Idle input: the title, HOW TO PLAY, SCORING, then the demo, which plays the game; frame 3000 is in the demo.
         // Frames are counted by the raster interrupt, from when the game enables it.
-        string dir = FindValidation("c64", "galaxy-stars");
+        string dir = FindValidation("all", "galaxy-stars");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
         const int frames = 3000;
@@ -47,7 +47,7 @@ public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output
         // The split (roadmap V1, Galaxy Stars on the other machines): the modules in src/ are the game logic for every
         // machine, so they import no platform module and place nothing at a fixed address; what a machine needs
         // (its addresses, art and colors) comes from its front end in src/<platform>/, by name.
-        string src = Path.Combine(FindValidation("c64", "galaxy-stars"), "src");
+        string src = Path.Combine(FindValidation("all", "galaxy-stars"), "src");
         var bad = new List<string>();
         foreach (string file in Directory.GetFiles(src, "*.tern"))
         {
@@ -220,7 +220,7 @@ public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output
     public void Galaxy_stars_plays_its_demo_in_vice()
     {
         // 60 million cycles: about 3050 frames, in the demo, as the emulator's run above.
-        string dir = FindValidation("c64", "galaxy-stars");
+        string dir = FindValidation("all", "galaxy-stars");
         string path = Path.Combine(dir, "src", "main.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
         string work = Directory.CreateTempSubdirectory("tern-real-").FullName;

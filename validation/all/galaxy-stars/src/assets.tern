@@ -1,5 +1,5 @@
-// Constants from ../src/gen_assets.p8 (written by ../tools/gfx.py), copied by hand: gfx.py has no
-// Tern output yet. Only the ones the ported modules use so far. Keep them equal to gen_assets.p8.
+// The art's names, shared by every front end (the art is the same on every machine). Constants from
+// ../src/gen_assets.p8 (written by ../tools/gfx.py), copied by hand: gfx.py has no Tern output yet. Only the ones the ported modules use so far. Keep them equal to gen_assets.p8.
 
 const FIRST_CHAR: u8 = 64           // chars.bin starts at this char code
 

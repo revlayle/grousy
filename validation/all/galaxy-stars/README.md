@@ -12,8 +12,8 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   `gaps.md` (the port's gap log).
 - **Layout** (the split, roadmap V1 "Galaxy Stars on the Atari, the Apple II and the NES", first batch): the
   modules in `src/` are the game logic, shared by every machine (`main`, `game`, `demo`, `stars`, `explode`,
-  `hostiles`, `player`, `quasar`, `score`, `tilemap`); the C64 front end is in `src/c64/` (`video`, `input`,
-  `sound`, `assets`, `title`, `pages`), found through the platform folder (spec 2.2). The shared modules import
+  `hostiles`, `player`, `quasar`, `score`, `tilemap`, and `assets`, the art's names); the C64 front end is in
+  `src/c64/` (`video`, `input`, `sound`, `title`, `pages`), found through the platform folder (spec 2.2). The shared modules import
   no platform module and place nothing at a fixed address (`Galaxy_stars_shared_modules_name_no_machine`); what
   they need from a machine they name in the front end, listed below.
 - **Build:** `tern --target c64 src/main.tern -o galaxy-stars.prg`: 18,605 bytes, `$0801-$50AD` (18,554 before
@@ -49,7 +49,6 @@ What the shared modules call or read, so what each platform folder provides with
 - **`input`:** `read`, `held`, `pressed`, `UP`/`DOWN`/`LEFT`/`RIGHT`/`FIRE`/`STOP`, `pilot`, `start_pilot`,
   `stop_pilot`, `seed_random` (sets `stars.rnd_*`).
 - **`sound`:** `init`, `play` and the effect names.
-- **`assets`:** the sprite frames `SPR_PLAYER_0`, `SPR_DIE_0`-`2`, `SPR_QUASAR_0`.
 - **`title`:** `run`, `game_over` (after `score.update_high`); **`pages`:** `how_to_play`, `scoring`.
 
 Messages arrive as C64 screen codes (`screen"..."` in `game.tern` and `demo.tern`), and a message's place is a
