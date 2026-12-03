@@ -1,8 +1,10 @@
-// Galaxy Stars, a C64 action game: the Tern port of ../src/main.p8.
+// Galaxy Stars, an action game: the Tern port of ../src/main.p8. The modules in this folder are the game logic,
+// shared by every machine; each machine's front end (video, input, sound, assets, title, pages) is in its platform
+// folder, c64/ for the C64 (spec 2.2).
 // Startup and the attract cycle (title, pages, demo); the game flow itself is in game.tern.
 // Not ported: main.p8's self-tests (TEST, DEBUG_HUD, PROFILE and their readouts).
 import video
-import stars
+import input
 import score
 import sound
 import title
@@ -25,6 +27,7 @@ fn main() {
             }
             game.galaxy_clear()
         }
+        score.update_high()
         title.game_over()
     }
 }
@@ -49,5 +52,5 @@ fn attract() {
     video.wait_frame()
     video.clear_screen()
     video.game_mode()
-    stars.seed()
+    input.seed_random()
 }

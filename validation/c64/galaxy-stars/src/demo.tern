@@ -15,6 +15,7 @@ import hostiles
 import explode
 import score
 import game
+import tilemap
 
 // [TUNE]
 const PLAY_FRAMES: u16 = 1500       // 30 s of play
@@ -358,7 +359,7 @@ fn safe_spot(c: u8, r: u8) -> bool {
         c0 -= 1
     }
     var c1: u8 = c
-    if c1 != video.MAP_W - 1 {
+    if c1 != tilemap.MAP_W - 1 {
         c1 += 1
     }
     var r0: u8 = r
@@ -366,16 +367,16 @@ fn safe_spot(c: u8, r: u8) -> bool {
         r0 -= 1
     }
     var r1: u8 = r
-    if r1 != video.MAP_H - 1 {
+    if r1 != tilemap.MAP_H - 1 {
         r1 += 1
     }
     for rr in r0..=r1 {
-        var idx: u8 = video.row_start[rr] + c0
+        var idx: u8 = tilemap.row_start[rr] + c0
         for _ in 0..(c1 - c0 + 1) {
             if explode.cover[idx] != 0 {
                 return false
             }
-            var t: u8 = video.tiles[idx]
+            var t: u8 = tilemap.tiles[idx]
             if t != 0 {
                 var s: u8 = stars.state[t - 1]
                 if s == stars.COUNTDOWN || s == stars.WARNING {

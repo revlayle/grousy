@@ -6,6 +6,7 @@
 // real_pressed, and a fire press there sets demo.quit.
 import c64
 import demo
+import stars
 
 const SCRIPTED = false
 
@@ -85,4 +86,13 @@ fn scripted() -> u8 {
     }
     script_left -= 1
     return script[script_pos - 1]
+}
+
+fn seed_random() {
+    // Seed the stars' random numbers when fire starts a game: from the raster line and
+    // CIA 1's timer A, as math.rndseed(mkword(c64.CIA1TAL, c64.RASTER), mkword(c64.RASTER, c64.CIA1TAH)).
+    stars.rnd_b = c64.vic.raster
+    stars.rnd_a = c64.cia1.timer_a.hi
+    stars.rnd_c = c64.cia1.timer_a.lo
+    stars.rnd_x = c64.vic.raster
 }

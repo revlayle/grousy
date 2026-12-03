@@ -1,0 +1,9 @@
+// The tile map (spec section 4): the playfield's 20 x 12 tiles, shared by the game logic and each machine's
+// drawing. From ../src/video.p8 (the tile map part), as smashy smashy's tilemap. The front end places the map
+// (video.TILES_AT): on the C64 in the free memory of the VIC bank, where compare.py reads it.
+import video
+
+const MAP_W: u8 = 20
+const MAP_H: u8 = 12
+var tiles: [u8; MAP_W * MAP_H] @ video.TILES_AT     // 0 = empty, 1 + i = stationary star i
+data row_start: [u8; _] = [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220]

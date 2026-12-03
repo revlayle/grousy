@@ -1,8 +1,12 @@
 // VIC setup (bank 3), charset and sprite upload, HUD labels, sprite shadows and the frame IRQ.
 // Port of ../src/video.p8. Not ported: the DEBUG_HUD self-test switch.
 import c64
+import text
 import mem
 import assets
+import tilemap
+import explode
+import hostiles
 import stars
 import sound
 
@@ -15,6 +19,15 @@ const QUASAR_SPRITE_BIT: u8 = 0b1000_0000  // sprite 7 (the quasar) is multicolo
 const COLOR_SPRITE_MC0: u8 = 1      // $D025, art symbol '2' in msprites: white (the quasar's core)
 const COLOR_SPRITE_MC1: u8 = 3      // $D026, art symbol '3' in msprites: cyan (the quasar's jets)
 const COLOR_HUD: u8 = 1             // hi-res text, must be 0-7
+const MSG_COLOR: u8 = 1             // messages over the playfield (game.tern): white
+// the player (player.tern): yellow; boost glow, white, yellow, orange, yellow, every 2 frames; losing a life;
+// invincibility (spec section 9, [art phase]): white, yellow, light green, cyan, light blue, purple, light red,
+// orange
+const PLAYER_COLOR: u8 = 7
+data player_glow: [u8; _] = [1, 7, 8, 7]
+data player_die: [u8; _] = [1, 2, 7, 0]
+data player_invincible: [u8; _] = [1, 7, 13, 3, 14, 4, 10, 8]
+const QUASAR_COLOR: u8 = 14         // light blue disc; multicolor sprite, white core and cyan jets
 const MC: u8 = 8                    // color RAM bit 3: the cell is multicolor
 
 // ---- memory (spec section 3) ----
@@ -25,12 +38,11 @@ const SPRITE_DATA = $E800
 const HUD_FONT_CHARS = 64           // ROM screen codes 0-63: @, A-Z, space, digits, punctuation
 const CHAR_SPACE: u8 = 32
 
-// ---- tile map (spec section 4) ----
-const MAP_W: u8 = 20
-const MAP_H: u8 = 12
-var tiles: [u8; MAP_W * MAP_H] @ $C400      // 0 = empty, 1 + i = stationary star i
+// ---- the tile map's drawing (the map itself is in tilemap.tern) ----
+const TILES_AT = $C400              // where tilemap.tiles is: memory in the VIC bank that the screen does not use
+const MAP_W: u8 = tilemap.MAP_W
+const MAP_H: u8 = tilemap.MAP_H
 var specks: [u8; MAP_W * MAP_H] @ $C500     // 0 = none, else (speck kind + 1) << 2 | char (0 TL, 1 TR, 2 BL, 3 BR)
-data row_start: [u8; _] = [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220]
 // screen address of the top-left char of tile column 0 in each tile row (char row 1 + 2*row)
 data tile_row_addr: [ptr u8; _] = [SCREEN + 40, SCREEN + 120, SCREEN + 200, SCREEN + 280,
                                    SCREEN + 360, SCREEN + 440, SCREEN + 520, SCREEN + 600,
@@ -51,12 +63,41 @@ data speck_char: [u8; _] = [assets.CHAR_SPECK_0, assets.CHAR_SPECK_1, assets.CHA
 const SPECK_KINDS: u8 = len(speck_char)
 const SPECK_COLOR: u8 = assets.CHAR_SPECK_0_COLOR   // hi-res cell (no MC bit): 1-px dots, own color only
 
+// The stars' other looks (stars.tern), colors with MC. Hit feedback (spec section 12), the star's own color
+// only, by kind: mostly yellow then white; yellow and white stars use white/yellow then cyan.
+const fn hit1(color: int) -> int {
+    if color == 7 {
+        return 1 | MC
+    }
+    return 7 | MC
+}
+const fn hit2(color: int) -> int {
+    if color == 1 || color == 7 {
+        return 3 | MC
+    }
+    return 1 | MC
+}
+data star_hit1: [u8; STAR_KINDS] = [hit1(assets.TILE_STAR_0_COLOR), hit1(assets.TILE_STAR_1_COLOR),
+                            hit1(assets.TILE_STAR_2_COLOR), hit1(assets.TILE_STAR_3_COLOR),
+                            hit1(assets.TILE_STAR_4_COLOR), hit1(assets.TILE_STAR_5_COLOR),
+                            hit1(assets.TILE_STAR_6_COLOR), hit1(assets.TILE_STAR_7_COLOR)]
+data star_hit2: [u8; STAR_KINDS] = [hit2(assets.TILE_STAR_0_COLOR), hit2(assets.TILE_STAR_1_COLOR),
+                            hit2(assets.TILE_STAR_2_COLOR), hit2(assets.TILE_STAR_3_COLOR),
+                            hit2(assets.TILE_STAR_4_COLOR), hit2(assets.TILE_STAR_5_COLOR),
+                            hit2(assets.TILE_STAR_6_COLOR), hit2(assets.TILE_STAR_7_COLOR)]
+// countdown: the swelling star, big and white, small and yellow
+const SWELL_BIG: u8 = assets.TILE_SWELL_1_TL
+const SWELL_BIG_COLOR: u8 = 1 | MC
+const SWELL_SMALL: u8 = assets.TILE_SWELL_0_TL
+const SWELL_SMALL_COLOR: u8 = 7 | MC
+const WARNING_COLOR: u8 = 2 | MC    // turning hostile: red
+
 var cpu_port: u8 @ $01              // memory configuration (bits 0-2)
 var hibase: u8 @ $0288              // the KERNAL's screen page (cbm.HIBASE)
 var sprite_ptrs: [u8; 8] @ $C3F8    // read by the VIC, so written every frame
 
-data chars_bin = include_bytes("../data/chars.bin")
-data sprites_bin = include_bytes("../data/sprites.bin")
+data chars_bin = include_bytes("../../data/chars.bin")
+data sprites_bin = include_bytes("../../data/sprites.bin")
 
 fn init() {
     c64.vic.sprite_enable = 0
@@ -112,9 +153,9 @@ asm fn draw_tile(col: u8 using A, row: u8 using Y) {
     sta clr+1
     txa
     clc
-    adc row_start,y
+    adc tilemap.row_start,y
     tax                             // tile index
-    lda tiles,x
+    lda tilemap.tiles,x
     beq .empty
     tay                             // star index + 1
     lda stars.shown-1,y
@@ -168,6 +209,262 @@ asm fn draw_tile(col: u8 using A, row: u8 using Y) {
     sta (clr),y
     iny
     sta (clr),y
+}
+
+fn color_tile(c: u8, r: u8, co: u8) {
+    // A star's tile in color co, its chars unchanged (stars.set_color).
+    var p: ptr u8 = tile_row_addr[r] + (c << 1)
+    p += COLOR_RAM - SCREEN         // one statement is slower (gap 26)
+    p[0] = co
+    p[1] = co
+    p[40] = co
+    p[41] = co
+}
+
+fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
+    // A star's tile with chars ch.. and color co (stars.set_look).
+    var p: ptr u8 = tile_row_addr[r] + (c << 1)
+    p[0] = ch
+    p[1] = ch + 1
+    p[40] = ch + 2
+    p[41] = ch + 3
+    p += COLOR_RAM - SCREEN
+    p[0] = co
+    p[1] = co
+    p[40] = co
+    p[41] = co
+}
+
+// ---- explosions (explode.tern): 3 x 3 tiles of art, the newest explosion's frame on each tile ----
+const COVER_AT = $C600              // where explode.cover is (compare.py reads it there)
+var owner: [u8; MAP_W * MAP_H] @ $C700     // slot of the newest explosion over each tile
+const EXPLODE_COLOR: u8 = assets.TILE_EXPLODE_0_COLOR | MC
+const EXPLODE_ART: u8 = assets.TILE_EXPLODE_0_TL    // first char of the explosion art (for the assembly)
+data stage_art: [u8; _] = [assets.TILE_EXPLODE_0_TL, assets.TILE_EXPLODE_1_TL, assets.TILE_EXPLODE_2_TL]
+
+asm fn explosion_start(c: u8 using A, r: u8 using Y) -> u8 {
+    // Explosion start (explode.start), the tiles of the area c0-c1, r0-r1 (set by explode.area_at) around centre
+    // tile (c, r): the flash art (stored tile by tile, row by row, 4 chars each), one more in explode.cover,
+    // explode.cur_slot in owner, and the stars there listed in explode.caught_stars. Returns how many stars.
+    // Assembly: 36 chars and 36 colors (frame time).
+    var mid_c: u8
+    var mid_r: u8
+    var tr: u8
+    var tc: u8
+    var ch: u8
+    var n: u8
+    var scr: ptr u8
+    var clr: ptr u8
+    sta mid_c
+    sty mid_r
+    lda #0
+    sta n
+    lda explode.r0
+    sta tr
+.row:
+    // first char of the row's first tile: art + ((tr - r + 1) * 3 + (c0 - c + 1)) * 4
+    lda tr
+    sec
+    sbc mid_r
+    clc
+    adc #1                  // 0-2
+    sta ch
+    asl
+    clc
+    adc ch               // * 3
+    sta ch
+    lda explode.c0
+    sec
+    sbc mid_c
+    clc
+    adc #1                  // 0-2
+    clc
+    adc ch
+    asl
+    asl
+    clc
+    adc #EXPLODE_ART
+    sta ch
+    // screen and color RAM pointers of tile (c0, tr)
+    ldy tr
+    lda explode.c0
+    sta tc
+    asl
+    clc
+    adc tile_row_addr,y
+    sta scr
+    sta clr
+    lda tile_row_addr+MAP_H,y      // the high bytes
+    adc #0
+    sta scr+1
+    clc
+    adc #COLOR_PAGES
+    sta clr+1
+.tile:
+    ldy tr
+    lda tilemap.row_start,y
+    clc
+    adc tc
+    tax                     // tile index
+    inc explode.cover,x
+    lda explode.cur_slot
+    sta owner,x             // the newest explosion here
+    lda tilemap.tiles,x
+    beq .art
+    ldy n
+    sec
+    sbc #1
+    sta explode.caught_stars,y
+    inc n
+.art:
+    lda ch
+    ldy #0
+    sta (scr),y
+    clc
+    adc #1
+    iny
+    sta (scr),y
+    adc #1
+    ldy #40
+    sta (scr),y
+    adc #1
+    iny
+    sta (scr),y
+    lda #EXPLODE_COLOR
+    ldy #0
+    sta (clr),y
+    iny
+    sta (clr),y
+    ldy #40
+    sta (clr),y
+    iny
+    sta (clr),y
+    // next tile in the row
+    lda tc
+    cmp explode.c1
+    beq .rowdone
+    inc tc
+    lda ch
+    clc
+    adc #4
+    sta ch
+    lda scr
+    clc
+    adc #2
+    sta scr
+    sta clr
+    bcc .tile
+    inc scr+1
+    inc clr+1
+    jmp .tile
+.rowdone:
+    lda tr
+    cmp explode.r1
+    beq .done
+    inc tr
+    jmp .row
+.done:
+    lda n
+}
+
+asm fn explosion_step(c: u8 using A, r: u8 using Y) {
+    // Animation step of explosion explode.cur_slot (explode.step) around centre tile (c, r), area c0-c1, r0-r1
+    // (set by explode.area_at): the chars of its stage's frame, only on the tiles it owns (the colors stay).
+    // Assembly.
+    var mid_c: u8
+    var mid_r: u8
+    var tr: u8
+    var tc: u8
+    var ch: u8
+    var scr: ptr u8
+    var art_base: u8                // first char of the stage's frame
+    sta mid_c
+    sty mid_r
+    ldx explode.cur_slot
+    ldy explode.stage,x
+    lda stage_art,y
+    sta art_base
+    lda explode.r0
+    sta tr
+.row:
+    // first char of the row's first tile: art_base + ((tr - r + 1) * 3 + (c0 - c + 1)) * 4
+    lda tr
+    sec
+    sbc mid_r
+    clc
+    adc #1
+    sta ch
+    asl
+    clc
+    adc ch
+    sta ch
+    lda explode.c0
+    sec
+    sbc mid_c
+    clc
+    adc #1
+    clc
+    adc ch
+    asl
+    asl
+    clc
+    adc art_base
+    sta ch
+    ldy tr
+    lda explode.c0
+    sta tc
+    asl
+    clc
+    adc tile_row_addr,y
+    sta scr
+    lda tile_row_addr+MAP_H,y
+    adc #0
+    sta scr+1
+.tile:
+    ldy tr
+    lda tilemap.row_start,y
+    clc
+    adc tc
+    tax
+    lda owner,x
+    cmp explode.cur_slot
+    bne .next
+    lda ch
+    ldy #0
+    sta (scr),y
+    clc
+    adc #1
+    iny
+    sta (scr),y
+    adc #1
+    ldy #40
+    sta (scr),y
+    adc #1
+    iny
+    sta (scr),y
+.next:
+    lda tc
+    cmp explode.c1
+    beq .rowdone
+    inc tc
+    lda ch
+    clc
+    adc #4
+    sta ch
+    lda scr
+    clc
+    adc #2
+    sta scr
+    bcc .tile
+    inc scr+1
+    jmp .tile
+.rowdone:
+    lda tr
+    cmp explode.r1
+    beq .done
+    inc tr
+    jmp .row
+.done:
 }
 
 fn draw_playfield() {
@@ -322,6 +619,26 @@ fn message(row: u8, col: u8, s: ptr u8, color: u8) {
     mem.fill(scr + (COLOR_RAM - SCREEN), color, i)
 }
 
+fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
+    // A value in hundreds (put_hundreds) as a message at a char row (the time bonus).
+    var a: ptr u8 = row_addr(row) + col
+    var n: u8 = put_hundreds(a, bcd_mid, bcd_lo)
+    mem.fill(a + (COLOR_RAM - SCREEN), color, n)
+}
+
+fn hud_clear(col: u8, n: u8) {
+    // n spaces at a column of the HUD row (PAUSED's columns after a pause).
+    var scr: ptr u8 = SCREEN
+    mem.fill(scr + col, CHAR_SPACE, n)
+}
+
+fn test_readout(x: u16, y: u8) {
+    // game.TEST: the frame count in hex at the top right, and the player's x and y in HUD columns 18-23.
+    text.hex8(SCREEN + 38, frames)
+    text.hex16(SCREEN + 18, x)
+    text.hex8(SCREEN + 22, y)
+}
+
 fn restore_tiles(row: u8, col: u8, n: u8) {
     // Redraw the tiles under n chars of a message at char row 1-24, starting at col.
     var trow: u8 = (row - 1) >> 1
@@ -419,4 +736,54 @@ fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
 
 fn hide_sprite(n: u8) {
     spr_ena &= ~sprite_bit[n]
+}
+
+// ---- the hostiles' sprites (hostiles.draw) ----
+const HOSTILE_COLOR: u8 = 2         // red
+const HOSTILE_FRAME_0: u8 = assets.SPR_HOSTILE_0    // first spin frame (for the assembly in draw_hostiles())
+data hostile_sprite: [u8; hostiles.MAX] = [1, 2, 3, 4, 5, 6]     // slot -> sprite (for draw_hostiles())
+
+asm fn draw_hostiles() {
+    // Sprite shadows of the hostiles in use (hostiles.draw; sprite = slot + 1), as set_sprite does: the frame
+    // starts BOX_INSET px up and left of the box, hardware x = px + 24, y = py + 58. FREE slots were hidden by
+    // hostiles.free(). Assembly: set_sprite costs about 250 cycles a call.
+    ldx #0
+.slot:
+    lda hostiles.state,x
+    beq .next
+    ldy hostile_sprite,x
+    lda hostiles.anim_frame,x
+    clc
+    adc #HOSTILE_FRAME_0
+    sta spr_ptr,y
+    lda #HOSTILE_COLOR
+    sta spr_col,y
+    lda hostiles.y,x
+    clc
+    adc #58 - hostiles.BOX_INSET
+    sta spr_y,y
+    lda hostiles.x,x
+    clc
+    adc #24 - hostiles.BOX_INSET
+    sta spr_x,y
+    lda hostiles.x+hostiles.MAX,x
+    adc #0
+    beq .low
+    lda spr_msb
+    ora sprite_bit,y
+    sta spr_msb
+    jmp .enable
+.low:
+    lda sprite_bit,y
+    eor #255
+    and spr_msb
+    sta spr_msb
+.enable:
+    lda spr_ena
+    ora sprite_bit,y
+    sta spr_ena
+.next:
+    inx
+    cpx #hostiles.MAX
+    bne .slot
 }

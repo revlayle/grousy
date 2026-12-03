@@ -33,20 +33,17 @@ const KNOCK_FRAMES: u8 = 6
 // [TUNE] animation
 const SPIN_FRAMES: u8 = 6
 const SPIN_DELAY: u8 = 3            // game frames per picture at normal speed (1 while boosting)
-const COLOR: u8 = 7                 // yellow
-data glow_colors: [u8; _] = [1, 7, 8, 7]    // boost glow: white, yellow, orange, yellow, every 2 frames
+const COLOR: u8 = video.PLAYER_COLOR   // and the boost glow (video.player_glow), every 2 frames
 // losing a life (spec section 8)
 const DIE_FRAMES: u8 = 50           // 1 s death effect, the player stays where it was hit
 const SAFE_FRAMES: u8 = 100         // 2 s after reappearing: hostiles and explosions can't hurt
-data die_colors: [u8; _] = [1, 2, 7, 0]
 const SAFE_BLINK_SHIFT = 2          // [TUNE] while safe the sprite is shown 4 frames, hidden 4 (safe >> 2)
 const SHRINK_START: u8 = 30         // death effect: shrinks away in 3 steps of 10 frames (SPR_DIE_0-2)
 // invincibility (spec section 9): 8 s; the color cycles every 2 frames, every 8 in the last second [TUNE]
 const INVINCIBLE_FRAMES: u16 = 400
 const INVINCIBLE_SECS: u8 = INVINCIBLE_FRAMES / 50    // HUD countdown
 const INVINCIBLE_SLOW: u16 = 50
-// [art phase] white, yellow, light green, cyan, light blue, purple, light red, orange
-data invincible_colors: [u8; _] = [1, 7, 13, 3, 14, 4, 10, 8]
+// (its colors: video.player_invincible; losing a life: video.player_die)
 
 // joystick bits (input.UP/DOWN/LEFT/RIGHT = bits 0-3) -> axis speeds. Opposite directions cancel.
 data dir_vx: [i8; _] = [0, 0, 0, 0, -SPEED, -SPEED_DIAG, -SPEED_DIAG, -SPEED,
@@ -143,7 +140,7 @@ fn update() {
     if dying != 0 {
         // the death effect plays where the player was hit; then the centre, or game over
         dying -= 1
-        color = die_colors[(dying >> 1) & 3]
+        color = video.player_die[(dying >> 1) & 3]
         anim_timer = SPIN_DELAY     // fast spin: a picture every frame
         spin()
         if dying == 0 {
@@ -198,7 +195,7 @@ fn update() {
     color = COLOR
     boosted = boost_left != 0
     if boost_left != 0 {
-        color = glow_colors[(boost_left >> 1) & 3]
+        color = video.player_glow[(boost_left >> 1) & 3]
         boost_left -= 1
         if boost_left == 0 {
             cooldown = COOLDOWN_FRAMES
@@ -211,7 +208,7 @@ fn update() {
         if invincible <= INVINCIBLE_SLOW {
             glow = (invincible.lo >> 3) & 7
         }
-        color = invincible_colors[glow]
+        color = video.player_invincible[glow]
         invincible -= 1
         inv_frames -= 1
         if inv_frames == 0 {

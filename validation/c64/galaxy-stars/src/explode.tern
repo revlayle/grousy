@@ -1,35 +1,31 @@
-// Explosions (spec section 6): the list, drawing over the 3x3 tiles, and the area checks. Port of ../src/explode.p8.
+// Explosions (spec section 6): the list and the area checks; the front end draws them over the 3x3 tiles
+// (video.explosion_start and explosion_step). Port of ../src/explode.p8.
 // An explosion covers the 3x3 tiles around its centre tile, clipped to the playfield, for FRAMES frames. Stationary
 // stars in those tiles are set off; the player and hostile stars are hit only within its round core (hits()).
 // `cover` counts the explosions over each tile: star color changes skip covered tiles, and a tile is
 // redrawn from the map only when its last explosion ends.
 // Stars caught by one explosion explode one after another: in random order, each STAGGER frames after the last.
 // Animation (spec section 12): 3 frames, flash, burst, embers. Every explosion runs the same timeline, so on a tile
-// shared by several the newest one has the brightest frame: `owner` holds the newest explosion over each tile and
-// only that one draws there. Frame time: at most one explosion steps its animation per frame.
+// shared by several the newest one has the brightest frame: the front end draws only the newest explosion over
+// each tile (on the C64, `video.owner` holds it). Frame time: at most one explosion steps its animation per frame.
 // Frame time: the tiles of an ended explosion are restored through a queue, one explosion per frame (the danger
 // ends on time); stars.update starts at most one supernova per frame (`starts`).
 import mem
 import video
 import stars
 import player
-import assets
+import tilemap
 
 const MAX: u8 = 8                   // [TUNE] explosions at once; a new one takes the oldest slot when full
 const FRAMES: u8 = 30               // [TUNE] 0.6 s, dangerous for the whole time
-const COLOR: u8 = assets.TILE_EXPLODE_0_COLOR | video.MC
-const ART: u8 = assets.TILE_EXPLODE_0_TL       // first char of the explosion art (for the assembly)
-var cover: [u8; video.MAP_W * video.MAP_H] @ $C600
-var owner: [u8; video.MAP_W * video.MAP_H] @ $C700     // slot of the newest explosion over each tile
+var cover: [u8; tilemap.MAP_W * tilemap.MAP_H] @ video.COVER_AT   // placed by the front end (compare.py reads it)
 // [TUNE] animation: flash for the first 6 frames, burst until frame 20, then embers
 const FLASH_END: u8 = 6
 const BURST_END: u8 = 20
 const MAX_LATE: u8 = 4              // an animation step waits for a quiet frame at most this many frames
-data stage_art: [u8; _] = [assets.TILE_EXPLODE_0_TL, assets.TILE_EXPLODE_1_TL, assets.TILE_EXPLODE_2_TL]
 var stage: [u8; MAX]                // animation frame drawn: 0 flash, 1 burst, 2 embers
 var step_at: [u8; MAX]              // timer value at which the next frame is due (0: no more)
-var cur_slot: u8                    // draw_area / draw_frame: the explosion being drawn
-var art_base: u8                    // draw_frame: first char of its animation frame
+var cur_slot: u8                    // video.explosion_start / explosion_step: the explosion being drawn
 
 var col: [u8; MAX]
 var row: [u8; MAX]
@@ -74,7 +70,7 @@ fn area_at(c: u8, r: u8) {
         c0 = 0
     }
     c1 = c + 1
-    if c1 == video.MAP_W {
+    if c1 == tilemap.MAP_W {
         c1 -= 1
     }
     r0 = r
@@ -82,7 +78,7 @@ fn area_at(c: u8, r: u8) {
         r0 -= 1
     }
     r1 = r + 1
-    if r1 == video.MAP_H {
+    if r1 == tilemap.MAP_H {
         r1 -= 1
     }
 }
@@ -101,7 +97,7 @@ fn start(c: u8, r: u8) {
     core_x[s] = ((c as u16) << 4) + 8
     core_y[s] = (r << 4) + 8
     area_at(c, r)
-    var n: u8 = draw_area(c, r)
+    var n: u8 = video.explosion_start(c, r)
     // shuffle, then stagger the countdowns of the stars that start one
     var j: u8 = n
     while j > 1 {
@@ -149,9 +145,8 @@ fn finish(s: u8) {
 
 fn step(s: u8) {
     cur_slot = s
-    art_base = stage_art[stage[s]]
     area_at(col[s], row[s])
-    draw_frame(col[s], row[s])
+    video.explosion_step(col[s], row[s])
 }
 
 fn restore(c: u8, r: u8) {
@@ -159,230 +154,12 @@ fn restore(c: u8, r: u8) {
     restore_area()
 }
 
-asm fn draw_area(c: u8 using A, r: u8 using Y) -> u8 {
-    // Explosion start, the tiles of the area c0-c1, r0-r1 (set by area_at) around centre tile (c, r): the flash
-    // art (stored tile by tile, row by row, 4 chars each), one more in cover, cur_slot in owner, and the stars
-    // there listed in caught_stars. Returns how many stars. Assembly: 36 chars and 36 colors (frame time).
-    var mid_c: u8
-    var mid_r: u8
-    var tr: u8
-    var tc: u8
-    var ch: u8
-    var n: u8
-    var scr: ptr u8
-    var clr: ptr u8
-    sta mid_c
-    sty mid_r
-    lda #0
-    sta n
-    lda r0
-    sta tr
-.row:
-    // first char of the row's first tile: art + ((tr - r + 1) * 3 + (c0 - c + 1)) * 4
-    lda tr
-    sec
-    sbc mid_r
-    clc
-    adc #1                  // 0-2
-    sta ch
-    asl
-    clc
-    adc ch               // * 3
-    sta ch
-    lda c0
-    sec
-    sbc mid_c
-    clc
-    adc #1                  // 0-2
-    clc
-    adc ch
-    asl
-    asl
-    clc
-    adc #ART
-    sta ch
-    // screen and color RAM pointers of tile (c0, tr)
-    ldy tr
-    lda c0
-    sta tc
-    asl
-    clc
-    adc video.tile_row_addr,y
-    sta scr
-    sta clr
-    lda video.tile_row_addr+video.MAP_H,y      // the high bytes
-    adc #0
-    sta scr+1
-    clc
-    adc #video.COLOR_PAGES
-    sta clr+1
-.tile:
-    ldy tr
-    lda video.row_start,y
-    clc
-    adc tc
-    tax                     // tile index
-    inc cover,x
-    lda cur_slot
-    sta owner,x             // the newest explosion here
-    lda video.tiles,x
-    beq .art
-    ldy n
-    sec
-    sbc #1
-    sta caught_stars,y
-    inc n
-.art:
-    lda ch
-    ldy #0
-    sta (scr),y
-    clc
-    adc #1
-    iny
-    sta (scr),y
-    adc #1
-    ldy #40
-    sta (scr),y
-    adc #1
-    iny
-    sta (scr),y
-    lda #COLOR
-    ldy #0
-    sta (clr),y
-    iny
-    sta (clr),y
-    ldy #40
-    sta (clr),y
-    iny
-    sta (clr),y
-    // next tile in the row
-    lda tc
-    cmp c1
-    beq .rowdone
-    inc tc
-    lda ch
-    clc
-    adc #4
-    sta ch
-    lda scr
-    clc
-    adc #2
-    sta scr
-    sta clr
-    bcc .tile
-    inc scr+1
-    inc clr+1
-    jmp .tile
-.rowdone:
-    lda tr
-    cmp r1
-    beq .done
-    inc tr
-    jmp .row
-.done:
-    lda n
-}
-
-asm fn draw_frame(c: u8 using A, r: u8 using Y) {
-    // Animation step of explosion cur_slot around centre tile (c, r), area c0-c1, r0-r1 (set by area_at): the
-    // chars of the frame starting at art_base, only on the tiles it owns (the colors stay). Assembly.
-    var mid_c: u8
-    var mid_r: u8
-    var tr: u8
-    var tc: u8
-    var ch: u8
-    var scr: ptr u8
-    sta mid_c
-    sty mid_r
-    lda r0
-    sta tr
-.row:
-    // first char of the row's first tile: art_base + ((tr - r + 1) * 3 + (c0 - c + 1)) * 4
-    lda tr
-    sec
-    sbc mid_r
-    clc
-    adc #1
-    sta ch
-    asl
-    clc
-    adc ch
-    sta ch
-    lda c0
-    sec
-    sbc mid_c
-    clc
-    adc #1
-    clc
-    adc ch
-    asl
-    asl
-    clc
-    adc art_base
-    sta ch
-    ldy tr
-    lda c0
-    sta tc
-    asl
-    clc
-    adc video.tile_row_addr,y
-    sta scr
-    lda video.tile_row_addr+video.MAP_H,y
-    adc #0
-    sta scr+1
-.tile:
-    ldy tr
-    lda video.row_start,y
-    clc
-    adc tc
-    tax
-    lda owner,x
-    cmp cur_slot
-    bne .next
-    lda ch
-    ldy #0
-    sta (scr),y
-    clc
-    adc #1
-    iny
-    sta (scr),y
-    adc #1
-    ldy #40
-    sta (scr),y
-    adc #1
-    iny
-    sta (scr),y
-.next:
-    lda tc
-    cmp c1
-    beq .rowdone
-    inc tc
-    lda ch
-    clc
-    adc #4
-    sta ch
-    lda scr
-    clc
-    adc #2
-    sta scr
-    bcc .tile
-    inc scr+1
-    jmp .tile
-.rowdone:
-    lda tr
-    cmp r1
-    beq .done
-    inc tr
-    jmp .row
-.done:
-}
-
 fn restore_area() {
     // Explosion end, the tiles of the area c0-c1, r0-r1 (set by area_at): one less in cover, and a tile with no
     // explosion left over it is redrawn from the map.
     var tr: u8 = r0
     while true {
-        var i: u8 = video.row_start[tr] + c0
+        var i: u8 = tilemap.row_start[tr] + c0
         var tc: u8 = c0
         while true {
             cover[i] -= 1

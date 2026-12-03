@@ -16,7 +16,7 @@ const BLINK_FRAMES: u8 = 50         // [TUNE] blinks in the last second
 const BLINK_SHIFT = 2               // [TUNE] shown 4 frames, hidden 4 (life / 4)
 const ANIM_DELAY: u8 = 4            // [TUNE] game frames per picture
 const ANIM_FRAMES: u8 = 4
-const COLOR: u8 = 14                // light blue disc; multicolor sprite, white core and cyan jets (video.tern)
+const COLOR: u8 = video.QUASAR_COLOR
 const SPRITE: u8 = 7
 const BOX: u8 = 12
 
