@@ -1394,3 +1394,12 @@ Spec 11 (four planned rows); roadmap V1 and "V1 fixes 4". From the four programs
 - **Bars gap 1, shifting a `data` table's address: not a gap.** The message says what to do (`as u16`); the skill's sprite page gets the example (in V1 fixes 4).
 - **Not gaps:** valley gap 3 (the message is clear), picture gaps 2 and 3, rainbow gaps 1 to 3, bars gaps 2 and 3 (the test harness's ProDOS files and the Atari OS's display list are test-project changes, already made).
 - **Question 210: the hardware programs hold still for their screenshots, as built.** `bars` and `rainbow` move for 255 frames and then stop while the tune goes on, `valley`'s demo stops after 241 frames, and `picture` ends with `main`; the tests check memory at frame 200, while they move. Reason: VICE's autostart and Altirra's start take a varying time, so a shot of moving objects at a set time does not match (16% of `bars`' pixels differed); the screenshot shows the program runs on the real emulator, and memory checks the motion.
+
+## 2026-12-02: jagged raster bars on the C64, and a stable-raster routine
+
+Roadmap "V1 fixes 4" and "C64 stable raster". Spec unchanged. The developer's, watching `validation/c64/bars` in VICE; taking the spec session's recommendation.
+
+- **The cause:** `bars`' left edges step by a line, since bars 6 lines apart land on bad lines (the VIC-II stops the CPU for about 40 cycles on every eighth line of the text area), and an interrupt waits for the current instruction to end, so its handler starts 0 to 7 cycles late. Not a compiler bug, but the first raster demo a user sees or writes from the skill should look right, or the edges read as a Tern defect.
+- **`bars` is fixed in V1 fixes 4,** as a program change: bars 8 lines apart, starting on a line that is not a bad line, each `$D021` write while the beam is in the side border. `rainbow`'s band ends cleanly in the same milestone (black written as its last colour).
+- **A stable-raster routine in the `c64` library is its own milestone, after V1 and before the first release,** with bad lines in `C64Chips`, a skill page on raster timing and an example. Reason: it is library and harness work, larger than a fix, and it starts with a spec session that names its interface. `align` for code is decided then, only if the routine needs it. Rejected: putting it in V1 fixes 4 (holds up the code shapes, which Galaxy Stars' ports will meet), and leaving raster timing to users (the skill would teach jagged effects).
+
