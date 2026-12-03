@@ -74,4 +74,35 @@ public partial class ValidationTests
             ("HUD (video.hud, internal codes)", Rows(r.Ram, r.Address("video.hud"), 40, 40, 0xFF)),
             ("playfield (video.screen, ANTIC's codes)", Rows(r.Ram, r.Address("video.screen"), 960, 40, 0xFF)));
     }
+
+    [Fact]
+    public void Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield()
+    {
+        // Step 2's bug: a hostile below the playfield (hurled off it) got a DLI group past the last row, so render()
+        // read video.row_set out of bounds and set a DLI bit past the display list's rows. Objects whose top is below
+        // the playfield are now not shown. A scripted game: fire on the title, then each direction for 40 frames,
+        // without and with fire (a boost hurls hostiles); the emulator's index check fails the run on a bad index.
+        // No slot ever holds two objects on overlapping rows.
+        var result = CompileGalaxyStars(Platform.Atari);
+        byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
+        byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
+        AtariChips? chips = null;
+        long last = -1;
+        int overlaps = 0;
+        Run.Of(result, maxCycles: 5010 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+            until: run =>
+            {
+                if (chips!.Frames != last)
+                {
+                    last = chips.Frames;
+                    var placed = Enumerable.Range(0, 8)
+                        .Where(k => (run.U8("sprites.ena") >> k & 1) != 0 && run.U8("sprites.slot_of", k) != 0xFF)
+                        .Select(k => (Slot: run.U8("sprites.slot_of", k), From: run.U8("sprites.need_row", k), To: run.U8("sprites.last_row", k)))
+                        .ToList();
+                    overlaps += placed.Sum(x => placed.Count(y => !x.Equals(y) && x.Slot == y.Slot && x.From <= y.To && y.From <= x.To));
+                }
+                return chips.Frames >= 5000;
+            }, bus: b => chips = new AtariChips(b, Joystick));
+        Assert.Equal(0, overlaps);
+    }
 }

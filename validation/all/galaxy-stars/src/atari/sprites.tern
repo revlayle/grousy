@@ -29,6 +29,7 @@ const MISSILES: u8 = 4              // the fifth slot
 const H: u8 = 21                    // lines
 const TOP_LINE: u8 = 32             // the scan line of playfield y 0 (screen row 1's first)
 const HUD_LINE: u8 = 24             // screen row 0's first scan line
+const BOTTOM_LINE: u8 = TOP_LINE + 192  // the first scan line after the playfield
 const LATE_LINES: u8 = 3            // lines into a row by which the DLI's moves have landed
 const ENTRIES: u8 = 8               // per copy: one per object after the first in its slot (at most 7)
 const GROUPS: u8 = 1 + ENTRIES + 6  // per copy: the HUD's, one per row with moves, one per set change (3 rows of text)
@@ -188,6 +189,9 @@ fn sort_shown() -> u8 {
             continue
         }
         var top: u8 = line[k]
+        if top >= BOTTOM_LINE {
+            continue                // below the playfield (a hurled hostile leaving it): nothing to show, and no
+        }                           // DLI past the last row
         if top < HUD_LINE {
             top = HUD_LINE          // above the screen (the C64 sprite's top is a little off it): from the HUD
         }
