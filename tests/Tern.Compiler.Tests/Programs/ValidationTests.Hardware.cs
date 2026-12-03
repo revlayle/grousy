@@ -31,7 +31,7 @@ public partial class ValidationTests
     [Fact]
     public void Bars_runs_its_raster_bars_sprites_and_tune()
     {
-        // The raster interrupts' chain, 8 bars 6 lines apart from the frame's top line, then the frame's end at
+        // The raster interrupts' chain, 8 bars 8 lines apart from the frame's top line (on a line with (line & 7) == 4), then the frame's end at
         // line 250; 200 frames, counted by that interrupt. The run stops as frame 200 starts: main has moved the
         // sprites and played the tune for frame 199, and the bars of frame 199 started at wave[199 * 2].
         const int frames = 200;
@@ -40,12 +40,13 @@ public partial class ValidationTests
         var r = Run.Of(result, maxCycles: (frames + 2) * (long)C64Chips.FrameCycles,
             until: run => run.U8("frames") == frames, bus: b => new C64Chips(b, _ => 0));
 
-        int top = Wave(199 * 2 & 255, 256, 110, 40);
+        int top = Wave(199 * 2 & 255, 256, 100, 40) & 0xF8 | 4;
         for (int k = 0; k < 8; k++)
-            Assert.True(top + 6 * k == r.U8("seen", k), $"bar {k}: the interrupt came on line {r.U8("seen", k)}, not {top + 6 * k}");
+            Assert.True(top + 8 * k == r.U8("seen", k), $"bar {k}: the interrupt came on line {r.U8("seen", k)}, not {top + 8 * k}");
+        Assert.All(Enumerable.Range(0, 8), k => Assert.NotEqual(3, r.U8("seen", k) & 7));    // never a bad line
         Assert.Equal(top, r.U8("top"));      // the run stops as frames becomes 200, before top moves
 
-        // The sprites of frame 199: x = wave[t + 16i] + 44 (bit 8 in $D010), y = wave[t / 2 + 16i] / 4 + 160.
+        // The sprites of frame 199: x = wave[t + 16i] + 44 (bit 8 in $D010), y = wave[t / 2 + 16i] / 8 + 200.
         const int t = frames - 1;
         int msb = 0;
         for (int i = 0; i < 8; i++)
@@ -53,7 +54,7 @@ public partial class ValidationTests
             int x = Wave(t + 16 * i & 255, 256, 128, 124) + 44;
             if (x > 255) msb |= 1 << i;
             Assert.Equal(x & 255, r.Ram.Bytes[0xD000 + 2 * i]);
-            Assert.Equal((Wave((t >> 1) + 16 * i & 255, 256, 128, 124) >> 2) + 160, r.Ram.Bytes[0xD001 + 2 * i]);
+            Assert.Equal((Wave((t >> 1) + 16 * i & 255, 256, 128, 124) >> 3) + 200, r.Ram.Bytes[0xD001 + 2 * i]);
         }
         Assert.NotEqual(0, msb);         // some sprites are past x = 255 at frame 199
         Assert.Equal(msb, r.Ram.Bytes[0xD010]);

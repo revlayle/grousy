@@ -14,3 +14,15 @@ Found while writing the program from the `tern` skill (V1 batch 7). To be sorted
 3. **Not a gap: a grey dot.** A first version wrote the background colour (black) again in the
    frame's interrupt at line 250, in the lower border; VICE showed a one-pixel dot there, where the
    VIC-II showed the write. The write did nothing (the last bar sets black), so it went.
+
+## V1 fixes 4
+
+The developer saw the bars' left edges step by a line in VICE (decision 2026-12-02): bars 6 lines apart
+landed on bad lines, where the VIC-II stops the CPU for about 40 cycles, and the colour change came a few
+cycles into the next line, inside the display. A program change only: the bars are 8 lines apart, each
+bar's interrupt on a line with `(line & 7) == 4` (so the top line moves in steps of a text row), the colour
+is loaded before the wait for the next line and written after a fixed wait, in that line's right border,
+and the sprites stay below the bars. Every line of the bars is one colour across the display in the VICE
+shot (checked pixel by pixel; with the wait 5 steps shorter the change shows at x = 264). The raster
+interrupt is 101 -> 116 bytes. A routine that starts a handler on the same cycle every time is its own
+milestone ("C64 stable raster").
