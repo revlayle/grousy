@@ -1,0 +1,136 @@
+// Bars: raster bars that move, eight sprites on a wave, and a tune on the SID.
+// One of V1's hardware programs (roadmap V1, batch 7). The KERNAL is switched off; a chain of raster
+// interrupts changes the background colour at each bar, and the last one of a frame moves the bars.
+// main waits for each frame, then moves the sprites and plays the next step of the tune. The bars and
+// the sprites move for HOLD frames (about 5 seconds), then stay still; the tune goes on.
+import c64
+import mem
+import text
+import tables
+
+const BARS = 8                  // bars, each LINES raster lines high
+const LINES = 6
+const TOP = 70                  // the bars' top line is TOP to TOP + 2 * SWING
+const SWING = 40
+const FRAME_LINE = 250          // the interrupt that ends a frame, in the lower border
+
+data colours: [u8; BARS] = [c64.BLUE, c64.LIGHT_BLUE, c64.CYAN, c64.WHITE, c64.CYAN, c64.LIGHT_BLUE, c64.BLUE, c64.BLACK]
+data bar_offset: [u8; BARS] = [i * LINES for i in 0..BARS]
+data bar_wave: [u8; 256] = tables.wave(256, TOP + SWING, SWING)
+data sprite_wave: [u8; 256] = tables.wave(256, 128, 124)
+data ball: [u8; 64] @ align(64) = tables.ball()
+data title = screen"TERN: RASTER BARS, SPRITES AND THE SID"
+
+// The tune: one note of the melody every STEP frames, and one of the bass every 4 notes.
+const STEP = 8
+data melody: [u16; 16] = tables.notes([60, 64, 67, 72, 67, 64, 60, 0, 62, 65, 69, 74, 69, 65, 62, 0])
+data bass: [u16; 4] = tables.notes([36, 38, 41, 43])
+const PULSE = $40
+const TRIANGLE = $10
+const GATE = 1
+
+const HOLD = 255
+
+volatile var frames: u8         // counted by the interrupt at FRAME_LINE
+var phase: u8                   // the bars' and sprites' place: the frames up to HOLD
+var bar: u8                     // the next bar the raster interrupt starts
+var top: u8                     // this frame's top line of the bars
+var seen: [u8; BARS]            // the raster line each bar's interrupt saw, last frame
+var step: u8                    // the melody's note
+var timer: u8                   // frames until the next note
+
+interrupt fn raster() {
+    c64.vic.irq_status = 1
+    if bar == BARS {
+        frames += 1
+        if phase != HOLD { phase += 1 }
+        top = bar_wave[phase << 1]
+        bar = 0
+        c64.vic.raster = top
+        return
+    }
+    var line: u8 = c64.vic.raster
+    while c64.vic.raster == line { }        // the colour changes at the start of the next line
+    c64.vic.background = colours[bar]
+    seen[bar] = line
+    bar += 1
+    if bar == BARS {
+        c64.vic.raster = FRAME_LINE
+    } else {
+        c64.vic.raster = top + bar_offset[bar]
+    }
+}
+
+// Each sprite follows the wave 16 steps of 256 behind the one before it, x from 48 to 296 (past 255, bit 8
+// in sprite_x_msb), y on a slower wave.
+fn move_sprites(t: u8) {
+    var msb: u8 = 0
+    for i in 0..8 {
+        var x: u16 = sprite_wave[t + (i << 4)] as u16 + 44
+        msb >>= 1
+        if x.hi != 0 { msb |= $80 }
+        c64.sprite_xy[i << 1] = x.lo
+        c64.sprite_xy[(i << 1) + 1] = (sprite_wave[(t >> 1) + (i << 4)] >> 2) + 160
+    }
+    c64.vic.sprite_x_msb = msb
+}
+
+fn play() {
+    if timer != 0 {
+        timer -= 1
+        if timer == 1 { c64.sid.voice1.control = PULSE }        // gate off: the release
+        return
+    }
+    timer = STEP - 1
+    var f: u16 = melody[step]
+    if f != 0 {
+        c64.sid.voice1.freq = f
+        c64.sid.voice1.control = PULSE | GATE
+    }
+    if step & 3 == 0 {
+        c64.sid.voice2.control = TRIANGLE
+        c64.sid.voice2.freq = bass[step >> 2]
+        c64.sid.voice2.control = TRIANGLE | GATE
+    }
+    step = (step + 1) & 15
+}
+
+fn main() {
+    c64.kernal_off()
+    mem.fill(c64.SCREEN, $20, 1000)
+    mem.fill(c64.COLOR, c64.WHITE, 1000)
+    text.put(c64.SCREEN, addr(title), len(title))
+    c64.vic.border = c64.BLACK
+    c64.vic.background = c64.BLACK
+
+    for i in 0..8 {
+        sprite_pointers[i] = (addr(ball) as u16 >> 6) as u8
+        c64.vic.sprite_color[i] = i + 2
+    }
+    c64.vic.sprite_enable = $FF
+
+    c64.sid.volume = 15
+    c64.sid.voice1.pulse = $0800
+    c64.sid.voice1.attack_decay = $09
+    c64.sid.voice1.sustain_release = $A4
+    c64.sid.voice2.attack_decay = $0A
+    c64.sid.voice2.sustain_release = $C8
+
+    top = bar_wave[0]
+    c64.set_irq(addr(raster))
+    c64.vic.control1 &= $7F
+    c64.vic.raster = top
+    c64.vic.irq_status = $FF
+    c64.vic.irq_enable = 1
+    c64.interrupts_on()
+
+    var last: u8 = frames
+    while true {
+        while frames == last { }
+        last = frames
+        move_sprites(phase)
+        play()
+    }
+}
+
+var sprite_pointers: [u8; 8] @ c64.SCREEN + 1016

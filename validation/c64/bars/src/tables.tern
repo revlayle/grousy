@@ -1,0 +1,33 @@
+// Tables worked out while the program compiles.
+
+// n bytes of a sine wave from base - amplitude to base + amplitude, starting at base and going up.
+const fn wave(n: int, base: int, amplitude: int) -> [int; _] {
+    return [round(base + amplitude * sin(i * TAU / n)) for i in 0..n]
+}
+
+// A filled circle in a 24 x 21 sprite: 63 bytes, three per row, and a byte of padding.
+const fn ball() -> [int; _] {
+    var t = repeat(0, 64)
+    for y in 0..21 {
+        for x in 0..24 {
+            const dx = x * 2 - 23
+            const dy = y * 2 - 20
+            if dx * dx + dy * dy <= 21 * 21 {
+                const at = y * 3 + x / 8
+                t[at] = t[at] | (128 >> (x % 8))
+            }
+        }
+    }
+    return t
+}
+
+// The SID's frequency values of MIDI notes on a PAL C64 (a clock of 985,248 Hz); 0 is a rest.
+const fn notes(midi: [int; _]) -> [int; _] {
+    var t = repeat(0, len(midi))
+    for i in 0..len(midi) {
+        if midi[i] != 0 {
+            t[i] = round(440 * pow(2, (midi[i] - 69) / 12.0) * 16777216 / 985248)
+        }
+    }
+    return t
+}

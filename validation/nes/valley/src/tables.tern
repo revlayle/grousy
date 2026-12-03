@@ -1,0 +1,17 @@
+// Tables worked out while the program compiles.
+
+// n rows from a sum of two sine waves: base + a sin(2 pi i k / n) + b sin(2 pi i m / n).
+const fn hills(n: int, base: int, a: int, k: int, b: int, m: int) -> [int; _] {
+    return [round(base + a * sin(i * k * TAU / n) + b * sin(i * m * TAU / n)) for i in 0..n]
+}
+
+// A row for each of n columns: a cloud or star in every fourth column, at a row from 2 to 13.
+const fn sky(n: int, seed: int) -> [int; _] {
+    var t = repeat(30, n)
+    for i in 0..n {
+        if (i + seed) % 4 == 0 {
+            t[i] = 2 + (i * 7 + seed * 5) % 12
+        }
+    }
+    return t
+}

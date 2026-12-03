@@ -1,0 +1,41 @@
+// The tiles, in their own bank: copied to CHR RAM once at the start.
+import nes
+
+const PLAYER = 4                        // 4 tiles: top left, top right, bottom left, bottom right
+const BIRD = 8
+
+// A 16 x 16 ball as four tiles: colour 1 inside a circle, colour 3 for a shine at its top left.
+const fn ball() -> [int; _] {
+    var t = repeat(0, 64)
+    for y in 0..16 {
+        for x in 0..16 {
+            const dx = x * 2 - 15
+            const dy = y * 2 - 15
+            var colour = 0
+            if dx * dx + dy * dy <= 15 * 15 { colour = 1 }
+            if (x - 5) * (x - 5) + (y - 5) * (y - 5) <= 3 { colour = 3 }
+            const at = (y / 8) * 32 + (x / 8) * 16 + y % 8
+            const bit = 128 >> (x % 8)
+            if colour & 1 != 0 { t[at] = t[at] | bit }
+            if colour & 2 != 0 { t[at + 8] = t[at + 8] | bit }
+        }
+    }
+    return t
+}
+
+// Tiles 0-3 for the background (empty, grass, soil, cloud), 16 bytes each: plane 0, then plane 1.
+data TILES: [u8; _] = [
+    $00, $00, $00, $00, $00, $00, $00, $00,   $00, $00, $00, $00, $00, $00, $00, $00,     // empty
+    $FF, $FF, $DB, $00, $00, $00, $00, $00,   $00, $00, $24, $FF, $FF, $FF, $FF, $FF,     // grass over soil
+    $00, $10, $00, $02, $00, $40, $00, $08,   $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF,     // soil with stones
+    $00, $3C, $7E, $FF, $FF, $7E, $00, $00,   $00, $3C, $7E, $FF, $FF, $7E, $00, $00,     // cloud or star
+]
+data PLAYER_TILES: [u8; 64] = ball()
+data BIRD_TILE: [u8; 16] = [$00, $00, $81, $42, $24, $18, $00, $00,   $00, $00, $81, $42, $24, $18, $00, $00]
+
+// With rendering off.
+fn load() {
+    nes.ppu_copy(addr(TILES), $0000, len(TILES))
+    nes.ppu_copy(addr(PLAYER_TILES), PLAYER * 16, len(PLAYER_TILES))
+    nes.ppu_copy(addr(BIRD_TILE), BIRD * 16, len(BIRD_TILE))
+}

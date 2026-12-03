@@ -162,7 +162,9 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick) : IBus, IN
     /// <c>VVBLKD</c> (the OS's frame work between them is not modelled: no shadow registers are copied); the
     /// deferred one's, <c>XITVBV</c> (<c>$E462</c>), pulls Y, X and A and returns. The vectors start as the OS sets
     /// them. Not at the ROM font (<c>$E000-$E3FF</c>), which a program may read. <c>SETVBV</c> is <c>tern run</c>'s
-    /// stand-in.
+    /// stand-in. <c>SDLST</c> points to the screen editor's display list, as after the OS's start on a 48 KB
+    /// machine (<c>$BC20</c>, 24 text rows at <c>$BC40</c>, no DLIs), so the frames before the program sets its own
+    /// list raise no display-list interrupts (V1 batch 7: the memory's start values made a list with many).
     /// </summary>
     internal static void Os(Ram ram)
     {
@@ -185,6 +187,9 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick) : IBus, IN
         SetWord(ram, 0x0200, Rti);          // VDSLST
         SetWord(ram, 0x0222, 0xE45F);       // VVBLKI: SYSVBV
         SetWord(ram, 0x0224, 0xE462);       // VVBLKD: XITVBV
+        byte[] list = [0x70, 0x70, 0x70, 0x42, 0x40, 0xBC, .. Enumerable.Repeat((byte)0x02, 23), 0x41, 0x20, 0xBC];
+        list.CopyTo(ram.Bytes, 0xBC20);
+        SetWord(ram, Sdlst, 0xBC20);
     }
 
     private static void SetWord(Ram ram, int at, int value)

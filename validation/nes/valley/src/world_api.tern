@@ -1,0 +1,5 @@
+// The interface of the worlds: each world's bank has this routine at the bank's start.
+// 'import day @ banks[DAY] implements world_api' puts a jmp there in day's bank.
+
+// Sets the palette and fills both nametables. With rendering and the NMI off.
+fn fill() @ $8000

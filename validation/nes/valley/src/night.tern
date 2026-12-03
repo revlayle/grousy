@@ -1,0 +1,15 @@
+// The night world, in its own bank: steeper dark hills under a black sky with stars.
+import nes
+import scenery
+import tables
+
+data GROUND: [u8; 64] = tables.hills(64, 20, 3, 3, 1, 7)
+data SKY: [u8; 64] = tables.sky(64, 2)
+// Black sky, dark green grass, dark soil, white stars; the player red, the birds grey.
+data PALETTE: [u8; 32] = [$0F, $1A, $07, $30,  $0F, $1A, $07, $30,  $0F, $1A, $07, $30,  $0F, $1A, $07, $30,
+                          $0F, $16, $06, $30,  $0F, $10, $10, $10,  $0F, $16, $06, $30,  $0F, $10, $10, $10]
+
+fn fill() {
+    nes.set_palette(addr(PALETTE))
+    scenery.draw(addr(GROUND), addr(SKY))
+}

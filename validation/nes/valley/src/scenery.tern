@@ -1,0 +1,36 @@
+// The two nametables of a world, in the fixed bank: 64 columns of 30 rows, side by side (512 pixels).
+// The world's tables are in its own bank, which is selected while this runs, and are read through
+// pointers.
+import nes
+
+const EMPTY = 0
+const GRASS = 1
+const SOIL = 2
+const CLOUD = 3                         // a cloud by day, a star at night: the palette decides
+
+// Each column's ground row (its grass, with soil below) and its sky row (a cloud or star there),
+// 64 bytes each. With rendering and the NMI off.
+fn draw(ground: ptr u8, sky: ptr u8) {
+    for half in 0..2 {
+        nes.ppu_address($2000 + ((half as u16) << 10))
+        var first: u8 = half << 5
+        for row in 0..30 {
+            for column in 0..32 {
+                var c: u8 = first + column
+                var tile: u8 = EMPTY
+                var top: u8 = ground[c]
+                if row == top {
+                    tile = GRASS
+                } else if row > top {
+                    tile = SOIL
+                } else if row == sky[c] {
+                    tile = CLOUD
+                }
+                nes.ppu.value = tile
+            }
+        }
+        for _ in 0..64 {
+            nes.ppu.value = 0               // the attributes: palette 0 everywhere
+        }
+    }
+}
