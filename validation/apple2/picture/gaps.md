@@ -24,3 +24,19 @@ Found while writing the program from the `tern` skill (V1 batch 7). To be sorted
    GET_EOF, GET_FILE_INFO, SET_FILE_INFO). Not a compiler gap; `tern run` stays as it is (roadmap).
 3. **Not a gap: the rose is dotted.** 256 points of a curve about 1,500 pixels long; more points would
    need a longer table, and the picture is only something to save.
+
+## V1 fixes 4
+
+Gap 1 was sorted into two code shapes (decision 2026-12-02), both made in V1 fixes 4. `w >> 15` brings
+the top bit round through the carry (`lda sum+1 / asl a / lda #0 / rol a`), and a term whose high byte is
+known to be 0 (`p[i]`, `sum >> 15`) goes into the 16-bit add from where it is, with the carry into the
+high byte. There is no rotate shape: `(sum << 1) + (sum >> 15)` stays a shift and an add. The line as
+written, measured as above with `tern bench --target apple2 --fn checksum`:
+
+| Form | Bytes | Cycles |
+|---|---|---|
+| as written, before V1 fixes 4 | 80 | 762,236 |
+| as written, after | 52 | 370,126 |
+| the rotate in `asm`, then `sum += p[i]` (above) | 46 | 311,859 |
+
+The checksum the test checks is unchanged, and computed with the new shapes.

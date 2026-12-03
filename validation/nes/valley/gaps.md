@@ -14,3 +14,16 @@ worked at the first try.
 3. **A pointer cannot be read with the loop's register.** In `scenery.draw()`, `for column in 0..32
    using Y` with `ground[c]` (`ground: ptr u8`) is an error whose message says what to do ("Use 'using X'
    for that loop"). Not a gap: the message is clear.
+
+## V1 fixes 4
+
+Gaps 1 and 2 were code shapes (decision 2026-12-02), made in V1 fixes 4:
+
+1. `bird_x[i] = (bird_x[i] + 1) & 511` stores each byte as soon as it is worked out, with no temporary
+   pair: `lda bird_x,x / clc / adc #1 / sta bird_x,x / lda bird_x+3,x / adc #0 / and #1 / sta bird_x+3,x`
+   (8 bytes and 12 cycles a bird less).
+2. `nes.oam[s].y = ...` then `nes.oam[s].x = ...` work out `s * 4` once (`lda s / asl / asl / tay`) and
+   keep it in Y for the next field; likewise the tiles and attributes in `main`.
+
+`place_sprites` 159 -> 146 bytes, the fixed bank 1,016 -> 995. The demo's and the pad's results, which
+check the birds and the sprite buffer, are unchanged.

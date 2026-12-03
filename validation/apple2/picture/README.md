@@ -46,6 +46,7 @@ and keeps it in `error`, not the result of the close after it.
 
 ## Bytes and cycles
 
-3,833 bytes from `$0800`, and 1,093 bytes of variables (most of them `io`'s 1 KB file buffer). From the
-`.lines` table: `draw` 171 bytes, `checksum` 80, `clear_page` 24, `read_back` 89. `checksum()` takes
-762,236 cycles for the page's 8,192 bytes (`tern bench`; `gaps.md` has it written two other ways).
+3,805 bytes from `$0800`, and 1,093 bytes of variables (most of them `io`'s 1 KB file buffer). From the
+`.lines` table: `draw` 171 bytes, `checksum` 52, `clear_page` 24, `read_back` 89. `checksum()` takes
+370,126 cycles for the page's 8,192 bytes (`tern bench`; 762,236 before V1 fixes 4, and `gaps.md` has it
+written two other ways).
