@@ -67,7 +67,7 @@ public class LeftoverShapeTests
         Assert.Equal("ldx i|lda arr,x|asl a|eor #$FF|sec|adc q|sta u|rts", Listing.Code(r, "shifted"));
         // An element is the sbc operand, as before.
         Assert.Equal("lda q|sec|ldx i|sbc arr,x|sta u|rts", Listing.Code(r, "element"));
-        Assert.Equal("sec|lda a|sbc b|sta rows+3|lda a+1|sbc b+1|sta rows+11|rts", Listing.Code(r, "row"));
+        Assert.Equal("lda a|sec|sbc b|sta rows+3|lda a+1|sbc b+1|sta rows+11|rts", Listing.Code(r, "row"));
         // sub's parameter is read from A only, and shifted's operand needs no temporary: neither has memory.
         Assert.DoesNotContain("sub.v", r.Result.Symbols.Keys);
         Assert.DoesNotContain(r.Result.Symbols.Keys, k => k.StartsWith("shifted._t"));

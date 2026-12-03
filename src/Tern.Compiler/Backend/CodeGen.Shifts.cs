@@ -217,6 +217,20 @@ public sealed partial class CodeGen
         Operand lo, hi;
         if (Simple2(b.Left) is { } s) (lo, hi) = s;
         else { Gen16(b.Left, d); (lo, hi) = (d.Lo, d.Hi); }
+        if (k == 15 && !(b.Op == TokenKind.Shr && b.Type.IsSigned))
+        {
+            // The one bit kept comes round through the carry (spec 11): >> 15 is lda v+1 / asl / lda #0 / rol,
+            // << 15 is lda v / lsr / lda #0 / ror, into the byte that keeps it; the other byte is 0.
+            bool left = b.Op == TokenKind.Shl;
+            Op(Lda, left ? lo : hi);
+            Emit(left ? Lsr : Asl, Accumulator);
+            Op(Lda, Byte(0));
+            Emit(left ? Ror : Rol, Accumulator);
+            Op(Sta, left ? d.Hi : d.Lo);
+            Op(Lda, Byte(0));
+            Op(Sta, left ? d.Lo : d.Hi);
+            return;
+        }
         if (b.Op == TokenKind.Shl)
         {
             Op(Lda, lo);

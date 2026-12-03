@@ -163,6 +163,15 @@ $06  1  ship.move.joy
 
 - `shape` and `pointer0` are fixed addresses: the VIC finds sprite data in 64-byte blocks of its
   16 KB bank (block 13 is `$0340`), and the pointers at the end of the screen.
+- The shape can stay in the program instead, with no copy: `data ship_shape: [u8; 64] @ align(64) = [...]`
+  (64 bytes, so it fills its block) and `pointer0 = (addr(ship_shape) as u16 >> 6) as u8`. `addr()` of a
+  `data` table is a pointer, which cannot be shifted ("Only numbers can be shifted"), so it is turned into
+  a `u16` first. This is worked out at run time, not folded to a constant: six `lsr`/`ror` pairs on a
+  two-byte temporary, 34 bytes and about 80 cycles, fine once at start-up but not in a frame loop. For a
+  constant, place the table at a fixed address and shift that: `const SHIP_AT: u16 = $2000`,
+  `data ship_shape: [u8; 64] @ SHIP_AT = [...]`, `pointer0 = (SHIP_AT >> 6) as u8` is `lda #$80 / sta`.
+  The table must be in the VIC's bank (the first 16 KB, where the program starts) and not at
+  `$1000`-`$1FFF`, where the VIC sees the character ROM.
 - I/O registers (`c64.vic`, `c64.cia1`) are volatile, so `wait_frame`'s loops read the raster
   register on every pass.
 - In `tern run` this program never leaves `wait_frame` (there is no VIC to move the raster line),

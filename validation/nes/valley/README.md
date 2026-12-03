@@ -51,6 +51,7 @@ Mesen's screenshot at frame 400 is compared with `expected/mesen.png`.
 
 ## Bytes
 
-The fixed bank 1,016 bytes (code, tables and the NMI vector), bank 0 (`art`) 216, banks 1 and 2 (`day`,
-`night`) 194 each; 262 bytes of RAM (256 of them the sprite buffer). From the `.lines` table: `frame` 33
-bytes, `buttons` 48, `move` 156, `place_sprites` 159, `show_world` and `switch_world` 54, `scenery.draw` 127.
+The fixed bank 995 bytes (code, tables and the NMI vector; 1,016 before V1 fixes 4), bank 0 (`art`) 216,
+banks 1 and 2 (`day`, `night`) 194 each; 262 bytes of RAM (256 of them the sprite buffer). From the
+`.lines` table: `frame` 33 bytes, `buttons` 48, `move` 156, `place_sprites` 146 (159 before V1 fixes 4),
+`show_world` and `switch_world` 54, `scenery.draw` 127.

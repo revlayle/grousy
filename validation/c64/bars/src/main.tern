@@ -9,10 +9,16 @@ import text
 import tables
 
 const BARS = 8                  // bars, each LINES raster lines high
-const LINES = 6
-const TOP = 70                  // the bars' top line is TOP to TOP + 2 * SWING
+const LINES = 8                 // a text row's height, so every bar's interrupt comes at the same place in the row
+const TOP = 60                  // the wave of the bars' top line goes from TOP to TOP + 2 * SWING
 const SWING = 40
 const FRAME_LINE = 250          // the interrupt that ends a frame, in the lower border
+const DELAY = 11                // the wait (5 cycles a step) that puts the colour change in the right border
+
+// The VIC-II stops the CPU for about 40 cycles on a bad line, a line where (line & 7) is the vertical scroll (3,
+// as the KERNAL left it) in the text area. A bar's interrupt comes on a line with (line & 7) == 4, so it, the line
+// it waits for and the line after it are never bad lines and its timing is the same in every bar and frame.
+const ROW_PLACE = 4
 
 data colours: [u8; BARS] = [c64.BLUE, c64.LIGHT_BLUE, c64.CYAN, c64.WHITE, c64.CYAN, c64.LIGHT_BLUE, c64.BLUE, c64.BLACK]
 data bar_offset: [u8; BARS] = [i * LINES for i in 0..BARS]
@@ -44,14 +50,19 @@ interrupt fn raster() {
     if bar == BARS {
         frames += 1
         if phase != HOLD { phase += 1 }
-        top = bar_wave[phase << 1]
+        top = (bar_wave[phase << 1] & $F8) | ROW_PLACE
         bar = 0
         c64.vic.raster = top
         return
     }
+    // The interrupt starts up to a few cycles late (it waits for main's instruction to end), so the change is
+    // timed from the start of the next line: a fixed wait puts the write in that line's right border, where
+    // the background does not show, and the bar starts cleanly on the line after it.
     var line: u8 = c64.vic.raster
-    while c64.vic.raster == line { }        // the colour changes at the start of the next line
-    c64.vic.background = colours[bar]
+    var colour: u8 = colours[bar]
+    while c64.vic.raster == line { }
+    for _ in 0..DELAY { }
+    c64.vic.background = colour
     seen[bar] = line
     bar += 1
     if bar == BARS {
@@ -62,7 +73,8 @@ interrupt fn raster() {
 }
 
 // Each sprite follows the wave 16 steps of 256 behind the one before it, x from 48 to 296 (past 255, bit 8
-// in sprite_x_msb), y on a slower wave.
+// in sprite_x_msb), y on a slower wave from 200 to 231, below the bars: the VIC reads sprites at the ends of
+// the lines they are on, which would hold up a bar's colour change.
 fn move_sprites(t: u8) {
     var msb: u8 = 0
     for i in 0..8 {
@@ -70,7 +82,7 @@ fn move_sprites(t: u8) {
         msb >>= 1
         if x.hi != 0 { msb |= $80 }
         c64.sprite_xy[i << 1] = x.lo
-        c64.sprite_xy[(i << 1) + 1] = (sprite_wave[(t >> 1) + (i << 4)] >> 2) + 160
+        c64.sprite_xy[(i << 1) + 1] = (sprite_wave[(t >> 1) + (i << 4)] >> 3) + 200
     }
     c64.vic.sprite_x_msb = msb
 }
@@ -116,7 +128,7 @@ fn main() {
     c64.sid.voice2.attack_decay = $0A
     c64.sid.voice2.sustain_release = $C8
 
-    top = bar_wave[0]
+    top = (bar_wave[0] & $F8) | ROW_PLACE
     c64.set_irq(addr(raster))
     c64.vic.control1 &= $7F
     c64.vic.raster = top

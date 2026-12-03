@@ -16,3 +16,12 @@ Found while writing the program from the `tern` skill (V1 batch 7). To be sorted
 3. **Not a gap: the band's last line.** The store of black after the last `WSYNC` lands at the start
    of the line after the band, so a few colour clocks at the band's lower corners keep its last colour.
    An effect of the timing, as on the machine.
+
+## V1 fixes 4
+
+Gap 3 (decision 2026-12-02): the band ends cleanly with black written as its last colour, a program
+change. The DLI's loop colours 63 lines and the store of black after the last `WSYNC` makes the band's
+64th line black, so the corners of the line after it keep black, not the band's last colour. The
+rainbow now ends on line 103 (`VCOUNT` 51); the bytes are unchanged. In the rewritten Altirra shot
+(`expected/altirra-800-pal.png`) every line at the band's end is one colour across; in the old one the
+four lines after the band kept its colours at both corners.

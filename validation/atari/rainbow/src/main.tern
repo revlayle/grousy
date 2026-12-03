@@ -58,10 +58,13 @@ var timer: u8
 var loud: u8                    // the melody's volume
 var low: u8                     // the bass's volume
 
-// At the title row's last line: a colour for each of the band's 64 lines, then the next DLI goes to lower().
+// At the title row's last line: a colour for each of the band's first 63 lines and black for its last, then the
+// next DLI goes to lower(). Each colour is written just after a WSYNC, a few colour clocks into the line's
+// start, so the line after a change keeps the old colour at its corners; ending the band with a black line
+// makes that black on black.
 interrupt fn rainbow() {
     var shift: u8 = phase
-    for i in 0..BAND using X {
+    for i in 0..BAND - 1 using X {
         var c: u8 = colours[(i + shift) & 63]
         atari.antic.wsync = c
         atari.gtia.colbk = c
