@@ -94,11 +94,15 @@ public static partial class Optimizer
         else if (first.Mnemonic == Tya) from = CpuState.Y;
         else return null;
         seq.Add(first);
+        // An adc or sbc counts only once the sequence itself has set the carry (clc, sec, a shift or an
+        // earlier adc/sbc), so two equal sequences always compute the same index.
+        bool carrySet = false;
         for (j = k + 1; At(j) is { } x; j++)
         {
-            bool step = x is { Mnemonic: Asl or Lsr, Mode: Accumulator } or { Mnemonic: Clc or Sec }
-                || x is { Mnemonic: Adc or Sbc or And or Ora or Eor, Mode: Immediate, Operand: Imm };
-            if (step) { seq.Add(x); continue; }
+            bool sets = x is { Mnemonic: Asl or Lsr, Mode: Accumulator } or { Mnemonic: Clc or Sec };
+            bool step = sets || x is { Mnemonic: And or Ora or Eor, Mode: Immediate, Operand: Imm }
+                || (carrySet && x is { Mnemonic: Adc or Sbc, Mode: Immediate, Operand: Imm });
+            if (step) { seq.Add(x); carrySet |= sets || x.Mnemonic is Adc or Sbc; continue; }
             var to = x.Mnemonic switch { Tax => CpuState.X, Tay => CpuState.Y, _ => CpuState.None };
             if (to == CpuState.None || to == from || seq.Count < 2) return null;
             seq.Add(x);
