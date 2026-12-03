@@ -2,7 +2,7 @@
 // Startup and the attract cycle (title, pages, demo); the game flow itself is in game.tern.
 // Not ported: main.p8's self-tests (TEST, DEBUG_HUD, PROFILE and their readouts).
 import video
-import stars
+import input
 import score
 import sound
 import title
@@ -49,5 +49,5 @@ fn attract() {
     video.wait_frame()
     video.clear_screen()
     video.game_mode()
-    stars.seed()
+    input.seed_random()
 }

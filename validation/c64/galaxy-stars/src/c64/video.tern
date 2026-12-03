@@ -27,6 +27,7 @@ const HUD_FONT_CHARS = 64           // ROM screen codes 0-63: @, A-Z, space, dig
 const CHAR_SPACE: u8 = 32
 
 // ---- the tile map's drawing (the map itself is in tilemap.tern) ----
+const TILES_AT = $C400              // where tilemap.tiles is: memory in the VIC bank that the screen does not use
 const MAP_W: u8 = tilemap.MAP_W
 const MAP_H: u8 = tilemap.MAP_H
 var specks: [u8; MAP_W * MAP_H] @ $C500     // 0 = none, else (speck kind + 1) << 2 | char (0 TL, 1 TR, 2 BL, 3 BR)
@@ -49,6 +50,35 @@ data speck_char: [u8; _] = [assets.CHAR_SPECK_0, assets.CHAR_SPECK_1, assets.CHA
                             assets.CHAR_SPECK_3, assets.CHAR_SPECK_4]
 const SPECK_KINDS: u8 = len(speck_char)
 const SPECK_COLOR: u8 = assets.CHAR_SPECK_0_COLOR   // hi-res cell (no MC bit): 1-px dots, own color only
+
+// The stars' other looks (stars.tern), colors with MC. Hit feedback (spec section 12), the star's own color
+// only, by kind: mostly yellow then white; yellow and white stars use white/yellow then cyan.
+const fn hit1(color: int) -> int {
+    if color == 7 {
+        return 1 | MC
+    }
+    return 7 | MC
+}
+const fn hit2(color: int) -> int {
+    if color == 1 || color == 7 {
+        return 3 | MC
+    }
+    return 1 | MC
+}
+data star_hit1: [u8; STAR_KINDS] = [hit1(assets.TILE_STAR_0_COLOR), hit1(assets.TILE_STAR_1_COLOR),
+                            hit1(assets.TILE_STAR_2_COLOR), hit1(assets.TILE_STAR_3_COLOR),
+                            hit1(assets.TILE_STAR_4_COLOR), hit1(assets.TILE_STAR_5_COLOR),
+                            hit1(assets.TILE_STAR_6_COLOR), hit1(assets.TILE_STAR_7_COLOR)]
+data star_hit2: [u8; STAR_KINDS] = [hit2(assets.TILE_STAR_0_COLOR), hit2(assets.TILE_STAR_1_COLOR),
+                            hit2(assets.TILE_STAR_2_COLOR), hit2(assets.TILE_STAR_3_COLOR),
+                            hit2(assets.TILE_STAR_4_COLOR), hit2(assets.TILE_STAR_5_COLOR),
+                            hit2(assets.TILE_STAR_6_COLOR), hit2(assets.TILE_STAR_7_COLOR)]
+// countdown: the swelling star, big and white, small and yellow
+const SWELL_BIG: u8 = assets.TILE_SWELL_1_TL
+const SWELL_BIG_COLOR: u8 = 1 | MC
+const SWELL_SMALL: u8 = assets.TILE_SWELL_0_TL
+const SWELL_SMALL_COLOR: u8 = 7 | MC
+const WARNING_COLOR: u8 = 2 | MC    // turning hostile: red
 
 var cpu_port: u8 @ $01              // memory configuration (bits 0-2)
 var hibase: u8 @ $0288              // the KERNAL's screen page (cbm.HIBASE)
@@ -167,6 +197,30 @@ asm fn draw_tile(col: u8 using A, row: u8 using Y) {
     sta (clr),y
     iny
     sta (clr),y
+}
+
+fn color_tile(c: u8, r: u8, co: u8) {
+    // A star's tile in color co, its chars unchanged (stars.set_color).
+    var p: ptr u8 = tile_row_addr[r] + (c << 1)
+    p += COLOR_RAM - SCREEN         // one statement is slower (gap 26)
+    p[0] = co
+    p[1] = co
+    p[40] = co
+    p[41] = co
+}
+
+fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
+    // A star's tile with chars ch.. and color co (stars.set_look).
+    var p: ptr u8 = tile_row_addr[r] + (c << 1)
+    p[0] = ch
+    p[1] = ch + 1
+    p[40] = ch + 2
+    p[41] = ch + 3
+    p += COLOR_RAM - SCREEN
+    p[0] = co
+    p[1] = co
+    p[40] = co
+    p[41] = co
 }
 
 fn draw_playfield() {

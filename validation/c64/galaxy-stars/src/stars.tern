@@ -1,11 +1,9 @@
 // Stationary stars (spec sections 4, 6 and 10): placement, background specks, player hits, countdowns.
 // Port of ../src/stars.p8.
 import sound
-import c64
 import mem
 import video
 import player
-import assets
 import explode
 import score
 import hostiles
@@ -30,20 +28,19 @@ const COUNTDOWN_FRAMES: u8 = 100    // 2 s
 const FAST_FLASH: u8 = 25           // [TUNE] last half second flashes faster
 const NO_HIT_FRAMES: u8 = 10        // [TUNE] a star counts one hit per contact
 const STAGGER: u8 = 6               // [TUNE] extra countdown frames per further star caught by one explosion
-// Hit feedback (spec section 12): the star's own color only, indexed by its own color: hits 1 and 2.
-// Mostly yellow then white; yellow and white stars use white/yellow then cyan.
-data hit1_color: [u8; _] = [7, 7, 7, 7, 7, 7, 7, 1]
-data hit2_color: [u8; _] = [1, 3, 1, 1, 1, 1, 1, 3]
-// Countdown: every kind turns into the shared swelling star, alternating its two frames (big and white,
-// small and yellow) every 8 frames; in the last half second the big one flashes white and yellow every 2 frames
+// A star's look is the front end's: a first char (video.star_char) and a color (video.star_color), kept in
+// shown_char and shown. Hit feedback (spec section 12): the star's own color only, video.star_hit1 and
+// star_hit2 by kind. Countdown: every kind turns into the shared swelling star, alternating its two frames (big
+// and small) every 8 frames; in the last half second the big one flashes in both frames' colors every 2 frames
 // (colors only: frame time, many stars can be in their last half second at once).
-const SWELL_BIG: u8 = assets.TILE_SWELL_1_TL
-const SWELL_BIG_COLOR: u8 = 1
-const SWELL_SMALL: u8 = assets.TILE_SWELL_0_TL
-const SWELL_SMALL_COLOR: u8 = 7
-// turning hostile (spec section 7): flashes red for 1 s, alternating with its own color every 4 frames
+const SWELL_BIG: u8 = video.SWELL_BIG
+const SWELL_BIG_COLOR: u8 = video.SWELL_BIG_COLOR
+const SWELL_SMALL: u8 = video.SWELL_SMALL
+const SWELL_SMALL_COLOR: u8 = video.SWELL_SMALL_COLOR
+// turning hostile (spec section 7): flashes in video.WARNING_COLOR for 1 s, alternating with its own color
+// every 4 frames
 const WARNING_FRAMES: u8 = 50
-const WARNING_COLOR: u8 = 2
+const WARNING_COLOR: u8 = video.WARNING_COLOR
 
 var col: [u8; MAX]
 var row: [u8; MAX]
@@ -52,7 +49,7 @@ var state: [u8; MAX]
 var hits: [u8; MAX]
 var timer: [u8; MAX]
 var no_hit: [u8; MAX]               // frames before this star can count a hit again
-var shown: [u8; MAX]                // color RAM value it is drawn with (MC bit included)
+var shown: [u8; MAX]                // the color it is drawn with (video.star_color, ...)
 var shown_char: [u8; MAX]           // top-left char it is drawn with (its kind, or the swelling star)
 var count: u8
 var left: u8                        // stars not destroyed yet: stationary stars plus active hostiles
@@ -71,14 +68,6 @@ var rnd_x: u8
 var rnd_c: u8 = $C2
 var rnd_a: u8 = $11
 var rnd_b: u8 = $37
-
-fn seed() {
-    // As math.rndseed(mkword(c64.CIA1TAL, c64.RASTER), mkword(c64.RASTER, c64.CIA1TAH)).
-    rnd_b = c64.vic.raster
-    rnd_a = c64.cia1.timer_a.hi
-    rnd_c = c64.cia1.timer_a.lo
-    rnd_x = c64.vic.raster
-}
 
 asm fn rnd() -> u8 {
     inc rnd_x
@@ -285,9 +274,9 @@ fn hit(i: u8, n: u8) {
     if hits[i] >= HITS_TO_NOVA {
         start_countdown(i)
     } else if hits[i] == 1 {
-        set_color(i, hit1_color[video.star_color[kind[i]] & 7])
+        set_color(i, video.star_hit1[kind[i]])
     } else {
-        set_color(i, hit2_color[video.star_color[kind[i]] & 7])
+        set_color(i, video.star_hit2[kind[i]])
     }
 }
 
@@ -323,9 +312,8 @@ fn start_countdown(i: u8) {
     set_look(i, SWELL_BIG, SWELL_BIG_COLOR)
 }
 
-fn set_color(i: u8, color: u8) {
+fn set_color(i: u8, co: u8) {
     // Recolors the star's tile (its chars stay), unless an explosion is drawn over it.
-    var co: u8 = color | video.MC
     if shown[i] == co {
         return
     }
@@ -333,19 +321,13 @@ fn set_color(i: u8, color: u8) {
     var c: u8 = col[i]
     var r: u8 = row[i]
     if explode.cover[tilemap.row_start[r] + c] == 0 {
-        var p: ptr u8 = video.tile_row_addr[r] + (c << 1)
-        p += video.COLOR_RAM - video.SCREEN    // one statement is slower (gap 26)
-        p[0] = co
-        p[1] = co
-        p[40] = co
-        p[41] = co
+        video.color_tile(c, r, co)
     }
 }
 
-fn set_look(i: u8, ch: u8, color: u8) {
+fn set_look(i: u8, ch: u8, co: u8) {
     // Redraws the star's tile with chars ch.. and color co, unless an explosion is drawn over it (draw_tile
     // uses `shown_char` and `shown` later). Nothing when both are unchanged.
-    var co: u8 = color | video.MC
     if shown[i] == co && shown_char[i] == ch {
         return
     }
@@ -354,16 +336,7 @@ fn set_look(i: u8, ch: u8, color: u8) {
     var c: u8 = col[i]
     var r: u8 = row[i]
     if explode.cover[tilemap.row_start[r] + c] == 0 {
-        var p: ptr u8 = video.tile_row_addr[r] + (c << 1)
-        p[0] = ch
-        p[1] = ch + 1
-        p[40] = ch + 2
-        p[41] = ch + 3
-        p += video.COLOR_RAM - video.SCREEN
-        p[0] = co
-        p[1] = co
-        p[40] = co
-        p[41] = co
+        video.look_tile(c, r, ch, co)
     }
 }
 
