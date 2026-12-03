@@ -17,8 +17,8 @@ MIT-licensed, as the repository.
   since the VIC reads sprite data at the ends of the lines a sprite is on, which would hold up the write.
 - **Sprites:** eight sprites, the same ball (a filled circle worked out by a `const fn`), move on a sine
   wave, each 16 steps of 256 behind the one before, below the bars (y from 200 to 231); x goes from 48
-  to 296, so some sprites are past 255
-  with bit 8 set in `$D010` (two at frame 200, five in the still picture).
+  to 296, so some sprites are past 255 with bit 8 set in `$D010` (two at frame 200, five in the still
+  picture).
 - **The SID:** voice 1 plays a 16-note melody with a pulse wave, a note every 8 frames, and voice 2 a
   bass note with a triangle wave every 4 notes; each note's gate is released a frame before the next.
 
