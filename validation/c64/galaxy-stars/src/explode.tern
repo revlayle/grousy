@@ -14,13 +14,14 @@ import video
 import stars
 import player
 import assets
+import tilemap
 
 const MAX: u8 = 8                   // [TUNE] explosions at once; a new one takes the oldest slot when full
 const FRAMES: u8 = 30               // [TUNE] 0.6 s, dangerous for the whole time
 const COLOR: u8 = assets.TILE_EXPLODE_0_COLOR | video.MC
 const ART: u8 = assets.TILE_EXPLODE_0_TL       // first char of the explosion art (for the assembly)
-var cover: [u8; video.MAP_W * video.MAP_H] @ $C600
-var owner: [u8; video.MAP_W * video.MAP_H] @ $C700     // slot of the newest explosion over each tile
+var cover: [u8; tilemap.MAP_W * tilemap.MAP_H] @ $C600
+var owner: [u8; tilemap.MAP_W * tilemap.MAP_H] @ $C700     // slot of the newest explosion over each tile
 // [TUNE] animation: flash for the first 6 frames, burst until frame 20, then embers
 const FLASH_END: u8 = 6
 const BURST_END: u8 = 20
@@ -74,7 +75,7 @@ fn area_at(c: u8, r: u8) {
         c0 = 0
     }
     c1 = c + 1
-    if c1 == video.MAP_W {
+    if c1 == tilemap.MAP_W {
         c1 -= 1
     }
     r0 = r
@@ -82,7 +83,7 @@ fn area_at(c: u8, r: u8) {
         r0 -= 1
     }
     r1 = r + 1
-    if r1 == video.MAP_H {
+    if r1 == tilemap.MAP_H {
         r1 -= 1
     }
 }
@@ -210,7 +211,7 @@ asm fn draw_area(c: u8 using A, r: u8 using Y) -> u8 {
     adc video.tile_row_addr,y
     sta scr
     sta clr
-    lda video.tile_row_addr+video.MAP_H,y      // the high bytes
+    lda video.tile_row_addr+tilemap.MAP_H,y      // the high bytes
     adc #0
     sta scr+1
     clc
@@ -218,14 +219,14 @@ asm fn draw_area(c: u8 using A, r: u8 using Y) -> u8 {
     sta clr+1
 .tile:
     ldy tr
-    lda video.row_start,y
+    lda tilemap.row_start,y
     clc
     adc tc
     tax                     // tile index
     inc cover,x
     lda cur_slot
     sta owner,x             // the newest explosion here
-    lda video.tiles,x
+    lda tilemap.tiles,x
     beq .art
     ldy n
     sec
@@ -327,12 +328,12 @@ asm fn draw_frame(c: u8 using A, r: u8 using Y) {
     clc
     adc video.tile_row_addr,y
     sta scr
-    lda video.tile_row_addr+video.MAP_H,y
+    lda video.tile_row_addr+tilemap.MAP_H,y
     adc #0
     sta scr+1
 .tile:
     ldy tr
-    lda video.row_start,y
+    lda tilemap.row_start,y
     clc
     adc tc
     tax
@@ -382,7 +383,7 @@ fn restore_area() {
     // explosion left over it is redrawn from the map.
     var tr: u8 = r0
     while true {
-        var i: u8 = video.row_start[tr] + c0
+        var i: u8 = tilemap.row_start[tr] + c0
         var tc: u8 = c0
         while true {
             cover[i] -= 1

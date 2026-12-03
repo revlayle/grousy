@@ -10,6 +10,7 @@ import explode
 import score
 import hostiles
 import quasar
+import tilemap
 
 const MAX: u8 = 55                  // [TUNE] stars at most (designer, 2026-10-18: was 45)
 // tiles kept free around the player's start (spec section 10)
@@ -136,9 +137,9 @@ fn place(n: u8) {
         var c: u8 = 0
         var r: u8 = 0
         while true {
-            c = rand_below(video.MAP_W)
-            r = rand_below(video.MAP_H)
-            if video.tiles[video.row_start[r] + c] == 0 && !in_free_area(c, r) {
+            c = rand_below(tilemap.MAP_W)
+            r = rand_below(tilemap.MAP_H)
+            if tilemap.tiles[tilemap.row_start[r] + c] == 0 && !in_free_area(c, r) {
                 break
             }
         }
@@ -148,7 +149,7 @@ fn place(n: u8) {
 }
 
 fn clear() {
-    mem.fill(addr(video.tiles), 0, len(video.tiles))
+    mem.fill(addr(tilemap.tiles), 0, len(tilemap.tiles))
     count = 0
     left = 0
     warnings = 0
@@ -167,14 +168,14 @@ fn add(c: u8, r: u8, k: u8) {
     no_hit[i] = 0
     shown[i] = video.star_color[k]
     shown_char[i] = video.star_char[k]
-    video.tiles[video.row_start[r] + c] = i + 1
+    tilemap.tiles[tilemap.row_start[r] + c] = i + 1
     count += 1
     left += 1
 }
 
 fn hide_for_reveal() {
     // Galaxy start: take the placed stars off the map (the specks stay) and shuffle the order they come back.
-    mem.fill(addr(video.tiles), 0, len(video.tiles))
+    mem.fill(addr(tilemap.tiles), 0, len(tilemap.tiles))
     for i in 0..count {
         reveal_order[i] = i
     }
@@ -196,7 +197,7 @@ fn reveal_next() {
     }
     var i: u8 = reveal_order[revealed]
     revealed += 1
-    video.tiles[video.row_start[row[i]] + col[i]] = i + 1
+    tilemap.tiles[tilemap.row_start[row[i]] + col[i]] = i + 1
     video.draw_tile(col[i], row[i])
 }
 
@@ -208,7 +209,7 @@ fn place_specks() {
     // Decoration only: specks live on the screen and in video.specks, not in the tile map.
     for i in 0..len(video.specks) {
         video.specks[i] = 0
-        if video.tiles[i] == 0 && rand_below(SPECK_ONE_IN) == 0 {
+        if tilemap.tiles[i] == 0 && rand_below(SPECK_ONE_IN) == 0 {
             video.specks[i] = (rand_below(video.SPECK_KINDS) + 1) << 2 | rand_below(4)
         }
     }
@@ -226,7 +227,7 @@ fn player_contact() {
     var r1: u8 = (py + player.BOX - 1) >> 4
     for r in r0..=r1 {
         for c in c0..=c1 {
-            var t: u8 = video.tiles[video.row_start[r] + c]
+            var t: u8 = tilemap.tiles[tilemap.row_start[r] + c]
             if t != 0 {
                 var sx: u16 = ((c as u16) << 4) + 2
                 var sy: u8 = (r << 4) + 2
@@ -331,7 +332,7 @@ fn set_color(i: u8, color: u8) {
     shown[i] = co
     var c: u8 = col[i]
     var r: u8 = row[i]
-    if explode.cover[video.row_start[r] + c] == 0 {
+    if explode.cover[tilemap.row_start[r] + c] == 0 {
         var p: ptr u8 = video.tile_row_addr[r] + (c << 1)
         p += video.COLOR_RAM - video.SCREEN    // one statement is slower (gap 26)
         p[0] = co
@@ -352,7 +353,7 @@ fn set_look(i: u8, ch: u8, color: u8) {
     shown_char[i] = ch
     var c: u8 = col[i]
     var r: u8 = row[i]
-    if explode.cover[video.row_start[r] + c] == 0 {
+    if explode.cover[tilemap.row_start[r] + c] == 0 {
         var p: ptr u8 = video.tile_row_addr[r] + (c << 1)
         p[0] = ch
         p[1] = ch + 1
@@ -453,8 +454,8 @@ fn warning(i: u8) {
     if timer[i] == 0 {
         state[i] = GONE
         warnings -= 1
-        var idx: u8 = video.row_start[row[i]] + col[i]
-        video.tiles[idx] = 0
+        var idx: u8 = tilemap.row_start[row[i]] + col[i]
+        tilemap.tiles[idx] = 0
         if explode.cover[idx] == 0 {
             video.draw_tile(col[i], row[i])
         }
@@ -510,7 +511,7 @@ fn scan_idle(pc: u8, pr: u8) {
 fn supernova(i: u8) {
     state[i] = GONE
     left -= 1
-    video.tiles[video.row_start[row[i]] + col[i]] = 0
+    tilemap.tiles[tilemap.row_start[row[i]] + col[i]] = 0
     sound.play(sound.SUPERNOVA)     // first: an extra life reached by its points replaces it (one request a frame)
     score.supernova()
     explode.start(col[i], row[i])   // draws over the tile; it is restored as empty space afterwards
