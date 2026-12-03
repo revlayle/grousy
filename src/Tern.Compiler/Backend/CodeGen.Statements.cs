@@ -800,7 +800,7 @@ public sealed partial class CodeGen
                 Gen16(value, new Loc(v));
                 break;
             case IndexExpr ix when IsPointerIndex(ix):
-                StorePointerWord(ix, value);
+                if (!StoreByteWise(ix, value)) StorePointerWord(ix, value);
                 break;
             case IndexExpr ix:
             {
@@ -810,6 +810,7 @@ public sealed partial class CodeGen
                 if (value is BinaryExpr bv && Simple2(value) is null && !ReadsVar(ix.Index, arr) && IndexedOperand(ix, 2) is { } element
                     && Binary16InPlace(bv, element, arr))
                     break;
+                if (StoreByteWise(ix, value)) break;
                 VariableSymbol? temp = null;
                 var pair = Simple2(value);
                 if (pair is null)
