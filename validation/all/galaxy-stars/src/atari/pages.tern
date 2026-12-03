@@ -1,0 +1,10 @@
+// The attract pages, HOW TO PLAY and SCORING: a placeholder so far (step 1 of the Atari batch), which shows
+// nothing, so the title goes straight to the demo. The pages come in a later step.
+
+fn how_to_play() -> bool {
+    return false
+}
+
+fn scoring() -> bool {
+    return false
+}

@@ -1,0 +1,52 @@
+// Title and game-over screens: a placeholder so far (step 1 of the Atari batch): the name, PRESS FIRE and the high
+// score in the message font. The C64's falling-star logo comes in a later step.
+import video
+import input
+import score
+
+const SHOW_FRAMES: u16 = 400        // 8 s, as on the C64
+data name_text = screen"GALAXY STARS\0"
+data fire_text = screen"PRESS FIRE\0"
+data high_text = screen"HIGH SCORE\0"
+data game_over_text = screen"GAME OVER\0"
+
+fn run() -> bool {
+    // Returns true when fire is pressed, false when the title's time is up.
+    video.hide_sprites()
+    video.wait_frame()
+    video.clear_screen()
+    video.message(8, 14, addr(name_text), 0)
+    video.message(19, 15, addr(fire_text), 0)
+    show_high(22)
+    for _ in 0..SHOW_FRAMES {
+        video.wait_frame()
+        input.read()
+        if input.pressed & input.FIRE != 0 {
+            return true
+        }
+    }
+    return false
+}
+
+fn show_high(row: u8) {
+    video.message(row, 10, addr(high_text), 0)
+    video.message_score(row, 21, score.high_hi, score.high_mid, score.high_lo)
+}
+
+fn game_over() {
+    // GAME OVER and the high score (score.update_high has run) over the frozen playfield; fire after 1 s returns
+    // to the title.
+    video.message(10, 15, addr(game_over_text), 0)
+    show_high(13)
+    for _ in 0..50 {
+        video.wait_frame()
+        input.read()
+    }
+    while true {
+        video.wait_frame()
+        input.read()
+        if input.pressed & input.FIRE != 0 {
+            return
+        }
+    }
+}
