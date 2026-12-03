@@ -1062,3 +1062,31 @@ What the plain versions still lose:
   compiler does not move a volatile store up to where the byte was computed (`sta sx / lda x+6,x / adc #0 /
   sta _t2 / lda sx / sta spr_x,y / lda _t2`); question 186 in Tern's `docs/status.md`.
 - `hits`, `dist`: the octagon test and the saturated sum; `hits` with the slot in memory also pays for the store.
+
+## The split into shared logic and a C64 front end (2026-12-03)
+
+Roadmap V1, Galaxy Stars on the Atari, the Apple II and the NES, first batch (branch `v1-galaxy-split`). The
+modules in `src/` are the logic, the C64 front end is in `src/c64/` (`README.md`, "The front end's interface").
+The routines this log measured moved with it: `video.draw_tile` stays in the front end, `explode.draw_area` and
+`draw_frame` are the front end's `video.explosion_start` and `explosion_step`, and `hostiles.draw`'s assembly is
+`video.draw_hostiles` (`hostiles.draw` calls it). 18,554 -> 18,605 bytes; `compare.py --scenario game` every frame
+the same, 4,718 -> 4,727 cycles per play frame; `--scenario stars` all results the same.
+
+What the split needed from the language: platform folders (spec 2.2), and an address from another module's
+constant (`var tiles: [u8; ...] @ video.TILES_AT`), so the front end places the logic's arrays that `compare.py`
+reads at fixed addresses. Both worked as written. One code shape:
+
+### 34. A function whose body is one call is `jsr` / `rts`, not `jmp`
+
+`hostiles.draw` keeps its name for `compare.py` and only calls the front end:
+
+```
+fn draw() {
+    video.draw_hostiles()
+}
+```
+
+It compiles to `jsr video.draw_hostiles / rts` (4 bytes, 12 cycles a frame more than the call itself), where
+`jmp video.draw_hostiles` (3 bytes, 3 cycles) does the same, since nothing runs after the call. It has one caller
+(`game.play`) and is small; spec 6.2's automatic inlining of such functions is not built yet (Tern's
+`docs/status.md`, M7: "Not done"). For a spec session to sort: a tail call as `jmp`, or the automatic inlining.
