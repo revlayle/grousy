@@ -1161,7 +1161,9 @@ setup, about 74,000 cycles, once).
 **In Altirra**, a scratch build that plays the same scripted game in a loop and shows in the HUD the play frames and
 how many ticks were already owed when `wait_frame()` was reached (the work ran past a VBI; the counter was checked in
 the harness with a slowed build: 69 slow ticks, 69 counted): **none** on an 800 (48 KB, PAL) in about 6,850 play
-frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut.
+frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut
+for these galaxies; galaxy 21, measured later ("Galaxy Stars' Atari colour in ANTIC mode 4: the test" below), runs
+late 13 times in 150 s on PAL and 76 on NTSC with this code.
 
 No new language gap.
 
@@ -1171,3 +1173,89 @@ No new language gap.
 35 s after Altirra starts, so one run takes shots at 25, 28, 31 and 34 s and compares the closest with
 `expected/altirra-800-pal-scoring.png` (written from the 28 s shot, looked at, matched in a second run). The README
 has the Atari build, its machines and its controls (joystick 1, fire to boost or start, Esc pauses). No new gap.
+
+## Galaxy Stars' Atari colour in ANTIC mode 4: the test (2026-12-05)
+
+Roadmap V1, "Galaxy Stars' Atari colour in ANTIC mode 4" (branch `v1-galaxy-atari-colour`), the test that comes first.
+The game here is unchanged. Scratch builds, pictures and measurements are outside the repository, in
+`C:\game-dev\galaxy-colour\` (`README.txt` there lists the folders and how to rebuild): a copy of the game whose
+`cfg.tern` turns each of the four things on or off, with two scenes (the attract cycle, or the demo straight away in
+galaxy 21, 55 stars). Pictures on an 800 (48 KB, PAL) and an 800XL (64 KB, NTSC) in Altirra 4.40 with AltirraOS, each
+next to today's game in the same scene (`T-demo`, `today`).
+
+**Colours per video standard,** picked from palette charts taken in Altirra (`chart/`): the same value is another hue
+on NTSC (hue 1 is orange on PAL, yellow-olive on NTSC). The C64's colours as (PAL, NTSC): yellow (`$DE`, `$1E`), white
+(`$0E`, `$0E`), cyan (`$9C`, `$AC`), purple (`$48`, `$68`), green (`$A8`, `$C8`), blue (`$76`, `$86`), red (`$34`,
+`$44`), orange glow (`$26`, `$36`). Today's yellow `$1C` is why the PAL game looks orange. The sprites keep today's
+colours (the hostiles' `$34` reads dark brown on NTSC); they need the same per-standard table in the front end.
+
+1. **The colours spread over the registers** (`SPREAD`; `S-demo`, `S`). PF0 white, PF1 orange, PF2 yellow stay one
+   set for the screen; each kind's core, glow and body are remapped at compile time to a different mix of the three
+   (white core / orange glow / yellow body for the yellow kinds, yellow core and white body for the white kind, orange
+   bodies with yellow or white rays for purple, green and blue, ...). PF3 stays white for hits, the big swell and the
+   warning, as today. No run-time cost (the characters change, not the code). It tells kinds apart a little more than
+   shape alone, but the screen is still white, orange and yellow: no cyan, purple, green or blue anywhere, since a
+   register for them would have to be one for the whole playfield.
+2. **A palette per character row, from the map** (`ROWPAL`; `R-demo`). PF0 white and PF1 orange stay; PF2 and PF3 of
+   each character row are the two colours its stars want most (a star in a hit, swell or warning look counts 8, its
+   kind's colour 1; PF2 yellow where an explosion covers the row, since the explosion characters are not inverse).
+   A star whose colour the row lacks takes the closer of the two (a hand-made ranking: white near yellow and cyan,
+   purple near blue and red, ...). The front end keeps the row tables up to date: a tile drawn in a colour the row
+   has just sets its inverse bit; one in a colour it lacks marks the tile row, and `wait_frame()` rebuilds marked rows
+   before `render()` (the two character rows of a tile row get the same entry in this test). In the pictures every
+   C64 colour shows: yellow, white, cyan, purple, green and blue stars, red warnings, white and cyan hits. In galaxy 21
+   a row seldom wants more than two colours; when it does, one kind borrows a near colour for a while.
+   - **The DLI's timing decides the design.** ANTIC mode 4 fetches 40 font bytes on every line, so the line a DLI
+     starts on leaves the CPU few cycles: a test program (`calib/`) found that with player-missile DMA on, about 26
+     cycles of handler fit before `WSYNC`; from about 30, the change lands a line late on some rows (seen in the game:
+     the first line of a cyan star in the previous row's green). An `interrupt fn` that looks the colours up spends
+     about 40 (its `cld` and three saves alone are 15). So the DLI vector is an `asm fn` of 12 cycles before `WSYNC`
+     (`pha`, `stx`, two loads from zero page), with the colours worked out by the DLI before (the VBI for the first);
+     a second handler for the rows whose next row changes character set stores `CHBASE` first. Each then jumps to an
+     `interrupt fn` for the rest (the next row's values, the next handler through `VDSLST`, the sprite groups). The
+     VBI turns the rows' colour slots into colour values (after the cycling below).
+   - **Cost, in the harness** (no ANTIC DMA, so the waits count in full; the galaxy 21 demo, 9,000 frames, idle
+     joystick): a tick takes 12,277 cycles on average today (90% 16,524, 99% 19,962) and 15,759 with the row palette
+     (90% 23,616, 99% 36,426). The DLIs take 6,491 cycles a frame (today 569): 24 a frame instead of 2-3, each holding
+     the CPU to the end of its line, then about 150 cycles of Tern. The row rebuild takes 3,550 cycles a row and 1,670
+     a frame on average (all 12 rows after the playfield is drawn: 18,800, once a galaxy); the VBI 1,555 (today 878).
+   - **Cost, in Altirra** (MEASURE builds: ticks already owed at `wait_frame()`, galaxy 21 demo, 150 s): see the table
+     below. The Tern part of the DLI could be cut to about 50 cycles in assembly for rows with no sprite group (the
+     next values and the next handler from tables the VBI builds), which would take most of the extra.
+3. **Colour cycling on the stars** (`CYCLE`; `RC-demo`): each colour slot steps through 8 values in the VBI, at its
+   own rate (every 1-6 frames): a luminance dip of up to 4, and a hue step for cyan and purple. With the row palette it
+   costs nothing in the DLI (the VBI already turns slots into colours): about 320 cycles a frame in the VBI. A first
+   try with a dip of 6 turned PAL's yellow olive at the bottom of the dip; 4 reads as a twinkle. Every star of a kind
+   pulses together. Cyan's hue step reads green on PAL at its top (hue `$A`); a step to hue 8 would stay blue.
+4. **Scan-line gradients on the title** (`GRADIENT`; `all`, title at 5 and 9 s): PF2 rewritten on each of the logo's
+   80 lines (GALAXY yellow to orange to pink, STARS cyan to blue to purple), the band of orange, white and light blue
+   still rolling through. A DLI at the end of rows 2 and 9 holds the CPU for 40 lines each (about 9,100 cycles a
+   frame); with the row palette, the rows inside the logo lose their DLIs while the title shows, so no DLI comes in
+   the middle of the loop, and the first line's colour is set by the row's own DLI.
+
+**Frame time in Altirra** (ticks already owed when `wait_frame()` was reached; a tick that ran past a VBI):
+
+| Build | Scene | Machine | ticks | late |
+|---|---|---|---|---|
+| today's code (`T-m-demo`) | galaxy 21 demo, 150 s | 800 PAL | 7,392 | 13 |
+| row palette + cycling + gradient (`all-m-demo`) | galaxy 21 demo, 150 s | 800 PAL | 7,081 | 125 |
+| today's code (`T-m-demo`) | galaxy 21 demo, 150 s | 800XL NTSC | 7,389 | 76 |
+| row palette + cycling + gradient (`all-m-demo2`) | galaxy 21 demo, 150 s | 800XL NTSC | 6,040 | 149 |
+| row palette + cycling + gradient (`all-m`) | attract cycle (title, pages, demo in galaxy 3-5), 150 s | 800 PAL | 7,411 | 19 in play, 7 on the title |
+
+"ticks" counts calls of `wait_frame()`; the VBI owes at most 2 ticks, so a run that falls further behind loses ticks
+as well as running late: with the row palette the galaxy 21 demo lost about 300 ticks on PAL (4%) and about 1,350 on
+NTSC (18%; NTSC's frame is 262 lines, so less time per tick). Galaxy 21 is the heaviest case (55 stars); today's code
+is late there too (step 4 measured lighter galaxies and found none). The title with the gradient ran late 7 times in
+150 s (the logo's build, where the title's ticks are longest). In galaxies 3-5 the row palette was late 19 times.
+
+**For the developer's choice:** the row palette is the one that shows the C64's colours (the pictures `R-demo` and
+`RC-demo` next to `T-demo`); the spread alone costs nothing but stays white, orange and yellow; cycling adds little cost
+on top of the row palette; the gradient is cheap enough for the title. If the row palette is chosen, its DLI's Tern part
+should go to assembly first (above) and the frame time be measured again, NTSC especially.
+
+No new language gap. Two things learnt about Tern on the Atari, for the skill's page if the row palette is chosen: an
+`interrupt fn` spends 15 cycles (`cld` and three saves) before its body, too many for a DLI that must reach `WSYNC` in
+ANTIC mode 4, and an `asm fn` vector that saves what it uses, stores, restores and `jmp`s into an `interrupt fn` for
+the rest works (the `interrupt fn` stays a root of its own: its variables share memory with nothing else); variables
+the head reads can be placed with `@ zp`.
