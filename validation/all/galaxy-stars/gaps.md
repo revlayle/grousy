@@ -1164,3 +1164,10 @@ the harness with a slowed build: 69 slow ticks, 69 counted): **none** on an 800 
 frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut.
 
 No new language gap.
+
+## The Atari front end, steps 5-6: the Altirra check and the README (2026-12-05)
+
+`Galaxy_stars_shows_its_scoring_page_in_altirra` (`TERN_REAL`): an 800, 48 KB, PAL; SCORING shows from about 23 s to
+35 s after Altirra starts, so one run takes shots at 25, 28, 31 and 34 s and compares the closest with
+`expected/altirra-800-pal-scoring.png` (written from the 28 s shot, looked at, matched in a second run). The README
+has the Atari build, its machines and its controls (joystick 1, fire to boost or start, Esc pauses). No new gap.
