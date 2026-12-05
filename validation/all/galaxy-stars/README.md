@@ -25,7 +25,9 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   the harness's emulator with `AtariChips`). With `TERN_REAL=1`, `Galaxy_stars_shows_its_scoring_page_in_altirra`
   compares an Altirra shot (800, 48 KB, PAL) of the SCORING page with `expected/altirra-800-pal-scoring.png`. The
   frame's time (`gaps.md`, step 4): a play tick takes about 12,500 cycles on average (17,190 at most) in the
-  harness, `render()` the larger part; in Altirra no tick ran past a VBI on PAL or NTSC. Front-end choices are in
+  harness, `render()` the larger part; in Altirra no tick of the scripted game or the demo in the early galaxies ran past a VBI on PAL or
+  NTSC; in galaxy 21 (55 stars, the heaviest) the demo ran late 13 times in 150 s on an 800 PAL and 76 on an 800XL
+  NTSC (`gaps.md`, the colour test). Front-end choices are in
   `gaps.md`, "The Atari front end".
 - **Build:** `tern --target c64 src/main.tern -o galaxy-stars.prg`: 18,605 bytes, `$0801-$50AD` (18,554 before
   the split, with the compiler of V1 fixes 4).

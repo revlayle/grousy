@@ -1161,7 +1161,9 @@ setup, about 74,000 cycles, once).
 **In Altirra**, a scratch build that plays the same scripted game in a loop and shows in the HUD the play frames and
 how many ticks were already owed when `wait_frame()` was reached (the work ran past a VBI; the counter was checked in
 the harness with a slowed build: 69 slow ticks, 69 counted): **none** on an 800 (48 KB, PAL) in about 6,850 play
-frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut.
+frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut
+for these galaxies; galaxy 21, measured later ("Galaxy Stars' Atari colour in ANTIC mode 4: the test" below), runs
+late 13 times in 150 s on PAL and 76 on NTSC with this code.
 
 No new language gap.
 
