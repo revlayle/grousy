@@ -32,32 +32,50 @@ public partial class ValidationTests
     public void Galaxy_stars_on_the_atari_switches_message_rows_to_the_font_set()
     {
         // Set A holds each different explosion character once (70 of the art's 108, and blank), after the stars,
-        // swells and specks: 116 of 128. A message's row switches to set B through the DLI at the end of the row
-        // above, and back at its own end. In the title (step 1's placeholder), rows 8, 19 and 22 hold text.
+        // swells and specks: 116 of 128. Set B has, from the same place, the font (letters, digits, 4 punctuation
+        // marks), the logo in 3 colours, 2 icons and the burst frame's different characters, then LOGO_HIDDEN: all
+        // under 128. The title has every row in set B, so no DLI switches sets. In a game (fire on the title), the
+        // GALAXY message's row (9) switches to set B through the DLI at the end of row 8, and back at its own end.
         var result = CompileGalaxyStars(Platform.Atari);
         AtariChips? chips = null;
-        var r = Run.Of(result, maxCycles: 60 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
-            until: _ => chips!.Frames >= 50, bus: b => chips = new AtariChips(b, _ => 0));
+        int[]? titleSets = null;
+        int titleCount = -1;
+        var r = Run.Of(result, maxCycles: 160 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+            until: run =>
+            {
+                if (chips!.Frames == 50 && titleSets == null)
+                {
+                    titleSets = Enumerable.Range(1, 24).Select(row => (int)run.U8("video.row_set", row)).ToArray();
+                    titleCount = run.U8("video.set_count");
+                }
+                return chips.Frames >= 150;
+            },
+            bus: b => chips = new AtariChips(b, f => f is >= 100 and < 104 ? (byte)16 : (byte)0));
         int a = result.Symbols["video.set_a"] >> 8, b = result.Symbols["video.set_b"] >> 8;
-        var sets = Enumerable.Range(1, 24).Select(row => r.U8("video.row_set", row)).ToArray();
+        Assert.All(titleSets!, set => Assert.Equal(b, set));
+        Assert.Equal(0, titleCount);
         for (int row = 1; row <= 24; row++)
-            Assert.Equal(row is 8 or 19 or 22 ? b : a, sets[row - 1]);
-        // the rows whose DLI switches: the ones above and the text rows themselves
-        Assert.Equal(6, r.U8("video.set_count"));
-        Assert.Equal(new[] { 7, 8, 18, 19, 21, 22 }, Enumerable.Range(0, 6).Select(i => (int)r.U8("video.set_rows", i)));
+            Assert.Equal(row == 9 ? b : a, r.U8("video.row_set", row));
+        Assert.Equal(2, r.U8("video.set_count"));
+        Assert.Equal(new[] { 8, 9 }, Enumerable.Range(0, 2).Select(i => (int)r.U8("video.set_rows", i)));
         var expChars = Enumerable.Range(0, 108).Select(i => r.U8("video.exp_char", i)).Where(c => c != 0).Distinct().ToList();
         Assert.Equal(70, expChars.Count);
         Assert.Equal(116, expChars.Max() + 1);
+        // set B: 46 characters as set A's, 26 + 10 + 4 of font, 3 + 2, then the burst's
+        var burst = Enumerable.Range(0, 36).Select(i => r.U8("video.burst_char", i)).Where(c => c != 0).Distinct().ToList();
+        Assert.Equal(46 + 40 + 5, burst.Min());
+        Assert.Equal(burst.Count, burst.Max() - burst.Min() + 1);
+        Assert.True(burst.Max() + 1 < 128, $"LOGO_HIDDEN is {burst.Max() + 1}");
     }
 
     [Fact]
     public void Galaxy_stars_plays_its_demo_on_the_atari()
     {
-        // Idle input: the title (a placeholder so far), then the demo, with the VBI, the DLIs, VCOUNT and the joystick
+        // Idle input: the title and the two pages, then the demo (from about frame 1,700), with the VBI, the DLIs, VCOUNT and the joystick
         // from AtariChips and the OS's NMI handling from its stub. The frame's timing is the harness's (no ANTIC DMA),
         // so this is the harness's known result, not a real Atari's frame for frame.
         var result = CompileGalaxyStars(Platform.Atari);
-        const int frames = 1200;
+        const int frames = 2400;
         AtariChips? chips = null;
         var r = Run.Of(result, maxCycles: (frames + 10) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
             until: _ => chips!.Frames >= frames, bus: b => chips = new AtariChips(b, _ => 0));
@@ -82,7 +100,8 @@ public partial class ValidationTests
         // read video.row_set out of bounds and set a DLI bit past the display list's rows. Objects whose top is below
         // the playfield are now not shown. A scripted game: fire on the title, then each direction for 40 frames,
         // without and with fire (a boost hurls hostiles); the emulator's index check fails the run on a bad index.
-        // No slot ever holds two objects on overlapping rows.
+        // No slot ever holds two objects on overlapping rows: among the objects the last render() placed (new_page not
+        // 0; one the game showed since has its slot and rows from an older render(), as the title's fliers do).
         var result = CompileGalaxyStars(Platform.Atari);
         byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
         byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
@@ -96,7 +115,7 @@ public partial class ValidationTests
                 {
                     last = chips.Frames;
                     var placed = Enumerable.Range(0, 8)
-                        .Where(k => (run.U8("sprites.ena") >> k & 1) != 0 && run.U8("sprites.slot_of", k) != 0xFF)
+                        .Where(k => run.U8("sprites.new_page", k) != 0)
                         .Select(k => (Slot: run.U8("sprites.slot_of", k), From: run.U8("sprites.need_row", k), To: run.U8("sprites.last_row", k)))
                         .ToList();
                     overlaps += placed.Sum(x => placed.Count(y => !x.Equals(y) && x.Slot == y.Slot && x.From <= y.To && y.From <= x.To));

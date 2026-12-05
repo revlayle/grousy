@@ -12,7 +12,8 @@
 // Characters: the art has 158 (stars, swells, three frames of explosions, specks, HUD icons) and ANTIC mode 4 has
 // 128, so set A holds the stars and swells as they are, the specks, and each different explosion character once
 // (70 of 108, the blank one aside), 116 in all. Messages over the playfield need a font, and set B is set A with
-// the font in place of the explosions: a message's rows switch to set B through a DLI. A message never shares its
+// the font, the title's logo, the page icons and the burst frame in place of the explosions: a message's rows
+// switch to set B through a DLI; the title and the pages have every row in set B (text_screen()). A message never shares its
 // rows with an explosion but at the game over, whose rows lose their explosion characters (message()).
 import atari
 import mem
@@ -133,13 +134,13 @@ const fn exp_source(code: int) -> int {
     }
     return -1
 }
-// The specks are hi-res on the C64 (one-pixel dots in the cell's colour): here a pixel is PF1 (10) where either
-// of its two hi-res pixels is on.
-const fn hires_to_pf1(b: int) -> int {
+// The specks, the logo and the page icons are hi-res on the C64: here a pixel has value v (1 PF0, 2 PF1, 3 PF2)
+// where either of its two hi-res pixels is on.
+const fn hires_to(b: int, v: int) -> int {
     var r = 0
     for k in 0..4 {
         if (b >> (2 * k)) & 3 != 0 {
-            r = r | (2 << (2 * k))
+            r = r | (v << (2 * k))
         }
     }
     return r
@@ -151,7 +152,7 @@ const fn set_a_byte(i: int) -> int {
         return chars_bin[(bin(assets.TILE_STAR_0_TL) + c - STAR_FIRST) * 8 + row]
     }
     if c >= SPECK_FIRST && c < EXP_FIRST {
-        return hires_to_pf1(chars_bin[(bin(assets.CHAR_SPECK_0) + c - SPECK_FIRST) * 8 + row])
+        return hires_to(chars_bin[(bin(assets.CHAR_SPECK_0) + c - SPECK_FIRST) * 8 + row], 2)
     }
     if c >= EXP_FIRST {
         var s = exp_source(c)
@@ -207,6 +208,12 @@ data digit_nib: [u8; 10 * 8] = [
     $E, $A, $A, $E, $A, $A, $E, $0, // 8
     $E, $A, $A, $E, $2, $2, $E, $0, // 9
 ]
+data punct_nib: [u8; 4 * 8] = [
+    $0, $0, $4, $0, $0, $4, $0, $0, // :
+    $0, $0, $0, $0, $0, $4, $4, $8, // ,
+    $4, $4, $8, $0, $0, $0, $0, $0, // '
+    $0, $0, $4, $E, $4, $0, $0, $0, // +
+]
 const fn nib_to_pf0(n: int) -> int {
     var r = 0
     for k in 0..4 {
@@ -217,14 +224,84 @@ const fn nib_to_pf0(n: int) -> int {
     return r
 }
 const FONT_DIGITS: u8 = FONT_FIRST + 26
-const fn font_byte(i: int) -> int {
-    if i < 26 * 8 {
-        return nib_to_pf0(letter_nib[i])
+const FONT_PUNCT: u8 = FONT_DIGITS + 10     // : , ' +
+// After the font, set B holds what the title and the pages show (they have every row in set B, text_screen()):
+// the title's logo character in PF0, PF1 and PF2 (white, orange, yellow; inverse, PF3: the title's light blue),
+// two page icons, and each different character of the explosion's burst frame once.
+const LOGO_WHITE: u8 = FONT_PUNCT + 4
+const LOGO_ORANGE: u8 = LOGO_WHITE + 1
+const LOGO_YELLOW: u8 = LOGO_WHITE + 2
+const PAGE_TIME: u8 = LOGO_WHITE + 3        // the icons: time white, lives yellow, as on the C64
+const PAGE_LIVES: u8 = LOGO_WHITE + 4
+const PAGE_MULT: u8 = FONT_FIRST + 23       // the font's X (the icon, a small x, is a blot at half the width)
+const BURST_FIRST: u8 = LOGO_WHITE + 5
+const BURST_ART = bin(assets.TILE_EXPLODE_1_TL)
+const fn burst_first_of(i: int) -> int {
+    for j in 0..i {
+        if same(BURST_ART + j, BURST_ART + i) {
+            return j
+        }
     }
-    return nib_to_pf0(digit_nib[i - 26 * 8])
+    return i
 }
-data font_image: [u8; 36 * 8] = [font_byte(i) for i in 0..36 * 8]
-// C64 screen code (0-63) -> set B's character: letters and digits; 0 (blank) for the rest
+data burst_first: [u8; 36] = [burst_first_of(i) for i in 0..36]
+const fn burst_code(i: int) -> int {
+    // The character of the burst frame's i-th character: blank, or BURST_FIRST + how many different ones come before.
+    if blank(BURST_ART + i) {
+        return CHAR_SPACE
+    }
+    var n = 0
+    for k in 0..burst_first[i] {
+        if burst_first[k] == k && !blank(BURST_ART + k) {
+            n = n + 1
+        }
+    }
+    return BURST_FIRST + n
+}
+// the burst frame's tile t, character k (0 TL, 1 TR, 2 BL, 3 BR) at t * 4 + k
+data burst_char: [u8; 36] = [burst_code(i) for i in 0..36]
+const fn set_b_end() -> int {
+    var end = BURST_FIRST
+    for i in 0..36 {
+        if burst_char[i] >= end {
+            end = burst_char[i] + 1
+        }
+    }
+    return end
+}
+const SET_B_END: u8 = set_b_end()
+const LOGO_HIDDEN: u8 = SET_B_END   // blank, but not CHAR_SPACE: a logo cell before its star lands
+const fn set_b_byte(i: int) -> int {
+    // Set B's characters from FONT_FIRST on.
+    var c = i >> 3
+    var row = i & 7
+    if c < FONT_DIGITS {
+        return nib_to_pf0(letter_nib[(c - FONT_FIRST) * 8 + row])
+    }
+    if c < FONT_PUNCT {
+        return nib_to_pf0(digit_nib[(c - FONT_DIGITS) * 8 + row])
+    }
+    if c < LOGO_WHITE {
+        return nib_to_pf0(punct_nib[(c - FONT_PUNCT) * 8 + row])
+    }
+    if c < PAGE_TIME {
+        return hires_to(chars_bin[bin(assets.CHAR_LOGO) * 8 + row], c - LOGO_WHITE + 1)
+    }
+    if c < BURST_FIRST {
+        if c == PAGE_LIVES {
+            return hires_to(chars_bin[bin(assets.CHAR_LIVES) * 8 + row], 3)
+        }
+        return hires_to(chars_bin[bin(assets.CHAR_TIME) * 8 + row], 1)
+    }
+    for k in 0..36 {
+        if burst_char[k] == c {
+            return chars_bin[(BURST_ART + k) * 8 + row]
+        }
+    }
+    return 0
+}
+data set_b_image: [u8; (SET_B_END - FONT_FIRST) * 8] = [set_b_byte(FONT_FIRST * 8 + i) for i in 0..(SET_B_END - FONT_FIRST) * 8]
+// C64 screen code (0-63) -> set B's character: letters, digits and : , ' +; 0 (blank) for the rest
 const fn font_code(c: int) -> int {
     if c >= 1 && c <= 26 {
         return FONT_FIRST + c - 1
@@ -232,7 +309,13 @@ const fn font_code(c: int) -> int {
     if c >= $30 && c <= $39 {
         return FONT_DIGITS + c - $30
     }
-    return CHAR_SPACE
+    match c {
+        $3A => return FONT_PUNCT
+        $2C => return FONT_PUNCT + 1
+        $27 => return FONT_PUNCT + 2
+        $2B => return FONT_PUNCT + 3
+        _ => return CHAR_SPACE
+    }
 }
 data font_char: [u8; 64] = [font_code(c) for c in 0..64]
 
@@ -276,8 +359,8 @@ const WARNING_COLOR: u8 = INVERSE   // turning hostile: white (the C64's red nee
 fn init() {
     mem.copy(addr(set_a), addr(set_a_image), len(set_a_image))
     mem.copy(addr(set_b), addr(set_a_image), FONT_FIRST as u16 << 3)
-    mem.copy(addr(set_b) + (FONT_FIRST as u16 << 3), addr(font_image), len(font_image))
-    mem.fill(addr(set_b) + (FONT_DIGITS as u16 + 10 << 3), 0, 1024 - (FONT_DIGITS as u16 + 10 << 3))
+    mem.copy(addr(set_b) + (FONT_FIRST as u16 << 3), addr(set_b_image), len(set_b_image))
+    mem.fill(addr(set_b) + (SET_B_END as u16 << 3), 0, 1024 - (SET_B_END as u16 << 3))
     mem.copy(addr(hud_font), ROM_FONT, 1024)
     mem.copy(addr(hud_font) + (HUD_ICON_FIRST as u16 << 3), addr(chars_bin) + ICON_ART, 4 * 8)
     clear_screen()
@@ -657,8 +740,9 @@ fn message_digits(row: u8, col: u8, bcd: u8) -> u8 {
     return col + 2
 }
 
-fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
+fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) -> u8 {
     // A value in hundreds (4 BCD digits) without leading zeros, then "00"; just "0" for 0 (the time bonus).
+    // Returns the number of characters (the pages' values).
     to_set_b(row)
     var dst: ptr u8 = row_addr(row) + col
     var n: u8 = 0
@@ -680,9 +764,11 @@ fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
         }
     }
     dst[n] = FONT_DIGITS
-    if n != 0 {
-        dst[n + 1] = FONT_DIGITS
+    if n == 0 {
+        return 1
     }
+    dst[n + 1] = FONT_DIGITS
+    return n + 2
 }
 
 fn message_score(row: u8, col: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
@@ -713,6 +799,12 @@ fn clear_screen() {
 }
 
 fn game_mode() { }                  // one mode here (the C64 switches its multicolour characters)
+
+fn text_screen() {
+    // The title and the pages: every playfield row in set B (text, the logo, the icons, the burst), so no DLI
+    // switches sets. clear_screen() goes back to set A.
+    set_all_rows(addr(set_b).hi)
+}
 
 // ---- sprites (sprites.tern draws them) ----
 

@@ -1120,3 +1120,24 @@ tile map and cover count at `$BA00`/`$BB00` (below `$BC1F`).
   now left out (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`).
 
 No new language gap so far.
+
+## The Atari front end, step 3: the title and the pages (2026-12-03)
+
+- **One set for the title and the pages:** they have every row in set B (`video.text_screen()`), so no DLI switches
+  sets. Set B now holds, after the 46 characters it shares with set A: the font (26 letters, 10 digits, and `: , ' +`,
+  new: the pages' text has them), the logo character three times, the time and lives icons, and each different
+  character of the explosion's burst frame once (31 of 36): 122 of 128, then `LOGO_HIDDEN` (blank, not a space).
+- **The logo's colours:** the C64 gives each logo cell a colour (16 of them). Here the logo character is in set B in
+  PF0 (white), PF1 (orange) and PF2 (yellow), and inverse in PF3, which the title sets to light blue: those are the
+  C64 band's colours, so the band rolls diagonally through the cells as on the C64, with the twinkles and the landing
+  sparkle in white. A cell whose star has not landed holds `LOGO_HIDDEN`, where the C64 has the char in black.
+- **Four fliers, not seven:** with the spinning star they fill the 5 player-missile slots, so none is ever left out
+  of a frame. The logo (93 cells) takes about 190 frames to build instead of about 110. The fliers start just outside
+  the playfield, in the border (players are not hidden by it, unlike the C64's sprites).
+- **Pages:** the same text, tiles, icons and sprites at the same rows; the titles are white (the font has one
+  colour), the multiplier icon is the font's X (the C64's small x is a blot at half the width).
+- **Test change:** the sprite check (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`) read the slot of
+  an object shown after the last `render()`, which still had an old one; the title's fliers showed it. It now reads
+  the objects the last `render()` placed.
+
+21,573 bytes of code and data (18,338 before the title and pages); variables to `$A449`. No new language gap.

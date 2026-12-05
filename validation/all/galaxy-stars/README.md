@@ -17,10 +17,9 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   no platform module and place nothing at a fixed address (`Galaxy_stars_shared_modules_name_no_machine`); what
   they need from a machine they name in the front end, listed below.
 - **Atari** (in progress, `src/atari/`; roadmap V1, Galaxy Stars on the Atari): `tern --target atari src/main.tern
-  -o galaxy-stars.xex`, 18,338 bytes. The screen, HUD, messages, explosions, POKEY sound, the joystick and the
-  sprites (player-missile graphics reused down the screen) are built; the title and the attract pages are
-  placeholders. Its known result so far: `expected/atari-frame-1200.txt` (the demo, in the harness's emulator with
-  `AtariChips`). Front-end choices are in `gaps.md`, "The Atari front end".
+  -o galaxy-stars.xex`, 21,573 bytes. The screen, HUD, messages, explosions, POKEY sound, the joystick, the
+  sprites (player-missile graphics reused down the screen), the title and the attract pages are built. Its known
+  result so far: `expected/atari-frame-2400.txt` (the demo, in the harness's emulator with `AtariChips`). Front-end choices are in `gaps.md`, "The Atari front end".
 - **Build:** `tern --target c64 src/main.tern -o galaxy-stars.prg`: 18,605 bytes, `$0801-$50AD` (18,554 before
   the split, with the compiler of V1 fixes 4).
 - **Known result:** `expected/frame-3000.txt`, the screen (`$C000`), colour RAM and VIC registers after 3,000
