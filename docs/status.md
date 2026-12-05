@@ -4,6 +4,25 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **V1: Galaxy Stars' Atari colour in ANTIC mode 4** (roadmap section of that name; decisions 2026-12-05). This session did the test that comes first; the front end waits for the developer's choice.
+- **Branch:** `v1-galaxy-atari-colour`, from `main` at `ee786f5`. The test is done; not reviewed yet. **No compiler, library, test or game change:** the only change is the new section at the end of `validation/all/galaxy-stars/gaps.md` ("Galaxy Stars' Atari colour in ANTIC mode 4: the test") and this file. `dotnet test` passes as at the start: 12,264 compiler tests (13 skipped) and 50 CPU tests.
+- **Waiting:** the developer looks at the pictures and the frame-time numbers and decides what goes into the game (roadmap); a spec session records it. Nothing blocks; no new questions.
+- **Done:**
+  1. **Scratch builds** outside the repository, in `C:\game-dev\galaxy-colour\` (`README.txt` there explains the folders): a copy of the game with `cfg.tern` turning on the colours spread over the registers (`SPREAD`), the palette per character row (`ROWPAL`), colour cycling (`CYCLE`), the title's gradient (`GRADIENT`), a scene (the attract cycle, or the demo in galaxy 21 again and again) and a frame-time readout (`MEASURE`). `build.sh` builds a variant with this branch's `tern`; `shoot.ps1` takes the pictures (run it from PowerShell).
+  2. **Colours per video standard** picked from palette charts taken in Altirra (`chart/`).
+  3. **Pictures** (`pictures/`) on an 800 (48 KB, PAL) and an 800XL (64 KB, NTSC), Altirra 4.40, AltirraOS: today's game, spread, row palette, row palette with cycling (the galaxy 21 demo at 8, 12 and 16 s); today's title, the spread build's title, all of them with the gradient (5 and 9 s).
+  4. **DLI timing** measured with a test program (`calib/`): in ANTIC mode 4 a DLI handler has about 26 cycles before `WSYNC`; the row palette's DLI vector is therefore an `asm fn` of 12 cycles that jumps to an `interrupt fn` for the rest.
+  5. **Costs** in the harness (a scratch test, not committed) and in Altirra (late ticks over 150 s), in `gaps.md`.
+- **Next step:** `/review v1-galaxy-atari-colour`. After the merge, the developer decides from the pictures; then the front end with what was chosen (roadmap: colours per video standard, `expected/` and Altirra shots rewritten, frame time again, README, the skill's Atari page).
+- **Notes for the front-end session:** the scratch `video.tern` holds working code for each choice. If the row palette is chosen, cut the Tern part of its DLI (about 150 cycles a row) to assembly for rows with no sprite group (see `gaps.md`), and give the two character rows of a tile row their own entries only if the art needs it. The sprites' colours need a PAL/NTSC table too (hostiles `$34` read dark brown on NTSC).
+- **Methods over 100 lines:** none (no C#).
+- **Open problems:** none new.
+
+
+### Galaxy Stars on the Atari (merged into `main` at `866326f`)
+
+As it was before the merge.
+
 - **Milestone:** **Galaxy Stars on the Atari** (roadmap V1, "Galaxy Stars on the Atari, the Apple II and the NES", the Atari batch; each front end using what its machine does well).
 - **Branch:** `v1-galaxy-atari`, from `main` at `8083b45`. Done; ready for review. **No compiler or library change:** the branch changes `validation/` (Galaxy Stars), adds `Programs/ValidationTests.GalaxyAtari.cs` (5 tests, one of them `TERN_REAL`), edits the paths in `ValidationTests.cs`, and this file. `dotnet test` passes: 12,264 compiler tests (13 skipped: `TERN_COMPARE` and the twelve `TERN_REAL` checks) and 50 CPU tests. With `TERN_REAL=1` (from PowerShell) the new Altirra check passes.
 - **Waiting:** nothing blocks; no new questions.
