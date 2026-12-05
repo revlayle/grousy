@@ -1141,3 +1141,26 @@ No new language gap so far.
   the objects the last `render()` placed.
 
 21,573 bytes of code and data (18,338 before the title and pages); variables to `$A449`. No new language gap.
+
+## The Atari front end, step 4: the frame's time (2026-12-05)
+
+**In the harness** (a scratch test, not committed; no ANTIC DMA), the cycles of a tick: the logic from
+`wait_frame()`'s return to the next call (with the VBI and the DLIs that came meanwhile), then `render()` in that call:
+
+| Run | ticks | part | average | 90% | 99% | max |
+|---|---|---|---|---|---|---|
+| scripted game (the sprite test's joystick, 9,000 frames) | 8,785 | logic | 5,202 | 6,467 | 6,824 | 8,124 |
+| | | `render()` | 7,303 | 9,507 | 10,329 | 10,567 |
+| | | both | 12,505 | 15,868 | 16,486 | 17,190 |
+| the demo (idle input, 9,000 frames) | 3,436 | both | 8,927 | 10,511 | 12,121 | 13,763 |
+
+`render()` is the larger part here (the C64's frame IRQ copies shadows instead). The title's ticks, its
+`sweep_all()` frames included, take at most about 10,300 cycles (99% of 1,788), but for its first tick (the logo's
+setup, about 74,000 cycles, once).
+
+**In Altirra**, a scratch build that plays the same scripted game in a loop and shows in the HUD the play frames and
+how many ticks were already owed when `wait_frame()` was reached (the work ran past a VBI; the counter was checked in
+the harness with a slowed build: 69 slow ticks, 69 counted): **none** on an 800 (48 KB, PAL) in about 6,850 play
+frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut.
+
+No new language gap.
