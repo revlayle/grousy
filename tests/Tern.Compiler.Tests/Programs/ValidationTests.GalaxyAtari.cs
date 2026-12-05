@@ -18,13 +18,16 @@ public partial class ValidationTests
     public void Galaxy_stars_builds_for_the_atari()
     {
         // Step 1: no warning, and the front end's aligned memory is where ANTIC can read it: the character sets on a
-        // 1 KB boundary, the playfield's 24 rows inside one 4 KB block, the display list inside one 1 KB block.
+        // 1 KB boundary, the HUD row and the playfield's 24 rows each inside one 4 KB block, the display list inside
+        // one 1 KB block.
         var result = CompileGalaxyStars(Platform.Atari);
         Assert.Empty(result.Warnings);
         foreach (string set in new[] { "video.set_a", "video.set_b", "video.hud_font" })
             Assert.Equal(0, result.Symbols[set] % 1024);
         int screen = result.Symbols["video.screen"], dlist = result.Symbols["video.dlist"];
         Assert.Equal(screen / 4096, (screen + 959) / 4096);
+        int hud = result.Symbols["video.hud"];
+        Assert.Equal(hud / 4096, (hud + 39) / 4096);
         Assert.Equal(dlist / 1024, (dlist + 39) / 1024);
     }
 

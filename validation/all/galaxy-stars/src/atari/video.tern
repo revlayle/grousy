@@ -57,8 +57,9 @@ const MAP_SIZE: u8 = MAP_W * MAP_H
 noinit var set_a: [u8; 1024] @ align(1024)     // the playfield's characters
 noinit var set_b: [u8; 1024] @ align(1024)     // ... with the message font in place of the explosions
 noinit var hud_font: [u8; 1024] @ align(1024)  // the ROM font with the HUD's icons
-// The HUD row, and the 24 playfield rows of 40 (screen rows 1-24), inside one 1 KB block, so never across a 4 KB
-// boundary (ANTIC's counter wraps there).
+// The 24 playfield rows of 40 (screen rows 1-24) inside one 1 KB block, so never across a 4 KB boundary (ANTIC's
+// counter wraps there). The HUD row is not aligned; Galaxy_stars_builds_for_the_atari checks it is inside one 4 KB
+// block.
 const ROWS: u8 = 25
 var hud: [u8; 40]
 noinit var screen: [u8; 960] @ align(1024)

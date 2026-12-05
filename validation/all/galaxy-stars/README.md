@@ -18,8 +18,9 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   they need from a machine they name in the front end, listed below.
 - **Atari** (`src/atari/`; roadmap V1, Galaxy Stars on the Atari): `tern --target atari src/main.tern
   -o galaxy-stars.xex`, 21,573 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs at PAL's 50
-  ticks a second on both). Controls: joystick 1, fire to boost (and to start a game from the title or a page), Esc
-  pauses. The screen, HUD, messages, explosions, POKEY sound, the sprites (player-missile graphics reused down the
+  ticks a second on both). BASIC must be off: the game uses the RAM under it (on an XL/XE, hold Option while
+  booting; in Altirra, `/nobasic`). Controls: joystick 1, fire to boost (and to start a game from the title or a
+  page), Esc pauses. The screen, HUD, messages, explosions, POKEY sound, the sprites (player-missile graphics reused down the
   screen), the title and the attract pages are built. Known result: `expected/atari-frame-2400.txt` (the demo, in
   the harness's emulator with `AtariChips`). With `TERN_REAL=1`, `Galaxy_stars_shows_its_scoring_page_in_altirra`
   compares an Altirra shot (800, 48 KB, PAL) of the SCORING page with `expected/altirra-800-pal-scoring.png`. The
