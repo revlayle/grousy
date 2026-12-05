@@ -1090,3 +1090,84 @@ It compiles to `jsr video.draw_hostiles / rts` (4 bytes, 12 cycles a frame more 
 `jmp video.draw_hostiles` (3 bytes, 3 cycles) does the same, since nothing runs after the call. It has one caller
 (`game.play`) and is small; spec 6.2's automatic inlining of such functions is not built yet (Tern's
 `docs/status.md`, M7: "Not done"). For a spec session to sort: a tail call as `jmp`, or the automatic inlining.
+
+## The Atari front end, steps 1-2 (2026-12-03)
+
+Roadmap V1, Galaxy Stars on the Atari (branch `v1-galaxy-atari`). The program moved to `validation/all/galaxy-stars/`
+and `assets.tern` to the shared modules (the C64 build byte for byte the same). `src/atari/` provides the front end's
+interface. The logic's variables fit easily: 18,338 bytes of code and data from `$2000`, variables to `$9102`, the
+tile map and cover count at `$BA00`/`$BB00` (below `$BC1F`).
+
+- **Characters:** the art has 158 and ANTIC mode 4 has 128. Set A keeps the stars and swells (40), the specks (5,
+  converted from hi-res: a colour clock is PF1 where either of its pixels is on) and each different explosion
+  character once (70 of 108; worked out by const fns at compile time, `video.exp_char`): 116. Set B has the message
+  font in place of the explosions; a message's row switches to set B through a DLI. Messages share rows with
+  explosions only at the game over, which blanks the explosion characters on its rows.
+- **The DLI's timing:** with the HUD test and a table read before its `WSYNC`, the set changed a line late (a message
+  row's first line in set A). The set is now worked out by the DLI before (or the VBI) and written first: 16 cycles
+  of the handler before `WSYNC`.
+- **Colours:** a star's colour is the inverse bit (PF2 yellow or PF3 white), so the eight kinds differ by shape, and
+  hits, the big swell and the warning are white (the C64's warning is red). Hostiles `$34` read magenta on PAL's
+  palette, as smashy smashy's bricks did. Provisional, for the developer.
+- **Sprites:** smashy smashy's multiplexer (5 slots, DLI groups, double-buffered player-missile memory), with 21-line
+  objects squeezed from 24 hi-res pixels to 8 colour clocks at compile time. Each DLI group also carries the next
+  row's character set. Measured in the harness with a scripted game whose player never fights (15,000 frames): up to
+  7 objects shown; an object was left out in 10,454 frames, nearly always one of the six hostiles chasing the player
+  in one clump (nearly the same place, so the gap barely shows; a different one each frame); no slot ever held two
+  objects on overlapping rows. In the demo, at most 2-3 objects show at once. Not measured yet: `render()`'s cycles,
+  and overruns in Altirra.
+- **Bug found and fixed** (not a Tern gap): a hostile hurled below the playfield made a DLI group past the last row;
+  now left out (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`).
+
+No new language gap so far.
+
+## The Atari front end, step 3: the title and the pages (2026-12-03)
+
+- **One set for the title and the pages:** they have every row in set B (`video.text_screen()`), so no DLI switches
+  sets. Set B now holds, after the 46 characters it shares with set A: the font (26 letters, 10 digits, and `: , ' +`,
+  new: the pages' text has them), the logo character three times, the time and lives icons, and each different
+  character of the explosion's burst frame once (31 of 36): 122 of 128, then `LOGO_HIDDEN` (blank, not a space).
+- **The logo's colours:** the C64 gives each logo cell a colour (16 of them). Here the logo character is in set B in
+  PF0 (white), PF1 (orange) and PF2 (yellow), and inverse in PF3, which the title sets to light blue: those are the
+  C64 band's colours, so the band rolls diagonally through the cells as on the C64, with the twinkles and the landing
+  sparkle in white. A cell whose star has not landed holds `LOGO_HIDDEN`, where the C64 has the char in black.
+- **Four fliers, not seven:** with the spinning star they fill the 5 player-missile slots, so none is ever left out
+  of a frame. The logo (93 cells) takes about 190 frames to build instead of about 110. The fliers start just outside
+  the playfield, in the border (players are not hidden by it, unlike the C64's sprites).
+- **Pages:** the same text, tiles, icons and sprites at the same rows; the titles are white (the font has one
+  colour), the multiplier icon is the font's X (the C64's small x is a blot at half the width).
+- **Test change:** the sprite check (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`) read the slot of
+  an object shown after the last `render()`, which still had an old one; the title's fliers showed it. It now reads
+  the objects the last `render()` placed.
+
+21,573 bytes of code and data (18,338 before the title and pages); variables to `$A449`. No new language gap.
+
+## The Atari front end, step 4: the frame's time (2026-12-05)
+
+**In the harness** (a scratch test, not committed; no ANTIC DMA), the cycles of a tick: the logic from
+`wait_frame()`'s return to the next call (with the VBI and the DLIs that came meanwhile), then `render()` in that call:
+
+| Run | ticks | part | average | 90% | 99% | max |
+|---|---|---|---|---|---|---|
+| scripted game (the sprite test's joystick, 9,000 frames) | 8,785 | logic | 5,202 | 6,467 | 6,824 | 8,124 |
+| | | `render()` | 7,303 | 9,507 | 10,329 | 10,567 |
+| | | both | 12,505 | 15,868 | 16,486 | 17,190 |
+| the demo (idle input, 9,000 frames) | 3,436 | both | 8,927 | 10,511 | 12,121 | 13,763 |
+
+`render()` is the larger part here (the C64's frame IRQ copies shadows instead). The title's ticks, its
+`sweep_all()` frames included, take at most about 10,300 cycles (99% of 1,788), but for its first tick (the logo's
+setup, about 74,000 cycles, once).
+
+**In Altirra**, a scratch build that plays the same scripted game in a loop and shows in the HUD the play frames and
+how many ticks were already owed when `wait_frame()` was reached (the work ran past a VBI; the counter was checked in
+the harness with a slowed build: 69 slow ticks, 69 counted): **none** on an 800 (48 KB, PAL) in about 6,850 play
+frames, and none on an 800XL (NTSC) in about 8,800. The demo, a lighter load, had none either. Nothing to cut.
+
+No new language gap.
+
+## The Atari front end, steps 5-6: the Altirra check and the README (2026-12-05)
+
+`Galaxy_stars_shows_its_scoring_page_in_altirra` (`TERN_REAL`): an 800, 48 KB, PAL; SCORING shows from about 23 s to
+35 s after Altirra starts, so one run takes shots at 25, 28, 31 and 34 s and compares the closest with
+`expected/altirra-800-pal-scoring.png` (written from the 28 s shot, looked at, matched in a second run). The README
+has the Atari build, its machines and its controls (joystick 1, fire to boost or start, Esc pauses). No new gap.
