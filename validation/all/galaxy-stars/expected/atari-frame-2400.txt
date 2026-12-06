@@ -7,7 +7,7 @@ sprites (shadows)
 shown 00000101; 0: x 92 line 193 frame 1 colour $DE, 1: x 110 line 144 frame 8 colour $34, 2: x 166 line 93 frame 11 colour $34, 3: x 90 line 139 frame 19 colour $0E, 4: x 149 line 42 frame 19 colour $DE, 5: x 0 line 0 frame 0 colour $00, 6: x 0 line 0 frame 0 colour $00, 7: x 60 line 166 frame 17 colour $8A
 
 HUD (video.hud, internal codes)
-0033232F32250010101010151710100024252D2F0000000000000040141900004116000042130000
+0040303C3F3200484848484D4F48480031323A3C0000000000000056574C510058594E005A5B4B00
 
 playfield (video.screen, ANTIC's codes)
 0000000000000000002D00000000000000002D0000000000000000008586000000008D8E00000000

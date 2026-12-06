@@ -22,7 +22,7 @@ public partial class ValidationTests
         // one 1 KB block.
         var result = CompileGalaxyStars(Platform.Atari);
         Assert.Empty(result.Warnings);
-        foreach (string set in new[] { "video.set_a", "video.set_b", "video.hud_font" })
+        foreach (string set in new[] { "video.set_a", "video.set_b", "video.hud_set" })
             Assert.Equal(0, result.Symbols[set] % 1024);
         int screen = result.Symbols["video.screen"], dlist = result.Symbols["video.dlist"];
         Assert.Equal(screen / 4096, (screen + 959) / 4096);
