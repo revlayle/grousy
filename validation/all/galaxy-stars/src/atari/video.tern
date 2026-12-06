@@ -173,6 +173,8 @@ const MAP_SIZE: u8 = MAP_W * MAP_H
 noinit var set_a: [u8; 1024] @ align(1024)     // the playfield's characters
 noinit var set_b: [u8; 1024] @ align(1024)     // ... with the message font in place of the explosions
 noinit var hud_set: [u8; 1024] @ align(1024)   // the HUD row's: the message font and the HUD's icons
+// hud_set sets only code 0 (the space), the font and the icons (init()); the rest is noinit memory, different from
+// run to run, so the HUD row must show no other code (set A's codes, CHAR_SPACE's neighbours, are not there).
 // The 24 playfield rows of 40 (screen rows 1-24) inside one 1 KB block, so never across a 4 KB boundary (ANTIC's
 // counter wraps there). The HUD row is not aligned; Galaxy_stars_builds_for_the_atari checks it is inside one 4 KB
 // block.
@@ -366,14 +368,16 @@ const FONT_DIGITS: u8 = FONT_FIRST + 26
 const FONT_PUNCT: u8 = FONT_DIGITS + 10     // : , ' +
 // After the font, set B holds what the title and the pages show (they have every row in set B, text_screen()):
 // the title's logo character in PF0, PF1 and PF2 (white, orange, yellow; inverse, PF3: the title's light blue),
-// two page icons, and each different character of the explosion's burst frame once.
+// SCORING's three icons (the HUD's time, multiplier and lives, two characters each, from icon_lines below), and
+// each different character of the explosion's burst frame once.
 const LOGO_WHITE: u8 = FONT_PUNCT + 4
 const LOGO_ORANGE: u8 = LOGO_WHITE + 1
 const LOGO_YELLOW: u8 = LOGO_WHITE + 2
-const PAGE_TIME: u8 = LOGO_WHITE + 3        // the icons: time white, lives yellow, as on the C64
-const PAGE_LIVES: u8 = LOGO_WHITE + 4
-const PAGE_MULT: u8 = FONT_FIRST + 23       // the font's X (the icon, a small x, is a blot at half the width)
-const BURST_FIRST: u8 = LOGO_WHITE + 5
+const PAGE_ICONS: u8 = LOGO_WHITE + 3       // an icon's left character; the next is its right one
+const PAGE_TIME: u8 = PAGE_ICONS
+const PAGE_MULT: u8 = PAGE_ICONS + 2
+const PAGE_LIVES: u8 = PAGE_ICONS + 4
+const BURST_FIRST: u8 = PAGE_ICONS + 6
 const BURST_ART = bin(assets.TILE_EXPLODE_1_TL)
 const fn burst_first_of(i: int) -> int {
     for j in 0..i {
@@ -423,14 +427,11 @@ const fn set_b_byte(i: int) -> int {
     if c < LOGO_WHITE {
         return nib_to_pf0(punct_nib[(c - FONT_PUNCT) * 8 + row])
     }
-    if c < PAGE_TIME {
+    if c < PAGE_ICONS {
         return hires_to(chars_bin[bin(assets.CHAR_LOGO) * 8 + row], c - LOGO_WHITE + 1)
     }
     if c < BURST_FIRST {
-        if c == PAGE_LIVES {
-            return hires_to(chars_bin[bin(assets.CHAR_LIVES) * 8 + row], 3)
-        }
-        return hires_to(chars_bin[bin(assets.CHAR_TIME) * 8 + row], 1)
+        return hud_icon_byte((c - PAGE_ICONS) * 8 + row)
     }
     for k in 0..36 {
         if burst_char[k] == c {
@@ -458,7 +459,7 @@ const fn font_code(c: int) -> int {
 }
 data font_char: [u8; 64] = [font_code(c) for c in 0..64]
 
-// The HUD row is ANTIC mode 4, as the playfield, in a set of its own (hud_set; set B has 5 codes free): blank, the
+// The HUD row is ANTIC mode 4, as the playfield, in a set of its own (hud_set; set B has 1 code free): blank, the
 // message font at set B's codes (font_char), and the HUD's icons after it. An icon is two characters wide, drawn on
 // 5 of their 8 pixels (the right 2 of the left character, the left 3 of the right), about square on screen, where
 // one character (4 pixels) is too narrow for a clock or a star. In the font's colour (PF0, white), lives in PF2,

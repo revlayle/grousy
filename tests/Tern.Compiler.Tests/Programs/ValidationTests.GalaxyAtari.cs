@@ -70,8 +70,8 @@ public partial class ValidationTests
     {
         // Set A holds each different explosion character once (70 of the art's 108, and blank), after the stars,
         // swells and specks: 116 of 128. Set B has, from the same place, the font (letters, digits, 4 punctuation
-        // marks), the logo in 3 colours, 2 icons and the burst frame's different characters, then LOGO_HIDDEN: all
-        // under 128. Every row has a DLI (the row palette); the vector of the one that loads row n (video.head_lo and
+        // marks), the logo in 3 colours, SCORING's 3 two-character icons and the burst frame's different characters,
+        // then LOGO_HIDDEN: all under 128. Every row has a DLI (the row palette); the vector of the one that loads row n (video.head_lo and
         // head_hi) is dli_chg when row n has another set than row n - 1, dli_fast otherwise, dli_hud for row 1, dli_grad for rows 3 and 10 on the title (its gradient). The title has every row in set B,
         // so no DLI switches sets. In a game (fire on the title), the GALAXY message's row (9) switches to set B
         // through the DLI at the end of row 8, and back at its own end.
@@ -103,13 +103,48 @@ public partial class ValidationTests
         var expChars = Enumerable.Range(0, 108).Select(i => r.U8("video.exp_char", i)).Where(c => c != 0).Distinct().ToList();
         Assert.Equal(70, expChars.Count);
         Assert.Equal(116, expChars.Max() + 1);
-        // set B: 46 characters as set A's, 26 + 10 + 4 of font, 3 + 2, then the burst's
+        // set B: 46 characters as set A's, 26 + 10 + 4 of font, 3 + 3 * 2, then the burst's
         var burst = Enumerable.Range(0, 36).Select(i => r.U8("video.burst_char", i)).Where(c => c != 0).Distinct().ToList();
-        Assert.Equal(46 + 40 + 5, burst.Min());
+        Assert.Equal(46 + 40 + 9, burst.Min());
         Assert.Equal(burst.Count, burst.Max() - burst.Min() + 1);
         Assert.True(burst.Max() + 1 < 128, $"LOGO_HIDDEN is {burst.Max() + 1}");
 
         static int Head(byte lo, byte hi) => lo | hi << 8;
+    }
+
+    [Fact]
+    public void Galaxy_stars_on_the_atari_shows_the_huds_icons_on_scoring()
+    {
+        // SCORING's time, multiplier and lives icons (rows 12, 15 and 18, columns 4-5) are the HUD's two-character
+        // icons: their set B characters hold the same bytes as hud_set's ICON_TIME, ICON_MULT and ICON_LIVES (codes
+        // 86, 88 and 90, after the font), and the text after them starts at column 9. Idle input, 20 frames into
+        // SCORING.
+        var result = CompileGalaxyStars(Platform.Atari);
+        int scoring = result.Symbols["pages.scoring"];
+        AtariChips? chips = null;
+        long start = -1;
+        var r = Run.Of(result, maxCycles: 2500 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+            until: run =>
+            {
+                if (start < 0 && run.Cpu.PC == scoring)
+                    start = chips!.Frames;
+                return start >= 0 && chips!.Frames >= start + 20;
+            },
+            bus: b => chips = new AtariChips(b, _ => 0));
+        Assert.True(start >= 0, "SCORING was not shown");
+        int screen = r.Address("video.screen"), setB = r.Address("video.set_b"), hudSet = r.Address("video.hud_set");
+        int[] rows = [12, 15, 18];
+        for (int k = 0; k < 3; k++)
+        {
+            int cell = screen + (rows[k] - 1) * 40 + 4;
+            for (int half = 0; half < 2; half++)
+            {
+                int code = r.Ram.Bytes[cell + half], icon = 86 + 2 * k + half;
+                Assert.Equal(r.Ram.Bytes.AsSpan(hudSet + icon * 8, 8).ToArray(), r.Ram.Bytes.AsSpan(setB + code * 8, 8).ToArray());
+            }
+            Assert.Equal(0, r.Ram.Bytes[cell + 2]);
+            Assert.NotEqual(0, r.Ram.Bytes[cell + 5]);
+        }
     }
 
     [Fact]

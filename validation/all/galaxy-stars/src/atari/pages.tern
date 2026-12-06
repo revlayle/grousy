@@ -179,7 +179,8 @@ fn put_tile(row: u8, col: u8, ch: u8) {
 }
 
 fn put_char(row: u8, ch: u8) {
-    // An icon in the icons' column.
+    // An icon (characters ch and ch + 1) in the icons' columns.
     var a: ptr u8 = video.row_addr(row) + ICON_COL
     a[0] = ch
+    a[1] = ch + 1
 }
