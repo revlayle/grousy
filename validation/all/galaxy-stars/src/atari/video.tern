@@ -1437,6 +1437,7 @@ fn start_frame_irq() {
         grad = addr(grad_ntsc)
     }
     glow = c64_col[C64_ORANGE]
+    atari.color[2] = c64_col[C64_YELLOW]    // PF2 on the HUD row: the lives icon
     for k in 0..NSLOTS {
         slot_col[k] = base[k]
         cyc_t[k] = 1
