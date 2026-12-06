@@ -129,6 +129,7 @@ data grad_pal: [u8; 80] = [grad_steps_pal[i / 5] for i in 0..80]
 data grad_ntsc: [u8; 80] = [grad_steps_ntsc[i / 5] for i in 0..80]
 var grad: ptr u8
 var gradient_on: bool
+var grad_shown: bool                // gradient_on as odd_dlis() last set the DLIs
 // the row palette: each screen row's PF2 and PF3 as slots (rows 0-24; row r's are set by the DLI at the end of
 // row r - 1, from slot_col)
 var pal2: [u8; 26]
@@ -542,8 +543,8 @@ const DL_MODE4: u8 = 4
 const DL_ROW1: u8 = 5               // the instruction of screen row 1 (with its address); rows 2-24 follow
 
 var row_set: [u8; ROWS + 1]         // each screen row's character set (its page); row 25 is a stop
-var head_lo: [u8; ROWS]             // the vector of the DLI that loads row n's colours (at the end of row n - 1;
-var head_hi: [u8; ROWS]             // update_sets())
+var head_lo: [u8; ROWS + 1]         // the vector of the DLI that loads row n's colours (at the end of row n - 1;
+var head_hi: [u8; ROWS + 1]         // update_sets()); row 25 is read by the last DLI, unused
 var skip: [u8; ROWS + 2]            // 1: the DLI that would load row n (at the end of odd row n - 1) is off
 var grp_mark: [u8; ROWS]            // odd_dlis(): the odd rows with a group
 var odd_due: bool                   // update_sets() changed row_set: odd_dlis() in the next VBI
@@ -570,14 +571,6 @@ fn make_display_list() {
     d[DL_ROW1 + 28] = at.hi
 }
 
-fn dl_op(row: u8) -> u8 {
-    // The display list index of screen row 1-24's instruction.
-    if row == 1 {
-        return DL_ROW1
-    }
-    return DL_ROW1 + 1 + row
-}
-
 fn set_all_rows(set: u8) {
     // Every playfield row in one set, and the row palette reset.
     mem.fill(addr(row_set), set, len(row_set))
@@ -590,16 +583,15 @@ fn set_all_rows(set: u8) {
 
 fn update_sets() {
     // After a change to row_set: the vector of the DLI that loads each row, dli_chg where the row changes character
-    // set (the first row always does, from the HUD's, and dli_hud sets the playfield's PF1 too); on the title with
-    // the gradient, dli_grad for rows 3 and 10.
+    // set (the first row always does, from the HUD's, and dli_hud sets the playfield's PF1 too). The title's
+    // dli_grad for rows 3 and 10 is odd_dlis()'s, in the VBI. A DLI may read a vector between its two stores, so the
+    // heads share a page (ValidationTests checks it).
     head_lo[1] = addr(dli_hud).lo
     head_hi[1] = addr(dli_hud).hi
     for row in 2..ROWS {
         var v: u16 = addr(dli_fast)
         if row_set[row] != row_set[row - 1] {
             v = addr(dli_chg)
-        } else if gradient_on && (row == 3 || row == 10) {
-            v = addr(dli_grad)
         }
         head_lo[row] = v.lo
         head_hi[row] = v.hi
@@ -610,7 +602,8 @@ fn update_sets() {
 fn odd_dlis() {
     // In the VBI, when it shows another copy or update_sets() asked: the odd rows' DLI bits and skip, on where the
     // next row changes set or the shown copy has a group; on the title with the gradient, off inside the logo but at
-    // row 9.
+    // row 9. Then the gradient's even rows' bits and the heads of rows 3 and 10 (dli_grad), here with the rest, so
+    // no DLI between the main program's stores loads a row from a half-changed display list or nests in grad_dli.
     odd_due = false
     var g: u8 = sprites.shown_grp + 1
     for _ in 1..sprites.GROUPS {
@@ -628,7 +621,7 @@ fn odd_dlis() {
         if gradient_on && r >= 3 && r <= 14 {
             on = r == 9
         }
-        var i: u8 = DL_ROW1 + 1 + r    // as dl_op(), written out: this runs in the VBI
+        var i: u8 = DL_ROW1 + 1 + r    // the row's display list instruction (row 1's: DL_ROW1)
         if r == 1 {
             i = DL_ROW1
         }
@@ -640,6 +633,36 @@ fn odd_dlis() {
             skip[r + 1] = 1
         }
         r += 2
+    }
+    if !gradient_on && !grad_shown {
+        return
+    }
+    if gradient_on != grad_shown {
+        grad_shown = gradient_on
+        r = 4
+        while r < 15 {
+            if r != 8 {
+                var e: u8 = DL_ROW1 + 1 + r
+                if gradient_on {
+                    dlist[e] &= ~atari.DL_DLI
+                } else {
+                    dlist[e] |= atari.DL_DLI
+                }
+            }
+            r += 2
+        }
+    }
+    r = 3
+    while r < 11 {
+        var v: u16 = addr(dli_fast)
+        if row_set[r] != row_set[r - 1] {
+            v = addr(dli_chg)
+        } else if gradient_on {
+            v = addr(dli_grad)
+        }
+        head_lo[r] = v.lo
+        head_hi[r] = v.hi
+        r += 7
     }
 }
 
@@ -838,7 +861,7 @@ fn gradient(n: u8) {
 
 fn gradient_bits(on: bool) {
     // The title's gradient on or off: the DLIs at the end of rows 2 and 9 (dli_grad) and none inside the logo's rows
-    // (3-7 and 10-14), whose lines those hold.
+    // (3-7 and 10-14), whose lines those hold. The next VBI changes them (odd_dlis()).
     gradient_on = on
     pal2[3] = SL_YELLOW
     pal2[10] = SL_YELLOW
@@ -846,16 +869,7 @@ fn gradient_bits(on: bool) {
         pal2[3] = SL_GRAD0
         pal2[10] = SL_GRAD1
     }
-    update_sets()
-    for row in 4..15 {
-        if row & 1 == 0 && row != 8 {
-            if on {
-                dlist[dl_op(row)] &= ~atari.DL_DLI
-            } else {
-                dlist[dl_op(row)] |= atari.DL_DLI
-            }
-        }
-    }
+    odd_due = true                  // the next VBI's odd_dlis() changes the DLIs
 }
 
 // ---- the row palette: which two colours each row's PF2 and PF3 are ----

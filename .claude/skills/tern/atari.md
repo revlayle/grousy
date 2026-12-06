@@ -326,9 +326,11 @@ fn main() {
 **A palette per character row.** ANTIC mode 4 shows 5 colours on a line, but PF0-PF3 can change at
 every row: a DLI at the end of each row loads the next row's colours from a table, and the program
 rebuilds a row's entry when the cells in it change. The DLI comes at the start of the row's last
-line, and mode 4 fetches font bytes on every line, so the CPU gets few cycles there: measured in
-Altirra with player-missile DMA on, a store lands before the next row only within about 26 cycles
-of the handler's start (later, the next row's first line shows the old colour on some rows). An
+line, and mode 4 fetches font bytes on every line, so the CPU gets few cycles there. A store to
+`WSYNC` holds the CPU until the end of that line, so the colour stores after it land in the
+horizontal blank before the next row; measured in Altirra with player-missile DMA on, the head must
+reach its `WSYNC` within about 26 cycles of the handler's start (later, it waits for the end of
+the next line, and the next row's first line shows the old colour on some rows). An
 `interrupt fn` spends 15 of them on `cld` and its saves before its first statement, so the vector
 is an `asm fn` head that stores values the DLI before has looked up, then jumps to an
 `interrupt fn` for the rest (the head restores what it saved first).
@@ -346,10 +348,11 @@ var pal2: [u8; 25]                  // each row's PF2; the program changes them 
 var next: u8                        // the row the next DLI's head colours
 var nxt2: u8 @ zp                   // its PF2, looked up by the DLI before (the VBI for the first)
 
-// The vector: two stores within about 26 cycles of the start, then the rest in Tern.
+// The vector: WSYNC within about 26 cycles of the start, PF2, then the rest in Tern.
 asm fn head() {
     pha
     lda nxt2
+    sta atari.antic+10              // WSYNC: wait for the end of the line
     sta atari.gtia+24               // PF2
     pla
     jmp rest
@@ -377,16 +380,16 @@ fn main() {
 }
 ```
 
-The head stores PF2 10 cycles after it starts; no `WSYNC` here, since waiting for the next line
-would be too late:
+The head reaches `WSYNC` 10 cycles after it starts (without it, PF2 would change partway along
+the row's last line, which is still being drawn):
 
 ```lst
                                 ;   15: pha
 $20A9  48        pha                   ; 3
                                 ;   16: lda nxt2
 $20AA  A5 83     lda nxt2              ; 3
-                                ;   17: sta atari.gtia+24               // PF2
-$20AC  8D 18 D0  sta atari.gtia+24     ; 4
+                                ;   17: sta atari.antic+10              // WSYNC: wait for the end of the line
+$20AC  8D 0A D4  sta atari.antic+10    ; 4
 ```
 
 The DLI runs 23 times a frame, so its rest counts too. Galaxy Stars' Atari front end

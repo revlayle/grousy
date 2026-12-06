@@ -81,7 +81,7 @@ fn how_to_play() -> bool {
         video.message(how[i].row, how[i].col, how[i].text, 0)
     }
     put_tile(6, 3, video.star_char[1])
-    put_tile(11, 0, video.SWELL_SMALL | video.SWELL_SMALL_COLOR)
+    put_tile(11, 0, video.SWELL_SMALL)
     // the explosion's burst frame, 3 x 3 tiles at char rows 9-14, columns 2-7
     var t: u8 = 0
     for ty in 0..3 {

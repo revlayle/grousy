@@ -1335,3 +1335,18 @@ Further cuts, not made (each changes how the game looks or plays, so for the dev
 other tick (rows' colours settle more slowly); give transient looks (hits, swells, warnings) the closer colour instead
 of a rebuild (warnings would no longer be red); stop cycling on NTSC; the DLI's groups only on even rows (the
 multiplexer moves objects up to 8 lines earlier, so more are left out on busy lines).
+
+The review's suggestions (`docs/reviews/v1-galaxy-atari-colour-front.md`, verdict ready), 23,472 bytes of code and
+data after them, variables to `$ABE3`:
+
+- The title's gradient changes its DLIs in the VBI only: `gradient_bits()` sets `gradient_on` and the slots of rows 3
+  and 10, and the next VBI's `odd_dlis()` turns the even rows' bits (4, 6, 10, 12, 14) off or on and writes the heads
+  of rows 3 and 10 (`dli_grad` or not) with the odd rows' bits and `skip[]`, so no DLI in the frame of the change
+  loads from a half-changed display list or comes in during `grad_dli`'s loop. `update_sets()` no longer picks
+  `dli_grad`; while the gradient is on, the VBI after it puts it back. The cost is on the title only (two heads in
+  each `odd_dlis()`); the frame time was not measured again.
+- The test of message rows checks that `dli_fast`, `dli_chg` and `dli_grad` share a page, since `update_sets()`
+  writes a vector's two bytes while DLIs read them.
+- `head_lo`/`head_hi` have a row 25 entry (the last DLI reads it); the title's `FLIERS` says why the title keeps to one
+  object per sprite slot while the gradient is on; the HOW TO PLAY page's swell no longer ORs in its slot.
+- The skill's row-palette example stores to `WSYNC` before PF2, as the game's heads do.

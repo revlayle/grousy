@@ -22,6 +22,8 @@ const SHOW_FRAMES: u16 = 400        // 8 s after the logo is built
 const FLY_FRAMES: u8 = 8            // frames a star takes from off the screen to its place
 const FLY_SHIFT = 3                 // ... as a shift: dividing by FLY_FRAMES
 const FLIERS: u8 = 4                // objects 1-4 (object 0 is the player star)
+// One object per sprite slot while the gradient is on: grad_dli (video.tern) applies the groups up to row 9 at the
+// end of row 2, so a sixth object, which place() would put in a group, could move up to 40 lines early.
 const SPARKLE_FRAMES: u8 = 2        // a landed star flashes white this long
 const SWEEP_FRAMES: u8 = 3          // the colour band moves one step every 3 frames
 const TWINKLES: u8 = 3              // chars flashing white at a time (at most)

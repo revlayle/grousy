@@ -59,6 +59,8 @@ public partial class ValidationTests
         Assert.All(titleSets!, set => Assert.Equal(b, set));
         int hud = result.Symbols["video.dli_hud"], fast = result.Symbols["video.dli_fast"], chg = result.Symbols["video.dli_chg"],
             grad = result.Symbols["video.dli_grad"];
+        // update_sets() writes a vector's two bytes while DLIs read them: only the low byte may differ
+        Assert.All(new[] { fast, chg, grad }, head => Assert.Equal(fast >> 8, head >> 8));
         Assert.Equal(Enumerable.Range(1, 24).Select(row => row == 1 ? hud : row is 3 or 10 ? grad : fast), titleHeads!);
         for (int row = 1; row <= 24; row++)
             Assert.Equal(row == 9 ? b : a, r.U8("video.row_set", row));

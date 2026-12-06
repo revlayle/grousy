@@ -17,7 +17,7 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   no platform module and place nothing at a fixed address (`Galaxy_stars_shared_modules_name_no_machine`); what
   they need from a machine they name in the front end, listed below.
 - **Atari** (`src/atari/`; roadmap V1, Galaxy Stars on the Atari, and Galaxy Stars' Atari colour): `tern --target
-  atari src/main.tern -o galaxy-stars.xex`, 23,400 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs
+  atari src/main.tern -o galaxy-stars.xex`, 23,472 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs
   at PAL's 50 ticks a second on both). BASIC must be off: the game uses the RAM under it (on an XL/XE, hold Option
   while booting; in Altirra, `/nobasic`). Controls: joystick 1, fire to boost (and to start a game from the title or a
   page), Esc pauses. The screen, HUD, messages, explosions, POKEY sound, the sprites (player-missile graphics reused
