@@ -323,6 +323,82 @@ fn main() {
 - **The OS's DLI vector is shared.** The OS jumps through `VDSLST` with nothing pushed but what the
   CPU pushes. An `interrupt fn` saves what it uses, so it needs nothing more.
 
+**A palette per character row.** ANTIC mode 4 shows 5 colours on a line, but PF0-PF3 can change at
+every row: a DLI at the end of each row loads the next row's colours from a table, and the program
+rebuilds a row's entry when the cells in it change. The DLI comes at the start of the row's last
+line, and mode 4 fetches font bytes on every line, so the CPU gets few cycles there. A store to
+`WSYNC` holds the CPU until the end of that line, so the colour stores after it land in the
+horizontal blank before the next row; measured in Altirra with player-missile DMA on, the head must
+reach its `WSYNC` within about 26 cycles of the handler's start (later, it waits for the end of
+the next line, and the next row's first line shows the old colour on some rows). An
+`interrupt fn` spends 15 of them on `cld` and its saves before its first statement, so the vector
+is an `asm fn` head that stores values the DLI before has looked up, then jumps to an
+`interrupt fn` for the rest (the head restores what it saved first).
+
+```tern
+// rowpal.tern
+import atari
+
+memory { $4000..=$43BF reserved }  // the screen: 24 rows of ANTIC mode 4
+
+const MODE4: u8 = 4
+data list: [u8; _] @ $3C00 = atari.display_list(MODE4, 24, $4000, $3C00, (1 << 23) - 1)
+
+var pal2: [u8; 25]                  // each row's PF2; the program changes them when the rows' cells change
+var next: u8                        // the row the next DLI's head colours
+var nxt2: u8 @ zp                   // its PF2, looked up by the DLI before (the VBI for the first)
+
+// The vector: WSYNC within about 26 cycles of the start, PF2, then the rest in Tern.
+asm fn head() {
+    pha
+    lda nxt2
+    sta atari.antic+10              // WSYNC: wait for the end of the line
+    sta atari.gtia+24               // PF2
+    pla
+    jmp rest
+}
+
+interrupt fn rest() {
+    next += 1
+    nxt2 = pal2[next]
+}
+
+interrupt fn frame() {
+    atari.gtia.colpf[2] = pal2[0]
+    next = 1
+    nxt2 = pal2[1]
+}
+
+fn main() {
+    for r in 0..25 {
+        pal2[r] = ((r & 15) << 4) | 8
+    }
+    atari.set_vbi(addr(frame))
+    atari.set_display_list(addr(list))
+    atari.set_dli(addr(head))
+    while true { }
+}
+```
+
+The head reaches `WSYNC` 10 cycles after it starts (without it, PF2 would change partway along
+the row's last line, which is still being drawn):
+
+```lst
+                                ;   15: pha
+$20A9  48        pha                   ; 3
+                                ;   16: lda nxt2
+$20AA  A5 83     lda nxt2              ; 3
+                                ;   17: sta atari.antic+10              // WSYNC: wait for the end of the line
+$20AC  8D 0A D4  sta atari.antic+10    ; 4
+```
+
+The DLI runs 23 times a frame, so its rest counts too. Galaxy Stars' Atari front end
+(`validation/all/galaxy-stars`) loads PF2, PF3 and the character set, and looks up the next vector
+and the row's player moves from tables: its rest took 114 cycles a row in Tern and 89 in assembly
+(`tern bench`; 165 and 132 with a player move), so it is assembly, its head saving A and X for it.
+Each row's two colours there are the two its stars want most, rebuilt when a star changes, and the
+VBI cycles the colours (a table of 8 steps per colour) at no cost to the DLIs.
+
 ## 5. Player-missile graphics
 
 The Atari's sprites: 4 players, 8 pixels wide, and 4 missiles, 2 pixels wide, each a column of bytes

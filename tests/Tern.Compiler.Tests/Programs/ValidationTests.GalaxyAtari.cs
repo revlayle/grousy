@@ -37,30 +37,35 @@ public partial class ValidationTests
         // Set A holds each different explosion character once (70 of the art's 108, and blank), after the stars,
         // swells and specks: 116 of 128. Set B has, from the same place, the font (letters, digits, 4 punctuation
         // marks), the logo in 3 colours, 2 icons and the burst frame's different characters, then LOGO_HIDDEN: all
-        // under 128. The title has every row in set B, so no DLI switches sets. In a game (fire on the title), the
-        // GALAXY message's row (9) switches to set B through the DLI at the end of row 8, and back at its own end.
+        // under 128. Every row has a DLI (the row palette); the vector of the one that loads row n (video.head_lo and
+        // head_hi) is dli_chg when row n has another set than row n - 1, dli_fast otherwise, dli_hud for row 1, dli_grad for rows 3 and 10 on the title (its gradient). The title has every row in set B,
+        // so no DLI switches sets. In a game (fire on the title), the GALAXY message's row (9) switches to set B
+        // through the DLI at the end of row 8, and back at its own end.
         var result = CompileGalaxyStars(Platform.Atari);
         AtariChips? chips = null;
-        int[]? titleSets = null;
-        int titleCount = -1;
+        int[]? titleSets = null, titleHeads = null;
         var r = Run.Of(result, maxCycles: 160 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
             until: run =>
             {
                 if (chips!.Frames == 50 && titleSets == null)
                 {
                     titleSets = Enumerable.Range(1, 24).Select(row => (int)run.U8("video.row_set", row)).ToArray();
-                    titleCount = run.U8("video.set_count");
+                    titleHeads = Enumerable.Range(1, 24).Select(row => Head(run.U8("video.head_lo", row), run.U8("video.head_hi", row))).ToArray();
                 }
                 return chips.Frames >= 150;
             },
             bus: b => chips = new AtariChips(b, f => f is >= 100 and < 104 ? (byte)16 : (byte)0));
         int a = result.Symbols["video.set_a"] >> 8, b = result.Symbols["video.set_b"] >> 8;
         Assert.All(titleSets!, set => Assert.Equal(b, set));
-        Assert.Equal(0, titleCount);
+        int hud = result.Symbols["video.dli_hud"], fast = result.Symbols["video.dli_fast"], chg = result.Symbols["video.dli_chg"],
+            grad = result.Symbols["video.dli_grad"];
+        // update_sets() writes a vector's two bytes while DLIs read them: only the low byte may differ
+        Assert.All(new[] { fast, chg, grad }, head => Assert.Equal(fast >> 8, head >> 8));
+        Assert.Equal(Enumerable.Range(1, 24).Select(row => row == 1 ? hud : row is 3 or 10 ? grad : fast), titleHeads!);
         for (int row = 1; row <= 24; row++)
             Assert.Equal(row == 9 ? b : a, r.U8("video.row_set", row));
-        Assert.Equal(2, r.U8("video.set_count"));
-        Assert.Equal(new[] { 8, 9 }, Enumerable.Range(0, 2).Select(i => (int)r.U8("video.set_rows", i)));
+        for (int row = 2; row <= 24; row++)
+            Assert.Equal(row is 9 or 10 ? chg : fast, Head(r.U8("video.head_lo", row), r.U8("video.head_hi", row)));
         var expChars = Enumerable.Range(0, 108).Select(i => r.U8("video.exp_char", i)).Where(c => c != 0).Distinct().ToList();
         Assert.Equal(70, expChars.Count);
         Assert.Equal(116, expChars.Max() + 1);
@@ -69,6 +74,8 @@ public partial class ValidationTests
         Assert.Equal(46 + 40 + 5, burst.Min());
         Assert.Equal(burst.Count, burst.Max() - burst.Min() + 1);
         Assert.True(burst.Max() + 1 < 128, $"LOGO_HIDDEN is {burst.Max() + 1}");
+
+        static int Head(byte lo, byte hi) => lo | hi << 8;
     }
 
     [Fact]
@@ -132,17 +139,29 @@ public partial class ValidationTests
     public void Galaxy_stars_shows_its_scoring_page_in_altirra()
     {
         // An 800 with 48 KB, PAL, AltirraOS, as smashy smashy's check. SCORING is the page that stands still longest:
-        // from about 23 s to 35 s after Altirra's start (only the hostile icon spins: about 0.1% of the pixels between
-        // two shots). Altirra's start takes a varying time, so one run takes shots at 25, 28, 31 and 34 s and the
-        // closest to the expected shot is compared. TERN_UPDATE_VALIDATION=1 writes the 28 s shot.
+        // from about 23 s to 35 s after Altirra's start (the hostile icon spins and the stars' colours cycle). Altirra's
+        // start takes a varying time, so one run takes shots at 25, 28, 31 and 34 s and the closest to the expected
+        // shot is compared. TERN_UPDATE_VALIDATION=1 writes the 28 s shot.
+        ScoringPageInAltirra("altirra-800-pal-scoring.png", "/hardware:800", "/memsize:48K", "/pal");
+    }
+
+    [FactWhen("TERN_REAL", "it runs Galaxy Stars in Altirra and compares the screenshot")]
+    public void Galaxy_stars_shows_its_scoring_page_in_altirra_on_ntsc()
+    {
+        // The same on an 800XL with 64 KB, NTSC: the colours come from the NTSC tables.
+        ScoringPageInAltirra("altirra-800xl-ntsc-scoring.png", "/hardware:800xl", "/memsize:64K", "/ntsc");
+    }
+
+    private static void ScoringPageInAltirra(string expectedName, params string[] machine)
+    {
         string dir = FindValidation("all", "galaxy-stars");
         var result = CompileGalaxyStars(Platform.Atari);
         string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
         string xex = Path.Combine(work, "galaxy-stars.xex"), shot = Path.Combine(work, "altirra.png");
         File.WriteAllBytes(xex, result.File);
-        string expected = Path.Combine(dir, "expected", "altirra-800-pal-scoring.png");
+        string expected = Path.Combine(dir, "expected", expectedName);
         int[] seconds = [25, 28, 31, 34];
-        RunAltirra(xex, string.Join(",", seconds), shot, "/hardware:800", "/memsize:48K", "/pal");
+        RunAltirra(xex, string.Join(",", seconds), shot, machine);
         string[] shots = [.. seconds.Select(t => Path.Combine(work, $"altirra-{t}.png"))];
         string best = File.Exists(expected) && Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") != "1"
             ? shots.MinBy(s => Png.Difference(s, expected))!

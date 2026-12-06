@@ -22,14 +22,15 @@ const SHOW_FRAMES: u16 = 400        // 8 s after the logo is built
 const FLY_FRAMES: u8 = 8            // frames a star takes from off the screen to its place
 const FLY_SHIFT = 3                 // ... as a shift: dividing by FLY_FRAMES
 const FLIERS: u8 = 4                // objects 1-4 (object 0 is the player star)
+// One object per sprite slot while the gradient is on: grad_dli (video.tern) applies the groups up to row 9 at the
+// end of row 2, so a sixth object, which place() would put in a group, could move up to 40 lines early.
 const SPARKLE_FRAMES: u8 = 2        // a landed star flashes white this long
 const SWEEP_FRAMES: u8 = 3          // the colour band moves one step every 3 frames
 const TWINKLES: u8 = 3              // chars flashing white at a time (at most)
 const TWINKLE_ON: u8 = 3            // frames a twinkle stays white
 const TWINKLE_GAP: u8 = 16          // then a random wait of 0-15 frames
-const LIGHT_BLUE: u8 = $8A          // PF3 while the title shows (the C64's light blue)
 const FLASH: u8 = video.LOGO_WHITE
-data fly_color: [u8; _] = [$0E, $1C]    // white and yellow fliers, alternating
+data fly_color: [u8; _] = [video.C64_WHITE, video.C64_YELLOW]   // white and yellow fliers, alternating
 // chars by (column + row - phase) & 15: yellow, with a band of orange, white and light blue rolling through
 data sweep: [u8; 16] = [video.LOGO_YELLOW, video.LOGO_YELLOW, video.LOGO_YELLOW, video.LOGO_YELLOW,
                         video.LOGO_YELLOW, video.LOGO_YELLOW, video.LOGO_YELLOW, video.LOGO_YELLOW,
@@ -139,7 +140,8 @@ fn run() -> bool {
     video.wait_frame()
     video.clear_screen()
     video.text_screen()
-    atari.color[3] = LIGHT_BLUE
+    atari.color[3] = video.c64_col[video.C64_LIGHT_BLUE]
+    video.gradient_bits(true)
     // every logo cell holds a blank character until its star lands (not a space, so no speck goes there)
     for c in 0..cells {
         var a: ptr u8 = cell_at[c]
@@ -268,6 +270,7 @@ fn run() -> bool {
     }
     video.hide_sprites()
     atari.color[3] = video.COLOR_FLASH
+    video.gradient_bits(false)
     return fire
 }
 

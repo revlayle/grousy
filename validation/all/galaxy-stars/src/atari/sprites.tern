@@ -10,18 +10,17 @@
 // it covers (21 / 8 of them) is. Rows stay one scan line each.
 //
 // The game writes shadows (set, hide). render() draws them into the copy of player-missile memory not on show and
-// works out the DLIs' table: the rows whose DLI moves slots or switches the character set (video.row_set), in
-// groups; the HUD row's DLI is always the first group. The VBI then shows that copy (PMBASE), sets each slot's
-// first object and turns the display list's DLI bits on for those rows only. Nothing is drawn where the beam is.
+// works out the DLIs' table: the rows whose DLI moves slots, in groups; the HUD row's DLI is always the first group.
+// The VBI then shows that copy (PMBASE) and sets each slot's first object. Every even row has a DLI (video.tern's
+// row palette), an odd row one where its group needs it (video.odd_dlis()); a DLI applies the groups up to its row. Nothing is drawn where the beam is.
 // An object drawn at the same place with the same picture in that copy two frames before is not drawn again.
 //
-// Rows here are screen rows: 0 the HUD, 1-24 the playfield. The DLI's moves land in the first line or two of the
-// next row (its WSYNC comes first, for the character set), so an object whose top is in the first LATE_LINES lines
+// Rows here are screen rows: 0 the HUD, 1-24 the playfield. The DLI's moves land in the first lines of the next
+// row (its head comes first, for the row palette), so an object whose top is in the first LATE_LINES lines
 // of its row is moved at the end of the row before, and needs its slot free from there ("need" row below).
 import atari
 import mem
 import assets
-import video
 
 const OBJECTS: u8 = 8
 const SLOTS: u8 = 5
@@ -32,9 +31,8 @@ const HUD_LINE: u8 = 24             // screen row 0's first scan line
 const BOTTOM_LINE: u8 = TOP_LINE + 192  // the first scan line after the playfield
 const LATE_LINES: u8 = 3            // lines into a row by which the DLI's moves have landed
 const ENTRIES: u8 = 8               // per copy: one per object after the first in its slot (at most 7)
-const GROUPS: u8 = 1 + ENTRIES + 6  // per copy: the HUD's, one per row with moves, one per set change (3 rows of text)
-const GROUP_STRIDE: u8 = GROUPS + 1 // grp_first has an end mark after the last group
-const DLI_BIT: u8 = $80             // in a display list instruction
+const GROUPS: u8 = 1 + ENTRIES      // per copy: the HUD's, one per row with moves
+const GROUP_STRIDE: u8 = GROUPS + 1 // an end mark after the last group (grp_row NONE)
 const NONE: u8 = $FF
 const FRAMES: u8 = 20               // the art's sprite frames, from assets.SPR_PLAYER_0
 
@@ -89,17 +87,15 @@ var rendered: bool                  // render() ran since the last VBI (video.wa
 var shown_grp: u8                   // the DLI's base into the groups: 0 or GROUP_STRIDE
 var dli_g: u8                       // the DLI's next group, from shown_grp
 // Per copy: each slot's first object (set by the VBI), then the DLI's moves: entries in row order, in groups, one
-// per DLI: group g is for the DLI at the end of screen row grp_row[g], switches to set grp_set[g] (the next row's)
-// and applies the entries grp_first[g] to grp_first[g + 1].
+// per DLI with moves: group g is for the DLI at the end of screen row grp_row[g] - 2 and applies the entries
+// grp_first[g] to grp_first[g + 1].
 var init_hpos: [u8; 2 * SLOTS]
 var init_col: [u8; 2 * SLOTS]
 var ent_slot: [u8; 2 * ENTRIES]
 var ent_hpos: [u8; 2 * ENTRIES]
 var ent_col: [u8; 2 * ENTRIES]
 var grp_row: [u8; 2 * GROUP_STRIDE]
-var grp_set: [u8; 2 * GROUP_STRIDE]
 var grp_first: [u8; 2 * GROUP_STRIDE]
-var grp_count: [u8; 2]
 // Per copy, per object: where it was drawn there (page 0: not drawn), at which line and with which picture.
 var drawn_page: [u8; 2 * OBJECTS]
 var drawn_line: [u8; 2 * OBJECTS]
@@ -133,16 +129,15 @@ fn init() {
         frame_gfx[f] = g
         g += H
     }
-    for c in 0..2 {                 // both copies: the HUD's DLI only, no moves, set A below it
+    for c in 0..2 {                 // both copies: the HUD's DLI only, no moves
         var b: u8 = 0
         if c != 0 {
             b = GROUP_STRIDE
         }
-        grp_row[b] = 0
-        grp_set[b] = addr(video.set_a).hi
+        grp_row[b] = 2
         grp_first[b] = 0
+        grp_row[b + 1] = NONE
         grp_first[b + 1] = 0
-        grp_count[c] = 1
     }
     atari.gtia.gractl = 3           // players and missiles from DMA
     atari.gprior = $11              // players over the playfield; the missiles as a fifth player (PF3)
@@ -251,22 +246,19 @@ fn take_slot(k: u8) -> u8 {
 fn place(n: u8) {
     // In need-row order: where each placed object goes in this copy, and where each slot's objects are: the first
     // for the VBI, the others for the DLI at the end of the row before their need row. The entries come in row
-    // order, so they are grouped as they come, with the rows whose next row changes character set (video.set_rows)
-    // merged in: a group per row, the HUD's (row 0) first.
+    // order, so they are grouped as they come: a group per row, the HUD's (row 0) first.
     for i in 0..OBJECTS {
         new_page[i] = 0
     }
     var used: u8 = 0                // bit s: slot s has its first object
     var e: u8 = ent_base            // the next entry
     var g: u8 = grp_base            // the next group
-    var c: u8 = 0                   // the next of video.set_rows
     var sb: u8 = slot_base
     for s in 0..SLOTS {
         init_hpos[sb + s] = 0       // an unused slot stays off the screen's left edge
         init_col[sb + s] = 0
     }
-    grp_row[g] = 0
-    grp_set[g] = video.row_set[1]
+    grp_row[g] = 2
     grp_first[g] = e
     g += 1
     var open_row: u8 = 0            // the row of the last group
@@ -285,14 +277,9 @@ fn place(n: u8) {
         }
         var r: u8 = need_row[k] - 1
         if r != open_row {
-            while c < video.set_count && video.set_rows[c] < r {
-                g = set_group(g, video.set_rows[c], e)
-                c += 1
-            }
-            if c < video.set_count && video.set_rows[c] == r {
-                c += 1
-            }
-            g = set_group(g, r, e)
+            grp_row[g] = r + 2          // as the DLI counts (video.dli())
+            grp_first[g] = e
+            g += 1
             open_row = r
         }
         ent_slot[e] = s
@@ -300,21 +287,8 @@ fn place(n: u8) {
         ent_col[e] = color[k]
         e += 1
     }
-    while c < video.set_count {
-        g = set_group(g, video.set_rows[c], e)
-        c += 1
-    }
-    grp_first[g] = e                // the end mark
-    grp_set[g] = video.row_set[1]   // (read by the last DLI, unused)
-    grp_count[shown ^ 1] = g - grp_base
-}
-
-fn set_group(g: u8, r: u8, e: u8) -> u8 {
-    // A group for the DLI at the end of row r, its entries from e; returns the next group.
-    grp_row[g] = r
-    grp_set[g] = video.row_set[r + 1]
+    grp_row[g] = NONE               // the end mark
     grp_first[g] = e
-    return g + 1
 }
 
 fn draw_objects() {
@@ -393,18 +367,16 @@ fn clear21(dst: ptr u8) {
 }
 
 fn vbi() {
-    // In the frame interrupt: show the copy render() finished (its memory, and its rows' DLI bits in the display
-    // list in place of the old copy's), set each slot's first object, and the first DLI's set.
+    // In the frame interrupt: show the copy render() finished, and set each slot's first object. (Every row has a
+    // DLI, video.tern's row palette; a DLI applies its row's group, if any.)
     rendered = false
     if ready {
         ready = false
-        dli_bits(false)
         shown ^= 1
         shown_grp = 0
         if shown != 0 {
             shown_grp = GROUP_STRIDE
         }
-        dli_bits(true)
     }
     var page: u8 = addr(pm).hi
     var base: u8 = 0
@@ -419,21 +391,6 @@ fn vbi() {
     }
     set_missiles(init_hpos[base + MISSILES])
     dli_g = shown_grp
-    video.next_set = grp_set[shown_grp]
-}
-
-fn dli_bits(on: bool) {
-    // The DLI bit of each playfield group row of the shown copy, on or off (the HUD row's stays on).
-    var g: u8 = shown_grp + 1
-    for _ in 1..grp_count[shown] {
-        var i: u8 = video.dl_op(grp_row[g])
-        if on {
-            video.dlist[i] |= DLI_BIT
-        } else {
-            video.dlist[i] &= ~DLI_BIT
-        }
-        g += 1
-    }
 }
 
 fn set_missiles(h: u8) {
