@@ -74,7 +74,9 @@ data scoring_lines: [Line; _] = [
     Line { row = 19, col = TEXT_COL, text = addr(S7) },
 ]
 const SCORE_HOSTILE_Y: u8 = 7 * 8 + TEXT_MID     // rows 8-9
-const ICON_COL: u8 = 4
+const ICON_COL: u8 = 4             // the icons' columns 4-5; their middle is at colour clock 20
+// the hostile's art centre on colour clock 20, the icons' middle (sprites.set: left edge (px + 2) / 2, 8 wide)
+const SCORE_SPR_X: u16 = 30
 
 fn how_to_play() -> bool {
     // Show HOW TO PLAY for HOW_FRAMES frames. True if fire was pressed.
@@ -110,7 +112,7 @@ fn scoring() -> bool {
     for i in 0..len(scoring_lines) {
         video.message(scoring_lines[i].row, scoring_lines[i].col, scoring_lines[i].text, 0)
     }
-    put_tile(4, 3, video.star_char[5])
+    put_tile(4, ICON_COL, video.star_char[5])
     video.message_hundreds(4, TEXT_COL + 10, score.base_mid[score.T_SUPERNOVA], score.base_lo[score.T_SUPERNOVA], 0)
     // the hostile chain steps on one line
     var col: u8 = TEXT_COL
@@ -122,7 +124,7 @@ fn scoring() -> bool {
     put_char(18, video.PAGE_LIVES)
     video.message_hundreds(18, TEXT_COL + 14, score.EXTRA_LIFE_FIRST >> 8, score.EXTRA_LIFE_FIRST & $FF, 0)
     video.message_hundreds(19, TEXT_COL + 11, score.EVERY_MID, score.EVERY_LO, 0)
-    video.set_sprite(1, assets.SPR_HOSTILE_0, video.HOSTILE_COLOR, SPR_X, SCORE_HOSTILE_Y)
+    video.set_sprite(1, assets.SPR_HOSTILE_0, video.HOSTILE_COLOR, SCORE_SPR_X, SCORE_HOSTILE_Y)
     return wait(SCORING_FRAMES)
 }
 
