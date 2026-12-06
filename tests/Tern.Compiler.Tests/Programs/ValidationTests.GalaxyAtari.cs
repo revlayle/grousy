@@ -113,6 +113,34 @@ public partial class ValidationTests
     }
 
     [Fact]
+    public void Galaxy_stars_on_the_atari_starts_the_next_galaxy_with_every_row_in_set_a()
+    {
+        // From galaxy 2 on, a supernova's line showed letters: GALAXY CLEAR and TIME BONUS put rows 10 and 12 in set B
+        // and nothing put them back for the next galaxy. A game (fire on the title) whose first galaxy is cleared by
+        // setting stars.left to 0 at frame 400; 200 frames into the next galaxy (after its GALAXY message), every
+        // playfield row is in set A.
+        var result = CompileGalaxyStars(Platform.Atari);
+        AtariChips? chips = null;
+        int cleared = 0, next = 0;
+        var r = Run.Of(result, maxCycles: 1500 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+            until: run =>
+            {
+                if (chips!.Frames == 400 && cleared == 0)
+                {
+                    cleared = run.U8("score.galaxy");
+                    run.Ram.Bytes[run.Address("stars.left")] = 0;
+                }
+                if (cleared != 0 && next == 0 && run.U8("score.galaxy") != cleared)
+                    next = chips.Frames;
+                return next != 0 && chips.Frames >= next + 200;
+            },
+            bus: b => chips = new AtariChips(b, f => f is >= 100 and < 104 ? (byte)16 : (byte)0));
+        Assert.Equal(cleared + 1, r.U8("score.galaxy"));
+        int a = result.Symbols["video.set_a"] >> 8;
+        Assert.Equal(Enumerable.Repeat(a, 24), Enumerable.Range(1, 24).Select(row => (int)r.U8("video.row_set", row)));
+    }
+
+    [Fact]
     public void Galaxy_stars_plays_its_demo_on_the_atari()
     {
         // Idle input: the title and the two pages, then the demo (from about frame 1,700), with the VBI, the DLIs, VCOUNT and the joystick

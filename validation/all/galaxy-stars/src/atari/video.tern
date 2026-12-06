@@ -1051,6 +1051,18 @@ fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
 }
 
 fn draw_playfield() {
+    // Every row back in set A first: the last galaxy's GALAXY CLEAR and TIME BONUS left rows 10 and 12 in set B.
+    var a: u8 = addr(set_a).hi
+    var changed: bool = false
+    for row in 1..ROWS {
+        if row_set[row] != a {
+            row_set[row] = a
+            changed = true
+        }
+    }
+    if changed {
+        update_sets()
+    }
     for row in 0..MAP_H {
         for col in 0..MAP_W {
             draw_tile(col, row)
