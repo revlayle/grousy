@@ -1259,3 +1259,79 @@ No new language gap. Two things learnt about Tern on the Atari, for the skill's 
 ANTIC mode 4, and an `asm fn` vector that saves what it uses, stores, restores and `jmp`s into an `interrupt fn` for
 the rest works (the `interrupt fn` stays a root of its own: its variables share memory with nothing else); variables
 the head reads can be placed with `@ zp`.
+
+## Galaxy Stars' Atari colour: the front end (2026-12-05)
+
+Roadmap V1, "Galaxy Stars' Atari colour in ANTIC mode 4", the front end with the developer's choice (all four; decision
+2026-12-05, "the choice"). Branch `v1-galaxy-atari-colour-front`. Only `src/atari/` changed (and the Atari tests); the
+shared logic and the C64 front end did not. 23,400 bytes of code and data (21,573 before), variables to `$ABDD`.
+
+- **Built from the test's code** (`C:\game-dev\galaxy-colour\scratch`), with every switch on and the switches gone.
+- **The spread with the row palette** (provisional, cheap to undo: one table, `spread_perm`): the test's spread moved
+  some kinds' bodies to PF0 or PF1, which with the row palette leaves the row's colour only in their cores (green and
+  purple stars came out orange in the first pictures). So the body (art value 3) stays PF2/PF3, the row's colour, and
+  each kind's core and glow are PF0 white and PF1 orange or the other way round, so kinds of one colour differ (the two
+  yellow kinds, the two cyan ones).
+- **Colours per video standard:** the C64's 16 colours as Atari colours in `c64_pal` and `c64_ntsc` (from the test's
+  charts), chosen at start-up from `PAL`; the stars' slots, the glow, the title's light blue and every sprite colour
+  come from them. The sprites' colours are C64 colour numbers, turned into Atari colours in `set_sprite()`, so the
+  shared logic is unchanged. Light green, light blue and light red are guesses next to their colours (not in the
+  charts); the hostiles read red on NTSC now.
+- **Cycling:** as tested, cyan's hue step goes one hue down (PAL `$9C` to hue 8; NTSC `$AC` to hue 9), purple's one up.
+- **The DLI:** three heads (`dli_fast`, `dli_chg`, `dli_hud`, which also sets PF1 for the playfield) of 12 cycles
+  before the stores, chosen per row from `head_lo`/`head_hi` (rebuilt when a row's character set changes); the title's
+  two gradient DLIs have their own head (`dli_grad`) and a Tern body (`grad_dli`).
+- **The DLI's body, Tern against assembly** (decision 2026-12-05, "interrupt prologue control, later"), `tern bench` on
+  the body alone (the next row's two colours, set and vector from tables, the group search, the moves), as a plain `fn`
+  so the prologue is counted apart:
+
+  | Body | no move | one player move |
+  |---|---|---|
+  | Tern, `while` loops | 114 cycles | 165 cycles |
+  | Tern, `for i in first..e using Y` for the moves | 110 | 159 |
+  | assembly | 89 | 132 |
+
+  Tern is 24-28% slower, past the 5% rule, so the body is assembly (`dli_body`; the heads jump to it with A and X saved,
+  it keeps Y in zero page and ends with `rti`). The interrupt fn's own prologue (`cld`, three saves) and the head's
+  double save would come on top. Where the Tern loses: the local `n` stored and loaded again (`lda dli_next / sta n
+  / ... ldx n`); `dli_next = n + 1` with n in X is `txa / clc / adc #1 / sta` (10 cycles) where `inx / stx` (6) does;
+  each `while` starts with a `jmp` to its test; the loop's bounds `i` and `e` live in memory. Before this, written as
+  the test had it (`col2[r + 2]`), each table read worked out `r + 2` again (`lda / clc / adc / tax`) and a `u16`
+  element went to `vdslst` through a temporary; the tables indexed by the row the next DLI loads, and the vector as
+  two byte tables, removed both. **Gap 35** (for the spec session to sort): a `u8` local kept for an index is stored and
+  reloaded, and `v = x + 1` with x already in X does not become `inx / stx v`.
+
+**The frame time.** Measured as in the test (`MEASURE` builds: the HUD shows the ticks and the ticks already owed at
+`wait_frame()`; the galaxy 21 demo again and again, 150 s, Altirra 4.40, AltirraOS). The bar (decision "the choice"):
+no ticks lost and no more late ticks than today's build (PAL 7,392 ticks and 13 late; NTSC 7,389 and 76). Each row
+below adds its cut to the one above:
+
+| Build | 800 PAL: ticks, late | 800XL NTSC: ticks, late |
+|---|---|---|
+| today's game (the test's `T-m-demo`) | 7,392, 13 | 7,389, 76 |
+| the test's code, all four (the test's `all-m-demo`) | 7,081, 125 | 6,040, 149 |
+| the DLI's body in assembly | 7,297, 143 | (capture failed) |
+| the DLI reads the slots' colours itself (the VBI no longer turns 48 slots into colours each frame); the rebuild flips only the tiles that change, at most one row a tick | 7,364, 12 | 7,009, 237 |
+| no DLI at the end of a tile row's first character row unless a set change or a sprite group needs it (12-13 DLIs a frame instead of 23) | 7,381, 21 | 7,163, 210 |
+| a star whose colour its row lacks takes the closer of the two at once; a rebuild that picks the same two colours stops there | 7,365, 143 | 7,202, 122 |
+| (experiment: no row rebuild at all, wrong colours) | | 7,361, 176 |
+
+**Read these with care.** Altirra runs are deterministic (each build gave the same numbers twice), and any change in
+timing sends the demo along another path (other stars hit, other explosions), so one run per build is one sample of a
+path: PAL went from 21 to 143 late with a change that only removes work. The ticks counted are steadier. On PAL the
+front end keeps about the same number of ticks as today's (7,365-7,381 against 7,392, within the start's variation of
+about 25) and was late 12 to 143 times against today's 13. On NTSC it still loses about 190 ticks (2.5%) and is late
+122 times against 76: NTSC's 60 frames a second (for 50 ticks) pay the frame's fixed costs (12-13 DLIs of about 160
+cycles with the NMI and the OS's jump, the VBI's cycling) 20% more often in less time per frame. The experiment with
+no rebuild shows the rebuild is about 160 of the lost ticks and 50 of the late ones. **The bar is not met on NTSC**;
+by the decision this is reported to the developer, with no option dropped.
+
+The attract cycle (title, pages, the demo in galaxies 3-5): today's build at 150 s, PAL 7,415 ticks and 18 late in
+play, NTSC 7,428 and 16; the front end at 120 s on PAL, 5,910 ticks, 13 late in play and 5 on the title (the
+gradient). The 150 s shots of the new build fell between screens (no HUD) or failed to capture, so the attract cycle
+has no full comparison yet.
+
+Further cuts, not made (each changes how the game looks or plays, so for the developer): rebuild a row only every
+other tick (rows' colours settle more slowly); give transient looks (hits, swells, warnings) the closer colour instead
+of a rebuild (warnings would no longer be red); stop cycling on NTSC; the DLI's groups only on even rows (the
+multiplexer moves objects up to 8 lines earlier, so more are left out on busy lines).
