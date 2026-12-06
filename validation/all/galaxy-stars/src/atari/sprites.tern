@@ -87,7 +87,7 @@ var rendered: bool                  // render() ran since the last VBI (video.wa
 var shown_grp: u8                   // the DLI's base into the groups: 0 or GROUP_STRIDE
 var dli_g: u8                       // the DLI's next group, from shown_grp
 // Per copy: each slot's first object (set by the VBI), then the DLI's moves: entries in row order, in groups, one
-// per DLI with moves: group g is for the DLI at the end of screen row grp_row[g] and applies the entries
+// per DLI with moves: group g is for the DLI at the end of screen row grp_row[g] - 2 and applies the entries
 // grp_first[g] to grp_first[g + 1].
 var init_hpos: [u8; 2 * SLOTS]
 var init_col: [u8; 2 * SLOTS]
@@ -134,7 +134,7 @@ fn init() {
         if c != 0 {
             b = GROUP_STRIDE
         }
-        grp_row[b] = 0
+        grp_row[b] = 2
         grp_first[b] = 0
         grp_row[b + 1] = NONE
         grp_first[b + 1] = 0
@@ -258,7 +258,7 @@ fn place(n: u8) {
         init_hpos[sb + s] = 0       // an unused slot stays off the screen's left edge
         init_col[sb + s] = 0
     }
-    grp_row[g] = 0
+    grp_row[g] = 2
     grp_first[g] = e
     g += 1
     var open_row: u8 = 0            // the row of the last group
@@ -277,7 +277,7 @@ fn place(n: u8) {
         }
         var r: u8 = need_row[k] - 1
         if r != open_row {
-            grp_row[g] = r
+            grp_row[g] = r + 2          // as the DLI counts (video.dli())
             grp_first[g] = e
             g += 1
             open_row = r

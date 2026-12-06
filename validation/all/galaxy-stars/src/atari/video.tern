@@ -133,11 +133,13 @@ var pal2: [u8; 26]
 var pal3: [u8; 26]
 var col2: [u8; 26]                  // ... as colours (the VBI's, from slot_col)
 var col3: [u8; 26]
-var dli_row: u8                     // the row whose end the next DLI is at (0: the HUD's)
+var dli_next: u8                    // the row whose colours the DLI after the next loads (2 at the HUD's DLI)
 var nxt2: u8 @ zp                   // the next DLI's PF2, PF3 and character set
 var nxt3: u8 @ zp
 var nxt_set: u8 @ zp
-var dli_x: u8 @ zp
+var dli_x: u8 @ zp                  // the DLI's X and Y (dli_body)
+var dli_y: u8 @ zp
+var dli_e: u8 @ zp                  // dli_body: the end of its entries
 var dirty: [u8; 12]
 var any_dirty: bool
 var rb_w: [u8; NSLOTS]
@@ -538,7 +540,8 @@ const DL_MODE4: u8 = 4
 const DL_ROW1: u8 = 5               // the instruction of screen row 1 (with its address); rows 2-24 follow
 
 var row_set: [u8; ROWS + 1]         // each screen row's character set (its page); row 25 is a stop
-var head: [u16; ROWS]               // the DLI vector at the end of each row (update_sets())
+var head_lo: [u8; ROWS]             // the vector of the DLI that loads row n's colours (at the end of row n - 1;
+var head_hi: [u8; ROWS]             // update_sets())
 
 fn make_display_list() {
     var d: ptr u8 = addr(dlist)
@@ -581,22 +584,28 @@ fn set_all_rows(set: u8) {
 }
 
 fn update_sets() {
-    // After a change to row_set: each row's DLI vector, dli_chg where the next row changes character set (the HUD's
-    // always does, and sets the playfield's PF1 too).
-    head[0] = addr(dli_hud)
-    for row in 1..ROWS {
-        if row_set[row + 1] != row_set[row] {
-            head[row] = addr(dli_chg)
-        } else {
-            head[row] = addr(dli_fast)
+    // After a change to row_set: the vector of the DLI that loads each row, dli_chg where the row changes character
+    // set (the first row always does, from the HUD's, and dli_hud sets the playfield's PF1 too); on the title with
+    // the gradient, dli_grad for rows 3 and 10.
+    head_lo[1] = addr(dli_hud).lo
+    head_hi[1] = addr(dli_hud).hi
+    for row in 2..ROWS {
+        var v: u16 = addr(dli_fast)
+        if row_set[row] != row_set[row - 1] {
+            v = addr(dli_chg)
+        } else if gradient_on && (row == 3 || row == 10) {
+            v = addr(dli_grad)
         }
+        head_lo[row] = v.lo
+        head_hi[row] = v.hi
     }
 }
 
 // The DLI's head, the vector: ANTIC mode 4 fetches font bytes on every line, so only about 26 cycles of handler fit
 // before the next line starts (with player-missile DMA, the NMI's own cycles and the OS's jump). The head stores
 // the next row's PF2 and PF3 from nxt2 and nxt3 (and its set from nxt_set), worked out by the DLI before (the VBI
-// for the first), then jumps to dli() for the rest. An interrupt fn's cld and three saves alone take 15 cycles.
+// for the first), then jumps to dli_body for the rest, with A on the stack and X in dli_x. An interrupt fn's cld and
+// three saves alone take 15 cycles, so the head is assembly.
 asm fn dli_fast() {
     // A row whose next row keeps its character set.
     pha
@@ -606,9 +615,7 @@ asm fn dli_fast() {
     sta atari.antic+10
     sta atari.gtia+24
     stx atari.gtia+25
-    ldx dli_x
-    pla
-    jmp dli
+    jmp dli_body
 }
 
 asm fn dli_chg() {
@@ -622,9 +629,7 @@ asm fn dli_chg() {
     stx atari.gtia+24
     lda nxt3
     sta atari.gtia+25
-    ldx dli_x
-    pla
-    jmp dli
+    jmp dli_body
 }
 
 asm fn dli_hud() {
@@ -640,30 +645,106 @@ asm fn dli_hud() {
     sta atari.gtia+25
     lda glow
     sta atari.gtia+23
-    ldx dli_x
-    pla
-    jmp dli
+    jmp dli_body
 }
 
-interrupt fn dli() {
-    // The rest of the DLI at the end of row r (the head has set row r + 1's colours): the next DLI's values and
-    // vector from the tables (col2 and col3 the VBI's, head update_sets()'s), then the sprite groups up to row r.
-    // On the title, the DLIs at the end of rows 2 and 9 colour the logo's next 5 rows line by line first.
-    var r: u8 = dli_row
-    if gradient_on {
-        if r == 2 || r == 9 {
-            gradient(r)
-            r += 5                  // as if at the end of row 7 or 14 (rows 3-7 and 10-14 have no DLI)
-        }
-    }
-    nxt2 = col2[r + 2]
-    nxt3 = col3[r + 2]
-    nxt_set = row_set[r + 2]
-    atari.vdslst = head[r + 1]
-    dli_row = r + 1
+asm fn dli_body() {
+    // The rest of the DLI at the end of row n - 2 (its head has set row n - 1's colours; n is dli_next): the values
+    // and vector of the next DLI, which loads row n, from the tables (col2 and col3 the VBI's, head_lo and head_hi
+    // update_sets()'s), then the sprite moves of the groups up to row n - 2 (grp_row holds a group's row + 2).
+    // grad_dli() is the same in Tern. In assembly since it runs at every row: 89 cycles here against 114 for the
+    // same in Tern, 132 against 165 with a move (tern bench; gaps.md).
+    sty dli_y
+    ldx dli_next
+    lda col2,x
+    sta nxt2
+    lda col3,x
+    sta nxt3
+    lda row_set,x
+    sta nxt_set
+    lda head_lo,x
+    sta atari.vdslst
+    lda head_hi,x
+    sta atari.vdslst+1
+    txa
+    inx
+    stx dli_next
+    ldx sprites.dli_g
+    ldy sprites.grp_first,x
+.look:
+    cmp sprites.grp_row,x           // the groups up to row n - 2 (the end mark's row is $FF)
+    bcc .found
+    inx
+    bne .look
+.found:
+    stx sprites.dli_g
+    lda sprites.grp_first,x
+    sta dli_e
+    cpy dli_e
+    bcs .done
+.move:
+    ldx sprites.ent_slot,y
+    cpx #4                          // sprites.MISSILES
+    beq .missiles
+    lda sprites.ent_hpos,y
+    sta atari.gtia,x                // HPOSP0 + k
+    lda sprites.ent_col,y
+    sta atari.gtia+18,x             // COLPM0 + k
+.next:
+    iny
+    cpy dli_e
+    bcc .move
+.done:
+    ldy dli_y
+    ldx dli_x
+    pla
+    rti
+.missiles:
+    // as sprites.set_missiles(): missile 3 at h, 2 at h + 2, 1 at h + 4, 0 at h + 6 (decimal mode may be on)
+    cld
+    lda sprites.ent_hpos,y
+    sta atari.gtia+7
+    clc
+    adc #2
+    sta atari.gtia+6
+    clc
+    adc #2
+    sta atari.gtia+5
+    clc
+    adc #2
+    sta atari.gtia+4
+    jmp .next
+}
+
+asm fn dli_grad() {
+    // The head of the title's DLIs at the end of rows 2 and 9 (as dli_fast), whose rest is grad_dli().
+    pha
+    stx dli_x
+    lda nxt2
+    ldx nxt3
+    sta atari.antic+10
+    sta atari.gtia+24
+    stx atari.gtia+25
+    ldx dli_x
+    pla
+    jmp grad_dli
+}
+
+interrupt fn grad_dli() {
+    // The title, at the end of row 2 or 9: the logo's next 5 rows coloured line by line, then as dli_body at the
+    // end of row 7 or 14 (rows 3-7 and 10-14 have no DLI).
+    var n: u8 = dli_next
+    gradient(n)
+    n += 5
+    nxt2 = col2[n]
+    nxt3 = col3[n]
+    nxt_set = row_set[n]
+    atari.vdslst.lo = head_lo[n]
+    atari.vdslst.hi = head_hi[n]
+    dli_next = n + 1
     var g: u8 = sprites.dli_g
     var i: u8 = sprites.grp_first[g]
-    while sprites.grp_row[g] <= r {
+    while sprites.grp_row[g] <= n {
         g += 1
     }
     sprites.dli_g = g
@@ -685,11 +766,11 @@ interrupt fn dli() {
     }
 }
 
-fn gradient(r: u8) {
-    // The title, from the DLI at the end of row 2 or 9: PF2 on each line of the next 5 rows (the first line's was
-    // the head's, col2[3] or col2[10]), then row r + 6's own PF2 and PF3.
+fn gradient(n: u8) {
+    // The title, from the DLI at the end of row n - 2, 2 or 9: PF2 on each line of the next 5 rows (the first
+    // line's was the head's, col2[3] or col2[10]), then row n + 4's own PF2 and PF3.
     var i: u8 = 1
-    if r == 9 {
+    if n == 11 {
         i = 41
     }
     var end: u8 = i + 39
@@ -699,17 +780,18 @@ fn gradient(r: u8) {
         atari.gtia.colpf[2] = c
         i += 1
     }
-    var c2: u8 = col2[r + 6]
-    var c3: u8 = col3[r + 6]
+    var c2: u8 = col2[n + 4]
+    var c3: u8 = col3[n + 4]
     atari.antic.wsync = c2
     atari.gtia.colpf[2] = c2
     atari.gtia.colpf[3] = c3
 }
 
 fn gradient_bits(on: bool) {
-    // The title's gradient on or off: no DLI inside the logo's rows (3-7 and 10-14), whose lines the DLIs at the end
-    // of rows 2 and 9 hold.
+    // The title's gradient on or off: the DLIs at the end of rows 2 and 9 (dli_grad) and none inside the logo's rows
+    // (3-7 and 10-14), whose lines those hold.
     gradient_on = on
+    update_sets()
     for row in 3..15 {
         if row != 8 && row != 9 {
             if on {
@@ -1238,7 +1320,7 @@ interrupt fn frame_vbi() {
     atari.gtia.colpf[3] = atari.color[3]
     atari.gtia.colbk = atari.color[4]
     sprites.vbi()
-    dli_row = 0
+    dli_next = 2
     var at: u8 = 0
     for k in 0..SL_PF3 {
         cyc_t[k] -= 1
@@ -1261,7 +1343,8 @@ interrupt fn frame_vbi() {
     nxt2 = col2[1]
     nxt3 = col3[1]
     nxt_set = row_set[1]
-    atari.vdslst = head[0]
+    atari.vdslst.lo = head_lo[1]
+    atari.vdslst.hi = head_hi[1]
     if ntsc {
         ntsc_count += 1
         if ntsc_count == 6 {
