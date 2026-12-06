@@ -34,12 +34,12 @@ public partial class ValidationTests
     [Fact]
     public void Galaxy_stars_on_the_atari_turns_its_dlis_on_with_their_chain_set()
     {
-        // The crash at start, now and then: start_frame_irq() turned the DLIs on wherever the frame was (and set_head()
-        // turned them on from the first update_sets(), before it), so a DLI before the game's first VBI ran dli_body
-        // from an unset dli_next and took head_lo[0]/head_hi[0], which update_sets() never writes, as the next vector.
+        // The crash at start, now and then: start_frame_irq() turned the DLIs on wherever the frame was, so a DLI
+        // before the game's first VBI ran dli_body from an unset dli_next and took head_lo[0]/head_hi[0], which
+        // update_sets() never writes, as the next vector.
         // Started at every eighth line of the frame, every DLI of the first 12 frames jumps to one of the heads.
         var result = CompileGalaxyStars(Platform.Atari);
-        var heads = new[] { "dli_hud", "dli_fast", "dli_chg", "dli_text", "dli_grad" }
+        var heads = new[] { "dli_hud", "dli_fast", "dli_chg", "dli_grad" }
             .Select(h => result.Symbols["video." + h]).ToHashSet();
         const int JumpThroughVdslst = 0xE7E5;   // AtariChips.Os's jmp (VDSLST)
         var bad = new List<string>();
