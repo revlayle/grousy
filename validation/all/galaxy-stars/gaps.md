@@ -1350,3 +1350,53 @@ data after them, variables to `$ABE3`:
 - `head_lo`/`head_hi` have a row 25 entry (the last DLI reads it); the title's `FLIERS` says why the title keeps to one
   object per sprite slot while the gradient is on; the HOW TO PLAY page's swell no longer ORs in its slot.
 - The skill's row-palette example stores to `WSYNC` before PF2, as the game's heads do.
+
+## Galaxy Stars' Atari multicolour HUD and fixes (2026-12-06)
+
+Roadmap V1, "Galaxy Stars' Atari multicolour HUD and fixes" (decision 2026-12-06). Branch `v1-galaxy-atari-hud`. Only
+`src/atari/` changed (and the Atari tests, `expected/`, `tests/tools/altirra-shot.ps1`); the shared logic and the C64
+front end did not. 22,468 bytes of code and data (23,472 before), variables to `$A3E3` (`$ABE3`).
+
+- **The crash at start** (Altirra's "program error", now and then), from the withdrawn hi-res branch: `start_frame_irq()`
+  turned the DLIs on wherever the frame was, so a DLI before the game's first VBI ran `dli_body` from an unset
+  `dli_next` and took `head_lo[0]`/`head_hi[0]` as the next vector. The DLIs now go on between the frame's last DLI
+  and the vertical blank (VCOUNT 116-123, one read). `main` has no `set_head()` (the withdrawn branch's), so only this
+  part was carried over. Test: `..._turns_its_dlis_on_with_their_chain_set` starts the program at every eighth line;
+  it fails without the fix (a DLI jumps to `$0000`).
+- **Letters in a supernova's line** from galaxy 2 on: GALAXY CLEAR and TIME BONUS left rows 10 and 12 in set B.
+  `draw_playfield()` puts every row back in set A. Test: `..._starts_the_next_galaxy_with_every_row_in_set_a`; it
+  fails without the fix.
+- **The HUD in ANTIC mode 4,** in the 3 x 7 font of the title and the pages. Its icons are two characters wide, drawn
+  on 5 of their 8 pixels (the right 2 of the left character, the left 3 of the right), 7 lines high as the font:
+  an hourglass (time), a small x (multiplier), the player's star (lives) and a four-pointed star (the quasar's
+  invincibility), drawn by hand in `icon_lines` and made into characters at compile time. White (PF0, the font's),
+  lives yellow (the HUD row's PF2, from the C64's yellow for the video standard). The first hourglass (a dotted
+  second line, a one-pixel neck) read as a Chinese character in Altirra; the top bulb is now an open V. The columns
+  stay the C64's, each value one column further right: `SCORE` 1, the score 7-14, the quasar 20-22 (in PAUSED's
+  free columns 18-23), time 27-30, multiplier 32-34, lives 36-38.
+- **A set of its own for the HUD row** (`hud_set`, in place of `hud_font`, the same 1 KB; question 212, provisional):
+  set B has 1 code free (127, after SCORING's icons) and the icons need 8. `hud_set` holds the font at set B's codes, so `font_char`
+  serves both, and the icons after it. `init()` blanks only its character 0 (the HUD shows no other code below the
+  font): blanking all of it took long enough to move the demo by a frame and change the known result's playfield.
+  The ROM font is no longer used, and `chars.bin` is no longer read at run time (the old icons were copied from it),
+  so the build is 1,044 bytes smaller (before SCORING's icons, below).
+- **SCORING's icons are the HUD's** (review finding 1; decision 2026-12-06): time, multiplier and lives, two
+  characters each from `icon_lines`, in set B in place of the two single-character icons (from `chars.bin`) and the
+  font's X. Set B now ends at 126 (`LOGO_HIDDEN`), one code free. Each icon is one column wider (columns 4-5); the
+  text still starts at column 9. 40 bytes more. Test: `..._shows_the_huds_icons_on_scoring` compares the icons' set B
+  characters with `hud_set`'s; it fails without the change. The Altirra scoring shots (PAL, NTSC) rewritten.
+- **The pages' sprites** (player, hostile and quasar on HOW TO PLAY, the hostile on SCORING) put the art's centre at the
+  top of their text's first row: measured in Altirra (800 PAL), 6 to 8.5 scan lines above the text's middle. They now
+  go on its middle (`TEXT_MID`: line 7 of the two rows, whose letters are on lines 0-6), within a line when measured
+  again.
+- **`altirra-shot.ps1` from Git Bash:** Git Bash turns an argument such as `/skipsetup` (a switch with no `:`) into
+  `C:/Program Files/Git/skipsetup`; the script turns it back. Every Altirra run of this batch was started from Git Bash.
+- **Known results:** `expected/atari-frame-2400.txt`'s HUD line (the new codes) and a hidden sprite's stale shadow
+  (the pages' quasar, 7 lines lower); the Altirra scoring shots, PAL and NTSC, rewritten, looked at and matched in a
+  second run.
+- **The frame time** (`MEASURE` builds, the galaxy 21 demo again and again, 150 s, Altirra 4.40, AltirraOS, started
+  from Git Bash; `main` against this branch, built the same way): 800 PAL, `main` 7,262 ticks and 19 late, this
+  branch 7,376 and 55; 800XL NTSC, `main` 7,251 and 243, this branch 7,247 and 193. The ticks are within the start's
+  variation (about 25) or better, and the late counts within the spread one path to another gives (PAL 12 to 143 in
+  the colour front end's runs). The HUD itself adds no work a frame: a mode 4 row costs ANTIC the same DMA as a mode
+  2 row, and the HUD's writes are the same stores (`FONT_DIGITS + d` for `d | HUD_0`).

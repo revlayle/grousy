@@ -33,7 +33,9 @@ public interface INmiSource
 /// The OS's NMI handling is <see cref="Os"/>'s stub, in the RAM where the OS ROM would be.
 /// </summary>
 /// <param name="joystick">The joystick bits held in a frame (1 = up, 2 = down, 4 = left, 8 = right, 16 = fire).</param>
-public sealed class AtariChips(IBus inner, Func<long, byte> joystick) : IBus, INmiSource
+/// <param name="startCycle">Where in its first frame the program starts: the chips' clock is the CPU's cycles plus this
+/// (a run from another point of the frame, as on the machine, where the program loads at any moment).</param>
+public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long startCycle = 0) : IBus, INmiSource
 {
     public const int LineCycles = 114, Lines = 312, FrameCycles = LineCycles * Lines, VbiLine = 248;
     private const int FirstDisplayLine = 8;
@@ -46,14 +48,14 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick) : IBus, IN
     private Cpu6502? _cpu;
     private byte _nmien = 0x40;             // the OS's reset leaves the vertical blank on
     private byte _nmist;
-    private long _checkedLine = -1;         // the last line (counted from cycle 0) looked at for NMIs
+    private long _checkedLine = startCycle / LineCycles - 1;   // the last line (counted from cycle 0) looked at for NMIs
     private readonly HashSet<int> _dliLines = [];
     private ulong _random = 0x9E3779B97F4A7C15UL;
 
     /// <summary>The vertical blanks raised so far: the frames.</summary>
     public int Frames { get; private set; }
 
-    private long Cycles => _cpu!.Cycles;
+    private long Cycles => _cpu!.Cycles + startCycle;
     private long Frame => Cycles / FrameCycles;
 
     public byte Read(ushort address) => address switch
@@ -80,7 +82,7 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick) : IBus, IN
     public void Write(ushort address, byte value)
     {
         if (address == Nmien) _nmien = value;
-        if (address == Wsync) _cpu!.Cycles = (Cycles / LineCycles + 1) * LineCycles;
+        if (address == Wsync) _cpu!.Cycles = (Cycles / LineCycles + 1) * LineCycles - startCycle;
         inner.Write(address, value);
     }
 

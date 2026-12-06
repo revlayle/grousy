@@ -8,6 +8,11 @@
 # shot-<seconds>.png.
 param([string]$Xex, [string]$Shot, [string]$Seconds, [Parameter(ValueFromRemainingArguments)][string[]]$Switches)
 
+# From Git Bash, a switch with no ':' (/skipsetup, /nobasic, /pal) arrives as a path under Git's root
+# (C:/Program Files/Git/skipsetup), and Altirra says "Cannot open C:\Program": such an argument is turned back into
+# the switch, so the script works from PowerShell and Git Bash alike.
+$Switches = @($Switches | ForEach-Object { if ($_ -match '^[A-Za-z]:[\\/]Program Files[\\/]Git[\\/]([^\\/]+)$') { '/' + $Matches[1] } else { $_ } })
+
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
