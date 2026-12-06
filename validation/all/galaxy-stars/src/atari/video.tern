@@ -861,14 +861,21 @@ fn gradient_bits(on: bool) {
 // ---- the row palette: which two colours each row's PF2 and PF3 are ----
 
 fn tile_bits(r: u8, s: u8) -> u8 {
-    // The inverse bit for a star in slot s in tile row r, if the row has its colour; else the row is rebuilt.
+    // The inverse bit for a star in slot s in tile row r: the row's colour for it, or, if the row lacks it, the
+    // closer of the two (rank) until the row is rebuilt.
     var crow: u8 = (r << 1) + 1
-    if pal3[crow] == s {
+    var b: u8 = pal3[crow]
+    if b == s {
         return INVERSE
     }
-    if pal2[crow] != s {
-        dirty[r] = 1
-        any_dirty = true
+    var a: u8 = pal2[crow]
+    if a == s {
+        return 0
+    }
+    dirty[r] = 1
+    any_dirty = true
+    if rank[(s << 3) | b] < rank[(s << 3) | a] {
+        return INVERSE
     }
     return 0
 }
@@ -949,6 +956,9 @@ fn rebuild(r: u8) {
         b = SL_PF3
     }
     var crow: u8 = (r << 1) + 1
+    if pal2[crow] == a && pal3[crow] == b {
+        return                      // the same two: each star already has its colour or the closer (tile_bits())
+    }
     pal2[crow] = a
     pal2[crow + 1] = a
     pal3[crow] = b
