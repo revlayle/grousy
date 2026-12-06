@@ -17,7 +17,7 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   no platform module and place nothing at a fixed address (`Galaxy_stars_shared_modules_name_no_machine`); what
   they need from a machine they name in the front end, listed below.
 - **Atari** (`src/atari/`; roadmap V1, Galaxy Stars on the Atari, Galaxy Stars' Atari colour, and its multicolour HUD
-  and fixes): `tern --target atari src/main.tern -o galaxy-stars.xex`, 22,428 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs
+  and fixes): `tern --target atari src/main.tern -o galaxy-stars.xex`, 22,468 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs
   at PAL's 50 ticks a second on both). BASIC must be off: the game uses the RAM under it (on an XL/XE, hold Option
   while booting; in Altirra, `/nobasic`). Controls: joystick 1, fire to boost (and to start a game from the title or a
   page), Esc pauses. The screen, HUD, messages, explosions, POKEY sound, the sprites (player-missile graphics reused
@@ -25,7 +25,7 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   (a DLI loads each row's PF2 and PF3, the two colours its stars want most), the stars' art spread over PF0-PF3,
   colour cycling of the stars in the VBI, a colour per scan line on the title's logo, and every colour from a PAL or
   an NTSC table chosen at start-up. All text, the HUD's too, is in one hand-made 3 x 7 font in mode 4; the HUD's
-  icons are two characters wide (`gaps.md`, "Galaxy Stars' Atari multicolour HUD and fixes"). Known result: `expected/atari-frame-2400.txt` (the demo, in the harness's emulator
+  and SCORING's icons are two characters wide (`gaps.md`, "Galaxy Stars' Atari multicolour HUD and fixes"). Known result: `expected/atari-frame-2400.txt` (the demo, in the harness's emulator
   with `AtariChips`). With `TERN_REAL=1`, `Galaxy_stars_shows_its_scoring_page_in_altirra` and `..._on_ntsc` compare
   Altirra shots of the SCORING page (800, 48 KB, PAL; 800XL, 64 KB, NTSC) with `expected/altirra-800-pal-scoring.png`
   and `altirra-800xl-ntsc-scoring.png`. The frame's time (`gaps.md`, "Galaxy Stars' Atari colour: the front end"): in

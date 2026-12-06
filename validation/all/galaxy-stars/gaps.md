@@ -1355,7 +1355,7 @@ data after them, variables to `$ABE3`:
 
 Roadmap V1, "Galaxy Stars' Atari multicolour HUD and fixes" (decision 2026-12-06). Branch `v1-galaxy-atari-hud`. Only
 `src/atari/` changed (and the Atari tests, `expected/`, `tests/tools/altirra-shot.ps1`); the shared logic and the C64
-front end did not. 22,428 bytes of code and data (23,472 before), variables to `$A3E3` (`$ABE3`).
+front end did not. 22,468 bytes of code and data (23,472 before), variables to `$A3E3` (`$ABE3`).
 
 - **The crash at start** (Altirra's "program error", now and then), from the withdrawn hi-res branch: `start_frame_irq()`
   turned the DLIs on wherever the frame was, so a DLI before the game's first VBI ran `dli_body` from an unset
@@ -1375,11 +1375,16 @@ front end did not. 22,428 bytes of code and data (23,472 before), variables to `
   stay the C64's, each value one column further right: `SCORE` 1, the score 7-14, the quasar 20-22 (in PAUSED's
   free columns 18-23), time 27-30, multiplier 32-34, lives 36-38.
 - **A set of its own for the HUD row** (`hud_set`, in place of `hud_font`, the same 1 KB; question 212, provisional):
-  set B has 5 codes free (123-127) and the icons need 8. `hud_set` holds the font at set B's codes, so `font_char`
+  set B has 1 code free (127, after SCORING's icons) and the icons need 8. `hud_set` holds the font at set B's codes, so `font_char`
   serves both, and the icons after it. `init()` blanks only its character 0 (the HUD shows no other code below the
   font): blanking all of it took long enough to move the demo by a frame and change the known result's playfield.
   The ROM font is no longer used, and `chars.bin` is no longer read at run time (the old icons were copied from it),
-  so the build is 1,044 bytes smaller.
+  so the build is 1,044 bytes smaller (before SCORING's icons, below).
+- **SCORING's icons are the HUD's** (review finding 1; decision 2026-12-06): time, multiplier and lives, two
+  characters each from `icon_lines`, in set B in place of the two single-character icons (from `chars.bin`) and the
+  font's X. Set B now ends at 126 (`LOGO_HIDDEN`), one code free. Each icon is one column wider (columns 4-5); the
+  text still starts at column 9. 40 bytes more. Test: `..._shows_the_huds_icons_on_scoring` compares the icons' set B
+  characters with `hud_set`'s; it fails without the change. The Altirra scoring shots (PAL, NTSC) rewritten.
 - **The pages' sprites** (player, hostile and quasar on HOW TO PLAY, the hostile on SCORING) put the art's centre at the
   top of their text's first row: measured in Altirra (800 PAL), 6 to 8.5 scan lines above the text's middle. They now
   go on its middle (`TEXT_MID`: line 7 of the two rows, whose letters are on lines 0-6), within a line when measured
