@@ -470,7 +470,7 @@ const ICON_LIVES: u8 = HUD_ICON_FIRST + 4
 const ICON_QUASAR: u8 = HUD_ICON_FIRST + 6
 // each icon's 7 lines (as the font's), 5 pixels in bits 4-0 (bit 4 the leftmost), and its pixel value
 data icon_lines: [u8; 4 * 7] = [
-    0b11111, 0b01010, 0b00100, 0b00100, 0b01110, 0b11111, 0b11111,     // time: an hourglass
+    0b11111, 0b10001, 0b01010, 0b00100, 0b01110, 0b11111, 0b11111,     // time: an hourglass
     0b00000, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b00000,     // multiplier: a small x
     0b00100, 0b00100, 0b11111, 0b01110, 0b01110, 0b01010, 0b10001,     // lives: the player's star
     0b00100, 0b00100, 0b01110, 0b11111, 0b01110, 0b00100, 0b00100]     // quasar: a four-pointed star
