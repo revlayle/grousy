@@ -32,6 +32,40 @@ public partial class ValidationTests
     }
 
     [Fact]
+    public void Galaxy_stars_on_the_atari_turns_its_dlis_on_with_their_chain_set()
+    {
+        // The crash at start, now and then: start_frame_irq() turned the DLIs on wherever the frame was (and set_head()
+        // turned them on from the first update_sets(), before it), so a DLI before the game's first VBI ran dli_body
+        // from an unset dli_next and took head_lo[0]/head_hi[0], which update_sets() never writes, as the next vector.
+        // Started at every eighth line of the frame, every DLI of the first 12 frames jumps to one of the heads.
+        var result = CompileGalaxyStars(Platform.Atari);
+        var heads = new[] { "dli_hud", "dli_fast", "dli_chg", "dli_text", "dli_grad" }
+            .Select(h => result.Symbols["video." + h]).ToHashSet();
+        const int JumpThroughVdslst = 0xE7E5;   // AtariChips.Os's jmp (VDSLST)
+        var bad = new List<string>();
+        for (int line = 0; line < AtariChips.Lines; line += 8)
+        {
+            AtariChips? chips = null;
+            Run.Of(result, maxCycles: 40 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
+                until: run =>
+                {
+                    if (run.Cpu.PC == JumpThroughVdslst)
+                    {
+                        int vector = run.Ram.Bytes[0x200] | run.Ram.Bytes[0x201] << 8;
+                        if (!heads.Contains(vector))
+                        {
+                            bad.Add($"started at line {line}: a DLI in frame {chips!.Frames} jumps to ${vector:X4}");
+                            return true;
+                        }
+                    }
+                    return chips!.Frames >= 12;
+                },
+                bus: b => chips = new AtariChips(b, _ => 0, (long)line * AtariChips.LineCycles));
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    [Fact]
     public void Galaxy_stars_on_the_atari_switches_message_rows_to_the_font_set()
     {
         // Set A holds each different explosion character once (70 of the art's 108, and blank), after the stars,

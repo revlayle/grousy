@@ -1390,8 +1390,16 @@ fn start_frame_irq() {
         cyc_k[k] = k
     }
     atari.set_vbi_immediate(addr(frame_vbi))
+    // DLIs on only after the frame's last one (line 223) and before the vertical blank (line 248), so this VBI sets
+    // their chain (dli_next, the first vector) before any runs: one turned on elsewhere ran dli_body from an unset
+    // dli_next and took a vector from head_lo[0]/head_hi[0], which update_sets() never writes.
+    // (one read of VCOUNT: two could fall on either side of the frame's end)
+    while atari.antic.vcount - VCOUNT_AFTER_DLIS >= VCOUNT_VBI - VCOUNT_AFTER_DLIS { }
     atari.set_dli(addr(dli_hud))
 }
+
+const VCOUNT_AFTER_DLIS: u8 = 116   // line 232 (VCOUNT is the line / 2), on PAL and NTSC
+const VCOUNT_VBI: u8 = 124          // line 248, the vertical blank's interrupt
 
 interrupt fn frame_vbi() {
     // The immediate VBI, in place of the OS's frame work: it copies the shadow registers the game sets to the
