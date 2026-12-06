@@ -137,17 +137,29 @@ public partial class ValidationTests
     public void Galaxy_stars_shows_its_scoring_page_in_altirra()
     {
         // An 800 with 48 KB, PAL, AltirraOS, as smashy smashy's check. SCORING is the page that stands still longest:
-        // from about 23 s to 35 s after Altirra's start (only the hostile icon spins: about 0.1% of the pixels between
-        // two shots). Altirra's start takes a varying time, so one run takes shots at 25, 28, 31 and 34 s and the
-        // closest to the expected shot is compared. TERN_UPDATE_VALIDATION=1 writes the 28 s shot.
+        // from about 23 s to 35 s after Altirra's start (the hostile icon spins and the stars' colours cycle). Altirra's
+        // start takes a varying time, so one run takes shots at 25, 28, 31 and 34 s and the closest to the expected
+        // shot is compared. TERN_UPDATE_VALIDATION=1 writes the 28 s shot.
+        ScoringPageInAltirra("altirra-800-pal-scoring.png", "/hardware:800", "/memsize:48K", "/pal");
+    }
+
+    [FactWhen("TERN_REAL", "it runs Galaxy Stars in Altirra and compares the screenshot")]
+    public void Galaxy_stars_shows_its_scoring_page_in_altirra_on_ntsc()
+    {
+        // The same on an 800XL with 64 KB, NTSC: the colours come from the NTSC tables.
+        ScoringPageInAltirra("altirra-800xl-ntsc-scoring.png", "/hardware:800xl", "/memsize:64K", "/ntsc");
+    }
+
+    private static void ScoringPageInAltirra(string expectedName, params string[] machine)
+    {
         string dir = FindValidation("all", "galaxy-stars");
         var result = CompileGalaxyStars(Platform.Atari);
         string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
         string xex = Path.Combine(work, "galaxy-stars.xex"), shot = Path.Combine(work, "altirra.png");
         File.WriteAllBytes(xex, result.File);
-        string expected = Path.Combine(dir, "expected", "altirra-800-pal-scoring.png");
+        string expected = Path.Combine(dir, "expected", expectedName);
         int[] seconds = [25, 28, 31, 34];
-        RunAltirra(xex, string.Join(",", seconds), shot, "/hardware:800", "/memsize:48K", "/pal");
+        RunAltirra(xex, string.Join(",", seconds), shot, machine);
         string[] shots = [.. seconds.Select(t => Path.Combine(work, $"altirra-{t}.png"))];
         string best = File.Exists(expected) && Environment.GetEnvironmentVariable("TERN_UPDATE_VALIDATION") != "1"
             ? shots.MinBy(s => Png.Difference(s, expected))!

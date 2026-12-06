@@ -11,8 +11,8 @@
 //
 // The game writes shadows (set, hide). render() draws them into the copy of player-missile memory not on show and
 // works out the DLIs' table: the rows whose DLI moves slots, in groups; the HUD row's DLI is always the first group.
-// The VBI then shows that copy (PMBASE) and sets each slot's first object. Every row has a DLI (video.tern's row
-// palette), which applies its row's group, if any. Nothing is drawn where the beam is.
+// The VBI then shows that copy (PMBASE) and sets each slot's first object. Every even row has a DLI (video.tern's
+// row palette), an odd row one where its group needs it (video.odd_dlis()); a DLI applies the groups up to its row. Nothing is drawn where the beam is.
 // An object drawn at the same place with the same picture in that copy two frames before is not drawn again.
 //
 // Rows here are screen rows: 0 the HUD, 1-24 the playfield. The DLI's moves land in the first lines of the next

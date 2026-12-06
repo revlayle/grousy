@@ -80,7 +80,9 @@ const NONE: u8 = $FF
 data slot_c64: [u8; NSLOTS] = [C64_YELLOW, C64_WHITE, C64_CYAN, C64_PURPLE, C64_GREEN, C64_BLUE, C64_RED, C64_WHITE]
 data slot_pal: [u8; NSLOTS] = [c64_pal[slot_c64[i]] for i in 0..NSLOTS]
 data slot_ntsc: [u8; NSLOTS] = [c64_ntsc[slot_c64[i]] for i in 0..NSLOTS]
-var slot_col: [u8; NSLOTS]
+const SL_GRAD0: u8 = NSLOTS        // the title's rows 3 and 10 while the gradient is on: its first lines' colours
+const SL_GRAD1: u8 = NSLOTS + 1
+var slot_col: [u8; NSLOTS + 2]
 var glow: u8                        // PF1 on the playfield: the C64's $D023, orange (glows and rays; the specks)
 const fn slot_of(c64: int) -> int {
     match c64 {
@@ -128,11 +130,9 @@ data grad_ntsc: [u8; 80] = [grad_steps_ntsc[i / 5] for i in 0..80]
 var grad: ptr u8
 var gradient_on: bool
 // the row palette: each screen row's PF2 and PF3 as slots (rows 0-24; row r's are set by the DLI at the end of
-// row r - 1)
+// row r - 1, from slot_col)
 var pal2: [u8; 26]
 var pal3: [u8; 26]
-var col2: [u8; 26]                  // ... as colours (the VBI's, from slot_col)
-var col3: [u8; 26]
 var dli_next: u8                    // the row whose colours the DLI after the next loads (2 at the HUD's DLI)
 var nxt2: u8 @ zp                   // the next DLI's PF2, PF3 and character set
 var nxt3: u8 @ zp
@@ -141,7 +141,8 @@ var dli_x: u8 @ zp                  // the DLI's X and Y (dli_body)
 var dli_y: u8 @ zp
 var dli_e: u8 @ zp                  // dli_body: the end of its entries
 var dirty: [u8; 12]
-var any_dirty: bool
+var any_dirty: bool                 // some row is marked (cleared when a search finds none)
+var rb_row: u8                      // the row rebuilt last
 var rb_w: [u8; NSLOTS]
 // rank[s * 8 + o]: how close slot o's colour is to slot s's (lower is closer), for a star whose colour the row
 // does not have
@@ -533,15 +534,19 @@ fn init() {
 }
 
 // ---- the display list, the rows' character sets and the row palette's DLI ----
-// 16 blank lines, the HUD row, then the 24 playfield rows, with a DLI at the end of every row but the last. The
-// DLI at the end of row r gives row r + 1 its character set and its PF2 and PF3 (the row palette), then applies
-// the sprite moves of row r's group, if any (sprites.tern).
+// 16 blank lines, the HUD row, then the 24 playfield rows. A DLI at the end of row r gives row r + 1 its character
+// set and its PF2 and PF3 (the row palette), then applies the sprite moves of row r's group, if any (sprites.tern).
+// Even rows (the HUD's and each tile row's second character row) have one, but the last; an odd row (a tile row's
+// first, whose palette the next row shares) only where the next row changes set or a group moves (odd_dlis()).
 const DL_MODE4: u8 = 4
 const DL_ROW1: u8 = 5               // the instruction of screen row 1 (with its address); rows 2-24 follow
 
 var row_set: [u8; ROWS + 1]         // each screen row's character set (its page); row 25 is a stop
 var head_lo: [u8; ROWS]             // the vector of the DLI that loads row n's colours (at the end of row n - 1;
 var head_hi: [u8; ROWS]             // update_sets())
+var skip: [u8; ROWS + 2]            // 1: the DLI that would load row n (at the end of odd row n - 1) is off
+var grp_mark: [u8; ROWS]            // odd_dlis(): the odd rows with a group
+var odd_due: bool                   // update_sets() changed row_set: odd_dlis() in the next VBI
 
 fn make_display_list() {
     var d: ptr u8 = addr(dlist)
@@ -556,7 +561,7 @@ fn make_display_list() {
     d[DL_ROW1 + 1] = play.lo
     d[DL_ROW1 + 2] = play.hi
     for i in DL_ROW1 + 3..DL_ROW1 + 3 + 22 {
-        d[i] = DL_MODE4 | atari.DL_DLI
+        d[i] = DL_MODE4 | atari.DL_DLI  // the odd rows' bits: odd_dlis()
     }
     d[DL_ROW1 + 3 + 22] = DL_MODE4
     var at: u16 = addr(dlist)
@@ -598,6 +603,43 @@ fn update_sets() {
         }
         head_lo[row] = v.lo
         head_hi[row] = v.hi
+    }
+    odd_due = true                  // the next VBI's odd_dlis()
+}
+
+fn odd_dlis() {
+    // In the VBI, when it shows another copy or update_sets() asked: the odd rows' DLI bits and skip, on where the
+    // next row changes set or the shown copy has a group; on the title with the gradient, off inside the logo but at
+    // row 9.
+    odd_due = false
+    var g: u8 = sprites.shown_grp + 1
+    for _ in 1..sprites.GROUPS {
+        var gr: u8 = sprites.grp_row[g]
+        if gr == sprites.NONE {
+            break
+        }
+        grp_mark[gr - 2] = gr & 1   // (grp_row is the row + 2: odd for an odd row)
+        g += 1
+    }
+    var r: u8 = 1
+    while r < ROWS - 1 {
+        var on: bool = grp_mark[r] != 0 || row_set[r + 1] != row_set[r]
+        grp_mark[r] = 0
+        if gradient_on && r >= 3 && r <= 14 {
+            on = r == 9
+        }
+        var i: u8 = DL_ROW1 + 1 + r    // as dl_op(), written out: this runs in the VBI
+        if r == 1 {
+            i = DL_ROW1
+        }
+        if on {
+            dlist[i] |= atari.DL_DLI
+            skip[r + 1] = 0
+        } else {
+            dlist[i] &= ~atari.DL_DLI
+            skip[r + 1] = 1
+        }
+        r += 2
     }
 }
 
@@ -650,15 +692,21 @@ asm fn dli_hud() {
 
 asm fn dli_body() {
     // The rest of the DLI at the end of row n - 2 (its head has set row n - 1's colours; n is dli_next): the values
-    // and vector of the next DLI, which loads row n, from the tables (col2 and col3 the VBI's, head_lo and head_hi
-    // update_sets()'s), then the sprite moves of the groups up to row n - 2 (grp_row holds a group's row + 2).
+    // and vector of the next DLI, which loads row n, from the tables (pal2 and pal3 through slot_col, head_lo and
+    // head_hi update_sets()'s), then the sprite moves of the groups up to row n - 2 (grp_row holds a group's row + 2).
     // grad_dli() is the same in Tern. In assembly since it runs at every row: 89 cycles here against 114 for the
     // same in Tern, 132 against 165 with a move (tern bench; gaps.md).
     sty dli_y
     ldx dli_next
-    lda col2,x
+    lda skip,x                      // no DLI at the end of row n - 1: the next one loads row n + 1
+    beq .here
+    inx
+.here:
+    ldy pal2,x
+    lda slot_col,y
     sta nxt2
-    lda col3,x
+    ldy pal3,x
+    lda slot_col,y
     sta nxt3
     lda row_set,x
     sta nxt_set
@@ -736,8 +784,9 @@ interrupt fn grad_dli() {
     var n: u8 = dli_next
     gradient(n)
     n += 5
-    nxt2 = col2[n]
-    nxt3 = col3[n]
+    n += skip[n]
+    nxt2 = slot_col[pal2[n]]
+    nxt3 = slot_col[pal3[n]]
     nxt_set = row_set[n]
     atari.vdslst.lo = head_lo[n]
     atari.vdslst.hi = head_hi[n]
@@ -768,7 +817,7 @@ interrupt fn grad_dli() {
 
 fn gradient(n: u8) {
     // The title, from the DLI at the end of row n - 2, 2 or 9: PF2 on each line of the next 5 rows (the first
-    // line's was the head's, col2[3] or col2[10]), then row n + 4's own PF2 and PF3.
+    // line's was the head's, slot SL_GRAD0 or SL_GRAD1), then row n + 4's own PF2 and PF3.
     var i: u8 = 1
     if n == 11 {
         i = 41
@@ -780,8 +829,8 @@ fn gradient(n: u8) {
         atari.gtia.colpf[2] = c
         i += 1
     }
-    var c2: u8 = col2[n + 4]
-    var c3: u8 = col3[n + 4]
+    var c2: u8 = slot_col[pal2[n + 4]]
+    var c3: u8 = slot_col[pal3[n + 4]]
     atari.antic.wsync = c2
     atari.gtia.colpf[2] = c2
     atari.gtia.colpf[3] = c3
@@ -791,9 +840,15 @@ fn gradient_bits(on: bool) {
     // The title's gradient on or off: the DLIs at the end of rows 2 and 9 (dli_grad) and none inside the logo's rows
     // (3-7 and 10-14), whose lines those hold.
     gradient_on = on
+    pal2[3] = SL_YELLOW
+    pal2[10] = SL_YELLOW
+    if on {
+        pal2[3] = SL_GRAD0
+        pal2[10] = SL_GRAD1
+    }
     update_sets()
-    for row in 3..15 {
-        if row != 8 && row != 9 {
+    for row in 4..15 {
+        if row & 1 == 0 && row != 8 {
             if on {
                 dlist[dl_op(row)] &= ~atari.DL_DLI
             } else {
@@ -824,16 +879,25 @@ fn mark(r: u8) {
 }
 
 fn rebuild_rows() {
+    // At most one marked row a tick (a rebuild takes a few thousand cycles), the rows taken in turn from the one
+    // after the last rebuilt.
     if !any_dirty {
         return
     }
-    any_dirty = false
-    for r in 0..MAP_H {
+    var r: u8 = rb_row
+    for _ in 0..MAP_H {
+        r += 1
+        if r == MAP_H {
+            r = 0
+        }
         if dirty[r] != 0 {
             dirty[r] = 0
+            rb_row = r
             rebuild(r)
+            return
         }
     }
+    any_dirty = false
 }
 
 fn best(not: u8) -> u8 {
@@ -889,10 +953,6 @@ fn rebuild(r: u8) {
     pal2[crow + 1] = a
     pal3[crow] = b
     pal3[crow + 1] = b
-    col2[crow] = slot_col[a]
-    col2[crow + 1] = slot_col[a]
-    col3[crow] = slot_col[b]
-    col3[crow + 1] = slot_col[b]
     idx = tilemap.row_start[r]
     var scr: ptr u8 = tile_row_addr[r]
     for _ in 0..MAP_W {
@@ -906,10 +966,12 @@ fn rebuild(r: u8) {
                 } else if s != a && rank[(s << 3) | b] < rank[(s << 3) | a] {
                     inv = INVERSE
                 }
-                scr[0] = (scr[0] & $7F) | inv
-                scr[1] = (scr[1] & $7F) | inv
-                scr[40] = (scr[40] & $7F) | inv
-                scr[41] = (scr[41] & $7F) | inv
+                if scr[0] & INVERSE != inv {
+                    scr[0] ^= INVERSE
+                    scr[1] ^= INVERSE
+                    scr[40] ^= INVERSE
+                    scr[41] ^= INVERSE
+                }
             }
         }
         idx += 1
@@ -1319,7 +1381,11 @@ interrupt fn frame_vbi() {
     atari.gtia.colpf[2] = atari.color[2]
     atari.gtia.colpf[3] = atari.color[3]
     atari.gtia.colbk = atari.color[4]
+    var was: u8 = sprites.shown
     sprites.vbi()
+    if sprites.shown != was || odd_due {
+        odd_dlis()
+    }
     dli_next = 2
     var at: u8 = 0
     for k in 0..SL_PF3 {
@@ -1332,16 +1398,10 @@ interrupt fn frame_vbi() {
         at += 8
     }
     slot_col[SL_PF3] = atari.color[3]
-    for r in 1..25 {
-        col2[r] = slot_col[pal2[r]]
-        col3[r] = slot_col[pal3[r]]
-    }
-    if gradient_on {
-        col2[3] = grad[0]
-        col2[10] = grad[40]
-    }
-    nxt2 = col2[1]
-    nxt3 = col3[1]
+    slot_col[SL_GRAD0] = grad[0]
+    slot_col[SL_GRAD1] = grad[40]
+    nxt2 = slot_col[pal2[1]]
+    nxt3 = slot_col[pal3[1]]
     nxt_set = row_set[1]
     atari.vdslst.lo = head_lo[1]
     atari.vdslst.hi = head_hi[1]
