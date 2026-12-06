@@ -46,11 +46,13 @@ data how: [Line; _] = [
     Line { row = 20, col = TEXT_COL, text = addr(H10) },
     Line { row = 23, col = 0, text = addr(H11) },
 ]
-// sprites: player rows 3-4, hostile rows 16-17, quasar rows 19-20 (art centred on the line pair; screen row r is
-// playfield y (r - 1) * 8 here, the HUD row above it)
-const HOW_PLAYER_Y: u8 = 2 * 8 - 10
-const HOW_HOSTILE_Y: u8 = 15 * 8 - 10
-const HOW_QUASAR_Y: u8 = 18 * 8 - 10
+// sprites: player rows 3-4, hostile rows 16-17, quasar rows 19-20, the art's centre (frame line 10) on the middle
+// of the two rows' text (its line 7: each row's letters are on its lines 0-6). Screen row r is playfield y
+// (r - 1) * 8 here, the HUD row above it. Measured in Altirra (800 PAL): the art's centre within a line of the text's.
+const TEXT_MID = 7 - 10             // the text's middle less the art's centre, from the first row's top
+const HOW_PLAYER_Y: u8 = 2 * 8 + TEXT_MID
+const HOW_HOSTILE_Y: u8 = 15 * 8 + TEXT_MID
+const HOW_QUASAR_Y: u8 = 18 * 8 + TEXT_MID
 
 // ---- SCORING ----
 data S0 = screen"SCORING\0"
@@ -71,7 +73,7 @@ data scoring_lines: [Line; _] = [
     Line { row = 18, col = TEXT_COL, text = addr(S6) },
     Line { row = 19, col = TEXT_COL, text = addr(S7) },
 ]
-const SCORE_HOSTILE_Y: u8 = 7 * 8 - 10
+const SCORE_HOSTILE_Y: u8 = 7 * 8 + TEXT_MID     // rows 8-9
 const ICON_COL: u8 = 4
 
 fn how_to_play() -> bool {
