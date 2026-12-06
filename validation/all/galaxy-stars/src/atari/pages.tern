@@ -80,7 +80,7 @@ fn how_to_play() -> bool {
     for i in 0..len(how) {
         video.message(how[i].row, how[i].col, how[i].text, 0)
     }
-    put_tile(6, 3, video.star_char[1] | video.star_color[1])
+    put_tile(6, 3, video.star_char[1])
     put_tile(11, 0, video.SWELL_SMALL | video.SWELL_SMALL_COLOR)
     // the explosion's burst frame, 3 x 3 tiles at char rows 9-14, columns 2-7
     var t: u8 = 0
@@ -108,7 +108,7 @@ fn scoring() -> bool {
     for i in 0..len(scoring_lines) {
         video.message(scoring_lines[i].row, scoring_lines[i].col, scoring_lines[i].text, 0)
     }
-    put_tile(4, 3, video.star_char[5] | video.star_color[5])
+    put_tile(4, 3, video.star_char[5])
     video.message_hundreds(4, TEXT_COL + 10, score.base_mid[score.T_SUPERNOVA], score.base_lo[score.T_SUPERNOVA], 0)
     // the hostile chain steps on one line
     var col: u8 = TEXT_COL
