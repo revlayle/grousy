@@ -1,25 +1,26 @@
 // Stable raster bars: 24 bars of 8 lines in the background colour, each one
-// starting on the same cycle of its first line in every frame, so their top
-// edges are straight across the text area.
+// starting on its first line's first visible pixel in every frame, so their top
+// edges are straight from one border to the other.
 //
 // A raster interrupt's handler starts 0 to 7 cycles late, since the CPU first
 // finishes the instruction main was running; a colour written at a fixed place
 // in the handler then changes partway along the line by a varying amount, and
-// the bars' left ends are ragged. c64.stable(), called first in the handler,
-// removes that: it returns on cycle 9 of the line two after the interrupt's
-// line, and the colour below is written on cycle 15, in the left border,
-// before the text area starts. Replace c64.stable() with
-// "c64.vic.irq_status = 1" to see the difference.
+// the bars' ends are ragged. c64.stable(), called first in the handler,
+// removes that: it returns at the start of the horizontal blank at the end of
+// the line two after the interrupt's line, and the colour below is written
+// there, on cycle 62, after the line's last visible pixel and before the next
+// line's first. Replace c64.stable() with "c64.vic.irq_status = 1" to see the
+// difference.
 //
-// stable() needs the interrupt's line and the next not to be bad lines (the
-// VIC-II stops the CPU for 40 cycles on every eighth line of the text area:
-// with vertical scroll 3, the lines whose number ends in binary 011), and the
-// colour store must not fall on one either. So the interrupts come on lines
-// ending in 101 and the bars start on lines ending in 111.
+// stable() needs the interrupt's line and the two after it not to be bad lines
+// (the VIC-II stops the CPU for 40 cycles on every eighth line of the text
+// area: with vertical scroll 3, the lines whose number ends in binary 011). So
+// the interrupts come on lines ending in 100, and the bars start three lines
+// later, on lines ending in 111.
 import c64
 import mem
 
-const FIRST = 53                // the first interrupt's line; the first bar starts on 55
+const FIRST = 52                // the first interrupt's line; the first bar starts on 55
 const BARS = 24
 
 data colors: [u8; 8] = [c64.RED, c64.ORANGE, c64.YELLOW, c64.GREEN,

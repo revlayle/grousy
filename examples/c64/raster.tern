@@ -1,5 +1,5 @@
 // Raster interrupt: eight color bars in the border, one per band of 24 raster
-// lines. The VIC-II interrupts two lines before each band; the handler writes
+// lines. The VIC-II interrupts three lines before each band; the handler writes
 // the band's color, then picks the next band's with a match (a jump table, since
 // the cases are dense) and sets up its interrupt. Main keeps running and shows
 // the frame count.
@@ -11,19 +11,20 @@
 //
 // The bars are stable: c64.stable(), called first in the handler, removes the
 // few cycles of jitter the interrupt has (the CPU first finishes the instruction
-// main was running) and acknowledges the interrupt. It returns on cycle 9 of the
-// line two after the interrupt's line, and the color, ready in a variable, is
-// written on cycle 15, early in the left border, in every frame. stable() needs
-// the interrupt's line and the next not to be bad lines, and the store's line
-// must not be one either (the VIC-II stops the CPU for 40 cycles on every
-// eighth line of the text area: with vertical scroll 3, the lines whose number
-// ends in binary 011). So the interrupts come on lines ending in 000 and the
-// bands start on lines ending in 010: 50, 74, 98 and on. See stable.tern for
-// bars in the text area.
+// main was running) and acknowledges the interrupt. It returns at the start of
+// the horizontal blank at the end of the line two after the interrupt's line,
+// and the color, ready in a variable, is written there, on cycle 62, in every
+// frame: after that line's last visible pixel and before the next line's first,
+// so each band starts whole at both borders. stable() needs the interrupt's line
+// and the two after it not to be bad lines (the VIC-II stops the CPU for 40
+// cycles on every eighth line of the text area: with vertical scroll 3, the
+// lines whose number ends in binary 011). So the interrupts come on lines ending
+// in 111 and the bands start three lines later: 50, 74, 98 and on. See
+// stable.tern for bars in the text area.
 import c64
 import text
 
-const FIRST_LINE = 48               // the first band's interrupt; the band starts on 50
+const FIRST_LINE = 47               // the first band's interrupt; the band starts on 50
 
 var band: u8
 var color: u8                       // the color of the band whose interrupt comes next

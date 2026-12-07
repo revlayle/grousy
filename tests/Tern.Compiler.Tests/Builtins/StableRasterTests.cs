@@ -59,13 +59,19 @@ public class StableRasterTests
         """;
 
     /// <summary>The line and cycle of each frame's first store to the background colour (<c>$D021</c>).</summary>
-    private static List<(int Line, int Cycle)> Stores(int line, bool stable, int pad, out CompileResult result)
+    private static List<(int Line, int Cycle)> Stores(int line, bool stable, int pad, out CompileResult result, int value = 2)
     {
         result = Run.Compile(Source(line, stable, pad), platform: Platform.C64);
+        return Stores(result, value);
+    }
+
+    /// <summary>The line and cycle of each store of <paramref name="value"/> to the background colour.</summary>
+    private static List<(int Line, int Cycle)> Stores(CompileResult result, int value)
+    {
         C64Chips? chips = null;
         Run.Of(result, maxCycles: (Frames + 2) * (long)C64Chips.FrameCycles,
             bus: b => chips = new C64Chips(b, _ => 0, exact: true));
-        return [.. chips!.Stores.Where(s => s is { Address: 0xD021, Value: 2 }).Select(s => C64Chips.Beam(s.Cycle))];
+        return [.. chips!.Stores.Where(s => s.Address == 0xD021 && s.Value == value).Select(s => C64Chips.Beam(s.Cycle))];
     }
 
     [Trait("Platform", "c64")]
@@ -81,22 +87,36 @@ public class StableRasterTests
     [Theory]
     [InlineData(100)]           // no bad line near ($63 and $6B are)
     [InlineData(0x3C)]          // the line before is a bad line
-    [InlineData(0x41)]          // the line after the return is a bad line
+    [InlineData(0x40)]          // the line after the stores' blank is a bad line
     [InlineData(0x10)]          // above the text area
     [InlineData(300)]           // below it, with bit 8 of the line
-    public void With_stable_the_handler_stores_on_the_same_cycle_two_lines_down(int line)
+    public void With_stable_the_handler_stores_in_the_horizontal_blank_two_lines_down(int line)
     {
-        var stores = Stores(line, stable: true, pad: 0, out _);
+        // The handler's two stores, lda # / sta each, both land in the horizontal blank after line + 2: the first after
+        // its last visible pixel, the second before line + 3's first. Even on a bad line, the CPU is stopped only from
+        // cycle 11.
+        var stores = Stores(line, stable: true, pad: 0, out var result, value: 2);
+        var seconds = Stores(result, value: 0);
         Assert.Equal(Frames, stores.Count);
-        Assert.All(stores, s => Assert.Equal((line + 2, Cycle(line + 2)), s));
+        Assert.All(stores, s => Assert.Equal((line + 2, FirstStore), s));
+        Assert.All(seconds, s => Assert.Equal((line + 3, FirstStore + 6 - 63), s));
+        Assert.True(Visible(FirstStore) > LastVisible && Visible(FirstStore + 6 - 63) < FirstVisible);
     }
 
     /// <summary>
-    /// The cycle of the first store: <c>stable()</c> returns on cycle 9 of the line two after the interrupt's, and
-    /// <c>lda #2</c> / <c>sta $D021</c> writes 5 cycles later. On a bad line the CPU stops at <c>sta</c>'s first read
-    /// (cycle 11) until cycle 54, so the write lands on 57.
+    /// The cycle of the first store: <c>stable()</c> returns on cycle 56 of the line two after the interrupt's, and
+    /// <c>lda #2</c> / <c>sta $D021</c> writes 5 cycles later.
     /// </summary>
-    private static int Cycle(int line) => line is >= 0x30 and <= 0xF7 && (line & 7) == 3 ? 57 : 14;
+    private const int FirstStore = 61;
+
+    /// <summary>
+    /// Where a colour register written on <paramref name="cycle"/> changes the picture, in the pixels of VICE's
+    /// 384 x 272 shot (x 32 is the text area's first): the VIC-II's light grey dot is there and the new colour from
+    /// the next pixel, measured in VICE (a store on cycle 35 shows its dot at x 184). The VIC-II's visible pixels,
+    /// from the 6569's first visible X ($1E0) to its last ($17C), are x -16 to 388 here; VICE's shot shows 0 to 383.
+    /// </summary>
+    private static int Visible(int cycle) => 8 * cycle - 96;
+    private const int FirstVisible = -16, LastVisible = 388;
 
     [Trait("Platform", "c64")]
     [Fact]
@@ -104,13 +124,13 @@ public class StableRasterTests
     {
         // Pads that put a page boundary at every byte of stable() and of its second stage, which follow each other.
         Stores(100, stable: true, pad: 0, out var first);
-        int start = first.Symbols["c64.stable"], end = first.Symbols["c64.stable_second"] + 40;
+        int start = first.Symbols["c64.stable"], end = first.Symbols["c64.stable_second"] + 56;
         var seen = new List<string>();
         for (int boundary = start; boundary <= end; boundary++)
         {
             int pad = (0x100 - (boundary & 0xFF)) & 0xFF;
             var stores = Stores(100, stable: true, pad, out var result);
-            Assert.All(stores, s => Assert.Equal((102, Cycle(102)), s));
+            Assert.All(stores, s => Assert.Equal((102, FirstStore), s));
             seen.Add($"{result.Symbols["c64.stable"]:X4}");
         }
         Assert.True(seen.Distinct().Count() > 30);
@@ -153,7 +173,8 @@ public class StableRasterTests
     [Fact]
     public void The_stable_example_starts_every_bar_on_the_same_cycle()
     {
-        // examples/c64/stable.tern: 24 bars from line 55, 8 lines apart, then black on line 247, in every frame.
+        // examples/c64/stable.tern: 24 bars from line 55, 8 lines apart, then black on line 247, in every frame, each
+        // colour written in the horizontal blank before its first line: on cycle 62 of the line before.
         var path = AsmTests.FindExample("stable.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), sourcePath: path);
         C64Chips? chips = null;
@@ -162,14 +183,14 @@ public class StableRasterTests
         var stores = chips!.Stores.Where(s => s.Address == 0xD021 && s.Cycle > C64Chips.FrameCycles)
             .Select(s => C64Chips.Beam(s.Cycle)).ToList();
         Assert.True(stores.Count >= 4 * 25, $"{stores.Count} stores");
-        for (int k = 0; k < stores.Count; k++) Assert.Equal((55 + 8 * (k % 25), 15), stores[k]);
+        for (int k = 0; k < stores.Count; k++) Assert.Equal((54 + 8 * (k % 25), 62), stores[k]);
     }
 
     [Trait("Platform", "c64")]
     [Fact]
     public void The_skills_example_writes_on_the_cycle_the_skill_gives()
     {
-        // raster.md's bars.tern: "back on line 103, cycle 9" and the store "cycle 15".
+        // raster.md's bars.tern: "back on line 102, cycle 56" and the store "cycle 62".
         string page = File.ReadAllText(Path.Combine(SkillTests.SkillDirectory, "raster.md"));
         int start = page.IndexOf("// bars.tern"), end = page.IndexOf("```", start);
         var result = Run.Compile(page[start..end], platform: Platform.C64);
@@ -178,7 +199,7 @@ public class StableRasterTests
             bus: b => chips = new C64Chips(b, _ => 0, exact: true));
         var stores = chips!.Stores.Where(s => s.Address == 0xD021).Select(s => C64Chips.Beam(s.Cycle)).ToList();
         Assert.True(stores.Count >= 4);
-        Assert.All(stores, s => Assert.Equal((103, 15), s));
+        Assert.All(stores, s => Assert.Equal((102, 62), s));
     }
 
     [Trait("Platform", "c64")]

@@ -622,7 +622,8 @@ public class C64LibraryTests
     public void Raster_example_cycles_the_border_colors_from_its_interrupt()
     {
         // The example never returns, so it is run for 6 frames on C64Chips with exact timing. Its handler calls
-        // c64.stable(), so every band's color is written on cycle 15 of its first line: lines 50 + 24k.
+        // c64.stable(), so every band's color is written on cycle 62 of the line before its first (lines 50 + 24k), in
+        // the horizontal blank: after that line's last visible pixel and before the band's first.
         var path = AsmTests.FindExample("raster.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), sourcePath: path);
         C64Chips? chips = null;
@@ -635,7 +636,7 @@ public class C64LibraryTests
         for (int i = 0; i < writes.Count; i++)
         {
             Assert.Equal(colors[i % 8], writes[i].Value);
-            Assert.Equal((50 + 24 * (i % 8), 15), C64Chips.Beam(writes[i].Cycle));
+            Assert.Equal((49 + 24 * (i % 8), 62), C64Chips.Beam(writes[i].Cycle));
         }
         int taken = writes.Count;
 

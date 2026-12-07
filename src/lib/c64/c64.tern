@@ -198,12 +198,15 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 // A raster interrupt's handler starts 0 to 7 cycles late, since the CPU first finishes the
 // instruction it is running, so stores at a fixed place in the handler land on different cycles
 // from frame to frame and colour changes have ragged edges. stable() removes that jitter: called
-// first in the handler, it returns on cycle 9 of the line two after the interrupt's line (cycle 10
-// in the VIC-II's count from 1) in every frame, so the stores that follow land on fixed cycles.
+// first in the handler, it returns on cycle 56 of the line two after the interrupt's line (cycle 57
+// in the VIC-II's count from 1) in every frame, at the start of the horizontal blank, so the stores
+// that follow land on fixed cycles. A store made at once lands after that line's last visible pixel
+// and before the next line's first, so it takes effect from the next line's first pixel, at both
+// borders; one more store still lands in the blank.
 //
 //     interrupt fn bars() {           // installed with set_irq, its line in vic.raster: 100
-//         c64.stable()                // back on line 102, cycle 9
-//         c64.vic.background = c64.RED    // written on cycle 14, in the left border
+//         c64.stable()                // back on line 102, cycle 56
+//         c64.vic.background = c64.RED    // written on cycle 61: line 103 is red from its first pixel
 //     }
 //
 // stable() acknowledges both its interrupts, so the handler need not.
@@ -213,12 +216,13 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 // nops, so the second interrupt comes at most one cycle late. The second stage drops its stack
 // bytes, puts back the handler set_irq installed and the interrupt's line, acknowledges, and
 // reads $D012 on the boundary of the line, where a compare that sees the same line takes one cycle
-// more (beq to the next instruction). Then rts returns to the handler. About 1.5 lines.
+// more (beq to the next instruction). It waits to the end of that line, and rts returns to the
+// handler. About 2.5 lines.
 //
 // Needs: the handler installed with set_irq (after kernal_off), stable() called first in it, and
-// neither the interrupt's line nor the next a bad line (the VIC-II stops the CPU for 40 cycles on
-// every eighth line of the text area: lines $30-$F7 whose low 3 bits are vic.control1's vertical
-// scroll) nor sprites on them. The interrupt's line may not be 255 (inc of $D012 does not carry
+// none of the interrupt's line and the two after it a bad line (the VIC-II stops the CPU for 40
+// cycles on every eighth line of the text area: lines $30-$F7 whose low 3 bits are vic.control1's
+// vertical scroll) nor sprites on them. The interrupt's line may not be 255 (inc of $D012 does not carry
 // into $D011). Its timing does not depend on where it is placed: straight-line waits, indexed
 // accesses only with index 0 (which never cross a page), and the one branch goes to the next
 // instruction. Leaves interrupts disabled, as on
@@ -267,6 +271,20 @@ private asm fn stable_second() {
     cpx vic.raster                  // read on this line's last cycle, or the next line's first
     beq .next                       // one cycle more when it was the last
 .next:
+    pha                             // the wait to the end of the line: 47 cycles, straight-line
+    pla
+    pha
+    pla
+    pha
+    pla
+    pha
+    pla
+    pha
+    pla
+    pha
+    pla
+    bit $00
+    nop
     rts                             // back to the handler, after its jsr to stable()
 }
 
