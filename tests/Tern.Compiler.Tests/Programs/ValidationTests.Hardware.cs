@@ -91,6 +91,49 @@ public partial class ValidationTests
         Directory.Delete(work, recursive: true);
     }
 
+    [Trait("Platform", "c64")]
+    [FactWhen("TERN_REAL", "it runs the stable raster example in VICE")]
+    public void Stable_example_has_straight_edges_in_vice()
+    {
+        // Roadmap "C64 stable raster": examples/c64/stable.tern writes each bar's colour in the left border, so no
+        // line of the text area (x 32-351 of VICE's 384 x 272 shot) shows two colours. With 20 cycles of nops after
+        // stable() the write moves into the text area, and every bar's first line changes colour at the same x: a
+        // cycle of jitter would move it 8 pixels. Two shots at different times, so different frames.
+        string path = AsmTests.FindExample("stable.tern");
+        string source = File.ReadAllText(path);
+        string midline = source.Replace("    c64.stable()", "    c64.stable()\n    asm {" + string.Concat(Enumerable.Repeat(" nop\n", 10)) + "}");
+        Assert.NotEqual(source, midline);
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        var steps = new List<int>();
+        foreach (var (name, text, cycles) in new[] { ("plain", source, 6_000_000L), ("midline", midline, 6_000_000L), ("midline2", midline, 6_777_777L) })
+        {
+            string prg = Path.Combine(work, name + ".prg"), shot = Path.Combine(work, name + ".png");
+            File.WriteAllBytes(prg, TernCompiler.Compile(text, sourcePath: path).File);
+            RunVice(prg, cycles, shot);
+            var (width, height, pixels) = Png.Read(shot);
+            var changes = new List<int>();     // the x of each change in each line of the text area
+            int lines = 0;
+            for (int y = 0; y < height; y++)
+            {
+                var xs = Enumerable.Range(33, 319).Where(x => pixels[y * width + x] != pixels[y * width + x - 1]).ToList();
+                if (xs.Count > 0) lines++;
+                changes.AddRange(xs);
+            }
+            if (name == "plain")
+            {
+                Assert.Equal(0, lines);
+                continue;
+            }
+            // The VIC-II shows one light grey pixel where a colour register is written, so a line changes at x and
+            // x + 1, or once where the grey meets a light grey bar: all within 2 pixels, in every bar and both shots.
+            Assert.Equal(25, lines);
+            Assert.True(changes.Max() - changes.Min() <= 1, string.Join(",", changes.Distinct()));
+            steps.Add(changes.Min());
+        }
+        Assert.Single(steps.Distinct());
+        Directory.Delete(work, recursive: true);
+    }
+
     /// <summary>POKEY's divider of a MIDI note on a PAL Atari, as rainbow's const fn notes() works it out.</summary>
     private static int PokeyNote(int midi) => midi == 0 ? 0
         : (int)Math.Round(1773447 / 28.0 / (2 * 440 * Math.Pow(2, (midi - 69) / 12.0)), MidpointRounding.AwayFromZero) - 1;

@@ -148,4 +148,20 @@ public class StableRasterTests
         Assert.Single(gaps, g => g > 40);
         Assert.Contains(stores, c => C64Chips.Beam(c) is var (line, cycle) && line == badLine && cycle >= 54);
     }
+
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void The_stable_example_starts_every_bar_on_the_same_cycle()
+    {
+        // examples/c64/stable.tern: 24 bars from line 55, 8 lines apart, then black on line 247, in every frame.
+        var path = AsmTests.FindExample("stable.tern");
+        var result = TernCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        C64Chips? chips = null;
+        Run.Of(result, maxCycles: 6 * (long)C64Chips.FrameCycles, until: r => r.Cpu.Cycles > 5 * (long)C64Chips.FrameCycles,
+            bus: b => chips = new C64Chips(b, _ => 0, exact: true));
+        var stores = chips!.Stores.Where(s => s.Address == 0xD021 && s.Cycle > C64Chips.FrameCycles)
+            .Select(s => C64Chips.Beam(s.Cycle)).ToList();
+        Assert.True(stores.Count >= 4 * 25, $"{stores.Count} stores");
+        for (int k = 0; k < stores.Count; k++) Assert.Equal((55 + 8 * (k % 25), 15), stores[k]);
+    }
 }
