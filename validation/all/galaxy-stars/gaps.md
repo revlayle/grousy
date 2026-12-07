@@ -1502,7 +1502,8 @@ unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is t
   stars, the specks, so empty space, and the quasar icon), purple, and green. A star's own colour can also be orange
   or white: each star character has two more tile variants, so white stars, the hits' white and the big swell need
   no palette, and the warning (the C64's red) turns the star's own colour orange. Duplicate tiles are kept once at
-  compile time (`art.tern`), so the font, the C64's characters and the variants take 241 of the 256 tiles. Sprites:
+  compile time (`art.tern`), so the font, the C64's characters, the variants and HOW TO PLAY's star (below) take 247
+  of the 256 tiles. Sprites:
   the player in the C64's yellow (its glow, death and invincibility colours written to its palette in vblank),
   the hostiles red, the quasar in its three C64 colours (white, light blue, cyan). Mesen's `$28` yellow looks olive;
   `$38` is the paler choice.
@@ -1524,7 +1525,7 @@ unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is t
 - **The title and the pages** on 32 columns: the C64's logo 4 columns left; its cells have the yellow palette and
   each character is yellow, orange or white (`art.logo_tiles`), so the colour band has white for the C64's light
   blue. PRESS START. The pages' longer lines are reworded or split to fit 25 columns from column 7; their tiles sit
-  on the 16-pixel cells; the swell beside the explosion is left out (no room left of the text); the page titles are
+  on the 16-pixel cells, but for HOW TO PLAY's star (the developer's findings, below); the swell beside the explosion is left out (no room left of the text); the page titles are
   white, as all text.
 - **Controls:** A or B is fire, Start pauses (and starts a game from the title, the pages and the demo).
 - **Sound:** smashy smashy's APU conversion with Galaxy Stars' 9 effects from the C64's tables (pulse 1, noise for
@@ -1535,12 +1536,29 @@ unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is t
 - **The main file** copies `main()` and `attract()` (gap 35) and needs `default encoding screen`: the NES has no
   default encoding, and the shared logic writes digits as `'0' + n` into its `screen"..."` text.
 
+- **The developer's findings in Mesen** (2026-12-07; behaviour as the C64's, three glitches; screenshots
+  `C:\claude-human-feedback\nes-how-to.png`, `nes-scoring.png`, `nes-play-cutoff.png`):
+  1. HOW TO PLAY's white star sat above its three lines (RAM STARS ...). Its cells' rows are a pair, so on the grid it
+     is a row off three lines either way: `art.page_star` is the star 4 lines lower as 2 x 3 tiles (6 more tiles,
+     made at compile time from its characters), drawn with `video.page_char()` in rows 6-8, both cells yellow.
+  2. SCORING's supernova tile sat above its two lines: the lines moved up a row, beside it (rows 3-4, one empty row
+     under the title as on HOW TO PLAY), and the items below too, so each pair has two empty rows between them (TIME
+     BONUS and ALL POINTS had one). `Galaxy_stars_lines_up_its_page_icons_with_their_text_on_the_nes` checks both
+     pages' tile pictures centred on their lines within 2 pixels (the star 0, the supernova 1), one palette each, and
+     SCORING's gaps; `expected/mesen-scoring.png` rewritten and looked at.
+  3. The player at the top of the playfield had the bottom of its star cut off: its frame's y is then a little
+     negative (from 240), and `sprites.add_object()` hid the frame's lower half as "above the playfield". The wrapped
+     line is the right one, so that check went. `Galaxy_stars_shows_the_whole_player_at_the_top_on_the_nes`; in Mesen
+     holding up, the whole star at the top in each frame. The demo's known result moved with the cycles (the player 8
+     pixels left at frame 2,700).
+
 ### 36. A shared module that uses decimal mode needs a copy on the NES
 
 `score.tern` adds BCD with `sed` in three `asm` functions; the NES's CPU has no decimal mode (the compiler warns that
 `sed` does nothing). So `src/nes/score.tern` replaces it on the NES (spec 2.2): the same file with those three adds in
 plain Tern (`digit_add`), which `Galaxy_stars_score_on_the_nes_is_the_shared_one_but_its_bcd_adds` keeps in step and
-`Galaxy_stars_adds_scores_in_bcd_on_the_nes` checks against C#. Smashy smashy uses the `bcd` library module, which
+`Galaxy_stars_adds_scores_in_bcd_on_the_nes`, `..._raises_the_next_extra_life_...` and `..._adds_the_bonus_...` check
+against C#. Smashy smashy uses the `bcd` library module, which
 has a NES version; moving the shared `score.tern` to it would change the C64, Atari and Apple II builds (and
 `compare.py`'s numbers), which this batch must not. For the developer or a spec session: keep the copy, or move the
 shared module to `bcd` in a batch of its own.

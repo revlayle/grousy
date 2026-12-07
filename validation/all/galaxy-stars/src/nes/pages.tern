@@ -67,15 +67,15 @@ data S6 = screen"EXTRA LIFE AT\0"
 data S7 = screen"THEN EVERY\0"
 data scoring_lines: [Line; _] = [
     Line { row = 1, col = 12, text = addr(S0) },
-    Line { row = 4, col = TEXT_COL, text = addr(S1) },
-    Line { row = 5, col = TEXT_COL, text = addr(S2) },
-    Line { row = 8, col = TEXT_COL, text = addr(S3) },
-    Line { row = 13, col = TEXT_COL, text = addr(S4) },
+    Line { row = 3, col = TEXT_COL, text = addr(S1) },
+    Line { row = 4, col = TEXT_COL, text = addr(S2) },
+    Line { row = 7, col = TEXT_COL, text = addr(S3) },
+    Line { row = 12, col = TEXT_COL, text = addr(S4) },
     Line { row = 15, col = TEXT_COL, text = addr(S5) },
     Line { row = 18, col = TEXT_COL, text = addr(S6) },
     Line { row = 19, col = TEXT_COL, text = addr(S7) },
 ]
-const SCORE_HOSTILE_Y: u8 = 8 * 8 - 10
+const SCORE_HOSTILE_Y: u8 = 7 * 8 - 10
 const ICON_COL: u8 = 2
 
 fn how_to_play() -> bool {
@@ -84,7 +84,10 @@ fn how_to_play() -> bool {
     for i in 0..len(how) {
         video.message(how[i].row, how[i].col, how[i].text, video.MSG_COLOR)
     }
-    video.page_star(5, 2, video.star_char[1], video.star_color[1])
+    // the white star beside the three lines of rows 6-8, centred on them: 4 lines below the tile grid
+    for i in 0..6 {
+        video.page_char(6 + (i >> 1), ICON_COL + (i & 1), art.page_star[i], art.P_YELLOW)
+    }
     // the explosion's burst frame, 3 x 3 tiles at char rows 9-14, columns 0-5
     var t: u8 = 36
     for ty in 0..3 {
@@ -107,13 +110,13 @@ fn scoring() -> bool {
         video.message(scoring_lines[i].row, scoring_lines[i].col, scoring_lines[i].text, video.MSG_COLOR)
     }
     video.page_star(3, 2, video.star_char[5], video.star_color[5])
-    video.message_hundreds(4, TEXT_COL + 10, score.base_mid[score.T_SUPERNOVA], score.base_lo[score.T_SUPERNOVA], 0)
+    video.message_hundreds(3, TEXT_COL + 10, score.base_mid[score.T_SUPERNOVA], score.base_lo[score.T_SUPERNOVA], 0)
     // the hostile chain's steps, three on a line
     var col: u8 = TEXT_COL
     for i in 1..=score.CHAIN_STEPS {
-        var row: u8 = 9
+        var row: u8 = 8
         if i > 3 {
-            row = 10
+            row = 9
         }
         if i == 4 {
             col = TEXT_COL
@@ -121,7 +124,7 @@ fn scoring() -> bool {
         video.message_hundreds(row, col, score.base_mid[i], score.base_lo[i], 0)
         col += 6
     }
-    video.page_char(13, ICON_COL, art.ICON_TIME, art.P_BLUE)
+    video.page_char(12, ICON_COL, art.ICON_TIME, art.P_BLUE)
     video.page_char(15, ICON_COL, art.ICON_MULT, art.P_BLUE)
     video.page_char(18, ICON_COL, art.ICON_LIVES, art.P_YELLOW)
     video.message_hundreds(18, TEXT_COL + 14, score.EXTRA_LIFE_FIRST >> 8, score.EXTRA_LIFE_FIRST & $FF, 0)

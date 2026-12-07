@@ -142,7 +142,9 @@ const VARIANT_O = GLYPHS + CHARS
 const VARIANT_W = VARIANT_O + STAR_CHARS
 const LOGO_ORANGE = VARIANT_W + STAR_CHARS     // the title's logo character in colour 2 ...
 const LOGO_WHITE = LOGO_ORANGE + 1              // ... and 3 (assets.CHAR_LOGO is in colour 1)
-const CANDIDATES = LOGO_WHITE + 1
+const PAGE_STAR = LOGO_WHITE + 1                // HOW TO PLAY's star (shape 1, white) 4 lines lower: 2 x 3 tiles
+const PAGE_STAR_SHAPE = 1
+const CANDIDATES = PAGE_STAR + 6
 const HIRES_FIRST = assets.CHAR_SPECK_0 - assets.FIRST_CHAR    // from here the characters are hi-res
 
 // The hi-res characters' colour: the specks and the coloured icons in colour 1, the white icons in 3.
@@ -164,7 +166,18 @@ const fn mc_color(v: int, own: int) -> int {
     }
     return v
 }
-const fn candidate_pixel(k: int, x: int, r: int) -> int {
+const fn candidate_pixel(tile: int, x: int, line: int) -> int {
+    var k = tile
+    var r = line
+    if k >= PAGE_STAR {
+        // tile row (k - PAGE_STAR) / 2 and column (k - PAGE_STAR) % 2 of the white star's 4 characters moved down 4
+        var y = (k - PAGE_STAR) / 2 * 8 + r - 4
+        if y < 0 || y >= 16 {
+            return 0
+        }
+        k = VARIANT_W + PAGE_STAR_SHAPE * 4 + y / 8 * 2 + (tile - PAGE_STAR) % 2
+        r = y % 8
+    }
     if k >= LOGO_ORANGE {
         var b = chars_bin[(assets.CHAR_LOGO - assets.FIRST_CHAR) * 8 + r]
         return ((b >> (7 - x)) & 1) * (k - LOGO_ORANGE + 2)
@@ -286,6 +299,8 @@ const fn candidate_tile(k: int) -> int {
     return tile_number[k]
 }
 data logo_tiles: [u8; 4] = [SPACE, char_tile(assets.CHAR_LOGO), candidate_tile(LOGO_ORANGE), candidate_tile(LOGO_WHITE)]
+// HOW TO PLAY's star beside its three lines, half a cell below the tile grid: 3 rows of 2 tiles, in P_YELLOW.
+data page_star: [u8; 6] = [candidate_tile(PAGE_STAR + i) for i in 0..6]
 
 // ---- sprites: pairs of tiles (8 x 16 pixels) ----
 // Pair f * 6 + p is part p of the C64's frame f (from SPR_PLAYER_0): column p % 3, lines 0-15 for p < 3 and 16-20

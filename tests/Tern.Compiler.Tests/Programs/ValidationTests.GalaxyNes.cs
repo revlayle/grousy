@@ -103,6 +103,68 @@ public partial class ValidationTests
         Assert.Equal(expected, r.U8("points_hi") << 16 | r.U8("points_mid") << 8 | r.U8("points_lo"));
     }
 
+    private static int GalaxyDecimal(int bcd) => bcd == 0 ? 0 : GalaxyDecimal(bcd >> 4) * 10 + (bcd & 15);
+    private static int GalaxyBcd(int n) => n == 0 ? 0 : GalaxyBcd(n / 10) << 4 | n % 10;
+
+    [Theory]
+    [InlineData(0x001000)]
+    [InlineData(0x009000)]
+    [InlineData(0x096999)]
+    [InlineData(0x996999)]
+    [InlineData(0x997000)]
+    [InlineData(0x998123)]
+    public void Galaxy_stars_raises_the_next_extra_life_in_bcd_on_the_nes(int next)
+    {
+        // The NES's raise_next (src/nes/score.tern): next += EXTRA_LIFE_EVERY in BCD, returning 1 when it passes
+        // 999999 (then no more extra lives); checked against C#.
+        string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "score.tern");
+        var consts = File.ReadAllLines(path).Where(l => l.StartsWith("const EXTRA_LIFE_EVERY") || l.StartsWith("const EVERY_")).ToList();
+        int every = Convert.ToInt32(System.Text.RegularExpressions.Regex.Match(consts[0], @"\$([0-9A-F]+)").Groups[1].Value, 16);
+        string source = $$"""
+            {{string.Join("\n", consts)}}
+            var next_hi: u8 = ${{next >> 16:X2}}
+            var next_mid: u8 = ${{(next >> 8) & 0xFF:X2}}
+            var next_lo: u8 = ${{next & 0xFF:X2}}
+            var bcd_carry: bool
+            var over: u8
+            {{FunctionText(path, "raise_next")}}
+            {{FunctionText(path, "digit_add")}}
+            fn main() {
+                over = raise_next()
+            }
+            """;
+        var r = Run.Program(source);
+        int sum = GalaxyDecimal(next) + GalaxyDecimal(every);
+        Assert.Equal(GalaxyBcd(sum % 1000000), r.U8("next_hi") << 16 | r.U8("next_mid") << 8 | r.U8("next_lo"));
+        Assert.Equal(sum >= 1000000 ? 1 : 0, r.U8("over"));
+    }
+
+    [Theory]
+    [InlineData(0x0000, 0x0001)]
+    [InlineData(0x0999, 0x0001)]
+    [InlineData(0x0060, 0x0060)]
+    [InlineData(0x1234, 0x8765)]
+    [InlineData(0x4321, 0x0959)]
+    [InlineData(0x9999, 0x0001)]
+    public void Galaxy_stars_adds_the_bonus_in_bcd_on_the_nes(int bonus, int add)
+    {
+        // The NES's add_acc (src/nes/score.tern): bonus_mid:bonus_lo += a 4-digit BCD value (the time bonus and the
+        // score table), the carry out of 9999 dropped; checked against C#.
+        string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "score.tern");
+        string source = $$"""
+            var bonus_mid: u8 = ${{bonus >> 8:X2}}
+            var bonus_lo: u8 = ${{bonus & 0xFF:X2}}
+            var bcd_carry: bool
+            {{FunctionText(path, "add_acc")}}
+            {{FunctionText(path, "digit_add")}}
+            fn main() {
+                add_acc(${{add & 0xFF:X2}}, ${{add >> 8:X2}})
+            }
+            """;
+        var r = Run.Program(source);
+        Assert.Equal(GalaxyBcd((GalaxyDecimal(bonus) + GalaxyDecimal(add)) % 10000), r.U8("bonus_mid") << 8 | r.U8("bonus_lo"));
+    }
+
     [Theory]
     [InlineData("ntsc")]
     [InlineData("pal")]
@@ -378,6 +440,122 @@ public partial class ValidationTests
         Assert.Equal(Glyph('3'), row[31]);
         Assert.All(new[] { 23, 27, 30 }, c => Assert.DoesNotContain(row[c], new byte[] { 0, (byte)Glyph('0') }));     // the icons
         Assert.All(r.Nes.Nametable(0)[0].Concat(r.Nes.Nametable(0)[1]), t => Assert.Equal(0, t));
+    }
+
+    [Fact]
+    public void Galaxy_stars_shows_the_whole_player_at_the_top_on_the_nes()
+    {
+        // The developer's finding in Mesen: at the top of the playfield the player's frame starts a little above it (its
+        // y wrapped, from 240), and the bottom of the star was cut off. Holding up, the buffer made from such a shadow
+        // has the player's sprites on both of the frame's halves, 16 lines apart.
+        var result = GalaxyForTheNes.Value;
+        int render = result.Symbols["sprites.render"];
+        int line = -1;
+        List<byte>? lines = null;
+        RunGalaxyOnTheNes(1500, NesChips.Ntsc, f => f is >= 60 and < 66 ? PadA : f >= 200 ? PadUp : (byte)0, (run, _) =>
+        {
+            if (run.Cpu.PC != render) return false;
+            if (line >= 0)
+            {
+                // The buffer made by the last render(): the player's sprites have palette 0 (sprite 0 is the split's marker).
+                lines = Enumerable.Range(1, 63).Where(i => run.U8("nes.oam", i * 4) < 239 && (run.U8("nes.oam", i * 4 + 2) & 3) == 0)
+                    .Select(i => run.U8("nes.oam", i * 4)).Distinct().Order().ToList();
+                return true;
+            }
+            if (run.U8("sprites.on", 0) != 0 && run.U8("sprites.y", 0) >= 240) line = (run.U8("sprites.y", 0) + 32) & 0xFF;
+            return false;
+        });
+        Assert.True(lines != null, "the player never reached the top");
+        output.WriteLine($"the frame's first line {line}, the player's sprites at {string.Join(" ", lines!)}");
+        Assert.Equal([(byte)(line - 1), (byte)(line + 15)], lines);
+    }
+
+    /// <summary>A page's screen (nametable 0 and its attributes, the tiles' pixels) at a moment.</summary>
+    private sealed record GalaxyNesPage(byte[][] Rows, byte[] Attributes, byte[] Chr)
+    {
+        public static GalaxyNesPage Of(Tools.NesBus bus) => new(bus.Nametable(0),
+            Enumerable.Range(0, 64).Select(i => bus.Ppu[bus.Map(0x23C0 + i)]).ToArray(), bus.Ppu[0..0x1000]);
+
+        /// <summary>Whether a line of the screen has a painted pixel in the columns.</summary>
+        public bool Painted(int line, int fromCol, int toCol) => Enumerable.Range(fromCol, toCol - fromCol)
+            .Any(c => (Chr[Rows[line / 8][c] * 16 + line % 8] | Chr[Rows[line / 8][c] * 16 + 8 + line % 8]) != 0);
+
+        public int Palette(int row, int col) => Attributes[row / 4 * 8 + col / 4] >> ((row & 2) << 1 | (col & 2)) & 3;
+
+        /// <summary>The runs of painted lines in the columns, as (first, last).</summary>
+        public List<(int First, int Last)> Runs(int fromCol, int toCol)
+        {
+            var runs = new List<(int, int)>();
+            for (int y = 0, start = -1; y <= 240; y++)
+            {
+                bool on = y < 240 && Painted(y, fromCol, toCol);
+                if (on && start < 0) start = y;
+                if (!on && start >= 0) { runs.Add((start, y - 1)); start = -1; }
+            }
+            return runs;
+        }
+
+        /// <summary>The groups of text rows (nametable rows with text in columns 7-31 and no empty row between).</summary>
+        public List<(int First, int Last)> TextGroups()
+        {
+            var groups = new List<(int, int)>();
+            for (int row = 0, start = -1; row <= 30; row++)
+            {
+                bool on = row < 30 && Rows[row][7..].Any(t => t != 0);
+                if (on && start < 0) start = row;
+                if (!on && start >= 0) { groups.Add((start, row - 1)); start = -1; }
+            }
+            return groups;
+        }
+    }
+
+    [Fact]
+    public void Galaxy_stars_lines_up_its_page_icons_with_their_text_on_the_nes()
+    {
+        // The developer's findings in Mesen: on HOW TO PLAY and SCORING, each picture drawn in tiles (columns 0-3) is
+        // centred on the text lines beside it, within 2 pixels (the star beside HOW TO PLAY's three lines is 4 pixels
+        // off the tile grid for that), and its tiles are all in one palette; an icon of one char (SCORING's time,
+        // multiplier and lives) is on the line of its row, as on the C64. SCORING's items have two empty rows between
+        // them.
+        var result = GalaxyForTheNes.Value;
+        int how = result.Symbols["pages.how_to_play"], scoring = result.Symbols["pages.scoring"];
+        long howFrame = -1, scoringFrame = -1;
+        GalaxyNesPage? howPage = null, scoringPage = null;
+        RunGalaxyOnTheNes(2400, NesChips.Ntsc, _ => 0, (run, c) =>
+        {
+            if (run.Cpu.PC == how && howFrame < 0) howFrame = c.Frame;
+            if (run.Cpu.PC == scoring && scoringFrame < 0) scoringFrame = c.Frame;
+            if (howPage == null && howFrame >= 0 && c.Frame == howFrame + 60) howPage = GalaxyNesPage.Of(run.Nes!);
+            if (scoringPage == null && scoringFrame >= 0 && c.Frame == scoringFrame + 60) scoringPage = GalaxyNesPage.Of(run.Nes!);
+            return scoringPage != null;
+        });
+        Assert.NotNull(howPage);
+        Assert.NotNull(scoringPage);
+        foreach (var (name, page) in new[] { ("HOW TO PLAY", howPage!), ("SCORING", scoringPage) })
+        {
+            // each group of text rows as the lines it paints
+            var text = page!.TextGroups().Select(g => (First: Enumerable.Range(g.First * 8, 8).First(y => page.Painted(y, 7, 32)),
+                Last: Enumerable.Range(g.Last * 8, 8).Last(y => page.Painted(y, 7, 32)))).ToList();
+            foreach (var icon in page.Runs(0, 4))
+            {
+                // the text lines beside it: the group that overlaps it, or for a char the line of its row
+                var beside = text.Single(t => t.First <= icon.Last && t.Last >= icon.First);
+                if (icon.Last - icon.First < 8)
+                    beside = (Enumerable.Range(icon.First / 8 * 8, 8).First(y => page.Painted(y, 7, 32)),
+                        Enumerable.Range(icon.First / 8 * 8, 8).Last(y => page.Painted(y, 7, 32)));
+                double iconMiddle = (icon.First + icon.Last) / 2.0, textMiddle = (beside.First + beside.Last) / 2.0;
+                output.WriteLine($"{name}: icon lines {icon.First}-{icon.Last}, its text {beside.First}-{beside.Last}");
+                Assert.InRange(iconMiddle - textMiddle, -2, 2);
+                var palettes = Enumerable.Range(icon.First / 8, icon.Last / 8 - icon.First / 8 + 1)
+                    .SelectMany(row => Enumerable.Range(0, 6).Where(col => page.Rows[row][col] != 0).Select(col => page.Palette(row, col)))
+                    .Distinct().ToList();
+                Assert.Single(palettes);
+            }
+        }
+        var groups = scoringPage!.TextGroups();
+        var gaps = groups.Skip(2).Select((g, i) => g.First - groups[i + 1].Last - 1).ToList();
+        output.WriteLine($"SCORING's text rows {string.Join(", ", groups.Select(g => $"{g.First}-{g.Last}"))}");
+        Assert.All(gaps, gap => Assert.Equal(2, gap));
     }
 
     private static (string, IEnumerable<string>)[] GalaxyNesState(Run r) =>

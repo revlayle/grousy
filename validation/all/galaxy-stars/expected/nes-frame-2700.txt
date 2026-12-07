@@ -1,10 +1,10 @@
 # Galaxy Stars on the NES (NTSC) after 2700 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
 
 state
-score 00010200, time 50, galaxy 5, lives 3, stars left 11, demo 1, camera 80
+score 00010200, time 50, galaxy 5, lives 3, stars left 11, demo 1, camera 78
 
 sprites (shadows)
-0: x 194 y 252 frame 5 palette 0, 1: off, 2: off, 3: off, 4: off, 5: off, 6: off, 7: off
+0: x 186 y 252 frame 3 palette 0, 1: off, 2: off, 3: off, 4: off, 5: off, 6: off, 7: off
 
 HUD (video.hud, tiles)
 13030F1205000F0F0F1B0F1C0F0F0004050D0F000000009E1F0F009F2200A01D

@@ -166,14 +166,12 @@ fn add_object(n: u8, l: u16) {
     var f: u8 = frame[n]
     var used_pairs: u8 = art.pairs_used[f]
     var pair: u8 = (f << 2) + (f << 1)      // f * 6
-    var top: u8 = y[n] + video.PF_LINE      // the frame's first line, wrapped
+    // The frame's first line, wrapped: from y 224 (a little above the playfield) it is a small number, the right line.
+    var top: u8 = y[n] + video.PF_LINE
     var pal: u8 = palette[n]
     for half in 0..2 {
         var line: u8 = top + (half << 4)
         var shown: bool = line >= TOP_LINE && line < 240
-        if y[n] >= 240 && line >= video.PF_LINE {
-            shown = false           // above the playfield: wrapped past 255
-        }
         var sx: u16 = x[n] - l
         for _ in 0..3 {
             if shown && used_pairs & 1 != 0 && sx.hi == 0 {
