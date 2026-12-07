@@ -58,7 +58,7 @@ const fn tint_of(c: int) -> int {
 
 // The colours the shared modules pass: the C64's, which the sprites map (step 2).
 const MSG_COLOR: u8 = 1             // messages are white; the argument is not used
-const PLAYER_COLOR: u8 = 7
+const PLAYER_COLOR: u8 = 1             // white (the developer's choice): apart from the orange hostiles
 data player_glow: [u8; _] = [1, 7, 8, 7]
 data player_die: [u8; _] = [1, 2, 7, 0]
 data player_invincible: [u8; _] = [1, 7, 13, 3, 14, 4, 10, 8]
@@ -192,6 +192,8 @@ fn clear_screen() {
     mem.fill(addr(look), EMPTY, len(look))      // so sprites put back empty space (the title and pages)
     mem.fill(addr(specks), 0, len(specks))
     cells_on = false
+    msgs = 0
+    mem.fill(addr(msg_row), 0, len(msg_row))
 }
 
 var cells_on: bool                  // the title's: sprites put back its cells (title.erase), not tiles
@@ -278,6 +280,7 @@ var late_row: [u8; LATE]
 fn draw_changed(idx: u8, col: u8, row: u8) {
     sprites.changed = true          // so the page is shown
     put_tile(idx, col, row, 0, TILE_H)
+    poll()                          // again after the tile: the shared logic goes on without one
     if late == LATE {
         other_page()                // no room: on the page on show at once
         put_tile(idx, col, row, 0, TILE_H)
@@ -324,8 +327,10 @@ fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
 }
 
 fn draw_playfield() {
-    // The whole map on both pages.
+    // The whole map on both pages (no message kept).
     late = 0
+    msgs = 0
+    mem.fill(addr(msg_row), 0, len(msg_row))
     for row in 0..MAP_H {
         var idx: u8 = tilemap.row_start[row]
         for col in 0..MAP_W {
@@ -439,6 +444,37 @@ fn page_icon(row: u8, col: u8, icon: u8) {
     put_cell(col, cell_top[row], addr(art.icon_gfx) + (icon << 3) - icon, 1)
 }
 
+fn page_star(row: u8, shape: u8, c: u8) {
+    // A star's tile on a page, on both pages, beside the two text lines from char row `row` and centred on the icons'
+    // column (byte column 4, the sprites' middle): its 14 pixels from pixel 24, in byte columns 3-5. That is 4 pixels
+    // left of a tile at columns 4-5, an even step, so each colour keeps its columns. Not in the tile map: no sprite
+    // goes over it.
+    var at: u16 = (shape as u16 << 5) - (shape as u16 << 2)    // shape * 28
+    var core: ptr u8 = addr(art.core_mask) + at
+    var glow: ptr u8 = addr(art.glow_mask) + at
+    var own: ptr u8 = addr(art.own_mask) + at
+    var pal: u8 = palette[c]
+    var i: u8 = 0
+    var top: u8 = cell_top[row]
+    for y in top..top + TILE_H {
+        poll()
+        var a: u8 = (core[i] | glow[i] & glow_even[c] | own[i] & own_even[c]) & $7F
+        var b: u8 = (core[i + 1] | glow[i + 1] & glow_odd[c] | own[i + 1] & own_odd[c]) & $7F
+        dst = line_addr[y] + 3
+        var q: ptr u8 = dst + PAGE2
+        var v: u8 = (a << 3) & $7F | pal
+        dst[0] = v
+        q[0] = v
+        v = a >> 4 | (b << 3) & $7F | pal
+        dst[1] = v
+        q[1] = v
+        v = b >> 4 | pal
+        dst[2] = v
+        q[2] = v
+        i += 2
+    }
+}
+
 fn set_tile(col: u8, row: u8, shape: u8, color: u8) {
     // A tile of the map showing a shape (a star's, or an explosion's: EXP_FIRST..) in a colour, on both pages, with
     // nothing in the tile map (the pages).
@@ -482,6 +518,89 @@ fn put_glyphs(row: u8, col: u8, n: u8) {
     if row == 0 {
         for i in col..col + n {
             hud_shown[i] = $FF
+        }
+        return
+    }
+    keep_msg(row, col, n)
+}
+
+// ---- messages on top of the sprites (the developer's choice, on the Apple II only) ----
+// A sprite puts back the tiles where it was and is drawn over what is there, so it would erase a message under it.
+// So the game's messages on the playfield (char rows 1-24; not the title's, which puts back its own, nor the
+// pages', where no sprite goes over text) are kept: up to MSGS of up to MSG_LEN glyphs since the screen or the
+// playfield was drawn (GALAXY CLEAR and its bonus, GAME OVER and the high score, the galaxy's number), and
+// sprites.render() draws their cells again under each object it erased or drew (msg_over), so the text stays in
+// front.
+const MSGS: u8 = 4
+const MSG_LEN: u8 = 16              // m * MSG_LEN is m << 4
+var msgs: u8                        // messages kept
+var msg_row: [u8; MSGS]             // 0: a free entry
+var msg_col: [u8; MSGS]
+var msg_n: [u8; MSGS]
+var msg_glyphs: [u8; MSGS * MSG_LEN]
+
+fn keep_msg(row: u8, col: u8, n: u8) {
+    // Keep glyphs[0..n] at (row, col), in place of a message kept at the same place.
+    if logic == PAGE_LOGIC || n > MSG_LEN {
+        return
+    }
+    var m: u8 = 255
+    for k in 0..MSGS {
+        if msg_row[k] == row && msg_col[k] == col {
+            m = k
+            break
+        }
+        if msg_row[k] == 0 && m == 255 {
+            m = k
+        }
+    }
+    if m == 255 {
+        return
+    }
+    if msg_row[m] == 0 {
+        msgs += 1
+    }
+    msg_row[m] = row
+    msg_col[m] = col
+    msg_n[m] = n
+    var at: u8 = m << 4                // m * MSG_LEN
+    for i in 0..n {
+        msg_glyphs[at + i] = glyphs[i]
+    }
+}
+
+fn msg_over(col: u8, last: u8, top: u8) {
+    // Draw again, on the page not on show, the kept messages' cells at byte columns col..last and lines
+    // top..top + 17 (where an object was put back or drawn).
+    for m in 0..MSGS {
+        var r: u8 = msg_row[m]
+        if r == 0 {
+            continue
+        }
+        var mt: u8 = cell_top[r]
+        if mt >= top + sprites.HEIGHT || top >= mt + CELL_H {
+            continue
+        }
+        var c0: u8 = msg_col[m]
+        var c1: u8 = c0 + msg_n[m] - 1
+        if c0 < col {
+            c0 = col
+        }
+        if c1 > last {
+            c1 = last
+        }
+        if c0 > c1 {
+            continue
+        }
+        poll()
+        var g: ptr u8 = addr(msg_glyphs) + (m << 4) - msg_col[m]       // g[c]: the glyph at column c (MSG_LEN 16)
+        var f: ptr u8 = addr(art.font)
+        for y in mt..mt + CELL_H {
+            dst = line_addr[y] + back
+            for c in c0..=c1 {
+                dst[c] = f[g[c]]
+            }
+            f += art.GLYPHS
         }
     }
 }
@@ -547,6 +666,12 @@ fn restore_tiles(row: u8, col: u8, n: u8) {
     var first: u8 = 0                                       // the tile's top or bottom half
     if (row - 1) & 1 != 0 {
         first = CELL_H
+    }
+    for m in 0..MSGS {
+        if msg_row[m] == row {
+            msg_row[m] = 0
+            msgs -= 1
+        }
     }
     for tcol in col >> 1..=(col + n - 1) >> 1 {
         var idx: u8 = tilemap.row_start[trow] + tcol

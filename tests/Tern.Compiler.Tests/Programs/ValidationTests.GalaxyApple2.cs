@@ -108,6 +108,73 @@ public partial class ValidationTests
         Assert.NotEqual(0x60, r.U8("score.time"));
     }
 
+    [Fact]
+    public void Galaxy_stars_draws_the_player_white_on_the_apple2()
+    {
+        // The developer's choice: the player is white (video.PLAYER_COLOR, the C64's white), apart from the orange
+        // hostiles. On HOW TO PLAY, after 100 frames, the player's object and a hostile's.
+        var result = CompileGalaxyStarsForTheApple2();
+        Apple2Chips? chips = null;
+        int howAt = result.Symbols["pages.how_to_play"];
+        long from = -1;
+        var r = Run.Of(result, maxCycles: 4000 * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
+            standIns: true, until: run =>
+            {
+                if (from < 0 && run.Cpu.PC == howAt) from = chips!.Frame;
+                return from >= 0 && chips!.Frame >= from + 100;
+            },
+            bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, _ => false));
+        Assert.True(from >= 0, "HOW TO PLAY was not reached");
+        const int white = 4, orange = 3;           // video.WHITE, video.ORANGE
+        Assert.NotEqual(0, r.U8("sprites.on", 0));
+        Assert.Equal(white, r.U8("sprites.tint", 0));
+        Assert.Equal(orange, r.U8("sprites.tint", 1));
+    }
+
+    [Fact]
+    public void Galaxy_stars_draws_galaxy_clear_over_the_sprites_on_the_apple2()
+    {
+        // The developer's choice: on the Apple II the game's messages are in front of the sprites, which would
+        // otherwise put back the tiles over them. In the demo's first GALAXY CLEAR (char rows 10 and 12), an object
+        // is moved over the text every frame for 60 frames (between byte columns 15 and 17, lines 83-100); then the
+        // page on show still has the text's bytes as drawn when the message appeared.
+        var result = CompileGalaxyStarsForTheApple2();
+        Apple2Chips? chips = null;
+        int clearAt = result.Symbols["game.galaxy_clear"];
+        int on = result.Symbols["sprites.on"], col = result.Symbols["sprites.col"], shift = result.Symbols["sprites.shift"],
+            y = result.Symbols["sprites.y"], frame = result.Symbols["sprites.frame"], tint = result.Symbols["sprites.tint"],
+            changed = result.Symbols["sprites.changed"];
+        static int Line(int l) => 0x2000 + 1024 * (l % 8) + 128 * (l / 8 % 8) + 40 * (l / 64);
+        // GALAXY CLEAR at row 10, columns 14-25; TIME BONUS at row 12, columns 12-21
+        var cells = new List<int>();
+        foreach (var (row, c0, c1) in new[] { (10, 14, 25), (12, 12, 21) })
+            for (int l = 20 + 7 * (row - 1); l < 27 + 7 * (row - 1); l++)
+                for (int c = c0; c <= c1; c++) cells.Add(Line(l) + c);
+        long from = -1, poked = -1;
+        byte[]? before = null;
+        var r = Run.Of(result, maxCycles: 9000 * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
+            standIns: true, until: run =>
+            {
+                long f = chips!.Frame;
+                if (from < 0 && run.Cpu.PC == clearAt) from = f;
+                if (from < 0 || f < from + 5) return false;
+                var ram = run.Ram.Bytes;
+                before ??= [.. cells.Select(a => ram[a])];             // the text as drawn, on page 1
+                if (f != poked)
+                {
+                    poked = f;
+                    ram[on] = 1; ram[col] = (byte)(15 + (f & 1) * 2); ram[shift] = 0; ram[y] = 72;
+                    ram[frame] = 0; ram[tint] = 4; ram[changed] = 1;
+                }
+                return f >= from + 65;
+            },
+            bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, _ => false));
+        Assert.True(before is not null, "the demo did not reach GALAXY CLEAR");
+        int shown = r.U16("video.back") == 0x2000 ? 0 : 0x2000;     // page 1, or page 2 ($2000 on)
+        var wrong = cells.Where((a, i) => r.Ram.Bytes[a + shown] != before![i]).Select(a => $"${a + shown:X4}").ToList();
+        Assert.True(wrong.Count == 0, $"{wrong.Count} bytes of the text changed: {string.Join(" ", wrong.Take(10))}");
+    }
+
     private static string NameIn(CompileResult result, int address) =>
         result.Symbols.Where(s => s.Value <= address && !s.Key.Contains("._")).OrderByDescending(s => s.Value).Select(s => s.Key).FirstOrDefault() ?? "?";
 

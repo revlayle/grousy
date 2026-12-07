@@ -78,9 +78,9 @@ fn how_to_play() -> bool {
     for i in 0..len(how) {
         video.message(how[i].row, how[i].col, how[i].text, video.MSG_COLOR)
     }
-    // Tiles go on the tile grid (2 x 2 chars from char row 1): the C64's star at char row 6, column 3 is at rows 5-6,
-    // columns 4-5 here; the swell at rows 11-12 and the explosion at rows 9-14 are where the C64 has them.
-    video.set_tile(2, 2, video.star_char[1], video.star_color[1])
+    // The star beside its two lines (rows 6-7) in the icons' column; the other tiles go on the tile grid (2 x 2
+    // chars from char row 1): the swell at rows 11-12 and the explosion at rows 9-14 are where the C64 has them.
+    video.page_star(6, video.star_char[1], video.star_color[1])
     video.set_tile(0, 5, video.SWELL_SMALL, video.SWELL_SMALL_COLOR)
     // the explosion's burst frame, 3 x 3 tiles at char rows 9-14, columns 2-7
     var t: u8 = art.EXP_FIRST + 9
@@ -100,7 +100,7 @@ fn scoring() -> bool {
     for i in 0..len(scoring_lines) {
         video.message(scoring_lines[i].row, scoring_lines[i].col, scoring_lines[i].text, video.MSG_COLOR)
     }
-    video.set_tile(2, 2, video.star_char[5], video.star_color[5])       // the C64's char row 4, column 3: rows 5-6, columns 4-5
+    video.page_star(4, video.star_char[5], video.star_color[5])         // beside its two lines, rows 4-5
     video.message_value(4, TEXT_COL + 10, score.base_mid[score.T_SUPERNOVA], score.base_lo[score.T_SUPERNOVA])
     // the hostile chain steps on one line
     var col: u8 = TEXT_COL

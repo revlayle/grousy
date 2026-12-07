@@ -213,6 +213,9 @@ fn erase(k: u8) {
         l += n
         lines -= n
     }
+    if video.msgs != 0 {
+        video.msg_over(c << 1, (last << 1) + 1, video.PF_TOP + drawn_top[k])     // the whole tiles put back
+    }
 }
 
 // One byte of an object at dst, in plain Tern. The byte comes in X, the register its tables are read with, since
@@ -253,6 +256,9 @@ fn draw(n: u8, k: u8) {
     draw_lines(video.PF_TOP + top, base, l, m, r, addr(stays) + s, addr(moves) + s)
     video.poll()
     draw_lines(video.PF_TOP + top + HALF, base, l + HALF, m + HALF, r + HALF, addr(stays) + s, addr(moves) + s)
+    if video.msgs != 0 {
+        video.msg_over(c, c + WIDE - 1, video.PF_TOP + top)     // the messages in front
+    }
 }
 
 const HALF: u8 = HEIGHT / 2
