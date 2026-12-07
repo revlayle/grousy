@@ -57,8 +57,9 @@ line two after the interrupt's line, in every frame, so every store after it lan
 cycle. A store made at once lands in the horizontal blank, on cycle 61 (`lda #`, `sta`) or 62
 (`lda` of a variable, `sta`): after that line's last visible pixel and before the next line's
 first, so the change shows from the next line's first pixel, at both borders. One more store right
-after it still lands in the blank, on cycle 4 (`lda #`) or 6 (a variable) of the next line. It is an `interrupt fn` part (called from a handler, not from `main`), and
-acknowledges the raster interrupt itself.
+after it still lands in the blank, on cycle 4 (`lda #`) or 6 (a variable) of the next line. It is
+an `interrupt fn` part (called from a handler, not from `main`), and acknowledges the raster
+interrupt itself.
 
 ```tern
 // bars.tern
@@ -87,9 +88,10 @@ fn main() {
 
 The colour changes from line 103's first visible pixel, every frame. To change a colour partway
 along line 103, wait after `stable()` with straight-line code: an `asm` block of `nop`s (2 cycles
-each, 16 pixels; `bit $00` is 3), 17 cycles to reach the text area's first column. Count with the listing (`.lst`), which gives each
-instruction's cycles; avoid branches and indexed accesses in timed code, since a taken branch or an
-index that crosses a page costs a cycle more and depends on where the code lands.
+each, 16 pixels; `bit $00` is 3), 17 cycles to reach the text area's first column. Count with
+the listing (`.lst`), which gives each instruction's cycles; avoid branches and indexed accesses in
+timed code, since a taken branch or an index that crosses a page costs a cycle more and depends on
+where the code lands.
 
 How it works (the usual two-interrupt method): `stable()` points `$FFFE` at a second stage, sets
 the raster interrupt one line later, acknowledges, enables interrupts and waits in `nop`s, so the
@@ -104,8 +106,9 @@ Rules:
 - Install the handler with `c64.set_irq` after `c64.kernal_off()`; the second stage puts back the
   handler `set_irq` installed.
 - Call `stable()` first in the handler. None of the interrupt's line and the two after it may be a
-  bad line or have sprites on them; the interrupt's line may not be 255. The change shows from
-  line + 3, which may be a bad line: stores after cycle 10 of it then wait until cycle 54.
+  bad line or have sprites on them; the interrupt's line may not be 255 nor 311, PAL's last (`inc`
+  of `$D012` does not carry into `$D011`, so the second interrupt never comes). The change shows
+  from line + 3, which may be a bad line: stores after cycle 10 of it then wait until cycle 54.
 - PAL only: the waits count 63-cycle lines. On an NTSC C64 (65 cycles) the edges are not stable.
 - For several bars a frame, reprogram `vic.raster` for the next bar in the handler, as
   `examples/c64/stable.tern` does (24 bars, the interrupts on lines whose low 3 bits are 4, the

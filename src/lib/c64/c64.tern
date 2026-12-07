@@ -199,10 +199,10 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 // instruction it is running, so stores at a fixed place in the handler land on different cycles
 // from frame to frame and colour changes have ragged edges. stable() removes that jitter: called
 // first in the handler, it returns on cycle 56 of the line two after the interrupt's line (cycle 57
-// in the VIC-II's count from 1) in every frame, at the start of the horizontal blank, so the stores
-// that follow land on fixed cycles. A store made at once lands after that line's last visible pixel
-// and before the next line's first, so it takes effect from the next line's first pixel, at both
-// borders; one more store still lands in the blank.
+// in the VIC-II's count from 1) in every frame, so the stores that follow land on fixed cycles. A
+// store made at once lands at the start of the horizontal blank, after that line's last visible
+// pixel and before the next line's first, so it takes effect from the next line's first pixel, at
+// both borders; one more store still lands in the blank.
 //
 //     interrupt fn bars() {           // installed with set_irq, its line in vic.raster: 100
 //         c64.stable()                // back on line 102, cycle 56
@@ -222,11 +222,11 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 // Needs: the handler installed with set_irq (after kernal_off), stable() called first in it, and
 // none of the interrupt's line and the two after it a bad line (the VIC-II stops the CPU for 40
 // cycles on every eighth line of the text area: lines $30-$F7 whose low 3 bits are vic.control1's
-// vertical scroll) nor sprites on them. The interrupt's line may not be 255 (inc of $D012 does not carry
-// into $D011). Its timing does not depend on where it is placed: straight-line waits, indexed
-// accesses only with index 0 (which never cross a page), and the one branch goes to the next
-// instruction. Leaves interrupts disabled, as on
-// entry to the handler.
+// vertical scroll) nor sprites on them. The interrupt's line may not be 255 nor 311, PAL's last
+// (inc of $D012 does not carry into $D011, so the second interrupt never comes). Its timing does
+// not depend on where it is placed: straight-line waits, indexed accesses only with index 0 (which
+// never cross a page), and the one branch goes to the next instruction. Leaves interrupts
+// disabled, as on entry to the handler.
 interrupt fn stable() {
     asm {
         lda #stable_second.lo
