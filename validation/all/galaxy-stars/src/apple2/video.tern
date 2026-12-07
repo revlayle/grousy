@@ -1,0 +1,932 @@
+// The Apple II front end's screen: hi-res graphics on both pages, the tiles (stars, specks, explosions), the HUD,
+// messages, and the ticks. The same interface as c64/video.tern (the README lists it).
+//
+// The C64's screen scaled by 7/8 each way, as smashy smashy's (examples/smashy-smashy/src/apple2/video.tern): a C64
+// character cell (8 x 8, four multicolour pixels across) is one hi-res byte by 7 lines, so the C64's 40 columns are
+// the hi-res screen's 40 bytes. A tile (the C64's 2 x 2 characters) is 2 bytes by 14 lines: the map's 20 x 12 tiles
+// take 280 x 168 pixels, from line PF_TOP, with the HUD's text row above them. Everything is drawn on the page not
+// on show; a tile that changes is drawn there at once and on the other page once it is off (show()), so it does not
+// cut into a sprite on show. Text is drawn on both pages at once.
+//
+// What each tile shows is kept (`look` and `tint`), since the screen cannot be read back as on the C64: a star's
+// shape and colour, an explosion's art, or empty space with its speck. A star's colour is one of five (VIOLET,
+// GREEN, BLUE, ORANGE, WHITE: what hi-res has besides black), and its pixels come from three masks per shape (the
+// C64's core, glow and own-colour pixels), combined with the colour's bit patterns as it is drawn.
+import apple2
+import mem
+import assets
+import tilemap
+import stars
+import explode
+import hostiles
+import input
+import sound
+import sprites
+import art
+
+// ---- colours: a tile's colour (tint) ----
+const VIOLET: u8 = 0
+const GREEN: u8 = 1
+const BLUE: u8 = 2
+const ORANGE: u8 = 3
+const WHITE: u8 = 4
+// Hi-res colour bits by the byte's column (even, odd): violet and blue are the even columns' pixels, green and
+// orange the odd ones'; a set palette bit (bit 7) makes violet blue and green orange. The glow (the C64's $D023,
+// orange) is orange where the own colour has the palette bit, and the own colour where not (it cannot be orange).
+data own_even: [u8; 5] = [$55, $2A, $55, $2A, $7F]
+data own_odd: [u8; 5] = [$2A, $55, $2A, $55, $7F]
+data glow_even: [u8; 5] = [$55, $2A, $2A, $2A, $2A]
+data glow_odd: [u8; 5] = [$2A, $55, $55, $55, $55]
+data palette: [u8; 5] = [$00, $00, $80, $80, $80]
+// A C64 colour as a tint: yellow, orange and red are orange; cyan, blue and light blue blue; purple violet; green
+// and light green green; white and the rest white.
+const fn tint_of(c: int) -> int {
+    if c == 7 || c == 8 || c == 2 || c == 10 {
+        return ORANGE
+    }
+    if c == 3 || c == 6 || c == 14 {
+        return BLUE
+    }
+    if c == 4 {
+        return VIOLET
+    }
+    if c == 5 || c == 13 {
+        return GREEN
+    }
+    return WHITE
+}
+
+// The colours the shared modules pass: the C64's, which the sprites map (step 2).
+const MSG_COLOR: u8 = 1             // messages are white; the argument is not used
+const PLAYER_COLOR: u8 = 1             // white (the developer's choice): apart from the orange hostiles
+data player_glow: [u8; _] = [1, 7, 8, 7]
+data player_die: [u8; _] = [1, 2, 7, 0]
+data player_invincible: [u8; _] = [1, 7, 13, 3, 14, 4, 10, 8]
+const QUASAR_COLOR: u8 = 14
+const HOSTILE_COLOR: u8 = 2
+
+// ---- the screen's layout ----
+const HUD_TOP: u8 = 5               // first line of the HUD's text (char row 0)
+const PF_TOP: u8 = 20               // first line of the playfield: 12 tile rows of 14 lines, to line 187
+const TILE_H: u8 = 14
+const CELL_H: u8 = 7                // a char row (the C64's 8 lines)
+const ROWS: u8 = 25                 // char rows: the HUD's, then the playfield's 24
+const TILE_BYTES = 2 * TILE_H
+
+const fn hires_line(y: int) -> int {
+    return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
+}
+// Each line's address on page 1; page 2's is $2000 more.
+data line_addr: [ptr u8; 192] = [hires_line(y) for y in 0..192]
+// The first line of each char row: row 0 is the HUD's, rows 1-24 the playfield's.
+const fn cell_line(r: int) -> int {
+    if r == 0 {
+        return HUD_TOP
+    }
+    return PF_TOP + (r - 1) * CELL_H
+}
+data cell_top: [u8; ROWS] = [cell_line(r) for r in 0..ROWS]
+data row_line: [u8; tilemap.MAP_H] = [PF_TOP + r * TILE_H for r in 0..tilemap.MAP_H]
+
+// ---- the tile map's drawing (the map itself is in tilemap.tern) ----
+// tilemap.tiles and explode.cover: at the top of the program's memory, below ProDOS's global page ($BF00).
+const TILES_AT = $BD00
+const COVER_AT = $BE00
+const MAP_W: u8 = tilemap.MAP_W
+const MAP_H: u8 = tilemap.MAP_H
+const MAP_SIZE: u8 = MAP_W * MAP_H
+var specks: [u8; MAP_SIZE]          // 0 = none, else (speck kind + 1) << 2 | quarter (0 TL, 1 TR, 2 BL, 3 BR)
+const SPECK_KINDS: u8 = 5
+var look: [u8; MAP_SIZE]            // each tile's shape: a star's (0-9), an explosion's (art.EXP_FIRST..), or EMPTY
+var tint: [u8; MAP_SIZE]            // a star's colour
+const EMPTY: u8 = 255
+
+// star kind -> shape and colour (stars.shown_char and stars.shown hold them)
+data star_char: [u8; _] = [0, 1, 2, 3, 4, 5, 6, 7]
+const STAR_KINDS: u8 = len(star_char)
+data kind_c64: [u8; STAR_KINDS] = [assets.TILE_STAR_0_COLOR, assets.TILE_STAR_1_COLOR, assets.TILE_STAR_2_COLOR,
+                                   assets.TILE_STAR_3_COLOR, assets.TILE_STAR_4_COLOR, assets.TILE_STAR_5_COLOR,
+                                   assets.TILE_STAR_6_COLOR, assets.TILE_STAR_7_COLOR]
+data star_color: [u8; STAR_KINDS] = [tint_of(kind_c64[k]) for k in 0..STAR_KINDS]
+// Hit feedback (spec section 12), as the C64's: mostly yellow (orange here) then white; yellow and white stars
+// white or orange, then cyan (blue).
+const fn hit1(c: int) -> int {
+    if c == 7 {
+        return WHITE
+    }
+    return ORANGE
+}
+const fn hit2(c: int) -> int {
+    if c == 1 || c == 7 {
+        return BLUE
+    }
+    return WHITE
+}
+data star_hit1: [u8; STAR_KINDS] = [hit1(kind_c64[k]) for k in 0..STAR_KINDS]
+data star_hit2: [u8; STAR_KINDS] = [hit2(kind_c64[k]) for k in 0..STAR_KINDS]
+const SWELL_BIG: u8 = 9
+const SWELL_BIG_COLOR: u8 = WHITE
+const SWELL_SMALL: u8 = 8
+const SWELL_SMALL_COLOR: u8 = ORANGE
+const WARNING_COLOR: u8 = VIOLET    // turning hostile: the C64's red, here apart from the yellow (orange) stars
+
+
+fn init() {
+    input.init()
+    apple2.show_graphics()
+    apple2.show_hires()
+    apple2.show_full()
+    clear_screen()
+}
+
+// ---- the pages ----
+// The page not on show, which everything is drawn on, as what to add to line_addr: 0 for page 1.
+const PAGE2: u16 = $2000
+var back: u16
+var ready: bool                     // sprites.render() has finished that page
+
+fn show() {
+    // Show the page render() has finished, and draw the tiles that changed on the other one.
+    if !ready {
+        return
+    }
+    ready = false
+    if back == 0 {
+        apple2.show_page1()
+    } else {
+        apple2.show_page2()
+    }
+    other_page()
+    for i in 0..late {
+        var idx: u8 = late_idx[i]
+        put_tile(idx, late_col[i], late_row[i], 0, TILE_H)
+    }
+    late = 0
+}
+
+fn other_page() {
+    back ^= PAGE2
+}
+
+fn clear_page(page: u8) {
+    // 8 KB of black (palette bit clear) from page * 256.
+    var p: ptr u8 = (page as u16 << 8) as ptr u8
+    for _ in 0..32 {
+        for i in 0..=255 {
+            p[i] = 0
+        }
+        p += 256
+    }
+}
+
+fn clear_screen() {
+    // Both pages black, page 1 on show, no sprites and no tile waiting.
+    clear_page($20)
+    clear_page($40)
+    sprites.reset()
+    ready = false
+    late = 0
+    back = PAGE2
+    apple2.show_page1()
+    mem.fill(addr(hud_shown), $FF, len(hud_shown))
+    mem.fill(addr(look), EMPTY, len(look))      // so sprites put back empty space (the title and pages)
+    mem.fill(addr(specks), 0, len(specks))
+    cells_on = false
+    msgs = 0
+    mem.fill(addr(msg_row), 0, len(msg_row))
+}
+
+var cells_on: bool                  // the title's: sprites put back its cells (title.erase), not tiles
+
+fn game_mode() {
+    // One screen mode here (the C64 switches its multicolour characters); on a II+, a tick's logic is the game's.
+    logic = LOGIC
+}
+
+// ---- tiles ----
+var dst: ptr u8 @ zp
+
+fn put_tile(idx: u8, col: u8, row: u8, first: u8, n: u8) {
+    // Lines first..first + n - 1 of tile idx (at col, row) as `look` and `tint` say, on the page not on show.
+    poll()
+    var top: u8 = row_line[row] + first
+    var base: u16 = back + (col << 1)
+    var s: u8 = look[idx]
+    var i: u8 = first << 1
+    if s < art.STAR_SHAPES {
+        var c: u8 = tint[idx]
+        var oe: u8 = own_even[c]
+        var oo: u8 = own_odd[c]
+        var ge: u8 = glow_even[c]
+        var go: u8 = glow_odd[c]
+        var pal: u8 = palette[c]
+        var at: u16 = (s as u16 << 5) - (s as u16 << 2)        // s * 28
+        var core: ptr u8 = addr(art.core_mask) + at
+        var glow: ptr u8 = addr(art.glow_mask) + at
+        var own: ptr u8 = addr(art.own_mask) + at
+        for y in top..top + n {
+            dst = line_addr[y] + base
+            dst[0] = core[i] | glow[i] & ge | own[i] & oe | pal
+            dst[1] = core[i + 1] | glow[i + 1] & go | own[i + 1] & oo | pal
+            i += 2
+        }
+        return
+    }
+    if s != EMPTY {
+        var e: u16 = (s - art.EXP_FIRST) as u16
+        var g: ptr u8 = addr(art.exp_gfx) + (e << 5) - (e << 2)
+        for y in top..top + n {
+            dst = line_addr[y] + base
+            dst[0] = g[i]
+            dst[1] = g[i + 1]
+            i += 2
+        }
+        return
+    }
+    // Empty space, with its speck in one quarter.
+    var sp: u8 = specks[idx]
+    var from: u8 = 255                  // the speck's first line in the tile, 255 = none
+    var side: u8 = 0
+    var sg: ptr u8 = addr(art.speck_gfx)
+    if sp != 0 {
+        from = 0
+        if sp & 2 != 0 {
+            from = CELL_H
+        }
+        side = sp & 1
+        var k: u8 = ((sp >> 2) - 1) << 1 | side
+        sg += (k << 3) - k                                      // k * 7
+    }
+    var l: u8 = first
+    for y in top..top + n {
+        dst = line_addr[y] + base
+        dst[0] = 0
+        dst[1] = 0
+        var d: u8 = l - from
+        if d < CELL_H {
+            dst[side] = sg[d]
+        }
+        l += 1
+    }
+}
+
+// The tiles that changed, to be drawn on the page on show once it is off.
+const LATE: u8 = 40
+var late: u8
+var late_idx: [u8; LATE]
+var late_col: [u8; LATE]
+var late_row: [u8; LATE]
+
+fn draw_changed(idx: u8, col: u8, row: u8) {
+    sprites.changed = true          // so the page is shown
+    put_tile(idx, col, row, 0, TILE_H)
+    poll()                          // again after the tile: the shared logic goes on without one
+    if late == LATE {
+        other_page()                // no room: on the page on show at once
+        put_tile(idx, col, row, 0, TILE_H)
+        other_page()
+        return
+    }
+    late_idx[late] = idx
+    late_col[late] = col
+    late_row[late] = row
+    late += 1
+}
+
+fn set_from_map(idx: u8) {
+    // A tile's look from the tile map: its star's shape and colour, or empty space.
+    var t: u8 = tilemap.tiles[idx]
+    if t == 0 {
+        look[idx] = EMPTY
+        return
+    }
+    look[idx] = stars.shown_char[t - 1]
+    tint[idx] = stars.shown[t - 1]
+}
+
+fn draw_tile(col: u8, row: u8) {
+    // One tile from the tile map: a star, or empty space with its speck.
+    var idx: u8 = tilemap.row_start[row] + col
+    set_from_map(idx)
+    draw_changed(idx, col, row)
+}
+
+fn color_tile(c: u8, r: u8, co: u8) {
+    // A star's tile in colour co, its shape unchanged (stars.set_color).
+    var idx: u8 = tilemap.row_start[r] + c
+    tint[idx] = co
+    draw_changed(idx, c, r)
+}
+
+fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
+    // A star's tile with shape ch and colour co (stars.set_look).
+    var idx: u8 = tilemap.row_start[r] + c
+    look[idx] = ch
+    tint[idx] = co
+    draw_changed(idx, c, r)
+}
+
+fn draw_playfield() {
+    // The whole map on both pages (no message kept).
+    late = 0
+    msgs = 0
+    mem.fill(addr(msg_row), 0, len(msg_row))
+    for row in 0..MAP_H {
+        var idx: u8 = tilemap.row_start[row]
+        for col in 0..MAP_W {
+            set_from_map(idx)
+            put_tile(idx, col, row, 0, TILE_H)
+            other_page()
+            put_tile(idx, col, row, 0, TILE_H)
+            other_page()
+            idx += 1
+        }
+    }
+}
+
+// ---- explosions (explode.tern): 3 x 3 tiles of art, the newest explosion's frame on each tile ----
+var owner: [u8; MAP_SIZE]           // slot of the newest explosion over each tile
+
+fn explosion_start(c: u8, r: u8) -> u8 {
+    // Explosion start (explode.start), the tiles of the area c0-c1, r0-r1 (set by explode.area_at) around centre
+    // tile (c, r): the flash art, one more in explode.cover, explode.cur_slot in owner, and the stars there listed
+    // in explode.caught_stars. Returns how many stars.
+    var n: u8 = 0
+    var tr: u8 = explode.r0
+    while true {
+        var a: u8 = tr - r + 1      // the art's tile row, 0-2
+        var t: u8 = art.EXP_FIRST + (a << 1) + a + explode.c0 - c + 1
+        var idx: u8 = tilemap.row_start[tr] + explode.c0
+        var tc: u8 = explode.c0
+        while true {
+            explode.cover[idx] += 1
+            owner[idx] = explode.cur_slot
+            var s: u8 = tilemap.tiles[idx]
+            if s != 0 {
+                explode.caught_stars[n] = s - 1
+                n += 1
+            }
+            look[idx] = t
+            draw_changed(idx, tc, tr)
+            if tc == explode.c1 {
+                break
+            }
+            tc += 1
+            t += 1
+            idx += 1
+        }
+        if tr == explode.r1 {
+            break
+        }
+        tr += 1
+    }
+    return n
+}
+
+fn explosion_step(c: u8, r: u8) {
+    // Animation step of explosion explode.cur_slot (explode.step) around centre tile (c, r), area c0-c1, r0-r1:
+    // its stage's frame, only on the tiles it owns.
+    var base: u8 = explode.stage[explode.cur_slot]
+    base = art.EXP_FIRST + (base << 3) + base           // the frame's first tile: 9 a frame
+    var tr: u8 = explode.r0
+    while true {
+        var a: u8 = tr - r + 1
+        var t: u8 = (a << 1) + a + explode.c0 - c + 1 + base
+        var idx: u8 = tilemap.row_start[tr] + explode.c0
+        var tc: u8 = explode.c0
+        while true {
+            if owner[idx] == explode.cur_slot {
+                look[idx] = t
+                draw_changed(idx, tc, tr)
+            }
+            if tc == explode.c1 {
+                break
+            }
+            tc += 1
+            t += 1
+            idx += 1
+        }
+        if tr == explode.r1 {
+            break
+        }
+        tr += 1
+    }
+}
+
+// ---- text ----
+fn put_cell(col: u8, top: u8, g: ptr u8, stride: u8) {
+    // 7 lines of one byte, each `stride` after the last in g, at byte column col from line top, on both pages.
+    poll()
+    var p: ptr u8 = g
+    for y in top..top + CELL_H {
+        dst = line_addr[y] + col
+        var q: ptr u8 = dst + PAGE2
+        var b: u8 = p[0]
+        dst[0] = b
+        q[0] = b
+        p += stride
+    }
+}
+
+fn put_glyph(row: u8, col: u8, g: u8) {
+    // Glyph g at char cell (row, col) on both pages.
+    put_cell(col, cell_top[row], addr(art.font) + g, art.GLYPHS)
+}
+
+fn put_icon(col: u8, icon: u8) {
+    // A HUD icon at a column of the HUD row.
+    page_icon(0, col, icon)
+    hud_shown[col] = $FF
+}
+
+fn page_icon(row: u8, col: u8, icon: u8) {
+    // A HUD icon at a char cell, on both pages.
+    put_cell(col, cell_top[row], addr(art.icon_gfx) + (icon << 3) - icon, 1)
+}
+
+fn page_star(row: u8, shape: u8, c: u8) {
+    // A star's tile on a page, on both pages, beside the two text lines from char row `row` and centred on the icons'
+    // column (byte column 4, the sprites' middle): its 14 pixels from pixel 24, in byte columns 3-5. That is 4 pixels
+    // left of a tile at columns 4-5, an even step, so each colour keeps its columns. Not in the tile map: no sprite
+    // goes over it.
+    var at: u16 = (shape as u16 << 5) - (shape as u16 << 2)    // shape * 28
+    var core: ptr u8 = addr(art.core_mask) + at
+    var glow: ptr u8 = addr(art.glow_mask) + at
+    var own: ptr u8 = addr(art.own_mask) + at
+    var pal: u8 = palette[c]
+    var i: u8 = 0
+    var top: u8 = cell_top[row]
+    for y in top..top + TILE_H {
+        poll()
+        var a: u8 = (core[i] | glow[i] & glow_even[c] | own[i] & own_even[c]) & $7F
+        var b: u8 = (core[i + 1] | glow[i + 1] & glow_odd[c] | own[i + 1] & own_odd[c]) & $7F
+        dst = line_addr[y] + 3
+        var q: ptr u8 = dst + PAGE2
+        var v: u8 = (a << 3) & $7F | pal
+        dst[0] = v
+        q[0] = v
+        v = a >> 4 | (b << 3) & $7F | pal
+        dst[1] = v
+        q[1] = v
+        v = b >> 4 | pal
+        dst[2] = v
+        q[2] = v
+        i += 2
+    }
+}
+
+fn set_tile(col: u8, row: u8, shape: u8, color: u8) {
+    // A tile of the map showing a shape (a star's, or an explosion's: EXP_FIRST..) in a colour, on both pages, with
+    // nothing in the tile map (the pages).
+    var idx: u8 = tilemap.row_start[row] + col
+    look[idx] = shape
+    tint[idx] = color
+    put_tile(idx, col, row, 0, TILE_H)
+    other_page()
+    put_tile(idx, col, row, 0, TILE_H)
+    other_page()
+}
+
+var glyphs: [u8; 40]                // message()'s line
+
+fn message(row: u8, col: u8, s: ptr u8, color: u8) {
+    // Text (screen codes, ending in a 0 byte) at a char row, on both pages. draw_playfield() or restore_tiles()
+    // erases it. The colour is always white.
+    var n: u8 = 0
+    while s[n] != 0 {
+        glyphs[n] = art.glyph_code[s[n] & 63]
+        n += 1
+    }
+    put_glyphs(row, col, n)
+}
+
+fn put_glyphs(row: u8, col: u8, n: u8) {
+    // glyphs[0..n] at a char row, line by line on both pages.
+    var f: ptr u8 = addr(art.font)
+    var top: u8 = cell_top[row]
+    for y in top..top + CELL_H {
+        poll()
+        dst = line_addr[y] + col
+        var q: ptr u8 = dst + PAGE2
+        for i in 0..n {
+            var b: u8 = f[glyphs[i]]
+            dst[i] = b
+            q[i] = b
+        }
+        f += art.GLYPHS
+    }
+    if row == 0 {
+        for i in col..col + n {
+            hud_shown[i] = $FF
+        }
+        return
+    }
+    keep_msg(row, col, n)
+}
+
+// ---- messages on top of the sprites (the developer's choice, on the Apple II only) ----
+// A sprite puts back the tiles where it was and is drawn over what is there, so it would erase a message under it.
+// So the game's messages on the playfield (char rows 1-24; not the title's, which puts back its own, nor the
+// pages', where no sprite goes over text) are kept: up to MSGS of up to MSG_LEN glyphs since the screen or the
+// playfield was drawn (GALAXY CLEAR and its bonus, GAME OVER and the high score, the galaxy's number), and
+// sprites.render() draws their cells again under each object it erased or drew (msg_over), so the text stays in
+// front.
+const MSGS: u8 = 4
+const MSG_LEN: u8 = 16              // m * MSG_LEN is m << 4
+var msgs: u8                        // messages kept
+var msg_row: [u8; MSGS]             // 0: a free entry
+var msg_col: [u8; MSGS]
+var msg_n: [u8; MSGS]
+var msg_glyphs: [u8; MSGS * MSG_LEN]
+
+fn keep_msg(row: u8, col: u8, n: u8) {
+    // Keep glyphs[0..n] at (row, col), in place of a message kept at the same place.
+    if logic == PAGE_LOGIC || n > MSG_LEN {
+        return
+    }
+    var m: u8 = 255
+    for k in 0..MSGS {
+        if msg_row[k] == row && msg_col[k] == col {
+            m = k
+            break
+        }
+        if msg_row[k] == 0 && m == 255 {
+            m = k
+        }
+    }
+    if m == 255 {
+        return
+    }
+    if msg_row[m] == 0 {
+        msgs += 1
+    }
+    msg_row[m] = row
+    msg_col[m] = col
+    msg_n[m] = n
+    var at: u8 = m << 4                // m * MSG_LEN
+    for i in 0..n {
+        msg_glyphs[at + i] = glyphs[i]
+    }
+}
+
+fn msg_over(col: u8, last: u8, top: u8) {
+    // Draw again, on the page not on show, the kept messages' cells at byte columns col..last and lines
+    // top..top + 17 (where an object was put back or drawn).
+    for m in 0..MSGS {
+        var r: u8 = msg_row[m]
+        if r == 0 {
+            continue
+        }
+        var mt: u8 = cell_top[r]
+        if mt >= top + sprites.HEIGHT || top >= mt + CELL_H {
+            continue
+        }
+        var c0: u8 = msg_col[m]
+        var c1: u8 = c0 + msg_n[m] - 1
+        if c0 < col {
+            c0 = col
+        }
+        if c1 > last {
+            c1 = last
+        }
+        if c0 > c1 {
+            continue
+        }
+        poll()
+        var g: ptr u8 = addr(msg_glyphs) + (m << 4) - msg_col[m]       // g[c]: the glyph at column c (MSG_LEN 16)
+        var f: ptr u8 = addr(art.font)
+        for y in mt..mt + CELL_H {
+            dst = line_addr[y] + back
+            for c in c0..=c1 {
+                dst[c] = f[g[c]]
+            }
+            f += art.GLYPHS
+        }
+    }
+}
+
+fn hundreds_glyphs(bcd_mid: u8, bcd_lo: u8) -> u8 {
+    // A value in hundreds (4 BCD digits) without leading zeros, then "00" (just "0" for 0), into glyphs. Returns
+    // how many.
+    var n: u8 = 0
+    var lead: bool = true
+    for k in 0..4 {
+        var d: u8 = bcd_lo & 15
+        match k {
+            0 => d = bcd_mid >> 4
+            1 => d = bcd_mid & 15
+            2 => d = bcd_lo >> 4
+            _ => {}
+        }
+        if d != 0 {
+            lead = false
+        }
+        if !lead {
+            glyphs[n] = art.G_DIGITS + d
+            n += 1
+        }
+    }
+    glyphs[n] = art.G_DIGITS
+    n += 1
+    if n > 1 {
+        glyphs[n] = art.G_DIGITS
+        n += 1
+    }
+    return n
+}
+
+fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
+    // A value in hundreds as a message at a char row (the time bonus).
+    message_value(row, col, bcd_mid, bcd_lo)
+}
+
+fn message_value(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8) -> u8 {
+    // A value in hundreds as a message at a char row. Returns its width.
+    var n: u8 = hundreds_glyphs(bcd_mid, bcd_lo)
+    put_glyphs(row, col, n)
+    return n
+}
+
+fn message_score(row: u8, col: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // A score in hundreds (6 BCD digits) and "00" at a char row: 8 digits.
+    glyphs[0] = art.G_DIGITS + (bcd_hi >> 4)
+    glyphs[1] = art.G_DIGITS + (bcd_hi & 15)
+    glyphs[2] = art.G_DIGITS + (bcd_mid >> 4)
+    glyphs[3] = art.G_DIGITS + (bcd_mid & 15)
+    glyphs[4] = art.G_DIGITS + (bcd_lo >> 4)
+    glyphs[5] = art.G_DIGITS + (bcd_lo & 15)
+    glyphs[6] = art.G_DIGITS
+    glyphs[7] = art.G_DIGITS
+    put_glyphs(row, col, 8)
+}
+
+fn restore_tiles(row: u8, col: u8, n: u8) {
+    // Redraw the tiles under n chars of a message at char row 1-24 from col: the char row's 7 lines of them.
+    var trow: u8 = (row - 1) >> 1
+    var first: u8 = 0                                       // the tile's top or bottom half
+    if (row - 1) & 1 != 0 {
+        first = CELL_H
+    }
+    for m in 0..MSGS {
+        if msg_row[m] == row {
+            msg_row[m] = 0
+            msgs -= 1
+        }
+    }
+    for tcol in col >> 1..=(col + n - 1) >> 1 {
+        var idx: u8 = tilemap.row_start[trow] + tcol
+        put_tile(idx, tcol, trow, first, CELL_H)
+        other_page()
+        put_tile(idx, tcol, trow, first, CELL_H)
+        other_page()
+    }
+}
+
+// ---- HUD (char row 0) ----
+//  SCORE 00000000     Q5     T60  X1  L3     (Q, T, X and L are the icons), as on the C64
+const HUD_SCORE_COL: u8 = 7         // 8 digits
+const HUD_TIME_COL: u8 = 27         // icon, then 2 digits
+const HUD_MULT_COL: u8 = 32         // icon, then 1 digit
+const HUD_LIVES_COL: u8 = 36        // icon, then 1 digit
+const HUD_INV_COL: u8 = 20          // invincibility: icon, then seconds left; in the free columns 18-23 (PAUSED)
+
+data score_text = screen"SCORE\0"
+var hud_shown: [u8; 40]             // the HUD's glyphs, so only digits that change are drawn; $FF: not known
+
+fn draw_hud() {
+    hud_clear(0, 40)
+    hud_text(1, addr(score_text))
+    put_icon(HUD_TIME_COL, art.ICON_TIME)
+    put_icon(HUD_MULT_COL, art.ICON_MULT)
+    put_icon(HUD_LIVES_COL, art.ICON_LIVES)
+}
+
+fn hud_text(col: u8, s: ptr u8) {
+    // Text ending in a 0 byte, at a column of the HUD row.
+    message(0, col, s, MSG_COLOR)
+}
+
+fn hud_glyph(col: u8, g: u8) {
+    // Glyph g at a column of the HUD row, unless it is there.
+    if hud_shown[col] != g {
+        hud_shown[col] = g
+        put_glyph(0, col, g)
+    }
+}
+
+fn hud_score(bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // Score in hundreds, 6 BCD digits, shown with a fixed "00": 8 digits.
+    hud_glyph(HUD_SCORE_COL, art.G_DIGITS + (bcd_hi >> 4))
+    hud_glyph(HUD_SCORE_COL + 1, art.G_DIGITS + (bcd_hi & 15))
+    hud_glyph(HUD_SCORE_COL + 2, art.G_DIGITS + (bcd_mid >> 4))
+    hud_glyph(HUD_SCORE_COL + 3, art.G_DIGITS + (bcd_mid & 15))
+    hud_glyph(HUD_SCORE_COL + 4, art.G_DIGITS + (bcd_lo >> 4))
+    hud_glyph(HUD_SCORE_COL + 5, art.G_DIGITS + (bcd_lo & 15))
+    hud_glyph(HUD_SCORE_COL + 6, art.G_DIGITS)
+    hud_glyph(HUD_SCORE_COL + 7, art.G_DIGITS)
+}
+
+fn hud_time(bcd: u8) {
+    hud_glyph(HUD_TIME_COL + 1, art.G_DIGITS + (bcd >> 4))
+    hud_glyph(HUD_TIME_COL + 2, art.G_DIGITS + (bcd & 15))
+}
+
+fn hud_mult(n: u8) {
+    hud_glyph(HUD_MULT_COL + 1, art.G_DIGITS + n)
+}
+
+fn hud_lives(n: u8) {
+    hud_glyph(HUD_LIVES_COL + 1, art.G_DIGITS + n)
+}
+
+fn hud_invincible(secs: u8) {
+    // Seconds of invincibility left (spec section 9); 0 clears the field.
+    if secs == 0 {
+        hud_glyph(HUD_INV_COL, art.G_SPACE)
+        hud_glyph(HUD_INV_COL + 1, art.G_SPACE)
+        return
+    }
+    if hud_shown[HUD_INV_COL] != art.ICON_QUASAR | $80 {
+        put_icon(HUD_INV_COL, art.ICON_QUASAR)
+        hud_shown[HUD_INV_COL] = art.ICON_QUASAR | $80
+    }
+    hud_glyph(HUD_INV_COL + 1, art.G_DIGITS + secs)
+}
+
+fn hud_clear(col: u8, n: u8) {
+    // n spaces at a column of the HUD row (PAUSED's columns after a pause).
+    for c in col..col + n {
+        hud_glyph(c, art.G_SPACE)
+    }
+}
+
+const fn hex_glyph(d: int) -> int {
+    if d < 10 {
+        return art.G_DIGITS + d
+    }
+    return d - 10
+}
+data hex_digit: [u8; 16] = [hex_glyph(d) for d in 0..16]
+
+fn hud_hex8(col: u8, v: u8) {
+    hud_glyph(col, hex_digit[v >> 4])
+    hud_glyph(col + 1, hex_digit[v & 15])
+}
+
+fn test_readout(x: u16, y: u8) {
+    // game.TEST: the tick count in hex at the top right, and the player's x and y in HUD columns 18-23.
+    hud_hex8(38, frames)
+    hud_hex8(18, x.hi)
+    hud_hex8(20, x.lo)
+    hud_hex8(22, y)
+}
+
+// ---- sprites (sprites.tern) ----
+fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
+    // Playfield coordinates of the C64 sprite frame's top-left.
+    poll()
+    sprites.set(n, frame, color, px, py)
+}
+
+fn hide_sprite(n: u8) {
+    sprites.hide(n)
+}
+
+fn hide_sprites() {
+    for n in 0..sprites.OBJECTS {
+        sprites.hide(n)
+    }
+}
+
+fn draw_hostiles() {
+    // The hostiles in use (hostiles.draw; sprite = slot + 1): the frame starts BOX_INSET px up and left of the box.
+    for s in 0..hostiles.MAX {
+        if hostiles.state[s] != 0 {
+            set_sprite(s + 1, assets.SPR_HOSTILE_0 + hostiles.anim_frame[s], HOSTILE_COLOR,
+                       hostiles.x[s] - hostiles.BOX_INSET, hostiles.y[s] - hostiles.BOX_INSET)
+        }
+    }
+}
+
+// ---- the ticks, as smashy smashy's on the Apple II (examples/smashy-smashy/src/apple2/video.tern) ----
+// The Apple II has no frame interrupt. On a IIe or a IIgs the vertical blank shows in bit 7 of $C019 (0 in the
+// blank on the IIe, 1 on the IIgs): poll() counts a frame each time the bit changes to 0, once a frame on both,
+// and owes the game at most MAX_OWED ticks. At 60 Hz no tick is owed every sixth frame, for the C64's 50 ticks a
+// second; at 50 Hz every frame owes one (start_frame_irq() tells a 50 Hz IIe by the time of a frame). A frame is
+// missed, and its tick lost, when poll() does not run for longer than the blank (at 60 Hz 70 lines, 4,550
+// cycles), so it runs in the waits and in the drawing. A II+ has no such bit (a IIc has it only with interrupts
+// on): there the time a tick takes is estimated, in units of about 317 cycles, and the rest of the tick is a delay.
+// Either way the game keeps its speed and the drawing gives way: when the next tick is already due, the sprites
+// are not drawn, at most MAX_SKIP times in a row.
+var rdvbl: u8 @ $C019
+var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
+var rom_id2: u8 @ $FBC0             // $00 on a IIc
+var has_vbl: bool
+var hz50: bool                      // a 50 Hz IIe: a tick every frame
+var vbl_prev: u8
+var skip: u8                        // frames since the last frame with no tick, 0-5
+var owed: u8                        // ticks owed, 0-MAX_OWED; on a II+, whether the next tick is due
+var skipped: u8                     // ticks since the sprites were drawn
+var spent: u8                       // on a II+: units spent since the last tick was due
+var logic: u8 = LOGIC               // on a II+: a tick's units without the drawing: LOGIC, or the title's and pages'
+var frames: u8                      // counts ticks
+
+const MAX_OWED: u8 = 3
+const MAX_SKIP: u8 = 2
+// On a II+, in units. [TUNE] LOGIC and DRAWN are estimates until the frame's time is measured.
+const UNIT_WAIT: u8 = 8             // a pass of pass() with apple2.wait(8) takes about 317 cycles: a unit
+const TICK: u8 = 64                 // 20,300 cycles, 50 ticks a second
+const MAX_SPENT: u8 = 90            // the most carried to the next tick
+const LOGIC: u8 = 24                // a tick of play without the joystick and the drawing
+const PAGE_LOGIC: u8 = 2            // a tick of the title or a page
+const STICK: u8 = 5                 // input.read_stick(): 1,450 to 2,200 cycles, about 1,750 on average
+const DRAWN: u8 = 18                // an object erased and drawn
+
+// The ROM's routine that tells a IIgs (Apple's technical note Misc #7): it clears the carry there. On the others
+// it is an rts.
+fn not_a_gs(true using carry) -> bool using carry @ $FE1F
+
+const FRAME_WAIT: u8 = 84           // apple2.wait(84) takes 18,787 cycles: a 60 Hz frame is 17,030, a 50 Hz one 20,280
+
+fn start_frame_irq() {
+    has_vbl = rom_id == $06 && rom_id2 != $00
+    if has_vbl && not_a_gs() {
+        // From the start of a blank, one 60 Hz frame and part of the next blank, but not yet a whole 50 Hz frame.
+        while rdvbl < $80 { }
+        while rdvbl >= $80 { }
+        apple2.wait(FRAME_WAIT)
+        hz50 = rdvbl >= $80
+    }
+}
+
+fn poll() {
+    if !has_vbl {
+        return
+    }
+    var v: u8 = rdvbl & $80
+    if v == vbl_prev {
+        return
+    }
+    vbl_prev = v
+    if v != 0 {
+        return
+    }
+    if !hz50 {
+        skip += 1
+        if skip == 6 {
+            skip = 0
+            return
+        }
+    }
+    if owed < MAX_OWED {
+        owed += 1
+    }
+}
+
+fn pass(units: u8) {
+    for _ in 0..units {
+        input.count_wait()
+        apple2.wait(UNIT_WAIT)
+    }
+}
+
+fn wait_frame() {
+    if has_vbl {
+        poll()
+    } else {
+        spent += logic
+        owed = 0
+        if spent >= TICK {
+            owed = 1
+        }
+    }
+    if sprites.changed {
+        if owed != 0 && skipped < MAX_SKIP {
+            skipped += 1
+        } else {
+            skipped = 0
+            sprites.render()
+        }
+        poll()
+    }
+    if has_vbl {
+        while owed == 0 {
+            input.count_wait()
+            poll()
+        }
+        owed -= 1
+    } else {
+        if spent < TICK {
+            pass(TICK - spent)
+            spent = TICK
+        }
+        spent -= TICK
+        if spent > MAX_SPENT {
+            spent = MAX_SPENT       // too far behind: slower
+        }
+    }
+    frames += 1
+    show()
+    sound.step()
+    poll()
+}
