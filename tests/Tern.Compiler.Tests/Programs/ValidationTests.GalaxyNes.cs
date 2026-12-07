@@ -109,20 +109,24 @@ public partial class ValidationTests
     public void Galaxy_stars_plays_its_demo_on_the_nes(string machine)
     {
         // With no input, the title and the pages run their time and the demo plays a galaxy: its stars are placed and
-        // the demo's pilot moves the player, with no bad index and every write to the PPU in time.
+        // the demo's pilot moves the player, with no bad index and every write to the PPU in time. The game keeps 50
+        // ticks a second: 250 in 300 frames at 60 Hz (every sixth frame has none), 300 at 50 Hz.
         var result = GalaxyForTheNes.Value;
-        int runAt = result.Symbols["demo.run"];
+        int runAt = result.Symbols["demo.run"], render = result.Symbols["sprites.render"];
         long demoFrame = -1;
+        int ticks = 0;
         var (r, chips) = RunGalaxyOnTheNes(4000, NesTiming(machine), _ => 0, (run, c) =>
         {
             if (demoFrame < 0 && run.Cpu.PC == runAt) demoFrame = c.Frame;
+            if (run.Cpu.PC == render && demoFrame >= 0 && c.Frame >= demoFrame + 300) ticks++;
             return demoFrame >= 0 && c.Frame >= demoFrame + 600;
         });
-        output.WriteLine($"{machine}: demo from frame {demoFrame}, stars {r.U8("stars.count")}, player x {r.U16("player.x")} y {r.U8("player.y")}, the last write {chips.LastWrite:0} cycles into a vblank");
+        output.WriteLine($"{machine}: demo from frame {demoFrame}, {ticks} ticks in its frames 300-600, stars {r.U8("stars.count")}, player x {r.U16("player.x")} y {r.U8("player.y")}, the last write {chips.LastWrite:0} cycles into a vblank");
         Assert.Empty(r.IndexErrors);
         Assert.InRange(demoFrame, 1500, 2400);
         Assert.True(r.U8("demo.on") != 0);
         Assert.True(r.U8("stars.count") > 0);
+        Assert.InRange(ticks, machine == "ntsc" ? 249 : 299, machine == "ntsc" ? 251 : 301);     // 50 a second
         CheckNesTiming(chips, NesTiming(machine));
     }
 
@@ -417,5 +421,23 @@ public partial class ValidationTests
         RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "mesen-shot.ps1"), image, shot, "1700");
         ExpectScreenshot(shot, Path.Combine(FindValidation("all", "galaxy-stars"), "expected", "mesen-scoring.png"));
         Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
+    }
+
+    [Theory]
+    [InlineData("ntsc")]
+    [InlineData("pal")]
+    public void Galaxy_stars_plays_a_scripted_game_on_the_nes(string machine)
+    {
+        // A on the title, then each direction of the pad for 40 frames, without and with A (a boost hurls hostiles off
+        // the playfield, so objects reach its edges and the markers' sides): no bad index, every write to the PPU in
+        // time, and the game is played (its time runs).
+        byte[] play = [PadUp, PadUp | PadA, PadRight, PadRight | PadA, PadDown, PadDown | PadA, PadLeft, PadLeft | PadA];
+        var (r, chips) = RunGalaxyOnTheNes(3000, NesTiming(machine), f => f is >= 60 and < 66 ? PadA : f < 200 ? (byte)0 : play[f / 40 % play.Length],
+            (_, _) => false);
+        output.WriteLine($"{machine}: galaxy {r.U8("score.galaxy")}, time {r.U8("score.time"):X2}, lives {r.U8("score.lives")}, demo {r.U8("demo.on")}");
+        Assert.Empty(r.IndexErrors);
+        Assert.Equal(0, r.U8("demo.on"));
+        Assert.NotEqual(0x60, r.U8("score.time"));
+        CheckNesTiming(chips, NesTiming(machine));
     }
 }
