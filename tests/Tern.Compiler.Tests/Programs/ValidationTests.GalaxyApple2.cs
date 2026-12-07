@@ -63,4 +63,58 @@ public partial class ValidationTests
         if (iie)
             Assert.Equal(250, ticks);
     }
+
+    [Fact]
+    public void Galaxy_stars_plays_its_demo_on_the_apple2_to_its_known_result()
+    {
+        // Step 2: idle input on a IIe at 60 Hz: the title, then the demo (from about frame 650). The known result is
+        // the shared logic's state, the sprites' shadows, the HUD and what each tile shows (video.look and tint);
+        // not the picture, which depends on which ticks are drawn.
+        var result = CompileGalaxyStarsForTheApple2();
+        const int frames = 2400;
+        Apple2Chips? chips = null;
+        var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true),
+            standIns: true, until: _ => chips!.Frame >= frames, bus: b => chips = new Apple2Chips(b, true, _ => 0, _ => false));
+        Assert.Empty(r.IndexErrors);
+        Expect(Path.Combine(FindValidation("all", "galaxy-stars"), "expected", $"apple2-frame-{frames}.txt"),
+            $"Galaxy Stars on the Apple II (an enhanced IIe at 60 Hz) after {frames} frames in the emulator", GalaxyApple2State(r));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Galaxy_stars_plays_a_scripted_game_on_the_apple2(bool iie)
+    {
+        // Step 2: fire on the title, then each direction of the joystick for 40 frames, without and with fire (a
+        // boost hurls hostiles off the playfield, so objects reach its edges); the emulator's index check fails the
+        // run on a bad index. The game is played (its galaxy is set and its time runs).
+        var result = CompileGalaxyStarsForTheApple2();
+        const int frames = 3000;
+        byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];        // up, right, down, left (the C64's bits)
+        byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
+        byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
+        Apple2Chips? chips = null;
+        var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
+            standIns: true, until: _ => chips!.Frame >= frames,
+            bus: b => chips = new Apple2Chips(b, iie, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))));
+        output.WriteLine(string.Join(" ", GalaxyApple2State(r)[0].Item2));
+        Assert.Empty(r.IndexErrors);
+        Assert.True(r.U8("input.has_stick") != 0);
+        Assert.Equal(0, r.U8("demo.on"));
+        Assert.InRange(r.U8("score.galaxy"), 1, 99);
+        Assert.NotEqual(0x60, r.U8("score.time"));
+    }
+
+    private static (string, IEnumerable<string>)[] GalaxyApple2State(Run r) =>
+    [
+        ("state", [$"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
+            + $"time {r.U8("score.time"):X2}, galaxy {r.U8("score.galaxy")}, lives {r.U8("score.lives")}, "
+            + $"stars left {r.U8("stars.left")}, demo {r.U8("demo.on")}"]),
+        ("sprites (shadows)", [string.Join(", ", Enumerable.Range(0, 8).Select(n => r.U8("sprites.on", n) == 0 ? $"{n}: off"
+            : $"{n}: col {r.U8("sprites.col", n)} shift {r.U8("sprites.shift", n)} y {r.U8("sprites.y", n)} "
+                + $"frame {r.U8("sprites.frame", n)} tint {r.U8("sprites.tint", n)}"))]),
+        ("HUD (video.hud_shown, glyphs)", Rows(r.Ram, r.Address("video.hud_shown"), 40, 40, 0xFF)),
+        ("tiles (video.look: star shapes 0-9, explosions 10-36, FF empty)", Rows(r.Ram, r.Address("video.look"), 240, 20, 0xFF)),
+        ("tiles (video.tint)", Rows(r.Ram, r.Address("video.tint"), 240, 20, 0xFF)),
+    ];
 }

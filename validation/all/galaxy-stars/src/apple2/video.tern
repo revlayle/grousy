@@ -890,6 +890,7 @@ const MAX_SPENT: u8 = 90            // the most carried to the next tick
 const LOGIC: u8 = 24                // a tick of play without the joystick and the drawing
 const PAGE_LOGIC: u8 = 2            // a tick of the title or a page
 const STICK: u8 = 5                 // input.read_stick(): 1,450 to 2,200 cycles, about 1,750 on average
+const DRAWN: u8 = 18                // an object erased and drawn
 
 // The ROM's routine that tells a IIgs (Apple's technical note Misc #7): it clears the carry there. On the others
 // it is an rts.

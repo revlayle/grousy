@@ -1,29 +1,139 @@
-// The Apple II front end's sprites: the 8 objects (the player, 6 hostiles, the quasar) as software sprites on the
-// page not on show. Step 1 keeps only where each object is; drawing comes in step 2.
+// The Apple II front end's sprites: the 8 objects (the player, 6 hostiles, the quasar) as software sprites in
+// hi-res, drawn on the page not on show, as smashy smashy's (examples/smashy-smashy/src/apple2/sprites.tern).
+//
+// The game writes shadows (set, hide). render() works on the page not on show: it puts the tiles back where that
+// page's objects were drawn (video.put_tile, from what each tile shows), then draws the objects at their new
+// places; video.show() then shows that page. So no object is ever seen half drawn. Nothing is saved under an
+// object.
+//
+// A frame is the C64's 24 x 21 sprite scaled by 7/8: 10 colour pixels (20 hi-res pixels) by 18 lines, stored once,
+// 3 bytes a line, each colour pixel as both its bits (white), and shifted as it is drawn: for each of the 7 shifts,
+// a table has what stays in a byte and one what moves into the next. An object's x is even, so a colour pixel
+// keeps its two columns, an even and an odd one, and the object's colour keeps the one its colour shows in (an
+// even column is violet or blue, an odd one green or orange; white keeps both). Opaque and flip give the object a
+// black edge one pixel wide, but not past the edge of a byte; a colour without the palette bit (violet, green)
+// clears it in the bytes the object touches.
+import assets
+import tilemap
 import video
 
 const OBJECTS: u8 = 8
+const HEIGHT: u8 = 18               // lines
+const WIDE: u8 = 4                  // bytes a line, shifted
+const MAX_X: u16 = 36 * 8 - 1       // the C64's pixels: 4 bytes from byte 36
+const MAX_Y: u8 = 171               // the C64's: line 171 - 21 = 150 of the playfield's 168, and 18 lines
 
-var on: [bool; OBJECTS]
-var frame: [u8; OBJECTS]            // the C64's sprite frame (assets.SPR_*)
-var color: [u8; OBJECTS]            // the C64's colour
-var x: [u16; OBJECTS]               // playfield pixels of the frame's top-left, the C64's
-var y: [u8; OBJECTS]
-var changed: bool                   // something was drawn or moved since the last render()
-
-fn reset() {
-    for n in 0..OBJECTS {
-        on[n] = false
+// ---- the frames, converted from the C64's sprites at compile time ----
+data sprites_bin = include_bytes("../../data/sprites.bin")
+const FRAMES = 20                   // assets.SPR_PLAYER_0 (160) to SPR_FLY (179)
+const FRAME_BYTES = HEIGHT          // of each of the 3 bytes of a line
+const QUASAR_FIRST = assets.SPR_QUASAR_0 - assets.SPR_PLAYER_0      // the quasar's 4 frames are multicolour
+// Whether the C64's pixel (sx, sy) of frame f is set (a multicolour pixel is 2 wide).
+const fn c64_pixel(f: int, sx: int, sy: int) -> bool {
+    var b = sprites_bin[f * 64 + sy * 3 + sx / 8]
+    if f >= QUASAR_FIRST && f < QUASAR_FIRST + 4 {
+        return (b >> (6 - 2 * (sx % 8 / 2))) & 3 != 0
     }
-    changed = false
+    return (b >> (7 - sx % 8)) & 1 != 0
 }
+// Colour pixel x (0-9) of line r (0-17): set if any C64 pixel it covers is (2 hi-res pixels are 16/7 C64 pixels
+// across; a line 8/7 C64 lines down), so thin lines stay.
+const fn colour_pixel(f: int, x: int, r: int) -> bool {
+    for sy in r * 8 / 7..(r + 1) * 8 / 7 {
+        for sx in x * 16 / 7..(x + 1) * 16 / 7 {
+            if sx < 24 && sy < 21 && c64_pixel(f, sx, sy) {
+                return true
+            }
+        }
+    }
+    return false
+}
+// Byte `half` (0-2) of line i % 18 of frame i / 18: its 20 hi-res pixels, the leftmost in bit 0, 7 to a byte.
+const fn frame_byte(i: int, half: int) -> int {
+    var f = i / FRAME_BYTES
+    var r = i % FRAME_BYTES
+    var line = 0
+    for x in 0..10 {
+        if colour_pixel(f, x, r) {
+            line = line | (3 << (2 * x))
+        }
+    }
+    return (line >> (7 * half)) & 127
+}
+data left: [u8; _] = [frame_byte(i, 0) for i in 0..FRAMES * FRAME_BYTES]
+data middle: [u8; _] = [frame_byte(i, 1) for i in 0..FRAMES * FRAME_BYTES]
+data right: [u8; _] = [frame_byte(i, 2) for i in 0..FRAMES * FRAME_BYTES]
 
-fn set(n: u8, f: u8, c: u8, px: u16, py: u8) {
-    on[n] = true
-    frame[n] = f
-    color[n] = c
-    x[n] = px
+// The shift tables: 128 bytes a shift. Byte b moved right on the screen by s pixels (a higher bit is further
+// right): what stays, and what moves into the next byte.
+data stays: [u8; _] = [((i & 127) << (i >> 7)) & 127 for i in 0..7 * 128]
+data moves: [u8; _] = [(i & 127) >> (7 - (i >> 7)) for i in 0..7 * 128]
+const fn spread(b: int) -> int {
+    return (b | b << 1 | b >> 1) & 127
+}
+const fn opaque_byte(b: int) -> int {
+    if b == 0 {
+        return 0
+    }
+    return spread(b) | $80
+}
+data opaque: [u8; 128] = [opaque_byte(b) for b in 0..128]
+data flip: [u8; 128] = [spread(b) ^ b for b in 0..128]
+
+// A C64 colour's bits that are not the object's colour, in an even and an odd byte column, and what a byte is ANDed
+// with (the palette bit cleared for violet and green).
+data c64_tint: [u8; 16] = [video.tint_of(c) for c in 0..16]
+data not_even: [u8; 5] = [video.own_even[t] ^ $7F for t in 0..5]
+data not_odd: [u8; 5] = [video.own_odd[t] ^ $7F for t in 0..5]
+data keep: [u8; 5] = [video.palette[t] | $7F for t in 0..5]
+
+// ---- shadows, written by the game ----
+var on: [bool; OBJECTS]
+var frame: [u8; OBJECTS]            // 0-19
+var tint: [u8; OBJECTS]             // video.VIOLET ... WHITE
+var col: [u8; OBJECTS]              // the first byte's column
+var shift: [u8; OBJECTS]            // pixels into it, 0-6 (even with col: the hi-res x is even)
+var y: [u8; OBJECTS]                // the C64's playfield pixels
+var changed: bool                   // a shadow was written since the last render()
+
+fn set(n: u8, f: u8, color: u8, px: u16, py: u8) {
+    // px, py: the C64's playfield pixels of the frame's top-left. A C64 cell is a byte, so pixel 8c + r is hi-res
+    // pixel 7c + r. Past the left or top edge, the object is drawn at it; past the right or bottom, at the last
+    // place it fits.
+    var x: u16 = px
+    if x > MAX_X {
+        if x < $8000 {
+            x = MAX_X
+        } else {
+            x = 0
+        }
+    }
+    var c: u8 = (x >> 3) as u8
+    var r: u8 = x as u8 & 7
+    if (c ^ r) & 1 != 0 {           // 7c + r is odd: one pixel left
+        if r == 0 {
+            c -= 1
+            r = 7
+        }
+        r -= 1
+    }
+    if r == 7 {
+        c += 1
+        r = 0
+    }
+    col[n] = c
+    shift[n] = r
+    if py > MAX_Y {
+        if py < 224 {
+            py = MAX_Y
+        } else {
+            py = 0
+        }
+    }
     y[n] = py
+    frame[n] = f - assets.SPR_PLAYER_0
+    tint[n] = c64_tint[color & 15]
+    on[n] = true
     changed = true
 }
 
@@ -34,8 +144,117 @@ fn hide(n: u8) {
     }
 }
 
-fn render() {
-    // The page not on show is finished: video.show() shows it.
+// ---- what is drawn on each page: objects 0-7 of page 1, then of page 2 ----
+var drawn: [bool; 2 * OBJECTS]
+var drawn_col: [u8; 2 * OBJECTS]
+var drawn_top: [u8; 2 * OBJECTS]    // the first line, from the playfield's top
+
+// The tile row of each line of the playfield (14 lines a row), and the line in it.
+data line_row: [u8; 168] = [l / video.TILE_H for l in 0..168]
+data line_in: [u8; 168] = [l % video.TILE_H for l in 0..168]
+
+fn reset() {
+    // Both pages were cleared: no object is drawn on them, or shown.
+    for k in 0..2 * OBJECTS {
+        drawn[k] = false
+    }
+    for n in 0..OBJECTS {
+        on[n] = false
+    }
     changed = false
+}
+
+fn render() {
+    // Draw the objects on the page not on show.
+    var base: u8 = 0
+    if video.back != 0 {
+        base = OBJECTS
+    }
+    changed = false
+    for k in base..base + OBJECTS {
+        if drawn[k] {
+            erase(k)
+            drawn[k] = false
+        }
+    }
+    for n in OBJECTS - 1..=0 step -1 {          // the player last, in front
+        if on[n] {
+            video.poll()
+            draw(n, base + n)
+            video.spent += video.DRAWN
+        }
+    }
     video.ready = true
+}
+
+fn erase(k: u8) {
+    // Put the tiles back under drawn object k: parts of two or three tile rows, of two or three tiles each.
+    var c: u8 = drawn_col[k] >> 1
+    var last: u8 = (drawn_col[k] + WIDE - 1) >> 1
+    var l: u8 = drawn_top[k]
+    var lines: u8 = HEIGHT
+    while lines != 0 {
+        var row: u8 = line_row[l]
+        var first: u8 = line_in[l]
+        var n: u8 = video.TILE_H - first
+        if n > lines {
+            n = lines
+        }
+        var idx: u8 = tilemap.row_start[row] + c
+        for t in c..=last {
+            video.put_tile(idx, t, row, first, n)
+            idx += 1
+        }
+        l += n
+        lines -= n
+    }
+}
+
+// One byte of an object at dst, in plain Tern. The byte comes in X, the register its tables are read with, since
+// dst[k] needs Y.
+var dst: ptr u8 @ zp
+var off_e: u8                       // draw(): the object's not_even, not_odd and keep
+var off_o: u8
+var kept: u8
+inline fn put0(b: u8 using X) { dst[0] = ((dst[0] | opaque[b]) ^ flip[b] ^ (b & off_e)) & kept }
+inline fn put1(b: u8 using X) { dst[1] = ((dst[1] | opaque[b]) ^ flip[b] ^ (b & off_o)) & kept }
+inline fn put2(b: u8 using X) { dst[2] = ((dst[2] | opaque[b]) ^ flip[b] ^ (b & off_e)) & kept }
+inline fn put3(b: u8 using X) { dst[3] = ((dst[3] | opaque[b]) ^ flip[b] ^ (b & off_o)) & kept }
+
+fn draw(n: u8, k: u8) {
+    // Draw object n, which is k in the tables of what is drawn.
+    var py: u8 = y[n]
+    var top: u8 = py - (py >> 3)                // 7/8
+    var c: u8 = col[n]
+    drawn[k] = true
+    drawn_col[k] = c
+    drawn_top[k] = top
+    var t: u8 = tint[n]
+    off_e = not_even[t]
+    off_o = not_odd[t]
+    if c & 1 != 0 {
+        off_e = not_odd[t]
+        off_o = not_even[t]
+    }
+    kept = keep[t]
+    var at: u16 = frame[n] as u16
+    at = (at << 4) + (at << 1)                  // frame * 18
+    var s: u16 = shift[n] as u16 << 7
+    draw_lines(video.PF_TOP + top, video.back + c, addr(left) + at, addr(middle) + at, addr(right) + at,
+               addr(stays) + s, addr(moves) + s)
+}
+
+fn draw_lines(top: u8, base: u16, l: ptr u8, m: ptr u8, r: ptr u8, stay: ptr u8, move: ptr u8) {
+    var yy: u8 = top
+    for i in 0..HEIGHT {
+        dst = video.line_addr[yy] + base
+        var a: u8 = l[i]
+        var b: u8 = m[i]
+        var d: u8 = r[i]
+        put0(stay[a])
+        put1(move[a] | stay[b])
+        put2(move[b] | stay[d])
+        put3(move[d])
+        yy += 1
+    }
 }
