@@ -201,8 +201,8 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 // first in the handler, it returns on cycle 9 of the line two after the interrupt's line (cycle 10
 // in the VIC-II's count from 1) in every frame, so the stores that follow land on fixed cycles.
 //
-//     interrupt fn bars() {           // installed with set_irq, its line in vic.raster: 99
-//         c64.stable()                // back on line 101, cycle 9
+//     interrupt fn bars() {           // installed with set_irq, its line in vic.raster: 100
+//         c64.stable()                // back on line 102, cycle 9
 //         c64.vic.background = c64.RED    // written on cycle 14, in the left border
 //     }
 //
@@ -243,8 +243,8 @@ interrupt fn stable() {
         nop
         nop
         nop
-        nop
-        nop
+        ldx #0                      // 2 cycles, like the nops; these two record that stable_second,
+        ldy #0                      // which runs inside stable(), changes X and Y
     }
 }
 
