@@ -164,4 +164,20 @@ public class StableRasterTests
         Assert.True(stores.Count >= 4 * 25, $"{stores.Count} stores");
         for (int k = 0; k < stores.Count; k++) Assert.Equal((55 + 8 * (k % 25), 15), stores[k]);
     }
+
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void The_skills_example_writes_on_the_cycle_the_skill_gives()
+    {
+        // raster.md's bars.tern: "back on line 103, cycle 9" and the store "cycle 15".
+        string page = File.ReadAllText(Path.Combine(SkillTests.SkillDirectory, "raster.md"));
+        int start = page.IndexOf("// bars.tern"), end = page.IndexOf("```", start);
+        var result = Run.Compile(page[start..end], platform: Platform.C64);
+        C64Chips? chips = null;
+        Run.Of(result, maxCycles: 6 * (long)C64Chips.FrameCycles, until: r => r.Cpu.Cycles > 5 * (long)C64Chips.FrameCycles,
+            bus: b => chips = new C64Chips(b, _ => 0, exact: true));
+        var stores = chips!.Stores.Where(s => s.Address == 0xD021).Select(s => C64Chips.Beam(s.Cycle)).ToList();
+        Assert.True(stores.Count >= 4);
+        Assert.All(stores, s => Assert.Equal((103, 15), s));
+    }
 }
