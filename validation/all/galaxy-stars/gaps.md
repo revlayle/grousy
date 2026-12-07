@@ -1400,3 +1400,63 @@ front end did not. 22,468 bytes of code and data (23,472 before), variables to `
   variation (about 25) or better, and the late counts within the spread one path to another gives (PAL 12 to 143 in
   the colour front end's runs). The HUD itself adds no work a frame: a mode 4 row costs ANTIC the same DMA as a mode
   2 row, and the HUD's writes are the same stores (`FONT_DIGITS + d` for `d | HUD_0`).
+
+## The Apple II front end (2026-12-06)
+
+Roadmap V1, Galaxy Stars on the Apple II (branch `v1-galaxy-apple2`). `src/apple2/` provides the front end's
+interface; the shared modules and the C64 and Atari front ends are unchanged.
+
+- **It fits without an overlay** (the batch's first check): 24,810 bytes of code and data in `$0800-$1FF2` and
+  `$6000-$A8F6`, around both hi-res pages (the main file's memory block), variables to `$B861`, the tile map and cover
+  count at `$BD00`/`$BE00` (below ProDOS's global page). About 1.2 KB is left (`$B862-$BCFF`). Smashy smashy needed
+  an overlay for its title and pages; Galaxy Stars' logic is smaller.
+- **The screen** is smashy smashy's: hi-res on both pages, the C64's screen scaled by 7/8 (a char cell is a byte by 7
+  lines, a tile 2 bytes by 14 lines), everything drawn on the page not on show and shown whole; a tile that changes
+  is drawn on the other page once it is off. Since the screen cannot be read back, `video.look` and `tint` keep what
+  each tile shows (a star's shape and colour, an explosion's art, or empty space with its speck), and the sprites put
+  back tiles from them.
+- **Colours** (provisional, for the developer): a star is one of hi-res's five colours (violet, green, blue, orange,
+  white) by its C64 colour (yellow, orange and red are orange; cyan and blue blue; purple violet; green green), drawn
+  from three masks of its shape: the C64's white cores, its orange glows (orange where the colour has the palette bit,
+  the star's own colour where not, since orange and violet or green cannot share a byte) and its own colour. Hits:
+  orange then white (white and yellow stars: white or orange, then blue), as the C64's yellow then white. The warning
+  is violet (the C64's red would be orange, the yellow stars' colour). Explosions: white cores, the rest orange. The
+  specks are blue dots. The HUD's icons are white; all text is white (the C64's page titles are yellow).
+- **The font** is smashy smashy's 3 x 7, drawn in 6 of a cell's 7 lines (row 2, or a blank row 0, left out), so
+  lines of text do not touch: the pages have many lines one under the other.
+- **Sprites** (`sprites.tern`): the 8 objects as software sprites, smashy smashy's way: a C64 frame (24 x 21) scaled
+  to 10 colour pixels by 18 lines at compile time, each pixel as both its bits, stored once and shifted through
+  tables at draw time, masked with a black edge, and ANDed with the object's colour (by the byte's column; a colour
+  without the palette bit clears it in the bytes the object touches). The quasar's multicolour frames lose their two
+  inner colours (one colour, blue). An object is drawn in two halves with a `poll()` between.
+- **The title:** the logo's cells are char cells with the C64's logo character (widened by a pixel each way, so a
+  colour shows in either column) in a hi-res colour; the colour band is white and blue in orange. On the title the
+  sprites cannot put back tiles, so they call `title.erase()`, which blanks the area and draws the cells and text in
+  it again. PRESS FIRE OR OPEN APPLE, as smashy smashy's. **The pages:** the tiles go on the tile grid, so the
+  stars that the C64 puts at char row 6 or 4, column 3 are at rows 5-6, columns 4-5.
+- **Controls:** smashy smashy's (a joystick, or the arrow keys on a IIe or IIgs; fire is button 0 or 1, the Apple
+  keys; Esc pauses), with up added. The keyboard gives one arrow at a time, so no diagonals from the keys.
+- **Sound:** smashy smashy's speaker bursts with Galaxy Stars' 9 effects from the C64's tables; the supernova is the
+  noise effect. Not heard in AppleWin yet (the checks run with sound off).
+- **The ticks:** smashy smashy's: on a IIe or IIgs the vertical blank is polled (`video.poll()`), 50 ticks a second at
+  60 or 50 Hz; on a II+ the time of a tick is estimated in units of about 317 cycles. Measured in the harness with
+  the scripted game (fire on the title, then each direction for 40 frames with and without fire; 1,000 frames of
+  play, `Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2`): at 60 Hz 831 of 833 ticks, the sprites drawn on about
+  600 of them; at 50 Hz 998-999 of 1,000 (a run of heavy ticks owes more than `MAX_OWED`). Ticks are lost at 60 Hz
+  because the shared logic has no `poll()` and can run past a whole vertical blank between its calls to the front
+  end (up to 5,300 cycles between `poll()`s, from a tile drawn in `stars.update` to `player.draw`'s sprite; the blank
+  is 4,550). Smashy smashy's shared logic calls `video.poll()`, an empty inline function on the other machines; adding
+  such calls to Galaxy Stars' logic would keep these ticks, at the cost of a change to the shared modules (none of
+  their bytes on the C64 and Atari). Left for the developer. On the title, 8 sprites take longer than a tick, so it
+  runs slower (fewer ticks a second), most of all on a II+, where the drawing is past `MAX_SPENT`: the demo starts at
+  about frame 2,230 on a IIe and 3,340 on a II+ (at 60 Hz). The II+'s estimates `LOGIC` (24 units) and `DRAWN` (18)
+  are not measured yet.
+
+### 35. A platform's main file copies `main()`
+
+The Apple II needs a memory block (the program around the hi-res pages), and only the main file may have one (spec
+8.4); the main file cannot be imported (spec 2.2). So `src/apple2/main.tern` copies `main()` and `attract()` from
+`src/main.tern` (40 lines), and the two must be kept the same by hand. Smashy smashy avoided it because its `main()`
+is one call (`game.run()`). Moving the flow into a shared module would change the C64 and Atari builds (a `jsr` and
+the addresses after it). For a spec session to sort: a memory block that a platform folder can give (a module, or a
+file next to the main file), or a main file that can take another's `main()`.
