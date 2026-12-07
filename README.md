@@ -1,6 +1,6 @@
 # Tern
 
-*"Tern" is a working title; the language will be renamed before its first release.*
+*"Tern" is a working title. The language will get a new name, since several other projects already use "Tern".*
 
 <img src="docs/logo.svg" alt="Tern logo: a bird made of five purple triangles" width="120">
 
