@@ -1487,3 +1487,10 @@ Roadmap "V1: Galaxy Stars on the NES" (new section; V1's Galaxy Stars bullet nam
 - **Off-screen markers.** Galaxy Stars is a single-screen game: 64 pixels of the field are always out of view, and the player may be hunting the last star. So the screen's left and right edges show what is out of view on that side: a marker for each hostile and for the quasar, at its height, and a marker on each tile row that has a star out of view on that side. Markers are 8-pixel sprites; on a line with more than 8 sprites they give way before the objects do. Their art and colours are the coding session's, approved by the developer in Mesen.
 - **The centre messages are centred on the screen, not the field** (GALAXY nn, GALAXY CLEAR and its time bonus, GAME OVER and the high score): background text at the column nearest the screen's centre, at most 4 pixels off, with the camera held still while a message shows and the tiles under it redrawn after, as smashy smashy's PAUSED and game over. Reason: the developer's ("center messages always appear in the center"); smashy smashy's READY? and LEVEL COMPLETE stay on the playfield's centre, a choice not carried over.
 - **The HUD is always whole on the screen:** every field within the 256 pixels, and not in the top or bottom 8 scan lines, which many NTSC televisions hide.
+
+
+## 2026-12-07: "Tern" is a working title again
+
+Spec 14.8; `README.md`. The developer's. Changes decision 2026-11-22 ("Tern is the final name").
+
+- **"Tern" goes back to being a working title.** Reason: several other programming and scripting languages are already called Tern, and the developer wants a more distinctive name. The new name is a bird's, to match the logo; Kestrel is out (ASP.NET Core's web server, and the compiler is C#). Nothing is renamed yet: the CLI, the `.tern` extension, the skill, the plug-in, the namespaces and the docs keep "Tern" until a spec session picks the name, best before the first release.
