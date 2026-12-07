@@ -72,6 +72,32 @@ public sealed class Cpu6502
     /// </summary>
     public void Stall(int cycles) => _stall += cycles;
 
+    /// <summary>The bus accesses so far in the current instruction or interrupt sequence.</summary>
+    private int _access;
+
+    /// <summary>
+    /// The cycle of the bus access in progress, for a chip that needs to know where in an instruction it
+    /// happens (a C64's bad lines, the raster line a read sees): <see cref="Cycles"/> at the instruction's
+    /// start, plus one cycle for each earlier access in it, plus the cycles the bus took (<see cref="Stall"/>).
+    /// Exact for accesses that no internal cycle precedes (an absolute or zero-page load or store, whose
+    /// data access is its last cycle; a read-modify-write's read and two writes); a cycle early after one (a
+    /// push, an indexed access that crosses a page). An interrupt's pushes count from its third cycle.
+    /// </summary>
+    public long BusCycle => Cycles + _access + _stall;
+
+    private byte BusRead(ushort address)
+    {
+        byte value = bus.Read(address);
+        _access++;
+        return value;
+    }
+
+    private void BusWrite(ushort address, byte value)
+    {
+        bus.Write(address, value);
+        _access++;
+    }
+
     /// <summary>Status register. Bit 5 always reads as 1; the B flag only exists on the stack.</summary>
     public byte P
     {
@@ -89,6 +115,7 @@ public sealed class Cpu6502
         I = true;
         PC = ReadWord(0xFFFC);
         Cycles += 7;
+        _access = 0;
     }
 
     /// <summary>
@@ -107,18 +134,21 @@ public sealed class Cpu6502
 
     private void Interrupt(ushort vector)
     {
+        _access = 2;                    // two reads of the next opcode come first
         PushWord(PC);
         Push((byte)(P & ~0x10));
         I = true;
         PC = ReadWord(vector);
-        Cycles += 7;
+        Cycles += 7 + _stall;
+        _stall = 0;
+        _access = 0;
     }
 
     /// <summary>Executes one instruction and returns the cycles it took.</summary>
     public int Step()
     {
         ushort start = PC;
-        byte opcode = bus.Read(PC++);
+        byte opcode = BusRead(PC++);
         var info = Instructions.Decode(opcode) ?? throw new IllegalOpcodeException(opcode, start);
         int cycles = info.Cycles;
         ushort addr = 0;
@@ -129,13 +159,13 @@ public sealed class Cpu6502
                 addr = PC++;
                 break;
             case AddressingMode.ZeroPage:
-                addr = bus.Read(PC++);
+                addr = BusRead(PC++);
                 break;
             case AddressingMode.ZeroPageX:
-                addr = (byte)(bus.Read(PC++) + X);
+                addr = (byte)(BusRead(PC++) + X);
                 break;
             case AddressingMode.ZeroPageY:
-                addr = (byte)(bus.Read(PC++) + Y);
+                addr = (byte)(BusRead(PC++) + Y);
                 break;
             case AddressingMode.Absolute:
                 addr = ReadWord(PC);
@@ -155,25 +185,25 @@ public sealed class Cpu6502
                 PC += 2;
                 // NMOS bug: the high byte is read from the same page, e.g. jmp ($10FF) reads $10FF and $1000.
                 ushort hiAddr = Instructions.IndirectJumpWrapsInPage ? (ushort)((ptr & 0xFF00) | ((ptr + 1) & 0x00FF)) : (ushort)(ptr + 1);
-                addr = (ushort)(bus.Read(ptr) | (bus.Read(hiAddr) << 8));
+                addr = (ushort)(BusRead(ptr) | (BusRead(hiAddr) << 8));
                 break;
             }
             case AddressingMode.IndexedIndirect:
             {
-                byte zp = (byte)(bus.Read(PC++) + X);
-                addr = (ushort)(bus.Read(zp) | (bus.Read((byte)(zp + 1)) << 8));
+                byte zp = (byte)(BusRead(PC++) + X);
+                addr = (ushort)(BusRead(zp) | (BusRead((byte)(zp + 1)) << 8));
                 break;
             }
             case AddressingMode.IndirectIndexed:
             {
-                byte zp = bus.Read(PC++);
-                ushort baseAddr = (ushort)(bus.Read(zp) | (bus.Read((byte)(zp + 1)) << 8));
+                byte zp = BusRead(PC++);
+                ushort baseAddr = (ushort)(BusRead(zp) | (BusRead((byte)(zp + 1)) << 8));
                 addr = Indexed(baseAddr, Y, info, ref cycles);
                 break;
             }
             case AddressingMode.Relative:
             {
-                sbyte offset = (sbyte)bus.Read(PC++);
+                sbyte offset = (sbyte)BusRead(PC++);
                 addr = (ushort)(PC + offset);
                 break;
             }
@@ -187,17 +217,17 @@ public sealed class Cpu6502
 
         switch (info.Mnemonic)
         {
-            case Mnemonic.Adc: AddWithCarry(bus.Read(addr)); break;
-            case Mnemonic.Sbc: SubtractWithBorrow(bus.Read(addr)); break;
-            case Mnemonic.And: A &= bus.Read(addr); SetNZ(A); break;
-            case Mnemonic.Ora: A |= bus.Read(addr); SetNZ(A); break;
-            case Mnemonic.Eor: A ^= bus.Read(addr); SetNZ(A); break;
-            case Mnemonic.Cmp: Compare(A, bus.Read(addr)); break;
-            case Mnemonic.Cpx: Compare(X, bus.Read(addr)); break;
-            case Mnemonic.Cpy: Compare(Y, bus.Read(addr)); break;
+            case Mnemonic.Adc: AddWithCarry(BusRead(addr)); break;
+            case Mnemonic.Sbc: SubtractWithBorrow(BusRead(addr)); break;
+            case Mnemonic.And: A &= BusRead(addr); SetNZ(A); break;
+            case Mnemonic.Ora: A |= BusRead(addr); SetNZ(A); break;
+            case Mnemonic.Eor: A ^= BusRead(addr); SetNZ(A); break;
+            case Mnemonic.Cmp: Compare(A, BusRead(addr)); break;
+            case Mnemonic.Cpx: Compare(X, BusRead(addr)); break;
+            case Mnemonic.Cpy: Compare(Y, BusRead(addr)); break;
             case Mnemonic.Bit:
             {
-                byte m = bus.Read(addr);
+                byte m = BusRead(addr);
                 Z = (A & m) == 0; N = (m & 0x80) != 0; V = (m & 0x40) != 0;
                 break;
             }
@@ -206,12 +236,12 @@ public sealed class Cpu6502
                 Modify(info.Mnemonic, addr, accumulator);
                 break;
 
-            case Mnemonic.Lda: A = bus.Read(addr); SetNZ(A); break;
-            case Mnemonic.Ldx: X = bus.Read(addr); SetNZ(X); break;
-            case Mnemonic.Ldy: Y = bus.Read(addr); SetNZ(Y); break;
-            case Mnemonic.Sta: bus.Write(addr, A); break;
-            case Mnemonic.Stx: bus.Write(addr, X); break;
-            case Mnemonic.Sty: bus.Write(addr, Y); break;
+            case Mnemonic.Lda: A = BusRead(addr); SetNZ(A); break;
+            case Mnemonic.Ldx: X = BusRead(addr); SetNZ(X); break;
+            case Mnemonic.Ldy: Y = BusRead(addr); SetNZ(Y); break;
+            case Mnemonic.Sta: BusWrite(addr, A); break;
+            case Mnemonic.Stx: BusWrite(addr, X); break;
+            case Mnemonic.Sty: BusWrite(addr, Y); break;
 
             case Mnemonic.Inx: X++; SetNZ(X); break;
             case Mnemonic.Iny: Y++; SetNZ(Y); break;
@@ -272,6 +302,7 @@ public sealed class Cpu6502
 
         cycles += _stall;
         _stall = 0;
+        _access = 0;
         Cycles += cycles;
         return cycles;
     }
@@ -296,8 +327,8 @@ public sealed class Cpu6502
     /// <summary>Read-modify-write. Like the real NMOS chip, the old value is written back before the new one.</summary>
     private void Modify(Mnemonic m, ushort addr, bool accumulator)
     {
-        byte old = accumulator ? A : bus.Read(addr);
-        if (!accumulator) bus.Write(addr, old);
+        byte old = accumulator ? A : BusRead(addr);
+        if (!accumulator) BusWrite(addr, old);
         byte result;
         switch (m)
         {
@@ -310,7 +341,7 @@ public sealed class Cpu6502
             default: throw new InvalidOperationException($"{m} is not a read-modify-write instruction");
         }
         if (accumulator) A = result;
-        else bus.Write(addr, result);
+        else BusWrite(addr, result);
         SetNZ(result);
     }
 
@@ -379,10 +410,10 @@ public sealed class Cpu6502
     }
 
     private ushort ReadWord(ushort address) =>
-        (ushort)(bus.Read(address) | (bus.Read((ushort)(address + 1)) << 8));
+        (ushort)(BusRead(address) | (BusRead((ushort)(address + 1)) << 8));
 
-    private void Push(byte value) => bus.Write((ushort)(0x0100 | SP--), value);
-    private byte Pull() => bus.Read((ushort)(0x0100 | ++SP));
+    private void Push(byte value) => BusWrite((ushort)(0x0100 | SP--), value);
+    private byte Pull() => BusRead((ushort)(0x0100 | ++SP));
 
     private void PushWord(ushort value)
     {

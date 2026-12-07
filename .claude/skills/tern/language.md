@@ -595,9 +595,9 @@ fn main() {
 
 ```console
 $ tern run --target c64 irq.tern --irq 20000 --dump band
-Main returned: 60076 cycles (60063 in main), 3 interrupts
-A=$03 X=$64 Y=$08 SP=$FF PC=$0815
-band $0002 u8 = 3 ($03)
+Main returned: 60072 cycles (60053 in main), 3 interrupts
+A=$03 X=$6C Y=$08 SP=$FF PC=$0819
+band $0004 u8 = 3 ($03)
 ```
 
 - `interrupt fn` saves only the registers it changes and ends with `rti`. It is its own root: its

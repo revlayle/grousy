@@ -179,14 +179,95 @@ asm fn cia_irqs_off() {
 
 // Install an IRQ handler: c64.set_irq(addr(handler)). The handler must be an 'interrupt fn' (it
 // ends with rti); addr() is a plain u16, so this is not checked. Needs kernal_off first.
-// Interrupts are held off while the vector changes.
+// Interrupts are held off while the vector changes. The handler's address is kept for stable().
 asm fn set_irq(handler: u16 using XY) {
     php
     sei
     stx $FFFE
     sty $FFFF
+    stx irq_handler
+    sty irq_handler+1
     plp
     rts
+}
+
+private var irq_handler: u16        // what set_irq installed, which stable() puts back
+
+// ---------- Stable raster ----------
+//
+// A raster interrupt's handler starts 0 to 7 cycles late, since the CPU first finishes the
+// instruction it is running, so stores at a fixed place in the handler land on different cycles
+// from frame to frame and colour changes have ragged edges. stable() removes that jitter: called
+// first in the handler, it returns on cycle 9 of the line two after the interrupt's line (cycle 10
+// in the VIC-II's count from 1) in every frame, so the stores that follow land on fixed cycles.
+//
+//     interrupt fn bars() {           // installed with set_irq, its line in vic.raster: 99
+//         c64.stable()                // back on line 101, cycle 9
+//         c64.vic.background = c64.RED    // written on cycle 14, in the left border
+//     }
+//
+// stable() acknowledges both its interrupts, so the handler need not.
+//
+// The usual two-interrupt method. stable() points $FFFE at a second stage, sets the raster
+// interrupt one line later, acknowledges the first one, enables interrupts and waits in 2-cycle
+// nops, so the second interrupt comes at most one cycle late. The second stage drops its stack
+// bytes, puts back the handler set_irq installed and the interrupt's line, acknowledges, and
+// reads $D012 on the boundary of the line, where a compare that sees the same line takes one cycle
+// more (beq to the next instruction). Then rts returns to the handler. About 1.5 lines.
+//
+// Needs: the handler installed with set_irq (after kernal_off), stable() called first in it, and
+// neither the interrupt's line nor the next a bad line (the VIC-II stops the CPU for 40 cycles on
+// every eighth line of the text area: lines $30-$F7 whose low 3 bits are vic.control1's vertical
+// scroll) nor sprites on them. The interrupt's line may not be 255 (inc of $D012 does not carry
+// into $D011). Its timing does not depend on where it is placed: straight-line waits, no indexed
+// accesses, and the one branch goes to the next instruction. Leaves interrupts disabled, as on
+// entry to the handler.
+interrupt fn stable() {
+    asm {
+        lda #stable_second.lo
+        sta $FFFE
+        lda #stable_second.hi
+        sta $FFFF
+        inc vic.raster              // reads the line, writes the compare line: the next line
+        lda #1
+        sta vic.irq_status          // acknowledge the first interrupt
+        cli
+        nop                         // the second interrupt comes in here
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+    }
+}
+
+// The second stage of stable(), entered by the second interrupt with at most one cycle of jitter.
+private asm fn stable_second() {
+    pla                             // drop the second interrupt's flags and return address
+    pla
+    pla
+    lda irq_handler                 // set_irq's handler back
+    sta $FFFE
+    lda irq_handler+1
+    sta $FFFF
+    dec vic.raster                  // the compare line back to the handler's
+    lda #1
+    sta vic.irq_status              // acknowledge the second interrupt
+    ldx vic.raster                  // this line
+    nop
+    nop
+    nop
+    nop
+    cpx vic.raster                  // read on this line's last cycle, or the next line's first
+    beq .next                       // one cycle more when it was the last
+.next:
+    rts                             // back to the handler, after its jsr to stable()
 }
 
 // Install an IRQ handler with the KERNAL left in (needed by the io library): c64.set_kernal_irq(addr(handler)).
