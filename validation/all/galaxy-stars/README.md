@@ -33,7 +33,7 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   150 s, late 12 to 143 times depending on the path the demo takes; 13 before), but on an 800XL NTSC it loses about
   2.5% of its ticks and was late 122 times (76 before). Front-end choices are in `gaps.md`, "The Atari front end".
 - **Apple II** (`src/apple2/`; roadmap V1, Galaxy Stars on the Apple II): `tern --target apple2 src/apple2/main.tern
-  -o galaxy.system`, its own main file (the memory block around both hi-res pages), 24,810 bytes, a ProDOS 8 system
+  -o galaxy.system`, its own main file (the memory block around both hi-res pages), 24,830 bytes, a ProDOS 8 system
   file for an Apple II with 64 KB: an enhanced IIe, or a II+ with a language card (`tests/tools/apple2-disk.ps1` puts
   it on a ProDOS boot disk). Controls: a joystick, or the arrow keys on a IIe or IIgs; fire is button 0 or 1, which
   are also the Open Apple and Solid Apple keys (Left and Right Alt in AppleWin), to boost or start; Esc pauses.

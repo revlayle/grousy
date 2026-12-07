@@ -22,6 +22,7 @@ import hostiles
 import input
 import sound
 import sprites
+import art
 
 // ---- colours: a tile's colour (tint) ----
 const VIOLET: u8 = 0
@@ -96,92 +97,9 @@ const MAP_H: u8 = tilemap.MAP_H
 const MAP_SIZE: u8 = MAP_W * MAP_H
 var specks: [u8; MAP_SIZE]          // 0 = none, else (speck kind + 1) << 2 | quarter (0 TL, 1 TR, 2 BL, 3 BR)
 const SPECK_KINDS: u8 = 5
-var look: [u8; MAP_SIZE]            // each tile's shape: a star's (0-9), an explosion's (EXP_FIRST..), or EMPTY
+var look: [u8; MAP_SIZE]            // each tile's shape: a star's (0-9), an explosion's (art.EXP_FIRST..), or EMPTY
 var tint: [u8; MAP_SIZE]            // a star's colour
 const EMPTY: u8 = 255
-
-// ---- the art, converted from the C64's characters at compile time ----
-data chars_bin = include_bytes("../../data/chars.bin")
-// A tile's colour pixel x (0-6) of line r (0-13) shows the C64's multicolour pixel src_col(x) of row src_row(r) (of
-// 8 and 16: the nearest). The C64's pixel values: 0 the background, 1 $D022 (white: the hot cores), 2 $D023
-// (orange: the glows), 3 the cell's own colour.
-const fn src_col(x: int) -> int {
-    return (x * 8 + 4) / 7
-}
-const fn src_row(r: int) -> int {
-    return (r * 16 + 8) / 14
-}
-const fn mc_pixel(tl: int, sx: int, sy: int) -> int {
-    var ch = tl + sy / 8 * 2 + sx / 4
-    var b = chars_bin[(ch - assets.FIRST_CHAR) * 8 + sy % 8]
-    return (b >> (6 - 2 * (sx % 4))) & 3
-}
-// Byte i of a tile (line i / 2, left or right byte by i % 2): the hi-res bits of the colour pixels of value v, both
-// bits of each.
-const fn mask_byte(tl: int, i: int, v: int) -> int {
-    var r = i / 2
-    var half = i % 2
-    var b = 0
-    for x in 0..7 {
-        if mc_pixel(tl, src_col(x), src_row(r)) == v {
-            for k in 0..2 {
-                var c = 2 * x + k
-                if c / 7 == half {
-                    b = b | (1 << (c % 7))
-                }
-            }
-        }
-    }
-    return b
-}
-// The stars' shapes: the 8 kinds, then the swelling star small and big.
-data shape_tl: [u8; _] = [assets.TILE_STAR_0_TL, assets.TILE_STAR_1_TL, assets.TILE_STAR_2_TL, assets.TILE_STAR_3_TL,
-                          assets.TILE_STAR_4_TL, assets.TILE_STAR_5_TL, assets.TILE_STAR_6_TL, assets.TILE_STAR_7_TL,
-                          assets.TILE_SWELL_0_TL, assets.TILE_SWELL_1_TL]
-const STAR_SHAPES: u8 = len(shape_tl)
-data core_mask: [u8; _] = [mask_byte(shape_tl[i / TILE_BYTES], i % TILE_BYTES, 1) for i in 0..STAR_SHAPES * TILE_BYTES]
-data glow_mask: [u8; _] = [mask_byte(shape_tl[i / TILE_BYTES], i % TILE_BYTES, 2) for i in 0..STAR_SHAPES * TILE_BYTES]
-data own_mask: [u8; _] = [mask_byte(shape_tl[i / TILE_BYTES], i % TILE_BYTES, 3) for i in 0..STAR_SHAPES * TILE_BYTES]
-
-// The explosions: 3 frames (flash, burst, embers) of 3 x 3 tiles, in the C64's order (36 characters a frame, 4 a
-// tile), drawn whole at compile time: cores white, glows and own colour (yellow) orange.
-const EXP_FIRST: u8 = STAR_SHAPES
-const EXP_TILES = 27
-const fn exp_byte(i: int) -> int {
-    var tl = assets.TILE_EXPLODE_0_TL + i / TILE_BYTES * 4
-    var k = i % TILE_BYTES
-    var orange = own_even[ORANGE]
-    if k % 2 == 1 {
-        orange = own_odd[ORANGE]
-    }
-    return mask_byte(tl, k, 1) | (mask_byte(tl, k, 2) | mask_byte(tl, k, 3)) & orange | $80
-}
-data exp_gfx: [u8; _] = [exp_byte(i) for i in 0..EXP_TILES * TILE_BYTES]
-
-// The specks: hi-res characters (1-pixel dots) in blue: a dot sets the even column's bit next to it. Kind k's left
-// byte (in a tile's left half) then its right, 7 lines each.
-const fn hires_pixel(ch: int, sx: int, sy: int) -> int {
-    return (chars_bin[(ch - assets.FIRST_CHAR) * 8 + sy] >> (7 - sx)) & 1
-}
-const fn speck_byte(i: int) -> int {
-    var ch = assets.CHAR_SPECK_0 + i / 14
-    var half = i / 7 % 2
-    var sy = (i % 7 * 8 + 4) / 7
-    var b = $80
-    for j in 0..7 {
-        if (half * 7 + j) % 2 == 0 {
-            var lit = hires_pixel(ch, (j * 8 + 4) / 7, sy)
-            if j < 6 {
-                lit = lit | hires_pixel(ch, ((j + 1) * 8 + 4) / 7, sy)
-            }
-            if lit != 0 {
-                b = b | (1 << j)
-            }
-        }
-    }
-    return b
-}
-data speck_gfx: [u8; _] = [speck_byte(i) for i in 0..SPECK_KINDS * 14]
 
 // star kind -> shape and colour (stars.shown_char and stars.shown hold them)
 data star_char: [u8; _] = [0, 1, 2, 3, 4, 5, 6, 7]
@@ -212,143 +130,6 @@ const SWELL_SMALL: u8 = 8
 const SWELL_SMALL_COLOR: u8 = ORANGE
 const WARNING_COLOR: u8 = VIOLET    // turning hostile: the C64's red, here apart from the yellow (orange) stars
 
-// ---- the message font: 3 x 7, smashy smashy's, white, drawn 3 x 6 ----
-// Pixels in bits 3-1 of each row, 8 rows a glyph (the last blank). Each pixel is a white colour pixel (two
-// hi-res bits); bit 6 of each byte is the gap between letters.
-data glyph_nib: [u8; _] = [
-    $4, $A, $A, $E, $A, $A, $A, $0,  // a
-    $C, $A, $A, $C, $A, $A, $C, $0,  // b
-    $6, $8, $8, $8, $8, $8, $6, $0,  // c
-    $C, $A, $A, $A, $A, $A, $C, $0,  // d
-    $E, $8, $8, $C, $8, $8, $E, $0,  // e
-    $E, $8, $8, $C, $8, $8, $8, $0,  // f
-    $6, $8, $8, $A, $A, $A, $6, $0,  // g
-    $A, $A, $A, $E, $A, $A, $A, $0,  // h
-    $E, $4, $4, $4, $4, $4, $E, $0,  // i
-    $2, $2, $2, $2, $2, $A, $4, $0,  // j
-    $A, $A, $C, $8, $C, $A, $A, $0,  // k
-    $8, $8, $8, $8, $8, $8, $E, $0,  // l
-    $A, $E, $E, $A, $A, $A, $A, $0,  // m
-    $C, $A, $A, $A, $A, $A, $A, $0,  // n
-    $4, $A, $A, $A, $A, $A, $4, $0,  // o
-    $C, $A, $A, $C, $8, $8, $8, $0,  // p
-    $4, $A, $A, $A, $A, $C, $6, $0,  // q
-    $C, $A, $A, $C, $C, $A, $A, $0,  // r
-    $6, $8, $8, $4, $2, $2, $C, $0,  // s
-    $E, $4, $4, $4, $4, $4, $4, $0,  // t
-    $A, $A, $A, $A, $A, $A, $E, $0,  // u
-    $A, $A, $A, $A, $A, $A, $4, $0,  // v
-    $A, $A, $A, $A, $E, $E, $A, $0,  // w
-    $A, $A, $A, $4, $A, $A, $A, $0,  // x
-    $A, $A, $A, $4, $4, $4, $4, $0,  // y
-    $E, $2, $2, $4, $8, $8, $E, $0,  // z
-    $E, $A, $A, $A, $A, $A, $E, $0,  // 0
-    $4, $C, $4, $4, $4, $4, $E, $0,  // 1
-    $E, $2, $2, $E, $8, $8, $E, $0,  // 2
-    $E, $2, $2, $E, $2, $2, $E, $0,  // 3
-    $A, $A, $A, $E, $2, $2, $2, $0,  // 4
-    $E, $8, $8, $E, $2, $2, $E, $0,  // 5
-    $E, $8, $8, $E, $A, $A, $E, $0,  // 6
-    $E, $2, $2, $4, $4, $4, $4, $0,  // 7
-    $E, $A, $A, $E, $A, $A, $E, $0,  // 8
-    $E, $A, $A, $E, $2, $2, $E, $0,  // 9
-    $C, $2, $2, $4, $4, $0, $4, $0,  // ?
-    $0, $0, $4, $E, $4, $0, $0, $0,  // +
-    $0, $0, $0, $E, $0, $0, $0, $0,  // -
-    $2, $2, $4, $4, $4, $8, $8, $0,  // /
-    $4, $4, $4, $4, $4, $0, $4, $0,  // !
-    $0, $0, $0, $0, $0, $0, $0, $0,  // space
-    $0, $0, $4, $0, $0, $4, $0, $0,  // :
-    $0, $0, $0, $0, $0, $4, $4, $8,  // ,
-    $4, $4, $8, $0, $0, $0, $0, $0,  // '
-    $0, $0, $0, $0, $0, $0, $4, $0,  // .
-]
-const G_DIGITS: u8 = 26
-const G_SPACE: u8 = 41
-const GLYPHS: u8 = 46
-// A row of glyph_nib -> a hi-res byte: pixel k (bit 3 - k) at bits 2k and 2k + 1, palette bit set.
-const fn nib_byte(n: int) -> int {
-    var b = $80
-    for k in 0..3 {
-        if (n >> (3 - k)) & 1 != 0 {
-            b = b | (3 << (2 * k))
-        }
-    }
-    return b
-}
-// A glyph in 6 of a cell's 7 lines, the last blank, so that lines of text do not touch: row 2 of the 7 goes, or row
-// 0 where it is blank (: + - . ,).
-const fn glyph_row(g: int, l: int) -> int {
-    if l == CELL_H - 1 {
-        return 0
-    }
-    var drop = 2
-    if glyph_nib[g * 8] == 0 {
-        drop = 0
-    }
-    if l >= drop {
-        return glyph_nib[g * 8 + l + 1]
-    }
-    return glyph_nib[g * 8 + l]
-}
-// Every glyph's first row, then every glyph's second, so message() can go along a line.
-data font: [u8; _] = [nib_byte(glyph_row(i % GLYPHS, i / GLYPHS)) for i in 0..CELL_H * GLYPHS]
-// C64 screen code (0-63) -> glyph: letters 1-26, digits $30-$39, ? + - / ! : , ' ., the rest blank
-const fn glyph_of(s: int) -> int {
-    if s >= 1 && s <= 26 {
-        return s - 1
-    }
-    if s >= $30 && s <= $39 {
-        return s - $30 + G_DIGITS
-    }
-    if s == $3F {
-        return 36
-    }
-    if s == $2B {
-        return 37
-    }
-    if s == $2D {
-        return 38
-    }
-    if s == $2F {
-        return 39
-    }
-    if s == $21 {
-        return 40
-    }
-    if s == $3A {
-        return 42
-    }
-    if s == $2C {
-        return 43
-    }
-    if s == $27 {
-        return 44
-    }
-    if s == $2E {
-        return 45
-    }
-    return G_SPACE
-}
-data glyph_code: [u8; 64] = [glyph_of(s) for s in 0..64]
-
-// The HUD's icons (time, multiplier, lives, quasar): the C64's hi-res characters, white, one byte by 7 lines.
-const fn icon_byte(i: int) -> int {
-    var ch = assets.CHAR_TIME + i / CELL_H
-    var sy = (i % CELL_H * 8 + 4) / 7
-    var b = $80
-    for j in 0..7 {
-        if hires_pixel(ch, (j * 8 + 4) / 7, sy) != 0 {
-            b = b | (1 << j)
-        }
-    }
-    return b
-}
-data icon_gfx: [u8; _] = [icon_byte(i) for i in 0..4 * CELL_H]
-const ICON_TIME: u8 = 0
-const ICON_MULT: u8 = 1
-const ICON_LIVES: u8 = 2
-const ICON_QUASAR: u8 = 3
 
 fn init() {
     input.init()
@@ -430,7 +211,7 @@ fn put_tile(idx: u8, col: u8, row: u8, first: u8, n: u8) {
     var base: u16 = back + (col << 1)
     var s: u8 = look[idx]
     var i: u8 = first << 1
-    if s < STAR_SHAPES {
+    if s < art.STAR_SHAPES {
         var c: u8 = tint[idx]
         var oe: u8 = own_even[c]
         var oo: u8 = own_odd[c]
@@ -438,9 +219,9 @@ fn put_tile(idx: u8, col: u8, row: u8, first: u8, n: u8) {
         var go: u8 = glow_odd[c]
         var pal: u8 = palette[c]
         var at: u16 = (s as u16 << 5) - (s as u16 << 2)        // s * 28
-        var core: ptr u8 = addr(core_mask) + at
-        var glow: ptr u8 = addr(glow_mask) + at
-        var own: ptr u8 = addr(own_mask) + at
+        var core: ptr u8 = addr(art.core_mask) + at
+        var glow: ptr u8 = addr(art.glow_mask) + at
+        var own: ptr u8 = addr(art.own_mask) + at
         for y in top..top + n {
             dst = line_addr[y] + base
             dst[0] = core[i] | glow[i] & ge | own[i] & oe | pal
@@ -450,8 +231,8 @@ fn put_tile(idx: u8, col: u8, row: u8, first: u8, n: u8) {
         return
     }
     if s != EMPTY {
-        var e: u16 = (s - EXP_FIRST) as u16
-        var g: ptr u8 = addr(exp_gfx) + (e << 5) - (e << 2)
+        var e: u16 = (s - art.EXP_FIRST) as u16
+        var g: ptr u8 = addr(art.exp_gfx) + (e << 5) - (e << 2)
         for y in top..top + n {
             dst = line_addr[y] + base
             dst[0] = g[i]
@@ -464,7 +245,7 @@ fn put_tile(idx: u8, col: u8, row: u8, first: u8, n: u8) {
     var sp: u8 = specks[idx]
     var from: u8 = 255                  // the speck's first line in the tile, 255 = none
     var side: u8 = 0
-    var sg: ptr u8 = addr(speck_gfx)
+    var sg: ptr u8 = addr(art.speck_gfx)
     if sp != 0 {
         from = 0
         if sp & 2 != 0 {
@@ -569,7 +350,7 @@ fn explosion_start(c: u8, r: u8) -> u8 {
     var tr: u8 = explode.r0
     while true {
         var a: u8 = tr - r + 1      // the art's tile row, 0-2
-        var t: u8 = EXP_FIRST + (a << 1) + a + explode.c0 - c + 1
+        var t: u8 = art.EXP_FIRST + (a << 1) + a + explode.c0 - c + 1
         var idx: u8 = tilemap.row_start[tr] + explode.c0
         var tc: u8 = explode.c0
         while true {
@@ -601,7 +382,7 @@ fn explosion_step(c: u8, r: u8) {
     // Animation step of explosion explode.cur_slot (explode.step) around centre tile (c, r), area c0-c1, r0-r1:
     // its stage's frame, only on the tiles it owns.
     var base: u8 = explode.stage[explode.cur_slot]
-    base = EXP_FIRST + (base << 3) + base           // the frame's first tile: 9 a frame
+    base = art.EXP_FIRST + (base << 3) + base           // the frame's first tile: 9 a frame
     var tr: u8 = explode.r0
     while true {
         var a: u8 = tr - r + 1
@@ -644,7 +425,7 @@ fn put_cell(col: u8, top: u8, g: ptr u8, stride: u8) {
 
 fn put_glyph(row: u8, col: u8, g: u8) {
     // Glyph g at char cell (row, col) on both pages.
-    put_cell(col, cell_top[row], addr(font) + g, GLYPHS)
+    put_cell(col, cell_top[row], addr(art.font) + g, art.GLYPHS)
 }
 
 fn put_icon(col: u8, icon: u8) {
@@ -655,7 +436,7 @@ fn put_icon(col: u8, icon: u8) {
 
 fn page_icon(row: u8, col: u8, icon: u8) {
     // A HUD icon at a char cell, on both pages.
-    put_cell(col, cell_top[row], addr(icon_gfx) + (icon << 3) - icon, 1)
+    put_cell(col, cell_top[row], addr(art.icon_gfx) + (icon << 3) - icon, 1)
 }
 
 fn set_tile(col: u8, row: u8, shape: u8, color: u8) {
@@ -677,7 +458,7 @@ fn message(row: u8, col: u8, s: ptr u8, color: u8) {
     // erases it. The colour is always white.
     var n: u8 = 0
     while s[n] != 0 {
-        glyphs[n] = glyph_code[s[n] & 63]
+        glyphs[n] = art.glyph_code[s[n] & 63]
         n += 1
     }
     put_glyphs(row, col, n)
@@ -685,7 +466,7 @@ fn message(row: u8, col: u8, s: ptr u8, color: u8) {
 
 fn put_glyphs(row: u8, col: u8, n: u8) {
     // glyphs[0..n] at a char row, line by line on both pages.
-    var f: ptr u8 = addr(font)
+    var f: ptr u8 = addr(art.font)
     var top: u8 = cell_top[row]
     for y in top..top + CELL_H {
         poll()
@@ -696,7 +477,7 @@ fn put_glyphs(row: u8, col: u8, n: u8) {
             dst[i] = b
             q[i] = b
         }
-        f += GLYPHS
+        f += art.GLYPHS
     }
     if row == 0 {
         for i in col..col + n {
@@ -722,14 +503,14 @@ fn hundreds_glyphs(bcd_mid: u8, bcd_lo: u8) -> u8 {
             lead = false
         }
         if !lead {
-            glyphs[n] = G_DIGITS + d
+            glyphs[n] = art.G_DIGITS + d
             n += 1
         }
     }
-    glyphs[n] = G_DIGITS
+    glyphs[n] = art.G_DIGITS
     n += 1
     if n > 1 {
-        glyphs[n] = G_DIGITS
+        glyphs[n] = art.G_DIGITS
         n += 1
     }
     return n
@@ -749,14 +530,14 @@ fn message_value(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8) -> u8 {
 
 fn message_score(row: u8, col: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
     // A score in hundreds (6 BCD digits) and "00" at a char row: 8 digits.
-    glyphs[0] = G_DIGITS + (bcd_hi >> 4)
-    glyphs[1] = G_DIGITS + (bcd_hi & 15)
-    glyphs[2] = G_DIGITS + (bcd_mid >> 4)
-    glyphs[3] = G_DIGITS + (bcd_mid & 15)
-    glyphs[4] = G_DIGITS + (bcd_lo >> 4)
-    glyphs[5] = G_DIGITS + (bcd_lo & 15)
-    glyphs[6] = G_DIGITS
-    glyphs[7] = G_DIGITS
+    glyphs[0] = art.G_DIGITS + (bcd_hi >> 4)
+    glyphs[1] = art.G_DIGITS + (bcd_hi & 15)
+    glyphs[2] = art.G_DIGITS + (bcd_mid >> 4)
+    glyphs[3] = art.G_DIGITS + (bcd_mid & 15)
+    glyphs[4] = art.G_DIGITS + (bcd_lo >> 4)
+    glyphs[5] = art.G_DIGITS + (bcd_lo & 15)
+    glyphs[6] = art.G_DIGITS
+    glyphs[7] = art.G_DIGITS
     put_glyphs(row, col, 8)
 }
 
@@ -790,9 +571,9 @@ var hud_shown: [u8; 40]             // the HUD's glyphs, so only digits that cha
 fn draw_hud() {
     hud_clear(0, 40)
     hud_text(1, addr(score_text))
-    put_icon(HUD_TIME_COL, ICON_TIME)
-    put_icon(HUD_MULT_COL, ICON_MULT)
-    put_icon(HUD_LIVES_COL, ICON_LIVES)
+    put_icon(HUD_TIME_COL, art.ICON_TIME)
+    put_icon(HUD_MULT_COL, art.ICON_MULT)
+    put_icon(HUD_LIVES_COL, art.ICON_LIVES)
 }
 
 fn hud_text(col: u8, s: ptr u8) {
@@ -810,53 +591,53 @@ fn hud_glyph(col: u8, g: u8) {
 
 fn hud_score(bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
     // Score in hundreds, 6 BCD digits, shown with a fixed "00": 8 digits.
-    hud_glyph(HUD_SCORE_COL, G_DIGITS + (bcd_hi >> 4))
-    hud_glyph(HUD_SCORE_COL + 1, G_DIGITS + (bcd_hi & 15))
-    hud_glyph(HUD_SCORE_COL + 2, G_DIGITS + (bcd_mid >> 4))
-    hud_glyph(HUD_SCORE_COL + 3, G_DIGITS + (bcd_mid & 15))
-    hud_glyph(HUD_SCORE_COL + 4, G_DIGITS + (bcd_lo >> 4))
-    hud_glyph(HUD_SCORE_COL + 5, G_DIGITS + (bcd_lo & 15))
-    hud_glyph(HUD_SCORE_COL + 6, G_DIGITS)
-    hud_glyph(HUD_SCORE_COL + 7, G_DIGITS)
+    hud_glyph(HUD_SCORE_COL, art.G_DIGITS + (bcd_hi >> 4))
+    hud_glyph(HUD_SCORE_COL + 1, art.G_DIGITS + (bcd_hi & 15))
+    hud_glyph(HUD_SCORE_COL + 2, art.G_DIGITS + (bcd_mid >> 4))
+    hud_glyph(HUD_SCORE_COL + 3, art.G_DIGITS + (bcd_mid & 15))
+    hud_glyph(HUD_SCORE_COL + 4, art.G_DIGITS + (bcd_lo >> 4))
+    hud_glyph(HUD_SCORE_COL + 5, art.G_DIGITS + (bcd_lo & 15))
+    hud_glyph(HUD_SCORE_COL + 6, art.G_DIGITS)
+    hud_glyph(HUD_SCORE_COL + 7, art.G_DIGITS)
 }
 
 fn hud_time(bcd: u8) {
-    hud_glyph(HUD_TIME_COL + 1, G_DIGITS + (bcd >> 4))
-    hud_glyph(HUD_TIME_COL + 2, G_DIGITS + (bcd & 15))
+    hud_glyph(HUD_TIME_COL + 1, art.G_DIGITS + (bcd >> 4))
+    hud_glyph(HUD_TIME_COL + 2, art.G_DIGITS + (bcd & 15))
 }
 
 fn hud_mult(n: u8) {
-    hud_glyph(HUD_MULT_COL + 1, G_DIGITS + n)
+    hud_glyph(HUD_MULT_COL + 1, art.G_DIGITS + n)
 }
 
 fn hud_lives(n: u8) {
-    hud_glyph(HUD_LIVES_COL + 1, G_DIGITS + n)
+    hud_glyph(HUD_LIVES_COL + 1, art.G_DIGITS + n)
 }
 
 fn hud_invincible(secs: u8) {
     // Seconds of invincibility left (spec section 9); 0 clears the field.
     if secs == 0 {
-        hud_glyph(HUD_INV_COL, G_SPACE)
-        hud_glyph(HUD_INV_COL + 1, G_SPACE)
+        hud_glyph(HUD_INV_COL, art.G_SPACE)
+        hud_glyph(HUD_INV_COL + 1, art.G_SPACE)
         return
     }
-    if hud_shown[HUD_INV_COL] != ICON_QUASAR | $80 {
-        put_icon(HUD_INV_COL, ICON_QUASAR)
-        hud_shown[HUD_INV_COL] = ICON_QUASAR | $80
+    if hud_shown[HUD_INV_COL] != art.ICON_QUASAR | $80 {
+        put_icon(HUD_INV_COL, art.ICON_QUASAR)
+        hud_shown[HUD_INV_COL] = art.ICON_QUASAR | $80
     }
-    hud_glyph(HUD_INV_COL + 1, G_DIGITS + secs)
+    hud_glyph(HUD_INV_COL + 1, art.G_DIGITS + secs)
 }
 
 fn hud_clear(col: u8, n: u8) {
     // n spaces at a column of the HUD row (PAUSED's columns after a pause).
     for c in col..col + n {
-        hud_glyph(c, G_SPACE)
+        hud_glyph(c, art.G_SPACE)
     }
 }
 
 const fn hex_glyph(d: int) -> int {
     if d < 10 {
-        return G_DIGITS + d
+        return art.G_DIGITS + d
     }
     return d - 10
 }

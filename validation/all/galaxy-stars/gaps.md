@@ -1406,9 +1406,9 @@ front end did not. 22,468 bytes of code and data (23,472 before), variables to `
 Roadmap V1, Galaxy Stars on the Apple II (branch `v1-galaxy-apple2`). `src/apple2/` provides the front end's
 interface; the shared modules and the C64 and Atari front ends are unchanged.
 
-- **It fits without an overlay** (the batch's first check): 24,810 bytes of code and data in `$0800-$1FF2` and
-  `$6000-$A8F6`, around both hi-res pages (the main file's memory block), variables to `$B861`, the tile map and cover
-  count at `$BD00`/`$BE00` (below ProDOS's global page). About 1.2 KB is left (`$B862-$BCFF`). Smashy smashy needed
+- **It fits without an overlay** (the batch's first check): 24,830 bytes of code and data in `$0800-$1FF2` and
+  `$6000-$A90A`, around both hi-res pages (the main file's memory block), variables to `$B961`, the tile map and cover
+  count at `$BD00`/`$BE00` (below ProDOS's global page). About 0.9 KB is left (`$B962-$BCFF`). Smashy smashy needed
   an overlay for its title and pages; Galaxy Stars' logic is smaller.
 - **The screen** is smashy smashy's: hi-res on both pages, the C64's screen scaled by 7/8 (a char cell is a byte by 7
   lines, a tile 2 bytes by 14 lines), everything drawn on the page not on show and shown whole; a tile that changes
@@ -1449,7 +1449,9 @@ interface; the shared modules and the C64 and Atari front ends are unchanged.
   such calls to Galaxy Stars' logic would keep these ticks, at the cost of a change to the shared modules (none of
   their bytes on the C64 and Atari). Left for the developer. On the title, 8 sprites take longer than a tick, so it
   runs slower (fewer ticks a second), most of all on a II+, where the drawing is past `MAX_SPENT`: the demo starts at
-  about frame 2,230 on a IIe and 3,340 on a II+ (at 60 Hz). The II+'s estimates `LOGIC` (24 units) and `DRAWN` (18)
+  about frame 2,230 on a IIe and 3,340 on a II+ (at 60 Hz). So the title reads the controls only every 7 to 9
+  frames while the logo builds (on a IIe to about frame 376, then every 3 to 4; on a II+ to about frame 500), and a
+  press of fire shorter than that can be missed; the scripted game holds fire for 12 frames. The II+'s estimates `LOGIC` (24 units) and `DRAWN` (18)
   are not measured yet.
 
 ### 35. A platform's main file copies `main()`

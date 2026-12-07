@@ -7,6 +7,7 @@ import score
 import player
 import quasar
 import assets
+import art
 
 // [TUNE] ticks each page is shown
 const HOW_FRAMES: u16 = 500         // 10 s
@@ -82,7 +83,7 @@ fn how_to_play() -> bool {
     video.set_tile(2, 2, video.star_char[1], video.star_color[1])
     video.set_tile(0, 5, video.SWELL_SMALL, video.SWELL_SMALL_COLOR)
     // the explosion's burst frame, 3 x 3 tiles at char rows 9-14, columns 2-7
-    var t: u8 = video.EXP_FIRST + 9
+    var t: u8 = art.EXP_FIRST + 9
     for ty in 4..7 {
         for tx in 1..4 {
             video.set_tile(tx, ty, t, 0)
@@ -106,9 +107,9 @@ fn scoring() -> bool {
     for i in 1..=score.CHAIN_STEPS {
         col += video.message_value(9, col, score.base_mid[i], score.base_lo[i]) + 1
     }
-    video.page_icon(12, ICON_COL, video.ICON_TIME)
-    video.page_icon(15, ICON_COL, video.ICON_MULT)
-    video.page_icon(18, ICON_COL, video.ICON_LIVES)
+    video.page_icon(12, ICON_COL, art.ICON_TIME)
+    video.page_icon(15, ICON_COL, art.ICON_MULT)
+    video.page_icon(18, ICON_COL, art.ICON_LIVES)
     video.message_value(18, TEXT_COL + 14, score.EXTRA_LIFE_FIRST >> 8, score.EXTRA_LIFE_FIRST & $FF)
     video.message_value(19, TEXT_COL + 11, score.EVERY_MID, score.EVERY_LO)
     return wait(SCORING_FRAMES, 255, SCORE_HOSTILE_Y, false)

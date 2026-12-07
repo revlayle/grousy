@@ -89,11 +89,12 @@ public partial class ValidationTests
     {
         // Step 2: fire on the title, then each direction of the joystick for 40 frames, without and with fire (a
         // boost hurls hostiles off the playfield, so objects reach its edges); the emulator's index check fails the
-        // run on a bad index. The game is played (its galaxy is set and its time runs).
+        // run on a bad index. The game is played (its galaxy is set and its time runs). Fire is held for 12 frames:
+        // while the logo builds, the title reads the controls only every 7 to 9 frames (gaps.md, "The ticks").
         var result = CompileGalaxyStarsForTheApple2();
         const int frames = 3000;
         byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];        // up, right, down, left (the C64's bits)
-        byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
+        byte Joystick(long f) => f < 100 ? (byte)0 : f < 112 ? (byte)16 : play[f / 40 % play.Length];
         byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
         Apple2Chips? chips = null;
         var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
@@ -128,10 +129,10 @@ public partial class ValidationTests
     [InlineData(312)]
     public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(int lines)
     {
-        // Step 3: in the scripted game of the test above, a IIe at 60 Hz loses at most 3 ticks over 1,000 frames of
-        // play (poll() sees nearly every vertical blank): 50 ticks a second. Reports how many ticks drew the sprites, the time
-        // from a drawing to the page shown (the wait for the tick included), and the longest stretches without a
-        // poll() (between which callers).
+        // Step 3: in the scripted game of the test above (with fire held 4 frames, not 12), a IIe at 60 Hz loses at
+        // most 3 ticks over 1,000 frames of play (poll() sees nearly every vertical blank): 50 ticks a second. Reports
+        // how many ticks drew the sprites, the time from a drawing to the page shown (the wait for the tick
+        // included), and the longest stretches without a poll() (between which callers).
         var result = CompileGalaxyStarsForTheApple2();
         const int from = 300, frames = 1000;
         byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
@@ -182,6 +183,7 @@ public partial class ValidationTests
             bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))) { FrameLines = lines });
         foreach (var (k, v) in gaps.OrderByDescending(g => g.Value.Max).Take(5)) output.WriteLine($"{k}: {v.Count} x, max {v.Max}");
         output.WriteLine($"{lines} lines: {ticks} ticks, {renders} drawings of the sprites, {renderSum / Math.Max(1, renders)} cycles on average, at most {renderMax}");
+        Assert.NotEqual(0x60, r.U8("score.time"));       // the game is played: the 4-frame press met a read of the title
         Assert.Equal(0, r.U8("demo.on"));
         // At 60 Hz nearly every tick is kept: the shared logic has no poll(), and between its calls to the front end
         // it can run past a whole vertical blank (gaps.md). At 50 Hz a tick is a whole frame (20,280 cycles), and a run of heavy ticks
