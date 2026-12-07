@@ -219,8 +219,9 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 // neither the interrupt's line nor the next a bad line (the VIC-II stops the CPU for 40 cycles on
 // every eighth line of the text area: lines $30-$F7 whose low 3 bits are vic.control1's vertical
 // scroll) nor sprites on them. The interrupt's line may not be 255 (inc of $D012 does not carry
-// into $D011). Its timing does not depend on where it is placed: straight-line waits, no indexed
-// accesses, and the one branch goes to the next instruction. Leaves interrupts disabled, as on
+// into $D011). Its timing does not depend on where it is placed: straight-line waits, indexed
+// accesses only with index 0 (which never cross a page), and the one branch goes to the next
+// instruction. Leaves interrupts disabled, as on
 // entry to the handler.
 interrupt fn stable() {
     asm {
@@ -252,16 +253,15 @@ private asm fn stable_second() {
     pla                             // drop the second interrupt's flags and return address
     pla
     pla
-    lda irq_handler                 // set_irq's handler back
+    ldy #0                          // lda has no zero-page,y form: 4 cycles wherever irq_handler is
+    lda irq_handler,y               // set_irq's handler back
     sta $FFFE
-    lda irq_handler+1
+    lda irq_handler+1,y
     sta $FFFF
     dec vic.raster                  // the compare line back to the handler's
     lda #1
     sta vic.irq_status              // acknowledge the second interrupt
     ldx vic.raster                  // this line
-    nop
-    nop
     nop
     nop
     cpx vic.raster                  // read on this line's last cycle, or the next line's first

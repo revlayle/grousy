@@ -180,4 +180,16 @@ public class StableRasterTests
         Assert.True(stores.Count >= 4);
         Assert.All(stores, s => Assert.Equal((103, 15), s));
     }
+
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void The_second_stage_reads_the_handler_in_4_cycles_wherever_it_is()
+    {
+        // irq_handler goes in zero page when there is room; lda zp would be 3 cycles and lda abs 4, which would move
+        // the line-boundary read. lda abs,y (no zero-page,y form for lda) with y = 0 is 4 cycles either way.
+        Stores(100, stable: true, pad: 0, out var result);
+        var loads = result.Listing.Split((char)10).Where(l => l.Contains("lda c64.irq_handler")).ToList();
+        Assert.Equal(2, loads.Count);
+        Assert.All(loads, l => Assert.Matches(@"\$[0-9A-F]{4}  B9 .. 00  lda c64\.irq_handler(\+1)?,y", l));
+    }
 }
