@@ -124,9 +124,9 @@ public partial class ValidationTests
     ];
 
     [Theory]
-    [InlineData(true, 262)]
-    [InlineData(true, 312)]
-    public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(bool iie, int lines)
+    [InlineData(262)]
+    [InlineData(312)]
+    public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(int lines)
     {
         // Step 3: in the scripted game of the test above, a IIe at 60 Hz loses at most 3 ticks over 1,000 frames of
         // play (poll() sees nearly every vertical blank): 50 ticks a second. Reports how many ticks drew the sprites, the time
@@ -177,9 +177,9 @@ public partial class ValidationTests
             last = now;
             return f >= from + frames;
         }
-        var r = Run.Of(result, maxCycles: (from + frames + 10) * (long)lines * Apple2Chips.LineCycles, setup: ram => Apple2Chips.Rom(ram, iie),
+        var r = Run.Of(result, maxCycles: (from + frames + 10) * (long)lines * Apple2Chips.LineCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
             standIns: true, until: Done,
-            bus: b => chips = new Apple2Chips(b, iie, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))) { FrameLines = lines });
+            bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))) { FrameLines = lines });
         foreach (var (k, v) in gaps.OrderByDescending(g => g.Value.Max).Take(5)) output.WriteLine($"{k}: {v.Count} x, max {v.Max}");
         output.WriteLine($"{lines} lines: {ticks} ticks, {renders} drawings of the sprites, {renderSum / Math.Max(1, renders)} cycles on average, at most {renderMax}");
         Assert.Equal(0, r.U8("demo.on"));
