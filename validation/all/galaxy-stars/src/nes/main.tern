@@ -1,0 +1,66 @@
+// Galaxy Stars' main file for the NES. Only the main file may have a memory block (spec 8.4), and the NES needs one:
+// the board is MMC1, for its 8 KB of RAM, since the logic's variables do not fit in the NES's 2 KB, and the program
+// is 32 KB: the fixed bank, and bank 0, which has the modules imported here with @ rom[0]. The startup code selects
+// bank 0 and it stays selected. The main file cannot be imported (spec 2.2), so main() and attract() are
+// ../main.tern's, copied: keep them the same.
+import video
+import input
+import score
+import sound
+import title @ rom[0]
+import pages @ rom[0]
+import demo @ rom[0]
+import game
+import art @ rom[0]
+
+memory {
+    cartridge mmc1 vertical         // two screens side by side, for the 320-pixel playfield
+    $8000..=$BFFF bank rom
+}
+
+// The shared logic writes digits as '0' + n into its screen"..." text: the C64's screen codes, which video.message()
+// turns into tiles.
+default encoding screen
+
+fn main() {
+    video.init()
+    sound.init()
+    score.init()
+    video.start_frame_irq()
+    while true {
+        attract()                   // seeds the RNG
+        game.new_game()
+        while true {
+            game.galaxy_start()
+            if !game.play() {
+                break
+            }
+            game.galaxy_clear()
+        }
+        score.update_high()
+        title.game_over()
+    }
+}
+
+fn attract() {
+    // TITLE, HOW TO PLAY and SCORING in turn until fire starts a game from any of them; then seed the RNG
+    // and switch back to the game's mode.
+    while true {
+        if title.run() {
+            break
+        }
+        if pages.how_to_play() {
+            break
+        }
+        if pages.scoring() {
+            break
+        }
+        if demo.run() {
+            break
+        }
+    }
+    video.wait_frame()
+    video.clear_screen()
+    video.game_mode()
+    input.seed_random()
+}

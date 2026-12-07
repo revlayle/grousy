@@ -1,0 +1,245 @@
+// The NES front end's sprites and camera: the 8 objects (the player, 6 hostiles, the quasar), each the C64's 24 x 21
+// frame as up to 3 x 2 sprites of 8 x 16, the split's marker, and the markers at the screen's edges for what is out
+// of view. The game writes shadows (set, hide); render() makes the sprite buffer from them, together with the scroll
+// position that goes with it, and the NMI handler shows both in the next vblank (smashy smashy's NES front end is
+// the model: examples/smashy-smashy/src/nes/sprites.tern).
+//
+// The PPU draws at most 8 sprites on a line, in the buffer's order: the split's marker, the player, the other
+// objects from a different one on each tick (so those left out on a crowded line flicker), and the markers last, so
+// they give way first.
+import nes
+import art
+import tilemap
+import video
+
+const OBJECTS: u8 = 8
+
+// ---- shadows, written by the game ----
+var x: [u16; OBJECTS]               // playfield position of the frame's top-left, a little negative at most (wrapped)
+var y: [u8; OBJECTS]                // likewise
+var frame: [u8; OBJECTS]            // the frame, from assets.SPR_PLAYER_0
+var palette: [u8; OBJECTS]
+var on: [bool; OBJECTS]
+var stale: bool                     // a shadow has changed since render()
+
+fn set(n: u8, f: u8, pal: u8, px: u16, py: u8) {
+    x[n] = px
+    y[n] = py
+    frame[n] = f
+    palette[n] = pal
+    on[n] = true
+    stale = true
+}
+
+fn hide(n: u8) {
+    on[n] = false
+    stale = true
+}
+
+fn reset() {
+    // No objects, and nothing in the buffer.
+    for n in 0..OBJECTS {
+        on[n] = false
+    }
+    begin()
+    end()
+}
+
+// ---- the camera ----
+// The scroll position of the screen's left edge, plus MARGIN: 0 to CAMERA_MAX. The playfield is 320 pixels wide and
+// the screen shows 256 of them and up to MARGIN empty ones past each end, so the player at a wall is not at the edge
+// of the picture, which a television may hide. The camera stays still while a message is on the playfield
+// (video.frozen()).
+const MARGIN: u8 = 8
+const CAMERA_MAX: u8 = 320 + 2 * MARGIN - 256
+// The player's frame in the middle of the screen: this much is left of it, with the margin.
+const CAMERA_LEFT: u16 = 128 - 12 - MARGIN
+var camera: u8
+
+// For the NMI handler, with the buffer.
+var building: bool                  // the buffer and these are being changed
+var scroll_x: u8
+var nametable: u8
+
+fn move_camera() {
+    if !video.split {
+        camera = MARGIN             // scroll 0
+        return
+    }
+    if video.frozen() {
+        return
+    }
+    camera = 0
+    if x[0] > CAMERA_LEFT && x[0] < $8000 {
+        camera = CAMERA_MAX
+        var c: u16 = x[0] - CAMERA_LEFT
+        if c < CAMERA_MAX {
+            camera = c as u8
+        }
+    }
+}
+
+fn left() -> u16 {
+    // The playfield's x at the screen's left edge (-MARGIN to 64 + MARGIN, wrapped).
+    return (camera as u16) - MARGIN
+}
+
+// ---- the sprite buffer ----
+const HIDDEN: u8 = $FF              // a y below the screen
+const TOP_LINE: u8 = video.HUD_ROW * 8 + 8      // no sprite starts above this line: the HUD's row is above it
+var next: u8                        // the next sprite of the buffer
+var used: u8                        // the sprites used last time, and the marker
+
+fn begin() {
+    // Start the buffer, with the split's marker and the scroll position.
+    building = true
+    stale = false
+    move_camera()
+    scroll_x = camera - MARGIN
+    nametable = 0
+    if camera < MARGIN {
+        nametable = nes.NAMETABLE_2400      // the empty columns to the left are the second nametable's last
+    }
+    nes.oam[0].y = HIDDEN
+    if video.split {
+        nes.oam[0].y = video.HUD_ROW * 8 - 1
+        nes.oam[0].tile = (art.SPR_SPLIT << 1) | 1
+        nes.oam[0].attributes = nes.BEHIND_BG
+        nes.oam[0].x = video.HUD_E_COL * 8
+    }
+    next = 1
+}
+
+fn add(sx: u8, line: u8, pair: u8, attributes: u8) {
+    // A sprite at screen x sx whose first line is `line` + 1. Bit 0 of an 8 x 16 sprite's tile is its table, $1000.
+    var i: u8 = next
+    if i == 64 {
+        return                      // the buffer is full
+    }
+    nes.oam[i].y = line
+    nes.oam[i].tile = (pair << 1) | 1
+    nes.oam[i].attributes = attributes
+    nes.oam[i].x = sx
+    next = i + 1
+}
+
+fn end() {
+    // Hide the sprites that were used last time and are not now.
+    var n: u8 = next
+    while n < used {
+        nes.oam[n].y = HIDDEN
+        n += 1
+    }
+    used = next
+    building = false
+}
+
+var first: u8 = 1                   // the object that comes after the player
+
+fn render() {
+    begin()
+    var l: u16 = left()
+    add_object(0, l)
+    var n: u8 = first
+    for _ in 1..OBJECTS {
+        add_object(n, l)
+        n += 1
+        if n == OBJECTS {
+            n = 1
+        }
+    }
+    first += 1
+    if first == OBJECTS {
+        first = 1
+    }
+    if video.split {
+        add_markers(l)
+    }
+    end()
+}
+
+fn add_object(n: u8, l: u16) {
+    // The object's sprites that are on the screen, below the HUD.
+    if !on[n] {
+        return
+    }
+    var f: u8 = frame[n]
+    var used_pairs: u8 = art.pairs_used[f]
+    var pair: u8 = (f << 2) + (f << 1)      // f * 6
+    var top: u8 = y[n] + video.PF_LINE      // the frame's first line, wrapped
+    var pal: u8 = palette[n]
+    for half in 0..2 {
+        var line: u8 = top + (half << 4)
+        var shown: bool = line >= TOP_LINE && line < 240
+        if y[n] >= 240 && line >= video.PF_LINE {
+            shown = false           // above the playfield: wrapped past 255
+        }
+        var sx: u16 = x[n] - l
+        for _ in 0..3 {
+            if shown && used_pairs & 1 != 0 && sx.hi == 0 {
+                add(sx.lo, line - 1, pair, pal)
+            }
+            used_pairs >>= 1
+            pair += 1
+            sx += 8
+        }
+    }
+}
+
+// ---- the markers at the screen's edges ----
+// A hostile or the quasar out of view on one side (none of its frame on the screen) has an arrow at that edge, at its
+// height; a tile row with a star out of view on one side (the star's middle off the screen) has a small star there.
+const RIGHT_X: u8 = 248
+
+fn add_markers(l: u16) {
+    var r: u16 = l + 256            // the playfield's x past the screen's right edge
+    for n in 1..OBJECTS {
+        if !on[n] {
+            continue
+        }
+        var pair: u8 = art.SPR_ARROW
+        var pal: u8 = art.S_MARKER
+        if n == OBJECTS - 1 {
+            pair = art.SPR_ARROW_Q
+        }
+        var line: u8 = y[n] + (video.PF_LINE + 10 - art.MARKER_H / 2)
+        if y[n] >= 200 {
+            continue                // above or below the playfield
+        }
+        var px: u16 = x[n] + 24
+        if px < $8000 && px <= l {
+            add(0, line - 1, pair, pal)
+        } else if x[n] < $8000 && x[n] >= r {
+            add(RIGHT_X, line - 1, pair, pal | nes.FLIP_X)
+        }
+    }
+    // Stars: the columns whose middle is off the screen on each side.
+    var first_in: u8 = 0            // the first column whose middle is on the screen
+    while first_in < tilemap.MAP_W && (first_in as u16 << 4) + 8 < l + 1 {
+        first_in += 1
+    }
+    var past: u8 = first_in         // the first column whose middle is past the right edge
+    while past < tilemap.MAP_W && (past as u16 << 4) + 8 < r {
+        past += 1
+    }
+    for row in 0..tilemap.MAP_H {
+        var line: u8 = video.PF_LINE + (row << 4) + (8 - 3) - 1
+        var i: u8 = tilemap.row_start[row]
+        var col: u8 = 0
+        while col < first_in {
+            if tilemap.tiles[i + col] != 0 {
+                add(0, line, art.SPR_STAR, art.S_MARKER)
+                break
+            }
+            col += 1
+        }
+        col = past
+        while col < tilemap.MAP_W {
+            if tilemap.tiles[i + col] != 0 {
+                add(RIGHT_X, line, art.SPR_STAR, art.S_MARKER | nes.FLIP_X)
+                break
+            }
+            col += 1
+        }
+    }
+}

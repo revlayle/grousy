@@ -1,0 +1,892 @@
+// The NES front end's screen: the playfield as background tiles in two nametables, the HUD above a split, the
+// messages, and the NMI handler, which also counts the ticks. The same interface as c64/video.tern (the README
+// lists it). smashy smashy's NES front end is the model (examples/smashy-smashy/src/nes/video.tern).
+//
+// The C64's playfield is 320 x 192 pixels and the NES's screen is 256 x 240, so the playfield is drawn at full size
+// in two nametables side by side and the screen scrolls across it with the player (sprites.tern has the camera).
+// The HUD's row does not scroll: the handler sets scroll 0 for it, waits for the PPU to draw sprite 0 (the split's
+// marker, behind the HUD's E), and sets the playfield's scroll in the empty row below it.
+//
+// The map's cells (2 x 2 tiles, 16 x 16 pixels) are the unit of drawing, since each can have its own palette. The
+// game's drawing goes to a copy of the playfield in RAM, and puts each cell that changed in a queue once. In each
+// vblank the handler sends the next few cells of the queue to the PPU.
+//
+// The game's messages on the playfield are centred on the screen, not the playfield (decision 2026-12-06): each line
+// goes to the column nearest the screen's centre, and the camera stays still while one is shown.
+import mem
+import nes
+import art
+import assets
+import tilemap
+import stars
+import explode
+import hostiles
+import input
+import sound
+import sprites
+
+// ---- colours ----
+// A tile's colour: its palette (art.P_*) in bits 0-1, and the variant of a star's characters in bits 2-3 (0 its own
+// colour, OWN_ORANGE, OWN_WHITE).
+const OWN_ORANGE: u8 = 4
+const OWN_WHITE: u8 = 8
+const YELLOW: u8 = art.P_YELLOW
+const BLUE: u8 = art.P_BLUE
+const PURPLE: u8 = art.P_PURPLE
+const GREEN: u8 = art.P_GREEN
+const WHITE: u8 = art.P_YELLOW | OWN_WHITE
+const ORANGE: u8 = art.P_YELLOW | OWN_ORANGE
+// A C64 colour as a tile's colour: yellow, cyan (and blue, light blue), purple, green, white; red and orange are
+// orange.
+const fn color_of(c: int) -> int {
+    if c == 1 {
+        return WHITE
+    }
+    if c == 3 || c == 6 || c == 14 {
+        return BLUE
+    }
+    if c == 4 {
+        return PURPLE
+    }
+    if c == 5 || c == 13 {
+        return GREEN
+    }
+    if c == 2 || c == 8 || c == 10 {
+        return ORANGE
+    }
+    return YELLOW
+}
+
+// The colours the shared modules pass to the sprites: the C64's.
+const MSG_COLOR: u8 = 1             // messages are white; the argument is not used
+const PLAYER_COLOR: u8 = 7          // yellow, as on the C64
+data player_glow: [u8; _] = [1, 7, 8, 7]
+data player_die: [u8; _] = [1, 2, 7, 0]
+data player_invincible: [u8; _] = [1, 7, 13, 3, 14, 4, 10, 8]
+const QUASAR_COLOR: u8 = 14
+const HOSTILE_COLOR: u8 = 2
+
+// ---- the screen's layout, inside what a television shows ----
+// Char row 0 (the HUD) is nametable row 2, row 3 is empty, and char rows 1-24 (the playfield) are rows 4-27.
+const HUD_ROW = 2
+const FIRST_ROW = 4
+const PF_LINE: u8 = FIRST_ROW * 8   // the playfield's first line
+const MAP_W: u8 = tilemap.MAP_W
+const MAP_H: u8 = tilemap.MAP_H
+const CELLS: u8 = MAP_W * MAP_H
+
+// tilemap.tiles and explode.cover: at the top of the board's RAM.
+const TILES_AT = $7E00
+const COVER_AT = $7F00
+
+// Each cell's place in the PPU: its first tile's address, and its attribute byte (16 x 16 cells, four to a byte).
+const fn cell_address(i: int) -> int {
+    var col = i % 20
+    return $2000 + col / 16 * $400 + (FIRST_ROW + i / 20 * 2) * 32 + col % 16 * 2
+}
+data cell_lo: [u8; CELLS] = [cell_address(i) & $FF for i in 0..CELLS]
+data cell_hi: [u8; CELLS] = [cell_address(i) >> 8 for i in 0..CELLS]
+data attr_lo: [u8; CELLS] = [$C8 + i / 40 * 8 + i % 20 % 16 / 2 for i in 0..CELLS]
+data attr_of: [u8; CELLS] = [i / 40 * 10 + i % 20 / 2 for i in 0..CELLS]        // its place in `attr`
+const ATTRS: u8 = 60
+
+// ---- the copy of the playfield ----
+var top_left: [u8; CELLS]
+var top_right: [u8; CELLS]
+var bottom_left: [u8; CELLS]
+var bottom_right: [u8; CELLS]
+var attr: [u8; ATTRS]
+var waiting: [bool; CELLS]          // the cell is in the queue
+var queue: [u8; 256]                // cells to send, from queue[tail] up to queue[head] (the indexes wrap)
+var head: u8
+var tail: u8
+
+fn changed(cell: u8) {
+    // After the cell's copy is written: the handler may send a cell while it is being changed, and then it is
+    // sent again.
+    if !waiting[cell] {
+        waiting[cell] = true
+        queue[head] = cell
+        head += 1
+    }
+}
+
+// ---- what the tiles show ----
+var specks: [u8; CELLS]             // 0 = none, else (speck kind + 1) << 2 | quarter (0 TL, 1 TR, 2 BL, 3 BR)
+const SPECK_KINDS: u8 = 5
+// star kind -> its shape (art.star_tiles) and colour (stars.shown_char and stars.shown hold them)
+data star_char: [u8; _] = [0, 1, 2, 3, 4, 5, 6, 7]
+const STAR_KINDS: u8 = len(star_char)
+data kind_c64: [u8; STAR_KINDS] = [assets.TILE_STAR_0_COLOR, assets.TILE_STAR_1_COLOR, assets.TILE_STAR_2_COLOR,
+                                   assets.TILE_STAR_3_COLOR, assets.TILE_STAR_4_COLOR, assets.TILE_STAR_5_COLOR,
+                                   assets.TILE_STAR_6_COLOR, assets.TILE_STAR_7_COLOR]
+data star_color: [u8; STAR_KINDS] = [color_of(kind_c64[k]) for k in 0..STAR_KINDS]
+// Hit feedback (spec section 12), as the C64's: mostly yellow then white; yellow and white stars white or yellow,
+// then cyan.
+const fn hit1(c: int) -> int {
+    if c == 7 {
+        return WHITE
+    }
+    return YELLOW
+}
+const fn hit2(c: int) -> int {
+    if c == 1 || c == 7 {
+        return BLUE
+    }
+    return WHITE
+}
+data star_hit1: [u8; STAR_KINDS] = [hit1(kind_c64[k]) for k in 0..STAR_KINDS]
+data star_hit2: [u8; STAR_KINDS] = [hit2(kind_c64[k]) for k in 0..STAR_KINDS]
+const SWELL_SMALL: u8 = 8
+const SWELL_SMALL_COLOR: u8 = YELLOW
+const SWELL_BIG: u8 = 9
+const SWELL_BIG_COLOR: u8 = WHITE
+const WARNING_COLOR: u8 = ORANGE    // turning hostile: the C64's red; the star's own colour turns orange
+const EXPLODE_COLOR: u8 = YELLOW
+
+fn init() {
+    // The startup code leaves rendering and the NMI off.
+    input.init()
+    nes.hide_sprites()
+    art.load()
+    clear_screen()
+}
+
+// ---- modes ----
+var split: bool                     // the HUD's row does not scroll, and the camera follows the player
+var started: bool                   // start_frame_irq() has turned the NMI on
+
+fn clear_screen() {
+    // An empty screen, in the mode it has. With rendering and the NMI off, since it takes longer than vblank. The
+    // handler turns rendering on again in the next vblank.
+    nes.ppu.ctrl = 0
+    nes.render_off()
+    sprites.reset()
+    mem.fill(addr(hud), art.SPACE, len(hud))
+    hud_changed = false
+    hud_sent = false
+    mem.fill(addr(waiting) as ptr u8, 0, CELLS)
+    head = 0
+    tail = 0
+    mem.fill(addr(top_left), art.SPACE, CELLS)
+    mem.fill(addr(top_right), art.SPACE, CELLS)
+    mem.fill(addr(bottom_left), art.SPACE, CELLS)
+    mem.fill(addr(bottom_right), art.SPACE, CELLS)
+    mem.fill(addr(attr), BLUE * $55, ATTRS)
+    mem.fill(addr(specks), 0, CELLS)
+    no_text()
+
+    nes.ppu_copy(addr(art.palette), $3F00, 32)
+    player_rgb = art.palette[16 + 1]
+    rgb_changed = false
+    nes.ppu_fill($2000, art.SPACE, 960)
+    nes.ppu_fill($23C0, BLUE * $55, 64)
+    nes.ppu_fill($2400, art.SPACE, 960)
+    nes.ppu_fill($27C0, BLUE * $55, 64)
+    // The HUD's icons in colour 1: the lives yellow, the quasar blue. Rows 2-3 are the low half of attribute row 0.
+    nes.ppu_address($23C0 + HUD_INV_X / 4)
+    nes.ppu.value = (art.P_BLUE << 6) | (art.P_BLUE << 4)
+    nes.ppu_address($23C0 + HUD_LIVES_X / 4)
+    nes.ppu.value = (art.P_YELLOW << 6) | (art.P_YELLOW << 4)
+    if started {
+        nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16
+    }
+}
+
+fn game_mode() {
+    // The split and the camera, for the game and the demo.
+    split = true
+}
+
+fn title_mode() {
+    // The title and the pages: no split, and the playfield's left 32 columns on show.
+    split = false
+}
+
+// ---- tiles ----
+data quarter: [u8; 4] = [$03, $0C, $30, $C0]        // a cell's bits in its attribute byte: by row and column, 0 or 1
+data fill: [u8; 4] = [$00, $55, $AA, $FF]           // a palette in all four places
+
+fn set_palette(cell: u8, col: u8, row: u8, p: u8) {
+    var bits: u8 = quarter[((row & 1) << 1) | (col & 1)]
+    var a: u8 = attr_of[cell]
+    attr[a] = (attr[a] & ~bits) | (fill[p] & bits)
+}
+
+fn put_star(cell: u8, col: u8, row: u8, shape: u8, color: u8) {
+    // A star's shape (0-9) in a colour.
+    set_palette(cell, col, row, color & 3)
+    var v: u8 = color >> 2
+    var t: u8 = (v << 5) + (v << 3) + (shape << 2)       // (v * 10 + shape) * 4
+    top_left[cell] = art.star_tiles[t]
+    top_right[cell] = art.star_tiles[t + 1]
+    bottom_left[cell] = art.star_tiles[t + 2]
+    bottom_right[cell] = art.star_tiles[t + 3]
+    changed(cell)
+}
+
+fn put_empty(cell: u8, col: u8, row: u8) {
+    // Empty space, with its speck in one quarter.
+    set_palette(cell, col, row, BLUE)
+    top_left[cell] = art.SPACE
+    top_right[cell] = art.SPACE
+    bottom_left[cell] = art.SPACE
+    bottom_right[cell] = art.SPACE
+    var sp: u8 = specks[cell]
+    if sp != 0 {
+        var t: u8 = art.speck_tiles[(sp >> 2) - 1]
+        match sp & 3 {
+            0 => top_left[cell] = t
+            1 => top_right[cell] = t
+            2 => bottom_left[cell] = t
+            _ => bottom_right[cell] = t
+        }
+    }
+    changed(cell)
+}
+
+fn draw_tile(col: u8, row: u8) {
+    // One tile from the tile map: a star, or empty space with its speck.
+    var cell: u8 = tilemap.row_start[row] + col
+    var t: u8 = tilemap.tiles[cell]
+    if t == 0 {
+        put_empty(cell, col, row)
+        return
+    }
+    put_star(cell, col, row, stars.shown_char[t - 1], stars.shown[t - 1])
+}
+
+fn color_tile(c: u8, r: u8, co: u8) {
+    // A star's tile in colour co, its shape unchanged (stars.set_color).
+    var cell: u8 = tilemap.row_start[r] + c
+    put_star(cell, c, r, stars.shown_char[tilemap.tiles[cell] - 1], co)
+}
+
+fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
+    // A star's tile with shape ch and colour co (stars.set_look).
+    put_star(tilemap.row_start[r] + c, c, r, ch, co)
+}
+
+fn draw_playfield() {
+    // The whole map (no message kept).
+    no_text()
+    for row in 0..MAP_H {
+        for col in 0..MAP_W {
+            draw_tile(col, row)
+        }
+    }
+}
+
+// ---- explosions (explode.tern): 3 x 3 tiles of art, the newest explosion's frame on each tile ----
+var owner: [u8; CELLS]              // slot of the newest explosion over each tile
+
+fn put_explosion(cell: u8, col: u8, row: u8, t: u8) {
+    // Tile t of art.exp_tiles' frames: (frame * 9 + tile) * 4.
+    set_palette(cell, col, row, EXPLODE_COLOR)
+    top_left[cell] = art.exp_tiles[t]
+    top_right[cell] = art.exp_tiles[t + 1]
+    bottom_left[cell] = art.exp_tiles[t + 2]
+    bottom_right[cell] = art.exp_tiles[t + 3]
+    changed(cell)
+}
+
+fn explosion_start(c: u8, r: u8) -> u8 {
+    // Explosion start (explode.start), the tiles of the area c0-c1, r0-r1 (set by explode.area_at) around centre
+    // tile (c, r): the flash art, one more in explode.cover, explode.cur_slot in owner, and the stars there listed
+    // in explode.caught_stars. Returns how many stars.
+    var n: u8 = 0
+    var tr: u8 = explode.r0
+    while true {
+        var a: u8 = tr - r + 1      // the art's tile row, 0-2
+        var t: u8 = ((a << 1) + a + explode.c0 - c + 1) << 2
+        var cell: u8 = tilemap.row_start[tr] + explode.c0
+        var tc: u8 = explode.c0
+        while true {
+            explode.cover[cell] += 1
+            owner[cell] = explode.cur_slot
+            var s: u8 = tilemap.tiles[cell]
+            if s != 0 {
+                explode.caught_stars[n] = s - 1
+                n += 1
+            }
+            put_explosion(cell, tc, tr, t)
+            if tc == explode.c1 {
+                break
+            }
+            tc += 1
+            t += 4
+            cell += 1
+        }
+        if tr == explode.r1 {
+            break
+        }
+        tr += 1
+    }
+    return n
+}
+
+fn explosion_step(c: u8, r: u8) {
+    // Animation step of explosion explode.cur_slot (explode.step) around centre tile (c, r), area c0-c1, r0-r1:
+    // its stage's frame, only on the tiles it owns.
+    var base: u8 = explode.stage[explode.cur_slot]
+    base = (base << 5) + (base << 2)                    // the frame's first: 36 a frame
+    var tr: u8 = explode.r0
+    while true {
+        var a: u8 = tr - r + 1
+        var t: u8 = (((a << 1) + a + explode.c0 - c + 1) << 2) + base
+        var cell: u8 = tilemap.row_start[tr] + explode.c0
+        var tc: u8 = explode.c0
+        while true {
+            if owner[cell] == explode.cur_slot {
+                put_explosion(cell, tc, tr, t)
+            }
+            if tc == explode.c1 {
+                break
+            }
+            tc += 1
+            t += 4
+            cell += 1
+        }
+        if tr == explode.r1 {
+            break
+        }
+        tr += 1
+    }
+}
+
+// ---- text over the playfield ----
+fn put_char(row: u8, col: u8, ch: u8) {
+    // One tile, at char row 1-24 and column 0-39, if it is not there already.
+    var r: u8 = row - 1
+    var cell: u8 = tilemap.row_start[r >> 1] + (col >> 1)
+    if r & 1 == 0 {
+        if col & 1 == 0 {
+            if top_left[cell] == ch { return }
+            top_left[cell] = ch
+        } else {
+            if top_right[cell] == ch { return }
+            top_right[cell] = ch
+        }
+    } else {
+        if col & 1 == 0 {
+            if bottom_left[cell] == ch { return }
+            bottom_left[cell] = ch
+        } else {
+            if bottom_right[cell] == ch { return }
+            bottom_right[cell] = ch
+        }
+    }
+    changed(cell)
+}
+
+// The messages' lines. The shared logic places them on the playfield's 40 columns; here each line is moved by
+// `row_shift` columns, to the column nearest the screen's centre (at most 4 pixels off). A second message on the
+// same row (the time bonus after TIME BONUS, the high score after HIGH SCORE) joins the line, which is centred again
+// as a whole. The camera stays still while a char row has text (frozen()), so the shift stays right.
+const NO_GLYPH: u8 = 255
+var glyphs: [u8; 40]                // the message being shown
+var row_text: [bool; 25]            // char rows with text on the playfield
+var row_shift: [u8; 25]
+var text_rows: u8
+var line_row: u8                    // the last line: its row (0 = none), first column, width and glyphs
+var line_col: u8
+var line_n: u8
+var line_glyphs: [u8; 40]
+
+fn frozen() -> bool {
+    return text_rows != 0
+}
+
+fn no_text() {
+    mem.fill(addr(row_text) as ptr u8, 0, len(row_text))
+    text_rows = 0
+    line_row = 0
+}
+
+fn centred(col: u8, n: u8) -> u8 {
+    // The shift that puts n columns from col nearest the screen's centre (none without the split).
+    if !split {
+        return 0
+    }
+    sprites.move_camera()
+    var v: u16 = (sprites.camera as u16) + (128 + 4 - sprites.MARGIN)    // the screen's centre + 4, in the playfield
+    var half: u16 = (n as u16) << 2
+    var c: u8 = 0
+    if v > half {
+        c = ((v - half) >> 3) as u8
+    }
+    if c > MAP_W * 2 - n {
+        c = MAP_W * 2 - n
+    }
+    return c - col
+}
+
+fn draw_line(row: u8, shift: u8) {
+    // The last line's glyphs at a shift.
+    var c: u8 = line_col + shift
+    for i in 0..line_n {
+        var g: u8 = line_glyphs[i]
+        if g != NO_GLYPH {
+            put_char(row, c, g)
+        }
+        c += 1
+    }
+}
+
+fn erase_line(row: u8, shift: u8) {
+    // The tiles under the last line at a shift.
+    var c: u8 = line_col + shift
+    for tcol in c >> 1..=(c + line_n - 1) >> 1 {
+        draw_tile(tcol, (row - 1) >> 1)
+    }
+}
+
+fn show_text(row: u8, col: u8, n: u8) {
+    // glyphs[0..n] at a char row and column of the C64's screen: the HUD's, or the playfield's, centred.
+    if row == 0 {
+        for i in 0..n {
+            hud[hud_col[col + i]] = glyphs[i]
+        }
+        hud_changed = true
+        return
+    }
+    if row != line_row || !row_text[row] {
+        line_row = row
+        line_col = col
+        line_n = 0
+    }
+    // Join the line: from the first column to the last of both, with gaps between them.
+    var first: u8 = line_col
+    if col < first {
+        first = col
+    }
+    var end: u8 = line_col + line_n
+    if col + n > end {
+        end = col + n
+    }
+    var joined: [u8; 40]
+    for i in 0..end - first {
+        joined[i] = NO_GLYPH
+    }
+    for i in 0..line_n {
+        joined[line_col - first + i] = line_glyphs[i]
+    }
+    for i in 0..n {
+        joined[col - first + i] = glyphs[i]
+    }
+    var shift: u8 = centred(first, end - first)
+    if row_text[row] && shift != row_shift[row] {
+        erase_line(row, row_shift[row])
+    }
+    if !row_text[row] {
+        row_text[row] = true
+        text_rows += 1
+    }
+    line_col = first
+    line_n = end - first
+    mem.copy(addr(line_glyphs), addr(joined), line_n)
+    row_shift[row] = shift
+    draw_line(row, shift)
+}
+
+fn message(row: u8, col: u8, s: ptr u8, color: u8) {
+    // Text (screen codes, ending in a 0 byte) at a char row. draw_playfield() or restore_tiles() erases it. Always
+    // white.
+    var n: u8 = 0
+    while s[n] != 0 {
+        glyphs[n] = art.glyph_tile[s[n] & 63]
+        n += 1
+    }
+    show_text(row, col, n)
+}
+
+fn restore_tiles(row: u8, col: u8, n: u8) {
+    // Redraw the tiles under n chars of a message at char row 1-24 from col, where it was shown.
+    var c: u8 = col + row_shift[row]
+    for tcol in c >> 1..=(c + n - 1) >> 1 {
+        draw_tile(tcol, (row - 1) >> 1)
+    }
+    if row_text[row] {
+        row_text[row] = false
+        text_rows -= 1
+    }
+    if line_row == row {
+        line_row = 0
+    }
+}
+
+fn hundreds_glyphs(bcd_mid: u8, bcd_lo: u8) -> u8 {
+    // A value in hundreds (4 BCD digits) without leading zeros, then "00" (just "0" for 0), into glyphs. Returns
+    // how many.
+    var n: u8 = 0
+    var lead: bool = true
+    for k in 0..4 {
+        var d: u8 = bcd_lo & 15
+        match k {
+            0 => d = bcd_mid >> 4
+            1 => d = bcd_mid & 15
+            2 => d = bcd_lo >> 4
+            _ => {}
+        }
+        if d != 0 {
+            lead = false
+        }
+        if !lead {
+            glyphs[n] = digit_tile[d]
+            n += 1
+        }
+    }
+    glyphs[n] = digit_tile[0]
+    n += 1
+    if n > 1 {
+        glyphs[n] = digit_tile[0]
+        n += 1
+    }
+    return n
+}
+
+fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
+    // A value in hundreds as a message at a char row (the time bonus).
+    show_text(row, col, hundreds_glyphs(bcd_mid, bcd_lo))
+}
+
+fn score_glyphs(at: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // A score in hundreds (6 BCD digits) and "00" as 8 glyphs from glyphs[at].
+    glyphs[at] = digit_tile[bcd_hi >> 4]
+    glyphs[at + 1] = digit_tile[bcd_hi & 15]
+    glyphs[at + 2] = digit_tile[bcd_mid >> 4]
+    glyphs[at + 3] = digit_tile[bcd_mid & 15]
+    glyphs[at + 4] = digit_tile[bcd_lo >> 4]
+    glyphs[at + 5] = digit_tile[bcd_lo & 15]
+    glyphs[at + 6] = digit_tile[0]
+    glyphs[at + 7] = digit_tile[0]
+}
+
+fn message_score(row: u8, col: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // A score in hundreds and "00" at a char row: 8 digits (the title's).
+    score_glyphs(0, bcd_hi, bcd_mid, bcd_lo)
+    show_text(row, col, 8)
+}
+
+// ---- the HUD's row: SCORE 00000000 ... T60 X1 L3, in 32 columns ----
+// The shared logic writes to the C64's 40 columns; each goes to one of the NES's 32 (hud_col): SCORE and its digits
+// to 0-13, DEMO, PAUSED and the invincibility to 15-22, the time to 23-25, the multiplier to 27-28 and the lives to
+// 30-31.
+const fn hud_column(c: int) -> int {
+    if c == 0 {
+        return 0
+    }
+    if c <= 25 {
+        return c - 1
+    }
+    if c <= 30 {
+        return c - 4
+    }
+    if c <= 34 {
+        return c - 5
+    }
+    return min(c - 6, 31)
+}
+data hud_col: [u8; 40] = [hud_column(c) for c in 0..40]
+const HUD_SCORE_COL: u8 = 7         // 8 digits (the C64's columns)
+const HUD_TIME_COL: u8 = 27         // icon, then 2 digits
+const HUD_MULT_COL: u8 = 32         // icon, then 1 digit
+const HUD_LIVES_COL: u8 = 36        // icon, then 1 digit
+const HUD_INV_COL: u8 = 20          // invincibility: icon, then seconds left; in the free columns 18-23 (PAUSED)
+const HUD_E_COL: u8 = hud_column(5) // the E of SCORE, which the split's marker is behind
+const HUD_INV_X = hud_column(HUD_INV_COL)
+const HUD_LIVES_X = hud_column(HUD_LIVES_COL)
+data digit_tile: [u8; 10] = [art.glyph_tile[$30 + d] for d in 0..10]
+
+data score_text = screen"SCORE\0"
+var hud: [u8; 32]
+var hud_changed: bool
+var hud_sent: bool                  // the HUD is on the screen, so the split has something to hit
+
+fn hud_put(col: u8, t: u8) {
+    // Tile t at a C64 column of the HUD.
+    hud[hud_col[col]] = t
+    hud_changed = true
+}
+
+fn draw_hud() {
+    hud_clear(0, 40)
+    hud_text(1, addr(score_text))
+    hud_put(HUD_TIME_COL, art.ICON_TIME)
+    hud_put(HUD_MULT_COL, art.ICON_MULT)
+    hud_put(HUD_LIVES_COL, art.ICON_LIVES)
+}
+
+fn hud_text(col: u8, s: ptr u8) {
+    // Text ending in a 0 byte, at a column of the HUD row.
+    message(0, col, s, MSG_COLOR)
+}
+
+fn hud_score(bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // Score in hundreds, 6 BCD digits, shown with a fixed "00": 8 digits.
+    score_glyphs(0, bcd_hi, bcd_mid, bcd_lo)
+    show_text(0, HUD_SCORE_COL, 8)
+}
+
+fn hud_time(bcd: u8) {
+    hud_put(HUD_TIME_COL + 1, digit_tile[bcd >> 4])
+    hud_put(HUD_TIME_COL + 2, digit_tile[bcd & 15])
+}
+
+fn hud_mult(n: u8) {
+    hud_put(HUD_MULT_COL + 1, digit_tile[n])
+}
+
+fn hud_lives(n: u8) {
+    hud_put(HUD_LIVES_COL + 1, digit_tile[n])
+}
+
+fn hud_invincible(secs: u8) {
+    // Seconds of invincibility left (spec section 9); 0 clears the field.
+    if secs == 0 {
+        hud_put(HUD_INV_COL, art.SPACE)
+        hud_put(HUD_INV_COL + 1, art.SPACE)
+        return
+    }
+    hud_put(HUD_INV_COL, art.ICON_QUASAR)
+    hud_put(HUD_INV_COL + 1, digit_tile[secs])
+}
+
+fn hud_clear(col: u8, n: u8) {
+    // n spaces at a column of the HUD row (PAUSED's columns after a pause).
+    for c in col..col + n {
+        hud_put(c, art.SPACE)
+    }
+}
+
+const fn hex_glyph(d: int) -> int {
+    if d < 10 {
+        return art.glyph_tile[$30 + d]
+    }
+    return art.glyph_tile[d - 9]
+}
+data hex_digit: [u8; 16] = [hex_glyph(d) for d in 0..16]
+
+fn hud_hex8(col: u8, v: u8) {
+    hud_put(col, hex_digit[v >> 4])
+    hud_put(col + 1, hex_digit[v & 15])
+}
+
+fn test_readout(x: u16, y: u8) {
+    // game.TEST: the tick count in hex at the top right, and the player's x and y in HUD columns 18-23.
+    hud_hex8(38, frames)
+    hud_hex8(18, x.hi)
+    hud_hex8(20, x.lo)
+    hud_hex8(22, y)
+}
+
+// ---- sprites (sprites.tern) ----
+var player_rgb: u8                  // the player's colour, sent in the next vblank after rgb_changed
+var rgb_changed: bool
+
+fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
+    // Playfield coordinates of the C64 frame's top-left. Object 0 is the player, in any colour; 7 the quasar.
+    var pal: u8 = art.S_HOSTILE
+    if n == 0 {
+        pal = art.S_PLAYER
+        var rgb: u8 = art.c64_rgb[color & 15]
+        if rgb != player_rgb {
+            player_rgb = rgb
+            rgb_changed = true
+        }
+    } else if n == sprites.OBJECTS - 1 {
+        pal = art.S_QUASAR
+    }
+    sprites.set(n, frame - assets.SPR_PLAYER_0, pal, px, py)
+}
+
+fn hide_sprite(n: u8) {
+    sprites.hide(n)
+}
+
+fn hide_sprites() {
+    for n in 0..sprites.OBJECTS {
+        sprites.hide(n)
+    }
+}
+
+fn draw_hostiles() {
+    // The hostiles in use (hostiles.draw; sprite = slot + 1): the frame starts BOX_INSET px up and left of the box.
+    for s in 0..hostiles.MAX {
+        if hostiles.state[s] != 0 {
+            set_sprite(s + 1, assets.SPR_HOSTILE_0 + hostiles.anim_frame[s], HOSTILE_COLOR,
+                       hostiles.x[s] - hostiles.BOX_INSET, hostiles.y[s] - hostiles.BOX_INSET)
+        }
+    }
+}
+
+// ---- the frame: the NMI handler ----
+var scroll_x: u8                    // what the handler shows, set by sprites.render() with the sprites
+var nametable: u8
+
+// The game runs 50 ticks a second, as on the C64 (question 190's rule): on a 60 Hz NES every sixth frame has no
+// tick. A long tick borrows from the next one, at most MAX_OWED.
+var ntsc: bool
+var skip: u8                        // 60 Hz: frames since the last one with no tick, 0-5
+var owed: u8
+var frames: u8                      // counts ticks
+const MAX_OWED: u8 = 2
+
+// In each vblank: how many cells are sent, and how many fewer when the HUD or a colour is sent. On a 60 Hz NES
+// vblank is 2,273 cycles.
+const CELLS_PER_FRAME: u8 = 9
+const HUD_CELLS: u8 = 3
+const RGB_CELLS: u8 = 1
+
+// Writes n bytes from src to the PPU, 8 cycles each.
+const fn send(src: label, n: int) {
+    for i in 0..n {
+        emit {
+            lda src + i
+            sta $2007
+        }
+    }
+}
+
+interrupt fn nmi() {
+    // In vblank: the sprites with their scroll (not while render() is changing them), the player's colour, the HUD
+    // and cells, then the scroll position, last.
+    if !sprites.building {
+        nes.vblank()
+        scroll_x = sprites.scroll_x
+        nametable = sprites.nametable
+    }
+    var n: u8 = CELLS_PER_FRAME
+    asm {
+        bit $2002                   // the next write to $2006 is the high byte
+    }
+    if rgb_changed {
+        rgb_changed = false
+        n -= RGB_CELLS
+        nes.ppu.address = $3F
+        nes.ppu.address = $11
+        nes.ppu.value = player_rgb
+    }
+    if hud_changed {
+        hud_changed = false
+        hud_sent = split
+        n -= HUD_CELLS
+        nes.ppu.address = (($2000 + HUD_ROW * 32) >> 8)
+        nes.ppu.address = (($2000 + HUD_ROW * 32) & $FF)
+        asm {
+            send(addr(hud), 32)
+        }
+    }
+    while tail != head && n != 0 {
+        send_cell(queue[tail])
+        tail += 1
+        n -= 1
+    }
+    if hud_sent {
+        nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16
+        nes.scroll(0, 0)
+    } else {
+        nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16 | nametable
+        nes.scroll(scroll_x, 0)
+    }
+    nes.render_on()
+
+    tick()
+    if hud_sent {
+        wait_split()
+        nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16 | nametable
+        nes.scroll(scroll_x, 0)
+    }
+}
+data nmi_vector: u16 @ $FFFA = addr(nmi)
+
+inline fn send_cell(cell: u8) {
+    waiting[cell] = false
+    nes.ppu.address = cell_hi[cell]
+    nes.ppu.address = cell_lo[cell]
+    nes.ppu.value = top_left[cell]
+    nes.ppu.value = top_right[cell]
+    nes.ppu.address = cell_hi[cell]
+    nes.ppu.address = cell_lo[cell] | 32
+    nes.ppu.value = bottom_left[cell]
+    nes.ppu.value = bottom_right[cell]
+    nes.ppu.address = cell_hi[cell] | 3
+    nes.ppu.address = attr_lo[cell]
+    nes.ppu.value = attr[attr_of[cell]]
+}
+
+fn tick() {
+    // Count this frame's tick, if it has one.
+    if ntsc {
+        skip += 1
+        if skip == 6 {
+            skip = 0
+            return
+        }
+    }
+    sound.step()
+    frames += 1
+    if owed < MAX_OWED {
+        owed += 1
+    }
+}
+
+// The marker is sprite 0, and its pixels are at the last line of the HUD's letters.
+// The waits end by themselves if the marker is not drawn, as in a first frame: after about 11,000 cycles each, which
+// is longer than from the start of vblank to the marker, also at 50 Hz.
+const SPLIT_TRIES: u16 = 500
+
+fn wait_split() {
+    // Wait for sprite 0's hit: first for the last frame's to be cleared at the end of vblank. Then to the end of
+    // the line, so that the HUD's last line does not move. The next 9 lines are empty.
+    var tries: u16 = SPLIT_TRIES
+    while nes.ppu.status & nes.SPRITE0_HIT != 0 {
+        tries -= 1
+        if tries == 0 {
+            return
+        }
+    }
+    tries = SPLIT_TRIES
+    while nes.ppu.status & nes.SPRITE0_HIT == 0 {
+        tries -= 1
+        if tries == 0 {
+            return
+        }
+    }
+    asm {
+        ldx #24                     // about 120 cycles
+    .delay:
+        dex
+        bne .delay
+    }
+}
+
+// Passes of start_frame_irq()'s loop in a frame: fewer than this on a 60 Hz NES, more on a 50 Hz one.
+const PASSES_60HZ: u16 = 1800
+
+fn start_frame_irq() {
+    // Turns the NMI on, then times a frame: 29,781 cycles at 60 Hz, 33,248 (or 35,464 on a clone) at 50 Hz.
+    started = true
+    nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16
+    nes.wait_frame()
+    var passes: u16 = 0
+    var f: u8 = nes.frames
+    while nes.frames == f {
+        passes += 1
+    }
+    ntsc = passes < PASSES_60HZ
+}
+
+fn wait_frame() {
+    // Once a tick: the sprites to show, then the wait for the tick.
+    sprites.render()
+    wait_tick()
+}
+
+fn wait_tick() {
+    // As wait_frame(), for a screen that draws its own sprites.
+    while owed == 0 {
+        input.count_wait()
+    }
+    owed -= 1
+}

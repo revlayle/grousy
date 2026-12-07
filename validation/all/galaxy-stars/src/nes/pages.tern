@@ -1,0 +1,9 @@
+// HOW TO PLAY and SCORING (spec section 11). Not on the NES yet: each returns at once.
+
+fn how_to_play() -> bool {
+    return false
+}
+
+fn scoring() -> bool {
+    return false
+}

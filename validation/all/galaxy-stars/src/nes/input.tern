@@ -1,0 +1,96 @@
+// Controller 1, with edge detection. The same interface as c64/input.tern (the demo's pilot included). A or B is
+// fire, and Start is the C64's Run/Stop (pause); fire or Start starts a game from the title and the pages.
+import nes
+import demo
+import stars
+
+// joystick bits, 1 = active, as the C64's port bits
+const UP: u8 = 0b00001
+const DOWN: u8 = 0b00010
+const LEFT: u8 = 0b00100
+const RIGHT: u8 = 0b01000
+const FIRE: u8 = 0b10000
+const STOP: u8 = 0b100000           // Start, in the same bit set
+
+var held: u8                        // bits held this tick
+var pressed: u8                     // bits that went from released to held this tick
+var prev: u8
+var pilot: bool
+var real_pressed: u8                // pilot on: presses on the real pad
+var real_prev: u8
+
+var reads: u16                      // counts reads, for seed_random()
+var waited: u16                     // passes of the waits for a tick with no button that starts a game, likewise
+
+fn init() { }
+
+fn read() {
+    reads += 1
+    var b: u8 = nes.pad(1)
+    var joy: u8 = 0
+    if b & (nes.BTN_A | nes.BTN_B) != 0 {
+        joy = FIRE
+    }
+    if b & nes.BTN_START != 0 {
+        joy |= STOP
+    }
+    if b & nes.BTN_UP != 0 {
+        joy |= UP
+    }
+    if b & nes.BTN_DOWN != 0 {
+        joy |= DOWN
+    }
+    if b & nes.BTN_LEFT != 0 {
+        joy |= LEFT
+    }
+    if b & nes.BTN_RIGHT != 0 {
+        joy |= RIGHT
+    }
+    if pilot {
+        real_pressed = joy & ~real_prev
+        real_prev = joy
+        if real_pressed & (FIRE | STOP) != 0 {
+            demo.quit = true
+        }
+        joy = demo.steer()
+    }
+    pressed = joy & ~prev
+    held = joy
+    prev = joy
+}
+
+fn start_pressed() -> bool {
+    // The title and the pages: fire or Start starts a game.
+    return pressed & (FIRE | STOP) != 0
+}
+
+fn start_pilot() {
+    real_prev = prev                // a button held from before is not a press
+    real_pressed = 0
+    pilot = true
+}
+
+fn stop_pilot() {
+    // Back to the pad: what it holds now is not a new press on the next page.
+    pilot = false
+    prev = real_prev
+    held = real_prev
+    pressed = 0
+}
+
+fn count_wait() {
+    // In each pass of video's waits for a tick: the count stops when a button that starts a game goes down, so it
+    // has the time of the press within the wait, not only the tick that reads it.
+    if nes.pad(1) & (nes.BTN_A | nes.BTN_B | nes.BTN_START) == 0 {
+        waited += 1
+    }
+}
+
+fn seed_random() {
+    // Seed the stars' random numbers when a game starts: the NES has no timer to read, so from the reads since the
+    // start and the passes of the waits for a tick.
+    stars.rnd_a = reads.lo
+    stars.rnd_b = waited.lo
+    stars.rnd_c = waited.hi
+    stars.rnd_x = reads.hi ^ waited.lo
+}
