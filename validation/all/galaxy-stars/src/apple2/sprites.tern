@@ -240,13 +240,22 @@ fn draw(n: u8, k: u8) {
     var at: u16 = frame[n] as u16
     at = (at << 4) + (at << 1)                  // frame * 18
     var s: u16 = shift[n] as u16 << 7
-    draw_lines(video.PF_TOP + top, video.back + c, addr(left) + at, addr(middle) + at, addr(right) + at,
-               addr(stays) + s, addr(moves) + s)
+    // In two halves, with a poll() between: a whole object takes longer than the vertical blank (video.tern).
+    var l: ptr u8 = addr(left) + at
+    var m: ptr u8 = addr(middle) + at
+    var r: ptr u8 = addr(right) + at
+    var base: u16 = video.back + c
+    draw_lines(video.PF_TOP + top, base, l, m, r, addr(stays) + s, addr(moves) + s)
+    video.poll()
+    draw_lines(video.PF_TOP + top + HALF, base, l + HALF, m + HALF, r + HALF, addr(stays) + s, addr(moves) + s)
 }
 
+const HALF: u8 = HEIGHT / 2
+
 fn draw_lines(top: u8, base: u16, l: ptr u8, m: ptr u8, r: ptr u8, stay: ptr u8, move: ptr u8) {
+    // HALF lines of an object.
     var yy: u8 = top
-    for i in 0..HEIGHT {
+    for i in 0..HALF {
         dst = video.line_addr[yy] + base
         var a: u8 = l[i]
         var b: u8 = m[i]

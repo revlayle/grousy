@@ -105,6 +105,9 @@ public partial class ValidationTests
         Assert.NotEqual(0x60, r.U8("score.time"));
     }
 
+    private static string NameIn(CompileResult result, int address) =>
+        result.Symbols.Where(s => s.Value <= address && !s.Key.Contains("._")).OrderByDescending(s => s.Value).Select(s => s.Key).FirstOrDefault() ?? "?";
+
     private static (string, IEnumerable<string>)[] GalaxyApple2State(Run r) =>
     [
         ("state", [$"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
@@ -117,4 +120,72 @@ public partial class ValidationTests
         ("tiles (video.look: star shapes 0-9, explosions 10-36, FF empty)", Rows(r.Ram, r.Address("video.look"), 240, 20, 0xFF)),
         ("tiles (video.tint)", Rows(r.Ram, r.Address("video.tint"), 240, 20, 0xFF)),
     ];
+
+    [Theory]
+    [InlineData(true, 262)]
+    [InlineData(true, 312)]
+    public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(bool iie, int lines)
+    {
+        // Step 3: in the scripted game of the test above, a IIe at 60 Hz loses no tick (poll() sees every vertical
+        // blank) over 1,000 frames of play: 50 ticks a second. Reports how many ticks drew the sprites, the time
+        // from a drawing to the page shown (the wait for the tick included), and the longest stretches without a
+        // poll() (between which callers).
+        var result = CompileGalaxyStarsForTheApple2();
+        const int from = 300, frames = 1000;
+        byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
+        byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
+        byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
+        Apple2Chips? chips = null;
+        int ticksAt = result.Symbols["video.frames"], renderAt = result.Symbols["sprites.render"], showAt = result.Symbols["video.show"];
+        int ticks = 0, renders = 0;
+        long renderStart = 0, renderMax = 0, renderSum = 0;
+        byte last = 0;
+        int pollAt = result.Symbols["video.poll"];
+        long lastPoll = 0; int lastCaller = 0;
+        string Name(int a) => NameIn(result, a);
+        var gaps = new Dictionary<string, (int Count, long Max)>();
+        bool Done(Run run)
+        {
+            long f = chips!.Frame;
+            if (run.Cpu.PC == pollAt && f >= from)
+            {
+                int caller = (run.Ram.Bytes[0x101 + run.Cpu.SP] | run.Ram.Bytes[0x102 + run.Cpu.SP] << 8) - 2;
+                long gap = run.Cpu.Cycles - lastPoll;
+                if (gap > 4000 && lastPoll != 0)
+                {
+                    string key = $"{Name(lastCaller)} -> {Name(caller)}";
+                    var g = gaps.GetValueOrDefault(key);
+                    gaps[key] = (g.Count + 1, Math.Max(g.Max, gap));
+                }
+                lastPoll = run.Cpu.Cycles; lastCaller = caller;
+            }
+            byte now = run.Ram.Bytes[ticksAt];
+            if (f >= from && f < from + frames)
+            {
+                ticks += (byte)(now - last);
+                if (run.Cpu.PC == renderAt) { renders++; renderStart = run.Cpu.Cycles; }
+                if (run.Cpu.PC == showAt && renderStart != 0)
+                {
+                    long c = run.Cpu.Cycles - renderStart;
+                    renderSum += c;
+                    renderMax = Math.Max(renderMax, c);
+                    renderStart = 0;
+                }
+            }
+            last = now;
+            return f >= from + frames;
+        }
+        var r = Run.Of(result, maxCycles: (from + frames + 10) * (long)lines * Apple2Chips.LineCycles, setup: ram => Apple2Chips.Rom(ram, iie),
+            standIns: true, until: Done,
+            bus: b => chips = new Apple2Chips(b, iie, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))) { FrameLines = lines });
+        foreach (var (k, v) in gaps.OrderByDescending(g => g.Value.Max).Take(5)) output.WriteLine($"{k}: {v.Count} x, max {v.Max}");
+        output.WriteLine($"{lines} lines: {ticks} ticks, {renders} drawings of the sprites, {renderSum / Math.Max(1, renders)} cycles on average, at most {renderMax}");
+        Assert.Equal(0, r.U8("demo.on"));
+        // At 60 Hz every tick is kept. At 50 Hz a tick is a whole frame (20,280 cycles), and a run of heavy ticks
+        // (explosions over the sprites) can owe more than MAX_OWED: about 1% are lost.
+        if (lines == 262)
+            Assert.Equal(frames * 5 / 6, ticks);
+        else
+            Assert.InRange(ticks, frames * 98 / 100, frames);
+    }
 }

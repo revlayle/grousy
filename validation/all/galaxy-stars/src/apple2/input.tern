@@ -124,6 +124,7 @@ fn read() {
     pressed = joy & ~prev
     held = joy
     prev = joy
+    video.poll()                    // the joystick takes up to 2,200 cycles, and the game's logic follows
 }
 
 fn start_pilot() {
