@@ -125,4 +125,254 @@ public partial class ValidationTests
         Assert.True(r.U8("stars.count") > 0);
         CheckNesTiming(chips, NesTiming(machine));
     }
+
+    /// <summary>The player's places (its box's x) in the tests of the messages: at both walls, and 8 in a row around the
+    /// middle, one for each place of the camera between two columns.</summary>
+    private static readonly int[] GalaxyMessagePlaces = [0, 144, 145, 146, 147, 148, 149, 150, 151, 307];
+
+    /// <summary>Puts the player at x: its box, and its frame's shadow, which the camera follows.</summary>
+    private static void SetGalaxyNesPlayerX(Run run, int x)
+    {
+        (run.Ram.Bytes[run.Address("player.x")], run.Ram.Bytes[run.Address("player.x") + 1]) = ((byte)x, (byte)(x >> 8));
+        int frame = x - 4, at = run.Address("sprites.x");      // 8 u16s: their low bytes, then their high bytes
+        (run.Ram.Bytes[at], run.Ram.Bytes[at + 8]) = ((byte)frame, (byte)(frame >> 8));
+    }
+
+    /// <summary>Char row (1-24) of a nametable as text, from the glyphs' tiles (art.glyph_tile); a tile that is both a
+    /// letter and a digit (O and 0) reads as the letter.</summary>
+    private static string GalaxyNesText(Run run, int row, int table = 0)
+    {
+        var chars = new Dictionary<int, char>();
+        int glyphs = run.Address("art.glyph_tile");
+        foreach (int s in Enumerable.Range(0x30, 10).Concat(Enumerable.Range(1, 26)))
+            chars[run.Ram.Bytes[glyphs + s]] = s < 27 ? (char)(s + 64) : (char)s;
+        chars[0] = ' ';
+        return new([.. run.Nes!.Nametable(table)[row + 3].Select(t => chars.TryGetValue(t, out char c) ? c : '#')]);
+    }
+
+    /// <summary>The place of text in char row 1-24 of the two nametables (its column, 0-63), and how many pixels its centre
+    /// is to the right of the screen's, with the scroll that the last whole frame's playfield had.</summary>
+    private static (int Column, int Off, int Scroll) GalaxyNesMessage(Run run, NesChips chips, int row, string pattern)
+    {
+        string line = GalaxyNesText(run, row) + GalaxyNesText(run, row, 1);
+        var matches = System.Text.RegularExpressions.Regex.Matches(line, pattern);
+        Assert.True(matches.Count == 1, $"'{pattern}' in row {row}: {line}");
+        var match = matches[0];
+        var shown = chips.Scrolls.Last(s => s.Frame < chips.Frame);
+        int scroll = shown.Nametable * 256 + shown.X;
+        if (scroll >= 504) scroll -= 512;       // the empty columns to the left of the playfield
+        return (match.Index, match.Index * 8 + match.Length * 4 - scroll - 128, scroll);
+    }
+
+    /// <summary>The PPU's tiles and palettes that do not match the map, once the queue is empty and with no explosion:
+    /// each cell's four tiles (a star's shape in its colour, or empty space with its speck) and its bits of the
+    /// attributes.</summary>
+    private static List<string> WrongGalaxyNesBackground(Run run)
+    {
+        var nes = run.Nes!;
+        var wrong = new List<string>();
+        int starTiles = run.Address("art.star_tiles"), speckTiles = run.Address("art.speck_tiles");
+        for (int cell = 0; cell < 240; cell++)
+        {
+            int col = cell % 20, row = cell / 20, value = run.U8("tilemap.tiles", cell);
+            var expected = new byte[4];
+            int palette = 1;                    // art.P_BLUE: empty space and its specks
+            if (value == 0)
+            {
+                int speck = run.U8("video.specks", cell);
+                if (speck != 0) expected[speck & 3] = run.Ram.Bytes[speckTiles + (speck >> 2) - 1];
+            }
+            else
+            {
+                int shape = run.U8("stars.shown_char", value - 1), color = run.U8("stars.shown", value - 1);
+                palette = color & 3;
+                for (int q = 0; q < 4; q++) expected[q] = run.Ram.Bytes[starTiles + ((color >> 2) * 10 + shape) * 4 + q];
+            }
+            int table = 0x2000 + col / 16 * 0x400, x = col % 16 * 2, y = 4 + row * 2;
+            byte[] shown = [.. new[] { 0, 1, 32, 33 }.Select(i => nes.Ppu[nes.Map(table + y * 32 + x + i)])];
+            int attribute = nes.Ppu[nes.Map(table + 0x3C0 + y / 4 * 8 + x / 4)] >> ((y / 2 % 2 * 2 + x / 2 % 2) * 2) & 3;
+            if (!shown.SequenceEqual(expected) || attribute != palette)
+                wrong.Add($"cell {col}, {row} (tile {value}): {string.Join(" ", shown)} in palette {attribute}, not {string.Join(" ", expected)} in {palette}");
+        }
+        return wrong;
+    }
+
+    [Theory]
+    [InlineData("ntsc")]
+    [InlineData("pal")]
+    public void Galaxy_stars_centres_its_messages_on_the_screen_on_the_nes(string machine)
+    {
+        // Decision 2026-12-06: GALAXY nn, GALAXY CLEAR, and TIME BONUS with its value as one line, are at most 4 pixels
+        // from the screen's centre, with the player at both walls and at each place of the camera between two columns
+        // in the middle (one galaxy each, cleared at once). The camera is still while a message shows, and after
+        // GALAXY nn and after the clear's next playfield every tile is the map's again.
+        var result = GalaxyForTheNes.Value;
+        int start = result.Symbols["game.galaxy_start"], play = result.Symbols["game.play"], clear = result.Symbols["game.galaxy_clear"];
+        int draw = result.Symbols["player.draw"], waits = result.Symbols["sprites.render"];
+        int place = 0, step = -1;               // waits since galaxy_start or galaxy_clear; -1: in neither
+        bool starting = false, checkMap = false;
+        int camera = -1;
+        var offs = new List<int>();
+        var scrolls = new List<int>();
+        var wrong = new List<string>();
+        var (r, chips) = RunGalaxyOnTheNes(5000, NesTiming(machine), f => f is >= 60 and < 66 ? PadA : (byte)0, (run, c) =>
+        {
+            int pc = run.Cpu.PC;
+            if (pc == start) (starting, step, camera) = (true, 0, -1);
+            if (pc == draw && starting && step == 0) SetGalaxyNesPlayerX(run, GalaxyMessagePlaces[place]);
+            if (pc == play) (starting, step, checkMap) = (false, -1, true);
+            if (pc == clear)
+            {
+                (step, camera) = (0, -1);
+                SetGalaxyNesPlayerX(run, GalaxyMessagePlaces[place]);
+            }
+            if (pc != waits) return false;
+            if (checkMap && run.U8("video.head") == run.U8("video.tail"))
+            {
+                checkMap = false;
+                wrong.AddRange(WrongGalaxyNesBackground(run).Select(w => $"after GALAXY nn at {GalaxyMessagePlaces[place]}: {w}"));
+                run.Ram.Bytes[run.Address("stars.left")] = 0;       // then the galaxy is clear
+            }
+            if (step < 0) return false;
+            step++;
+            if (run.U8("video.text_rows") != 0)
+            {
+                if (camera < 0) camera = run.U8("sprites.camera");
+                if (run.U8("sprites.camera") != camera) wrong.Add($"the camera moved under a message at {GalaxyMessagePlaces[place]}");
+            }
+            if (step == 60 && run.U8("video.head") == run.U8("video.tail"))
+            {
+                if (starting)
+                {
+                    var (_, off, scroll) = GalaxyNesMessage(run, c, 9, "GALAXY [0-9O]{2}");
+                    offs.Add(off);
+                    scrolls.Add(scroll);
+                }
+                else
+                {
+                    offs.Add(GalaxyNesMessage(run, c, 10, "GALAXY CLEAR").Off);
+                    offs.Add(GalaxyNesMessage(run, c, 12, "TIME BONUS.[0-9O]+").Off);
+                    place++;
+                }
+            }
+            return place == GalaxyMessagePlaces.Length;
+        });
+        output.WriteLine($"{machine}: scrolls {string.Join(" ", scrolls)}, pixels off {string.Join(" ", offs)}");
+        foreach (var w in wrong.Take(10)) output.WriteLine(w);
+        Assert.Equal(GalaxyMessagePlaces.Length, place);
+        Assert.Equal([-8, 24, 25, 26, 27, 28, 29, 30, 31, 72], scrolls);
+        Assert.All(offs, off => Assert.InRange(off, -4, 4));
+        Assert.Equal(3 * GalaxyMessagePlaces.Length, offs.Count);
+        Assert.Empty(wrong);
+        Assert.Empty(r.IndexErrors);
+        CheckNesTiming(chips, NesTiming(machine));
+    }
+
+    [Fact]
+    public void Galaxy_stars_centres_the_game_over_on_the_screen_on_the_nes()
+    {
+        // The same for GAME OVER, and for HIGH SCORE with its score as one line, with the player at both walls and in
+        // the middle: the last life is lost at once in each game.
+        var result = GalaxyForTheNes.Value;
+        int play = result.Symbols["game.play"], over = result.Symbols["title.game_over"], waits = result.Symbols["sprites.render"];
+        int[] places = [0, 147, 307];
+        int place = 0, shown = -1;
+        var offs = new List<int>();
+        var (r, chips) = RunGalaxyOnTheNes(8000, NesChips.Ntsc, f => shown < 0 && f % 60 < 8 ? PadA : shown > 60 && shown < 66 ? PadA : (byte)0, (run, c) =>
+        {
+            int pc = run.Cpu.PC;
+            if (pc == play) run.Ram.Bytes[run.Address("player.gone")] = 1;
+            if (pc == over)
+            {
+                shown = 0;
+                SetGalaxyNesPlayerX(run, places[place]);
+            }
+            if (pc == result.Symbols["title.run"]) shown = -1;
+            if (pc != waits || shown < 0) return false;
+            if (++shown == 40)
+            {
+                Assert.Equal(run.U8("video.head"), run.U8("video.tail"));
+                offs.Add(GalaxyNesMessage(run, c, 10, "GAME OVER").Off);
+                offs.Add(GalaxyNesMessage(run, c, 13, "HIGH SCORE.[0-9O]{8}").Off);
+                place++;
+            }
+            return place == places.Length;
+        });
+        output.WriteLine($"pixels off {string.Join(" ", offs)}");
+        Assert.Equal(places.Length, place);
+        Assert.All(offs, off => Assert.InRange(off, -4, 4));
+        Assert.Empty(r.IndexErrors);
+    }
+
+    [Fact]
+    public void Galaxy_stars_marks_what_is_out_of_view_on_the_nes()
+    {
+        // Decision 2026-12-06: with the player at one wall, a hostile and the quasar past the other edge of the screen,
+        // and a star in the far column, have markers at that edge, at their heights; and on the other side when the
+        // player is at the other wall. The markers come after the objects in the sprite buffer.
+        var result = GalaxyForTheNes.Value;
+        int render = result.Symbols["sprites.render"], waits = result.Symbols["sprites.render"], play = result.Symbols["game.play"];
+        bool playing = false;
+        int ticks = 0;
+        var found = new List<string>();
+        RunGalaxyOnTheNes(1500, NesChips.Ntsc, f => f is >= 60 and < 66 ? PadA : (byte)0, (run, _) =>
+        {
+            int pc = run.Cpu.PC;
+            if (pc == play) playing = true;
+            if (!playing) return false;
+            bool right = ticks < 10;            // the markers on the right, then on the left
+            if (pc == waits && ++ticks is 10 or 20)
+            {
+                // The buffer made by the last render().
+                right = ticks == 10;
+                var oam = Enumerable.Range(0, 64).Select(i => (Y: run.U8("nes.oam", i * 4), Tile: run.U8("nes.oam", i * 4 + 1),
+                    Attributes: run.U8("nes.oam", i * 4 + 2), X: run.U8("nes.oam", i * 4 + 3))).Where(s => s.Y < 239).ToList();
+                int edge = right ? 248 : 0, flip = right ? 0x40 : 0, firstMarker = oam.FindIndex(s => s.Tile >= 241 && s.Tile < 247);
+                Assert.True(oam.Skip(firstMarker).All(s => s.Tile >= 241 && s.Tile < 247), "a marker before an object");
+                foreach (var (name, y, tile) in new[] { ("hostile", 40 + 32 + 10 - 3 - 1, 241), ("quasar", 120 + 32 + 10 - 3 - 1, 243), ("star", 32 + 5 * 16 + 5 - 1, 245) })
+                    if (oam.Contains(((byte)y, (byte)tile, (byte)(3 | flip), (byte)edge))) found.Add($"{name} {(right ? "right" : "left")}");
+                right = ticks < 10;
+            }
+            if (pc == render)
+            {
+                SetGalaxyNesPlayerX(run, right ? 0 : 307);
+                int x = right ? 300 : 0, at = run.Address("sprites.x");
+                foreach (var (n, y) in new[] { (1, 40), (7, 120) })
+                {
+                    (run.Ram.Bytes[at + n], run.Ram.Bytes[at + 8 + n]) = ((byte)x, (byte)(x >> 8));
+                    run.Ram.Bytes[run.Address("sprites.y") + n] = (byte)y;
+                    run.Ram.Bytes[run.Address("sprites.on") + n] = 1;
+                    run.Ram.Bytes[run.Address("sprites.frame") + n] = 6;
+                }
+                run.Ram.Bytes[run.Address("tilemap.tiles") + 5 * 20 + (right ? 19 : 0)] = 1;
+            }
+            return ticks == 20;
+        });
+        Assert.Equal(["hostile right", "quasar right", "star right", "hostile left", "quasar left", "star left"], found);
+    }
+
+    [Fact]
+    public void Galaxy_stars_keeps_its_hud_on_the_screen_on_the_nes()
+    {
+        // Decision 2026-12-06: the HUD is whole within the screen's 32 columns, in nametable row 2 (lines 16-23, out of
+        // the top and bottom 8), its fields apart: SCORE and its 8 digits, the time, the multiplier and the lives.
+        var result = GalaxyForTheNes.Value;
+        int play = result.Symbols["game.play"], waits = result.Symbols["sprites.render"];
+        int ticks = -1;
+        var (r, _) = RunGalaxyOnTheNes(1500, NesChips.Ntsc, f => f is >= 60 and < 66 ? PadA : (byte)0, (run, _) =>
+        {
+            if (run.Cpu.PC == play && ticks < 0) ticks = 0;     // play()'s loop starts at its first instruction
+            return ticks >= 0 && run.Cpu.PC == waits && ++ticks == 20;
+        });
+        byte[] row = r.Nes!.Nametable(0)[2];
+        int Glyph(char c) => r.U8("art.glyph_tile", c >= 'A' ? c - 64 : c);
+        Assert.Equal("SCORE".Select(Glyph), row[0..5].Select(t => (int)t));
+        Assert.Equal(Enumerable.Repeat(Glyph('0'), 8), row[6..14].Select(t => (int)t));
+        var digits = "0123456789".Select(Glyph).ToList();
+        Assert.All(row[24..26], t => Assert.Contains(t, digits));
+        Assert.Equal(Glyph('1'), row[28]);
+        Assert.Equal(Glyph('3'), row[31]);
+        Assert.All(new[] { 23, 27, 30 }, c => Assert.DoesNotContain(row[c], new byte[] { 0, (byte)Glyph('0') }));     // the icons
+        Assert.All(r.Nes.Nametable(0)[0].Concat(r.Nes.Nametable(0)[1]), t => Assert.Equal(0, t));
+    }
 }

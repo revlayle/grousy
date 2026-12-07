@@ -153,7 +153,7 @@ fn render() {
         first = 1
     }
     if video.split {
-        add_markers(l)
+        add_markers()
     }
     end()
 }
@@ -191,35 +191,31 @@ fn add_object(n: u8, l: u16) {
 // height; a tile row with a star out of view on one side (the star's middle off the screen) has a small star there.
 const RIGHT_X: u8 = 248
 
-fn add_markers(l: u16) {
-    var r: u16 = l + 256            // the playfield's x past the screen's right edge
+fn add_markers() {
+    // In playfield x plus MARGIN, so that nothing is negative: the screen shows camera to camera + 255.
     for n in 1..OBJECTS {
-        if !on[n] {
-            continue
+        if !on[n] || y[n] >= 200 {
+            continue                // hidden, or above or below the playfield
         }
         var pair: u8 = art.SPR_ARROW
-        var pal: u8 = art.S_MARKER
         if n == OBJECTS - 1 {
             pair = art.SPR_ARROW_Q
         }
         var line: u8 = y[n] + (video.PF_LINE + 10 - art.MARKER_H / 2)
-        if y[n] >= 200 {
-            continue                // above or below the playfield
-        }
-        var px: u16 = x[n] + 24
-        if px < $8000 && px <= l {
-            add(0, line - 1, pair, pal)
-        } else if x[n] < $8000 && x[n] >= r {
-            add(RIGHT_X, line - 1, pair, pal | nes.FLIP_X)
+        var px: u16 = x[n] + MARGIN
+        if px >= $8000 || px + 24 <= camera as u16 {
+            add(0, line - 1, pair, art.S_MARKER)
+        } else if px >= (camera as u16) + 256 {
+            add(RIGHT_X, line - 1, pair, art.S_MARKER | nes.FLIP_X)
         }
     }
     // Stars: the columns whose middle is off the screen on each side.
     var first_in: u8 = 0            // the first column whose middle is on the screen
-    while first_in < tilemap.MAP_W && (first_in as u16 << 4) + 8 < l + 1 {
+    while first_in < tilemap.MAP_W && (first_in << 4) + (8 + MARGIN) < camera {
         first_in += 1
     }
     var past: u8 = first_in         // the first column whose middle is past the right edge
-    while past < tilemap.MAP_W && (past as u16 << 4) + 8 < r {
+    while past < tilemap.MAP_W && (past as u16 << 4) + (8 + MARGIN) < (camera as u16) + 256 {
         past += 1
     }
     for row in 0..tilemap.MAP_H {
