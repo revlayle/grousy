@@ -1406,9 +1406,11 @@ front end did not. 22,468 bytes of code and data (23,472 before), variables to `
 Roadmap V1, Galaxy Stars on the Apple II (branch `v1-galaxy-apple2`). `src/apple2/` provides the front end's
 interface; the shared modules and the C64 and Atari front ends are unchanged.
 
-- **It fits without an overlay** (the batch's first check): 24,830 bytes of code and data in `$0800-$1FF2` and
-  `$6000-$A90A`, around both hi-res pages (the main file's memory block), variables to `$B961`, the tile map and cover
-  count at `$BD00`/`$BE00` (below ProDOS's global page). About 0.9 KB is left (`$B962-$BCFF`). Smashy smashy needed
+- **It fits without an overlay** (the batch's first check): 25,592 bytes of code and data in `$0800-$1FF5` and
+  `$6000-$AC01`, around both hi-res pages (the main file's memory block), variables from `$AD00` to `$BC6D`, the tile
+  map and cover count at `$BD00`/`$BE00` (below ProDOS's global page). After the developer's AppleWin findings only
+  146 bytes are left (`$BC6E-$BCFF`), and 10 in `$0800-$1FFF`; the next addition may need the program's layout
+  looked at again (24,830 bytes and 0.9 KB left before them). Smashy smashy needed
   an overlay for its title and pages; Galaxy Stars' logic is smaller.
 - **The screen** is smashy smashy's: hi-res on both pages, the C64's screen scaled by 7/8 (a char cell is a byte by 7
   lines, a tile 2 bytes by 14 lines), everything drawn on the page not on show and shown whole; a tile that changes
@@ -1421,7 +1423,9 @@ interface; the shared modules and the C64 and Atari front ends are unchanged.
   the star's own colour where not, since orange and violet or green cannot share a byte) and its own colour. Hits:
   orange then white (white and yellow stars: white or orange, then blue), as the C64's yellow then white. The warning
   is violet (the C64's red would be orange, the yellow stars' colour). Explosions: white cores, the rest orange. The
-  specks are blue dots. The HUD's icons are white; all text is white (the C64's page titles are yellow).
+  specks are blue dots. The HUD's icons are white; all text is white (the C64's page titles are yellow). **The
+  player is white** (the developer's choice, after AppleWin: in the C64's yellow it was the hostiles' orange); its
+  boost glow still turns orange on some frames, and invincibility cycles its colours as on the C64.
 - **The font** is smashy smashy's 3 x 7, drawn in 6 of a cell's 7 lines (row 2, or a blank row 0, left out), so
   lines of text do not touch: the pages have many lines one under the other.
 - **Sprites** (`sprites.tern`): the 8 objects as software sprites, smashy smashy's way: a C64 frame (24 x 21) scaled
@@ -1432,8 +1436,21 @@ interface; the shared modules and the C64 and Atari front ends are unchanged.
 - **The title:** the logo's cells are char cells with the C64's logo character (widened by a pixel each way, so a
   colour shows in either column) in a hi-res colour; the colour band is white and blue in orange. On the title the
   sprites cannot put back tiles, so they call `title.erase()`, which blanks the area and draws the cells and text in
-  it again. PRESS FIRE OR OPEN APPLE, as smashy smashy's. **The pages:** the tiles go on the tile grid, so the
-  stars that the C64 puts at char row 6 or 4, column 3 are at rows 5-6, columns 4-5.
+  it again. PRESS FIRE OR OPEN APPLE, as smashy smashy's. **The pages:** the swell and the explosion go on the tile
+  grid. HOW TO PLAY's star and SCORING's supernova tile do not (the developer's findings in AppleWin: on the grid they
+  were a char row off their text and right of the icons): `video.page_star()` draws the tile beside its two text
+  lines (rows 6-7, rows 4-5) with its 14 pixels from pixel 24, in byte columns 3-5, centred on the icons' column
+  (byte column 4) and the sprites' middle. That is 4 pixels left of a tile at columns 4-5: an even step, so each
+  colour keeps its columns (an odd one would turn orange blue). Since it is not in the tile map, no sprite may go
+  over it; none does.
+- **Messages in front of the sprites** (the developer's choice, Apple II only): a sprite puts back the tiles where it
+  was and is drawn over what is there, so GALAXY CLEAR and GAME OVER lost their letters where a sprite was or went.
+  `video` keeps the game's messages on the playfield (up to 4 of up to 16 glyphs since the screen or the playfield
+  was drawn; not the title's, which puts back its own, nor the pages', where no sprite goes over text), and
+  `sprites.render()` draws their cells again where it put back whole tiles or drew an object (`msg_over`). So the text
+  stays in front; a sprite still shows in the gaps between messages. Nothing is kept in play once the galaxy's number
+  is gone (`restore_tiles` drops it), so play pays only a test of `msgs` per object.
+  `Galaxy_stars_draws_galaxy_clear_over_the_sprites_on_the_apple2` moves an object over GALAXY CLEAR for 60 frames.
 - **Controls:** smashy smashy's (a joystick, or the arrow keys on a IIe or IIgs; fire is button 0 or 1, the Apple
   keys; Esc pauses), with up added. The keyboard gives one arrow at a time, so no diagonals from the keys.
 - **Sound:** smashy smashy's speaker bursts with Galaxy Stars' 9 effects from the C64's tables; the supernova is the
@@ -1442,14 +1459,17 @@ interface; the shared modules and the C64 and Atari front ends are unchanged.
   60 or 50 Hz; on a II+ the time of a tick is estimated in units of about 317 cycles. Measured in the harness with
   the scripted game (fire on the title, then each direction for 40 frames with and without fire; 1,000 frames of
   play, `Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2`): at 60 Hz 831 of 833 ticks, the sprites drawn on about
-  600 of them; at 50 Hz 998-999 of 1,000 (a run of heavy ticks owes more than `MAX_OWED`). Ticks are lost at 60 Hz
+  600 of them; at 50 Hz 998-999 of 1,000 (a run of heavy ticks owes more than `MAX_OWED`). After the developer's
+  AppleWin findings the moved code sent the scripted game along another path, which lost 5 ticks at 60 Hz to
+  stretches past the blank from a tile drawn in the logic to the next sprite; `draw_changed()` now calls `poll()`
+  after its tile too, and the run keeps 833 of 833 at 60 Hz and 996 of 1,000 at 50 Hz (687 and 712 drawings). Ticks are lost at 60 Hz
   because the shared logic has no `poll()` and can run past a whole vertical blank between its calls to the front
   end (up to 5,300 cycles between `poll()`s, from a tile drawn in `stars.update` to `player.draw`'s sprite; the blank
   is 4,550). Smashy smashy's shared logic calls `video.poll()`, an empty inline function on the other machines; adding
   such calls to Galaxy Stars' logic would keep these ticks, at the cost of a change to the shared modules (none of
   their bytes on the C64 and Atari). Left for the developer. On the title, 8 sprites take longer than a tick, so it
   runs slower (fewer ticks a second), most of all on a II+, where the drawing is past `MAX_SPENT`: the demo starts at
-  about frame 2,230 on a IIe and 3,340 on a II+ (at 60 Hz). So the title reads the controls only every 7 to 9
+  about frame 2,230 on a IIe and 3,330 on a II+ (at 60 Hz). So the title reads the controls only every 7 to 9
   frames while the logo builds (on a IIe to about frame 376, then every 3 to 4; on a II+ to about frame 500), and a
   press of fire shorter than that can be missed; the scripted game holds fire for 12 frames. The II+'s estimates `LOGIC` (24 units) and `DRAWN` (18)
   are not measured yet.

@@ -33,12 +33,13 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   150 s, late 12 to 143 times depending on the path the demo takes; 13 before), but on an 800XL NTSC it loses about
   2.5% of its ticks and was late 122 times (76 before). Front-end choices are in `gaps.md`, "The Atari front end".
 - **Apple II** (`src/apple2/`; roadmap V1, Galaxy Stars on the Apple II): `tern --target apple2 src/apple2/main.tern
-  -o galaxy.system`, its own main file (the memory block around both hi-res pages), 24,830 bytes, a ProDOS 8 system
+  -o galaxy.system`, its own main file (the memory block around both hi-res pages), 25,592 bytes, a ProDOS 8 system
   file for an Apple II with 64 KB: an enhanced IIe, or a II+ with a language card (`tests/tools/apple2-disk.ps1` puts
   it on a ProDOS boot disk). Controls: a joystick, or the arrow keys on a IIe or IIgs; fire is button 0 or 1, which
   are also the Open Apple and Solid Apple keys (Left and Right Alt in AppleWin), to boost or start; Esc pauses.
   Hi-res on both pages, drawn on the page not on show; the stars in hi-res's five colours; the 8 objects as software
-  sprites; the speaker for sound; 50 ticks a second on a IIe or IIgs (the vertical blank), estimated on a II+. Known
+  sprites (the player white, the hostiles orange), with the game's messages drawn in front of them; the speaker
+  for sound; 50 ticks a second on a IIe or IIgs (the vertical blank), estimated on a II+. Known
   result: `expected/apple2-frame-3600.txt` (the title, both pages and the demo on a IIe at 60 Hz, in the harness's
   emulator with `Apple2Chips`). With `TERN_REAL=1`, `Galaxy_stars_shows_its_scoring_page_in_applewin` compares an
   AppleWin shot of SCORING with `expected/applewin-iie-scoring.png`. Front-end choices and the frame's time are in
