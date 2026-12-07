@@ -1,34 +1,467 @@
-// The Apple II's title, a placeholder (step 1): the name, PRESS FIRE and the high score as text; GAME OVER as on the
-// C64. The same interface as c64/title.tern.
+// The Apple II's title and game-over screens, as c64/title.tern: GALAXY STARS in big letters of logo cells; the
+// stars fly in from the screen's edges (7 sprites, one star each) in random order and each becomes its logo cell
+// where it lands, with a short white sparkle. Then the logo twinkles (random cells flash white) and a band of
+// white and blue rolls through it. The player star spins under the logo, PRESS FIRE blinks, the session high score
+// below. Shown until fire (true) or for SHOW_FRAMES ticks after the logo is built (false).
+//
+// A logo cell is a char cell (a byte by 7 lines) with the C64's logo character, in one of the hi-res colours. The
+// sprites cannot put back tiles here, so while the title is on (video.cells_on) they call erase(), which blanks
+// the area and draws the logo cells, specks and text in it again.
 import video
 import input
 import score
+import stars
+import player
+import assets
 
-const TITLE_FRAMES: u16 = 500       // ticks the title is shown
+// [TUNE]
+const SHOW_FRAMES: u16 = 400        // 8 s after the logo is built
+const FLY_FRAMES: u8 = 8            // ticks a star takes from the screen's edge to its place
+const FLY_SHIFT = 3                 // ... as a shift: dividing by FLY_FRAMES
+const FLIERS: u8 = 7                // sprites 1-7 (sprite 0 is the player star)
+const SPARKLE_FRAMES: u8 = 2        // a landed star flashes white this long
+const SWEEP_FRAMES: u8 = 3          // the colour band moves one step every 3 ticks
+const TWINKLES: u8 = 3              // cells flashing white at a time (at most)
+const TWINKLE_ON: u8 = 3            // ticks a twinkle stays white
+const TWINKLE_GAP: u8 = 16          // then a random wait of 0-15 ticks
+data fly_color: [u8; _] = [1, 7]    // white and yellow (orange) fliers, alternating: the C64's colours
+// colours by (column + row - phase) & 15: orange (the C64's yellow), with a band of white and blue rolling through
+data sweep: [u8; 16] = [video.ORANGE, video.ORANGE, video.ORANGE, video.ORANGE, video.ORANGE, video.ORANGE,
+                        video.ORANGE, video.ORANGE, video.ORANGE, video.ORANGE, video.ORANGE, video.WHITE,
+                        video.BLUE, video.WHITE, video.ORANGE, video.ORANGE]
+const FLY_MAX_Y: u8 = 171           // the lowest top-left a sprite is drawn at (sprites.MAX_Y)
+const HIDDEN: u8 = 255              // a cell's tint before its star lands: black
 
-data name_text = screen"GALAXY STARS\0"
-data fire_text = screen"PRESS FIRE OR OPEN APPLE\0"
+const FIRE_ROW: u8 = 19
+const FIRE_COL: u8 = 8
+const HIGH_ROW: u8 = 22
+const HIGH_COL: u8 = 10
+const BLINK_FRAMES: u8 = 25         // PRESS FIRE on 25 ticks, off 25
+const SPECKS: u8 = 40
+// the spinning star: playfield coordinates of the sprite's top-left (art centre on px 160, between the logo
+// and PRESS FIRE)
+const STAR_X: u16 = 150
+const STAR_Y: u8 = 118
+
+data press_fire = screen"PRESS FIRE OR OPEN APPLE\0"
+data no_fire = screen"                        \0"
 data high_score = screen"HIGH SCORE\0"
 data game_over_text = screen"GAME OVER\0"
 
+// ---- the logo ----
+// Letter shapes, 3 x 5: '#' = a logo cell, '.' = empty, rows separated by spaces.
+data sh_g = ".## #.. #.# #.# .##\0"
+data sh_a = ".#. #.# ### #.# #.#\0"
+data sh_l = "#.. #.. #.. #.. ###\0"
+data sh_x = "#.# #.# .#. #.# #.#\0"
+data sh_y = "#.# #.# .#. .#. .#.\0"
+data sh_s = ".## #.. .#. ..# ##.\0"
+data sh_t = "### .#. .#. .#. .#.\0"
+data sh_r = "##. #.# ##. #.# #.#\0"
+struct Letter { shape: ptr u8, col: u8, row: u8 }
+data letters: [Letter; _] = [       // both words centred
+    Letter { shape = addr(sh_g), col = 8, row = 3 },
+    Letter { shape = addr(sh_a), col = 12, row = 3 },
+    Letter { shape = addr(sh_l), col = 16, row = 3 },
+    Letter { shape = addr(sh_a), col = 20, row = 3 },
+    Letter { shape = addr(sh_x), col = 24, row = 3 },
+    Letter { shape = addr(sh_y), col = 28, row = 3 },
+    Letter { shape = addr(sh_s), col = 10, row = 10 },
+    Letter { shape = addr(sh_t), col = 14, row = 10 },
+    Letter { shape = addr(sh_a), col = 18, row = 10 },
+    Letter { shape = addr(sh_r), col = 22, row = 10 },
+    Letter { shape = addr(sh_s), col = 26, row = 10 },
+]
+
+// The logo character, its pixels widened by one to each side so that a colour shows in either column.
+const fn logo_byte(r: int) -> int {
+    var sy = (r * 8 + 4) / 7
+    var b = 0
+    for j in 0..7 {
+        if video.hires_pixel(assets.CHAR_LOGO, (j * 8 + 4) / 7, sy) != 0 {
+            b = b | (1 << j)
+        }
+    }
+    return (b | b << 1 | b >> 1) & $7F
+}
+data logo_gfx: [u8; video.CELL_H] = [logo_byte(r) for r in 0..video.CELL_H]
+
+const MAX_CELLS: u8 = 128
+var cells: u8                       // logo cells (parsed once)
+var all: u8                         // logo cells and specks
+var cell_col: [u8; MAX_CELLS + SPECKS]
+var cell_row: [u8; MAX_CELLS + SPECKS]
+var cell_tint: [u8; MAX_CELLS + SPECKS]     // a logo cell's colour, HIDDEN; a speck's kind
+var cell_base: [u8; MAX_CELLS]      // (column + row) & 15, for the colour band
+var order: [u8; MAX_CELLS]          // landing order, shuffled every time
+
+// flying stars, one per sprite 1-7, in the C64's playfield pixels (the frame's top-left)
+var f_cell: [u8; FLIERS]            // target cell, 255 = idle
+var f_left: [u8; FLIERS]            // ticks until it lands
+var f_x: [i16; FLIERS]
+var f_y: [i16; FLIERS]
+var f_dx: [i16; FLIERS]             // step per tick
+var f_dy: [i16; FLIERS]
+var sp_cell: [u8; FLIERS]           // the cell this flier landed on last, flashing white
+var sp_left: [u8; FLIERS]
+var next_cell: u8                   // next index in order to launch
+var landed: u8
+
+var tw_cell: [u8; TWINKLES]
+var tw_on: [u8; TWINKLES]
+var tw_wait: [u8; TWINKLES]
+var phase: u8                       // colour band position
+var fire_shown: bool
+
+fn parse_logo() {
+    for k in 0..len(letters) {
+        var s: ptr u8 = letters[k].shape
+        var i: u8 = 0
+        var r: u8 = 0
+        var c: u8 = 0
+        while s[i] != 0 {
+            match s[i] {
+                ' ' => {
+                    r += 1
+                    c = 0
+                }
+                '#' => {
+                    var row: u8 = letters[k].row + r
+                    var col: u8 = letters[k].col + c
+                    cell_col[cells] = col
+                    cell_row[cells] = row
+                    cell_base[cells] = (col + row) & 15
+                    cells += 1
+                    c += 1
+                }
+                _ => c += 1
+            }
+            i += 1
+        }
+    }
+}
+
 fn run() -> bool {
     // Returns true when fire is pressed, false when the title's time is up.
+    if cells == 0 {
+        parse_logo()
+    }
     video.hide_sprites()
     video.wait_frame()
     video.clear_screen()
     video.logic = video.PAGE_LOGIC
-    video.message(8, 14, addr(name_text), video.MSG_COLOR)
-    video.message(14, 8, addr(fire_text), video.MSG_COLOR)
-    video.message(18, 10, addr(high_score), video.MSG_COLOR)
-    video.message_score(18, 21, score.high_hi, score.high_mid, score.high_lo)
-    for _ in 0..TITLE_FRAMES {
+    video.cells_on = true
+    for i in 0..cells {
+        cell_tint[i] = HIDDEN       // every logo cell is black (unseen) until its star lands
+    }
+    all = cells
+    for _ in 0..SPECKS {
+        // on empty cells, but not the text rows
+        var r: u8 = 0
+        while true {
+            r = stars.rand_below(25)
+            if r != FIRE_ROW && r != HIGH_ROW {
+                break
+            }
+        }
+        var c: u8 = stars.rand_below(40)
+        if is_free(r, c) {
+            cell_col[all] = c
+            cell_row[all] = r
+            cell_tint[all] = stars.rand_below(video.SPECK_KINDS)
+            draw_cell(all)
+            all += 1
+        }
+    }
+    put_high()
+
+    // shuffle the landing order
+    for i in 0..cells {
+        order[i] = i
+    }
+    var i: u8 = cells - 1
+    while i >= 1 {
+        var j: u8 = stars.rand_below(i + 1)
+        var t: u8 = order[i]
+        order[i] = order[j]
+        order[j] = t
+        i -= 1
+    }
+    next_cell = 0
+    landed = 0
+    phase = 0
+    fire_shown = false
+    for n in 0..FLIERS {
+        f_cell[n] = 255
+        sp_left[n] = 0
+    }
+    for n in 0..TWINKLES {
+        tw_on[n] = 0
+        tw_wait[n] = stars.rand_below(TWINKLE_GAP)
+    }
+
+    var built: bool = false
+    var launch_t: u8 = 0            // the fliers start one tick apart
+    var sweep_t: u8 = SWEEP_FRAMES
+    var shown: u16 = 0
+    var blink: u8 = 0
+    var frame: u8 = 0
+    var spin: u8 = 0
+    var fire: bool = false
+    while true {
+        video.set_sprite(0, assets.SPR_PLAYER_0 + frame, video.PLAYER_COLOR, STAR_X, STAR_Y)
         video.wait_frame()
         input.read()
         if input.pressed & input.FIRE != 0 {
-            return true
+            fire = true
+            break
+        }
+        if !built {
+            for n in 0..FLIERS {
+                if sp_left[n] != 0 {
+                    sp_left[n] -= 1
+                    if sp_left[n] == 0 {
+                        recolor(sp_cell[n])
+                    }
+                }
+                if f_cell[n] != 255 {
+                    f_left[n] -= 1
+                    if f_left[n] == 0 {
+                        land(n)
+                        launch(n)
+                    } else {
+                        f_x[n] += f_dx[n]
+                        f_y[n] += f_dy[n]
+                        put_flier(n)
+                    }
+                }
+            }
+            if launch_t < FLIERS {
+                launch(launch_t)
+                launch_t += 1
+            }
+            if landed == cells {
+                built = true
+                for n in 0..FLIERS {
+                    if sp_left[n] != 0 {
+                        built = false
+                    }
+                }
+            }
+        } else {
+            sweep_t -= 1
+            if sweep_t == 0 {
+                sweep_t = SWEEP_FRAMES
+                phase += 1
+                sweep_all()
+            }
+            twinkle()
+            shown += 1
+            if shown == SHOW_FRAMES {
+                break
+            }
+        }
+
+        spin += 1
+        if spin == player.SPIN_DELAY {
+            spin = 0
+            frame += 1
+            if frame == player.SPIN_FRAMES {
+                frame = 0
+            }
+        }
+        if blink == 0 {
+            fire_shown = true
+            video.message(FIRE_ROW, FIRE_COL, addr(press_fire), video.MSG_COLOR)
+        } else if blink == BLINK_FRAMES {
+            fire_shown = false
+            video.message(FIRE_ROW, FIRE_COL, addr(no_fire), video.MSG_COLOR)
+        }
+        blink += 1
+        if blink == BLINK_FRAMES * 2 {
+            blink = 0
         }
     }
-    return false
+    video.hide_sprites()
+    return fire
+}
+
+fn is_free(r: u8, c: u8) -> bool {
+    // No logo cell or speck at char cell (r, c) yet.
+    for i in 0..all {
+        if cell_row[i] == r && cell_col[i] == c {
+            return false
+        }
+    }
+    return true
+}
+
+fn put_high() {
+    video.message(HIGH_ROW, HIGH_COL, addr(high_score), video.MSG_COLOR)
+    video.message_score(HIGH_ROW, HIGH_COL + 11, score.high_hi, score.high_mid, score.high_lo)
+}
+
+fn put_cell(i: u8) {
+    // Cell i (a logo cell or a speck) on the page not on show.
+    var col: u8 = cell_col[i]
+    var top: u8 = video.cell_top[cell_row[i]]
+    var base: u16 = video.back + col
+    var t: u8 = cell_tint[i]
+    if i >= cells {
+        var k: u8 = (t << 1) | (col & 1)
+        var g: ptr u8 = addr(video.speck_gfx) + (k << 3) - k            // k * 7
+        for l in 0..video.CELL_H {
+            var p: ptr u8 = video.line_addr[top + l] + base
+            p[0] = g[l]
+        }
+        return
+    }
+    if t == HIDDEN {
+        for l in 0..video.CELL_H {
+            var p: ptr u8 = video.line_addr[top + l] + base
+            p[0] = 0
+        }
+        return
+    }
+    var pat: u8 = video.own_even[t]
+    if col & 1 != 0 {
+        pat = video.own_odd[t]
+    }
+    var pal: u8 = video.palette[t]
+    for l in 0..video.CELL_H {
+        var p: ptr u8 = video.line_addr[top + l] + base
+        p[0] = logo_gfx[l] & pat | pal
+    }
+}
+
+fn draw_cell(i: u8) {
+    // Cell i on both pages.
+    video.poll()
+    put_cell(i)
+    video.other_page()
+    put_cell(i)
+    video.other_page()
+}
+
+fn set_tint(c: u8, t: u8) {
+    if cell_tint[c] != t {
+        cell_tint[c] = t
+        draw_cell(c)
+    }
+}
+
+fn recolor(c: u8) {
+    set_tint(c, sweep[(cell_base[c] - phase) & 15])
+}
+
+fn sweep_all() {
+    // Recolour every logo cell from the colour band: only the cells whose colour changes are drawn.
+    for c in 0..cells {
+        recolor(c)
+    }
+}
+
+fn launch(n: u8) {
+    // Send flier n to the next cell in the order, from a random point on a screen edge; idle and hidden when
+    // every cell has had its star.
+    if next_cell == cells {
+        f_cell[n] = 255
+        video.hide_sprite(n + 1)
+        return
+    }
+    var c: u8 = order[next_cell]
+    next_cell += 1
+    f_cell[n] = c
+    f_left[n] = FLY_FRAMES
+    // the sprite's art centre (frame pixel 10, 10) on the centre of the cell
+    var tx: i16 = ((cell_col[c] as i16) << 3) + (4 - 10)
+    var ty: i16 = ((cell_row[c] as i16 - 1) << 3) + (4 - 10)
+    var sx: i16 = 0
+    var sy: i16 = 0
+    match stars.rand_below(4) {
+        0 => sy = stars.rand_below(FLY_MAX_Y + 1) as i16     // left
+        1 => {
+            sx = 287                // right
+            sy = stars.rand_below(FLY_MAX_Y + 1) as i16
+        }
+        2 => sx = (stars.rand_below(144) as i16) << 1           // top
+        _ => {
+            sx = (stars.rand_below(144) as i16) << 1
+            sy = FLY_MAX_Y          // bottom
+        }
+    }
+    f_x[n] = sx
+    f_y[n] = sy
+    f_dx[n] = (tx - sx) >> FLY_SHIFT    // rounds down, as Prog8's signed / 8
+    f_dy[n] = (ty - sy) >> FLY_SHIFT
+    put_flier(n)
+}
+
+fn put_flier(n: u8) {
+    var y: i16 = f_y[n]
+    if y < 0 {
+        y = 0
+    }
+    video.set_sprite(n + 1, assets.SPR_FLY, fly_color[n & 1], f_x[n] as u16, y as u8)
+}
+
+fn land(n: u8) {
+    var c: u8 = f_cell[n]
+    set_tint(c, video.WHITE)
+    sp_cell[n] = c
+    sp_left[n] = SPARKLE_FRAMES
+    landed += 1
+}
+
+fn twinkle() {
+    // A few random logo cells flash white; after the colour band's recolour, so they stay white.
+    for n in 0..TWINKLES {
+        if tw_on[n] != 0 {
+            tw_on[n] -= 1
+            if tw_on[n] == 0 {
+                recolor(tw_cell[n])
+            } else {
+                set_tint(tw_cell[n], video.WHITE)
+            }
+        } else if tw_wait[n] != 0 {
+            tw_wait[n] -= 1
+        } else {
+            tw_cell[n] = stars.rand_below(cells)
+            tw_on[n] = TWINKLE_ON
+            tw_wait[n] = stars.rand_below(TWINKLE_GAP)
+            set_tint(tw_cell[n], video.WHITE)
+        }
+    }
+}
+
+data line_cell: [u8; 168] = [1 + l / video.CELL_H for l in 0..168]     // the char row of each playfield line
+
+fn erase(c0: u8, top: u8, n: u8) {
+    // sprites.erase() while the title is on: lines top..top + n - 1 of the playfield, bytes c0..c0 + 3, blank on the
+    // page not on show, then the cells and text in them drawn again.
+    var base: u16 = video.back + c0
+    for l in video.PF_TOP + top..video.PF_TOP + top + n {
+        var p: ptr u8 = video.line_addr[l] + base
+        p[0] = 0
+        p[1] = 0
+        p[2] = 0
+        p[3] = 0
+    }
+    var r0: u8 = line_cell[top]
+    var r1: u8 = line_cell[top + n - 1]
+    for i in 0..all {
+        var r: u8 = cell_row[i]
+        var d: u8 = cell_col[i] - c0
+        if r >= r0 && r <= r1 && d < 4 {
+            put_cell(i)
+        }
+    }
+    if fire_shown && FIRE_ROW >= r0 && FIRE_ROW <= r1 {
+        video.message(FIRE_ROW, FIRE_COL, addr(press_fire), video.MSG_COLOR)
+    }
+    if HIGH_ROW >= r0 && HIGH_ROW <= r1 {
+        put_high()
+    }
 }
 
 fn game_over() {

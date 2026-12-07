@@ -16,6 +16,7 @@
 import assets
 import tilemap
 import video
+import title
 
 const OBJECTS: u8 = 8
 const HEIGHT: u8 = 18               // lines
@@ -189,6 +190,10 @@ fn render() {
 
 fn erase(k: u8) {
     // Put the tiles back under drawn object k: parts of two or three tile rows, of two or three tiles each.
+    if video.cells_on {
+        title.erase(drawn_col[k], drawn_top[k], HEIGHT)
+        return
+    }
     var c: u8 = drawn_col[k] >> 1
     var last: u8 = (drawn_col[k] + WIDE - 1) >> 1
     var l: u8 = drawn_top[k]

@@ -212,7 +212,7 @@ const SWELL_SMALL: u8 = 8
 const SWELL_SMALL_COLOR: u8 = ORANGE
 const WARNING_COLOR: u8 = VIOLET    // turning hostile: the C64's red, here apart from the yellow (orange) stars
 
-// ---- the message font: 3 x 7, smashy smashy's, white ----
+// ---- the message font: 3 x 7, smashy smashy's, white, drawn 3 x 6 ----
 // Pixels in bits 3-1 of each row, 8 rows a glyph (the last blank). Each pixel is a white colour pixel (two
 // hi-res bits); bit 6 of each byte is the gap between letters.
 data glyph_nib: [u8; _] = [
@@ -276,8 +276,23 @@ const fn nib_byte(n: int) -> int {
     }
     return b
 }
+// A glyph in 6 of a cell's 7 lines, the last blank, so that lines of text do not touch: row 2 of the 7 goes, or row
+// 0 where it is blank (: + - . ,).
+const fn glyph_row(g: int, l: int) -> int {
+    if l == CELL_H - 1 {
+        return 0
+    }
+    var drop = 2
+    if glyph_nib[g * 8] == 0 {
+        drop = 0
+    }
+    if l >= drop {
+        return glyph_nib[g * 8 + l + 1]
+    }
+    return glyph_nib[g * 8 + l]
+}
 // Every glyph's first row, then every glyph's second, so message() can go along a line.
-data font: [u8; _] = [nib_byte(glyph_nib[i % GLYPHS * 8 + i / GLYPHS]) for i in 0..CELL_H * GLYPHS]
+data font: [u8; _] = [nib_byte(glyph_row(i % GLYPHS, i / GLYPHS)) for i in 0..CELL_H * GLYPHS]
 // C64 screen code (0-63) -> glyph: letters 1-26, digits $30-$39, ? + - / ! : , ' ., the rest blank
 const fn glyph_of(s: int) -> int {
     if s >= 1 && s <= 26 {
@@ -393,7 +408,12 @@ fn clear_screen() {
     back = PAGE2
     apple2.show_page1()
     mem.fill(addr(hud_shown), $FF, len(hud_shown))
+    mem.fill(addr(look), EMPTY, len(look))      // so sprites put back empty space (the title and pages)
+    mem.fill(addr(specks), 0, len(specks))
+    cells_on = false
 }
+
+var cells_on: bool                  // the title's: sprites put back its cells (title.erase), not tiles
 
 fn game_mode() {
     // One screen mode here (the C64 switches its multicolour characters); on a II+, a tick's logic is the game's.
@@ -629,8 +649,25 @@ fn put_glyph(row: u8, col: u8, g: u8) {
 
 fn put_icon(col: u8, icon: u8) {
     // A HUD icon at a column of the HUD row.
-    put_cell(col, HUD_TOP, addr(icon_gfx) + (icon << 3) - icon, 1)
+    page_icon(0, col, icon)
     hud_shown[col] = $FF
+}
+
+fn page_icon(row: u8, col: u8, icon: u8) {
+    // A HUD icon at a char cell, on both pages.
+    put_cell(col, cell_top[row], addr(icon_gfx) + (icon << 3) - icon, 1)
+}
+
+fn set_tile(col: u8, row: u8, shape: u8, color: u8) {
+    // A tile of the map showing a shape (a star's, or an explosion's: EXP_FIRST..) in a colour, on both pages, with
+    // nothing in the tile map (the pages).
+    var idx: u8 = tilemap.row_start[row] + col
+    look[idx] = shape
+    tint[idx] = color
+    put_tile(idx, col, row, 0, TILE_H)
+    other_page()
+    put_tile(idx, col, row, 0, TILE_H)
+    other_page()
 }
 
 var glyphs: [u8; 40]                // message()'s line
@@ -700,7 +737,14 @@ fn hundreds_glyphs(bcd_mid: u8, bcd_lo: u8) -> u8 {
 
 fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) {
     // A value in hundreds as a message at a char row (the time bonus).
-    put_glyphs(row, col, hundreds_glyphs(bcd_mid, bcd_lo))
+    message_value(row, col, bcd_mid, bcd_lo)
+}
+
+fn message_value(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8) -> u8 {
+    // A value in hundreds as a message at a char row. Returns its width.
+    var n: u8 = hundreds_glyphs(bcd_mid, bcd_lo)
+    put_glyphs(row, col, n)
+    return n
 }
 
 fn message_score(row: u8, col: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
