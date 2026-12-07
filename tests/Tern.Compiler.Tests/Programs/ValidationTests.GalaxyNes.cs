@@ -375,4 +375,47 @@ public partial class ValidationTests
         Assert.All(new[] { 23, 27, 30 }, c => Assert.DoesNotContain(row[c], new byte[] { 0, (byte)Glyph('0') }));     // the icons
         Assert.All(r.Nes.Nametable(0)[0].Concat(r.Nes.Nametable(0)[1]), t => Assert.Equal(0, t));
     }
+
+    private static (string, IEnumerable<string>)[] GalaxyNesState(Run r) =>
+    [
+        ("state", [$"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
+            + $"time {r.U8("score.time"):X2}, galaxy {r.U8("score.galaxy")}, lives {r.U8("score.lives")}, "
+            + $"stars left {r.U8("stars.left")}, demo {r.U8("demo.on")}, camera {r.U8("sprites.camera")}"]),
+        ("sprites (shadows)", [string.Join(", ", Enumerable.Range(0, 8).Select(n => r.U8("sprites.on", n) == 0 ? $"{n}: off"
+            : $"{n}: x {(short)r.U16At("sprites.x", n, 8)} y {r.U8("sprites.y", n)} frame {r.U8("sprites.frame", n)} palette {r.U8("sprites.palette", n)}"))]),
+        ("HUD (video.hud, tiles)", Rows(r.Ram, r.Address("video.hud"), 32, 32, 0xFF)),
+        ("cells' top left tiles (video.top_left)", Rows(r.Ram, r.Address("video.top_left"), 240, 20, 0xFF)),
+        ("cells' top right tiles", Rows(r.Ram, r.Address("video.top_right"), 240, 20, 0xFF)),
+        ("cells' bottom left tiles", Rows(r.Ram, r.Address("video.bottom_left"), 240, 20, 0xFF)),
+        ("cells' bottom right tiles", Rows(r.Ram, r.Address("video.bottom_right"), 240, 20, 0xFF)),
+        ("attributes (video.attr)", Rows(r.Ram, r.Address("video.attr"), 60, 10, 0xFF)),
+    ];
+
+    [Fact]
+    public void Galaxy_stars_plays_its_demo_on_the_nes_to_its_known_result()
+    {
+        // With no input on a 60 Hz NES: the title, the pages, then the demo (from about frame 1,960). The known result
+        // is the shared logic's state, the sprites' shadows, the HUD, and the playfield's tiles and palettes as the
+        // front end keeps them; with no cell left to send, every one is also in the PPU.
+        const int frames = 2700;
+        var (r, chips) = RunGalaxyOnTheNes(frames, NesChips.Ntsc, _ => 0, (_, _) => false);
+        Assert.Empty(r.IndexErrors);
+        Assert.True(r.U8("demo.on") != 0);
+        CheckNesTiming(chips, NesChips.Ntsc);
+        Expect(Path.Combine(FindValidation("all", "galaxy-stars"), "expected", $"nes-frame-{frames}.txt"),
+            $"Galaxy Stars on the NES (NTSC) after {frames} frames in the emulator", GalaxyNesState(r));
+    }
+
+    [FactWhen("TERN_REAL", "it runs Galaxy Stars in Mesen and compares the screenshot")]
+    public void Galaxy_stars_shows_its_scoring_page_in_mesen()
+    {
+        // Mesen's test runner counts frames, with no window: with no input, frame 1,700 is in SCORING (about 1,350 to
+        // 1,950 at 60 Hz).
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        string image = Path.Combine(work, "galaxy-stars.nes"), shot = Path.Combine(work, "mesen.png");
+        File.WriteAllBytes(image, GalaxyForTheNes.Value.File);
+        RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "mesen-shot.ps1"), image, shot, "1700");
+        ExpectScreenshot(shot, Path.Combine(FindValidation("all", "galaxy-stars"), "expected", "mesen-scoring.png"));
+        Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
+    }
 }
