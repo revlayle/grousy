@@ -113,14 +113,14 @@ public partial class ValidationTests
         var result = GalaxyForTheNes.Value;
         int runAt = result.Symbols["demo.run"];
         long demoFrame = -1;
-        var (r, chips) = RunGalaxyOnTheNes(1500, NesTiming(machine), _ => 0, (run, c) =>
+        var (r, chips) = RunGalaxyOnTheNes(4000, NesTiming(machine), _ => 0, (run, c) =>
         {
             if (demoFrame < 0 && run.Cpu.PC == runAt) demoFrame = c.Frame;
-            return false;
+            return demoFrame >= 0 && c.Frame >= demoFrame + 600;
         });
         output.WriteLine($"{machine}: demo from frame {demoFrame}, stars {r.U8("stars.count")}, player x {r.U16("player.x")} y {r.U8("player.y")}, the last write {chips.LastWrite:0} cycles into a vblank");
         Assert.Empty(r.IndexErrors);
-        Assert.InRange(demoFrame, 300, 1200);
+        Assert.InRange(demoFrame, 1500, 2400);
         Assert.True(r.U8("demo.on") != 0);
         Assert.True(r.U8("stars.count") > 0);
         CheckNesTiming(chips, NesTiming(machine));

@@ -140,7 +140,9 @@ const CHARS = len(chars_bin) / 8
 const STAR_CHARS = assets.TILE_EXPLODE_0_TL - assets.TILE_STAR_0_TL     // the 8 stars and the 2 swells, 4 each
 const VARIANT_O = GLYPHS + CHARS
 const VARIANT_W = VARIANT_O + STAR_CHARS
-const CANDIDATES = VARIANT_W + STAR_CHARS
+const LOGO_ORANGE = VARIANT_W + STAR_CHARS     // the title's logo character in colour 2 ...
+const LOGO_WHITE = LOGO_ORANGE + 1              // ... and 3 (assets.CHAR_LOGO is in colour 1)
+const CANDIDATES = LOGO_WHITE + 1
 const HIRES_FIRST = assets.CHAR_SPECK_0 - assets.FIRST_CHAR    // from here the characters are hi-res
 
 // The hi-res characters' colour: the specks and the coloured icons in colour 1, the white icons in 3.
@@ -163,6 +165,10 @@ const fn mc_color(v: int, own: int) -> int {
     return v
 }
 const fn candidate_pixel(k: int, x: int, r: int) -> int {
+    if k >= LOGO_ORANGE {
+        var b = chars_bin[(assets.CHAR_LOGO - assets.FIRST_CHAR) * 8 + r]
+        return ((b >> (7 - x)) & 1) * (k - LOGO_ORANGE + 2)
+    }
     if k < GLYPHS {
         return ((glyph_row(glyph_code(k), r) >> (7 - x)) & 1) * 3
     }
@@ -276,7 +282,10 @@ const ICON_TIME: u8 = char_tile(assets.CHAR_TIME)
 const ICON_MULT: u8 = char_tile(assets.CHAR_MULT)
 const ICON_LIVES: u8 = char_tile(assets.CHAR_LIVES)
 const ICON_QUASAR: u8 = char_tile(assets.CHAR_QUASAR)
-const LOGO: u8 = char_tile(assets.CHAR_LOGO)
+const fn candidate_tile(k: int) -> int {
+    return tile_number[k]
+}
+data logo_tiles: [u8; 4] = [SPACE, char_tile(assets.CHAR_LOGO), candidate_tile(LOGO_ORANGE), candidate_tile(LOGO_WHITE)]
 
 // ---- sprites: pairs of tiles (8 x 16 pixels) ----
 // Pair f * 6 + p is part p of the C64's frame f (from SPR_PLAYER_0): column p % 3, lines 0-15 for p < 3 and 16-20

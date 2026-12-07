@@ -277,6 +277,38 @@ fn draw_playfield() {
     }
 }
 
+// ---- the title's and the pages' pictures, at a cell of 2 x 2 chars from char row `row` (odd) and column `col` (even) ----
+fn page_star(row: u8, col: u8, shape: u8, color: u8) {
+    var r: u8 = (row - 1) >> 1
+    var c: u8 = col >> 1
+    put_star(tilemap.row_start[r] + c, c, r, shape, color)
+}
+
+fn page_explosion(row: u8, col: u8, t: u8) {
+    // Tile t of art.exp_tiles (see put_explosion).
+    var r: u8 = (row - 1) >> 1
+    var c: u8 = col >> 1
+    put_explosion(tilemap.row_start[r] + c, c, r, t)
+}
+
+fn page_speck(row: u8, col: u8, sp: u8) {
+    // Empty space with a speck (as specks holds them).
+    var r: u8 = (row - 1) >> 1
+    var c: u8 = col >> 1
+    var cell: u8 = tilemap.row_start[r] + c
+    specks[cell] = sp
+    put_empty(cell, c, r)
+}
+
+fn page_char(row: u8, col: u8, t: u8, p: u8) {
+    // Tile t at a char of rows 1-24, and its cell's palette p (the icons' colour).
+    var r: u8 = (row - 1) >> 1
+    var c: u8 = col >> 1
+    set_palette(tilemap.row_start[r] + c, c, r, p)
+    put_char(row, col, t)
+    changed(tilemap.row_start[r] + c)
+}
+
 // ---- explosions (explode.tern): 3 x 3 tiles of art, the newest explosion's frame on each tile ----
 var owner: [u8; CELLS]              // slot of the newest explosion over each tile
 
