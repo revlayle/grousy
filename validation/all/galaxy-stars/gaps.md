@@ -1482,3 +1482,65 @@ The Apple II needs a memory block (the program around the hi-res pages), and onl
 is one call (`game.run()`). Moving the flow into a shared module would change the C64 and Atari builds (a `jsr` and
 the addresses after it). For a spec session to sort: a memory block that a platform folder can give (a module, or a
 file next to the main file), or a main file that can take another's `main()`.
+
+## The NES front end (2026-12-07)
+
+Roadmap V1, Galaxy Stars on the NES (branch `v1-galaxy-nes`; decision 2026-12-06, "Galaxy Stars' NES playfield").
+`src/nes/` provides the front end's interface; the shared modules, the other front ends and smashy smashy are
+unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is the model throughout.
+
+- **It fits** (the batch's first check): MMC1 (mapper 1, vertical mirroring, CHR RAM), 32 KB: the fixed bank
+  14,722 bytes, bank 0 (title, pages, demo, art) 13,111 of 16,368. Variables: 1,534 bytes of the NES's 2 KB (to
+  `$07FD`) and 3,286 of the board's 8 KB, with the tile map and `explode.cover` placed at its top (`video.TILES_AT`
+  `$7E00`, `COVER_AT` `$7F00`; `Galaxy_stars_builds_for_the_nes` checks that nothing else reaches them).
+- **The playfield scrolls** (the decision): 320 pixels at full size in two nametables, 16-pixel tiles as 2 x 2
+  characters with one palette each, the camera on the player's frame and clamped with smashy smashy's 8-pixel margin
+  past each wall (scroll -8 to 72), the HUD still above a sprite 0 split (the marker behind the HUD's E). Drawing
+  goes to a RAM copy of the cells and a queue, 9 cells a vblank, as smashy smashy's.
+- **Colours** (provisional, for the developer): a background palette per star colour, each with orange (the glows)
+  and white (the cores, all text): yellow (yellow stars, explosions, the lives icon), light blue (cyan and blue
+  stars, the specks, so empty space, and the quasar icon), purple, and green. A star's own colour can also be orange
+  or white: each star character has two more tile variants, so white stars, the hits' white and the big swell need
+  no palette, and the warning (the C64's red) turns the star's own colour orange. Duplicate tiles are kept once at
+  compile time (`art.tern`), so the font, the C64's characters and the variants take 241 of the 256 tiles. Sprites:
+  the player in the C64's yellow (its glow, death and invincibility colours written to its palette in vblank),
+  the hostiles red, the quasar in its three C64 colours (white, light blue, cyan). Mesen's `$28` yellow looks olive;
+  `$38` is the paler choice.
+- **Sprites:** a C64 frame (24 x 21) is up to 3 x 2 sprites of 8 x 16 at full size (empty ones left out); the
+  player comes first in the buffer and the others from a different one each tick, so a crowded line flickers.
+- **The markers** (the decision): an arrow at the screen's left or right edge (x 0 or 248), at the object's height,
+  for each hostile (red) and the quasar (cyan) with none of its frame on the screen, and a small yellow star on each
+  tile row with a star whose middle is off the screen on that side. They come after the objects in the buffer, so
+  they give way first. `Galaxy_stars_marks_what_is_out_of_view_on_the_nes`. Their look waits for the developer.
+- **The centre messages** (the decision): `video.message()` moves each line to the column nearest the screen's
+  centre (at most 4 pixels off), and a second message on the same row joins the line and centres it again as a whole
+  (TIME BONUS and its value, HIGH SCORE and its score), with the gap between them showing the tile under it. The
+  camera stays still while a char row has text (`video.frozen()`); `restore_tiles()` redraws the tiles at the shift
+  the text had. Tested with the player at both walls and at each camera place between two columns in the middle
+  (offsets -3 to 4 pixels), with every tile the map's after.
+- **The HUD** in the screen's 32 columns, in nametable row 2 (lines 16-23): SCORE and 8 digits in 0-13, DEMO,
+  PAUSED and the invincibility in 15-22, the time 23-25, the multiplier 27-28, the lives 30-31 (`video.hud_col` maps
+  the C64's 40 columns).
+- **The title and the pages** on 32 columns: the C64's logo 4 columns left; its cells have the yellow palette and
+  each character is yellow, orange or white (`art.logo_tiles`), so the colour band has white for the C64's light
+  blue. PRESS START. The pages' longer lines are reworded or split to fit 25 columns from column 7; their tiles sit
+  on the 16-pixel cells; the swell beside the explosion is left out (no room left of the text); the page titles are
+  white, as all text.
+- **Controls:** A or B is fire, Start pauses (and starts a game from the title, the pages and the demo).
+- **Sound:** smashy smashy's APU conversion with Galaxy Stars' 9 effects from the C64's tables (pulse 1, noise for
+  the supernova). Not heard yet: Mesen's test runner has no sound.
+- **The ticks:** smashy smashy's: the NMI counts them, 50 a second at 60 Hz (every sixth frame has none) and at
+  50 Hz; the demo keeps all of them (`Galaxy_stars_plays_its_demo_on_the_nes`).
+- **`score.tern` is the NES's own** (gap 36).
+- **The main file** copies `main()` and `attract()` (gap 35) and needs `default encoding screen`: the NES has no
+  default encoding, and the shared logic writes digits as `'0' + n` into its `screen"..."` text.
+
+### 36. A shared module that uses decimal mode needs a copy on the NES
+
+`score.tern` adds BCD with `sed` in three `asm` functions; the NES's CPU has no decimal mode (the compiler warns that
+`sed` does nothing). So `src/nes/score.tern` replaces it on the NES (spec 2.2): the same file with those three adds in
+plain Tern (`digit_add`), which `Galaxy_stars_score_on_the_nes_is_the_shared_one_but_its_bcd_adds` keeps in step and
+`Galaxy_stars_adds_scores_in_bcd_on_the_nes` checks against C#. Smashy smashy uses the `bcd` library module, which
+has a NES version; moving the shared `score.tern` to it would change the C64, Atari and Apple II builds (and
+`compare.py`'s numbers), which this batch must not. For the developer or a spec session: keep the copy, or move the
+shared module to `bcd` in a batch of its own.
