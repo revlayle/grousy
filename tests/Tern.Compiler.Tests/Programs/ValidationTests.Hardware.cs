@@ -134,6 +134,33 @@ public partial class ValidationTests
         Directory.Delete(work, recursive: true);
     }
 
+    [FactWhen("TERN_REAL", "it runs the raster example in VICE")]
+    public void Raster_example_has_straight_edges_in_vice()
+    {
+        // examples/c64/raster.tern writes each band's border colour on cycle 15 of its first line (50 + 24k), so the
+        // border changes there at the same x in every band and frame (x 24-25 of VICE's 384 x 272 shot: the VIC-II's
+        // grey dot, then the colour; a cycle of jitter would move it 8 pixels) and nowhere else. The text area
+        // (x 32-351 of lines 51-250, shot y 35-234) is left out. Two shots at different times, so different frames.
+        string path = AsmTests.FindExample("raster.tern");
+        string work = Directory.CreateTempSubdirectory("tern-real-").FullName;
+        string prg = Path.Combine(work, "raster.prg");
+        File.WriteAllBytes(prg, TernCompiler.Compile(File.ReadAllText(path), sourcePath: path).File);
+        foreach (long cycles in new[] { 6_000_000L, 6_777_777L })
+        {
+            string shot = Path.Combine(work, $"raster-{cycles}.png");
+            RunVice(prg, cycles, shot);
+            var (width, height, pixels) = Png.Read(shot);
+            var steps = new List<(int Y, int X)>();
+            for (int y = 0; y < height; y++)
+                for (int x = 1; x < width; x++)
+                    if (!(y is >= 35 and < 235 && x is >= 32 and <= 352) && pixels[y * width + x] != pixels[y * width + x - 1])
+                        steps.Add((y, x));
+            Assert.Equal(Enumerable.Range(0, 8).Select(k => 34 + 24 * k), steps.Select(s => s.Y).Distinct());
+            Assert.All(steps, s => Assert.InRange(s.X, 24, 25));
+        }
+        Directory.Delete(work, recursive: true);
+    }
+
     /// <summary>POKEY's divider of a MIDI note on a PAL Atari, as rainbow's const fn notes() works it out.</summary>
     private static int PokeyNote(int midi) => midi == 0 ? 0
         : (int)Math.Round(1773447 / 28.0 / (2 * 440 * Math.Pow(2, (midi - 69) / 12.0)), MidpointRounding.AwayFromZero) - 1;
