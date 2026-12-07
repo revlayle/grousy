@@ -1,0 +1,51 @@
+// The Apple II's title, a placeholder (step 1): the name, PRESS FIRE and the high score as text; GAME OVER as on the
+// C64. The same interface as c64/title.tern.
+import video
+import input
+import score
+
+const TITLE_FRAMES: u16 = 500       // ticks the title is shown
+
+data name_text = screen"GALAXY STARS\0"
+data fire_text = screen"PRESS FIRE OR OPEN APPLE\0"
+data high_score = screen"HIGH SCORE\0"
+data game_over_text = screen"GAME OVER\0"
+
+fn run() -> bool {
+    // Returns true when fire is pressed, false when the title's time is up.
+    video.hide_sprites()
+    video.wait_frame()
+    video.clear_screen()
+    video.logic = video.PAGE_LOGIC
+    video.message(8, 14, addr(name_text), video.MSG_COLOR)
+    video.message(14, 8, addr(fire_text), video.MSG_COLOR)
+    video.message(18, 10, addr(high_score), video.MSG_COLOR)
+    video.message_score(18, 21, score.high_hi, score.high_mid, score.high_lo)
+    for _ in 0..TITLE_FRAMES {
+        video.wait_frame()
+        input.read()
+        if input.pressed & input.FIRE != 0 {
+            return true
+        }
+    }
+    return false
+}
+
+fn game_over() {
+    // GAME OVER and the high score (score.update_high has run) over the frozen playfield; fire after 1 s returns
+    // to the title.
+    video.message(10, 15, addr(game_over_text), video.MSG_COLOR)
+    video.message(13, 10, addr(high_score), video.MSG_COLOR)
+    video.message_score(13, 21, score.high_hi, score.high_mid, score.high_lo)
+    for _ in 0..50 {
+        video.wait_frame()
+        input.read()
+    }
+    while true {
+        video.wait_frame()
+        input.read()
+        if input.pressed & input.FIRE != 0 {
+            return
+        }
+    }
+}

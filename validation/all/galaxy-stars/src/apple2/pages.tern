@@ -1,0 +1,9 @@
+// The Apple II's attract pages, placeholders (step 1): none shown yet. The same interface as c64/pages.tern.
+
+fn how_to_play() -> bool {
+    return false
+}
+
+fn scoring() -> bool {
+    return false
+}

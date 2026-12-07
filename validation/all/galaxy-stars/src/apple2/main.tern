@@ -1,0 +1,60 @@
+// Galaxy Stars' main file for the Apple II. Only the main file may have a memory block (spec 8.4), and the Apple II
+// needs one: ProDOS loads a system file at $2000, on hi-res page 1, so the program goes around both hi-res pages
+// ($2000-$5FFF), which the front end draws on in turn; the startup code moves it into place. The main file cannot
+// be imported (spec 2.2), so main() and attract() are ../main.tern's, copied: keep them the same.
+import video
+import input
+import score
+import sound
+import title
+import pages
+import demo
+import game
+
+memory {
+    $0800..=$1FFF program
+    $6000..=$BEFF program
+}
+
+fn main() {
+    video.init()
+    sound.init()
+    score.init()
+    video.start_frame_irq()
+    while true {
+        attract()                   // seeds the RNG
+        game.new_game()
+        while true {
+            game.galaxy_start()
+            if !game.play() {
+                break
+            }
+            game.galaxy_clear()
+        }
+        score.update_high()
+        title.game_over()
+    }
+}
+
+fn attract() {
+    // TITLE, HOW TO PLAY and SCORING in turn until fire starts a game from any of them; then seed the RNG
+    // and switch back to the game's mode.
+    while true {
+        if title.run() {
+            break
+        }
+        if pages.how_to_play() {
+            break
+        }
+        if pages.scoring() {
+            break
+        }
+        if demo.run() {
+            break
+        }
+    }
+    video.wait_frame()
+    video.clear_screen()
+    video.game_mode()
+    input.seed_random()
+}

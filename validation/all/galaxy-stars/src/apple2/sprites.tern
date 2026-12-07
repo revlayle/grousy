@@ -1,0 +1,41 @@
+// The Apple II front end's sprites: the 8 objects (the player, 6 hostiles, the quasar) as software sprites on the
+// page not on show. Step 1 keeps only where each object is; drawing comes in step 2.
+import video
+
+const OBJECTS: u8 = 8
+
+var on: [bool; OBJECTS]
+var frame: [u8; OBJECTS]            // the C64's sprite frame (assets.SPR_*)
+var color: [u8; OBJECTS]            // the C64's colour
+var x: [u16; OBJECTS]               // playfield pixels of the frame's top-left, the C64's
+var y: [u8; OBJECTS]
+var changed: bool                   // something was drawn or moved since the last render()
+
+fn reset() {
+    for n in 0..OBJECTS {
+        on[n] = false
+    }
+    changed = false
+}
+
+fn set(n: u8, f: u8, c: u8, px: u16, py: u8) {
+    on[n] = true
+    frame[n] = f
+    color[n] = c
+    x[n] = px
+    y[n] = py
+    changed = true
+}
+
+fn hide(n: u8) {
+    if on[n] {
+        on[n] = false
+        changed = true
+    }
+}
+
+fn render() {
+    // The page not on show is finished: video.show() shows it.
+    changed = false
+    video.ready = true
+}

@@ -1,0 +1,114 @@
+// Sound effects on the Apple II's speaker, as smashy smashy's (examples/smashy-smashy/src/apple2/sound.tern): the
+// C64's effects (c64/sound.tern), one at a time, as a short burst of clicks each tick, so the game goes on between
+// them. The speaker has a cone and no volume: each effect is its pitch slide, two octaves up (a tick's burst, about
+// 1,500 cycles, would hold less than a period of the C64's low notes), for as many ticks as the C64 holds the gate
+// open; the noise effect's clicks are spaced by bytes of the monitor ROM. A new effect cuts off the one playing.
+import apple2
+
+const BOOST: u8 = 0
+const HIT: u8 = 1                   // a star hit (a bounce off a stationary star)
+const SUPERNOVA: u8 = 2             // also a hurled hostile's explosion
+const WARNING: u8 = 3               // a star starts turning hostile
+const HURL: u8 = 4                  // a hostile hurled by a boost, or destroyed by the invincible player
+const LIFE_LOST: u8 = 5
+const EXTRA_LIFE: u8 = 6
+const QUASAR: u8 = 7                // quasar pickup
+const CLEAR: u8 = 8                 // galaxy clear
+const EFFECTS: u8 = 9
+
+// [TUNE] the C64's tables (c64/sound.tern): SID pitch, its slide a frame, the gate's frames, and the noise wave.
+//                               boost  hit    nova   warn   hurl   life-  life+  quasar clear
+data pitch: [u16; EFFECTS] =    [$0A00, $2000, $1800, $2C00, $4000, $1800, $1000, $0C00, $0800]
+data slide: [i16; EFFECTS] =    [$0200, -$0200, -$0060, $0000, -$0400, -$0030, $0200, $0300, $0080]
+data length: [u8; EFFECTS] =    [12,    3,     20,    8,     10,    50,    25,    30,    60]
+data noisy: [bool; EFFECTS] =   [false, false, true,  false, false, false, false, false, false]
+
+const BURST = 1500                  // cycles of clicks a tick
+// A SID pitch p is p / 17.03 Hz on a PAL C64; two octaves up, a half period is 1,023,000 * 17.03 / (8 p)
+// cycles on the Apple II, which apple2.tone() makes as 5 h + 11 cycles.
+const fn half_of(p: int) -> int {
+    var h = (2177736 / p - 11) / 5
+    if h > 255 {
+        return 255
+    }
+    if h < 1 {
+        return 1
+    }
+    return h
+}
+const fn start_of(e: int) -> int {
+    var n = 0
+    for k in 0..e {
+        n = n + length[k]
+    }
+    return n
+}
+const fn effect_of(i: int) -> int {
+    var e = 0
+    while start_of(e + 1) <= i {
+        e = e + 1
+    }
+    return e
+}
+const fn half_at(i: int) -> int {
+    var e = effect_of(i)
+    return half_of(pitch[e] + slide[e] * (i - start_of(e)))
+}
+const fn clicks_at(i: int) -> int {
+    return BURST / (5 * half_at(i) + 11) + 1
+}
+const STEPS = start_of(EFFECTS)
+// For each tick of each effect, in the order above: the delay of apple2.tone() and the clicks of its burst.
+data half: [u8; _] = [half_at(i) for i in 0..STEPS]
+data clicks: [u8; _] = [clicks_at(i) for i in 0..STEPS]
+data first: [u8; _] = [start_of(e) for e in 0..EFFECTS]
+
+var request: u8                     // 1 + effect, taken by the next step()
+var at: u8                          // the next tick's entry in half and clicks
+var left: u8                        // ticks left, 0 = nothing playing
+var noise_on: bool
+var noise_at: u8                    // noise()'s next byte of the ROM, kept so that each burst's clicks differ
+
+fn init() { }
+
+fn play(effect: u8) {
+    request = effect + 1
+}
+
+fn step() {
+    // Once a tick (video.wait_frame()).
+    if request != 0 {
+        var e: u8 = request - 1
+        request = 0
+        at = first[e]
+        left = length[e]
+        noise_on = noisy[e]
+    }
+    if left == 0 {
+        return
+    }
+    left -= 1
+    if noise_on {
+        noise(clicks[at] << 1)
+    } else {
+        apple2.tone(half[at], clicks[at])
+    }
+    at += 1
+}
+
+// count clicks, with a delay of 5 to 320 cycles after each from the next byte of a page of the monitor ROM: noise.
+asm fn noise(count: u8 using X) {
+.wave:
+    bit $C030
+    ldy noise_at
+    inc noise_at
+    lda $F900,y
+    and #$3F
+    ora #1
+    tay
+.delay:
+    dey
+    bne .delay
+    dex
+    bne .wave
+}
