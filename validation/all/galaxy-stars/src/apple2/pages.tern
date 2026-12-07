@@ -19,8 +19,8 @@ struct Line { row: u8, col: u8, text: ptr u8 }
 
 // ---- HOW TO PLAY ----
 data H0 = screen"HOW TO PLAY\0"
-data H1 = screen"MOVE WITH THE STICK\0"
-data H2 = screen"FIRE TO BOOST\0"
+data H1 = screen"MOVE: STICK OR ARROW KEYS\0"
+data H2 = screen"FIRE OR OPEN APPLE TO BOOST\0"
 data H3 = screen"RAM STARS TO MAKE THEM GO\0"
 data H4 = screen"SUPERNOVA: 3 BUMPS OR 1 BOOST\0"
 data H5 = screen"HIT STARS SWELL, THEN EXPLODE\0"
