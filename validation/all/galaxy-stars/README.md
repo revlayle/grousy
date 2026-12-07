@@ -44,6 +44,15 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   emulator with `Apple2Chips`). With `TERN_REAL=1`, `Galaxy_stars_shows_its_scoring_page_in_applewin` compares an
   AppleWin shot of SCORING with `expected/applewin-iie-scoring.png`. Front-end choices and the frame's time are in
   `gaps.md`, "The Apple II front end".
+- **NES** (`src/nes/`; roadmap V1, Galaxy Stars on the NES): `tern --target nes src/nes/main.tern -o galaxy-stars.nes`,
+  its own main file (the board), 32 KB for MMC1 (mapper 1, CHR RAM, 8 KB of RAM), NTSC or PAL (50 ticks a second
+  on both). Controls: the pad, A or B to boost (and to start a game), Start pauses. The 320-pixel playfield at full
+  size in two nametables, scrolled with the player under a HUD kept still by a sprite 0 split; markers at the
+  screen's edges for hostiles, the quasar and stars out of view; the game's messages centred on the screen with the
+  camera still; the APU for sound; its own `score.tern` (BCD without decimal mode, `gaps.md` gap 36). Known result:
+  `expected/nes-frame-2700.txt` (the demo, in the harness's emulator with `NesChips`). With `TERN_REAL=1`,
+  `Galaxy_stars_shows_its_scoring_page_in_mesen` compares Mesen's frame 1,700 (SCORING) with
+  `expected/mesen-scoring.png`. Front-end choices are in `gaps.md`, "The NES front end".
 - **Build:** `tern --target c64 src/main.tern -o galaxy-stars.prg`: 18,605 bytes, `$0801-$50AD` (18,554 before
   the split, with the compiler of V1 fixes 4).
 - **Known result:** `expected/frame-3000.txt`, the screen (`$C000`), colour RAM and VIC registers after 3,000
@@ -78,6 +87,8 @@ What the shared modules call or read, so what each platform folder provides with
   `stop_pilot`, `seed_random` (sets `stars.rnd_*`).
 - **`sound`:** `init`, `play` and the effect names.
 - **`title`:** `run`, `game_over` (after `score.update_high`); **`pages`:** `how_to_play`, `scoring`.
+
+On the NES a platform folder also replaces a shared module: `src/nes/score.tern` (gap 36).
 
 Messages arrive as C64 screen codes (`screen"..."` in `game.tern` and `demo.tern`), and a message's place is a
 char row and column of a 40 x 25 screen, as in smashy smashy.

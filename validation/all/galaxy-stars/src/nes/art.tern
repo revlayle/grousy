@@ -1,0 +1,387 @@
+// The NES front end's graphics: the C64's characters and sprites converted to tiles at compile time and copied to
+// CHR RAM, the font, the markers, and the palettes.
+//
+// Background tiles ($0000): the font's glyphs, then the C64's characters (assets), with each star's characters also
+// in two more variants: its own colour orange (the warning) and white (white stars, hits, the big swell). Tiles
+// that come out the same are kept once, which is what lets everything fit in 256. Sprites are 8 x 16, from the
+// tiles at $1000: each C64 frame (24 x 21) is 3 x 2 pairs.
+import nes
+import assets
+
+data chars_bin = include_bytes("../../data/chars.bin")
+data sprites_bin = include_bytes("../../data/sprites.bin")
+
+// ---- palettes ----
+// Background: colour 2 of each is orange (the glows) and colour 3 white (the cores and all text), so a star's
+// palette is its own colour: P_YELLOW for yellow stars, the explosions and the lives icon; P_BLUE for cyan and blue
+// stars, the specks (so for empty space) and the quasar icon; P_PURPLE; P_GREEN. Sprites: the player's colour is
+// set while it plays (video.player_rgb); the hostiles red; the quasar white, light blue and cyan as on the C64; the
+// markers red, cyan and yellow.
+const BLACK = $0F
+const WHITE = $30
+const ORANGE = $27
+const YELLOW = $28
+const LIGHT_BLUE = $21
+const CYAN = $2C
+const RED = $16
+const PURPLE = $14
+const GREEN = $1A
+const P_YELLOW: u8 = 0
+const P_BLUE: u8 = 1
+const P_PURPLE: u8 = 2
+const P_GREEN: u8 = 3
+const S_PLAYER: u8 = 0
+const S_HOSTILE: u8 = 1
+const S_QUASAR: u8 = 2
+const S_MARKER: u8 = 3
+data palette: [u8; 32] = [
+    BLACK, YELLOW, ORANGE, WHITE,   BLACK, LIGHT_BLUE, ORANGE, WHITE,   BLACK, PURPLE, ORANGE, WHITE,
+    BLACK, GREEN, ORANGE, WHITE,
+    BLACK, YELLOW, WHITE, WHITE,    BLACK, RED, WHITE, WHITE,   BLACK, WHITE, LIGHT_BLUE, CYAN,
+    BLACK, RED, CYAN, YELLOW,
+]
+// The C64's 16 colours as the NES's nearest (the player's colours).
+data c64_rgb: [u8; 16] = [BLACK, WHITE, RED, CYAN, PURPLE, GREEN, $12, YELLOW, ORANGE, $17, $26, $2D, $00, $2A,
+                          LIGHT_BLUE, $10]
+
+// ---- the font: 5 x 7, rows from the top, pixels in bits 4-0; drawn 6 pixels wide (each pixel and the next) ----
+// smashy smashy's (examples/smashy-smashy/src/nes/art.tern), with ' , . and : added.
+data letters: [u8; _] = [
+    $0E, $11, $11, $1F, $11, $11, $11,      // a
+    $1E, $11, $11, $1E, $11, $11, $1E,      // b
+    $0E, $11, $10, $10, $10, $11, $0E,      // c
+    $1E, $11, $11, $11, $11, $11, $1E,      // d
+    $1F, $10, $10, $1E, $10, $10, $1F,      // e
+    $1F, $10, $10, $1E, $10, $10, $10,      // f
+    $0E, $11, $10, $13, $11, $11, $0E,      // g
+    $11, $11, $11, $1F, $11, $11, $11,      // h
+    $0E, $04, $04, $04, $04, $04, $0E,      // i
+    $01, $01, $01, $01, $01, $11, $0E,      // j
+    $11, $12, $14, $18, $14, $12, $11,      // k
+    $10, $10, $10, $10, $10, $10, $1F,      // l
+    $11, $1B, $1F, $15, $11, $11, $11,      // m
+    $11, $19, $19, $15, $13, $13, $11,      // n
+    $0E, $11, $11, $11, $11, $11, $0E,      // o
+    $1E, $11, $11, $1E, $10, $10, $10,      // p
+    $0E, $11, $11, $11, $15, $12, $0D,      // q
+    $1E, $11, $11, $1E, $14, $12, $11,      // r
+    $0E, $11, $10, $0E, $01, $11, $0E,      // s
+    $1F, $04, $04, $04, $04, $04, $04,      // t
+    $11, $11, $11, $11, $11, $11, $0E,      // u
+    $11, $11, $11, $11, $11, $0A, $04,      // v
+    $11, $11, $11, $15, $1F, $1B, $11,      // w
+    $11, $11, $0A, $04, $0A, $11, $11,      // x
+    $11, $11, $0A, $04, $04, $04, $04,      // y
+    $1F, $01, $02, $04, $08, $10, $1F,      // z
+]
+data digits: [u8; _] = [
+    $0E, $11, $11, $11, $11, $11, $0E,      // 0
+    $04, $0C, $04, $04, $04, $04, $0E,      // 1
+    $0E, $11, $01, $02, $04, $08, $1F,      // 2
+    $1F, $02, $04, $02, $01, $11, $0E,      // 3
+    $02, $06, $0A, $12, $1F, $02, $02,      // 4
+    $1F, $10, $1E, $01, $01, $11, $0E,      // 5
+    $06, $08, $10, $1E, $11, $11, $0E,      // 6
+    $1F, $01, $02, $04, $08, $08, $08,      // 7
+    $0E, $11, $11, $0E, $11, $11, $0E,      // 8
+    $0E, $11, $11, $0F, $01, $02, $0C,      // 9
+]
+// The other glyphs, by screen code.
+data sign_codes: [u8; _] = [$21, $27, $2B, $2C, $2D, $2E, $2F, $3A, $3F]
+data signs: [u8; _] = [
+    $04, $04, $04, $04, $04, $00, $04,      // !
+    $04, $04, $08, $00, $00, $00, $00,      // '
+    $00, $04, $04, $1F, $04, $04, $00,      // +
+    $00, $00, $00, $00, $0C, $04, $08,      // ,
+    $00, $00, $00, $1F, $00, $00, $00,      // -
+    $00, $00, $00, $00, $00, $0C, $0C,      // .
+    $01, $01, $02, $04, $08, $10, $10,      // /
+    $00, $0C, $0C, $00, $0C, $0C, $00,      // :
+    $0E, $11, $01, $02, $04, $00, $04,      // ?
+]
+// The glyphs' screen codes in tile order: tile 0 is the space (and every empty tile).
+const fn glyph_code(g: int) -> int {
+    if g == 0 {
+        return 32
+    }
+    if g <= 26 {
+        return g
+    }
+    if g <= 36 {
+        return $30 + g - 27
+    }
+    return sign_codes[g - 37]
+}
+const GLYPHS = 37 + len(sign_codes)
+// Row r of the glyph of screen code s, as a tile's row of pixels. A code with no glyph is blank.
+const fn glyph_row(s: int, r: int) -> int {
+    if r == 7 {
+        return 0
+    }
+    var b = 0
+    if s >= 1 && s <= 26 {
+        b = letters[(s - 1) * 7 + r]
+    }
+    if s >= $30 && s <= $39 {
+        b = digits[(s - $30) * 7 + r]
+    }
+    for k in 0..len(sign_codes) {
+        if s == sign_codes[k] {
+            b = signs[k * 7 + r]
+        }
+    }
+    return (b << 2) | (b << 1)
+}
+
+// ---- background tiles: the candidates, then each kept once ----
+// Candidate k: a glyph (k < GLYPHS, white), a C64 character (GLYPHS + its number from FIRST_CHAR), or a star
+// character in a variant (VARIANT_O: its own colour orange, VARIANT_W: white).
+const CHARS = len(chars_bin) / 8
+const STAR_CHARS = assets.TILE_EXPLODE_0_TL - assets.TILE_STAR_0_TL     // the 8 stars and the 2 swells, 4 each
+const VARIANT_O = GLYPHS + CHARS
+const VARIANT_W = VARIANT_O + STAR_CHARS
+const LOGO_ORANGE = VARIANT_W + STAR_CHARS     // the title's logo character in colour 2 ...
+const LOGO_WHITE = LOGO_ORANGE + 1              // ... and 3 (assets.CHAR_LOGO is in colour 1)
+const PAGE_STAR = LOGO_WHITE + 1                // HOW TO PLAY's star (shape 1, white) 4 lines lower: 2 x 3 tiles
+const PAGE_STAR_SHAPE = 1
+const CANDIDATES = PAGE_STAR + 6
+const HIRES_FIRST = assets.CHAR_SPECK_0 - assets.FIRST_CHAR    // from here the characters are hi-res
+
+// The hi-res characters' colour: the specks and the coloured icons in colour 1, the white icons in 3.
+const fn hires_color(c: int) -> int {
+    var code = c + assets.FIRST_CHAR
+    if code == assets.CHAR_TIME || code == assets.CHAR_MULT {
+        return 3
+    }
+    return 1
+}
+// The C64's multicolour pixel values (0 background, 1 white, 2 orange, 3 own) as a palette's colour, with the own
+// colour as `own`.
+const fn mc_color(v: int, own: int) -> int {
+    if v == 1 {
+        return 3
+    }
+    if v == 3 {
+        return own
+    }
+    return v
+}
+const fn candidate_pixel(tile: int, x: int, line: int) -> int {
+    var k = tile
+    var r = line
+    if k >= PAGE_STAR {
+        // tile row (k - PAGE_STAR) / 2 and column (k - PAGE_STAR) % 2 of the white star's 4 characters moved down 4
+        var y = (k - PAGE_STAR) / 2 * 8 + r - 4
+        if y < 0 || y >= 16 {
+            return 0
+        }
+        k = VARIANT_W + PAGE_STAR_SHAPE * 4 + y / 8 * 2 + (tile - PAGE_STAR) % 2
+        r = y % 8
+    }
+    if k >= LOGO_ORANGE {
+        var b = chars_bin[(assets.CHAR_LOGO - assets.FIRST_CHAR) * 8 + r]
+        return ((b >> (7 - x)) & 1) * (k - LOGO_ORANGE + 2)
+    }
+    if k < GLYPHS {
+        return ((glyph_row(glyph_code(k), r) >> (7 - x)) & 1) * 3
+    }
+    var c = k - GLYPHS
+    var own = 1
+    if k >= VARIANT_W {
+        c = k - VARIANT_W
+        own = 3
+    } else if k >= VARIANT_O {
+        c = k - VARIANT_O
+        own = 2
+    }
+    var b = chars_bin[c * 8 + r]
+    if c >= HIRES_FIRST {
+        return ((b >> (7 - x)) & 1) * hires_color(c)
+    }
+    return mc_color((b >> (6 - 2 * (x / 2))) & 3, own)
+}
+// Byte i of the candidates' tiles: 8 rows of each pixel's bit 0, then 8 of its bit 1.
+const fn candidate_byte(i: int) -> int {
+    var b = 0
+    for x in 0..8 {
+        b = b << 1 | ((candidate_pixel(i / 16, x, i % 8) >> (i / 8 % 2)) & 1)
+    }
+    return b
+}
+data candidate_bytes: [u8; _] = [candidate_byte(i) for i in 0..CANDIDATES * 16]
+const fn same_tiles(a: int, b: int) -> bool {
+    for i in 0..16 {
+        if candidate_bytes[a * 16 + i] != candidate_bytes[b * 16 + i] {
+            return false
+        }
+    }
+    return true
+}
+// The first candidate with the same tile.
+const fn first_same(k: int) -> int {
+    for j in 0..k {
+        if same_tiles(j, k) {
+            return j
+        }
+    }
+    return k
+}
+const fn kept_flag(k: int) -> int {
+    if first_same(k) == k {
+        return 1
+    }
+    return 0
+}
+data is_first: [u8; CANDIDATES] = [kept_flag(k) for k in 0..CANDIDATES]
+// A kept candidate's tile number: the kept ones before it.
+const fn kept_before(k: int) -> int {
+    var n = 0
+    for j in 0..k {
+        if is_first[j] != 0 {
+            n = n + 1
+        }
+    }
+    return n
+}
+data tile_number: [u8; CANDIDATES] = [kept_before(first_same(k)) for k in 0..CANDIDATES]
+const BG_TILES = kept_before(CANDIDATES)
+assert BG_TILES <= 256, "art: the background needs more than 256 tiles"
+const fn kept(t: int) -> int {
+    for k in 0..CANDIDATES {
+        if is_first[k] != 0 && tile_number[k] == t {
+            return k
+        }
+    }
+    return 0
+}
+data kept_candidate: [u16; BG_TILES] = [kept(t) for t in 0..BG_TILES]
+data bg_tiles: [u8; _] = [candidate_bytes[kept_candidate[i / 16] * 16 + i % 16] for i in 0..BG_TILES * 16]
+
+// ---- what video.tern draws with ----
+const SPACE: u8 = 0
+// Screen code -> its glyph's tile (no glyph: the space).
+const fn glyph_of(s: int) -> int {
+    for g in 0..GLYPHS {
+        if glyph_code(g) == s {
+            return tile_number[g]
+        }
+    }
+    return 0
+}
+data glyph_tile: [u8; 64] = [glyph_of(s) for s in 0..64]
+const DIGIT_0: u8 = glyph_of($30)
+const fn char_tile(code: int) -> int {
+    return tile_number[GLYPHS + code - assets.FIRST_CHAR]
+}
+// A star's shape s (the 8 kinds, then the small and the big swell) in variant v (0 its own colour, 1 orange, 2
+// white): the tiles of its 4 characters at (v * STAR_SHAPES + s) * 4.
+const STAR_SHAPES: u8 = 10
+const fn star_candidate(i: int) -> int {
+    var v = i / (STAR_SHAPES * 4)
+    var c = i % (STAR_SHAPES * 4)
+    if v == 1 {
+        return VARIANT_O + c
+    }
+    if v == 2 {
+        return VARIANT_W + c
+    }
+    return GLYPHS + c
+}
+data star_tiles: [u8; _] = [tile_number[star_candidate(i)] for i in 0..3 * STAR_SHAPES * 4]
+// The explosions' frames (flash, burst, embers), 3 x 3 tiles of 4 characters each.
+data exp_tiles: [u8; _] = [char_tile(assets.TILE_EXPLODE_0_TL + i) for i in 0..108]
+data speck_tiles: [u8; _] = [char_tile(assets.CHAR_SPECK_0 + k) for k in 0..5]
+const ICON_TIME: u8 = char_tile(assets.CHAR_TIME)
+const ICON_MULT: u8 = char_tile(assets.CHAR_MULT)
+const ICON_LIVES: u8 = char_tile(assets.CHAR_LIVES)
+const ICON_QUASAR: u8 = char_tile(assets.CHAR_QUASAR)
+const fn candidate_tile(k: int) -> int {
+    return tile_number[k]
+}
+data logo_tiles: [u8; 4] = [SPACE, char_tile(assets.CHAR_LOGO), candidate_tile(LOGO_ORANGE), candidate_tile(LOGO_WHITE)]
+// HOW TO PLAY's star beside its three lines, half a cell below the tile grid: 3 rows of 2 tiles, in P_YELLOW.
+data page_star: [u8; 6] = [candidate_tile(PAGE_STAR + i) for i in 0..6]
+
+// ---- sprites: pairs of tiles (8 x 16 pixels) ----
+// Pair f * 6 + p is part p of the C64's frame f (from SPR_PLAYER_0): column p % 3, lines 0-15 for p < 3 and 16-20
+// below. Then the markers and the split's marker.
+const FRAMES = len(sprites_bin) / 64
+const SPR_ARROW: u8 = FRAMES * 6            // an arrow pointing left, in colour 1 (red: a hostile) ...
+const SPR_ARROW_Q: u8 = SPR_ARROW + 1       // ... and in colour 2 (cyan: the quasar)
+const SPR_STAR: u8 = SPR_ARROW + 2          // a small star in colour 3 (yellow)
+const SPR_SPLIT: u8 = SPR_ARROW + 3
+const SPR_PAIRS = SPR_SPLIT + 1
+assert SPR_PAIRS <= 128, "art: the sprites need more than 256 tiles"
+const LETTER_E: u8 = 5
+const SPLIT_ROW: u8 = 6                     // the split marker's row of pixels: the bottom of the HUD's E
+// The markers' art, 8 rows from the top.
+data arrow: [u8; 8] = [$10, $30, $70, $F0, $70, $30, $10, $00]
+data small_star: [u8; 8] = [$20, $70, $F8, $70, $20, $00, $00, $00]
+const MARKER_H: u8 = 7
+
+const fn frame_pixel(f: int, x: int, r: int) -> int {
+    // The C64 frame's pixel x (0-23) of row r (0-20): hi-res in colour 1, the quasar's in multicolour.
+    if r > 20 {
+        return 0
+    }
+    var b = sprites_bin[f * 64 + r * 3 + x / 8]
+    var code = f + assets.SPR_PLAYER_0
+    if code >= assets.SPR_QUASAR_0 && code < assets.SPR_QUASAR_0 + 4 {
+        return (b >> (6 - 2 * (x % 8 / 2))) & 3
+    }
+    return (b >> (7 - x % 8)) & 1
+}
+const fn sprite_pixel(n: int, x: int, r: int) -> int {
+    if n == SPR_SPLIT {
+        if r == SPLIT_ROW {
+            return (glyph_row(LETTER_E, r) >> (7 - x)) & 1
+        }
+        return 0
+    }
+    if n >= SPR_ARROW {
+        if r >= 8 {
+            return 0
+        }
+        if n == SPR_STAR {
+            return ((small_star[r] >> (7 - x)) & 1) * 3
+        }
+        return ((arrow[r] >> (7 - x)) & 1) * (n - SPR_ARROW + 1)
+    }
+    var f = n / 6
+    var p = n % 6
+    return frame_pixel(f, p % 3 * 8 + x, p / 3 * 16 + r)
+}
+// Byte i of the sprites: a pair is two tiles, the upper one first.
+const fn sprite_byte(i: int) -> int {
+    var b = 0
+    for x in 0..8 {
+        b = b << 1 | ((sprite_pixel(i / 32, x, i / 16 % 2 * 8 + i % 8) >> (i / 8 % 2)) & 1)
+    }
+    return b
+}
+data sprite_tiles: [u8; _] = [sprite_byte(i) for i in 0..SPR_PAIRS * 32]
+// Each frame's pairs that have pixels, as bits 0-5.
+const fn pair_used(n: int) -> bool {
+    for i in 0..32 {
+        if sprite_tiles[n * 32 + i] != 0 {
+            return true
+        }
+    }
+    return false
+}
+const fn frame_pairs(f: int) -> int {
+    var m = 0
+    for p in 0..6 {
+        if pair_used(f * 6 + p) {
+            m = m | (1 << p)
+        }
+    }
+    return m
+}
+data pairs_used: [u8; FRAMES] = [frame_pairs(f) for f in 0..FRAMES]
+
+fn load() {
+    // To CHR RAM, with rendering and the NMI off.
+    nes.ppu_copy(addr(bg_tiles), $0000, len(bg_tiles))
+    nes.ppu_copy(addr(sprite_tiles), $1000, len(sprite_tiles))
+}

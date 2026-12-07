@@ -1,0 +1,182 @@
+// The attract pages on the NES: HOW TO PLAY and SCORING, as c64/pages.tern, in the game's tiles and sprites. The
+// screen's 32 columns, without the split: the pictures in columns 0-5, on the 16 x 16 cells that have a palette each
+// (so a tile's char row is odd and its column even), and the text from column 7, with the C64's longer lines
+// reworded or split to fit. The text is white, the page titles too. The same interface as c64/pages.tern.
+import video
+import input
+import score
+import player
+import quasar
+import assets
+import art
+import sprites
+
+// [TUNE] ticks each page is shown
+const HOW_FRAMES: u16 = 500         // 10 s
+const SCORING_FRAMES: u16 = 600     // 12 s
+const TEXT_COL: u8 = 7
+const SPR_X: u16 = 14               // sprites' art centre (frame pixel 10) on pixel column 24
+
+// A line of page text: char row, column, text (ending in a 0 byte). The first line of a page is its title.
+struct Line { row: u8, col: u8, text: ptr u8 }
+
+// ---- HOW TO PLAY ----
+data H0 = screen"HOW TO PLAY\0"
+data H1 = screen"MOVE WITH THE D-PAD\0"
+data H2 = screen"A OR B TO BOOST\0"
+data H3 = screen"RAM STARS TO MAKE THEM GO\0"
+data H4 = screen"SUPERNOVA: 3 BUMPS\0"
+data H5 = screen"OR 1 BOOST\0"
+data H6 = screen"HIT STARS SWELL, THEN\0"
+data H7 = screen"EXPLODE: GET CLEAR\0"
+data H8 = screen"BOOST TO HURL HOSTILES\0"
+data H9 = screen"DON'T LET THEM TOUCH YOU\0"
+data H10 = screen"A QUASAR GIVES 8 SECONDS\0"
+data H11 = screen"OF INVINCIBILITY\0"
+data H12 = screen"CLEAR ALL STARS TO REACH\0"
+data H13 = screen"THE NEXT GALAXY\0"
+data how: [Line; _] = [
+    Line { row = 1, col = 10, text = addr(H0) },
+    Line { row = 3, col = TEXT_COL, text = addr(H1) },
+    Line { row = 4, col = TEXT_COL, text = addr(H2) },
+    Line { row = 6, col = TEXT_COL, text = addr(H3) },
+    Line { row = 7, col = TEXT_COL, text = addr(H4) },
+    Line { row = 8, col = TEXT_COL, text = addr(H5) },
+    Line { row = 11, col = TEXT_COL, text = addr(H6) },
+    Line { row = 12, col = TEXT_COL, text = addr(H7) },
+    Line { row = 16, col = TEXT_COL, text = addr(H8) },
+    Line { row = 17, col = TEXT_COL, text = addr(H9) },
+    Line { row = 19, col = TEXT_COL, text = addr(H10) },
+    Line { row = 20, col = TEXT_COL, text = addr(H11) },
+    Line { row = 22, col = 4, text = addr(H12) },
+    Line { row = 23, col = 8, text = addr(H13) },
+]
+// sprites: player rows 3-4, hostile rows 16-17, quasar rows 19-20 (art centred on the line pair)
+const HOW_PLAYER_Y: u8 = 3 * 8 - 10
+const HOW_HOSTILE_Y: u8 = 16 * 8 - 10
+const HOW_QUASAR_Y: u8 = 19 * 8 - 10
+
+// ---- SCORING ----
+data S0 = screen"SCORING\0"
+data S1 = screen"SUPERNOVA\0"
+data S2 = screen"AND MULTIPLIER +1\0"
+data S3 = screen"HOSTILE CHAIN\0"
+data S4 = screen"TIME BONUS 100 PER SECOND\0"
+data S5 = screen"ALL POINTS X MULTIPLIER\0"
+data S6 = screen"EXTRA LIFE AT\0"
+data S7 = screen"THEN EVERY\0"
+data scoring_lines: [Line; _] = [
+    Line { row = 1, col = 12, text = addr(S0) },
+    Line { row = 3, col = TEXT_COL, text = addr(S1) },
+    Line { row = 4, col = TEXT_COL, text = addr(S2) },
+    Line { row = 7, col = TEXT_COL, text = addr(S3) },
+    Line { row = 12, col = TEXT_COL, text = addr(S4) },
+    Line { row = 15, col = TEXT_COL, text = addr(S5) },
+    Line { row = 18, col = TEXT_COL, text = addr(S6) },
+    Line { row = 19, col = TEXT_COL, text = addr(S7) },
+]
+const SCORE_HOSTILE_Y: u8 = 7 * 8 - 10
+const ICON_COL: u8 = 2
+
+fn how_to_play() -> bool {
+    // Show HOW TO PLAY for HOW_FRAMES ticks. True if fire or Start was pressed.
+    start_page()
+    for i in 0..len(how) {
+        video.message(how[i].row, how[i].col, how[i].text, video.MSG_COLOR)
+    }
+    // the white star beside the three lines of rows 6-8, centred on them: 4 lines below the tile grid
+    for i in 0..6 {
+        video.page_char(6 + (i >> 1), ICON_COL + (i & 1), art.page_star[i], art.P_YELLOW)
+    }
+    // the explosion's burst frame, 3 x 3 tiles at char rows 9-14, columns 0-5
+    var t: u8 = 36
+    for ty in 0..3 {
+        for tx in 0..3 {
+            video.page_explosion(9 + (ty << 1), tx << 1, t)
+            t += 4
+        }
+    }
+    video.set_sprite(0, assets.SPR_PLAYER_0, video.PLAYER_COLOR, SPR_X, HOW_PLAYER_Y)
+    video.set_sprite(1, assets.SPR_HOSTILE_0, video.HOSTILE_COLOR, SPR_X, HOW_HOSTILE_Y)
+    video.set_sprite(7, assets.SPR_QUASAR_0, video.QUASAR_COLOR, SPR_X, HOW_QUASAR_Y)
+    return wait(HOW_FRAMES)
+}
+
+fn scoring() -> bool {
+    // Show SCORING for SCORING_FRAMES ticks. True if fire or Start was pressed. The values come from the score tables
+    // and constants, so they stay right after tuning.
+    start_page()
+    for i in 0..len(scoring_lines) {
+        video.message(scoring_lines[i].row, scoring_lines[i].col, scoring_lines[i].text, video.MSG_COLOR)
+    }
+    video.page_star(3, 2, video.star_char[5], video.star_color[5])
+    video.message_hundreds(3, TEXT_COL + 10, score.base_mid[score.T_SUPERNOVA], score.base_lo[score.T_SUPERNOVA], 0)
+    // the hostile chain's steps, three on a line
+    var col: u8 = TEXT_COL
+    for i in 1..=score.CHAIN_STEPS {
+        var row: u8 = 8
+        if i > 3 {
+            row = 9
+        }
+        if i == 4 {
+            col = TEXT_COL
+        }
+        video.message_hundreds(row, col, score.base_mid[i], score.base_lo[i], 0)
+        col += 6
+    }
+    video.page_char(12, ICON_COL, art.ICON_TIME, art.P_BLUE)
+    video.page_char(15, ICON_COL, art.ICON_MULT, art.P_BLUE)
+    video.page_char(18, ICON_COL, art.ICON_LIVES, art.P_YELLOW)
+    video.message_hundreds(18, TEXT_COL + 14, score.EXTRA_LIFE_FIRST >> 8, score.EXTRA_LIFE_FIRST & $FF, 0)
+    video.message_hundreds(19, TEXT_COL + 11, score.EVERY_MID, score.EVERY_LO, 0)
+    video.set_sprite(1, assets.SPR_HOSTILE_0, video.HOSTILE_COLOR, SPR_X, SCORE_HOSTILE_Y)
+    return wait(SCORING_FRAMES)
+}
+
+fn start_page() {
+    // An empty screen without the split.
+    video.hide_sprites()
+    video.wait_frame()
+    video.title_mode()
+    video.clear_screen()
+}
+
+fn wait(frames: u16) -> bool {
+    // Wait the given ticks or until fire or Start (true), spinning the page's sprites; then hide them.
+    var fire: bool = false
+    var spin: u8 = 0
+    var frame: u8 = 0
+    var q_delay: u8 = 0
+    var q_frame: u8 = 0
+    for _ in 0..frames {
+        video.wait_frame()
+        input.read()
+        if input.start_pressed() {
+            fire = true
+            break
+        }
+        spin += 1
+        if spin == player.SPIN_DELAY {
+            spin = 0
+            frame += 1
+            if frame == player.SPIN_FRAMES {
+                frame = 0
+            }
+        }
+        q_delay += 1
+        if q_delay == quasar.ANIM_DELAY {
+            q_delay = 0
+            q_frame = (q_frame + 1) & (quasar.ANIM_FRAMES - 1)
+        }
+        if sprites.on[0] {           // HOW TO PLAY: the player, a hostile and the quasar; SCORING: a hostile
+            video.set_sprite(0, assets.SPR_PLAYER_0 + frame, video.PLAYER_COLOR, SPR_X, HOW_PLAYER_Y)
+            video.set_sprite(7, assets.SPR_QUASAR_0 + q_frame, video.QUASAR_COLOR, SPR_X, HOW_QUASAR_Y)
+            video.set_sprite(1, assets.SPR_HOSTILE_0 + frame, video.HOSTILE_COLOR, SPR_X, HOW_HOSTILE_Y)
+        } else {
+            video.set_sprite(1, assets.SPR_HOSTILE_0 + frame, video.HOSTILE_COLOR, SPR_X, SCORE_HOSTILE_Y)
+        }
+    }
+    video.hide_sprites()
+    return fire
+}
+
