@@ -275,6 +275,19 @@ public sealed class CliTests : TempFolderTest
         Assert.Equal(suggestion, d.GetProperty("suggestion").GetString());
     }
 
+    // ---------- The version (roadmap: release package) ----------
+
+    [Fact]
+    public void Version_prints_the_version_from_the_build()
+    {
+        var (code, output, error) = Grousy("--version");
+        Assert.Equal(0, code);
+        Assert.Equal("", error);
+        Assert.Matches(@"^grousy \d+\.\d+\.\d+\S*$", output.Trim());
+        Assert.Equal($"grousy {Cli.Version}", output.Trim());
+        Assert.Contains("grousy --version", Grousy("--help").Output);
+    }
+
     // ---------- The help (tools 14) ----------
 
     [Fact]
@@ -320,7 +333,9 @@ public sealed class CliTests : TempFolderTest
     [Fact]
     public void Every_option_the_help_names_is_read_by_a_command()
     {
-        var names = System.Text.RegularExpressions.Regex.Matches(Grousy("--help").Output, @"(?<![\w-])(-o|--[a-z-]+)\b").Select(m => m.Value).Distinct().ToList();
+        // --version is a command of its own (Version_prints_the_version_from_the_build), not an option of one.
+        var names = System.Text.RegularExpressions.Regex.Matches(Grousy("--help").Output, @"(?<![\w-])(-o|--[a-z-]+)\b").Select(m => m.Value)
+            .Where(n => n != "--version").Distinct().ToList();
         Assert.Equal(15, names.Count);
         foreach (var name in names)
         {

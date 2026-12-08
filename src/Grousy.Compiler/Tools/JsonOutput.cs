@@ -1,13 +1,15 @@
-using System.Text.Encodings.Web;
+﻿using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Grousy.Compiler.Tools;
 
 /// <summary>
 /// The JSON the tools write (<c>grousy --json</c>, <c>grousy run --json</c>, <c>grousy bench --json</c>; review
 /// code-quality-tools 7): each output is a named record below, written with one set of options. A field's
-/// name is its property's in camelCase, in the order declared; null fields are written as null.
+/// name is its property's in camelCase, in the order declared; null fields are written as null. The
+/// serializers are source-generated (<see cref="JsonOutputContext"/>), so a trimmed build keeps them.
 /// </summary>
 internal static class JsonOutput
 {
@@ -16,11 +18,18 @@ internal static class JsonOutput
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new JsonStringEnumConverter<Severity>(JsonNamingPolicy.CamelCase) },
+        TypeInfoResolver = JsonOutputContext.Default,
     };
 
-    public static string Write<T>(T value) => JsonSerializer.Serialize(value, Options);
+    public static string Write<T>(T value) => JsonSerializer.Serialize(value, (JsonTypeInfo<T>)Options.GetTypeInfo(typeof(T)));
 }
+
+/// <summary>The serializers of the outputs, made at build time (no reflection, so trimming keeps them).</summary>
+[JsonSerializable(typeof(CompileOutput))]
+[JsonSerializable(typeof(RunOutput))]
+[JsonSerializable(typeof(BenchOutput))]
+internal sealed partial class JsonOutputContext : JsonSerializerContext;
 
 /// <summary><c>grousy --json</c>, and a command-line problem or failed compile of any command: <c>ok</c>, the files written, the report's lines and the diagnostics.</summary>
 internal sealed record CompileOutput(bool Ok, IReadOnlyList<string> Files, IReadOnlyList<string> Report, IReadOnlyList<Diagnostic> Diagnostics);
