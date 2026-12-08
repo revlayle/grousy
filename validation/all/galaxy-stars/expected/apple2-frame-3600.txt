@@ -1,4 +1,4 @@
-# Galaxy Stars on the Apple II (an enhanced IIe at 60 Hz) after 3600 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Galaxy Stars on the Apple II (an enhanced IIe at 60 Hz) after 3600 frames in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 state
 score 00015200, time 41, galaxy 3, lives 3, stars left 5, demo 1

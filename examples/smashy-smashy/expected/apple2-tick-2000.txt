@@ -1,4 +1,4 @@
-# Smashy smashy on the Apple II after 2000 ticks of play in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Smashy smashy on the Apple II after 2000 ticks of play in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 state
 score 000800, time 032, level 1, treasures left 8, kills 1, map rebuilds 0, the slowest 15 ticks

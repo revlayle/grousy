@@ -1,4 +1,4 @@
-# Picture when main returns, in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Picture when main returns, in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 MLI calls (command, error)
 C7 00
@@ -21,7 +21,7 @@ CA 00
 CC 00
 
 text rows 20-23
-TERN ON THE APPLE II: HI-RES, PRODOS
+GROUSY ON THE APPLE II: HI-RES, PRODOS
 SAVED PICTURE, 8192 BYTES
 CLEARED, READ BACK IN 8 PARTS
 CHECKSUM $390F: THE SAME

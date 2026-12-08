@@ -1,0 +1,1531 @@
+// The Atari front end's screen: a display list of its own (a HUD row in the message font with the game's icons, then
+// 24 rows of ANTIC mode 4, the C64's multicolour character format), the tiles, the stars' looks, the explosions,
+// the HUD, messages over the playfield and the frame interrupt (the game's own immediate VBI). The same interface
+// as c64/video.grousy (the shared modules call it; README, "The front end's interface").
+//
+// Colours: ANTIC mode 4's pixel values are the C64's multicolour ones (01 = PF0, the C64's $D022, white; 10 =
+// PF1, $D023, orange; 11 = PF2, the cell's own colour; PF3 in place of PF2 in an inverse character). The C64
+// gives each cell its own colour; here PF2 and PF3 are set per character row (the row palette): a DLI at the end
+// of every row loads the next row's from a table, and the front end chooses each row's two from the colours its
+// stars want (rebuild()). A star's "colour" is a colour slot (SL_*); its tile is inverse when the slot is the row's
+// PF3. The stars' art is spread over PF0, PF1 and PF2 per kind (spread_perm), the slots' colours cycle in the VBI,
+// and the title's logo gets a colour per scan line (gradient()). Every colour comes from a PAL or an NTSC table,
+// chosen at start-up (the same value is another hue on NTSC).
+//
+// Characters: the art has 158 (stars, swells, three frames of explosions, specks, HUD icons) and ANTIC mode 4 has
+// 128, so set A holds the stars and swells as they are, the specks, and each different explosion character once
+// (70 of 108, the blank one aside), 116 in all. Messages over the playfield need a font, and set B is set A with
+// the font, the title's logo, the page icons and the burst frame in place of the explosions: a message's rows
+// switch to set B through a DLI; the title and the pages have every row in set B (text_screen()). A message never shares its
+// rows with an explosion but at the game over, whose rows lose their explosion characters (message()).
+import atari
+import mem
+import assets
+import sound
+import tilemap
+import stars
+import explode
+import hostiles
+import sprites
+
+// ---- colours (Atari: hue in the high nibble, luminance in the low one) ----
+const COLOR_BORDER: u8 = $00
+const COLOR_BG: u8 = $00
+const COLOR_CORE: u8 = $0E          // PF0: the C64's $D022, white (hot cores; the message font)
+const COLOR_FLASH: u8 = $0E         // PF3 where the row palette does not set it (the HUD row)
+const COLOR_HUD: u8 = $0E           // PF1 on the HUD row (not used there; dli_hud sets the playfield's glow)
+const INVERSE: u8 = $80             // ANTIC mode 4: own pixels in PF3 instead of PF2
+const MSG_COLOR: u8 = 0             // messages are in the font's colour (PF0); the argument is not used
+// The C64's 16 colours as Atari colours, per video standard (from palette charts taken in Altirra); c64_col points
+// at this machine's. The sprites' colours are C64 colour numbers, turned into Atari colours by set_sprite().
+data c64_pal: [u8; 16] = [$00, $0E, $34, $9C, $48, $A8, $76, $DE, $26, $24, $3A, $04, $08, $AC, $8A, $0C]
+data c64_ntsc: [u8; 16] = [$00, $0E, $44, $AC, $68, $C8, $86, $1E, $36, $34, $4A, $04, $08, $CC, $9A, $0C]
+var c64_col: ptr u8
+const C64_WHITE: u8 = 1
+const C64_RED: u8 = 2
+const C64_CYAN: u8 = 3
+const C64_PURPLE: u8 = 4
+const C64_GREEN: u8 = 5
+const C64_BLUE: u8 = 6
+const C64_YELLOW: u8 = 7
+const C64_ORANGE: u8 = 8
+const C64_LIGHT_RED: u8 = 10
+const C64_LIGHT_GREEN: u8 = 13
+const C64_LIGHT_BLUE: u8 = 14
+// the sprites' colours, the C64's: the player yellow; boost glow white, yellow, orange, yellow; losing a life
+// white, red, yellow, black; invincibility white, yellow, light green, cyan, light blue, purple, light red, orange;
+// the quasar light blue, the hostiles red
+const PLAYER_COLOR: u8 = C64_YELLOW
+data player_glow: [u8; _] = [C64_WHITE, C64_YELLOW, C64_ORANGE, C64_YELLOW]
+data player_die: [u8; _] = [C64_WHITE, C64_RED, C64_YELLOW, 0]
+data player_invincible: [u8; _] = [C64_WHITE, C64_YELLOW, C64_LIGHT_GREEN, C64_CYAN, C64_LIGHT_BLUE, C64_PURPLE,
+                                   C64_LIGHT_RED, C64_ORANGE]
+const QUASAR_COLOR: u8 = C64_LIGHT_BLUE
+const HOSTILE_COLOR: u8 = C64_RED
+
+// ---- the stars' colour slots ----
+// The colours a star can want; slot_col holds this frame's (the VBI's cycling). SL_PF3 is atari.color[3] (the
+// title's light blue, white elsewhere).
+const SL_YELLOW: u8 = 0
+const SL_WHITE: u8 = 1
+const SL_CYAN: u8 = 2
+const SL_PURPLE: u8 = 3
+const SL_GREEN: u8 = 4
+const SL_BLUE: u8 = 5
+const SL_RED: u8 = 6
+const SL_PF3: u8 = 7
+const NSLOTS: u8 = 8
+const NONE: u8 = $FF
+data slot_c64: [u8; NSLOTS] = [C64_YELLOW, C64_WHITE, C64_CYAN, C64_PURPLE, C64_GREEN, C64_BLUE, C64_RED, C64_WHITE]
+data slot_pal: [u8; NSLOTS] = [c64_pal[slot_c64[i]] for i in 0..NSLOTS]
+data slot_ntsc: [u8; NSLOTS] = [c64_ntsc[slot_c64[i]] for i in 0..NSLOTS]
+const SL_GRAD0: u8 = NSLOTS        // the title's rows 3 and 10 while the gradient is on: its first lines' colours
+const SL_GRAD1: u8 = NSLOTS + 1
+var slot_col: [u8; NSLOTS + 2]
+var glow: u8                        // PF1 on the playfield: the C64's $D023, orange (glows and rays; the specks)
+const fn slot_of(c64: int) -> int {
+    match c64 {
+        1 => return SL_WHITE
+        3 => return SL_CYAN
+        4 => return SL_PURPLE
+        5 => return SL_GREEN
+        6 => return SL_BLUE
+        2 => return SL_RED
+        _ => return SL_YELLOW
+    }
+}
+// colour cycling: each slot steps through 8 values (a dip in luminance, and a hue step for cyan and purple: cyan
+// one hue down, since one up reads green on PAL; purple one up)
+data cyc_dim: [u8; 8] = [0, 0, 0, 2, 4, 2, 0, 0]
+data cyc_rate: [u8; NSLOTS] = [4, 2, 6, 3, 5, 4, 2, 1]
+const fn cyc_value(base: int, s: int, k: int) -> int {
+    var lum = base & 15
+    var hue = base & $F0
+    var d = cyc_dim[k]
+    if lum - d < 2 {
+        d = lum - 2
+    }
+    if s == SL_CYAN && k >= 3 && k <= 5 {
+        hue = hue - $10
+    }
+    if s == SL_PURPLE && k >= 3 && k <= 5 {
+        hue = (hue + $10) & $F0
+    }
+    if s == SL_PF3 {
+        return base
+    }
+    return hue | (lum - d)
+}
+data cyc_pal: [u8; 64] = [cyc_value(slot_pal[i >> 3], i >> 3, i & 7) for i in 0..64]
+data cyc_ntsc: [u8; 64] = [cyc_value(slot_ntsc[i >> 3], i >> 3, i & 7) for i in 0..64]
+var cyc: ptr u8
+var cyc_k: [u8; NSLOTS]
+var cyc_t: [u8; NSLOTS]
+// the title's gradient: PF2 on each of the logo's 80 lines (rows 3-7, then 10-14)
+data grad_steps_pal: [u8; 16] = [$DE, $EE, $EC, $1C, $1A, $2A, $38, $46, $9E, $9C, $8C, $8A, $7A, $6A, $58, $48]
+data grad_steps_ntsc: [u8; 16] = [$1E, $2E, $2C, $3C, $3A, $4A, $58, $66, $AE, $AC, $9C, $9A, $8A, $7A, $78, $68]
+data grad_pal: [u8; 80] = [grad_steps_pal[i / 5] for i in 0..80]
+data grad_ntsc: [u8; 80] = [grad_steps_ntsc[i / 5] for i in 0..80]
+var grad: ptr u8
+var gradient_on: bool
+var grad_shown: bool                // gradient_on as odd_dlis() last set the DLIs
+// the row palette: each screen row's PF2 and PF3 as slots (rows 0-24; row r's are set by the DLI at the end of
+// row r - 1, from slot_col)
+var pal2: [u8; 26]
+var pal3: [u8; 26]
+var dli_next: u8                    // the row whose colours the DLI after the next loads (2 at the HUD's DLI)
+var nxt2: u8 @ zp                   // the next DLI's PF2, PF3 and character set
+var nxt3: u8 @ zp
+var nxt_set: u8 @ zp
+var dli_x: u8 @ zp                  // the DLI's X and Y (dli_body)
+var dli_y: u8 @ zp
+var dli_e: u8 @ zp                  // dli_body: the end of its entries
+var dirty: [u8; 12]
+var any_dirty: bool                 // some row is marked (cleared when a search finds none)
+var rb_row: u8                      // the row rebuilt last
+var rb_w: [u8; NSLOTS]
+// rank[s * 8 + o]: how close slot o's colour is to slot s's (lower is closer), for a star whose colour the row
+// does not have
+data rank: [u8; 64] = [
+    0, 2, 4, 5, 1, 6, 3, 7,    // yellow: green, white, red, cyan, purple, blue
+    1, 0, 2, 4, 3, 5, 6, 7,    // white: yellow, cyan, green, purple, blue, red
+    5, 2, 0, 4, 3, 1, 6, 7,    // cyan: blue, white, green, purple, yellow, red
+    5, 4, 3, 0, 6, 1, 2, 7,    // purple: blue, red, cyan, white, yellow, green
+    2, 3, 1, 5, 0, 4, 6, 7,    // green: cyan, yellow, white, blue, purple, red
+    6, 3, 2, 1, 4, 0, 5, 7,    // blue: purple, cyan, white, green, red, yellow
+    2, 4, 6, 1, 5, 3, 0, 7,    // red: purple, yellow, blue, white, green, cyan
+    1, 0, 2, 3, 4, 5, 6, 7]
+// MEASURE: the HUD shows the ticks (columns 0-3, hex) and the ticks already owed at wait_frame() in play (22-23)
+// and on the title (24-25), for measuring the frame time in an emulator
+const MEASURE = false
+var m_ticks: u16
+var m_late_play: u8
+var m_late_title: u8
+
+// ---- memory ----
+// The tile map and the explosions' cover count, placed by the front end (tilemap.grousy, explode.grousy): on the C64
+// where compare.py reads them; here anywhere, at the top of the variables' memory.
+const TILES_AT = $BA00
+const COVER_AT = $BB00
+const MAP_W: u8 = tilemap.MAP_W
+const MAP_H: u8 = tilemap.MAP_H
+const MAP_SIZE: u8 = MAP_W * MAP_H
+noinit var set_a: [u8; 1024] @ align(1024)     // the playfield's characters
+noinit var set_b: [u8; 1024] @ align(1024)     // ... with the message font in place of the explosions
+noinit var hud_set: [u8; 1024] @ align(1024)   // the HUD row's: the message font and the HUD's icons
+// hud_set sets only code 0 (the space), the font and the icons (init()); the rest is noinit memory, different from
+// run to run, so the HUD row must show no other code (set A's codes, CHAR_SPACE's neighbours, are not there).
+// The 24 playfield rows of 40 (screen rows 1-24) inside one 1 KB block, so never across a 4 KB boundary (ANTIC's
+// counter wraps there). The HUD row is not aligned; Galaxy_stars_builds_for_the_atari checks it is inside one 4 KB
+// block.
+const ROWS: u8 = 25
+var hud: [u8; 40]
+noinit var screen: [u8; 960] @ align(1024)
+noinit var dlist: [u8; 40] @ align(64)       // built by init(), inside one 1 KB block
+
+// ---- the characters (set A; set B differs from FONT_FIRST on) ----
+// chars.bin starts at the C64's char 64 (assets.FIRST_CHAR): its character i is the C64's 64 + i.
+data chars_bin = include_bytes("../../data/chars.bin")
+const fn bin(c64_char: int) -> int {
+    return c64_char - assets.FIRST_CHAR
+}
+const CHAR_SPACE: u8 = 0            // no pixels: the empty tile, and the HUD's space (internal code 0)
+const STAR_FIRST: u8 = 1            // the stars' and swells' 40 characters, in the C64's order
+const fn star_ch(c64_char: int) -> int {
+    return c64_char - assets.TILE_STAR_0_TL + STAR_FIRST
+}
+const STAR_CHARS = assets.TILE_EXPLODE_0_TL - assets.TILE_STAR_0_TL
+const SPECK_FIRST: u8 = STAR_FIRST + STAR_CHARS
+const SPECK_CHARS = 5
+const EXP_FIRST: u8 = SPECK_FIRST + SPECK_CHARS     // each different explosion character once
+const EXP_ART = bin(assets.TILE_EXPLODE_0_TL)       // the explosion art in chars.bin: 3 frames of 9 tiles of 4
+const EXP_CHARS = 3 * 36
+
+const fn blank(c: int) -> bool {
+    for k in 0..8 {
+        if chars_bin[c * 8 + k] != 0 {
+            return false
+        }
+    }
+    return true
+}
+const fn same(a: int, b: int) -> bool {
+    for k in 0..8 {
+        if chars_bin[a * 8 + k] != chars_bin[b * 8 + k] {
+            return false
+        }
+    }
+    return true
+}
+const fn first_of(i: int) -> int {
+    // The first explosion character with the same pixels as the i-th.
+    for j in 0..i {
+        if same(EXP_ART + j, EXP_ART + i) {
+            return j
+        }
+    }
+    return i
+}
+data exp_first: [u8; EXP_CHARS] = [first_of(i) for i in 0..EXP_CHARS]
+const fn exp_code(i: int) -> int {
+    // The character of the i-th explosion character: blank, or EXP_FIRST + how many different ones come before.
+    if blank(EXP_ART + i) {
+        return CHAR_SPACE
+    }
+    var f = exp_first[i]
+    var n = 0
+    for k in 0..f {
+        if exp_first[k] == k && !blank(EXP_ART + k) {
+            n = n + 1
+        }
+    }
+    return EXP_FIRST + n
+}
+// explosion frame s's tile t, character k (0 TL, 1 TR, 2 BL, 3 BR) at s * 36 + t * 4 + k
+data exp_char: [u8; EXP_CHARS] = [exp_code(i) for i in 0..EXP_CHARS]
+const fn exp_source(code: int) -> int {
+    // chars.bin's character for set A's character `code` in the explosions' range; -1 for one not used.
+    for i in 0..EXP_CHARS {
+        if exp_char[i] == code {
+            return EXP_ART + i
+        }
+    }
+    return -1
+}
+// The specks, the logo and the page icons are hi-res on the C64: here a pixel has value v (1 PF0, 2 PF1, 3 PF2)
+// where either of its two hi-res pixels is on.
+const fn hires_to(b: int, v: int) -> int {
+    var r = 0
+    for k in 0..4 {
+        if (b >> (2 * k)) & 3 != 0 {
+            r = r | (v << (2 * k))
+        }
+    }
+    return r
+}
+// The colours spread over the registers: each kind's core (art value 1) and glow (2) shown as PF0 white and PF1
+// orange, or the other way round, so kinds of one colour differ (yellow kinds 0 and 5, cyan 2 and 4). The body (3)
+// stays PF2 or PF3, the row palette's colour. Art value v -> (code >> 2(v-1)) & 3.
+const fn perm(a: int, b: int, c: int) -> int {
+    return a | (b << 2) | (c << 4)
+}
+const SAME = perm(1, 2, 3)
+const SWAP = perm(2, 1, 3)
+data spread_perm: [u8; 8] = [SAME, SAME, SAME, SWAP, SWAP, SWAP, SAME, SWAP]
+const fn remap(b: int, code: int) -> int {
+    var r = 0
+    for k in 0..4 {
+        var v = (b >> (2 * k)) & 3
+        if v != 0 {
+            r = r | (((code >> (2 * (v - 1))) & 3) << (2 * k))
+        }
+    }
+    return r
+}
+const fn set_a_byte(i: int) -> int {
+    var c = i >> 3
+    var row = i & 7
+    if c >= STAR_FIRST && c < SPECK_FIRST {
+        var b = chars_bin[(bin(assets.TILE_STAR_0_TL) + c - STAR_FIRST) * 8 + row]
+        if c < STAR_FIRST + 32 {
+            return remap(b, spread_perm[(c - STAR_FIRST) >> 2])
+        }
+        return b
+    }
+    if c >= SPECK_FIRST && c < EXP_FIRST {
+        return hires_to(chars_bin[(bin(assets.CHAR_SPECK_0) + c - SPECK_FIRST) * 8 + row], 2)
+    }
+    if c >= EXP_FIRST {
+        var s = exp_source(c)
+        if s >= 0 {
+            return chars_bin[s * 8 + row]
+        }
+    }
+    return 0
+}
+data set_a_image: [u8; 1024] = [set_a_byte(i) for i in 0..1024]
+
+// The message font (set B, from FONT_FIRST): 3 x 7 letters and digits in PF0 (01), hand-made, as smashy smashy's
+// on the Atari (the ROM font halved across reads R as A, and its slashed 0 as 8). Pixels in bits 3-1 of each
+// row, a gap in bit 0.
+const FONT_FIRST: u8 = EXP_FIRST
+data letter_nib: [u8; 26 * 8] = [
+    $4, $A, $A, $E, $A, $A, $A, $0,  // a
+    $C, $A, $A, $C, $A, $A, $C, $0,  // b
+    $6, $8, $8, $8, $8, $8, $6, $0,  // c
+    $C, $A, $A, $A, $A, $A, $C, $0,  // d
+    $E, $8, $8, $C, $8, $8, $E, $0,  // e
+    $E, $8, $8, $C, $8, $8, $8, $0,  // f
+    $6, $8, $8, $A, $A, $A, $6, $0,  // g
+    $A, $A, $A, $E, $A, $A, $A, $0,  // h
+    $E, $4, $4, $4, $4, $4, $E, $0,  // i
+    $2, $2, $2, $2, $2, $A, $4, $0,  // j
+    $A, $A, $C, $8, $C, $A, $A, $0,  // k
+    $8, $8, $8, $8, $8, $8, $E, $0,  // l
+    $A, $E, $E, $A, $A, $A, $A, $0,  // m
+    $C, $A, $A, $A, $A, $A, $A, $0,  // n: a lowercase n at full height, apart from H and M
+    $4, $A, $A, $A, $A, $A, $4, $0,  // o
+    $C, $A, $A, $C, $8, $8, $8, $0,  // p
+    $4, $A, $A, $A, $A, $C, $6, $0,  // q
+    $C, $A, $A, $C, $C, $A, $A, $0,  // r
+    $6, $8, $8, $4, $2, $2, $C, $0,  // s
+    $E, $4, $4, $4, $4, $4, $4, $0,  // t
+    $A, $A, $A, $A, $A, $A, $E, $0,  // u
+    $A, $A, $A, $A, $A, $A, $4, $0,  // v
+    $A, $A, $A, $A, $E, $E, $A, $0,  // w
+    $A, $A, $A, $4, $A, $A, $A, $0,  // x
+    $A, $A, $A, $4, $4, $4, $4, $0,  // y
+    $E, $2, $2, $4, $8, $8, $E, $0,  // z
+]
+data digit_nib: [u8; 10 * 8] = [
+    $E, $A, $A, $A, $A, $A, $E, $0, // 0
+    $4, $C, $4, $4, $4, $4, $E, $0, // 1
+    $E, $2, $2, $E, $8, $8, $E, $0, // 2
+    $E, $2, $2, $E, $2, $2, $E, $0, // 3
+    $A, $A, $A, $E, $2, $2, $2, $0, // 4
+    $E, $8, $8, $E, $2, $2, $E, $0, // 5
+    $E, $8, $8, $E, $A, $A, $E, $0, // 6
+    $E, $2, $2, $4, $4, $4, $4, $0, // 7
+    $E, $A, $A, $E, $A, $A, $E, $0, // 8
+    $E, $A, $A, $E, $2, $2, $E, $0, // 9
+]
+data punct_nib: [u8; 4 * 8] = [
+    $0, $0, $4, $0, $0, $4, $0, $0, // :
+    $0, $0, $0, $0, $0, $4, $4, $8, // ,
+    $4, $4, $8, $0, $0, $0, $0, $0, // '
+    $0, $0, $4, $E, $4, $0, $0, $0, // +
+]
+const fn nib_to_pf0(n: int) -> int {
+    var r = 0
+    for k in 0..4 {
+        if (n >> k) & 1 != 0 {
+            r = r | (1 << (2 * k))
+        }
+    }
+    return r
+}
+const FONT_DIGITS: u8 = FONT_FIRST + 26
+const FONT_PUNCT: u8 = FONT_DIGITS + 10     // : , ' +
+// After the font, set B holds what the title and the pages show (they have every row in set B, text_screen()):
+// the title's logo character in PF0, PF1 and PF2 (white, orange, yellow; inverse, PF3: the title's light blue),
+// SCORING's three icons (the HUD's time, multiplier and lives, two characters each, from icon_lines below), and
+// each different character of the explosion's burst frame once.
+const LOGO_WHITE: u8 = FONT_PUNCT + 4
+const LOGO_ORANGE: u8 = LOGO_WHITE + 1
+const LOGO_YELLOW: u8 = LOGO_WHITE + 2
+const PAGE_ICONS: u8 = LOGO_WHITE + 3       // an icon's left character; the next is its right one
+const PAGE_TIME: u8 = PAGE_ICONS
+const PAGE_MULT: u8 = PAGE_ICONS + 2
+const PAGE_LIVES: u8 = PAGE_ICONS + 4
+const BURST_FIRST: u8 = PAGE_ICONS + 6
+const BURST_ART = bin(assets.TILE_EXPLODE_1_TL)
+const fn burst_first_of(i: int) -> int {
+    for j in 0..i {
+        if same(BURST_ART + j, BURST_ART + i) {
+            return j
+        }
+    }
+    return i
+}
+data burst_first: [u8; 36] = [burst_first_of(i) for i in 0..36]
+const fn burst_code(i: int) -> int {
+    // The character of the burst frame's i-th character: blank, or BURST_FIRST + how many different ones come before.
+    if blank(BURST_ART + i) {
+        return CHAR_SPACE
+    }
+    var n = 0
+    for k in 0..burst_first[i] {
+        if burst_first[k] == k && !blank(BURST_ART + k) {
+            n = n + 1
+        }
+    }
+    return BURST_FIRST + n
+}
+// the burst frame's tile t, character k (0 TL, 1 TR, 2 BL, 3 BR) at t * 4 + k
+data burst_char: [u8; 36] = [burst_code(i) for i in 0..36]
+const fn set_b_end() -> int {
+    var end = BURST_FIRST
+    for i in 0..36 {
+        if burst_char[i] >= end {
+            end = burst_char[i] + 1
+        }
+    }
+    return end
+}
+const SET_B_END: u8 = set_b_end()
+const LOGO_HIDDEN: u8 = SET_B_END   // blank, but not CHAR_SPACE: a logo cell before its star lands
+const fn set_b_byte(i: int) -> int {
+    // Set B's characters from FONT_FIRST on.
+    var c = i >> 3
+    var row = i & 7
+    if c < FONT_DIGITS {
+        return nib_to_pf0(letter_nib[(c - FONT_FIRST) * 8 + row])
+    }
+    if c < FONT_PUNCT {
+        return nib_to_pf0(digit_nib[(c - FONT_DIGITS) * 8 + row])
+    }
+    if c < LOGO_WHITE {
+        return nib_to_pf0(punct_nib[(c - FONT_PUNCT) * 8 + row])
+    }
+    if c < PAGE_ICONS {
+        return hires_to(chars_bin[bin(assets.CHAR_LOGO) * 8 + row], c - LOGO_WHITE + 1)
+    }
+    if c < BURST_FIRST {
+        return hud_icon_byte((c - PAGE_ICONS) * 8 + row)
+    }
+    for k in 0..36 {
+        if burst_char[k] == c {
+            return chars_bin[(BURST_ART + k) * 8 + row]
+        }
+    }
+    return 0
+}
+data set_b_image: [u8; (SET_B_END - FONT_FIRST) * 8] = [set_b_byte(FONT_FIRST * 8 + i) for i in 0..(SET_B_END - FONT_FIRST) * 8]
+// C64 screen code (0-63) -> set B's character: letters, digits and : , ' +; 0 (blank) for the rest
+const fn font_code(c: int) -> int {
+    if c >= 1 && c <= 26 {
+        return FONT_FIRST + c - 1
+    }
+    if c >= $30 && c <= $39 {
+        return FONT_DIGITS + c - $30
+    }
+    match c {
+        $3A => return FONT_PUNCT
+        $2C => return FONT_PUNCT + 1
+        $27 => return FONT_PUNCT + 2
+        $2B => return FONT_PUNCT + 3
+        _ => return CHAR_SPACE
+    }
+}
+data font_char: [u8; 64] = [font_code(c) for c in 0..64]
+
+// The HUD row is ANTIC mode 4, as the playfield, in a set of its own (hud_set; set B has 1 code free): blank, the
+// message font at set B's codes (font_char), and the HUD's icons after it. An icon is two characters wide, drawn on
+// 5 of their 8 pixels (the right 2 of the left character, the left 3 of the right), about square on screen, where
+// one character (4 pixels) is too narrow for a clock or a star. In the font's colour (PF0, white), lives in PF2,
+// yellow (the HUD row's, atari.color[2]).
+const HUD_ICON_FIRST: u8 = LOGO_WHITE   // after the font, as in set B
+const ICON_TIME: u8 = HUD_ICON_FIRST    // an icon's left character; the next is its right one
+const ICON_MULT: u8 = HUD_ICON_FIRST + 2
+const ICON_LIVES: u8 = HUD_ICON_FIRST + 4
+const ICON_QUASAR: u8 = HUD_ICON_FIRST + 6
+// each icon's 7 lines (as the font's), 5 pixels in bits 4-0 (bit 4 the leftmost), and its pixel value
+data icon_lines: [u8; 4 * 7] = [
+    0b11111, 0b10001, 0b01010, 0b00100, 0b01110, 0b11111, 0b11111,     // time: an hourglass
+    0b00000, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b00000,     // multiplier: a small x
+    0b00100, 0b00100, 0b11111, 0b01110, 0b01110, 0b01010, 0b10001,     // lives: the player's star
+    0b00100, 0b00100, 0b01110, 0b11111, 0b01110, 0b00100, 0b00100]     // quasar: a four-pointed star
+data icon_value: [u8; 4] = [1, 1, 3, 1]
+const fn hud_icon_byte(i: int) -> int {
+    // Byte i of the icons' characters (HUD_ICON_FIRST + i / 8): a left character has pixels 4-3 in its pixels 2-3,
+    // a right one pixels 2-0 in its pixels 0-2 (pixel 0 in bits 7-6).
+    var c = i >> 3
+    var line = i & 7
+    if line == 7 {
+        return 0
+    }
+    var bits = icon_lines[(c >> 1) * 7 + line]
+    var v = icon_value[c >> 1]
+    var r = 0
+    for k in 0..5 {
+        if (bits >> (4 - k)) & 1 != 0 {
+            var px = k + 2          // the left character's pixels 2-3, then the right one's 0-2 (4-6)
+            if px >= 4 {
+                px = px - 4
+            }
+            if (k < 2) == (c & 1 == 0) {
+                r = r | (v << (6 - 2 * px))
+            }
+        }
+    }
+    return r
+}
+data hud_icons: [u8; 8 * 8] = [hud_icon_byte(i) for i in 0..64]
+
+// ---- the tile map's drawing (the map itself is in tilemap.grousy) ----
+var specks: [u8; MAP_SIZE]          // 0 = none, else (speck kind + 1) << 2 | char (0 TL, 1 TR, 2 BL, 3 BR)
+data quad_offset: [u8; _] = [0, 1, 40, 41]
+// the top-left char of tile column 0 in each tile row (screen row 1 + 2 * row)
+data tile_row_addr: [ptr u8; MAP_H] = [addr(screen), addr(screen) + 80, addr(screen) + 160,
+                                       addr(screen) + 240, addr(screen) + 320, addr(screen) + 400,
+                                       addr(screen) + 480, addr(screen) + 560, addr(screen) + 640,
+                                       addr(screen) + 720, addr(screen) + 800, addr(screen) + 880]
+
+// star kind -> top-left char and "colour" (INVERSE or 0, above)
+data star_char: [u8; _] = [star_ch(assets.TILE_STAR_0_TL), star_ch(assets.TILE_STAR_1_TL),
+                           star_ch(assets.TILE_STAR_2_TL), star_ch(assets.TILE_STAR_3_TL),
+                           star_ch(assets.TILE_STAR_4_TL), star_ch(assets.TILE_STAR_5_TL),
+                           star_ch(assets.TILE_STAR_6_TL), star_ch(assets.TILE_STAR_7_TL)]
+const STAR_KINDS: u8 = len(star_char)
+data kind_c64: [u8; 8] = [7, 1, 3, 4, 3, 7, 5, 6]
+const fn hit1_of(k: int) -> int {
+    if kind_c64[k] == 7 {
+        return SL_WHITE
+    }
+    return SL_YELLOW
+}
+const fn hit2_of(k: int) -> int {
+    if kind_c64[k] == 7 || kind_c64[k] == 1 {
+        return SL_CYAN
+    }
+    return SL_WHITE
+}
+data star_color: [u8; STAR_KINDS] = [slot_of(kind_c64[k]) for k in 0..8]
+data star_hit1: [u8; STAR_KINDS] = [hit1_of(k) for k in 0..8]
+data star_hit2: [u8; STAR_KINDS] = [hit2_of(k) for k in 0..8]
+data speck_char: [u8; _] = [SPECK_FIRST, SPECK_FIRST + 1, SPECK_FIRST + 2, SPECK_FIRST + 3, SPECK_FIRST + 4]
+const SPECK_KINDS: u8 = len(speck_char)
+// countdown: the swelling star, big and white, small and yellow (as on the C64)
+const SWELL_BIG: u8 = star_ch(assets.TILE_SWELL_1_TL)
+const SWELL_BIG_COLOR: u8 = SL_WHITE
+const SWELL_SMALL: u8 = star_ch(assets.TILE_SWELL_0_TL)
+const SWELL_SMALL_COLOR: u8 = SL_YELLOW
+const WARNING_COLOR: u8 = SL_RED  // turning hostile
+
+fn init() {
+    mem.copy(addr(set_a), addr(set_a_image), len(set_a_image))
+    mem.copy(addr(set_b), addr(set_a_image), FONT_FIRST as u16 << 3)
+    mem.copy(addr(set_b) + (FONT_FIRST as u16 << 3), addr(set_b_image), len(set_b_image))
+    mem.fill(addr(set_b) + (SET_B_END as u16 << 3), 0, 1024 - (SET_B_END as u16 << 3))
+    mem.fill(addr(hud_set), 0, 8)     // the space; the HUD shows no other code below the font
+    mem.copy(addr(hud_set) + (FONT_FIRST as u16 << 3), addr(set_b_image), (LOGO_WHITE - FONT_FIRST) as u16 << 3)
+    mem.copy(addr(hud_set) + (HUD_ICON_FIRST as u16 << 3), addr(hud_icons), len(hud_icons))
+    clear_screen()
+    make_display_list()
+    atari.color[0] = COLOR_CORE
+    atari.color[1] = COLOR_HUD
+    atari.color[2] = COLOR_BG          // the HUD's lives icon: yellow from start_frame_irq()
+    atari.color[3] = COLOR_FLASH
+    atari.color[4] = COLOR_BORDER
+    for r in 0..26 {
+        pal2[r] = SL_YELLOW
+        pal3[r] = SL_PF3
+    }
+    atari.chbas = addr(hud_set).hi
+    sprites.init()
+    atari.sdmctl = $3E              // normal playfield, players and missiles, single-line resolution
+    atari.set_display_list(addr(dlist))
+}
+
+// ---- the display list, the rows' character sets and the row palette's DLI ----
+// 16 blank lines, the HUD row, then the 24 playfield rows. A DLI at the end of row r gives row r + 1 its character
+// set and its PF2 and PF3 (the row palette), then applies the sprite moves of row r's group, if any (sprites.grousy).
+// Even rows (the HUD's and each tile row's second character row) have one, but the last; an odd row (a tile row's
+// first, whose palette the next row shares) only where the next row changes set or a group moves (odd_dlis()).
+const DL_MODE4: u8 = 4
+const DL_ROW1: u8 = 5               // the instruction of screen row 1 (with its address); rows 2-24 follow
+
+var row_set: [u8; ROWS + 1]         // each screen row's character set (its page); row 25 is a stop
+var head_lo: [u8; ROWS + 1]         // the vector of the DLI that loads row n's colours (at the end of row n - 1;
+var head_hi: [u8; ROWS + 1]         // update_sets()); row 25 is read by the last DLI, unused
+var skip: [u8; ROWS + 2]            // 1: the DLI that would load row n (at the end of odd row n - 1) is off
+var grp_mark: [u8; ROWS]            // odd_dlis(): the odd rows with a group
+var odd_due: bool                   // update_sets() changed row_set: odd_dlis() in the next VBI
+
+fn make_display_list() {
+    var d: ptr u8 = addr(dlist)
+    var top: u16 = addr(hud)
+    var play: u16 = addr(screen)
+    d[0] = atari.DL_BLANK8
+    d[1] = atari.DL_BLANK8
+    d[2] = DL_MODE4 | atari.DL_LMS | atari.DL_DLI
+    d[3] = top.lo
+    d[4] = top.hi
+    d[DL_ROW1] = DL_MODE4 | atari.DL_LMS | atari.DL_DLI
+    d[DL_ROW1 + 1] = play.lo
+    d[DL_ROW1 + 2] = play.hi
+    for i in DL_ROW1 + 3..DL_ROW1 + 3 + 22 {
+        d[i] = DL_MODE4 | atari.DL_DLI  // the odd rows' bits: odd_dlis()
+    }
+    d[DL_ROW1 + 3 + 22] = DL_MODE4
+    var at: u16 = addr(dlist)
+    d[DL_ROW1 + 26] = atari.DL_JVB
+    d[DL_ROW1 + 27] = at.lo
+    d[DL_ROW1 + 28] = at.hi
+}
+
+fn set_all_rows(set: u8) {
+    // Every playfield row in one set, and the row palette reset.
+    mem.fill(addr(row_set), set, len(row_set))
+    mem.fill(addr(pal2), SL_YELLOW, len(pal2))
+    mem.fill(addr(pal3), SL_PF3, len(pal3))
+    mem.fill(addr(dirty), 0, len(dirty))
+    any_dirty = false
+    update_sets()
+}
+
+fn update_sets() {
+    // After a change to row_set: the vector of the DLI that loads each row, dli_chg where the row changes character
+    // set (the first row always does, from the HUD's, and dli_hud sets the playfield's PF1 too). The title's
+    // dli_grad for rows 3 and 10 is odd_dlis()'s, in the VBI. A DLI may read a vector between its two stores, so the
+    // heads share a page (ValidationTests checks it).
+    head_lo[1] = addr(dli_hud).lo
+    head_hi[1] = addr(dli_hud).hi
+    for row in 2..ROWS {
+        var v: u16 = addr(dli_fast)
+        if row_set[row] != row_set[row - 1] {
+            v = addr(dli_chg)
+        }
+        head_lo[row] = v.lo
+        head_hi[row] = v.hi
+    }
+    odd_due = true                  // the next VBI's odd_dlis()
+}
+
+fn odd_dlis() {
+    // In the VBI, when it shows another copy or update_sets() asked: the odd rows' DLI bits and skip, on where the
+    // next row changes set or the shown copy has a group; on the title with the gradient, off inside the logo but at
+    // row 9. Then the gradient's even rows' bits and the heads of rows 3 and 10 (dli_grad), here with the rest, so
+    // no DLI between the main program's stores loads a row from a half-changed display list or nests in grad_dli.
+    odd_due = false
+    var g: u8 = sprites.shown_grp + 1
+    for _ in 1..sprites.GROUPS {
+        var gr: u8 = sprites.grp_row[g]
+        if gr == sprites.NONE {
+            break
+        }
+        grp_mark[gr - 2] = gr & 1   // (grp_row is the row + 2: odd for an odd row)
+        g += 1
+    }
+    var r: u8 = 1
+    while r < ROWS - 1 {
+        var on: bool = grp_mark[r] != 0 || row_set[r + 1] != row_set[r]
+        grp_mark[r] = 0
+        if gradient_on && r >= 3 && r <= 14 {
+            on = r == 9
+        }
+        var i: u8 = DL_ROW1 + 1 + r    // the row's display list instruction (row 1's: DL_ROW1)
+        if r == 1 {
+            i = DL_ROW1
+        }
+        if on {
+            dlist[i] |= atari.DL_DLI
+            skip[r + 1] = 0
+        } else {
+            dlist[i] &= ~atari.DL_DLI
+            skip[r + 1] = 1
+        }
+        r += 2
+    }
+    if !gradient_on && !grad_shown {
+        return
+    }
+    if gradient_on != grad_shown {
+        grad_shown = gradient_on
+        r = 4
+        while r < 15 {
+            if r != 8 {
+                var e: u8 = DL_ROW1 + 1 + r
+                if gradient_on {
+                    dlist[e] &= ~atari.DL_DLI
+                } else {
+                    dlist[e] |= atari.DL_DLI
+                }
+            }
+            r += 2
+        }
+    }
+    r = 3
+    while r < 11 {
+        var v: u16 = addr(dli_fast)
+        if row_set[r] != row_set[r - 1] {
+            v = addr(dli_chg)
+        } else if gradient_on {
+            v = addr(dli_grad)
+        }
+        head_lo[r] = v.lo
+        head_hi[r] = v.hi
+        r += 7
+    }
+}
+
+// The DLI's head, the vector: ANTIC mode 4 fetches font bytes on every line, so only about 26 cycles of handler fit
+// before the next line starts (with player-missile DMA, the NMI's own cycles and the OS's jump). The head stores
+// the next row's PF2 and PF3 from nxt2 and nxt3 (and its set from nxt_set), worked out by the DLI before (the VBI
+// for the first), then jumps to dli_body for the rest, with A on the stack and X in dli_x. An interrupt fn's cld and
+// three saves alone take 15 cycles, so the head is assembly.
+asm fn dli_fast() {
+    // A row whose next row keeps its character set.
+    pha
+    stx dli_x
+    lda nxt2
+    ldx nxt3
+    sta atari.antic+10
+    sta atari.gtia+24
+    stx atari.gtia+25
+    jmp dli_body
+}
+
+asm fn dli_chg() {
+    // A row whose next row changes the character set: the set first (PF3 may land a little late).
+    pha
+    stx dli_x
+    lda nxt_set
+    ldx nxt2
+    sta atari.antic+10
+    sta atari.antic+9
+    stx atari.gtia+24
+    lda nxt3
+    sta atari.gtia+25
+    jmp dli_body
+}
+
+asm fn dli_hud() {
+    // The end of the HUD row: as dli_chg, and PF1 from the HUD row's to the playfield's glow.
+    pha
+    stx dli_x
+    lda nxt_set
+    ldx nxt2
+    sta atari.antic+10
+    sta atari.antic+9
+    stx atari.gtia+24
+    lda nxt3
+    sta atari.gtia+25
+    lda glow
+    sta atari.gtia+23
+    jmp dli_body
+}
+
+asm fn dli_body() {
+    // The rest of the DLI at the end of row n - 2 (its head has set row n - 1's colours; n is dli_next): the values
+    // and vector of the next DLI, which loads row n, from the tables (pal2 and pal3 through slot_col, head_lo and
+    // head_hi update_sets()'s), then the sprite moves of the groups up to row n - 2 (grp_row holds a group's row + 2).
+    // grad_dli() is the same in Grousy. In assembly since it runs at every row: 89 cycles here against 114 for the
+    // same in Grousy, 132 against 165 with a move (grousy bench; gaps.md).
+    sty dli_y
+    ldx dli_next
+    lda skip,x                      // no DLI at the end of row n - 1: the next one loads row n + 1
+    beq .here
+    inx
+.here:
+    ldy pal2,x
+    lda slot_col,y
+    sta nxt2
+    ldy pal3,x
+    lda slot_col,y
+    sta nxt3
+    lda row_set,x
+    sta nxt_set
+    lda head_lo,x
+    sta atari.vdslst
+    lda head_hi,x
+    sta atari.vdslst+1
+    txa
+    inx
+    stx dli_next
+    ldx sprites.dli_g
+    ldy sprites.grp_first,x
+.look:
+    cmp sprites.grp_row,x           // the groups up to row n - 2 (the end mark's row is $FF)
+    bcc .found
+    inx
+    bne .look
+.found:
+    stx sprites.dli_g
+    lda sprites.grp_first,x
+    sta dli_e
+    cpy dli_e
+    bcs .done
+.move:
+    ldx sprites.ent_slot,y
+    cpx #4                          // sprites.MISSILES
+    beq .missiles
+    lda sprites.ent_hpos,y
+    sta atari.gtia,x                // HPOSP0 + k
+    lda sprites.ent_col,y
+    sta atari.gtia+18,x             // COLPM0 + k
+.next:
+    iny
+    cpy dli_e
+    bcc .move
+.done:
+    ldy dli_y
+    ldx dli_x
+    pla
+    rti
+.missiles:
+    // as sprites.set_missiles(): missile 3 at h, 2 at h + 2, 1 at h + 4, 0 at h + 6 (decimal mode may be on)
+    cld
+    lda sprites.ent_hpos,y
+    sta atari.gtia+7
+    clc
+    adc #2
+    sta atari.gtia+6
+    clc
+    adc #2
+    sta atari.gtia+5
+    clc
+    adc #2
+    sta atari.gtia+4
+    jmp .next
+}
+
+asm fn dli_grad() {
+    // The head of the title's DLIs at the end of rows 2 and 9 (as dli_fast), whose rest is grad_dli().
+    pha
+    stx dli_x
+    lda nxt2
+    ldx nxt3
+    sta atari.antic+10
+    sta atari.gtia+24
+    stx atari.gtia+25
+    ldx dli_x
+    pla
+    jmp grad_dli
+}
+
+interrupt fn grad_dli() {
+    // The title, at the end of row 2 or 9: the logo's next 5 rows coloured line by line, then as dli_body at the
+    // end of row 7 or 14 (rows 3-7 and 10-14 have no DLI).
+    var n: u8 = dli_next
+    gradient(n)
+    n += 5
+    n += skip[n]
+    nxt2 = slot_col[pal2[n]]
+    nxt3 = slot_col[pal3[n]]
+    nxt_set = row_set[n]
+    atari.vdslst.lo = head_lo[n]
+    atari.vdslst.hi = head_hi[n]
+    dli_next = n + 1
+    var g: u8 = sprites.dli_g
+    var i: u8 = sprites.grp_first[g]
+    while sprites.grp_row[g] <= n {
+        g += 1
+    }
+    sprites.dli_g = g
+    var e: u8 = sprites.grp_first[g]
+    while i < e {
+        var k: u8 = sprites.ent_slot[i]
+        if k == sprites.MISSILES {
+            // as sprites.set_missiles(), which the VBI calls: written out, so the two share no memory
+            var h: u8 = sprites.ent_hpos[i]
+            atari.gtia.hposm[3] = h
+            atari.gtia.hposm[2] = h + 2
+            atari.gtia.hposm[1] = h + 4
+            atari.gtia.hposm[0] = h + 6
+        } else {
+            atari.gtia.hposp[k] = sprites.ent_hpos[i]
+            atari.gtia.colpm[k] = sprites.ent_col[i]
+        }
+        i += 1
+    }
+}
+
+fn gradient(n: u8) {
+    // The title, from the DLI at the end of row n - 2, 2 or 9: PF2 on each line of the next 5 rows (the first
+    // line's was the head's, slot SL_GRAD0 or SL_GRAD1), then row n + 4's own PF2 and PF3.
+    var i: u8 = 1
+    if n == 11 {
+        i = 41
+    }
+    var end: u8 = i + 39
+    while i != end {
+        var c: u8 = grad[i]
+        atari.antic.wsync = c
+        atari.gtia.colpf[2] = c
+        i += 1
+    }
+    var c2: u8 = slot_col[pal2[n + 4]]
+    var c3: u8 = slot_col[pal3[n + 4]]
+    atari.antic.wsync = c2
+    atari.gtia.colpf[2] = c2
+    atari.gtia.colpf[3] = c3
+}
+
+fn gradient_bits(on: bool) {
+    // The title's gradient on or off: the DLIs at the end of rows 2 and 9 (dli_grad) and none inside the logo's rows
+    // (3-7 and 10-14), whose lines those hold. The next VBI changes them (odd_dlis()).
+    gradient_on = on
+    pal2[3] = SL_YELLOW
+    pal2[10] = SL_YELLOW
+    if on {
+        pal2[3] = SL_GRAD0
+        pal2[10] = SL_GRAD1
+    }
+    odd_due = true                  // the next VBI's odd_dlis() changes the DLIs
+}
+
+// ---- the row palette: which two colours each row's PF2 and PF3 are ----
+
+fn tile_bits(r: u8, s: u8) -> u8 {
+    // The inverse bit for a star in slot s in tile row r: the row's colour for it, or, if the row lacks it, the
+    // closer of the two (rank) until the row is rebuilt.
+    var crow: u8 = (r << 1) + 1
+    var b: u8 = pal3[crow]
+    if b == s {
+        return INVERSE
+    }
+    var a: u8 = pal2[crow]
+    if a == s {
+        return 0
+    }
+    dirty[r] = 1
+    any_dirty = true
+    if rank[(s << 3) | b] < rank[(s << 3) | a] {
+        return INVERSE
+    }
+    return 0
+}
+
+fn mark(r: u8) {
+    dirty[r] = 1
+    any_dirty = true
+}
+
+fn rebuild_rows() {
+    // At most one marked row a tick (a rebuild takes a few thousand cycles), the rows taken in turn from the one
+    // after the last rebuilt.
+    if !any_dirty {
+        return
+    }
+    var r: u8 = rb_row
+    for _ in 0..MAP_H {
+        r += 1
+        if r == MAP_H {
+            r = 0
+        }
+        if dirty[r] != 0 {
+            dirty[r] = 0
+            rb_row = r
+            rebuild(r)
+            return
+        }
+    }
+    any_dirty = false
+}
+
+fn best(not: u8) -> u8 {
+    var m: u8 = 0
+    var k: u8 = NONE
+    for s in 0..NSLOTS {
+        if s != not && rb_w[s] > m {
+            m = rb_w[s]
+            k = s
+        }
+    }
+    return k
+}
+
+fn rebuild(r: u8) {
+    // Tile row r's palette from its cells: the two colours its stars want most (a star whose look is not its
+    // kind's, a hit, a swell or a warning, counts 8), PF2 yellow under an explosion; then each star's inverse bit,
+    // a star whose colour the row lacks taking the closer of the two (rank).
+    for s in 0..NSLOTS {
+        rb_w[s] = 0
+    }
+    var idx: u8 = tilemap.row_start[r]
+    var expl: bool = false
+    for _ in 0..MAP_W {
+        if explode.cover[idx] != 0 {
+            expl = true
+        } else {
+            var t: u8 = tilemap.tiles[idx]
+            if t != 0 {
+                var s: u8 = stars.shown[t - 1]
+                if s == star_color[stars.kind[t - 1]] {
+                    rb_w[s] += 1
+                } else {
+                    rb_w[s] += 8
+                }
+            }
+        }
+        idx += 1
+    }
+    var a: u8 = best(NONE)
+    if expl {
+        a = SL_YELLOW
+    }
+    var b: u8 = best(a)
+    if a == NONE {
+        a = SL_YELLOW
+    }
+    if b == NONE {
+        b = SL_PF3
+    }
+    var crow: u8 = (r << 1) + 1
+    if pal2[crow] == a && pal3[crow] == b {
+        return                      // the same two: each star already has its colour or the closer (tile_bits())
+    }
+    pal2[crow] = a
+    pal2[crow + 1] = a
+    pal3[crow] = b
+    pal3[crow + 1] = b
+    idx = tilemap.row_start[r]
+    var scr: ptr u8 = tile_row_addr[r]
+    for _ in 0..MAP_W {
+        if explode.cover[idx] == 0 {
+            var t: u8 = tilemap.tiles[idx]
+            if t != 0 {
+                var s: u8 = stars.shown[t - 1]
+                var inv: u8 = 0
+                if s == b {
+                    inv = INVERSE
+                } else if s != a && rank[(s << 3) | b] < rank[(s << 3) | a] {
+                    inv = INVERSE
+                }
+                if scr[0] & INVERSE != inv {
+                    scr[0] ^= INVERSE
+                    scr[1] ^= INVERSE
+                    scr[40] ^= INVERSE
+                    scr[41] ^= INVERSE
+                }
+            }
+        }
+        idx += 1
+        scr += 2
+    }
+}
+
+// ---- tiles ----
+
+fn draw_tile(col: u8, row: u8) {
+    // One tile from the tile map: a star (its shown chars, inverse when its colour is), or empty space with its
+    // speck.
+    var scr: ptr u8 = tile_row_addr[row] + (col << 1)
+    var idx: u8 = tilemap.row_start[row] + col
+    var t: u8 = tilemap.tiles[idx]
+    if t != 0 {
+        var ch: u8 = stars.shown_char[t - 1] | tile_bits(row, stars.shown[t - 1])
+        scr[0] = ch
+        scr[1] = ch + 1
+        scr[40] = ch + 2
+        scr[41] = ch + 3
+        return
+    }
+    scr[0] = CHAR_SPACE
+    scr[1] = CHAR_SPACE
+    scr[40] = CHAR_SPACE
+    scr[41] = CHAR_SPACE
+    var sp: u8 = specks[idx]
+    if sp != 0 {
+        scr[quad_offset[sp & 3]] = speck_char[(sp >> 2) - 1]
+    }
+}
+
+fn color_tile(c: u8, r: u8, co: u8) {
+    // A star's tile in colour co (INVERSE or 0), its chars unchanged (stars.set_color).
+    var p: ptr u8 = tile_row_addr[r] + (c << 1)
+    co = tile_bits(r, co)
+    p[0] = (p[0] & $7F) | co
+    p[1] = (p[1] & $7F) | co
+    p[40] = (p[40] & $7F) | co
+    p[41] = (p[41] & $7F) | co
+}
+
+fn look_tile(c: u8, r: u8, ch: u8, co: u8) {
+    // A star's tile with chars ch.. and colour co (stars.set_look).
+    var p: ptr u8 = tile_row_addr[r] + (c << 1)
+    co = tile_bits(r, co)
+    var k: u8 = ch | co
+    p[0] = k
+    p[1] = k + 1
+    p[40] = k + 2
+    p[41] = k + 3
+}
+
+fn draw_playfield() {
+    // Every row back in set A first: the last galaxy's GALAXY CLEAR and TIME BONUS left rows 10 and 12 in set B.
+    var a: u8 = addr(set_a).hi
+    var changed: bool = false
+    for row in 1..ROWS {
+        if row_set[row] != a {
+            row_set[row] = a
+            changed = true
+        }
+    }
+    if changed {
+        update_sets()
+    }
+    for row in 0..MAP_H {
+        for col in 0..MAP_W {
+            draw_tile(col, row)
+        }
+    }
+}
+
+// ---- explosions (explode.grousy): 3 x 3 tiles of art, the newest explosion's frame on each tile ----
+var owner: [u8; MAP_SIZE]           // slot of the newest explosion over each tile
+
+fn explosion_start(c: u8, r: u8) -> u8 {
+    // Explosion start (explode.start), the tiles of the area c0-c1, r0-r1 (set by explode.area_at) around centre
+    // tile (c, r): the flash art, one more in explode.cover, explode.cur_slot in owner, and the stars there listed
+    // in explode.caught_stars. Returns how many stars.
+    var n: u8 = 0
+    var tr: u8 = explode.r0
+    while true {
+        mark(tr)
+        var a: u8 = tr - r + 1      // the art's tile row, 0-2
+        var t: u8 = ((a << 1) + a + explode.c0 - c + 1) << 2
+        var scr: ptr u8 = tile_row_addr[tr] + (explode.c0 << 1)
+        var idx: u8 = tilemap.row_start[tr] + explode.c0
+        var tc: u8 = explode.c0
+        while true {
+            explode.cover[idx] += 1
+            owner[idx] = explode.cur_slot
+            var s: u8 = tilemap.tiles[idx]
+            if s != 0 {
+                explode.caught_stars[n] = s - 1
+                n += 1
+            }
+            scr[0] = exp_char[t]
+            scr[1] = exp_char[t + 1]
+            scr[40] = exp_char[t + 2]
+            scr[41] = exp_char[t + 3]
+            if tc == explode.c1 {
+                break
+            }
+            tc += 1
+            t += 4
+            scr += 2
+            idx += 1
+        }
+        if tr == explode.r1 {
+            break
+        }
+        tr += 1
+    }
+    return n
+}
+
+fn explosion_step(c: u8, r: u8) {
+    // Animation step of explosion explode.cur_slot (explode.step) around centre tile (c, r), area c0-c1, r0-r1:
+    // the chars of its stage's frame, only on the tiles it owns.
+    var base: u8 = explode.stage[explode.cur_slot]
+    base = (base << 5) + (base << 2)                // * 36: the frame's first entry in exp_char
+    var tr: u8 = explode.r0
+    while true {
+        var a: u8 = tr - r + 1
+        var t: u8 = (((a << 1) + a + explode.c0 - c + 1) << 2) + base
+        var scr: ptr u8 = tile_row_addr[tr] + (explode.c0 << 1)
+        var idx: u8 = tilemap.row_start[tr] + explode.c0
+        var tc: u8 = explode.c0
+        while true {
+            if owner[idx] == explode.cur_slot {
+                scr[0] = exp_char[t]
+                scr[1] = exp_char[t + 1]
+                scr[40] = exp_char[t + 2]
+                scr[41] = exp_char[t + 3]
+            }
+            if tc == explode.c1 {
+                break
+            }
+            tc += 1
+            t += 4
+            scr += 2
+            idx += 1
+        }
+        if tr == explode.r1 {
+            break
+        }
+        tr += 1
+    }
+}
+
+// ---- HUD (screen row 0, ANTIC mode 4 in hud_set: the message font's codes and the icons) ----
+//  SCORE 00000000     QQ5    TT60 XX1 LL3     (QQ, TT, XX and LL are the icons, two characters each), as on the C64
+const HUD_SCORE_COL: u8 = 7         // 8 digits
+const HUD_TIME_COL: u8 = 27         // icon, then 2 digits
+const HUD_MULT_COL: u8 = 32         // icon, then 1 digit
+const HUD_LIVES_COL: u8 = 36        // icon, then 1 digit
+const HUD_INV_COL: u8 = 20          // invincibility: icon, then seconds left; in the free columns 18-23 (PAUSED)
+
+data score_text = screen"SCORE\0"
+
+fn draw_hud() {
+    mem.fill(addr(hud), CHAR_SPACE, len(hud))
+    hud_text(1, addr(score_text))
+    hud_icon(HUD_TIME_COL, ICON_TIME)
+    hud_icon(HUD_MULT_COL, ICON_MULT)
+    hud_icon(HUD_LIVES_COL, ICON_LIVES)
+}
+
+fn hud_icon(col: u8, icon: u8) {
+    hud[col] = icon
+    hud[col + 1] = icon + 1
+}
+
+fn hud_text(col: u8, s: ptr u8) {
+    // Text in C64 screen codes ending in a 0 byte, at a column of the HUD row.
+    var scr: ptr u8 = addr(hud) + col
+    var i: u8 = 0
+    while s[i] != 0 {
+        scr[i] = font_char[s[i] & 63]
+        i += 1
+    }
+}
+
+fn hud_score(bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // Score in hundreds, 6 BCD digits, shown with a fixed "00": 8 digits.
+    var dst: ptr u8 = addr(hud) + HUD_SCORE_COL
+    dst[0] = FONT_DIGITS + (bcd_hi >> 4)
+    dst[1] = FONT_DIGITS + (bcd_hi & 15)
+    dst[2] = FONT_DIGITS + (bcd_mid >> 4)
+    dst[3] = FONT_DIGITS + (bcd_mid & 15)
+    dst[4] = FONT_DIGITS + (bcd_lo >> 4)
+    dst[5] = FONT_DIGITS + (bcd_lo & 15)
+    dst[6] = FONT_DIGITS
+    dst[7] = FONT_DIGITS
+}
+
+fn hud_time(bcd: u8) {
+    hud[HUD_TIME_COL + 2] = FONT_DIGITS + (bcd >> 4)
+    hud[HUD_TIME_COL + 3] = FONT_DIGITS + (bcd & 15)
+}
+
+fn hud_mult(n: u8) {
+    hud[HUD_MULT_COL + 2] = FONT_DIGITS + n
+}
+
+fn hud_lives(n: u8) {
+    hud[HUD_LIVES_COL + 2] = FONT_DIGITS + n
+}
+
+fn hud_invincible(secs: u8) {
+    // Seconds of invincibility left (spec section 9); 0 clears the field.
+    if secs == 0 {
+        hud_clear(HUD_INV_COL, 3)
+        return
+    }
+    hud_icon(HUD_INV_COL, ICON_QUASAR)
+    hud[HUD_INV_COL + 2] = FONT_DIGITS + secs
+}
+
+fn hud_clear(col: u8, n: u8) {
+    // n spaces at a column of the HUD row (PAUSED's columns after a pause).
+    mem.fill(addr(hud) + col, CHAR_SPACE, n as u16)
+}
+
+const fn hex_code(d: int) -> int {
+    if d < 10 {
+        return FONT_DIGITS + d
+    }
+    return FONT_FIRST + d - 10
+}
+data hex_digit: [u8; 16] = [hex_code(d) for d in 0..16]
+
+fn hud_hex8(col: u8, v: u8) {
+    hud[col] = hex_digit[v >> 4]
+    hud[col + 1] = hex_digit[v & 15]
+}
+
+fn test_readout(x: u16, y: u8) {
+    // game.TEST: the frame count in hex at the top right, and the player's x and y in HUD columns 18-23.
+    hud_hex8(38, frames)
+    hud_hex8(18, x.hi)
+    hud_hex8(20, x.lo)
+    hud_hex8(22, y)
+}
+
+// ---- messages over the playfield (game flow) ----
+
+fn row_addr(row: u8) -> ptr u8 {
+    // Screen row 1-24.
+    var w: u16 = row - 1
+    var p: ptr u8 = addr(screen)
+    p += (w << 5) + (w << 3)        // * 40
+    return p
+}
+
+fn message(row: u8, col: u8, s: ptr u8, color: u8) {
+    // Text in C64 screen codes ending in a 0 byte, at screen row `row` (0 is the HUD row). On the playfield the row
+    // switches to set B, the font's; its explosion characters (only at the game over) become blank.
+    // draw_playfield() or restore_tiles() erases it.
+    if row == 0 {
+        hud_text(col, s)
+        return
+    }
+    to_set_b(row)
+    var scr: ptr u8 = row_addr(row) + col
+    var i: u8 = 0
+    while s[i] != 0 {
+        scr[i] = font_char[s[i] & 63]
+        i += 1
+    }
+}
+
+fn to_set_b(row: u8) {
+    if row_set[row] == addr(set_b).hi {
+        return
+    }
+    var scr: ptr u8 = row_addr(row)
+    for i in 0..40 {
+        if scr[i] & $7F >= FONT_FIRST {
+            scr[i] = CHAR_SPACE
+        }
+    }
+    row_set[row] = addr(set_b).hi
+    update_sets()
+}
+
+fn message_digits(row: u8, col: u8, bcd: u8) -> u8 {
+    // Two BCD digits as a message; returns the column after them.
+    var scr: ptr u8 = row_addr(row) + col
+    scr[0] = FONT_DIGITS + (bcd >> 4)
+    scr[1] = FONT_DIGITS + (bcd & 15)
+    return col + 2
+}
+
+fn message_hundreds(row: u8, col: u8, bcd_mid: u8, bcd_lo: u8, color: u8) -> u8 {
+    // A value in hundreds (4 BCD digits) without leading zeros, then "00"; just "0" for 0 (the time bonus).
+    // Returns the number of characters (the pages' values).
+    to_set_b(row)
+    var dst: ptr u8 = row_addr(row) + col
+    var n: u8 = 0
+    var lead: bool = true
+    for k in 0..4 {
+        var d: u8 = bcd_lo & 15
+        match k {
+            0 => d = bcd_mid >> 4
+            1 => d = bcd_mid & 15
+            2 => d = bcd_lo >> 4
+            _ => {}
+        }
+        if d != 0 {
+            lead = false
+        }
+        if !lead {
+            dst[n] = FONT_DIGITS + d
+            n += 1
+        }
+    }
+    dst[n] = FONT_DIGITS
+    if n == 0 {
+        return 1
+    }
+    dst[n + 1] = FONT_DIGITS
+    return n + 2
+}
+
+fn message_score(row: u8, col: u8, bcd_hi: u8, bcd_mid: u8, bcd_lo: u8) {
+    // A score in hundreds as 8 digits (the title's high score).
+    to_set_b(row)
+    var c: u8 = message_digits(row, col, bcd_hi)
+    c = message_digits(row, c, bcd_mid)
+    c = message_digits(row, c, bcd_lo)
+    message_digits(row, c, 0)
+}
+
+fn restore_tiles(row: u8, col: u8, n: u8) {
+    // Redraw the tiles under n chars of a message at screen row 1-24, starting at col; the row's set back to A.
+    var trow: u8 = (row - 1) >> 1
+    for tcol in (col >> 1)..=((col + n - 1) >> 1) {
+        draw_tile(tcol, trow)
+    }
+    if row_set[row] != addr(set_a).hi {
+        row_set[row] = addr(set_a).hi
+        update_sets()
+    }
+}
+
+fn clear_screen() {
+    mem.fill(addr(hud), CHAR_SPACE, len(hud))
+    mem.fill(addr(screen), CHAR_SPACE, len(screen))
+    set_all_rows(addr(set_a).hi)
+}
+
+fn game_mode() { }                  // one mode here (the C64 switches its multicolour characters)
+
+fn text_screen() {
+    // The title and the pages: every playfield row in set B (text, the logo, the icons, the burst), so no DLI
+    // switches sets. clear_screen() goes back to set A.
+    set_all_rows(addr(set_b).hi)
+}
+
+// ---- sprites (sprites.grousy draws them) ----
+
+fn set_sprite(n: u8, frame: u8, color: u8, px: u16, py: u8) {
+    // Playfield coordinates of the C64 sprite frame's top-left.
+    sprites.set(n, frame, c64_col[color], px, py)
+}
+
+fn hide_sprite(n: u8) {
+    sprites.hide(n)
+}
+
+fn hide_sprites() {
+    sprites.ena = 0
+}
+
+fn draw_hostiles() {
+    // The hostiles in use (hostiles.draw; sprite = slot + 1): the frame starts BOX_INSET px up and left of the box.
+    for s in 0..hostiles.MAX {
+        if hostiles.state[s] != 0 {
+            set_sprite(s + 1, assets.SPR_HOSTILE_0 + hostiles.anim_frame[s], HOSTILE_COLOR,
+                       hostiles.x[s] - hostiles.BOX_INSET, hostiles.y[s] - hostiles.BOX_INSET)
+        }
+    }
+}
+
+// ---- the frame interrupt and the game's ticks (as smashy smashy's on the Atari) ----
+// The VBI owes the game a tick (at most 2 owed); wait_frame() runs one whenever one is owed, so a frame that runs
+// long borrows from the next instead of losing a tick. On NTSC the VBI owes no tick every sixth frame: the game,
+// timed for PAL, runs at PAL's 50 ticks a second there too, its timer and sound included.
+var owed: u8                        // ticks owed by the VBI, 0-2
+var frames: u8                      // counts ticks (50 a second on PAL and NTSC)
+var ntsc: bool
+var ntsc_count: u8                  // NTSC: frames since the last frame with no tick, 0-5
+
+fn start_frame_irq() {
+    ntsc = atari.gtia_in.pal & $0E != 0
+    var base: ptr u8 = addr(slot_pal)
+    c64_col = addr(c64_pal)
+    cyc = addr(cyc_pal)
+    grad = addr(grad_pal)
+    if ntsc {
+        base = addr(slot_ntsc)
+        c64_col = addr(c64_ntsc)
+        cyc = addr(cyc_ntsc)
+        grad = addr(grad_ntsc)
+    }
+    glow = c64_col[C64_ORANGE]
+    atari.color[2] = c64_col[C64_YELLOW]    // PF2 on the HUD row: the lives icon
+    for k in 0..NSLOTS {
+        slot_col[k] = base[k]
+        cyc_t[k] = 1
+        cyc_k[k] = k
+    }
+    atari.set_vbi_immediate(addr(frame_vbi))
+    // DLIs on only after the frame's last one (line 223) and before the vertical blank (line 248), so this VBI sets
+    // their chain (dli_next, the first vector) before any runs: one turned on elsewhere ran dli_body from an unset
+    // dli_next and took a vector from head_lo[0]/head_hi[0], which update_sets() never writes.
+    // (one read of VCOUNT: two could fall on either side of the frame's end)
+    while atari.antic.vcount - VCOUNT_AFTER_DLIS >= VCOUNT_VBI - VCOUNT_AFTER_DLIS { }
+    atari.set_dli(addr(dli_hud))
+}
+
+const VCOUNT_AFTER_DLIS: u8 = 116   // line 232 (VCOUNT is the line / 2), on PAL and NTSC
+const VCOUNT_VBI: u8 = 124          // line 248, the vertical blank's interrupt
+
+interrupt fn frame_vbi() {
+    // The immediate VBI, in place of the OS's frame work: it copies the shadow registers the game sets to the
+    // chips and nothing else. The game reads the joystick from the chips (input.grousy).
+    atari.antic.dlist = atari.sdlst
+    atari.antic.dmactl = atari.sdmctl
+    atari.antic.chbase = atari.chbas
+    atari.gtia.prior = atari.gprior
+    atari.gtia.colpf[0] = atari.color[0]
+    atari.gtia.colpf[1] = atari.color[1]
+    atari.gtia.colpf[2] = atari.color[2]
+    atari.gtia.colpf[3] = atari.color[3]
+    atari.gtia.colbk = atari.color[4]
+    var was: u8 = sprites.shown
+    sprites.vbi()
+    if sprites.shown != was || odd_due {
+        odd_dlis()
+    }
+    dli_next = 2
+    var at: u8 = 0
+    for k in 0..SL_PF3 {
+        cyc_t[k] -= 1
+        if cyc_t[k] == 0 {
+            cyc_t[k] = cyc_rate[k]
+            cyc_k[k] = (cyc_k[k] + 1) & 7
+            slot_col[k] = cyc[at + cyc_k[k]]
+        }
+        at += 8
+    }
+    slot_col[SL_PF3] = atari.color[3]
+    slot_col[SL_GRAD0] = grad[0]
+    slot_col[SL_GRAD1] = grad[40]
+    nxt2 = slot_col[pal2[1]]
+    nxt3 = slot_col[pal3[1]]
+    nxt_set = row_set[1]
+    atari.vdslst.lo = head_lo[1]
+    atari.vdslst.hi = head_hi[1]
+    if ntsc {
+        ntsc_count += 1
+        if ntsc_count == 6 {
+            ntsc_count = 0
+            return                  // no tick this frame
+        }
+    }
+    sound.step()
+    frames += 1
+    if owed < 2 {
+        owed += 1
+    }
+}
+
+fn wait_frame() {
+    // First the sprites as the frame left them, into the copy the next VBI shows.
+    if MEASURE {
+        m_ticks += 1
+        if owed != 0 {
+            if gradient_on {
+                m_late_title += 1
+            } else {
+                m_late_play += 1
+            }
+        }
+        hud_hex8(0, m_ticks.hi)
+        hud_hex8(2, m_ticks.lo)
+        hud_hex8(22, m_late_play)
+        hud_hex8(24, m_late_title)
+    }
+    rebuild_rows()
+    if !sprites.rendered {
+        sprites.render()
+    }
+    while owed == 0 { }
+    owed -= 1
+}

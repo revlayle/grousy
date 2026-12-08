@@ -1,5 +1,5 @@
 # Bytes of the program image and cycles until main returns, per benchmark.
-# Rewritten by running the tests with TERN_UPDATE_BENCHMARKS=1.
+# Rewritten by running the tests with GROUSY_UPDATE_BENCHMARKS=1.
 # name        bytes    cycles
 bubble           87    131798
 calls           118     26984

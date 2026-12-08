@@ -1,4 +1,4 @@
-# Galaxy Stars after 3000 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Galaxy Stars after 3000 frames in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 screen $C000
 2013030F12052030303031343130302004050D0F20202020202020D933352020DA372020DB332020

@@ -1,0 +1,31 @@
+// The NES's main file: the board, and the font's encoding. Only the main file may have a memory
+// block and a default encoding (spec 8.4, 2.1); the program is the shared module program.
+import program
+
+memory {
+    cartridge nrom vertical
+    $0000..=$1FFF chr tiles
+}
+
+// The font's tiles have the C64's screen codes (nes/show.grousy), which are also the codes the text
+// module writes digits and hex letters with on the NES.
+encoding font {
+    ' ' = $20
+    'A'..='Z' = $01
+    '0'..='9' = $30
+    '#' = $23
+    '(' = $28
+    ')' = $29
+    '*' = $2A
+    ',' = $2C
+    '-' = $2D
+    '.' = $2E
+    '/' = $2F
+    ':' = $3A
+    '=' = $3D
+}
+default encoding font
+
+fn main() {
+    program.run()
+}

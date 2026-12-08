@@ -1,4 +1,4 @@
-# Smashy smashy on the Atari after 2500 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Smashy smashy on the Atari after 2500 frames in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 state
 score 001300, time 003, level 1, treasures left 7, kills 1, high score 000500

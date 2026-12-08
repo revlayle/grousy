@@ -1,4 +1,4 @@
-# Puts a Tern program's ProDOS system file on a bootable ProDOS 2.4.3 disk image for AppleWin.
+# Puts a Grousy program's ProDOS system file on a bootable ProDOS 2.4.3 disk image for AppleWin.
 #
 #   pwsh tests/tools/apple2-disk.ps1 program.system disk.po
 #   pwsh tests/tools/apple2-disk.ps1 program.system disk.po level1.bin@`$6000 level2.bin@`$6000
@@ -34,7 +34,7 @@ if ($names) { Cp2 delete $Disk @names }
 $base = ([IO.Path]::GetFileNameWithoutExtension($Program).ToUpperInvariant() -replace '[^A-Z0-9]', '')
 if ($base -notmatch '^[A-Z]') { $base = "T" + $base }
 if ($base.Length -gt 8) { $base = $base.Substring(0, 8) }
-$staging = Join-Path ([IO.Path]::GetTempPath()) ("tern-apple2-" + [Guid]::NewGuid())
+$staging = Join-Path ([IO.Path]::GetTempPath()) ("grousy-apple2-" + [Guid]::NewGuid())
 New-Item -ItemType Directory $staging | Out-Null
 try {
     $names = @("$base.SYSTEM#ff2000")

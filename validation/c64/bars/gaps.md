@@ -1,6 +1,6 @@
 # Bars: gaps
 
-Found while writing the program from the `tern` skill (V1 batch 7). To be sorted by a spec session.
+Found while writing the program from the `grousy` skill (V1 batch 7). To be sorted by a spec session.
 
 1. **A data table's address cannot be shifted without `as u16`.** The sprite pointer is the sprite's
    address divided by 64. `(addr(ball) >> 6) as u8` gives "Only numbers can be shifted. Convert the

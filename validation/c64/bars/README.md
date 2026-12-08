@@ -1,7 +1,7 @@
 # Bars
 
 One of V1's hardware programs (roadmap V1, batch 7): a small C64 effect that uses the raster interrupt,
-sprites and the SID. Written for this repository from the `tern` skill; no license check is needed.
+sprites and the SID. Written for this repository from the `grousy` skill; no license check is needed.
 MIT-licensed, as the repository.
 
 - **Raster interrupts:** the KERNAL is switched off (`c64.kernal_off`) and a chain of raster interrupts
@@ -27,17 +27,17 @@ so that the emulator's screenshot is of a still picture (VICE's autostart takes 
 
 ## Files
 
-- `src/main.tern`: the program.
-- `src/tables.tern`: the `const fn`s: the sine waves, the ball sprite, the SID's frequency values of the
+- `src/main.grousy`: the program.
+- `src/tables.grousy`: the `const fn`s: the sine waves, the ball sprite, the SID's frequency values of the
   notes (PAL).
 - `expected/frame-200.txt`: the known result in the test suite's emulator.
-- `expected/vice.png`: the screenshot in VICE (`TERN_REAL=1`).
+- `expected/vice.png`: the screenshot in VICE (`GROUSY_REAL=1`).
 - `gaps.md`: where the compiler, the language or the skill fell short.
 
 ## Building and running
 
 ```
-tern --target c64 src/main.tern            # main.prg
+grousy --target c64 src/main.grousy            # main.prg
 x64sc -autostart src/main.prg
 ```
 
@@ -48,7 +48,7 @@ suite's emulator with `C64Chips` (the raster line and its interrupt) until the i
 counts frame 200. Checked against C#: the line each bar's interrupt saw (`seen`, the frame's top line
 plus 8 for each bar, never a bad line), the eight sprites' positions and `$D010` (not 0: some sprites are past 255), the
 SID's frequency of voice 1 (the last note played) and voice 2 (the last bass note), and the melody's step. The VIC's and the SID's
-registers, `seen` and the screen are compared with `expected/frame-200.txt`. With `TERN_REAL=1`, VICE
+registers, `seen` and the screen are compared with `expected/frame-200.txt`. With `GROUSY_REAL=1`, VICE
 runs the program for 12 million cycles and its screenshot is compared with `expected/vice.png`.
 
 ## Bytes and cycles

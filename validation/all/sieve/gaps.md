@@ -1,6 +1,6 @@
 # Gaps: sieve
 
-Found while writing the sieve from the `tern` skill (V1 batch 6, 2026-12-02), for a spec session to sort into: the
+Found while writing the sieve from the `grousy` skill (V1 batch 6, 2026-12-02), for a spec session to sort into: the
 compiler breaks the spec, a small language change, a code shape, or not a gap. Numbers from the C64 build.
 
 1. **An element updated in place (`a[i] |= x`) with a computed index works out the index twice.** `mark()`'s
@@ -23,7 +23,7 @@ since a module cannot be imported from another folder (spec 2.2's planned quoted
 ## V1 fixes 3
 
 The gaps above were fixed in the compiler (decision 2026-12-02, roadmap "V1 fixes 3"); the program is unchanged.
-C64 numbers, from `tern run --profile` (the per-line table: bytes, cycles once, cycles in the run).
+C64 numbers, from `grousy run --profile` (the per-line table: bytes, cycles once, cycles in the run).
 
 - **Gap 1, fixed** (spec 5: the index worked out once, the code of `var at: u8 = (m >> 3) as u8` then
   `composite[at] |= ...`): line 23 is 36 bytes and 65 cycles instead of 68 and 126; 146,403 cycles in the run

@@ -1,6 +1,6 @@
 # Rainbow: gaps
 
-Found while writing the program from the `tern` skill (V1 batch 7). To be sorted by a spec session.
+Found while writing the program from the `grousy` skill (V1 batch 7). To be sorted by a spec session.
 
 1. **The test harness: the OS's display list.** `AtariChips` reads the display list from `SDLST` at
    line 8 of every frame, and `AtariChips.Os` left `SDLST` as the memory's start values. Until the
@@ -10,7 +10,7 @@ Found while writing the program from the `tern` skill (V1 batch 7). To be sorted
    editor's list, which has none. Fixed in the test project: `AtariChips.Os` now writes that list
    (`$BC20`, as on a 48 KB machine) and points `SDLST` at it. The other Atari validation results
    are unchanged. Not a compiler gap.
-2. **No code shape worth a fix.** The DLI's loop is the shape of the skill's `rows.tern` (the colour
+2. **No code shape worth a fix.** The DLI's loop is the shape of the skill's `rows.grousy` (the colour
    loaded before `WSYNC`, one store after it). `var shift: u8 = phase` copies `phase` into the
    handler's frame once, which is right: `phase` is volatile (the vertical blank changes it).
 3. **Not a gap: the band's last line.** The store of black after the last `WSYNC` lands at the start

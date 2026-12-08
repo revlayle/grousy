@@ -1,6 +1,6 @@
 # Valley: gaps
 
-Found while writing the program from the `tern` skill (V1 batch 7). To be sorted by a spec session.
+Found while writing the program from the `grousy` skill (V1 batch 7). To be sorted by a spec session.
 Bank switching with `implements`, the NMI handler and the world switch with rendering and the NMI off
 worked at the first try.
 

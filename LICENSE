@@ -26,8 +26,8 @@ Exceptions:
 
 - The standard library (src/lib/, copied to lib/ next to the compiler) and the
   example programs (examples/) are licensed under the MIT No Attribution
-  license (MIT-0) in their own LICENSE files, so programs built with Tern, which
+  license (MIT-0) in their own LICENSE files, so programs built with Grousy, which
   contain library code, carry no license conditions.
-- tests/Tern.Cpu.Tests/TestData/6502_functional_test.bin is from Klaus Dormann's
+- tests/Grousy.Cpu.Tests/TestData/6502_functional_test.bin is from Klaus Dormann's
   6502 functional tests (https://github.com/Klaus2m5/6502_65C02_functional_tests)
   and is licensed under the GNU GPL 3.0, not under the MIT license above.

@@ -1,6 +1,6 @@
 # Smashy Smashy
 
-A platformer for the Commodore 64, the Atari 8-bit, the Apple II and the NES, written in Tern: one game logic,
+A platformer for the Commodore 64, the Atari 8-bit, the Apple II and the NES, written in Grousy: one game logic,
 shared, and a front end for each machine that shows what that machine does well. Each level is one screen, except on
 the NES, whose screen is narrower and scrolls across the level with the player. Run and jump across the platforms,
 smash bricks and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version gives its
@@ -14,19 +14,19 @@ change, or on a real NES.
 Only the compiler is needed: the art is in `data/` in the form the build reads. From this folder:
 
 ```
-tern --target c64 src/main.tern -o smashy-smashy.prg      # 21,006 bytes
-tern --target atari src/main.tern -o smashy-smashy.xex    # 22,095 bytes
-tern --target apple2 src/apple2/main.tern -o smashy-smashy.system   # 22,263 bytes, and attract.bin
+grousy --target c64 src/main.grousy -o smashy-smashy.prg      # 21,006 bytes
+grousy --target atari src/main.grousy -o smashy-smashy.xex    # 22,095 bytes
+grousy --target apple2 src/apple2/main.grousy -o smashy-smashy.system   # 22,263 bytes, and attract.bin
 ```
 
-In the Tern repository, without an installed `tern`, use `dotnet run --project ../../src/Tern.Cli --` in its place.
+In the Grousy repository, without an installed `grousy`, use `dotnet run --project ../../src/Grousy.Cli --` in its place.
 Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
 VICE, `.lbl` for Altirra, `.sym` for AppleWin). The Apple II has its own main file, which adds the `memory` block
 that keeps the program off the hi-res pages and has an overlay area in page 2: the same build writes the overlay,
 `attract.bin` (2,038 bytes: the title and the pages). The NES has its own main file too, for its board (MMC1, with 8 KB of RAM):
 
 ```
-tern --target nes src/nes/main.tern -o smashy-smashy.nes   # 32,784 bytes: 32 KB and the header
+grousy --target nes src/nes/main.grousy -o smashy-smashy.nes   # 32,784 bytes: 32 KB and the header
 ```
 
 ## Run
@@ -36,7 +36,7 @@ tern --target nes src/nes/main.tern -o smashy-smashy.nes   # 32,784 bytes: 32 KB
   the game at PAL's 50 ticks a second). A joystick in port 1. BASIC must be off: the game uses the RAM under
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
 - **NES:** in Mesen, `Mesen smashy-smashy.nes`, at 60 or 50 Hz. Controller 1.
-- **Apple II:** put the `.system` file and the overlay on a ProDOS disk (in the Tern repository, in
+- **Apple II:** put the `.system` file and the overlay on a ProDOS disk (in the Grousy repository, in
   PowerShell, ``pwsh tests/tools/apple2-disk.ps1 smashy-smashy.system smashy.po attract.bin@`$4000``) and boot it, on
   a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game.
   - **Controls:** a joystick (a II+ needs one), or on a IIe the arrow keys, with Open Apple or Solid Apple as fire.
@@ -113,14 +113,14 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   registers, and the sound is the APU with the C64's
   effect tables. 50 ticks a second: at 60 Hz every sixth frame has none. The map rebuild does 3 slices a tick.
 
-`gaps.md` is the port's gap log: what writing the game in Tern found, and the cycle measurements behind the Atari
+`gaps.md` is the port's gap log: what writing the game in Grousy found, and the cycle measurements behind the Atari
 front end's choices.
 
 ## Known results
 
-The test suite (`ValidationTests*.cs` in `tests/Tern.Compiler.Tests/Programs/`) builds each version and plays each in
+The test suite (`ValidationTests*.cs` in `tests/Grousy.Compiler.Tests/Programs/`) builds each version and plays each in
 its emulator, with the chips the game needs added to the CPU (`C64Chips`: the raster line and its interrupt, the
-joystick; `AtariChips`: VCOUNT, WSYNC, the VBI and the DLIs from the display list, the joystick). `tern run` has
+joystick; `AtariChips`: VCOUNT, WSYNC, the VBI and the DLIs from the display list, the joystick). `grousy run` has
 none of these, so these results are the test harness's.
 
 - `expected/frame-2500.txt` (C64) and `expected/atari-frame-2500.txt` (Atari): the score, time, level, treasures,
@@ -145,7 +145,7 @@ none of these, so these results are the test harness's.
   (also on a simulated IIgs); check the joystick's limits, the Apple keys with each arrow and Esc, how high a jump
   goes when its key is let go early, that the space bar does nothing, and that each burst of noise differs; complete a level; load the title again after a game, or wait for the disk;
   and time the title and the pages on both machines.
-- With `TERN_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
+- With `GROUSY_REAL=1`: the SCORING page in VICE (25 million cycles, `expected/vice-25M-cycles.png`) and in Altirra
   (an 800, PAL, `expected/altirra-800-pal-scoring.png`) and in
   AppleWin (an enhanced IIe, `expected/applewin-iie-scoring.png`), and in
   Mesen (frame 1,500, `expected/mesen-scoring.png`), each screenshot within 1% of the pixels of the expected
@@ -154,7 +154,7 @@ none of these, so these results are the test harness's.
 ## History and license
 
 Smashy Smashy was designed by Rev. Layle and written with Claude in Prog8, to show how a language model works
-with Prog8 given the right harness and tools. It was then ported to Tern the same way, from the `tern` skill: first
+with Prog8 given the right harness and tools. It was then ported to Grousy the same way, from the `grousy` skill: first
 the C64 version (checked against the Prog8 build: 200 generated levels, 60,000 play frames and 3 whole runs of
 15,000 frames, the same throughout), then split into shared logic and a C64 front end, then the Atari, Apple II and NES front ends.
 The Prog8 original and the art tools stay in the game's own repository.

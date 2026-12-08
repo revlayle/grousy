@@ -1,0 +1,102 @@
+using Grousy.Compiler.Syntax;
+
+namespace Grousy.Compiler.Semantics;
+
+/// <summary>Bank switching (spec 8.5, 12.2): the bank numbers of imports, and the board's own library module.</summary>
+public sealed partial class Checker
+{
+    /// <summary>The number in <c>import m @ area[n]</c>: a constant, one of the board's switchable banks.</summary>
+    private int BankNumber(ImportDecl import)
+    {
+        var board = _layout.Cartridge!.Board;
+        if (import.Bank is not { } n)
+            throw new CompileError(import.AreaPos,
+                $"'{import.Area}' is a bank area, so the import names the bank the module goes in. Write '@ {import.Area}[0]', or another bank's number");
+        CheckExpr(n);
+        if (n.ConstValue is not long bank)
+            throw new CompileError(n.Pos, "The bank's number must be known at compile time. Use a number or a constant");
+        int last = board.MaxBanks - 1;
+        if (bank == last)
+            throw new CompileError(n.Pos,
+                $"Bank {bank} is the fixed bank when the image has {board.MaxBanks} banks, and it holds the resident program at {board.CodeAreas[0]}. Use a bank from 0 to {last - 1}");
+        if (bank < 0 || bank > last)
+            throw new CompileError(n.Pos, $"The board '{board.Name}' has at most {board.MaxBanks} banks, the last one fixed, so a module goes in bank 0 to {last - 1}, not {bank}. Use a number in that range");
+        return (int)bank;
+    }
+
+    /// <summary>A board's library module (nes/uxrom) selects banks on that board only, so importing another board's is an error.</summary>
+    private void CheckBoardModules(List<Module> modules)
+    {
+        var board = _layout.Cartridge?.Board;
+        foreach (var other in _platform.Boards.Where(b => b.BankModule is not null && b != board))
+        {
+            string name = other.BankModule![(other.BankModule.LastIndexOf('/') + 1)..];
+            foreach (var importer in modules)
+                foreach (var import in importer.Syntax.Imports.Where(i => i.Name == name && importer.Imports.GetValueOrDefault(name)?.IsLibrary == true))
+                    Recover(() => throw new CompileError(import.Pos,
+                        $"'{name}' selects banks on the board '{other.Name}', but the memory block names " + (board is null ? "no board" : $"'{board.Name}'") +
+                        $". Remove the import, or write 'cartridge {other.Name} ...' in the memory block"));
+        }
+    }
+
+    /// <summary>
+    /// On a board with <see cref="Board.SerialRegisters"/> (MMC1), no interrupt handler may reach the function that
+    /// selects banks: an interrupt between its writes in main would break them (spec 12.2). The handlers are
+    /// the interrupt roots (spec 8.1) and the asm fns the vectors name.
+    /// </summary>
+    private void CheckBankSelection(List<Module> modules, List<FunctionSymbol> reachable)
+    {
+        if (_layout.Cartridge?.Board is not { SerialRegisters: true, BankModule: { } path }) return;
+        string name = path[(path.LastIndexOf('/') + 1)..];
+        if (modules.Find(m => m.Name == name)?.Scope.GetValueOrDefault("select") is not FunctionSymbol select) return;
+        var vectors = _globals.Where(g => g.IsData && g.FixedAddress is int at && at + g.Type.Size > InterruptVectors).ToList();
+        var handlers = reachable.Where(f => f.IsInterrupt && !f.IsPart).Concat(vectors.SelectMany(g => g.FunctionAddresses)).Distinct();
+        foreach (var handler in handlers)
+        {
+            if (PathTo(handler, select, []) is not { } calls) continue;
+            if (handler == select)
+            {
+                // A vector that names select itself: the library's file is not where to fix it.
+                var vector = vectors.First(g => g.FunctionAddresses.Contains(select));
+                string declared = vector.Name[(vector.Name.LastIndexOf('.') + 1)..];
+                throw new CompileError(vector.Pos,
+                    $"The vector '{declared}' names '{select.Name}', " +
+                    "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+            }
+            throw new CompileError(handler.Pos,
+                $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " +
+                "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+        }
+    }
+
+    /// <summary>The NMI, reset and IRQ vectors start here.</summary>
+    private const int InterruptVectors = 0xFFFA;
+
+    /// <summary>The functions from <paramref name="from"/> to <paramref name="to"/>, each called by the one before it, or null.</summary>
+    private static List<FunctionSymbol>? PathTo(FunctionSymbol from, FunctionSymbol to, HashSet<FunctionSymbol> seen)
+    {
+        if (from == to) return [to];
+        if (!seen.Add(from)) return null;
+        foreach (var callee in from.Callees)
+            if (PathTo(callee, to, seen) is { } rest) return [from, .. rest];
+        return null;
+    }
+
+    /// <summary>Why two placed modules of one area are never there together: overlays share the area, banks are switched.</summary>
+    private static string NeverTogether(Module a, Module b) =>
+        a.InBank ? $"in banks {a.Bank} and {b.Bank} of the bank area '{a.OverlayArea}'" : $"in the same overlay area '{a.OverlayArea}'";
+
+    /// <summary>
+    /// True if <paramref name="v"/> is not in memory while code of <paramref name="unit"/> (an overlay or a
+    /// bank of <paramref name="area"/>) runs: it belongs to another unit of the same area, which shares that
+    /// memory (spec 8.5). A fixed address or a region is outside the area, and a bank's variables are resident
+    /// in RAM; only its data is in the bank. One rule for every check (review code-quality-semantics 20).
+    /// </summary>
+    private static bool NotPresentWith(VariableSymbol v, string? area, string? unit) =>
+        area is not null && v.OverlayArea == area && v.OverlayUnit != unit && (v.FixedAddress is null || v.IsData) && v.Region is null
+        && (v.IsData || !v.Module!.InBank);
+
+    /// <summary>True if <paramref name="f"/> is not in memory while code of <paramref name="unit"/> of <paramref name="area"/> runs.</summary>
+    private static bool NotPresentWith(FunctionSymbol f, string? area, string? unit) =>
+        area is not null && f.OverlayArea == area && f.OverlayUnit != unit;
+}

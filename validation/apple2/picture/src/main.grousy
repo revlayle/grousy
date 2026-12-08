@@ -1,0 +1,156 @@
+// Picture: hi-res graphics and a ProDOS file on the Apple II.
+// One of V1's hardware programs (roadmap V1, batch 7). It draws a picture on hi-res page 1 (a frame,
+// colour stripes and a rose curve), saves the page as the file PICTURE, clears the page, reads the file
+// back into it in 1 KB parts, and checks that the page is the same as before by its checksum. The
+// mixed screen's four text rows tell each step. Then main returns, with the picture on the screen.
+import apple2
+import io
+import text
+
+memory {
+    $0800..=$1FFF program
+    $6000..=$BEFF program
+}
+
+const PAGE = $2000
+const SIZE: u16 = 8192
+const PART: u16 = 1024
+const HEIGHT = 160                      // the graphics of the mixed screen
+
+// The rose: x = 139 + 120 sin(3t), y = 79 + 70 sin(2t), for 256 steps of t.
+const fn rose_x() -> [int; _] {
+    return [round(139 + 120 * sin(3 * t * TAU / 256)) for t in 0..256]
+}
+const fn rose_y() -> [int; _] {
+    return [round(79 + 70 * sin(2 * t * TAU / 256)) for t in 0..256]
+}
+data XS: [u16; 256] = rose_x()
+data YS: [u8; 256] = rose_y()
+data LINES: [ptr u8; HEIGHT] = [PAGE + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64) for y in 0..HEIGHT]
+data STRIPES: [u8; 4] = [$2A, $55, $AA, $D5]    // violet, green, blue, orange: every second pixel
+
+data NAME = "PICTURE"
+data TITLE = "GROUSY ON THE APPLE II: HI-RES, PRODOS"
+data SAVED = "SAVED PICTURE, 8192 BYTES"
+data READ_BACK = "CLEARED, READ BACK IN 8 PARTS"
+data SAME = "CHECKSUM $    : THE SAME"
+data DIFFERENT = "CHECKSUM $    : DIFFERENT"
+data FAILED = "FAILED: PRODOS ERROR $"
+
+var before: u16                         // the page's checksum when drawn
+var after: u16                          // ... and when read back
+var parts: u8                           // the parts read
+var error: u8                           // the MLI's error, 0 for none
+var digits: [u8; 4]
+
+fn draw() {
+    for y in 0..HEIGHT {
+        var p: ptr u8 = LINES[y]
+        p[0] = $01                      // the frame's left and right lines: white on a black screen
+        p[39] = $40
+    }
+    for c in 0..40 {
+        var top: ptr u8 = LINES[0]
+        var bottom: ptr u8 = LINES[HEIGHT - 1]
+        top[c] = $7F
+        bottom[c] = $7F
+    }
+    for y in 6..18 {
+        var p: ptr u8 = LINES[y]
+        for c in 3..37 {
+            p[c] = STRIPES[(y - 6) >> 2 & 3 ^ (c & 1)]
+        }
+    }
+    apple2.draw_page = PAGE >> 8
+    for t in 0..=255 {
+        apple2.plot(XS[t], YS[t])
+        apple2.plot(XS[t] + 1, YS[t])   // two pixels side by side: white
+    }
+}
+
+// A 16-bit sum of the page, each byte added to the sum turned left a bit.
+fn checksum() -> u16 {
+    var sum: u16 = 0
+    var p: ptr u8 = PAGE
+    for _ in 0..32 {
+        for i in 0..=255 using Y {
+            sum = (sum << 1) + (sum >> 15) + p[i]
+        }
+        p += 256
+    }
+    return sum
+}
+
+fn clear_page() {
+    var p: ptr u8 = PAGE
+    for _ in 0..32 {
+        for i in 0..=255 using Y {
+            p[i] = 0
+        }
+        p += 256
+    }
+}
+
+fn line(row: u8, s: ptr u8, n: u8) {
+    apple2.cursor(row, 0)
+    apple2.print(s, n)
+}
+
+fn fail(row: u8) {
+    error = io.status()
+    line(row, addr(FAILED), len(FAILED))
+    apple2.put_hex(error)
+}
+
+// Reads the file back into the page: open, eight reads of 1 KB, close.
+fn read_back() -> bool {
+    if io.open(addr(NAME), len(NAME), io.READ) {
+        return true
+    }
+    var p: ptr u8 = PAGE
+    for _ in 0..8 {
+        if io.read(p, PART) != PART {
+            return true
+        }
+        parts += 1
+        p += PART
+    }
+    return io.close()
+}
+
+fn main() {
+    apple2.draw_page = PAGE >> 8
+    apple2.clear()
+    apple2.home()
+    apple2.show_hires()
+    apple2.show_mixed()
+    apple2.show_page1()
+    apple2.show_graphics()
+    line(20, addr(TITLE), len(TITLE))
+
+    draw()
+    before = checksum()
+    if io.save(addr(NAME), len(NAME), PAGE, SIZE) {
+        fail(21)
+        return
+    }
+    line(21, addr(SAVED), len(SAVED))
+
+    clear_page()
+    if read_back() {
+        fail(22)                        // before the close, which sets the status again
+        io.close()
+        return
+    }
+    line(22, addr(READ_BACK), len(READ_BACK))
+
+    after = checksum()
+    if after == before {
+        line(23, addr(SAME), len(SAME))
+    } else {
+        line(23, addr(DIFFERENT), len(DIFFERENT))
+    }
+    text.hex16(addr(digits), after)
+    apple2.cursor(23, 10)
+    apple2.print(addr(digits), 4)
+}

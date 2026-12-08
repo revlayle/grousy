@@ -1,0 +1,42 @@
+// The cave example's graphics, in bank 1 (caves.grousy places it): the tiles, the palette, and the
+// drawing of the map in two nametables side by side. All of it with rendering off.
+
+import nes
+import cavemap
+
+// Tiles: 16 bytes each, bitplane 0 then bitplane 1. A pixel's color is plane 0's bit plus twice plane 1's.
+data TILES: [u8; _] = [
+    $00, $00, $00, $00, $00, $10, $00, $00,   $00, $00, $00, $00, $00, $00, $00, $00,     // open: a speck of dust
+    $FF, $81, $A5, $81, $89, $A1, $81, $FF,   $00, $7E, $5A, $7E, $76, $5E, $7E, $00,     // rock
+]
+
+// Background palette 0: black, gray edges and dust, brown rock. The sprites are not used.
+data PALETTE: [u8; 32] = [$0F, $00, $17, $27,  $0F, $00, $17, $27,  $0F, $00, $17, $27,  $0F, $00, $17, $27,
+                          $0F, $00, $17, $27,  $0F, $00, $17, $27,  $0F, $00, $17, $27,  $0F, $00, $17, $27]
+
+// Copies the tiles to CHR RAM and sets the palette.
+fn load() {
+    nes.ppu_copy(addr(TILES), $0000, len(TILES))
+    nes.set_palette(addr(PALETTE))
+}
+
+// Draws the map: its left 32 columns in the first nametable, the others in the second. A cell is
+// its tile's number. Called just after an NMI, so that none comes while half() sets an address.
+fn draw() {
+    half(addr(cavemap.cells), $2000)
+    half(addr(cavemap.cells) + 32, $2400)
+}
+
+// 32 columns of the map from left, then the attributes (palette 0 everywhere).
+fn half(left: ptr u8, nametable: u16) {
+    nes.ppu_address(nametable)
+    for _ in 0..cavemap.ROWS {
+        for x in 0..32 using Y {
+            nes.ppu.value = left[x]
+        }
+        left += cavemap.COLUMNS
+    }
+    for _ in 0..64 {
+        nes.ppu.value = 0
+    }
+}

@@ -1,0 +1,122 @@
+// Score popups: the points of a score event as 3 or 4 characters of the message font, rising from where it
+// happened. c64/popup.grousy's rules (merge, stacking, rise, blink), on objects 6 and 7 of sprites.grousy. A popup
+// is at a byte column, so it is up to half a character off its event's x. White on black: the C64's colours
+// for a treasure and a kill's chain step are not shown.
+import bcd
+import sprites
+import video
+
+const SLOTS: u8 = 2
+const FIRST: u8 = sprites.ACTORS            // slot 0's object
+
+// [TUNE] as on the C64
+const LIFE: u8 = 50                         // ticks; rises 1 px every 2 ticks
+const BLINK_AT: u8 = 10                     // the last ticks blink, 2 on and 2 off
+const MERGE_FRAMES: u8 = 8                  // an event this soon after the newest popup's latest one adds to it
+const STACK_GAP: u8 = 9                     // the C64's pixels: 7 lines of digits and a gap
+const TREASURE: u8 = 0                      // rank of a treasure; a kill's rank is its chain step + 1
+
+const RISE: u8 = LIFE / 2
+const MAX_COL: u8 = 40 - sprites.POPUP_W
+const MAX_Y: u8 = 192 - 21
+
+var timer: [u8; SLOTS]                      // ticks left, 0 = free
+var value: [u8; SLOTS]                      // BCD hundreds shown
+var newest: u8                              // slot of the last popup started
+
+fn init() {
+    clear()
+}
+
+fn clear() {
+    timer[0] = 0
+    timer[1] = 0
+    sprites.hide(FIRST)
+    sprites.hide(FIRST + 1)
+}
+
+fn show(cx: u16, cy: u8, points: u8, _rk: u8) {
+    // points: BCD hundreds ($01-$99), shown as 3 or 4 digits centred on (cx, cy), playfield coordinates.
+    // Within MERGE_FRAMES of the newest popup's latest event (a free slot has timer 0, so never): adds to it
+    // and restarts its life where it is. Otherwise takes a free slot, else the oldest (least time left).
+    var s: u8 = newest
+    if LIFE - timer[s] <= MERGE_FRAMES {
+        bcd.add_byte(addr(value) + s, 1, points)
+        timer[s] = LIFE
+        set_text(s)
+        return
+    }
+    s = 0
+    if timer[0] != 0 && (timer[1] == 0 || timer[1] < timer[0]) {
+        s = 1
+    }
+    newest = s
+    value[s] = points
+
+    // 4 characters; with 3 digits the first is blank, so they start a character further left
+    var left: u16 = 12
+    if points < $10 {
+        left = 16
+    }
+    var c: u8 = 0
+    if cx > left {
+        c = ((cx - left) >> 3) as u8
+    }
+    if c > MAX_COL {
+        c = MAX_COL
+    }
+    var y: u8 = RISE                        // low enough that the rise ends below the HUD row
+    if cy > RISE + 3 {
+        y = cy - 3
+    }
+    if y > MAX_Y {
+        y = MAX_Y
+    }
+    // Over the other popup: start directly above it, or below if above would rise into the HUD row.
+    var o: u8 = s ^ 1
+    if timer[o] != 0 {
+        var oc: u8 = sprites.col[FIRST + o]
+        var oy: u8 = sprites.y[FIRST + o]
+        if c + (sprites.POPUP_W - 1) >= oc && oc + (sprites.POPUP_W - 1) >= c &&
+            y + (STACK_GAP - 1) >= oy && oy + (STACK_GAP - 1) >= y {
+            if oy >= RISE + STACK_GAP {
+                y = oy - STACK_GAP
+            } else {
+                y = oy + STACK_GAP
+            }
+        }
+    }
+    timer[s] = LIFE
+    sprites.col[FIRST + s] = c
+    sprites.y[FIRST + s] = y
+    sprites.on[FIRST + s] = true
+    sprites.changed = true
+    set_text(s)
+}
+
+fn set_text(s: u8) {
+    var t: u8 = s << 2                      // slot s's glyphs: POPUP_W each
+    var v: u8 = value[s]
+    sprites.text[t] = video.G_SPACE
+    if v >= $10 {
+        sprites.text[t] = video.G_DIGITS + (v >> 4)
+    }
+    sprites.text[t + 1] = video.G_DIGITS + (v & 15)
+    sprites.text[t + 2] = video.G_DIGITS
+    sprites.text[t + 3] = video.G_DIGITS
+}
+
+fn update() {
+    // Once a tick of play, after every score event of the tick: moves each popup up and blinks it.
+    for s in 0..SLOTS {
+        if timer[s] == 0 {
+            continue
+        }
+        sprites.changed = true
+        timer[s] -= 1
+        if timer[s] & 1 == 0 && sprites.y[FIRST + s] != 0 {    // a merge restarts the rise: stop at y 0
+            sprites.y[FIRST + s] -= 1
+        }
+        sprites.on[FIRST + s] = timer[s] != 0 && (timer[s] >= BLINK_AT || timer[s] & 2 == 0)
+    }
+}
