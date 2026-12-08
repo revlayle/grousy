@@ -1545,3 +1545,10 @@ Roadmap "Release check" (new) and "First release". Spec unchanged. The developer
 
 - **A small coding milestone before the release:** `docs/status.md` brought up to date, the stale texts in the skill's raster page and smashy smashy's README fixed, a test that builds every example for its platforms, and the whole suite with the real-emulator checks as the last check. Reason: the release requires every example to build, which is true today but checked by nothing, and the status file and two texts the spec session does not own are out of date.
 - **Not in it:** the language name (spec 14, item 8, open again since 2026-12-07) and the release package ("Not scheduled"); the developer decides separately whether either comes before the release.
+
+## 2026-12-08: Galaxy Stars gap 35 after the release; reserved words confirmed
+
+Roadmap "Not scheduled" (new item); spec 13 (a pointer). The developer's, from `docs/status.md`.
+
+- **Gap 35, after the first release:** in the row-palette DLI's body, a `u8` index local stored and loaded again, and `x + 1` with x in X as `txa / clc / adc #1` rather than `inx`. Reason: an optimizer change now would move the benchmark baselines just before the release, and the body is assembly under decision 2026-11-21's rule, so nothing waits on it.
+- **The provisional choice "`import`, `private` and `volatile` are reserved words" is confirmed** and is no longer provisional: they are keywords, reserved everywhere (spec 13, guide 13.2). The coding session removes it from `docs/status.md`, with gap 35 and the answered questions 209-211.
