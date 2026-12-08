@@ -1057,7 +1057,7 @@ Decision 2026-12-08 (the developer's; spec 14.8). The language is called Grousy;
 
 - **Coding session:** the CLI `grousy` (`grousy run`, `grousy bench`, `grousy --json`); source files `.grousy`, also the interface modules the compiler writes (`player_api.grousy`); the projects, folders and namespaces (`src/Grousy.Cpu`, `src/Grousy.Compiler`, `src/Grousy.Cli`, the test projects); the environment variables (`GROUSY_TARGET`, `GROUSY_REAL`, `GROUSY_COMPARE`, `GROUSY_UPDATE_BENCHMARKS`, `GROUSY_UPDATE_SKILL`); messages, help and `--json` text that name the language; the library, examples and `validation/` files renamed to `.grousy`; the skill (`.claude/skills/grousy/`, its name and pages) and the plug-in (`.claude-plugin/`); `README.md`, `docs/status.md` and the test tools' scripts. A `.tern` file is not accepted: nothing has been released.
 - **Spec session, right after the merge:** (done 2026-12-08, question 215) `docs/spec-v0.md`, `docs/guide/`, `docs/roadmap.md`, `docs/workflow.md`, `CLAUDE.md` and `.claude/commands/`. `docs/decisions.md` and `docs/reviews/` keep "Tern" as history.
-- **The developer's:** the GitHub repository's name and description (tagline "a small language for 6502 machines"). Reserving `grousy` on NuGet is not a release item: it matters only if Grousy is shipped as a `dotnet tool`, which nothing plans yet. The game repositories outside this one are not renamed: their `tern-port` branches are frozen and never pushed, and the ports in `validation/` are the ones kept up.
+- **The developer's:** the GitHub repository's name and description (tagline "a small language for 6502 machines"). Reserving `grousy` on NuGet is not a release item: it comes with "NuGet package", after the first release. The game repositories outside this one are not renamed: their `tern-port` branches are frozen and never pushed, and the ports in `validation/` are the ones kept up.
 
 Done when: no "Tern" or `tern` is left outside the history (decisions, reviews, git), except where it names the bird or the old name on purpose; the suite passes on every platform (`GROUSY_TARGET`), the real-emulator checks pass, the benchmarks are unchanged in bytes and cycles, `SkillTests` passes after its rewrite (the diff read), and every example builds for its platforms.
 
@@ -1088,6 +1088,15 @@ Done when: every `bcd` routine on the NES is faster than today's (cycles before 
 Decision 2026-12-08 (question 213). Galaxy Stars' shared `score.grousy` adds BCD with `sed` in three `asm` functions, so the NES build has its own copy in plain Grousy (`src/nes/score.grousy`, kept in step by a test). Move the shared module onto the `bcd` library, as smashy smashy's is, and remove the NES copy. Its C64, Atari and Apple II builds change, so `compare.py`'s numbers are measured again.
 
 Done when: one `score.grousy` for all four machines, using `bcd`; Galaxy Stars' known results unchanged on every machine; the new sizes and cycles in its README and `gaps.md`.
+
+### NuGet package (small, after the first release, when the developer wants it)
+
+Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org, installed with `dotnet tool install -g grousy`, besides the release's own download. The package carries the standard library (`lib/`) next to the tool, as the build output does. No author signing: nuget.org signs every package it accepts.
+
+- **Coding session:** `Grousy.Cli.csproj` gets `PackAsTool`, `ToolCommandName` `grousy`, the package id, version, license (MIT) and description; `dotnet pack` builds it; a test installs the package into a temporary tool path and builds an example with it.
+- **The developer's:** a nuget.org account (a Microsoft account) and an API key, and the `dotnet nuget push`.
+
+Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
 ### Platform packages: design (spec session, after M28)
 
