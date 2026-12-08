@@ -496,7 +496,7 @@ public partial class ValidationTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     /// <summary>A folder of the repository, found above the test's binaries.</summary>
-    private static string FindRepositoryFolder(string name)
+    internal static string FindRepositoryFolder(string name)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

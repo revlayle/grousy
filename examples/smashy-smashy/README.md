@@ -1,12 +1,13 @@
 # Smashy Smashy
 
-A platformer for the Commodore 64, the Atari 8-bit and the NES, written in Tern: one game logic, shared, and a
-front end for each machine that shows what that machine does well. Each level is one screen, except on the NES, whose
-screen is narrower and scrolls across the level with the player. Run and jump across the platforms, smash bricks
-and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version is in
-progress (its controls and sound have not been tried by hand). The NES version was played in Mesen
-to level 3, with no problems found. That was the build of `d3b7375`, before PAUSED and the game over's lines were
-centred on the screen. Nobody has played it since that change, or on a real NES.
+A platformer for the Commodore 64, the Atari 8-bit, the Apple II and the NES, written in Tern: one game logic,
+shared, and a front end for each machine that shows what that machine does well. Each level is one screen, except on
+the NES, whose screen is narrower and scrolls across the level with the player. Run and jump across the platforms,
+smash bricks and enemies, and grab the level's 10 treasures before the clock runs out. The Apple II version gives its
+known results in the test suite's emulator and in AppleWin (an enhanced IIe); its controls and sound have not been
+tried by hand. The NES version was played in Mesen to level 3, with no problems found. That was the build of
+`d3b7375`, before PAUSED and the game over's lines were centred on the screen. Nobody has played it since that
+change, or on a real NES.
 
 ## Build
 
@@ -35,7 +36,7 @@ tern --target nes src/nes/main.tern -o smashy-smashy.nes   # 32,784 bytes: 32 KB
   the game at PAL's 50 ticks a second). A joystick in port 1. BASIC must be off: the game uses the RAM under
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
 - **NES:** in Mesen, `Mesen smashy-smashy.nes`, at 60 or 50 Hz. Controller 1.
-- **Apple II** (in progress): put the `.system` file and the overlay on a ProDOS disk (in the Tern repository, in
+- **Apple II:** put the `.system` file and the overlay on a ProDOS disk (in the Tern repository, in
   PowerShell, ``pwsh tests/tools/apple2-disk.ps1 smashy-smashy.system smashy.po attract.bin@`$4000``) and boot it, on
   a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game.
   - **Controls:** a joystick (a II+ needs one), or on a IIe the arrow keys, with Open Apple or Solid Apple as fire.
@@ -92,7 +93,7 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   letters have colour bands set per row by a DLI of their own. The game's own immediate VBI counts owed ticks (a
   long frame borrows from the next); the map rebuild's budget is counted from VCOUNT.
 
-- **`src/apple2/`** (in progress): hi-res graphics, the
+- **`src/apple2/`**: hi-res graphics, the
   C64's screen at 7/8 of its size each way, so a character cell is one byte by 7 lines and a tile 2 bytes by 14.
   The tiles are converted from `data/chars.bin` at compile time, each treasure's colour one of the hi-res
   colours. The sprites (`sprites`) are drawn in software on the page not on show, each frame stored once
