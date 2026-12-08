@@ -1040,9 +1040,20 @@ Decisions 2026-12-02 and 2026-12-07. A routine in the `c64` library that starts 
 
 Done when: the routine, its tests in the harness, the skill page and the examples (`stable.tern`, and `raster.tern` using the routine) are merged, and the examples' edges are straight in VICE at both borders: no visible pixel of a band's first line keeps the old colour.
 
+### Release check (small, after the C64 stable raster, before the first release)
+
+Decision 2026-12-08 (the developer's). The last coding milestone before the release: no language or library change.
+
+- `docs/status.md` brought up to date: questions 176, 208 and 212-214 removed (settled in `docs/decisions.md`), the current milestone and next step corrected.
+- Stale texts fixed: the skill's raster page (`raster.md`) says `stable()` takes "two lines and a half"; it takes nearly three (182 cycles from the start of line N; spec 10.1). Smashy smashy's README calls its Apple II version "in progress"; it is merged and tested.
+- A test that builds every example in `examples/` for each platform it is written for, and every overlay, plug-in and binary with its host, so the release's "every example builds for its platforms" stays true. Modules that are not main files are built through the main file that imports them.
+- The last check: the whole suite on every platform (`TERN_TARGET`), the benchmarks and `SkillTests` unchanged, and the real-emulator checks (`TERN_REAL`) in VICE, Altirra, AppleWin and Mesen.
+
+Done when: the above is merged, and the suite and the `TERN_REAL` checks pass on `main`.
+
 ## First release (after R7)
 
-Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4 and the C64 stable raster are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
+Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4, the C64 stable raster and the release check are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
 
 ## After the first release
 

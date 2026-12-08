@@ -1538,3 +1538,10 @@ Roadmap "Galaxy Stars' score on `bcd`" (new, after the release). Spec unchanged.
 
 - **212: the Atari HUD row keeps a character set of its own, as built** (`hud_set`, 1 KB in the place of `hud_font`, so no memory change). Reason: set B has no room for the quasar's two icon codes, and freeing one would take a character from the burst animation the HOW TO PLAY page shows.
 - **213: the NES's copy of `score.tern` stays for the release; the shared module moves to `bcd` in a small batch after it**, following the NES `bcd` performance item, so the NES gets the faster routines. Reason: the move changes the C64, Atari and Apple II builds and `compare.py`'s numbers, which the release does not need; a test keeps the copy in step meanwhile.
+
+## 2026-12-08: a release check before the first release
+
+Roadmap "Release check" (new) and "First release". Spec unchanged. The developer's, from the spec session's proposal after the documentation pass.
+
+- **A small coding milestone before the release:** `docs/status.md` brought up to date, the stale texts in the skill's raster page and smashy smashy's README fixed, a test that builds every example for its platforms, and the whole suite with the real-emulator checks as the last check. Reason: the release requires every example to build, which is true today but checked by nothing, and the status file and two texts the spec session does not own are out of date.
+- **Not in it:** the language name (spec 14, item 8, open again since 2026-12-07) and the release package ("Not scheduled"); the developer decides separately whether either comes before the release.
