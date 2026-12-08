@@ -1567,4 +1567,5 @@ Spec 14.8; roadmap "Rename to Grousy" (new, before the first release) and "First
 Spec 14.8; roadmap "Rename to Grousy". From `docs/status.md`.
 
 - **The spec session's half of the rename is done:** `CLAUDE.md`, `docs/spec-v0.md`, `docs/roadmap.md`, `docs/guide/` (and `docs/guide.md`), `docs/workflow.md`, `.claude/commands/` and `.gitignore` say Grousy, `grousy`, `.grousy` and `GROUSY_*`; `.gitignore` ignores the API modules the compiler writes next to the examples as `*_api.grousy`. Kept on purpose: "Tern" in this file and in `docs/reviews/` (history), in spec 14.8 and in the roadmap's "Rename to Grousy" section (the old name). The coding session removes question 215 from `docs/status.md`.
+- **The logo stays as it is** (the developer's): five purple triangles reading as a bird serve a grouse as well as a tern, so the roadmap no longer asks for it to be redrawn.
 
