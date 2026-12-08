@@ -1061,9 +1061,22 @@ Decision 2026-12-08 (the developer's; spec 14.8). The language is called Grousy;
 
 Done when: no "Tern" or `tern` is left outside the history (decisions, reviews, git), except where it names the bird or the old name on purpose; the suite passes on every platform (`GROUSY_TARGET`), the real-emulator checks pass, the benchmarks are unchanged in bytes and cycles, `SkillTests` passes after its rewrite (the diff read), and every example builds for its platforms.
 
+### Release package (small, after the rename, before the first release)
+
+Decision 2026-12-08 (the developer's; was "A release package" under "Not scheduled"). The first release is `v0.1.0`, a GitHub release with downloads, so trying Grousy needs no .NET SDK. Built by GitHub Actions on a tag, not on the developer's PC: the compiler has only run on Windows, and Linux and macOS machines catch what Windows hides (case-sensitive paths such as `lib/`, separators, line endings). The repository is public, so Actions costs nothing. Branch `release-package`.
+
+- **Trimmed builds:** `JsonOutput` (`Tools/JsonOutput.cs`) moves to source-generated JSON, so a trimmed single file (about 15 MB against 70) keeps `--json` working; a test runs `--json` on the trimmed build. No Native AOT.
+- **The workflow** (`.github/workflows/release.yml`), on a pushed tag `v*`: (1) `dotnet test` on Windows, Linux and macOS (the `GROUSY_REAL` checks skip, as they do without the variable); a failure found only on Linux or macOS is fixed in this milestone; (2) a self-contained, trimmed single file for `win-x64`, `linux-x64`, `osx-x64` and `osx-arm64`, each zipped with `lib/`, `README.md` and `LICENSE` (`grousy-0.1.0-linux-x64.zip`); (3) on each machine, its own zip unpacked and an example built for the four platforms with it, so the download works without the SDK and finds its `lib/` (`osx-x64` only where GitHub still has an Intel macOS machine; otherwise it is built and not run); (4) a **draft** release with the zips. Nothing is published by the workflow. Version from the tag; `grousy --version` prints it.
+- **Not on every push:** the workflow runs on tags only (and by hand, `workflow_dispatch`, which makes the zips without a release, to try it before tagging).
+- **Release notes** drafted by the coding session in `docs/release-notes/v0.1.0.md`: what Grousy is, the four machines, how to install (unzip; on macOS, the binaries are not signed, so `xattr -d com.apple.quarantine grousy` or System Settings, Privacy & Security), links to the guide.
+- **Spec session, after the merge:** guide 1.1 describes the downloads first and keeps the `dotnet publish` commands for building from source.
+- **The developer's:** push the tag `v0.1.0`, read the draft release, and publish it.
+
+Done when: a `workflow_dispatch` run passes on all three machines and its zips work as in (3); the suite, benchmarks and `SkillTests` are unchanged on Windows; then the tag's run makes the draft release.
+
 ## First release (after R7)
 
-Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4, the C64 stable raster, the release check and the rename to Grousy are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
+Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4, the C64 stable raster, the release check, the rename to Grousy and the release package are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
 
 ## After the first release
 
@@ -1153,7 +1166,6 @@ Each has a reason to wait; the spec session schedules one when that reason chang
 
 - **`c64.stable()` on an NTSC C64** (decision 2026-12-08, question 214): detect the line length (65 cycles, 64 on the oldest machines) at start-up and wait accordingly. Waits until a program needs NTSC; the C64 programs so far are timed for PAL.
 
-- **A release package** (decision 2026-11-22): the compiled `grousy` executable for Windows, Linux and macOS, the library and the support files it needs, attached to a GitHub release. Until then the guide (1.1) gives the `dotnet publish` commands for a self-contained single file. With it, `JsonOutput` moves to source-generated JSON, so a trimmed build (about 15 MB against 70) keeps `--json` working. Waits for the developer to decide to publish releases.
 - **The developer's horizontal shooter in Grousy** (decision 2026-11-21): the unfinished game whose Prog8 frame rate started Grousy. Not in V1: about ten phases of work in Prog8 and half done, too big for a validation program, and a one-frame slice still needs its whole frame engine. Scheduled when the developer wants to finish it in Grousy.
 - **Question 63 (b)** (deferred 2026-11-07): folding `a[i + c]` proved from another access (no benchmark needs it, and it makes one line's cost depend on another, rule 4). Reconsider when a real program needs it. F20 is rejected and F14 is replaced by `indexed match` (decision 2026-11-08).
 - **Arrays of structs as struct fields** (spec 3.3, decision 2026-11-12): designed; built after the first release or when a program needs it. (Second copies of functions called from two roots, 14.2, are not planned: decision 2026-11-12.)

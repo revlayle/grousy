@@ -1571,3 +1571,12 @@ Spec 14.8; roadmap "Rename to Grousy". From `docs/status.md`.
 - **The game repositories are not renamed** (the developer's): Galaxy Stars' and smashy smashy's `tern-port` branches are frozen and were never pushed; the ports in `validation/` are the ones kept up (decision 2026-11-22). Their `build.cmd` files run the old `tern.exe`, which stops working once its leftover build output is deleted; that is fine.
 - **NuGet is not reserved for the release** (the developer's): a name is reserved by publishing a package under it, and the first release is not a NuGet package or `dotnet tool`. Looked at again if one is planned. Later the same day: it is planned, as the roadmap item "NuGet package" after the first release, when the developer wants it (a `dotnet tool` with `lib/` inside, no author signing).
 
+## 2026-12-08: the first release is v0.1.0, built by GitHub Actions
+
+Roadmap "Release package" (new, before the first release; was "A release package" under "Not scheduled") and "First release". The developer's.
+
+- **`v0.1.0`, a GitHub release with downloads**, not a tag alone: trying Grousy should not need the .NET SDK. `0.x` because the spec is still `spec-v0`; a `1.0` would promise a stable language.
+- **Built by GitHub Actions on a pushed tag**, not by a script on the developer's PC. .NET can build the Linux and macOS files on Windows, but nothing would run them: the compiler has only run on Windows, and case-sensitive paths (`lib/`), separators and line endings differ. The workflow runs the suite and each download on its own machine. The repository is public, so Actions costs nothing; it still runs on tags (and by hand), not on every push.
+- **Trimmed, self-contained single files** for `win-x64`, `linux-x64`, `osx-x64` and `osx-arm64` (about 15 MB each against 70), with source-generated JSON so `--json` survives trimming. No Native AOT: it needs each machine's native toolchain, and start-up time is not a problem. No `linux-arm64` until someone asks.
+- **The workflow makes a draft release**; the developer reads and publishes it. **macOS binaries are not signed** (an Apple developer account is not worth it for this release); the release notes say how to open them.
+
