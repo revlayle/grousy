@@ -1,0 +1,133 @@
+# The release downloads (roadmap: release package). On a pushed tag v*: the tests on Windows, Linux and macOS,
+# a self-contained, trimmed single file for each machine zipped with lib/, README.md and LICENSE, each zip
+# unpacked and tried on its own machine, then a draft release with the zips. Nothing is published: the
+# developer reads the draft and publishes it. Run by hand (workflow_dispatch), it makes the zips (as the
+# run's artifacts) without a release, to try it before tagging.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      # GROUSY_PUBLISHED: PublishedBuildTests publishes the trimmed CLI for this machine and runs --json with it.
+      # The GROUSY_REAL checks (VICE, Altirra, AppleWin, Mesen) skip, as they do without the variable.
+      - name: dotnet test
+        run: dotnet test
+        env:
+          GROUSY_PUBLISHED: '1'
+
+  package:
+    name: Package (${{ matrix.rid }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest, exe: grousy.exe }
+          - { rid: linux-x64, os: ubuntu-latest, exe: grousy }
+          - { rid: osx-x64, os: macos-15-intel, exe: grousy }
+          - { rid: osx-arm64, os: macos-latest, exe: grousy }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      # The version: the tag without its v, or src/Directory.Build.props's when run by hand.
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"
+          else v="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Directory.Build.props)"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "name=grousy-$v-${{ matrix.rid }}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        run: |
+          name="${{ steps.version.outputs.name }}"
+          dotnet publish src/Grousy.Cli -c Release -r ${{ matrix.rid }} -p:Version=${{ steps.version.outputs.version }} -p:DebugType=none -o "dist/$name"
+          cp README.md LICENSE "dist/$name/"
+          ls -la "dist/$name"
+
+      # zip keeps the executable bit on Linux and macOS; Compress-Archive would not.
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "dist/${{ steps.version.outputs.name }}" -DestinationPath "dist/${{ steps.version.outputs.name }}.zip"
+      - name: Zip (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: cd dist && zip -qr "${{ steps.version.outputs.name }}.zip" "${{ steps.version.outputs.name }}"
+
+      # The download as a user gets it: unpacked into a new folder, and an example built for the four platforms
+      # from the example's own folder, so lib/ must be found next to the executable.
+      - name: Unzip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Expand-Archive -Path "dist/${{ steps.version.outputs.name }}.zip" -DestinationPath try
+      - name: Unzip (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: mkdir try && cd try && unzip -q "../dist/${{ steps.version.outputs.name }}.zip"
+      - name: Try the download
+        run: |
+          set -e
+          v="${{ steps.version.outputs.version }}"
+          g="$PWD/try/${{ steps.version.outputs.name }}/${{ matrix.exe }}"
+          cp -r examples/smashy-smashy try/game
+          cd try/game
+          test "$("$g" --version | tr -d '\r')" = "grousy $v"
+          "$g" --target c64 src/main.grousy -o smashy-smashy.prg > /dev/null
+          "$g" --target atari src/main.grousy -o smashy-smashy.xex > /dev/null
+          "$g" --target apple2 src/apple2/main.grousy -o smashy-smashy.system > /dev/null
+          "$g" --target nes src/nes/main.grousy -o smashy-smashy.nes > /dev/null
+          for f in smashy-smashy.prg smashy-smashy.xex smashy-smashy.system attract.bin smashy-smashy.nes; do test -s "$f"; done
+          "$g" --json --target c64 src/main.grousy -o smashy-smashy.prg | grep -q '"ok": true'
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.name }}
+          path: dist/${{ steps.version.outputs.name }}.zip
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --verify-tag \
+            --title "Grousy ${GITHUB_REF_NAME#v}" --notes-file "docs/release-notes/$GITHUB_REF_NAME.md"

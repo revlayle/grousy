@@ -1,3 +1,5 @@
+﻿using System.Reflection;
+
 namespace Grousy.Compiler.Tools;
 
 /// <summary>
@@ -10,6 +12,13 @@ public static partial class Cli
     /// <summary>The help, with each command's options from <see cref="Options"/>.</summary>
     public static string Usage => Help();
 
+    /// <summary>
+    /// The version, as <c>grousy --version</c> prints it: the assembly's informational version (src/Directory.Build.props;
+    /// the release workflow sets it from the tag).
+    /// </summary>
+    public static string Version =>
+        typeof(Cli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+
     /// <summary>Runs one <c>grousy</c> command; returns the process exit code.</summary>
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
@@ -17,6 +26,11 @@ public static partial class Cli
         {
             output.WriteLine(Usage);
             return args.Length < 1 ? 1 : 0;
+        }
+        if (args is ["--version"])
+        {
+            output.WriteLine($"grousy {Version}");
+            return 0;
         }
         bool jsonOut = args.Contains("--json");
         var commands = new Commands(output, error, jsonOut);
@@ -47,6 +61,7 @@ public static partial class Cli
               grousy {target} [options] <file.grousy>
               grousy run {target} [options] <file.grousy>
               grousy bench {target} [options] <file.grousy>... | {OptionNamed("--code").Synopsis}...
+              grousy --version
 
             grousy <file.grousy> compiles a Grousy program. Writes:
               <output>.prg   the program
