@@ -1,0 +1,8 @@
+// Smashy smashy's main file for the C64 and the Atari: the game is the shared module game. The Apple II and the NES
+// have their own (apple2/main.grousy, nes/main.grousy), since they also need a memory block (only the main file may
+// have one, spec 8.4).
+import game
+
+fn main() {
+    game.run()
+}

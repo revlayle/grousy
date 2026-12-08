@@ -1,7 +1,7 @@
 # Rainbow
 
 One of V1's hardware programs (roadmap V1, batch 7): a small Atari 8-bit effect that uses display-list
-interrupts, player-missile graphics and POKEY. Written for this repository from the `tern` skill; no
+interrupts, player-missile graphics and POKEY. Written for this repository from the `grousy` skill; no
 license check is needed. MIT-licensed, as the repository.
 
 - **A display list of its own:** a title row, a band of 64 blank lines, and 15 text rows.
@@ -22,16 +22,16 @@ tune goes on, so that the emulator's screenshot is of a still picture.
 
 ## Files
 
-- `src/main.tern`: the program.
-- `src/tables.tern`: the `const fn`s: the sine waves, POKEY's dividers of the notes, the rainbow's colours.
+- `src/main.grousy`: the program.
+- `src/tables.grousy`: the `const fn`s: the sine waves, POKEY's dividers of the notes, the rainbow's colours.
 - `expected/frame-200.txt`: the known result in the test suite's emulator.
-- `expected/altirra-800-pal.png`: the screenshot in Altirra (`TERN_REAL=1`).
+- `expected/altirra-800-pal.png`: the screenshot in Altirra (`GROUSY_REAL=1`).
 - `gaps.md`: where the compiler, the language or the skill fell short.
 
 ## Building and running
 
 ```
-tern --target atari src/main.tern          # main.xex
+grousy --target atari src/main.grousy          # main.xex
 Altirra64 /hardware:800 /memsize:48K /pal src/main.xex
 ```
 
@@ -43,7 +43,7 @@ interrupts, read from the program's list) and the OS's NMI stub until the vertic
 Checked against C#: `VCOUNT` when the rainbow ends (line 103: the DLI at line 39 and 64 `WSYNC`s), the
 players' lower colours, each player's position and its ball in player memory, and POKEY's dividers and
 controls after 199 calls of `play()`. GTIA's and POKEY's registers, the players' memory and the screen
-are compared with `expected/frame-200.txt`. With `TERN_REAL=1`, Altirra runs it on an 800 with 48 KB
+are compared with `expected/frame-200.txt`. With `GROUSY_REAL=1`, Altirra runs it on an 800 with 48 KB
 (PAL) for 12 seconds and its screenshot is compared with `expected/altirra-800-pal.png`.
 
 ## Bytes and cycles

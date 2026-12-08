@@ -1,4 +1,4 @@
-# Galaxy Stars on the NES (NTSC) after 2700 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Galaxy Stars on the NES (NTSC) after 2700 frames in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 state
 score 00010200, time 50, galaxy 5, lives 3, stars left 11, demo 1, camera 78

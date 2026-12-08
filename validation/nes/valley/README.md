@@ -1,7 +1,7 @@
 # Valley
 
 One of V1's hardware programs (roadmap V1, batch 7): a small NES program that uses scrolling, sprites,
-the controller and bank switching. Written for this repository from the `tern` skill; no license check
+the controller and bank switching. Written for this repository from the `grousy` skill; no license check
 is needed. MIT-licensed, as the repository.
 
 - **Scrolling:** a world 512 pixels wide, in the two nametables side by side (UxROM, vertical
@@ -21,19 +21,19 @@ up, 60 right, then it stops; the birds go on.
 
 ## Files
 
-- `src/main.tern`: the main file: the board, the banks, the frame loop, the player, the birds, the demo.
-- `src/world_api.tern`: the worlds' interface.
-- `src/day.tern`, `src/night.tern`: the worlds, each in its bank.
-- `src/scenery.tern`: fills the nametables from a world's tables (fixed bank).
-- `src/art.tern`: the tiles (bank 0). `src/tables.tern`: the `const fn`s for the worlds' tables.
+- `src/main.grousy`: the main file: the board, the banks, the frame loop, the player, the birds, the demo.
+- `src/world_api.grousy`: the worlds' interface.
+- `src/day.grousy`, `src/night.grousy`: the worlds, each in its bank.
+- `src/scenery.grousy`: fills the nametables from a world's tables (fixed bank).
+- `src/art.grousy`: the tiles (bank 0). `src/tables.grousy`: the `const fn`s for the worlds' tables.
 - `expected/demo-frame-400.txt`: the known result of the demo in the test suite's emulator.
-- `expected/mesen.png`: the screenshot in Mesen at frame 400 (`TERN_REAL=1`).
+- `expected/mesen.png`: the screenshot in Mesen at frame 400 (`GROUSY_REAL=1`).
 - `gaps.md`: where the compiler, the language or the skill fell short.
 
 ## Building and running
 
 ```
-tern --target nes src/main.tern            # main.nes
+grousy --target nes src/main.grousy            # main.nes
 Mesen src/main.nes
 ```
 
@@ -46,7 +46,7 @@ to the right edge, A, and up to the top. Each checks against C#: the player's pl
 world in the variable and in the selected bank, both nametables against the world's tables worked out
 in C#, the palette, the tiles from bank 0, the sprite buffer against the player's and the birds'
 places, no PPU write outside vblank, and the last scroll set in vblank from the camera. The demo's
-nametables, palette and sprites are compared with `expected/demo-frame-400.txt`. With `TERN_REAL=1`,
+nametables, palette and sprites are compared with `expected/demo-frame-400.txt`. With `GROUSY_REAL=1`,
 Mesen's screenshot at frame 400 is compared with `expected/mesen.png`.
 
 ## Bytes

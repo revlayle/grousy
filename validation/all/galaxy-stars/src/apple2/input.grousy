@@ -1,0 +1,159 @@
+// The controls on the Apple II, as smashy smashy's (examples/smashy-smashy/src/apple2/input.grousy): a joystick, or
+// the arrow keys on a IIe or IIgs, with edge detection; the demo's pilot as on the other machines. The same
+// interface as c64/input.grousy.
+// - Fire (boost, and start a game): joystick button 0 or 1, which are also the Open Apple and Solid Apple keys. They
+//   are read apart from the keyboard, so they can be held with an arrow.
+// - The four directions: the joystick, if one reads near its centre when the game starts (with none, each axis
+//   reads as far right and down); or the arrow keys, held, on a IIe or IIgs, whose keyboard shows whether a key is
+//   down ($C010's bit 7). The keyboard gives only the last key pressed, so one arrow at a time: no diagonals from
+//   the keys. A II+'s keyboard shows no key held, and has no up and down arrows: the II+ needs the joystick.
+// - Esc: pause.
+import apple2
+import demo
+import stars
+import video
+
+// joystick bits, 1 = active, as the C64's port bits
+const UP: u8 = 0b00001
+const DOWN: u8 = 0b00010
+const LEFT: u8 = 0b00100
+const RIGHT: u8 = 0b01000
+const FIRE: u8 = 0b10000
+const STOP: u8 = 0b100000           // Esc, in the same bit set
+
+// $C000's key codes, without bit 7 (the strobe)
+const KEY_LEFT: u8 = $08
+const KEY_RIGHT: u8 = $15
+const KEY_UP: u8 = $0B
+const KEY_DOWN: u8 = $0A
+const KEY_ESC: u8 = $1B
+
+var held: u8                        // bits held this tick
+var pressed: u8                     // bits that went from released to held this tick
+var prev: u8
+var pilot: bool
+var real_pressed: u8                // pilot on: presses on the real controls
+var real_prev: u8
+
+var kbd_down: u8 @ $C010            // bit 7: a key is down (IIe, IIgs); a read also takes the waiting key
+var button: [u8; 2] @ $C061         // bit 7: button 0 or 1 is down
+var ptrig: u8 @ $C070               // a read starts the paddle timers
+var paddle: [u8; 2] @ $C064         // bit 7 while paddle 0 (x) or 1 (y) times out
+
+var rom_id: u8 @ $FBB3              // $06 on a IIe, IIc or IIgs; $EA on a II+
+var has_stick: bool
+var key_held: bool                  // the keyboard shows a key held (IIe, IIgs)
+var seed: u8                        // counts reads, for seed_random()
+var waited: u16                     // passes of the waits for a tick with fire up, for seed_random()
+
+// The paddle timers run about 11 cycles a count, 0-255 (the monitor's PREAD); read_stick()'s loop takes
+// STICK_LOOP cycles a pass, so a count c is c * 11 / STICK_LOOP passes. Left or up below 64, right or down
+// above 192; the centre is about 128.
+const STICK_LOOP = 34              // from the listing
+const STICK_LO: u8 = 64 * 11 / STICK_LOOP
+const STICK_HI: u8 = 192 * 11 / STICK_LOOP
+
+fn init() {
+    // At start-up: a joystick is there if both axes time out between the limits.
+    var j: u8 = read_stick()
+    has_stick = j & (LEFT | RIGHT | UP | DOWN) == 0
+    key_held = rom_id == $06
+}
+
+fn read_stick() -> u8 {
+    // The joystick's directions, from the paddle timers: a pass every STICK_LOOP cycles until both have timed
+    // out or STICK_HI passes.
+    var j: u8 = LEFT | UP
+    var _t: u8 = ptrig
+    for n in 0..STICK_HI {
+        var x: u8 = paddle[0]
+        var y: u8 = paddle[1]
+        if (x | y) < $80 {
+            return j
+        }
+        if n == STICK_LO {
+            if x >= $80 {
+                j &= ~LEFT
+            }
+            if y >= $80 {
+                j &= ~UP
+            }
+        }
+    }
+    if paddle[0] >= $80 {
+        j |= RIGHT
+    }
+    if paddle[1] >= $80 {
+        j |= DOWN
+    }
+    return j
+}
+
+fn read() {
+    seed += 1
+    var joy: u8 = 0
+    if has_stick {
+        joy = read_stick()
+        video.spent += video.STICK
+    }
+    if button[0] >= $80 || button[1] >= $80 {
+        joy |= FIRE
+    }
+    // Reading $C010 clears the strobe ($C000's bit 7) but leaves the code, so a held key is the code with
+    // the key still down; a new press shows by the strobe, also when the key is already up again (or on a II+).
+    var k: u8 = apple2.kbd
+    var down: u8 = kbd_down
+    if k >= $80 || key_held && down >= $80 {
+        match k & $7F {
+            KEY_LEFT => joy |= LEFT
+            KEY_RIGHT => joy |= RIGHT
+            KEY_UP => joy |= UP
+            KEY_DOWN => joy |= DOWN
+            KEY_ESC => joy |= STOP
+            _ => { }
+        }
+    }
+    if pilot {
+        real_pressed = joy & ~real_prev
+        real_prev = joy
+        if real_pressed & FIRE != 0 {
+            demo.quit = true
+        }
+        joy = demo.steer()
+    }
+    pressed = joy & ~prev
+    held = joy
+    prev = joy
+    video.poll()                    // the joystick takes up to 2,200 cycles, and the game's logic follows
+}
+
+fn start_pilot() {
+    real_prev = prev                // a fire held from before is not a press
+    real_pressed = 0
+    pilot = true
+}
+
+fn stop_pilot() {
+    // Back to the controls: what they hold now is not a new press on the next page.
+    pilot = false
+    prev = real_prev
+    held = real_prev
+    pressed = 0
+}
+
+inline fn count_wait() {
+    // In each pass of video's waits for a tick: it stops counting when fire goes down, so the count has the time
+    // of the press within the wait, not only the tick that reads it.
+    if (button[0] | button[1]) < $80 {
+        waited += 1
+    }
+}
+
+fn seed_random() {
+    // Seed the stars' random numbers when fire starts a game: the reads since the start, and the passes of the
+    // waits for a tick until fire was pressed. The Apple II has no timer to read.
+    stars.rnd_a = seed
+    stars.rnd_b = waited.lo
+    stars.rnd_c = waited.hi
+    stars.rnd_x = seed ^ waited.lo
+}

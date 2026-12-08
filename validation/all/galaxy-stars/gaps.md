@@ -1,27 +1,27 @@
-# Tern gap log
+# Grousy gap log
 
-Findings from porting Galaxy Stars to Tern, for the Tern spec session. Format in `AGENTS.md`.
+Findings from porting Galaxy Stars to Grousy, for the Grousy spec session. Format in `AGENTS.md`.
 
 ## Summary
 
-The whole game is ported (steps 1-5, commits d72a312, e418ffe, a288783 on `tern-port`) and behaves as the Prog8
+The whole game is ported (steps 1-5, commits d72a312, e418ffe, a288783 on `grousy-port`) and behaves as the Prog8
 game: `tools/compare.py` played about 13,200 frames of both builds in a 6502 simulator (scripted joystick and the
 demo pilot) and every frame matched (game state, screen, color RAM, sprite shadows); the attract cycle in VICE is
 pixel for pixel the same, a few frames sooner.
 
-| | Prog8 12.3.4 | Tern, with the workarounds | Tern, plain forms (M20 follow-up 3) |
+| | Prog8 12.3.4 | Grousy, with the workarounds | Grousy, plain forms (M20 follow-up 3) |
 |---|---|---|---|
 | PRG size | 23,500 bytes (includes its self-test code) | 19,113 bytes | 19,003 bytes |
 | Play frame, average cycles (compare.py, 7 runs, demo pilot included) | 5,586 | 4,784 | 4,788 |
 | compare.py game frames | | 13,211, all the same | 13,211, all the same |
 
-Both Tern columns are built with the M20 follow-up 3 compiler (the old compiler gave 19,287 bytes for the
+Both Grousy columns are built with the M20 follow-up 3 compiler (the old compiler gave 19,287 bytes for the
 workaround version). The 4 cycles more are code placement, not the plain forms (see the M20 follow-up 3 section at
-the end). Stars routines, like for like at step 3: 2,675 bytes in Prog8, 1,986 in Tern.
+the end). Stars routines, like for like at step 3: 2,675 bytes in Prog8, 1,986 in Grousy.
 
-Assembly stayed where plain Tern measured slower than Prog8's hand-written asm, or could not say it: BCD score
+Assembly stayed where plain Grousy measured slower than Prog8's hand-written asm, or could not say it: BCD score
 adds (no decimal mode), tile and explosion drawing, `explode.hits`, hostile movement and sprite drawing, `rnd`,
-the logo recolor, `demo.dist` (gaps 16, 20, 21, 25). Plain Tern matched Prog8's asm in `next_busy`, `scan_idle`,
+the logo recolor, `demo.dist` (gaps 16, 20, 21, 25). Plain Grousy matched Prog8's asm in `next_busy`, `scan_idle`,
 `sound.step` and `demo.find_near`.
 
 The gaps by kind:
@@ -35,13 +35,13 @@ The gaps by kind:
 - Not gaps, per the spec session: 2 (M22's code generators), 16, 20, 21 (no flag expressions, decision 39, and
   no decimal mode; the optimizer ideas in them are optimizer work), 22 (the error already says what to write),
   23 (the main file stays not importable).
-- Fixed by V1 fixes (Tern branch `v1-fixes`): 26, 27 (16-bit `t = a ± b` directly, a constant with low
+- Fixed by V1 fixes (Grousy branch `v1-fixes`): 26, 27 (16-bit `t = a ± b` directly, a constant with low
   byte 0 added to the high byte only), 28 (flags reused after `inc`/`dec`; for a table at a fixed address such
   as `cover` only from `4df0268`) and 29 (`keeps` on a function with a body).
 - Open: from V1 fixes' measurements, 30 (`(a as u16) + (b >> 1)` goes through two 16-bit temporaries), 31 (a
   16-bit local stored, then read back for its bytes), 32 (a `using Y` loop variable cannot be passed to a
   parameter in Y) and 33 (`if c { break }` is a branch over a `jmp`).
-- V1 (2026-11-21): every routine still in assembly measured again in plain Tern; none is as fast yet, so all
+- V1 (2026-11-21): every routine still in assembly measured again in plain Grousy; none is as fast yet, so all
   stay assembly (table in the V1 section).
 - V1 fixes (2026-11-21): measured again with the gaps 26-29 fixes. Within 5% of the assembly on the average
   and the worst frame: `hostiles.move` (3% / 2% slower), `explode.restore_area` (as fast) and
@@ -49,7 +49,7 @@ The gaps by kind:
   end).
 - Skill text: 6 (decimal mode in handlers) and 12 (evaluation order), both now in the skill.
 
-What helped most: `tern run` and `tern bench` for single routines, struct literals for tables, clear error
+What helped most: `grousy run` and `grousy bench` for single routines, struct literals for tables, clear error
 messages with a fix (most of the gaps above were found from them), and the side-by-side simulator comparison,
 which caught gap 12 and would catch any behavior change a screenshot misses.
 
@@ -67,7 +67,7 @@ in a plain `rti`, so it cannot be put in `$0314`.
 sys.set_rasterirq(&frame_irq, FRAME_IRQ_LINE)     ; KERNAL stays in, $0314 hooked
 ```
 
-```tern
+```grousy
 c64.kernal_off()                    // in video.init(): $01 = $35, NMI ignored, interrupts off
 ...
 c64.set_irq(addr(frame_irq))        // in start_frame_irq(): $FFFE
@@ -84,12 +84,12 @@ screen page (`cbm.HIBASE = $C0`) is no longer set, since nothing reads it.
 
 What would have helped: a library way to install a handler under the KERNAL (`c64.set_kernal_irq`
 with a handler kind that exits through `$EA81`/`$EA31`), or a line in the skill's section 11 saying
-that the KERNAL must be off for any Tern interrupt handler.
+that the KERNAL must be off for any Grousy interrupt handler.
 
 **Fixed in M20 follow-up.** The designer chose to match Prog8. `kernal_off` is gone, `init()` sets
 `$01` to `$32`/`$36` as `c64.banks()` does, and HIBASE is set again:
 
-```tern
+```grousy
 fn start_frame_irq() {
     c64.interrupts_off()
     c64.cia1.icr = $7F              // no CIA interrupts (the KERNAL's timer)
@@ -106,7 +106,7 @@ fn start_frame_irq() {
 ```
 
 `frame_irq` is unchanged. The screen in VICE is the same as before, pixel for pixel. Small leftover:
-reading a register only to clear it needs a dummy variable (`var ack = ...`), as Tern has no
+reading a register only to clear it needs a dummy variable (`var ack = ...`), as Grousy has no
 expression statement; Prog8 has the same problem and writes `void`. A `c64.cia_irqs_off()` like the
 first half of `kernal_off` would cover it.
 
@@ -121,7 +121,7 @@ library routine in place of the stores written in line), run once at startup. Th
 **Spec session:** not a gap. Unrolled code is covered by M22's code generators (`emit`).
 
 `video.p8` `frame_irq()`: the 8-sprite copy is an asm block using a 64tass `.for` loop that unrolls
-to 32 `lda`/`sta` pairs. Tern has no unrolling in either Tern or `asm`, so the 32 copies are written
+to 32 `lda`/`sta` pairs. Grousy has no unrolling in either Grousy or `asm`, so the 32 copies are written
 out by hand, 4 per line:
 
 ```prog8
@@ -132,7 +132,7 @@ sta  p8b_video.p8c_SPRITE_PTRS+_n
 .endfor
 ```
 
-```tern
+```grousy
 sprite_ptrs[0] = spr_ptr[0]; c64.vic.sprite_color[0] = spr_col[0]; sprite_xy[0] = spr_x[0]; sprite_xy[1] = spr_y[0]
 ... (8 lines)
 ```
@@ -154,12 +154,12 @@ while `sprite_color` is an array. I declared my own `var sprite_xy: [u8; 16] @ $
 
 ### 4. Misleading error for a constant expression typed `u8` (fixed in M20 follow-up)
 
-`video.p8` `init()`: the charset copy target. Prog8 also needs a cast here, but Tern's error points
+`video.p8` `init()`: the charset copy target. Prog8 also needs a cast here, but Grousy's error points
 at the wrong operand and does not say why the expression is `u8`:
 
-```tern
+```grousy
 mem.copy(CHARSET + assets.FIRST_CHAR * 8, addr(chars_bin), len(chars_bin))
-// video.tern:48:14: error: 57344 does not fit in u8 (0 to 255)      (column 14 is CHARSET)
+// video.grousy:48:14: error: 57344 does not fit in u8 (0 to 255)      (column 14 is CHARSET)
 ```
 
 `CHARSET` is `const CHARSET = $E000` (no type) and `assets.FIRST_CHAR` is `const ...: u8`, so the
@@ -174,7 +174,7 @@ A bare constant (`CHARSET`, `$D000`) converts to a pointer parameter with no `as
 `CHARSET + (assets.FIRST_CHAR as u16) * 8` does not, although it is also a constant. The skill
 says "A number converts to a pointer without `as`", which suggests both work. Final code:
 
-```tern
+```grousy
 mem.copy((CHARSET + (assets.FIRST_CHAR as u16) * 8) as ptr u8, addr(chars_bin), len(chars_bin))
 ```
 
@@ -184,7 +184,7 @@ constants convert.
 **Gaps 4 and 5 fixed in M20 follow-up**, written as in Prog8 but with no cast at all. Same code
 (`lda #$00 / lda #$E2` into `mem.copy.dst`):
 
-```tern
+```grousy
 mem.copy(CHARSET + assets.FIRST_CHAR * 8, addr(chars_bin), len(chars_bin))
 ```
 
@@ -202,7 +202,7 @@ The skill's section 11 now has that sentence.
 
 ### 7. No `addr()` in an initial value (fixed in M20 follow-up)
 
-`input.p8`: the scripted joystick points at its default table in the declaration. Tern refuses:
+`input.p8`: the scripted joystick points at its default table in the declaration. Grousy refuses:
 `addr() cannot be used in an initial value, since addresses are known only after compiling. Assign
 it at the start of main`. The error is clear, but the address of `data` is a constant to the
 assembler, so this could work (Prog8 and 64tass do it).
@@ -211,19 +211,19 @@ assembler, so this could work (Prog8 and 64tass do it).
 uword script = &default_script
 ```
 
-```tern
+```grousy
 var script: ptr u8                  // set by init()
 fn init() {
     script = addr(default_script)
 }
 ```
 
-`input.p8` has no `init()`; the Tern port needs one, called from `main`.
+`input.p8` has no `init()`; the Grousy port needs one, called from `main`.
 
-**Fixed in M20 follow-up:** `input.init()` and its call in `main` are gone. `tern run` shows
+**Fixed in M20 follow-up:** `input.init()` and its call in `main` are gone. `grousy run` shows
 `input.script` = `$0857`, the address of `default_script`, before any code sets it.
 
-```tern
+```grousy
 var script: ptr u8 = addr(default_script)
 ```
 
@@ -231,7 +231,7 @@ var script: ptr u8 = addr(default_script)
 
 `player.p8`: `const uword MAX_X = 320 - BOX` with `BOX` a `ubyte` constant.
 
-```tern
+```grousy
 const BOX: u8 = 13
 const MAX_X: u16 = 320 - BOX            // error: 320 does not fit in u8 (0 to 255)
 const MAX_X: u16 = 320 - (BOX as u16)   // what compiles
@@ -247,7 +247,7 @@ declared type at the end.
 
 ### 9. A constant that fits still needs `as u8` (fixed in M20 follow-up)
 
-`player.p8`: `const ubyte INVINCIBLE_SECS = INVINCIBLE_FRAMES / 50` (400 / 50 = 8). Tern:
+`player.p8`: `const ubyte INVINCIBLE_SECS = INVINCIBLE_FRAMES / 50` (400 / 50 = 8). Grousy:
 `Expected u8, found u16. Convert with 'as u8'`. The value is known and fits, so the check could
 pass it, as it does a literal. Written as `(INVINCIBLE_FRAMES / 50) as u8`.
 
@@ -261,7 +261,7 @@ table changes length, the count has to be changed by hand, and the scripted test
 script tables often. What would have helped: `data t: [u8] = [...]` with the length taken from the
 list.
 
-The written length is intended in Tern today; the designer left this open, since the compiler could
+The written length is intended in Grousy today; the designer left this open, since the compiler could
 count the elements.
 
 **Fixed in M20 follow-up:** every list in `src/` now takes its length from the list:
@@ -270,33 +270,33 @@ count the elements.
 ### Check of the M20 follow-up rewrite
 
 The game is 12 bytes smaller (4390 bytes; `input.init` is gone, the IRQ setup is a few bytes longer).
-`check_player.tern` gives the same results byte for byte, and the VICE screenshot after 6 s matches
+`check_player.grousy` gives the same results byte for byte, and the VICE screenshot after 6 s matches
 the old build's.
 
 ### Step 2 notes (no gap)
 
 - The movement code (`move`, `bounce`, the speed tables) ported line for line: signed `i8` with
-  arithmetic `>>`, `u8` wrap-around and the `u16` clamp all work as in Prog8. `tern run` with a
-  harness (`src/check_player.tern`) checked it against hand-worked values, which Prog8 cannot do
+  arithmetic `>>`, `u8` wrap-around and the `u16` clamp all work as in Prog8. `grousy run` with a
+  harness (`src/check_player.grousy`) checked it against hand-worked values, which Prog8 cannot do
   without the emulator.
 - `player.update` takes about 370 cycles a frame (`player.move` about 170), measured with
-  `tern run --profile`. The comparison with Prog8 comes with step 3.
+  `grousy run --profile`. The comparison with Prog8 comes with step 3.
 
 ## Step 3: stars.p8
 
 How it was checked: `tools/compare.py` loads the Prog8 build (`main.prg`, labels from
-`main.vice-mon-list` and `main.asm`) and the Tern harness `src/check_stars.tern` into a 6502 simulator
+`main.vice-mon-list` and `main.asm`) and the Grousy harness `src/check_stars.grousy` into a 6502 simulator
 (py65), sets the same RNG seed and star state in both, calls the same routines and compares the
 cycles and the memory they leave (tile map, specks, the star tables, screen and color RAM).
 Every result is the same in both builds, frame by frame.
 
 ### 11. A `const` cannot take `len()` of a `data` list (workaround)
 
-`video.p8`: `const ubyte STAR_KINDS = len(star_char)`. In Tern, `const STAR_KINDS: u8 = len(star_char)`
+`video.p8`: `const ubyte STAR_KINDS = len(star_char)`. In Grousy, `const STAR_KINDS: u8 = len(star_char)`
 gives `'star_char' is not declared`, even with the `data` line above it (`len(t)` works in code).
 Written the other way round, so the compiler still checks the count:
 
-```tern
+```grousy
 const STAR_KINDS: u8 = 8
 data star_char: [u8; STAR_KINDS] = [assets.TILE_STAR_0_TL, ...]
 ```
@@ -307,7 +307,7 @@ it is not allowed there.
 **Fixed in M20 follow-up 3:** written as in Prog8. Same code; the four `video` tables are laid out in a
 different order.
 
-```tern
+```grousy
 data star_char: [u8; _] = [assets.TILE_STAR_0_TL, ...]
 data star_color: [u8; len(star_char)] = [...]
 const STAR_KINDS: u8 = len(star_char)
@@ -316,12 +316,12 @@ const STAR_KINDS: u8 = len(star_char)
 ### 12. Two calls in one expression run right to left (the skill does not say the order is open)
 
 `stars.p8` `place_specks()`: `(rand_below(SPECK_KINDS) + 1) << 2 | rand_below(4)`. Prog8 calls the left
-`rand_below` first; Tern called `rand_below(4)` first, so the specks came out different from the
+`rand_below` first; Grousy called `rand_below(4)` first, so the specks came out different from the
 Prog8 game for the same seed. compare.py found it; it would not show on a screenshot. The spec
 (section on evaluation order) says the order is unspecified and to use a local, but the skill
 says nothing. Final code:
 
-```tern
+```grousy
 var k: u8 = rand_below(video.SPECK_KINDS) + 1     // the kind first, as in Prog8
 video.specks[i] = (k << 2) | rand_below(4)
 ```
@@ -333,17 +333,17 @@ sentence in the skill's `language.md`, near the operators.
 the operators. `place_specks` is Prog8's line, 4 bytes and 6 cycles shorter than with the local (the kind
 stays in A for the shifts). compare.py: every frame the same.
 
-```tern
+```grousy
 video.specks[i] = (rand_below(video.SPECK_KINDS) + 1) << 2 | rand_below(4)
 ```
 
 ### 13. `ptr + (u8 << 1)` in one expression goes through a 16-bit temporary
 
 `video.p8` `draw_tile`, `stars.p8` `set_color`/`set_look`: the tile's screen address,
-`tile_row_addr[row] + (col << 1)`. Tern widens `col << 1` into a 16-bit temporary and adds
+`tile_row_addr[row] + (col << 1)`. Grousy widens `col << 1` into a 16-bit temporary and adds
 16 bits through memory. Two statements give an 8-bit add with a carry into the high byte:
 
-| `tern bench --fn f` | bytes | cycles |
+| `grousy bench --fn f` | bytes | cycles |
 |---|---|---|
 | `p = rows[row] + (col << 1)` | 35 | 56 |
 | `p = rows[row]` / `p += col << 1` | 25 | 39 |
@@ -362,7 +362,7 @@ listing:
 `set_look` is one statement now. `set_color` keeps the offset on a second line, which is shorter than both
 (21 bytes, 30 cycles: the high byte stays in A):
 
-```tern
+```grousy
 var p: ptr u8 = video.tile_row_addr[r] + (c << 1)
 p += video.COLOR_RAM - video.SCREEN    // one statement is slower (gap 26)
 ```
@@ -378,7 +378,7 @@ cycles, 2,506 before (Prog8's asm: 2,425).
 
 ### 15. `asm fn` has no variables of its own
 
-`video.p8` `draw_tile` keeps its color in a `.section BSS` byte inside the asmsub. Tern says `An asm fn
+`video.p8` `draw_tile` keeps its color in a `.section BSS` byte inside the asmsub. Grousy says `An asm fn
 has no variables of its own. Use 'inline asm fn' ... or a private global variable`: clear. Final:
 `private var tile_scr: ptr u8 @ zp`, `tile_clr`, `tile_co` next to the function. The names had to
 change because the module already has locals called `scr` (no shadowing), so the work variables
@@ -392,7 +392,7 @@ routine's frame, shared only with routines that never run at the same time (`res
 from its assembly, and their bytes are apart). The explode work bytes were absolute before, so the program is
 94 bytes smaller.
 
-```tern
+```grousy
 asm fn draw_tile(col: u8 using A, row: u8 using Y) {
     var scr: ptr u8
     var clr: ptr u8
@@ -400,43 +400,43 @@ asm fn draw_tile(col: u8 using A, row: u8 using Y) {
     ...
 ```
 
-### 16. Assembly kept for `draw_tile` and `rnd`: plain Tern is slower (not a gap: by design)
+### 16. Assembly kept for `draw_tile` and `rnd`: plain Grousy is slower (not a gap: by design)
 
-**Spec session:** by design. Tern has no flag expressions (decision 39), so no add-with-carry. Knowing the carry is clear after an add, and the extra reloads, are optimizer work, not language changes.
+**Spec session:** by design. Grousy has no flag expressions (decision 39), so no add-with-carry. Knowing the carry is clear after an add, and the extra reloads, are optimizer work, not language changes.
 
-| Routine | Prog8 | plain Tern | Tern `asm fn` (kept) |
+| Routine | Prog8 | plain Grousy | Grousy `asm fn` (kept) |
 |---|---|---|---|
 | `draw_tile`, a star | 128 bytes, 147 cycles | 190 cycles | 125 bytes, 145 cycles |
 | `draw_tile`, empty with a speck | 170 cycles | 194 cycles | 168 cycles |
 | `rnd` (Prog8's `math.rnd`, x-abc) | library asm, the same code | 33 bytes, 57 cycles | 23 bytes, 42 cycles |
 
-`draw_tile` in plain Tern (after gap 13's fix): it reloads `t` after storing it, and `ch + 1`, `ch + 2`,
+`draw_tile` in plain Grousy (after gap 13's fix): it reloads `t` after storing it, and `ch + 1`, `ch + 2`,
 `ch + 3` each reload `ch` and `clc` (the asm chains `adc #1` with the carry known clear). The asm
-port is Prog8's assembly line for line. `rnd` needs the carry from `lsr` in the next `adc`; plain Tern
+port is Prog8's assembly line for line. `rnd` needs the carry from `lsr` in the next `adc`; plain Grousy
 has to add `rnd_b & 1` by hand:
 
-```tern
+```grousy
 rnd_c += ((rnd_b >> 1) ^ rnd_a) + (rnd_b & 1)    // the 6502 code adds the carry from lsr
 ```
 
 What would have helped: an add-with-carry form, or the optimizer knowing the carry is clear after an
 `adc` that cannot overflow (`ch` is at most 252).
 
-Tern's `random` library is a different generator (xorshift); the port uses Prog8's so that the game's
+Grousy's `random` library is a different generator (xorshift); the port uses Prog8's so that the game's
 random choices (layouts, specks, reveal order, hostile picks) are the same for the same seed.
 
 ### Step 3 notes (no gap)
 
-- `next_busy` and `scan_idle` are assembly in Prog8 and plain Tern here. `next_busy` with
+- `next_busy` and `scan_idle` are assembly in Prog8 and plain Grousy here. `next_busy` with
   `for i in from..count using X` compiles to the same loop as the Prog8 asm (39 bytes against 32:
   `count` is copied and `from` is passed in memory). `scan_idle` came within 2% after writing it the
   way the asm works (one subtract, negate if bit 7 is set, skip the row when the column is far):
   `pick_hostile` 2468 cycles against 2425 (2506 after step 4's changes moved the code), and it runs
   only when a hostile spawns.
 - `video` and `stars` import each other (draw_tile reads `stars.shown`); that works.
-- Frame time, cycles in the simulator (Prog8 includes the calls into sound, which Tern does not have yet):
+- Frame time, cycles in the simulator (Prog8 includes the calls into sound, which Grousy does not have yet):
 
-| Routine | Prog8 | Tern |
+| Routine | Prog8 | Grousy |
 |---|---|---|
 | `stars.update`, one hit lockout, no countdowns (55 stars) | 1091 | 1002 |
 | `stars.update`, 5 countdowns and a warning, worst frame | 3188 | 2302 |
@@ -447,9 +447,9 @@ random choices (layouts, specks, reveal order, hostile picks) are the same for t
 | `video.draw_playfield`, 33 stars | 42008 | 39807 |
 | `stars.place(55)` with specks | 103252 | 79172 |
 
-- Code size of the stars routines and `draw_tile`/`draw_playfield`: 1986 bytes in Tern, 2675 in Prog8
+- Code size of the stars routines and `draw_tile`/`draw_playfield`: 1986 bytes in Grousy, 2675 in Prog8
   (Prog8's include the explode, score, sound and quasar calls and the `explode.cover` checks, so
-  `supernova`, `warning`, `set_look` are not like for like). Smaller in Tern everywhere else but
+  `supernova`, `warning`, `set_look` are not like for like). Smaller in Grousy everywhere else but
   `next_busy` (39/32) and `scan_idle` (85/83).
 
 ## Step 4: hostiles.p8, explode.p8, score.p8 (and quasar.p8)
@@ -467,17 +467,17 @@ pickups, 2 galaxies cleared): every frame the same.
 
 `explode.p8`: `const ubyte COLOR = assets.TILE_EXPLODE_0_COLOR | video.MC` and
 `&ubyte[video.MAP_W * video.MAP_H] cover = $C600`. `video` imports `stars` (draw_tile reads `stars.shown`),
-`stars` imports `explode`, `explode` imports `video`. Tern:
+`stars` imports `explode`, `explode` imports `video`. Grousy:
 
 ```text
-explode.tern:20:49: error: 'video.MC' cannot be used in a declaration of explode: video and explode import
+explode.grousy:20:49: error: 'video.MC' cannot be used in a declaration of explode: video and explode import
 each other, and video is declared after explode. Move MC to explode, or to a module both import
 ```
 
 The error is clear and says what to do, but moving the constants means splitting `video` (map size,
 colors, memory) into a new module that Prog8 does not have. Written out with a note instead:
 
-```tern
+```grousy
 const COLOR: u8 = assets.TILE_EXPLODE_0_COLOR | 8              // video.MC
 var cover: [u8; 240] @ $C600                    // video.MAP_W * video.MAP_H
 ```
@@ -487,14 +487,14 @@ code), so a ring of imports only matters for things that do.
 
 **Fixed in M20 follow-up 3:** written as in Prog8; the same program, byte for byte.
 
-```tern
+```grousy
 const COLOR: u8 = assets.TILE_EXPLODE_0_COLOR | video.MC
 var cover: [u8; video.MAP_W * video.MAP_H] @ $C600
 ```
 
 ### 18. `step` is a keyword
 
-`explode.p8` has `sub step(ubyte s)`, `score.p8` and `hostiles.p8` have locals called `step`. Tern reserves
+`explode.p8` has `sub step(ubyte s)`, `score.p8` and `hostiles.p8` have locals called `step`. Grousy reserves
 `step` (for `for ... step`): `Expected function name, found 'step', which is a keyword. Use another name`.
 Renamed to `step_anim`, `k` and `dir`, and `sound.step` (step 5) to `sound.tick`. Clear error; a word that common could be a keyword only after a `for`
 range.
@@ -505,12 +505,12 @@ in `score.chain_kill` and `hostiles.aim` have their Prog8 names; the same progra
 ### 19. A condition over two lines needs parentheses; the error does not say so
 
 `hostiles.p8` `check_player`, `quasar.p8` `update`: Prog8 continues a condition on the next line after `and`.
-In Tern the newline ends the condition:
+In Grousy the newline ends the condition:
 
-```tern
+```grousy
 if state[i] == CHASE && player.x < x[i] + BOX && x[i] < player.x + player.BOX
         && player.y < y[i] + BOX && y[i] < player.y + player.BOX {
-// hostiles.tern:438:86: error: Expected '{', found end of line
+// hostiles.grousy:438:86: error: Expected '{', found end of line
 ```
 
 The skill says a newline inside `( )` does not end a statement, so wrapping the condition in parentheses
@@ -521,45 +521,45 @@ error suggesting the parentheses.
 error that says to move it to the line before. `hostiles.check_player`, `quasar.update` and `demo`'s
 `can_boost` have `&&` at the end of the first line and no extra parentheses; the same program, byte for byte.
 
-```tern
+```grousy
 if state[i] == CHASE && player.x < x[i] + BOX && x[i] < player.x + player.BOX &&
         player.y < y[i] + BOX && y[i] < player.y + player.BOX {
 ```
 
 ### 20. BCD score adds stay assembly (not a gap: by design)
 
-**Spec session:** by design: Tern has no decimal mode.
+**Spec session:** by design: Grousy has no decimal mode.
 
-`score.p8` `add_once`, `add_acc`, `raise_next`: decimal mode, which Tern does not express. The `bcd`
+`score.p8` `add_once`, `add_acc`, `raise_next`: decimal mode, which Grousy does not express. The `bcd`
 library has general n-byte routines through pointers, but `add_once` stops at 999999 and all three are
 fixed-size adds of a few instructions, so the Prog8 assembly was ported as `asm fn` (with `php / sei / sed`
 ... `plp` as in Prog8). Expected, not a problem; noted so the spec session knows where asm remained.
 
-### 21. Per-frame assembly kept: plain Tern measured slower (not a gap: by design)
+### 21. Per-frame assembly kept: plain Grousy measured slower (not a gap: by design)
 
 **Spec session:** by design (no flag expressions, decision 39). The reloads and 16-bit adds are optimizer work, not language changes.
 
 The Prog8 assembly in `explode` (`draw_area`, `draw_frame`, `restore_area`, `hits`) and `hostiles` (`move`,
-`explosion_hit`, `draw`) was ported as `asm fn`. Three were also written in plain Tern and measured in the game
+`explosion_hit`, `draw`) was ported as `asm fn`. Three were also written in plain Grousy and measured in the game
 runs above (cycles per frame, average and worst):
 
-| Part of the frame | Tern asm | plain Tern |
+| Part of the frame | Grousy asm | plain Grousy |
 |---|---|---|
 | `hostiles.check_explosions` (`explosion_hit` + `explode.hits`) | 118 / 3602 | 178 / 5476 |
 | `explode.check_player` (`explode.hits`) | 53 / 698 | 57 / 850 |
 | `hostiles.draw` | 272 / 580 | 316 / 718 |
 
 `explosion_hit` and `hits` go together: the asm loop keeps the slot in X across `jsr explode.hits`, which a
-plain Tern `hits` does not promise to keep. The plain `hits` loses most in the absolute value of a 16-bit
+plain Grousy `hits` does not promise to keep. The plain `hits` loses most in the absolute value of a 16-bit
 difference (`dxw.hi` tests and a negate), where the asm uses the carry of `sbc`. `draw` loses in
 `x[i] + (24 - BOX_INSET)` as a full 16-bit add and the `|=` / `&= ~` on memory.
 
 ### Step 4 notes (no gap)
 
-- Frame time from the same runs, cycles per frame (Prog8 includes its sound.play calls, which Tern does not
+- Frame time from the same runs, cycles per frame (Prog8 includes its sound.play calls, which Grousy does not
   have yet, a few dozen cycles on frames with an event):
 
-| Part | Prog8 avg | Tern avg | Prog8 worst | Tern worst |
+| Part | Prog8 avg | Grousy avg | Prog8 worst | Grousy worst |
 |---|---|---|---|---|
 | `score.update` | 41 | 40 | 330 | 268 |
 | `player.update` | 473 | 341 | 3792 | 2902 |
@@ -579,14 +579,14 @@ difference (`dxw.hi` tests and a negate), where the asm uses the carry of `sbc`.
 
 - A function's result can be ignored by calling it as a statement (`move(i, vx, vy)` in `chase`), where
   Prog8 needs `void`.
-- `video.put_score` is assembly in Prog8 and plain Tern here: it runs at most once a frame.
+- `video.put_score` is assembly in Prog8 and plain Grousy here: it runs at most once a frame.
 
 ## Step 5: sound.p8, title.p8, demo.p8, pages.p8 and the rest of main.p8
 
 How it was checked: the game scenario of `tools/compare.py` now also has three runs played by the demo pilot
 (each build's own `demo.steer()` gives the joystick): 3695 frames, every one the same, as are the 9516
 scripted frames of step 4. The attract cycle in VICE from power-on (title, logo build, HOW TO PLAY, SCORING,
-the demo game) is pixel for pixel the Prog8 one, a few frames sooner: the Tern build is one frame ahead
+the demo game) is pixel for pixel the Prog8 one, a few frames sooner: the Grousy build is one frame ahead
 after startup and three by 40 s (its one-off work, placing stars and drawing the playfield, fits in fewer
 frames). At 60 s, in the demo, the characters and HUD still match but the player and a hostile sprite are drawn
 a little differently. Likely cause, not checked: on frames where Prog8's work runs past the frame IRQ, the
@@ -597,11 +597,11 @@ logic itself is the same.
 
 **Spec session:** not a gap. If the type changed to fit the constant, the result's type would depend on the constant's value. The current error already says what to write.
 
-`video.p8` `hud_text`: `^^ubyte scr = SCREEN + col` with `const uword SCREEN = $C000`. In Tern,
+`video.p8` `hud_text`: `^^ubyte scr = SCREEN + col` with `const uword SCREEN = $C000`. In Grousy,
 `const SCREEN = $C000` has no type, so next to `col: u8` the add is `u8`:
 
 ```text
-video.tern:204:23: error: 49152 does not fit in u8 (0 to 255), the type of 'col', which it is combined with.
+video.grousy:204:23: error: 49152 does not fit in u8 (0 to 255), the type of 'col', which it is combined with.
 Convert 'col' with 'as u16'
 ```
 
@@ -611,11 +611,11 @@ other operand's type widening the operation instead (it is known to need 16 bits
 
 ### 23. The main file cannot be imported (by design; the error message is the gap)
 
-**Spec session:** the main file has rules of its own (its globals are always kept, the memory block, module parameters), so it stays not importable. The error message is wrong ("'main' is a module") and will say what to move instead. `game.tern` stays.
+**Spec session:** the main file has rules of its own (its globals are always kept, the memory block, module parameters), so it stays not importable. The error message is wrong ("'main' is a module") and will say what to move instead. `game.grousy` stays.
 
 `demo.p8` plays a game through `main.new_game()`, `main.galaxy_start()`, `main.play()` and `main.galaxy_clear()`.
-`import main` in `demo.tern` turns `main.tern` into a module, and then `Only the program's main file has 'fn main()';
-'main' is a module`. The game flow moved to `src/game.tern`; `main.tern` keeps `main()` and the attract cycle.
+`import main` in `demo.grousy` turns `main.grousy` into a module, and then `Only the program's main file has 'fn main()';
+'main' is a module`. The game flow moved to `src/game.grousy`; `main.grousy` keeps `main()` and the attract cycle.
 What would have helped: the main file importable like any module (its `fn main` is still the entry), or the
 error saying that the main file cannot be imported.
 
@@ -633,9 +633,9 @@ screen"GALAXY 00\0"` gives `The length '_' is taken from a list initial value ..
 `restore_tiles` takes `len(galaxy_text) - 1` (Prog8's `len()` of a `str` leaves out the 0). The same program,
 byte for byte.
 
-### 25. Assembly and plain Tern in step 5
+### 25. Assembly and plain Grousy in step 5
 
-| Routine | Prog8 | plain Tern | kept |
+| Routine | Prog8 | plain Grousy | kept |
 |---|---|---|---|
 | `sound.step` (`sound.tick`, gap 18), per frame in the IRQ | asm | 33 cycles a call, 109 bytes; the asm port 33 cycles, 100 bytes | plain |
 | `title.sweep_all`, 93 logo chars, before the beam reaches the logo | asm, 4930 cycles | 6063 cycles | asm port, 4750 cycles |
@@ -647,10 +647,10 @@ With `sound.tick` called from the frame IRQ, the handler now starts with `cld` a
 
 ### Step 5 notes (no gap)
 
-- Struct literals in `data` worked as described for the page text (`pages.tern`: `Line { row, col, text }`) and
-  the logo letters (`title.tern`: `Letter { shape, col, row }`), in place of Prog8's parallel arrays.
+- Struct literals in `data` worked as described for the page text (`pages.grousy`: `Line { row, col, text }`) and
+  the logo letters (`title.grousy`: `Letter { shape, col, row }`), in place of Prog8's parallel arrays.
 - Prog8's `title.launch` divides a signed word by 8; Prog8 compiles it as an arithmetic shift (rounds down),
-  which is what Tern's `>>` on an `i16` does, so the fliers' paths are the same.
+  which is what Grousy's `>>` on an `i16` does, so the fliers' paths are the same.
 - `input` and `demo` import each other (`input.read` calls `demo.steer`), and so do `demo` and `game`; that works.
 - Not ported: the Prog8 self-tests (`main.TEST`, `DEBUG_HUD`, `PROFILE`, `prof.p8`, self-test 40 in `demo.p8`).
   `tools/compare.py` does their job for the port.
@@ -659,7 +659,7 @@ With `sound.tick` called from the frame IRQ, the handler now starts with `cld` a
 
 Each gap's plain form was its own commit, built and checked. `tools/compare.py` ran after gap 1, after gap 12,
 after gap 15 and at the end: all 13,211 game frames (4 scripted runs, 3 played by the demo pilot) and every stars
-result the same as the Prog8 build. `check_player.tern` gives the same values byte for byte. In VICE the attract
+result the same as the Prog8 build. `check_player.grousy` gives the same values byte for byte. In VICE the attract
 cycle (title, logo, HOW TO PLAY, SCORING, the demo game) is pixel for pixel the same as the baseline build at 5,
 12, 20, 30, 40 and 50 s. (Two VICE runs of one build can differ in the logo's random twinkles, as the start
 timing varies; the final build matched a baseline run exactly.)
@@ -689,7 +689,7 @@ Not logged as a gap: a compiler could keep short loops off page boundaries, but 
 Gap 13's fix gives the short add for `tile_row_addr[r] + (c << 1)`, but the constant (`$1800`) then goes
 through `p` in a second 16-bit add, with `adc #$00` for its low byte:
 
-```tern
+```grousy
 var p: ptr u8 = video.tile_row_addr[r] + (c << 1) + (video.COLOR_RAM - video.SCREEN)
 ```
 
@@ -724,7 +724,7 @@ temporary, as before gap 13's fix. From the listings:
 
 The kept form is two statements, but both are plain ones (the second is the same line `set_look` has):
 
-```tern
+```grousy
 var p: ptr u8 = video.tile_row_addr[r] + (c << 1)
 p += video.COLOR_RAM - video.SCREEN    // one statement is slower (gap 26)
 ```
@@ -734,15 +734,15 @@ What would have helped: the constant terms of a pointer sum added together and f
 
 ## V1: the assembly measured again (2026-11-21)
 
-Roadmap V1, Galaxy Stars step 2, with the compiler at `b409d9a` (Tern `main` after R8). The port rebuilt as it is:
+Roadmap V1, Galaxy Stars step 2, with the compiler at `b409d9a` (Grousy `main` after R8). The port rebuilt as it is:
 18,993 bytes, 4,782 cycles per play frame (Prog8 5,586), all 13,211 `compare.py` game frames the same, the
-title screen in VICE as before. Each routine still in assembly was written in plain Tern again, checked for the
-same results, and measured: with `tern bench` and a harness for those outside `compare.py`'s frame parts
+title screen in VICE as before. Each routine still in assembly was written in plain Grousy again, checked for the
+same results, and measured: with `grousy bench` and a harness for those outside `compare.py`'s frame parts
 (`draw_tile`, `rnd`, the explode drawing, the logo recolor), and in the game runs for the rest. Every plain
 version gave the same results (the same screen and color RAM, or all game frames the same); none was as fast,
 so all stay assembly, with these numbers. The source is unchanged.
 
-| Routine | Measured | asm | best plain Tern | plain, first try |
+| Routine | Measured | asm | best plain Grousy | plain, first try |
 |---|---|---|---|---|
 | `stars.rnd` | per call | 23 B, 42 cycles | 33 B, 57 cycles | |
 | `video.draw_tile` | 240 tiles, average | 125 B, 145 cycles | 165 B, 193 cycles (a color RAM row table) | 170 B, 199 cycles |
@@ -782,16 +782,16 @@ plain versions lose, from their listings:
 Code generators (gap 2): `video.frame_irq`'s 32 hand-written sprite copies as a generator (`const fn
 copy_sprites()` with an `emit` of 8 `lda`/`sta` per sprite, called in an `asm { }` line) give the same 229 bytes
 and 330 cycles, instruction for instruction. The handler keeps the plain statements: the generator would put
-plain Tern into an `asm` block for no gain.
+plain Grousy into an `asm` block for no gain.
 
 ### 27. A 16-bit `a + b` or `a - b` with a plain variable or constant on the right is a copy and an in-place add
 
-`demo.p8` `dist`, `hostiles.p8` `draw` and `explosion_hit`, in their plain Tern versions. Assigned to a 16-bit
+`demo.p8` `dist`, `hostiles.p8` `draw` and `explosion_hit`, in their plain Grousy versions. Assigned to a 16-bit
 variable, `a - b` or `a + b` is compiled as `t = a` and then `t -= b` in place when `b` is a variable or a
 constant; with an array element on the right it is the direct form. So the order of the operands changes the
 code:
 
-```tern
+```grousy
 var dx: u16 = cx - pcx              // copy, then subtract in place: 34 cycles
 var hx: u16 = x[i] + (24 - BOX_INSET)   // copy, then add in place: 26 cycles or more
 var hx: u16 = (24 - BOX_INSET) + x[i]   // direct: 20 cycles
@@ -823,7 +823,7 @@ What would have helped: the direct form (`sec`, `lda cx`, `sbc pcx`, `sta dx`, `
 `bne`, although `dec` set the zero flag for the same byte (`cover` is not volatile). 4 cycles per tile, 9 tiles
 per explosion.
 
-```tern
+```grousy
 cover[i] -= 1
 if cover[i] == 0 {
     video.draw_tile(tc, tr)
@@ -835,12 +835,12 @@ same byte to test it for zero.
 
 ### 29. A `using Y` loop cannot call a compiled function, even one that never changes Y
 
-`hostiles.p8` `explosion_hit`: the asm keeps the explosion slot in Y across `jsr explode.hits`. In plain Tern,
+`hostiles.p8` `explosion_hit`: the asm keeps the explosion slot in Y across `jsr explode.hits`. In plain Grousy,
 `for s in 0..explode.MAX using Y` around `explode.hits(s)` is an error, also when `hits` is an `inline fn`
 whose code never writes Y:
 
 ```text
-hostiles.tern:592:13: error: The loop body calls a function, which can change Y. Remove 'using Y', or call only routines that keep Y
+hostiles.grousy:592:13: error: The loop body calls a function, which can change Y. Remove 'using Y', or call only routines that keep Y
 ```
 
 Only a routine at a fixed address can promise `keeps X, Y`. The loop counter goes to memory instead: 22 cycles
@@ -851,15 +851,15 @@ its code) and allowing the call, or a `keeps` on an `asm fn`; for an `inline fn`
 
 ## V1 fixes: the assembly measured again (2026-11-21)
 
-Roadmap "V1 fixes", its last "done when" item, with the compiler of Tern's `v1-fixes` branch at `4df0268` (gaps
+Roadmap "V1 fixes", its last "done when" item, with the compiler of Grousy's `v1-fixes` branch at `4df0268` (gaps
 26-29 fixed). The port as it is: 18,682 bytes, 4,680 cycles per play frame (Prog8 5,586), all 13,211
-`compare.py` game frames the same. Each routine still in assembly was written in plain Tern again; the versions
+`compare.py` game frames the same. Each routine still in assembly was written in plain Grousy again; the versions
 are kept in `plain/`, with the scripts that measure them (`plain/README.md`), so they can be measured again
 later. Every plain version gave the same results: all game frames the same in `plain/game.sh`, the same memory
 in `plain/bench.sh`. The harnesses are new, so the assembly's numbers differ from the V1 table where it used
 other ones (`draw_tile`, the explode drawing). The source is unchanged.
 
-| Routine | Measured | asm | best plain Tern | slower | other forms |
+| Routine | Measured | asm | best plain Grousy | slower | other forms |
 |---|---|---|---|---|---|
 | `stars.rnd` | per call (`bench_rnd`) | 23 B, 42 cycles | 33 B, 57 cycles | 36% | |
 | `video.draw_tile` | 240 tiles, average (`bench_draw_tile`) | 125 B, 153 cycles | 160 B, 191 cycles (`clr = scr + (COLOR_RAM - SCREEN)`, the high byte only now) | 25% | `ch += 1` between stores: 157 B, 191 |
@@ -878,7 +878,7 @@ Program bytes with each best plain version (the asm build is 18,682): `dist` 18,
 18,690, `hits` with `explosion_hit` 18,741, `restore_area` 18,693. Other frame parts move by a few cycles in each
 build (page crossings after the code moved), so each row compares only its own part.
 
-Within 5% on the average and the worst frame, so they can become plain Tern in batch 2: `hostiles.move`,
+Within 5% on the average and the worst frame, so they can become plain Grousy in batch 2: `hostiles.move`,
 `explode.restore_area` and `title.sweep_all`. A build with all three (18,750 bytes, 4,706 cycles per play
 frame; the 26 cycles are `move`'s) plays all 13,211 frames the same, and its title screen in VICE shows the logo
 with its color band as the asm build does. The rest stay assembly. What the fixes changed, from the listings:
@@ -896,7 +896,7 @@ What the plain versions still lose:
 - `rnd`, `draw_tile`, `draw_area`, `draw_frame`: the carry (gap 16, unchanged): `ch + 1`, `ch + 2`, `ch + 3`
   each reload `ch` and clear the carry, where the asm chains `adc #1`.
 - `dist`, `hits`: a compare and then the subtract again, where the asm subtracts once and branches on the
-  carry; plain Tern has no way to read the carry of a subtract (`cpu.carry()` is only after an `asm` block).
+  carry; plain Grousy has no way to read the carry of a subtract (`cpu.carry()` is only after an `asm` block).
   And gaps 30 and 31.
 - `draw`, `hits`: gap 31.
 - `hits`: the slot goes through memory (gap 32): `tya` / `sta hits.s` / `ldx hits.s` per call.
@@ -905,10 +905,10 @@ What the plain versions still lose:
 
 ### 30. `(a as u16) + (b >> 1)` goes through two 16-bit temporaries
 
-`demo.p8` `dist`, plain version, first try (`plain/demo.dist.first.tern`): the longer axis plus half the
+`demo.p8` `dist`, plain version, first try (`plain/demo.dist.first.grousy`): the longer axis plus half the
 shorter, 255 at most, as a `u16` sum:
 
-```tern
+```grousy
 var s: u16 = (d_ay as u16) + (d_ax >> 1)
 if s > 255 {
     return 255
@@ -937,7 +937,7 @@ sta demo.dist.s+1      ; 4
 
 Both widened bytes are stored as words and added as words: 51 cycles, then a 16-bit compare with 255. What
 would have helped: a sum of two widened bytes as `lda a / lsr / clc / adc b / sta s / lda #0 / adc #0 / sta
-s+1` (or, for `s > 255`, the carry). The form kept (`plain/demo.dist.tern`) saturates in `u8` (`if h > 255 -
+s+1` (or, for `s > 255`, the carry). The form kept (`plain/demo.dist.grousy`) saturates in `u8` (`if h > 255 -
 d_ay { return 255 }`), which reads worse. Also: `dx < 256` on a `u16` compares both bytes (`cmp #0` / `sbc #1`);
 `(dx >> 8) as u8 == 0` tests only the high byte, which here is the subtract's last result (`bne`).
 
@@ -946,7 +946,7 @@ d_ay { return 255 }`), which reads worse. Also: `dx < 256` on a `u16` compares b
 `hostiles.p8` `draw` and `explode.p8` `hits`, plain versions. A `u16` local computed and then used as its two
 bytes is stored whole and each byte loaded again:
 
-```tern
+```grousy
 var sx: u16 = x[i] + (24 - BOX_INSET)
 video.spr_x[s] = sx as u8
 if (sx >> 8) as u8 != 0 {
@@ -976,13 +976,13 @@ is not read again.
 `hostiles.p8` `explosion_hit`, plain version: with `hits(s: u8 using Y) -> bool keeps Y`, the loop that keeps the
 explosion slot in Y cannot pass it, though the value is already where the parameter wants it:
 
-```tern
+```grousy
 for s in 0..explode.MAX using Y {
     if explode.timer[s] != 0 && explode.hits(s) {
 ```
 
 ```text
-hostiles.tern:593:45: error: 'explode.hits' takes 's' in Y, which holds the loop variable. Remove 'using Y' from the loop
+hostiles.grousy:593:45: error: 'explode.hits' takes 's' in Y, which holds the loop variable. Remove 'using Y' from the loop
 ```
 
 With `s` in memory instead (`fn hits(s: u8) -> bool keeps Y`) the call is `tya / sta explode.hits.s` and `hits`
@@ -994,7 +994,7 @@ allowing the call when the argument is the loop variable itself and the function
 `explode.p8` `draw_area`, `draw_frame`, `restore_area`, plain versions with `while true` loops (the area is
 never empty, so the asm tests at the end):
 
-```tern
+```grousy
 if tc == c1 {
     break
 }
@@ -1012,9 +1012,9 @@ inc explode.draw_frame.tc  ; 5
 
 What would have helped: `beq wend37` when the target is in reach (1 cycle and 3 bytes per test).
 
-## V1 batch 2: three routines moved to plain Tern (2026-11-22)
+## V1 batch 2: three routines moved to plain Grousy (2026-11-22)
 
-The routines within 5% of the assembly after V1 fixes (section above; decision 2026-11-22) are now plain Tern in
+The routines within 5% of the assembly after V1 fixes (section above; decision 2026-11-22) are now plain Grousy in
 `src/`: `hostiles.move`, `explode.restore_area` and `title.sweep_all`, each the version in `plain/` without its
 first comment line. `hostiles.move_edge` and `title.COLOR_RAM_HI`, read only by the assembly, are gone. Built with
 the compiler at `main` `9462661` (V1 fixes merged), `compare.py --scenario game`: all 13,211 frames the same,
@@ -1024,7 +1024,7 @@ screen shows in VICE. The other eleven routines stay assembly with the numbers i
 
 ## V1 fixes 2: the assembly measured again (2026-11-22)
 
-Roadmap "V1 fixes 2", its "done when", with the compiler of Tern's `v1-fixes-2` branch (gaps 30-33 and smashy
+Roadmap "V1 fixes 2", its "done when", with the compiler of Grousy's `v1-fixes-2` branch (gaps 30-33 and smashy
 smashy's gaps 1 and 3 fixed, and the small shapes). The port as it is: 18,674 bytes (was 18,750), 4,740 cycles per
 play frame (was 4,706; Prog8 5,586), all 13,211 `compare.py` game frames the same. The source is unchanged. The
 34 cycles are layout, not code: the listings differ only by removed instructions, and the part that got slower
@@ -1033,7 +1033,7 @@ play frame (was 4,706; Prog8 5,586), all 13,211 `compare.py` game frames the sam
 the same memory in the benches). New forms: `explode.hits.y` (the slot in Y, gap 32) and `explode.hits.carry`
 (the asm's signature, so it replaces the asm alone).
 
-| Routine | Measured | asm | best plain Tern | slower | V1 fixes | other forms |
+| Routine | Measured | asm | best plain Grousy | slower | V1 fixes | other forms |
 |---|---|---|---|---|---|---|
 | `stars.rnd` | per call | 23 B, 42 cycles | 33 B, 57 | 36% | 33 B, 57 | |
 | `video.draw_tile` | 240 tiles, average | 125 B, 153 | 156 B, 185 | 21% | 160 B, 191 | `.step`: 153 B, 185 |
@@ -1044,7 +1044,7 @@ the same memory in the benches). New forms: `explode.hits.y` (the slot in Y, gap
 | `hostiles.draw` | a frame | 242 / 582 | 265 / 660 | 9.5% / 13% | 262 / 648 | |
 | `demo.dist` | `demo.steer` | 657 / 4,865 | 706 / 5,202 (`.first`: `u16` sums and `dx < 256`) | 7.5% / 6.9% | 710 / 5,229 | one branch per axis: 709 / 5,230 |
 
-None is within 5% on both the average and the worst frame, so none moves to plain Tern in batch 3. The closest is
+None is within 5% on both the average and the worst frame, so none moves to plain Grousy in batch 3. The closest is
 `explode.hits` alone with the asm's signature: within 3% on `check_player`, but 7.3% on the worst
 `check_explosions` frame. What the fixes changed, from the listings:
 
@@ -1060,7 +1060,7 @@ What the plain versions still lose:
 - `rnd`, `draw_tile`, `draw_area`, `draw_frame`: the carry (gap 16, unchanged).
 - `draw`: gap 31's fix does not reach it. `video.spr_x` is read by the raster interrupt, so it is volatile, and the
   compiler does not move a volatile store up to where the byte was computed (`sta sx / lda x+6,x / adc #0 /
-  sta _t2 / lda sx / sta spr_x,y / lda _t2`); question 186 in Tern's `docs/status.md`.
+  sta _t2 / lda sx / sta spr_x,y / lda _t2`); question 186 in Grousy's `docs/status.md`.
 - `hits`, `dist`: the octagon test and the saturated sum; `hits` with the slot in memory also pays for the store.
 
 ## The split into shared logic and a C64 front end (2026-12-03)
@@ -1088,13 +1088,13 @@ fn draw() {
 
 It compiles to `jsr video.draw_hostiles / rts` (4 bytes, 12 cycles a frame more than the call itself), where
 `jmp video.draw_hostiles` (3 bytes, 3 cycles) does the same, since nothing runs after the call. It has one caller
-(`game.play`) and is small; spec 6.2's automatic inlining of such functions is not built yet (Tern's
+(`game.play`) and is small; spec 6.2's automatic inlining of such functions is not built yet (Grousy's
 `docs/status.md`, M7: "Not done"). For a spec session to sort: a tail call as `jmp`, or the automatic inlining.
 
 ## The Atari front end, steps 1-2 (2026-12-03)
 
 Roadmap V1, Galaxy Stars on the Atari (branch `v1-galaxy-atari`). The program moved to `validation/all/galaxy-stars/`
-and `assets.tern` to the shared modules (the C64 build byte for byte the same). `src/atari/` provides the front end's
+and `assets.grousy` to the shared modules (the C64 build byte for byte the same). `src/atari/` provides the front end's
 interface. The logic's variables fit easily: 18,338 bytes of code and data from `$2000`, variables to `$9102`, the
 tile map and cover count at `$BA00`/`$BB00` (below `$BC1F`).
 
@@ -1116,7 +1116,7 @@ tile map and cover count at `$BA00`/`$BB00` (below `$BC1F`).
   in one clump (nearly the same place, so the gap barely shows; a different one each frame); no slot ever held two
   objects on overlapping rows. In the demo, at most 2-3 objects show at once. Not measured yet: `render()`'s cycles,
   and overruns in Altirra.
-- **Bug found and fixed** (not a Tern gap): a hostile hurled below the playfield made a DLI group past the last row;
+- **Bug found and fixed** (not a Grousy gap): a hostile hurled below the playfield made a DLI group past the last row;
   now left out (`Galaxy_stars_on_the_atari_shows_no_sprite_below_the_playfield`).
 
 No new language gap so far.
@@ -1169,7 +1169,7 @@ No new language gap.
 
 ## The Atari front end, steps 5-6: the Altirra check and the README (2026-12-05)
 
-`Galaxy_stars_shows_its_scoring_page_in_altirra` (`TERN_REAL`): an 800, 48 KB, PAL; SCORING shows from about 23 s to
+`Galaxy_stars_shows_its_scoring_page_in_altirra` (`GROUSY_REAL`): an 800, 48 KB, PAL; SCORING shows from about 23 s to
 35 s after Altirra starts, so one run takes shots at 25, 28, 31 and 34 s and compares the closest with
 `expected/altirra-800-pal-scoring.png` (written from the 28 s shot, looked at, matched in a second run). The README
 has the Atari build, its machines and its controls (joystick 1, fire to boost or start, Esc pauses). No new gap.
@@ -1179,7 +1179,7 @@ has the Atari build, its machines and its controls (joystick 1, fire to boost or
 Roadmap V1, "Galaxy Stars' Atari colour in ANTIC mode 4" (branch `v1-galaxy-atari-colour`), the test that comes first.
 The game here is unchanged. Scratch builds, pictures and measurements are outside the repository, in
 `C:\game-dev\galaxy-colour\` (`README.txt` there lists the folders and how to rebuild): a copy of the game whose
-`cfg.tern` turns each of the four things on or off, with two scenes (the attract cycle, or the demo straight away in
+`cfg.grousy` turns each of the four things on or off, with two scenes (the attract cycle, or the demo straight away in
 galaxy 21, 55 stars). Pictures on an 800 (48 KB, PAL) and an 800XL (64 KB, NTSC) in Altirra 4.40 with AltirraOS, each
 next to today's game in the same scene (`T-demo`, `today`).
 
@@ -1217,10 +1217,10 @@ colours (the hostiles' `$34` reads dark brown on NTSC); they need the same per-s
    - **Cost, in the harness** (no ANTIC DMA, so the waits count in full; the galaxy 21 demo, 9,000 frames, idle
      joystick): a tick takes 12,277 cycles on average today (90% 16,524, 99% 19,962) and 15,759 with the row palette
      (90% 23,616, 99% 36,426). The DLIs take 6,491 cycles a frame (today 569): 24 a frame instead of 2-3, each holding
-     the CPU to the end of its line, then about 150 cycles of Tern. The row rebuild takes 3,550 cycles a row and 1,670
+     the CPU to the end of its line, then about 150 cycles of Grousy. The row rebuild takes 3,550 cycles a row and 1,670
      a frame on average (all 12 rows after the playfield is drawn: 18,800, once a galaxy); the VBI 1,555 (today 878).
    - **Cost, in Altirra** (MEASURE builds: ticks already owed at `wait_frame()`, galaxy 21 demo, 150 s): see the table
-     below. The Tern part of the DLI could be cut to about 50 cycles in assembly for rows with no sprite group (the
+     below. The Grousy part of the DLI could be cut to about 50 cycles in assembly for rows with no sprite group (the
      next values and the next handler from tables the VBI builds), which would take most of the extra.
 3. **Colour cycling on the stars** (`CYCLE`; `RC-demo`): each colour slot steps through 8 values in the VBI, at its
    own rate (every 1-6 frames): a luminance dip of up to 4, and a hue step for cyan and purple. With the row palette it
@@ -1251,10 +1251,10 @@ is late there too (step 4 measured lighter galaxies and found none). The title w
 
 **For the developer's choice:** the row palette is the one that shows the C64's colours (the pictures `R-demo` and
 `RC-demo` next to `T-demo`); the spread alone costs nothing but stays white, orange and yellow; cycling adds little cost
-on top of the row palette; the gradient is cheap enough for the title. If the row palette is chosen, its DLI's Tern part
+on top of the row palette; the gradient is cheap enough for the title. If the row palette is chosen, its DLI's Grousy part
 should go to assembly first (above) and the frame time be measured again, NTSC especially.
 
-No new language gap. Two things learnt about Tern on the Atari, for the skill's page if the row palette is chosen: an
+No new language gap. Two things learnt about Grousy on the Atari, for the skill's page if the row palette is chosen: an
 `interrupt fn` spends 15 cycles (`cld` and three saves) before its body, too many for a DLI that must reach `WSYNC` in
 ANTIC mode 4, and an `asm fn` vector that saves what it uses, stores, restores and `jmp`s into an `interrupt fn` for
 the rest works (the `interrupt fn` stays a root of its own: its variables share memory with nothing else); variables
@@ -1280,20 +1280,20 @@ shared logic and the C64 front end did not. 23,400 bytes of code and data (21,57
 - **Cycling:** as tested, cyan's hue step goes one hue down (PAL `$9C` to hue 8; NTSC `$AC` to hue 9), purple's one up.
 - **The DLI:** three heads (`dli_fast`, `dli_chg`, `dli_hud`, which also sets PF1 for the playfield) of 12 cycles
   before the stores, chosen per row from `head_lo`/`head_hi` (rebuilt when a row's character set changes); the title's
-  two gradient DLIs have their own head (`dli_grad`) and a Tern body (`grad_dli`).
-- **The DLI's body, Tern against assembly** (decision 2026-12-05, "interrupt prologue control, later"), `tern bench` on
+  two gradient DLIs have their own head (`dli_grad`) and a Grousy body (`grad_dli`).
+- **The DLI's body, Grousy against assembly** (decision 2026-12-05, "interrupt prologue control, later"), `grousy bench` on
   the body alone (the next row's two colours, set and vector from tables, the group search, the moves), as a plain `fn`
   so the prologue is counted apart:
 
   | Body | no move | one player move |
   |---|---|---|
-  | Tern, `while` loops | 114 cycles | 165 cycles |
-  | Tern, `for i in first..e using Y` for the moves | 110 | 159 |
+  | Grousy, `while` loops | 114 cycles | 165 cycles |
+  | Grousy, `for i in first..e using Y` for the moves | 110 | 159 |
   | assembly | 89 | 132 |
 
-  Tern is 24-28% slower, past the 5% rule, so the body is assembly (`dli_body`; the heads jump to it with A and X saved,
+  Grousy is 24-28% slower, past the 5% rule, so the body is assembly (`dli_body`; the heads jump to it with A and X saved,
   it keeps Y in zero page and ends with `rti`). The interrupt fn's own prologue (`cld`, three saves) and the head's
-  double save would come on top. Where the Tern loses: the local `n` stored and loaded again (`lda dli_next / sta n
+  double save would come on top. Where the Grousy loses: the local `n` stored and loaded again (`lda dli_next / sta n
   / ... ldx n`); `dli_next = n + 1` with n in X is `txa / clc / adc #1 / sta` (10 cycles) where `inx / stx` (6) does;
   each `while` starts with a `jmp` to its test; the loop's bounds `i` and `e` live in memory. Before this, written as
   the test had it (`col2[r + 2]`), each table read worked out `r + 2` again (`lda / clc / adc / tax`) and a `u16`
@@ -1428,7 +1428,7 @@ interface; the shared modules and the C64 and Atari front ends are unchanged.
   boost glow still turns orange on some frames, and invincibility cycles its colours as on the C64.
 - **The font** is smashy smashy's 3 x 7, drawn in 6 of a cell's 7 lines (row 2, or a blank row 0, left out), so
   lines of text do not touch: the pages have many lines one under the other.
-- **Sprites** (`sprites.tern`): the 8 objects as software sprites, smashy smashy's way: a C64 frame (24 x 21) scaled
+- **Sprites** (`sprites.grousy`): the 8 objects as software sprites, smashy smashy's way: a C64 frame (24 x 21) scaled
   to 10 colour pixels by 18 lines at compile time, each pixel as both its bits, stored once and shifted through
   tables at draw time, masked with a black edge, and ANDed with the object's colour (by the byte's column; a colour
   without the palette bit clears it in the bytes the object touches). The quasar's multicolour frames lose their two
@@ -1477,8 +1477,8 @@ interface; the shared modules and the C64 and Atari front ends are unchanged.
 ### 35. A platform's main file copies `main()`
 
 The Apple II needs a memory block (the program around the hi-res pages), and only the main file may have one (spec
-8.4); the main file cannot be imported (spec 2.2). So `src/apple2/main.tern` copies `main()` and `attract()` from
-`src/main.tern` (40 lines), and the two must be kept the same by hand. Smashy smashy avoided it because its `main()`
+8.4); the main file cannot be imported (spec 2.2). So `src/apple2/main.grousy` copies `main()` and `attract()` from
+`src/main.grousy` (40 lines), and the two must be kept the same by hand. Smashy smashy avoided it because its `main()`
 is one call (`game.run()`). Moving the flow into a shared module would change the C64 and Atari builds (a `jsr` and
 the addresses after it). For a spec session to sort: a memory block that a platform folder can give (a module, or a
 file next to the main file), or a main file that can take another's `main()`.
@@ -1502,7 +1502,7 @@ unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is t
   stars, the specks, so empty space, and the quasar icon), purple, and green. A star's own colour can also be orange
   or white: each star character has two more tile variants, so white stars, the hits' white and the big swell need
   no palette, and the warning (the C64's red) turns the star's own colour orange. Duplicate tiles are kept once at
-  compile time (`art.tern`), so the font, the C64's characters, the variants and HOW TO PLAY's star (below) take 247
+  compile time (`art.grousy`), so the font, the C64's characters, the variants and HOW TO PLAY's star (below) take 247
   of the 256 tiles. Sprites:
   the player in the C64's yellow (its glow, death and invincibility colours written to its palette in vblank),
   the hostiles red, the quasar in its three C64 colours (white, light blue, cyan). Mesen's `$28` yellow looks olive;
@@ -1532,7 +1532,7 @@ unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is t
   the supernova). Not heard yet: Mesen's test runner has no sound.
 - **The ticks:** smashy smashy's: the NMI counts them, 50 a second at 60 Hz (every sixth frame has none) and at
   50 Hz; the demo keeps all of them (`Galaxy_stars_plays_its_demo_on_the_nes`).
-- **`score.tern` is the NES's own** (gap 36).
+- **`score.grousy` is the NES's own** (gap 36).
 - **The main file** copies `main()` and `attract()` (gap 35) and needs `default encoding screen`: the NES has no
   default encoding, and the shared logic writes digits as `'0' + n` into its `screen"..."` text.
 
@@ -1554,11 +1554,11 @@ unchanged (`git diff main` on them is empty). Smashy smashy's NES front end is t
 
 ### 36. A shared module that uses decimal mode needs a copy on the NES
 
-`score.tern` adds BCD with `sed` in three `asm` functions; the NES's CPU has no decimal mode (the compiler warns that
-`sed` does nothing). So `src/nes/score.tern` replaces it on the NES (spec 2.2): the same file with those three adds in
-plain Tern (`digit_add`), which `Galaxy_stars_score_on_the_nes_is_the_shared_one_but_its_bcd_adds` keeps in step and
+`score.grousy` adds BCD with `sed` in three `asm` functions; the NES's CPU has no decimal mode (the compiler warns that
+`sed` does nothing). So `src/nes/score.grousy` replaces it on the NES (spec 2.2): the same file with those three adds in
+plain Grousy (`digit_add`), which `Galaxy_stars_score_on_the_nes_is_the_shared_one_but_its_bcd_adds` keeps in step and
 `Galaxy_stars_adds_scores_in_bcd_on_the_nes`, `..._raises_the_next_extra_life_...` and `..._adds_the_bonus_...` check
 against C#. Smashy smashy uses the `bcd` library module, which
-has a NES version; moving the shared `score.tern` to it would change the C64, Atari and Apple II builds (and
+has a NES version; moving the shared `score.grousy` to it would change the C64, Atari and Apple II builds (and
 `compare.py`'s numbers), which this batch must not. For the developer or a spec session: keep the copy, or move the
 shared module to `bcd` in a batch of its own.

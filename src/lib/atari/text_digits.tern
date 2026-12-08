@@ -1,7 +1,0 @@
-// The codes the library writes numbers with, in ATASCII: 0-9 ($30-$39), the hex letters A-F
-// ($41-$46), '-' and '.', as atari.print shows them. Replaces lib/text_digits.tern on the Atari.
-
-data DIGITS = atascii"0123456789ABCDEF"
-const ZERO = $30                // '0', DIGITS[0]
-const MINUS = $2D               // '-'
-const POINT = $2E               // '.'

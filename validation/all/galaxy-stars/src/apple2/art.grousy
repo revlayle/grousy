@@ -1,0 +1,224 @@
+// The Apple II front end's art, converted from the C64's characters at compile time: the stars' masks, the
+// explosions, the specks, the message font and the HUD's icons. video.grousy draws them.
+import assets
+import video
+
+data chars_bin = include_bytes("../../data/chars.bin")
+// A tile's colour pixel x (0-6) of line r (0-13) shows the C64's multicolour pixel src_col(x) of row src_row(r) (of
+// 8 and 16: the nearest). The C64's pixel values: 0 the background, 1 $D022 (white: the hot cores), 2 $D023
+// (orange: the glows), 3 the cell's own colour.
+const fn src_col(x: int) -> int {
+    return (x * 8 + 4) / 7
+}
+const fn src_row(r: int) -> int {
+    return (r * 16 + 8) / 14
+}
+const fn mc_pixel(tl: int, sx: int, sy: int) -> int {
+    var ch = tl + sy / 8 * 2 + sx / 4
+    var b = chars_bin[(ch - assets.FIRST_CHAR) * 8 + sy % 8]
+    return (b >> (6 - 2 * (sx % 4))) & 3
+}
+// Byte i of a tile (line i / 2, left or right byte by i % 2): the hi-res bits of the colour pixels of value v, both
+// bits of each.
+const fn mask_byte(tl: int, i: int, v: int) -> int {
+    var r = i / 2
+    var half = i % 2
+    var b = 0
+    for x in 0..7 {
+        if mc_pixel(tl, src_col(x), src_row(r)) == v {
+            for k in 0..2 {
+                var c = 2 * x + k
+                if c / 7 == half {
+                    b = b | (1 << (c % 7))
+                }
+            }
+        }
+    }
+    return b
+}
+// The stars' shapes: the 8 kinds, then the swelling star small and big.
+data shape_tl: [u8; _] = [assets.TILE_STAR_0_TL, assets.TILE_STAR_1_TL, assets.TILE_STAR_2_TL, assets.TILE_STAR_3_TL,
+                          assets.TILE_STAR_4_TL, assets.TILE_STAR_5_TL, assets.TILE_STAR_6_TL, assets.TILE_STAR_7_TL,
+                          assets.TILE_SWELL_0_TL, assets.TILE_SWELL_1_TL]
+const STAR_SHAPES: u8 = len(shape_tl)
+data core_mask: [u8; _] = [mask_byte(shape_tl[i / video.TILE_BYTES], i % video.TILE_BYTES, 1) for i in 0..STAR_SHAPES * video.TILE_BYTES]
+data glow_mask: [u8; _] = [mask_byte(shape_tl[i / video.TILE_BYTES], i % video.TILE_BYTES, 2) for i in 0..STAR_SHAPES * video.TILE_BYTES]
+data own_mask: [u8; _] = [mask_byte(shape_tl[i / video.TILE_BYTES], i % video.TILE_BYTES, 3) for i in 0..STAR_SHAPES * video.TILE_BYTES]
+
+// The explosions: 3 frames (flash, burst, embers) of 3 x 3 tiles, in the C64's order (36 characters a frame, 4 a
+// tile), drawn whole at compile time: cores white, glows and own colour (yellow) orange.
+const EXP_FIRST: u8 = STAR_SHAPES
+const EXP_TILES = 27
+const fn exp_byte(i: int) -> int {
+    var tl = assets.TILE_EXPLODE_0_TL + i / video.TILE_BYTES * 4
+    var k = i % video.TILE_BYTES
+    var orange = video.own_even[video.ORANGE]
+    if k % 2 == 1 {
+        orange = video.own_odd[video.ORANGE]
+    }
+    return mask_byte(tl, k, 1) | (mask_byte(tl, k, 2) | mask_byte(tl, k, 3)) & orange | $80
+}
+data exp_gfx: [u8; _] = [exp_byte(i) for i in 0..EXP_TILES * video.TILE_BYTES]
+
+// The specks: hi-res characters (1-pixel dots) in blue: a dot sets the even column's bit next to it. Kind k's left
+// byte (in a tile's left half) then its right, 7 lines each.
+const fn hires_pixel(ch: int, sx: int, sy: int) -> int {
+    return (chars_bin[(ch - assets.FIRST_CHAR) * 8 + sy] >> (7 - sx)) & 1
+}
+const fn speck_byte(i: int) -> int {
+    var ch = assets.CHAR_SPECK_0 + i / 14
+    var half = i / 7 % 2
+    var sy = (i % 7 * 8 + 4) / 7
+    var b = $80
+    for j in 0..7 {
+        if (half * 7 + j) % 2 == 0 {
+            var lit = hires_pixel(ch, (j * 8 + 4) / 7, sy)
+            if j < 6 {
+                lit = lit | hires_pixel(ch, ((j + 1) * 8 + 4) / 7, sy)
+            }
+            if lit != 0 {
+                b = b | (1 << j)
+            }
+        }
+    }
+    return b
+}
+data speck_gfx: [u8; _] = [speck_byte(i) for i in 0..video.SPECK_KINDS * 14]
+
+// ---- the message font: 3 x 7, smashy smashy's, white, drawn 3 x 6 ----
+// Pixels in bits 3-1 of each row, 8 rows a glyph (the last blank). Each pixel is a white colour pixel (two
+// hi-res bits); bit 6 of each byte is the gap between letters.
+data glyph_nib: [u8; _] = [
+    $4, $A, $A, $E, $A, $A, $A, $0,  // a
+    $C, $A, $A, $C, $A, $A, $C, $0,  // b
+    $6, $8, $8, $8, $8, $8, $6, $0,  // c
+    $C, $A, $A, $A, $A, $A, $C, $0,  // d
+    $E, $8, $8, $C, $8, $8, $E, $0,  // e
+    $E, $8, $8, $C, $8, $8, $8, $0,  // f
+    $6, $8, $8, $A, $A, $A, $6, $0,  // g
+    $A, $A, $A, $E, $A, $A, $A, $0,  // h
+    $E, $4, $4, $4, $4, $4, $E, $0,  // i
+    $2, $2, $2, $2, $2, $A, $4, $0,  // j
+    $A, $A, $C, $8, $C, $A, $A, $0,  // k
+    $8, $8, $8, $8, $8, $8, $E, $0,  // l
+    $A, $E, $E, $A, $A, $A, $A, $0,  // m
+    $C, $A, $A, $A, $A, $A, $A, $0,  // n
+    $4, $A, $A, $A, $A, $A, $4, $0,  // o
+    $C, $A, $A, $C, $8, $8, $8, $0,  // p
+    $4, $A, $A, $A, $A, $C, $6, $0,  // q
+    $C, $A, $A, $C, $C, $A, $A, $0,  // r
+    $6, $8, $8, $4, $2, $2, $C, $0,  // s
+    $E, $4, $4, $4, $4, $4, $4, $0,  // t
+    $A, $A, $A, $A, $A, $A, $E, $0,  // u
+    $A, $A, $A, $A, $A, $A, $4, $0,  // v
+    $A, $A, $A, $A, $E, $E, $A, $0,  // w
+    $A, $A, $A, $4, $A, $A, $A, $0,  // x
+    $A, $A, $A, $4, $4, $4, $4, $0,  // y
+    $E, $2, $2, $4, $8, $8, $E, $0,  // z
+    $E, $A, $A, $A, $A, $A, $E, $0,  // 0
+    $4, $C, $4, $4, $4, $4, $E, $0,  // 1
+    $E, $2, $2, $E, $8, $8, $E, $0,  // 2
+    $E, $2, $2, $E, $2, $2, $E, $0,  // 3
+    $A, $A, $A, $E, $2, $2, $2, $0,  // 4
+    $E, $8, $8, $E, $2, $2, $E, $0,  // 5
+    $E, $8, $8, $E, $A, $A, $E, $0,  // 6
+    $E, $2, $2, $4, $4, $4, $4, $0,  // 7
+    $E, $A, $A, $E, $A, $A, $E, $0,  // 8
+    $E, $A, $A, $E, $2, $2, $E, $0,  // 9
+    $C, $2, $2, $4, $4, $0, $4, $0,  // ?
+    $0, $0, $4, $E, $4, $0, $0, $0,  // +
+    $0, $0, $0, $E, $0, $0, $0, $0,  // -
+    $2, $2, $4, $4, $4, $8, $8, $0,  // /
+    $4, $4, $4, $4, $4, $0, $4, $0,  // !
+    $0, $0, $0, $0, $0, $0, $0, $0,  // space
+    $0, $0, $4, $0, $0, $4, $0, $0,  // :
+    $0, $0, $0, $0, $0, $4, $4, $8,  // ,
+    $4, $4, $8, $0, $0, $0, $0, $0,  // '
+    $0, $0, $0, $0, $0, $0, $4, $0,  // .
+]
+const G_DIGITS: u8 = 26
+const G_SPACE: u8 = 41
+const GLYPHS: u8 = 46
+// A row of glyph_nib -> a hi-res byte: pixel k (bit 3 - k) at bits 2k and 2k + 1, palette bit set.
+const fn nib_byte(n: int) -> int {
+    var b = $80
+    for k in 0..3 {
+        if (n >> (3 - k)) & 1 != 0 {
+            b = b | (3 << (2 * k))
+        }
+    }
+    return b
+}
+// A glyph in 6 of a cell's 7 lines, the last blank, so that lines of text do not touch: row 2 of the 7 goes, or row
+// 0 where it is blank (: + - . ,).
+const fn glyph_row(g: int, l: int) -> int {
+    if l == video.CELL_H - 1 {
+        return 0
+    }
+    var drop = 2
+    if glyph_nib[g * 8] == 0 {
+        drop = 0
+    }
+    if l >= drop {
+        return glyph_nib[g * 8 + l + 1]
+    }
+    return glyph_nib[g * 8 + l]
+}
+// Every glyph's first row, then every glyph's second, so message() can go along a line.
+data font: [u8; _] = [nib_byte(glyph_row(i % GLYPHS, i / GLYPHS)) for i in 0..video.CELL_H * GLYPHS]
+// C64 screen code (0-63) -> glyph: letters 1-26, digits $30-$39, ? + - / ! : , ' ., the rest blank
+const fn glyph_of(s: int) -> int {
+    if s >= 1 && s <= 26 {
+        return s - 1
+    }
+    if s >= $30 && s <= $39 {
+        return s - $30 + G_DIGITS
+    }
+    if s == $3F {
+        return 36
+    }
+    if s == $2B {
+        return 37
+    }
+    if s == $2D {
+        return 38
+    }
+    if s == $2F {
+        return 39
+    }
+    if s == $21 {
+        return 40
+    }
+    if s == $3A {
+        return 42
+    }
+    if s == $2C {
+        return 43
+    }
+    if s == $27 {
+        return 44
+    }
+    if s == $2E {
+        return 45
+    }
+    return G_SPACE
+}
+data glyph_code: [u8; 64] = [glyph_of(s) for s in 0..64]
+
+// The HUD's icons (time, multiplier, lives, quasar): the C64's hi-res characters, white, one byte by 7 lines.
+const fn icon_byte(i: int) -> int {
+    var ch = assets.CHAR_TIME + i / video.CELL_H
+    var sy = (i % video.CELL_H * 8 + 4) / 7
+    var b = $80
+    for j in 0..7 {
+        if hires_pixel(ch, (j * 8 + 4) / 7, sy) != 0 {
+            b = b | (1 << j)
+        }
+    }
+    return b
+}
+data icon_gfx: [u8; _] = [icon_byte(i) for i in 0..4 * video.CELL_H]
+const ICON_TIME: u8 = 0
+const ICON_MULT: u8 = 1
+const ICON_LIVES: u8 = 2
+const ICON_QUASAR: u8 = 3

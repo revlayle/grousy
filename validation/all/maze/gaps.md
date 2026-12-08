@@ -1,6 +1,6 @@
 # Gaps: maze
 
-Found while writing the maze from the `tern` skill (V1 batch 6, 2026-12-02), for a spec session to sort. Numbers
+Found while writing the maze from the `grousy` skill (V1 batch 6, 2026-12-02), for a spec session to sort. Numbers
 from the C64 build.
 
 1. **`seed ^= seed << 7`** is 37 bytes and 73 cycles: the sort's gap 1 (the same generator).
@@ -13,7 +13,7 @@ no `%` at run time; the C# model in the test does the same.
 ## V1 fixes 3
 
 The gaps above were fixed in the compiler (decision 2026-12-02, roadmap "V1 fixes 3"); the program is unchanged.
-C64 numbers, from `tern run --profile` (the per-line table: bytes, cycles once, cycles in the run).
+C64 numbers, from `grousy run --profile` (the per-line table: bytes, cycles once, cycles in the run).
 
 - **Gap 1, fixed** (the sort's gap 1): `seed ^= seed << 7` is 17 bytes and 26 cycles instead of 37 and 73;
   `maze.random` 12,218 cycles instead of 19,221.

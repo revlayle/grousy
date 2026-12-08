@@ -1,15 +1,15 @@
-# Tern gap log
+# Grousy gap log
 
-Findings from porting Smashy Smashy to Tern, for the Tern spec session (roadmap V1, batch 2). Format in
-`AGENTS.md`. Numbered from 1; Galaxy Stars' log (`C:\game-dev\galaxy-star\tern\gaps.md`) has its own numbers.
+Findings from porting Smashy Smashy to Grousy, for the Grousy spec session (roadmap V1, batch 2). Format in
+`AGENTS.md`. Numbered from 1; Galaxy Stars' log (`C:\game-dev\galaxy-star\grousy\gaps.md`) has its own numbers.
 
 ## Summary
 
-Step 1 done (2026-11-22, Tern `main` at `9462661`, commit `c342864`): `video.p8` and `sound.p8` ported, the
+Step 1 done (2026-11-22, Grousy `main` at `9462661`, commit `c342864`): `video.p8` and `sound.p8` ported, the
 frame IRQ through `$0314`, the HUD labels and an empty level with its floor.
 
 Step 2 done (2026-11-22): `input.p8`, `actors.p8`, `player.p8`, and with them `score.p8` and `popup.p8`, which
-the player calls (`nav.tern` has only an empty `tile_destroyed()` until step 4). `main.tern` plays a fixed layout
+the player calls (`nav.grousy` has only an empty `tile_destroyed()` until step 4). `main.grousy` plays a fixed layout
 with no enemies; 7,641 bytes. Checked in VICE with `input.SCRIPTED` on in a scratch build (run, fall off a
 platform, collect two treasures with their popups, jump, fast-fall cracking a tile; the target highlight and the
 timer) and with no input.
@@ -19,7 +19,7 @@ it), `video.frame_lines()`, and `main.p8`'s game flow (READY?, play, pause, the 
 over) without enemies or title; 12,740 bytes. `tools/compare.py --scenario levels` runs `levelgen.generate()`
 and `nav.new_level()` of both builds in py65 from the same random state: 200 levels (levels 1, 2, 5, 9, 15),
 every tile map, attempt count, random state and platform map (both table sets, every route) the same.
-`generate` averages 123,448 cycles in Tern, 131,586 in Prog8 (6% fewer). The fallback layout was not reached in
+`generate` averages 123,448 cycles in Grousy, 131,586 in Prog8 (6% fewer). The fallback layout was not reached in
 those 200 (its parts, `explore` and `place_treasures`, were). In VICE: generated levels, READY?, and in scratch
 builds the level-complete screens, level 2 with +60 s, and game over.
 
@@ -28,7 +28,7 @@ Step 4 done (2026-11-22): the rest of `nav.p8` (decisions, the carrier role, ste
 builds frame by frame (player, enemies, contact, popups, shake, timer, map rebuild slices) with the same random
 joystick input and compares the whole game state after every frame: 40 levels (levels 1, 3, 6, 12), 60,000
 frames with kills, stomps, hits, pickups, drops and map rebuilds, every frame the same. A play frame's parts
-average 6,845 cycles in Tern, 8,666 in Prog8 (21% fewer). In VICE: enemies spawning, chasing, carrying
+average 6,845 cycles in Grousy, 8,666 in Prog8 (21% fewer). In VICE: enemies spawning, chasing, carrying
 treasures and hitting the player.
 
 Step 5 done (2026-11-22): `title.p8`, `pages.p8` and the rest of `main.p8` (the attract cycle); the whole game
@@ -45,8 +45,8 @@ one the same.
 
 ## Step 1: video.p8, sound.p8 and the frame IRQ
 
-Ported as Galaxy Stars' `video.tern` and `sound.tern`, which came from near copies of these files: the same
-frame IRQ (unrolled, now with `spr_dy` added to each y), and `sound.step` in plain Tern (Galaxy Stars measured
+Ported as Galaxy Stars' `video.grousy` and `sound.grousy`, which came from near copies of these files: the same
+frame IRQ (unrolled, now with `spr_dy` added to each y), and `sound.step` in plain Grousy (Galaxy Stars measured
 it as fast as the asm). Differences from the Prog8 code, none visible: `tile_color` is `data` with the MC bit in
 each entry instead of a table `init()` ORs it into; `set_sprite` and `hide_sprite` take the sprite's bit from a
 table (`1 << n` needs a constant count); `message()` takes the text's length and finds its row in a table of row
@@ -58,13 +58,13 @@ addresses (`row * 40` at runtime is a multiply); the HUD labels go through `text
 `put_digits(dst: ptr u8, ...)`.
 
 ```text
-video.tern:204:16: error: 49152 does not fit in u8 (0 to 255), the type of 'col', which it is combined with. Convert 'col' with 'as u16'
+video.grousy:204:16: error: 49152 does not fit in u8 (0 to 255), the type of 'col', which it is combined with. Convert 'col' with 'as u16'
 ```
 
 Done as told (`SCREEN + col as u16`), the next compile says:
 
 ```text
-video.tern:204:23: error: Expected ptr u8, found u16. Convert with 'as ptr u8'
+video.grousy:204:23: error: Expected ptr u8, found u16. Convert with 'as ptr u8'
 ```
 
 What works: `(SCREEN + col as u16) as ptr u8`. `text.put(SCREEN + 3, ...)` with a constant needs neither, and
@@ -76,24 +76,24 @@ constant plus a `u8` being a `ptr u8` where one is expected, as `SCREEN + 3` is.
 
 Ported line by line; the differences, none visible:
 
-- `actors.walk_anim` and `popup.draw` are assembly in Prog8 and plain Tern here (a loop over the 7 rows, not
+- `actors.walk_anim` and `popup.draw` are assembly in Prog8 and plain Grousy here (a loop over the 7 rows, not
   unrolled). Both are per-frame; their cycles are measured against Prog8's in step 6.
 - `popup.p8` builds its four shifted font tables in `init()`; here they are `data` built at compile time
   (`[(font[i] << 3) & $FF for i in 0..77]`). The compile-time shift is exact, so the `& $FF` that Prog8's
   `ubyte` gives for free must be written; the error said so ("Use '& $FF' to keep the low byte").
-- Prog8's `bcd.adduw(points, x)` returns the sum; Tern's `bcd` adds to a counter in memory, so `score.tern`
+- Prog8's `bcd.adduw(points, x)` returns the sum; Grousy's `bcd` adds to a counter in memory, so `score.grousy`
   adds in place: `bcd.add_byte(addr(points) as ptr u8, 2, x)`. `addr()` of a `u16` is a `ptr u16`, hence the
   `as ptr u8` (the error gives it). `LEVEL_TIME_BONUS` and `HIT_PENALTY` are `u8` (`$60`, `$10`): the
   library adds one BCD byte with the carry going up, which is all these values need.
 - `input.read()`'s port reading is its own function, `read_ports()`, so `SCRIPTED` picks one of two calls.
 
-### 2. `tern run` cannot hold the joystick for a program that also scans the keyboard
+### 2. `grousy run` cannot hold the joystick for a program that also scans the keyboard
 
 `input.p8` `read()` reads the joystick at `$DC00`, then writes `$DC00` to select keyboard rows (Run/Stop, F1)
-and `$FF` after. `tern run` treats `$DC00` as plain RAM, so `--set '$DC00=$F7'` (right held) lasts until the
+and `$FF` after. `grousy run` treats `$DC00` as plain RAM, so `--set '$DC00=$F7'` (right held) lasts until the
 first `read()`: after it, `$DC00` reads `$FF`, nothing held. On a C64, port A reads the output register ANDed
-with the joystick lines, so the joystick stays held. So `tern run` cannot check the player under the joystick;
-this port used `input.SCRIPTED` in VICE instead. What would have helped: `tern run` modelling CIA 1 port A as
+with the joystick lines, so the joystick stays held. So `grousy run` cannot check the player under the joystick;
+this port used `input.SCRIPTED` in VICE instead. What would have helped: `grousy run` modelling CIA 1 port A as
 the C64 reads it (the written value ANDed with the `--set` joystick state), or a `--joy` option.
 
 ## Step 3: levelgen.p8, nav.p8's platform map, the game flow
@@ -101,11 +101,11 @@ the C64 reads it (the written value ANDed with the `--set` joystick state), or a
 Ported line by line; the differences, none visible:
 
 - `levelgen.rnd()` is Prog8's `math.rnd` (the x-abc generator) as an `asm fn`, as in Galaxy Stars: its last
-  `adc` takes the carry from `lsr`, which plain Tern cannot say. `seed()` is `math.rndseed` with the same reads.
+  `adc` takes the carry from `lsr`, which plain Grousy cannot say. `seed()` is `math.rndseed` with the same reads.
 - `cell_col` and `cell_row` are `data` built at compile time (`[i % 20 for i in 0..220]`), not tables `init()`
   fills.
 - `band * MAX_SEGS` is `band << 2` (no runtime multiply; Prog8 makes the same shift).
-- `nav.scan_row` is plain Tern here, assembly in Prog8. With it, `generate` (which runs `scan_row` for every
+- `nav.scan_row` is plain Grousy here, assembly in Prog8. With it, `generate` (which runs `scan_row` for every
   row of every attempt's route check) is 6% faster than Prog8's.
 - `video.frame_lines()` was left out of step 1 as self-test code by mistake: `nav.idle_build()` uses it to start
   map rebuild slices only while the frame has time left. Ported now.
@@ -115,14 +115,14 @@ Ported line by line; the differences, none visible:
 `levelgen.p8` `make_band`: `gap_extra[rand_below(n + 1)]++`.
 
 ```text
-levelgen.tern:189:38: error: Compound assignment to an element whose index calls a function is not supported. Store the index in a variable first
+levelgen.grousy:189:38: error: Compound assignment to an element whose index calls a function is not supported. Store the index in a variable first
 ```
 
 Written as the error says: `var g: u8 = rand_below(n + 1)` then `gap_extra[g] += 1`. The message is clear; the
 gap is the rule itself: `a[f()] = g()` is allowed and its order is defined (`f` first), so `a[f()] += 1`, which
 calls `f` once, could be too.
 
-### Not a Tern gap: a bug in the Prog8 game, found by the comparison
+### Not a Grousy gap: a bug in the Prog8 game, found by the comparison
 
 `nav.p8` `scan_row` ends with its `%asm` block and no `return`. Prog8 puts no `rts` after a sub's final asm
 block (`popup.p8`'s `draw` has a `return` for this reason, with a comment), so every row scan runs on into
@@ -137,14 +137,14 @@ meant to have: in the simulator, a fall-through from `scan_row` into `make_links
 Ported line by line. No new gaps: it compiled on the first try. Differences, none visible:
 
 - `nav.find_hideout`'s two passes are assembly in Prog8 (with self-modifying loads of the row addresses) and
-  plain Tern here, with three pointers to the rows.
+  plain Grousy here, with three pointers to the rows.
 - The self-test switches `nav.no_mistakes` and `enemies.frozen` and the debug counters are left out.
 
 Cycles per play frame, `compare.py --scenario play` (40 levels, 60,000 frames; the frame IRQ, input reading
-and the VIC are not in it; Tern's plain `walk_anim`, `popup.draw`, `scan_row` and `find_hideout` against
+and the VIC are not in it; Grousy's plain `walk_anim`, `popup.draw`, `scan_row` and `find_hideout` against
 Prog8's assembly are inside these parts):
 
-| Part | Prog8 | Tern |
+| Part | Prog8 | Grousy |
 |---|---|---|
 | `score.flash_step` | 13 | 12 |
 | `player.update` | 814 | 738 |
@@ -163,21 +163,21 @@ Prog8's assembly are inside these parts):
 Ported line by line. No new gaps: it compiled on the first try. Differences, none visible:
 
 - `title.move_rows` (moving a letter down one row, before the beam comes back to the letters) is assembly in
-  Prog8 and plain Tern here. It keeps to the frame: in VICE the title is the same as Prog8's at the same
+  Prog8 and plain Grousy here. It keeps to the frame: in VICE the title is the same as Prog8's at the same
   cycle counts, with no torn rows.
 - `title.p8` fills `row_addr` and `top_addr` in `init()`; here `top_addr` is `data` built at compile time, and
   `video.text_row` (from step 1) is `row_addr`. `1 << c` is a table (`bit`). The shapes are `data` strings
   passed with their length.
 - The page texts are a table of `Line` struct literals (row, column, text, length), as in Galaxy Stars.
 
-### Not a Tern gap: a timing race in pages.p8, shown by the faster code
+### Not a Grousy gap: a timing race in pages.p8, shown by the faster code
 
 On SCORING the chain values 400 and 800 (colours 8 and 10, which need the page's hi-res split below row 15)
-showed garbled in the Tern build. VICE's monitor showed why: `pages.wait()` clears multicolour at line 170 as
+showed garbled in the Grousy build. VICE's monitor showed why: `pages.wait()` clears multicolour at line 170 as
 it should, but its next `video.wait_frame()` returns at once, at line 172, and turns multicolour back on. A
 `frame_ready` left over from before the page was drawn lets the first `wait_frame()` return mid-frame; if that
 is between lines 170 and 251, the loop locks one frame out of step for the whole page. Prog8's slower page
-drawing happens to end where it does not show; Tern's ends where it does. The port clears `frame_ready` before
+drawing happens to end where it does not show; Grousy's ends where it does. The port clears `frame_ready` before
 the loop (as `main.p8`'s `level_start` does, "start the first frame on a fresh one"), and the page is then the
 same as Prog8's. The Prog8 game has the same race; it would show if its drawing got faster.
 
@@ -193,10 +193,10 @@ KERNAL calls return at once. The builds run at different speeds, so four things 
 - `video.frame_lines()` returns 61 and, inside `nav.idle_build()`, `frame_ready` reads clear, so a map rebuild
   ends in the frame it starts in both builds (the game slices it into the time each frame has left, so a faster
   build finishes it sooner, by design);
-- Prog8's start-up is longer, so its `video.frames` is behind at the first call: Tern's is set to Prog8's once;
-- a frame that overruns drops a frame IRQ, and then `video.frames` differs: counted, Tern's set to Prog8's, and
+- Prog8's start-up is longer, so its `video.frames` is behind at the first call: Grousy's is set to Prog8's once;
+- a frame that overruns drops a frame IRQ, and then `video.frames` differs: counted, Grousy's set to Prog8's, and
   that one call not compared (the float pose takes its picture from `video.frames`). The counts per run (Prog8 /
-  Tern dropped more): 7 / 4, 7 / 6, 10 / 3. They were not looked into; the forced whole rebuilds above may cause
+  Grousy dropped more): 7 / 4, 7 / 6, 10 / 3. They were not looked into; the forced whole rebuilds above may cause
   some of them.
 
 Every 1,500 calls `score.treasures_left` is set to 0 in both builds, which completes the level being played, since
@@ -208,12 +208,12 @@ popup digits the same at every call; levels 1-9 reached in each run, game over i
 
 ## V1 fixes 2: measured again (2026-11-22)
 
-Roadmap "V1 fixes 2", with the compiler of Tern's `v1-fixes-2` branch (gaps 1 and 3 above fixed, and Galaxy
+Roadmap "V1 fixes 2", with the compiler of Grousy's `v1-fixes-2` branch (gaps 1 and 3 above fixed, and Galaxy
 Stars' gaps 30-33 and some small shapes). The source is unchanged; the port has no assembly left to measure, so the
 numbers are the whole game's. 21,436 -> 20,944 bytes. `compare.py --scenario play` (40 levels, 52,340 frames, every
 frame the same):
 
-| Part | Prog8 | Tern before | Tern now |
+| Part | Prog8 | Grousy before | Grousy now |
 |---|---|---|---|
 | `score.flash_step` | 13 | 12 | 12 |
 | `player.update` | 812 | 757 | 737 |
@@ -230,7 +230,7 @@ frame the same):
 Most of it is zero page: temporaries and register parameters that no instruction names no longer get memory, so
 more variables fit in zero page (4-cycle stores become 3-cycle ones, a byte shorter); then gap 31's fix (the 16-bit
 temporaries in `nav.steer` and `nav.link_done` go, 60 bytes, 42 cycles a frame). Gap 3 changes nothing here, since
-the port stores the index first; gap 1 is a message. `compare.py --scenario game`: see Tern's `docs/status.md`.
+the port stores the index first; gap 1 is a message. `compare.py --scenario game`: see Grousy's `docs/status.md`.
 
 ## V1 batch 3, Atari step 1: the screen, HUD, input and sound (2026-11-22)
 
@@ -239,11 +239,11 @@ modules with a new front end in `src/atari/`: `video` (a display list built at s
 ANTIC mode 4 characters, the HUD in ANTIC mode 2, messages in a 3-pixel font made from the ROM font, two DLIs, the
 shake through VSCROL, the frame interrupt as the OS's deferred VBI, `frame_lines()` from VCOUNT), `sound` (POKEY,
 the C64's effect tables), `input` (STICK0/STRIG0 and Esc from POKEY); `title`, `pages` and `popup` are placeholders,
-and sprites are not shown yet. `assets.tern` moved from `src/c64/` to `src/`: both front ends use the art's names
+and sprites are not shown yet. `assets.grousy` moved from `src/c64/` to `src/`: both front ends use the art's names
 (the C64 build is byte for byte the same). It compiled on the first try; Altirra shows the title and a level being
 played (no sprites) on an 800 and an 800XL.
 
-The screen, character set and player-missile memory are `noinit var`s with `@ align(n)`, since `main.tern`, the
+The screen, character set and player-missile memory are `noinit var`s with `@ align(n)`, since `main.grousy`, the
 only file that may have a `memory` block, is shared: a `var` at a fixed address inside the Atari's program area is
 an error once the variables reach it, and `align` lets the compiler place them.
 
@@ -285,12 +285,12 @@ players and the missiles as a fifth player) leave an object out in about 1 frame
 character mode were not built: 117 of ANTIC mode 4's 128 characters already hold the tiles and the message font,
 and an object needs about 9.
 
-No new gap. The DLI is plain Tern; its moves land a few lines into the next row (about 100 cycles before its
+No new gap. The DLI is plain Grousy; its moves land a few lines into the next row (about 100 cycles before its
 WSYNC: the OS's NMI dispatch, the `interrupt fn`'s saves of A, X and Y, the HUD test, two table lookups), which
 the slot rule allows for rather than the code. Whether an assembly DLI would reach WSYNC within the line is not
 measured yet.
 
-**The cost** (`tern run --profile` on a scratch program that places 6 actors and 2 popups and calls `render()`
+**The cost** (`grousy run --profile` on a scratch program that places 6 actors and 2 popups and calls `render()`
 and `vbi()` 3 times):
 
 | Version | `render()` per frame |
@@ -315,19 +315,19 @@ its own budget).
 
 ## V1 batch 3, Atari step 4: the known result in the test harness (2026-11-23)
 
-The harness's Atari pieces (`AtariChips`, Tern's `tests/Tern.Compiler.Tests/Harness/`): ANTIC's `VCOUNT` and
+The harness's Atari pieces (`AtariChips`, Grousy's `tests/Grousy.Compiler.Tests/Harness/`): ANTIC's `VCOUNT` and
 `WSYNC`, the VBI at line 248 and the DLIs where the display list asks for them (read each frame, with its vertical
 scroll), the joystick through the OS's `STICK0`/`STRIG0`, no key, a PAL GTIA, `RANDOM` a fixed sequence (one byte per read, so the seed does not move with the timing); an OS
 stub for the NMI entry, `SYSVBV` and `XITVBV`. `ValidationTests.Smashy_smashy_plays_a_scripted_game_on_the_atari`
 runs 2,500 frames with the C64 test's joystick script and compares the game state, the sprite shadows and the
 screen with `expected/atari-frame-2500.txt`. ANTIC's DMA is not modelled (every line gives the CPU 114 cycles), so
 the rebuild slices get more of a frame than on the machine: the result is the harness's (question 189).
-`TERN_REAL=1`: `Smashy_smashy_shows_its_title_in_altirra`, the title on an 800 (PAL) 6 s after the start,
+`GROUSY_REAL=1`: `Smashy_smashy_shows_its_title_in_altirra`, the title on an 800 (PAL) 6 s after the start,
 against `expected/altirra-800-pal-title.png` (two runs gave the same pixels).
 
 No new gap.
 
-### Not a Tern gap: a read outside the tile map in `levelgen`, found by the emulator's index check
+### Not a Grousy gap: a read outside the tile map in `levelgen`, found by the emulator's index check
 
 The first run of the Atari known result stopped on "Index 255 is outside 'tilemap.tiles', which has 240 elements"
 at `if tilemap.tiles[rise - 1] != tilemap.T_EMPTY` in `levelgen.reachable`'s jump search: a standing cell in column
@@ -336,27 +336,27 @@ the byte before the map). It changes nothing: at column 0 `left_covered` is alre
 19 (`rise + 1`, the next row's first cell) can only clear `right_covered`, which is false there too. The C64 runs
 never generated such a level; the Atari run's seed (POKEY's `RANDOM` in the harness) did. Both reads are now only
 made within the row (`c != 0`, `c != MAP_W - 1`), which gives the same result: the C64 known result is unchanged
-(20,983 -> 20,993 bytes). Tern's index check in the emulator did its job: the read was silent in Prog8.
+(20,983 -> 20,993 bytes). Grousy's index check in the emulator did its job: the read was silent in Prog8.
 
 The message font's digits are the popups' hand-made 3 x 7 digits now (the ROM font's slashed 0 read as 8 in
 "HIGH SCORE 000000").
 
 ## V1 batch 3, Atari step 3: the title and the attract pages (2026-11-23)
 
-`atari/title.tern` is `c64/title.tern` with the same shapes, drop order, timing and shake; the letters are 5 new
+`atari/title.grousy` is `c64/title.grousy` with the same shapes, drop order, timing and shake; the letters are 5 new
 characters (a block and four corner triangles, the C64's hi-res triangles made 4 pixels wide), all PF2. The C64
 colours each letter cell from its screen row (colour RAM); here a DLI on every row sets PF2, so a step of the
 colour sweep is a table of 25 colours, not a pass over the letter cells. The title has its own DLI: through the
 game's DLI (its title test, then a VCOUNT lookup before WSYNC) each band's first line showed the colour above; the
 title's DLI writes a colour worked out on the DLI before and looks the next one up after WSYNC, 12 cycles from its
-entry to WSYNC, and the bands' edges are clean. `atari/pages.tern` is `c64/pages.tern` without its raster split
+entry to WSYNC, and the bands' edges are clean. `atari/pages.grousy` is `c64/pages.grousy` without its raster split
 (text and tiles share one mode here); the chain values are in the text's colour. Both compiled on the first try.
 
 The message font is hand-made, 3 x 7 (`video.letter_nib`, `digit_nib`, `punct_nib`): the ROM font halved across
 read R as A and made M, N and W blocks. N is a lowercase n at full height, to tell it from H and M (the developer's
 suggestion; a usual way on 8-bit machines).
 
-`TERN_REAL=1`: the Altirra check photographs SCORING at 26 s (the page that stands still longest, 20-32 s); a shot
+`GROUSY_REAL=1`: the Altirra check photographs SCORING at 26 s (the page that stands still longest, 20-32 s); a shot
 at 15 s of HOW TO PLAY once caught the title still on screen (Altirra's start takes a varying time), so a run that
 misses is tried once more.
 
@@ -393,7 +393,7 @@ accident). The C64's frame IRQ copies 8 sprites' shadows to the VIC-II in about 
 `sprites.set_actor` inline (`render()` 7,592 -> 6,923, the logic 8,461 -> 8,143); keeping the last frame's slots
 while no object changed rows (taken back: objects change rows often, and the check cost as much as it saved). What
 is left is bookkeeping per object (the sort, the slot search, the tables for the DLIs and the drawn parts: about 40
-cycles for each empty part of 10 and some hundreds per object), and plain Tern's code for it is about what one
+cycles for each empty part of 10 and some hundreds per object), and plain Grousy's code for it is about what one
 would write by hand for the same tables; the cut that NTSC needs (to about 3,000) means fewer passes over fewer
 tables, or assembly. Question 191.
 
@@ -405,11 +405,11 @@ No new gap.
 
 ### The frame-time decision built (decision 2026-11-23, questions 190-191)
 
-`video.tern`: the VBI owes ticks (at most 2) and `wait_frame()` runs one whenever one is owed; `frame_ready` is
+`video.grousy`: the VBI owes ticks (at most 2) and `wait_frame()` runs one whenever one is owed; `frame_ready` is
 true while one is owed (`nav.idle_build()`'s test); on NTSC the VBI owes no tick every sixth frame, and `frames` and
 `sound.step()` follow ticks, so the game, its timer and its sounds run at PAL's 50 a second on both. The game's own
 immediate VBI (`atari.set_vbi_immediate`) copies the shadows it uses (`SDLST`, `SDMCTL`, `CHBAS`, `GPRIOR`, the
-colours) in place of the OS's frame work; `input.tern` reads `PORTA` and `TRIG0`. Nothing in play read the OS's
+colours) in place of the OS's frame work; `input.grousy` reads `PORTA` and `TRIG0`. Nothing in play read the OS's
 clock or other shadows (checked). `AtariChips` gives `PORTA` and `TRIG0` too.
 
 Counted in Altirra as play frames that ended with a tick already owed (about 2,000 each): PAL 6, none during a
@@ -427,7 +427,7 @@ in it but does not yet): about 3.5 KB in all. Recorded as a constraint, not a ga
 
 The worst PAL frames in the harness (logic and `render()` over 19,000 cycles: 100 of 4,630 play frames) averaged
 11,500 cycles of the game's logic and 8,500 of `render()`: both matter, and only `render()` is the front end's.
-Two cuts in plain Tern: `place()` makes the DLIs' groups as it makes the entries, which come in row order already
+Two cuts in plain Grousy: `place()` makes the DLIs' groups as it makes the entries, which come in row order already
 (no sort, no `make_groups` pass), and the sort compares a parallel array of keys instead of `need_row[order[i - 1]]`
 (34 cycles a test). `render()` 6,813 -> 6,385 cycles a frame on average (99%: 9,671 -> 9,041); frames over 19,000:
 100 -> 57; 247 bytes less. The decision's other follow-ups were not taken: compiled sprites would take about 2 KB
@@ -459,9 +459,9 @@ pre-shifted, masked sprites do not fit, slimmed or not (question 195).
 ### Gaps and notes
 
 - **A shared main file cannot have one target's `memory` block** (question 196). Only the main file may have one
-  (spec 8.4), and a main file cannot import a module that has `fn main`. The game's states moved from `main.tern`
+  (spec 8.4), and a main file cannot import a module that has `fn main`. The game's states moved from `main.grousy`
   to a module, `game`, and each main file calls `game.run()`: 4 bytes more on the C64 and the Atari.
-- **Not a Tern gap:** READY? waited in an empty loop on `video.frames`, which an interrupt counts on the C64 and
+- **Not a Grousy gap:** READY? waited in an empty loop on `video.frames`, which an interrupt counts on the C64 and
   the Atari. The Apple II has none, so the first build hung there. The loop now calls `video.idle()`, empty on
   the other two (7 bytes more on each); both known results are unchanged.
 - **Ticks** in the harness, over 300 frames of 60 Hz: 250 on a IIe (exactly 50 a second, none lost, with no sprites
@@ -511,18 +511,18 @@ So a drawing takes a bit more than a tick (20,460), and the game draws about eve
 - **Level complete** takes 129 ticks' time (the C64's takes 100): its text is drawn again on every tick. It took
   292 until `message()` was changed to draw line by line instead of character by character.
 
-### Plain Tern against assembly
+### Plain Grousy against assembly
 
-`draw_lines` alone in `tern bench` (the same data, the same result in hi-res memory; two calls averaged):
+`draw_lines` alone in `grousy bench` (the same data, the same result in hi-res memory; two calls averaged):
 
 | | Bytes | Cycles a call |
 |---|---|---|
-| Plain Tern, written the obvious way, the address from two byte tables (gap 6) | 129 | 2,863 |
+| Plain Grousy, written the obvious way, the address from two byte tables (gap 6) | 129 | 2,863 |
 | The same, the address from a table of pointers plus a `u16` | 113 | 2,565 |
 | And each byte through an `inline fn` with a `using X` parameter (gap 7): the game's | 101 | 2,326 |
 | Assembly, the same method | 94 | 2,254 |
 
-3.2% slower than the assembly, so it stays plain Tern (the 5% rule, question 181). The assembly was not checked
+3.2% slower than the assembly, so it stays plain Grousy (the 5% rule, question 181). The assembly was not checked
 for further speedups, such as table addresses written into the code.
 
 ### 6. A pointer built from two bytes goes through a 16-bit temporary
@@ -561,7 +561,7 @@ inline call's plain parameters are stored, constants too).
 
 **Sorted** (decision 2026-11-30): a technique, not a compiler change before the release. It is in guide 11.13 and the
 skill's `costs.md`, section 12, with the advice to compare both versions, since the helper moves the loop's counter
-to memory. Small loops of 14 passes, measured on 2026-11-30 (`tern bench`, C64, whole function):
+to memory. Small loops of 14 passes, measured on 2026-11-30 (`grousy bench`, C64, whole function):
 
 | Loop | Without the helper | With it |
 |---|---|---|
@@ -575,8 +575,8 @@ So with one byte a pass the helper was slower when the index came from arrays. `
 
 ## V1 batch 4, Apple II step 3: the title and the attract pages (2026-11-29)
 
-`attract.tern` holds the title (lo-res blocks and four lines of text) and both pages. It is an overlay in hi-res
-page 2's memory, 1,979 bytes of 7,168 (`$4000-$47BA`). `title.tern` and `pages.tern` stay resident: the loader
+`attract.grousy` holds the title (lo-res blocks and four lines of text) and both pages. It is an overlay in hi-res
+page 2's memory, 1,979 bytes of 7,168 (`$4000-$47BA`). `title.grousy` and `pages.grousy` stay resident: the loader
 and calls into the overlay. The resident program is 22,172 bytes, with 360 free after the variables and 3 at the end
 of `$1FFF`. In AppleWin (an enhanced IIe, and a II+ with a language card): the title, and a scratch build that
 plays a 5-second game by itself and goes back to the title, which loads again; on the IIe also HOW TO PLAY and
@@ -617,7 +617,7 @@ not look at the file's type or aux type, and it cannot tell that a file is cut s
   which ticks are drawn depends on the time.
 - **Across the machines** (question 189, `expected/levels.txt`): 20 levels (4 seeds each of levels 1, 2, 5, 9 and 15)
   and their finished platform maps and route tables are the same on the C64, the Atari and the Apple II.
-- **AppleWin's SCORING page** (`TERN_REAL=1`, `expected/applewin-iie-scoring.png`) matched in 3 runs of 3. The first
+- **AppleWin's SCORING page** (`GROUSY_REAL=1`, `expected/applewin-iie-scoring.png`) matched in 3 runs of 3. The first
   image written for it showed the title and was thrown away. That run took a shot at 31 s, with each shot from a
   separate start of AppleWin; why it showed the title was not found. Now one start takes four shots, at 28, 31, 34
   and 37 s, and the closest is compared.
@@ -711,7 +711,7 @@ message), matched at 27 s with 0.61% different, which was not looked into. The o
   program's speed. While the check's AppleWin was slow, the control program, started by another script, ran
   at 82 to 84%, with the throttle turned off for it and without. So turning it off was not shown to help, and
   the script does not do so.
-- **A new expected picture** (`TERN_UPDATE_VALIDATION=1`) is still one shot at 31 s, which a person must look at: in
+- **A new expected picture** (`GROUSY_UPDATE_VALIDATION=1`) is still one shot at 31 s, which a person must look at: in
   a slow run it shows another page.
 
 ## V1 batch 4, Apple II second follow-up review: the suggestions (2026-11-30)
@@ -768,7 +768,7 @@ The build is 22,247 bytes (33 more: 11 for the polls, 22 for the noise). There a
 `video.tile_ptr.t` out of it.
 
 **The AppleWin check:** it matched at 30 s on this build (one run, 0.00% of the pixels different). An error while
-a shot is compared now stops the script and is the error shown (a test, with `TERN_REAL=1`).
+a shot is compared now stops the script and is the error shown (a test, with `GROUSY_REAL=1`).
 
 ## V1 batch 4, Apple II third follow-up review, and the space bar with an arrow held (2026-11-30)
 
@@ -838,7 +838,7 @@ were black, and the cause was not looked into. Nobody has played it with a real 
 
 The build is 22,340 bytes (93 more: 3 for the poll, 90 for the keys). There are 46 bytes free at the end of `$1FFF`
 and 103 after the variables, and 143 bytes of padding before them. The variables moved up by a page, so the room
-after them went down by 255. The overlay grew by 66 bytes, to 2,053 of its 7,168. `attract.tern` did not change, but
+after them went down by 255. The overlay grew by 66 bytes, to 2,053 of its 7,168. `attract.grousy` did not change, but
 several of its variables are no longer in zero page (found by the fourth follow-up review). The C64's and the Atari's builds are byte for byte the same.
 
 ## V1 batch 4, Apple II fourth follow-up review: the space bar after another key (2026-11-30)
@@ -976,7 +976,7 @@ not change, and the C64's and the Atari's builds are byte for byte the same.
 ## V1 batch 5, the NES (2026-12-01)
 
 `src/nes/`, on the `mmc1` board, with its own main file. The rules of the game did not change, and the only shared
-changes are `score.tern`'s arithmetic (gap 10) and `game.tern`'s calls that centre messages (below). The C64's, the Atari's and the Apple II's files, `attract.bin` too, are
+changes are `score.grousy`'s arithmetic (gap 10) and `game.grousy`'s calls that centre messages (below). The C64's, the Atari's and the Apple II's files, `attract.bin` too, are
 byte for byte the same as before, built with the same compiler.
 
 ### What fits
@@ -1048,7 +1048,7 @@ layout again without it (spec 12.2), and indexed reads then cost a cycle more wh
   | 60 Hz and 50 Hz, level 9 | 10,018 | 17,573 |
 
   A 60 Hz frame is 29,781 cycles, and the handler takes about 5,000 of them (from the line it ends on), so about 24,700 are left. No tick was owed
-  at the start of a wait in any run. `sprites.render()` took at most 3,962 cycles. It is plain Tern and was not
+  at the start of a wait in any run. `sprites.render()` took at most 3,962 cycles. It is plain Grousy and was not
   compared with assembly.
 - **The rebuild** (question 189): 3 slices a tick, as on the Apple II. The slowest took 15 ticks.
 - **The random seed:** the number of pad reads, and the passes of the waits for a tick until a button that starts a game
@@ -1067,7 +1067,7 @@ asked about the sound, found no problem (below).
 The NES's CPU has no decimal mode (spec 12.1), so `sed` does nothing there. The routines of `bcd` that add and subtract
 use it, and so do `wide`'s decimal output and `float.dec`. They compile for the NES without an error and give wrong
 results. Found in Mesen: the timer went from 060 to 05F, which the HUD showed as "05?". With this branch's compiler, in
-`tern run` (the library has not changed):
+`grousy run` (the library has not changed):
 
 | | C64 | NES |
 |---|---|---|
@@ -1076,21 +1076,21 @@ results. Found in Mesen: the timer went from 060 to 05F, which the HUD showed as
 | `float.dec` of 1234, 0 decimals | `1234`, 4 characters | the codes `$34 $04 $32`, 3 characters |
 
 The tests of `bcd` and `wide` that check these results have the trait "Platform c64", since their fixed addresses
-(`$4000`) are not RAM on the NES. So the runs with `TERN_TARGET=nes` leave them out (without the filter, 22 of the 27
+(`$4000`) are not RAM on the NES. So the runs with `GROUSY_TARGET=nes` leave them out (without the filter, 22 of the 27
 tests in `BcdTests` and `WideTests` fail; not all of them need decimal mode).
 
 Not changed here, since validation programs are written without changing the compiler or its library (question 206).
-**Workaround:** `score.tern` calls a module of its own, `decimal`, which calls `bcd`. `nes/decimal.tern` replaces it and
+**Workaround:** `score.grousy` calls a module of its own, `decimal`, which calls `bcd`. `nes/decimal.grousy` replaces it and
 works a digit at a time. Once the library is fixed, both modules can go. `decimal` has score's five changes, not
 general routines: an inline function with a pointer parameter copied the pointer first, which made the C64's build 19
 bytes larger. Its values are `using A`: as plain parameters, the sizes stayed the same but zero page addresses moved.
 A test compares every two digits, at 11 starting values, with C# on all four machines.
 
 **Fixed** (milestone "Decimal arithmetic on the NES", branch `nes-decimal`): the NES has its own `bcd`
-(`lib/nes/bcd.tern`), and `wide` and `float` convert to decimal through `bcd.double_add`, so all three give the C64's
-results on the NES. The workaround is gone: `score.tern` and `nes/popup.tern` call `bcd` again. The C64's, the Atari's
+(`lib/nes/bcd.grousy`), and `wide` and `float` convert to decimal through `bcd.double_add`, so all three give the C64's
+results on the NES. The workaround is gone: `score.grousy` and `nes/popup.grousy` call `bcd` again. The C64's, the Atari's
 and the Apple II's files (`attract.bin` too) are byte for byte the same as with the workaround; the NES's fixed bank is
-48 bytes smaller (12,123), and its RAM did not change. The test of every two digits now calls `bcd` as `score.tern`
+48 bytes smaller (12,123), and its RAM did not change. The test of every two digits now calls `bcd` as `score.grousy`
 does, on all four machines.
 
 ### Known results
@@ -1188,7 +1188,7 @@ Two-tone B (pixels only) costs nothing, but reads less clearly (above). Both cos
 
 After the review the developer asked for a set C: set A, but type 3 dark grey over red by pixels (the top two
 characters' body as PF0, the bottom two's left as their own colour, red, with no high bit). The developer played
-it and chose it without the marks, and it is now the game's (`atari/video.tern`, `treasure_row()`): dark grey,
+it and chose it without the marks, and it is now the game's (`atari/video.grousy`, `treasure_row()`): dark grey,
 silver, dark grey over red, red, gold. Only gold has the high bit in `tile_char`; every other look is pixels made
 at compile time, so `draw_tile()` and `pages.put_tile()` are unchanged and the program is the same size (22,095
 bytes). The characters match the scratch build `C-nomarks-level1.xex` byte for byte; its `tile_char` also set the

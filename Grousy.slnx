@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Grousy.Cli/Grousy.Cli.csproj" />
+    <Project Path="src/Grousy.Compiler/Grousy.Compiler.csproj" />
+    <Project Path="src/Grousy.Cpu/Grousy.Cpu.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Grousy.Compiler.Tests/Grousy.Compiler.Tests.csproj" />
+    <Project Path="tests/Grousy.Cpu.Tests/Grousy.Cpu.Tests.csproj" />
+  </Folder>
+</Solution>

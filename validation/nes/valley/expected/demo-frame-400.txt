@@ -1,4 +1,4 @@
-# Valley's demo after 400 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Valley's demo after 400 frames in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 nametable $2000
 0000000000000000000000000000000000000000000000000000000000000000

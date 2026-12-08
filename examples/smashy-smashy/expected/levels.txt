@@ -1,4 +1,4 @@
-# Smashy smashy's generated levels and their route tables, the same on every machine. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Smashy smashy's generated levels and their route tables, the same on every machine. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 seed 0: 1 tries, route tables D76EB28E61774F9C
 0000000000000000000000000000000000000000

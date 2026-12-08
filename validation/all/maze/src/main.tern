@@ -1,7 +1,0 @@
-// The main file for the C64, the Atari and the Apple II, which use the default memory layout. The
-// NES has its own (nes/main.tern).
-import program
-
-fn main() {
-    program.run()
-}

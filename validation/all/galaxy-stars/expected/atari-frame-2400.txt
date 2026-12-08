@@ -1,4 +1,4 @@
-# Galaxy Stars on the Atari after 2400 frames in the emulator. Rewritten by running the tests with TERN_UPDATE_VALIDATION=1.
+# Galaxy Stars on the Atari after 2400 frames in the emulator. Rewritten by running the tests with GROUSY_UPDATE_VALIDATION=1.
 
 state
 score 00005700, time 49, galaxy 5, lives 3, stars left 15, demo 1

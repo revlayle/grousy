@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Grousy.Cpu\Grousy.Cpu.csproj" />
+  </ItemGroup>
+
+  <!-- The standard library, copied to lib/ next to the compiler (GrousyCompiler.DefaultLibraryDirectory). -->
+  <ItemGroup>
+    <None Include="..\lib\**\*" Link="lib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The tests run programs with grousy run's own stand-ins (Tools.Machine), not a second model of each ROM. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Grousy.Compiler.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
