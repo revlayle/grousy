@@ -4,7 +4,7 @@
 
 ## 2.1 Source text
 
-- Files are UTF-8 with the extension `.tern`. Comments are `//` and `/* */`.
+- Files are UTF-8 with the extension `.grousy`. Comments are `//` and `/* */`.
 - A statement ends at a newline; `;` is optional. A newline inside `( )` or `[ ]` does not end a statement, so argument lists and tables can span lines. A line that ends with a binary operator continues on the next one, so split a long condition after `&&` or `||`, not before.
 - Indentation has no meaning. A block's `{` may go on the same line as its header or on the next line, so both brace styles work:
 
@@ -268,7 +268,7 @@ chrout('A')                        // lda #$41 / jsr $FFD2
 
 `keeps` lists the registers the routine leaves alone; the compiler trusts it ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
 
-**Function addresses.** `addr(f)` is a function's address, a `u16` constant: for installing a handler (`c64.set_irq(addr(raster))`), or for a jump table in `data`. It works for functions whose parameters are all in registers, since a call through the address cannot set memory parameters, and not for an `inline fn`. The compiler cannot see calls through an address, so such a function's memory overlaps no other's, and calling it from two roots is your responsibility ([10.6](10-behavior.md#106-promises-the-compiler-trusts)). A call through a variable (`jmp (v)`) is written in assembly; calls through function variables in Tern are planned, not scheduled.
+**Function addresses.** `addr(f)` is a function's address, a `u16` constant: for installing a handler (`c64.set_irq(addr(raster))`), or for a jump table in `data`. It works for functions whose parameters are all in registers, since a call through the address cannot set memory parameters, and not for an `inline fn`. The compiler cannot see calls through an address, so such a function's memory overlaps no other's, and calling it from two roots is your responsibility ([10.6](10-behavior.md#106-promises-the-compiler-trusts)). A call through a variable (`jmp (v)`) is written in assembly; calls through function variables in Grousy are planned, not scheduled.
 
 A loop with its counter in a register (`for ... using Y`) may call only functions that keep that register. A function with a body says so after its return type, and the compiler checks it: the body indexes with the other register, and a statement that needs Y (`p[i]`), a call to a function that does not keep Y, or a result in Y is an error at that statement.
 
@@ -353,7 +353,7 @@ asm fn fill(value: u8 using A, count: u8 using X) {
 }
 ```
 
-- Operands may name Tern variables, constants, arrays, struct fields (`sta c64.vic.border`) and functions. `#name.lo` / `#name.hi` take the bytes of an address (not `<` / `>`). Through a pointer, `ldy #offset(Enemy.hp)` / `lda (e),y` names the field's offset instead of hard-coding it.
+- Operands may name Grousy variables, constants, arrays, struct fields (`sta c64.vic.border`) and functions. `#name.lo` / `#name.hi` take the bytes of an address (not `<` / `>`). Through a pointer, `ldy #offset(Enemy.hp)` / `lda (e),y` names the field's offset instead of hard-coding it.
 - A line may call a generator, a `const fn` that writes instructions in its place ([4.3](04-compile-time.md#43-generators)).
 - Labels starting with `.` are local to the block. `;` is not a comment here; use `//`.
 - The compiler works out which registers and variables a block uses and works around it. It never changes your instructions.
@@ -385,8 +385,8 @@ fn main() {
 }
 ```
 
-- `import name` loads `name.tern` from the target's library folder (`lib/c64/` in a C64 build), the standard library (`lib/`), then your program's folder. So `import io` is the C64's `io` in a C64 build and the Apple II's in an Apple II build. Names are always used with the module name: `text.put`.
-- Your own module may not have a library module's name: a `random.tern` or `io.tern` next to your program is an error when you import it, naming both files. Rename yours. (A main file may have any name, since it is never imported.)
+- `import name` loads `name.grousy` from the target's library folder (`lib/c64/` in a C64 build), the standard library (`lib/`), then your program's folder. So `import io` is the C64's `io` in a C64 build and the Apple II's in an Apple II build. Names are always used with the module name: `text.put`.
+- Your own module may not have a library module's name: a `random.grousy` or `io.grousy` next to your program is an error when you import it, naming both files. Rename yours. (A main file may have any name, since it is never imported.)
 - `private` before a declaration hides it from other modules.
 - Modules may import each other, and declarations may be used in any order, also across modules: `const KINDS: u8 = len(star_char)` works wherever `star_char` is declared. Only a constant that depends on itself is an error.
 - The main file cannot be imported. Put what other modules need from it in a module that both import.
@@ -406,13 +406,13 @@ fn main() {
 
 ```
 game/
-  main.tern  game.tern          // shared: main.tern is for targets with the default memory layout
-  c64/       video.tern
-  apple2/    video.tern  main.tern
+  main.grousy  game.grousy          // shared: main.grousy is for targets with the default memory layout
+  c64/       video.grousy
+  apple2/    video.grousy  main.grousy
 ```
 
-- `import video` in a shared file finds `c64/video.tern` in a C64 build and `apple2/video.tern` in an Apple II build. A file in a platform folder imports as if it were in the folder above, so `apple2/main.tern` can `import game`. Another platform's folder is never searched. Build every target you support, since a function missing from one machine's module shows only in that build.
-- **Use a small main file for each memory layout.** Only the main file can have a `memory` block ([3.2](03-memory.md#32-the-memory-block)) or place modules in overlays or banks, and it cannot be imported. So put the program in a shared module. `main.tern` then calls it on every target that uses the default layout:
+- `import video` in a shared file finds `c64/video.grousy` in a C64 build and `apple2/video.grousy` in an Apple II build. A file in a platform folder imports as if it were in the folder above, so `apple2/main.grousy` can `import game`. Another platform's folder is never searched. Build every target you support, since a function missing from one machine's module shows only in that build.
+- **Use a small main file for each memory layout.** Only the main file can have a `memory` block ([3.2](03-memory.md#32-the-memory-block)) or place modules in overlays or banks, and it cannot be imported. So put the program in a shared module. `main.grousy` then calls it on every target that uses the default layout:
 
 ```
 import game
@@ -422,7 +422,7 @@ fn main() {
 }
 ```
 
-`apple2/main.tern` does the same, and also keeps the program off the hi-res pages:
+`apple2/main.grousy` does the same, and also keeps the program off the hi-res pages:
 
 ```
 import game
@@ -437,7 +437,7 @@ fn main() {
 }
 ```
 
-Name the right main file in each build: `tern --target c64 game/main.tern`, `tern --target apple2 game/apple2/main.tern`. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file also places an overlay. [14. A game for several machines](14-several-machines.md) shows the whole approach: what is shared, what each machine's modules provide, and keeping the game's speed on every machine.
+Name the right main file in each build: `grousy --target c64 game/main.grousy`, `grousy --target apple2 game/apple2/main.grousy`. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file also places an overlay. [14. A game for several machines](14-several-machines.md) shows the whole approach: what is shared, what each machine's modules provide, and keeping the game's speed on every machine.
 
 ## 2.12 Encodings
 
@@ -458,7 +458,7 @@ screen_row[i] = hud'0' + digit
 - `encoding hud: screen { '♥' = $53 }` starts from another encoding, built in or your own, and changes or adds the characters listed.
 - A character the encoding does not list is an error that suggests `\$NN`, a raw byte. A range is written with `..=` and goes up.
 - `default encoding hud` in the main file makes it the encoding of every literal without a prefix, in the main file and your own modules. Library modules keep the platform's encoding, so a program's default never changes their text.
-- An encoding in a module is used with the module's name: `font.hud"HI"`, so a font and its encoding can live in one file (`examples/c64/hudfont.tern`, used by `statusline.tern`). `private encoding` keeps one inside its module.
+- An encoding in a module is used with the module's name: `font.hud"HI"`, so a font and its encoding can live in one file (`examples/c64/hudfont.grousy`, used by `statusline.grousy`). `private encoding` keeps one inside its module.
 - An encoding's name may not be used for anything else in the file, a `chr` area included.
 - The NES has no character set, so a NES program always declares one ([NES](09-nes.md)). An encoding takes no memory and costs nothing at runtime.
 

@@ -1,24 +1,24 @@
-# 12. Running and measuring: `tern run` and `tern bench`
+# 12. Running and measuring: `grousy run` and `grousy bench`
 
-[Guide index](README.md) · previous: [11. Writing fast Tern](11-fast.md) · next: [13. Grammar](13-grammar.md)
+[Guide index](README.md) · previous: [11. Writing fast Grousy](11-fast.md) · next: [13. Grammar](13-grammar.md)
 
-The compiler has a built-in 6502 emulator. `tern run` compiles a program and runs it there, then shows what you ask for: memory, the text screen, where the cycles went. `tern bench` runs two or more versions of the same work and compares their bytes and cycles. Both take the same `--target` as a build, and both are exact and repeatable: the same program gives the same cycles every time.
+The compiler has a built-in 6502 emulator. `grousy run` compiles a program and runs it there, then shows what you ask for: memory, the text screen, where the cycles went. `grousy bench` runs two or more versions of the same work and compares their bytes and cycles. Both take the same `--target` as a build, and both are exact and repeatable: the same program gives the same cycles every time.
 
 The output in this chapter is real, from the programs shown, on the C64 target.
 
 ## 12.1 What the emulator is
 
-A cycle-exact 6502 (the CPU of the target, `nmos6502` for all four machines) with plain RAM, and stand-ins for a few ROM routines on each machine. The chips are not emulated: no VIC-II, SID or CIA on the C64, no ANTIC, GTIA, POKEY or PIA on the Atari, no video or disk on the Apple II; on the NES, PPU memory and sprite memory are kept, but not pixels. Each machine's chapter lists its stand-ins: [C64](06-c64.md#67-tern-run-on-the-c64), [Atari](07-atari.md#76-tern-run-on-the-atari), [Apple II](08-apple2.md#85-tern-run-on-the-apple-ii), [NES](09-nes.md#97-tern-run-on-the-nes).
+A cycle-exact 6502 (the CPU of the target, `nmos6502` for all four machines) with plain RAM, and stand-ins for a few ROM routines on each machine. The chips are not emulated: no VIC-II, SID or CIA on the C64, no ANTIC, GTIA, POKEY or PIA on the Atari, no video or disk on the Apple II; on the NES, PPU memory and sprite memory are kept, but not pixels. Each machine's chapter lists its stand-ins: [C64](06-c64.md#67-grousy-run-on-the-c64), [Atari](07-atari.md#76-grousy-run-on-the-atari), [Apple II](08-apple2.md#85-grousy-run-on-the-apple-ii), [NES](09-nes.md#97-grousy-run-on-the-nes).
 
-So `tern run` checks a program's logic and measures its code; what it looks and sounds like is checked on the machine's emulator (VICE, Altirra, AppleWin, Mesen, [1.4](01-getting-started.md#14-running-a-program)).
+So `grousy run` checks a program's logic and measures its code; what it looks and sounds like is checked on the machine's emulator (VICE, Altirra, AppleWin, Mesen, [1.4](01-getting-started.md#14-running-a-program)).
 
 A run does not start from a cleared machine. Memory the program does not load is filled with bytes from a fixed seed, and A, X and Y are not zero, as on a machine after its ROM ran, so a program that reads memory it never wrote goes wrong here as it would on the machine. The text screen starts blank, and input reads as idle (nothing pressed). A stand-in takes no cycles; a call to any other ROM routine stops the run.
 
-## 12.2 `tern run`
+## 12.2 `grousy run`
 
-`sum.tern`:
+`sum.grousy`:
 
-```tern
+```grousy
 import text
 
 var table: [u8; 8] = [3, 1, 4, 1, 5, 9, 2, 6]
@@ -37,7 +37,7 @@ fn main() {
 ```
 
 ```
-> tern run --target c64 sum.tern --dump total --dump table:4 --screen
+> grousy run --target c64 sum.grousy --dump total --dump table:4 --screen
 Main returned: 639 cycles (623 in main)
 A=$02 X=$01 Y=$01 SP=$FF PC=$0817
 total $0002 u16 = 31 ($001F)
@@ -80,9 +80,9 @@ The exit code says how the run went, so a script can test it:
 
 **Input.** Every input reads as idle unless you write it with `--set`, and the value stays for the whole run, since nothing else writes it. On the C64, joystick 2 is `$DC00`, active low: `$7F` is nothing pressed, `$7B` is left held (bit 2 clear), `$6F` fire. The idle values on each machine are in its chapter.
 
-**Frames.** Without the video chip, nothing marks a frame by itself, so a loop that waits for a raster line (`while c64.vic.raster != 250 { }`) never ends: `$D012` is plain RAM here. A game whose frame is driven by an interrupt can run in `tern run` with `--irq`, which plays the part of the raster interrupt. `stick.tern` counts 50 frames and moves `x` left while the joystick is held:
+**Frames.** Without the video chip, nothing marks a frame by itself, so a loop that waits for a raster line (`while c64.vic.raster != 250 { }`) never ends: `$D012` is plain RAM here. A game whose frame is driven by an interrupt can run in `grousy run` with `--irq`, which plays the part of the raster interrupt. `stick.grousy` counts 50 frames and moves `x` left while the joystick is held:
 
-```tern
+```grousy
 import c64
 
 var x: u8 = 100
@@ -114,7 +114,7 @@ fn main() {
 With no interrupt, the run waits for the first frame until the cycle limit:
 
 ```
-> tern run --target c64 stick.tern --dump x --dump frames
+> grousy run --target c64 stick.grousy --dump x --dump frames
 Stopped after 20000000 cycles; main had not returned: 20000001 cycles (19999975 in main)
 A=$00 X=$93 Y=$08 SP=$FD PC=$0846
 x $0004 u8 = 100 ($64)
@@ -124,23 +124,23 @@ frames $0005 u8 = 0 ($00)
 With an IRQ every PAL frame (63 cycles x 312 lines = 19,656 cycles; NTSC 65 x 263 = 17,095) and joystick 2 held left:
 
 ```
-> tern run --target c64 stick.tern --irq 19656 --set $DC00=$7B --dump x --dump frames
+> grousy run --target c64 stick.grousy --irq 19656 --set $DC00=$7B --dump x --dump frames
 Main returned: 983306 cycles (983280 in main), 50 interrupts
 A=$32 X=$93 Y=$08 SP=$FF PC=$081F
 x $0004 u8 = 50 ($32)
 frames $0005 u8 = 50 ($32)
 ```
 
-`--irq` goes through `$FFFE`, so on the C64 it reaches a handler installed with `c64.set_irq` (the KERNAL switched off), not one installed through `$0314` with `c64.set_kernal_irq`: in `tern run` there is no KERNAL ROM to pass the interrupt on. The NES needs no `--irq`: the emulator starts a frame every 29,781 cycles, sets the vblank flag and raises the NMI when bit 7 of `$2000` is set ([9.7](09-nes.md#97-tern-run-on-the-nes)).
+`--irq` goes through `$FFFE`, so on the C64 it reaches a handler installed with `c64.set_irq` (the KERNAL switched off), not one installed through `$0314` with `c64.set_kernal_irq`: in `grousy run` there is no KERNAL ROM to pass the interrupt on. The NES needs no `--irq`: the emulator starts a frame every 29,781 cycles, sets the vblank flag and raises the NMI when bit 7 of `$2000` is set ([9.7](09-nes.md#97-grousy-run-on-the-nes)).
 
 ## 12.4 Interrupts and the cycle count
 
-The first line of a run with interrupts counts them (`50 interrupts`). The cycles in `main` include the interrupts that came while `main` ran, as the time a real frame takes would. To see a handler's own share, use `--profile`: for `stick.tern` the function table has `frame  50 calls  1200 cycles` beside `main`, and the handler's lines are listed with the others. A handler is checked like any code, index errors included.
+The first line of a run with interrupts counts them (`50 interrupts`). The cycles in `main` include the interrupts that came while `main` ran, as the time a real frame takes would. To see a handler's own share, use `--profile`: for `stick.grousy` the function table has `frame  50 calls  1200 cycles` beside `main`, and the handler's lines are listed with the others. A handler is checked like any code, index errors included.
 
 ## 12.5 `--profile`: where the cycles go
 
 ```
-> tern run --target c64 sum.tern --profile
+> grousy run --target c64 sum.grousy --profile
 Main returned: 639 cycles (623 in main)
 A=$02 X=$01 Y=$01 SP=$FF PC=$0817
 Functions (cycles include the functions they call):
@@ -149,13 +149,13 @@ Functions (cycles include the functions they call):
   add_all                         1 calls        183 cycles
 ; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
 ; file       line bytes  cycles     runs run cycles  addresses                source
-  sum.tern      6     1       6        1          6  $089A                    fn add_all() {
-  sum.tern      7     7      8+        1         57  $0887-$0888 $0895-$0899  for i in 0..len(table) {
-  sum.tern      8    12     19+        8        120  $0889-$0894              total += table[i] as u16
-  sum.tern     12     1       6        1          6  $0830                    fn main() {
-  sum.tern     13     3       6        1          6  $081A-$081C              add_all()
-  sum.tern     14    19      28        1         28  $081D-$082F              text.dec16($0400 as ptr u8, total)
-  text.tern    43     4       5        1          5  $0831-$0834              var n: u8 = 0
+  sum.grousy      6     1       6        1          6  $089A                    fn add_all() {
+  sum.grousy      7     7      8+        1         57  $0887-$0888 $0895-$0899  for i in 0..len(table) {
+  sum.grousy      8    12     19+        8        120  $0889-$0894              total += table[i] as u16
+  sum.grousy     12     1       6        1          6  $0830                    fn main() {
+  sum.grousy     13     3       6        1          6  $081A-$081C              add_all()
+  sum.grousy     14    19      28        1         28  $081D-$082F              text.dec16($0400 as ptr u8, total)
+  text.grousy    43     4       5        1          5  $0831-$0834              var n: u8 = 0
   ...
                 -    13      19        1         16  $080D-$0819              (startup)
 ; total 639 cycles
@@ -165,9 +165,9 @@ The function table is sorted by cycles. In the line table, `cycles` is what the 
 
 ## 12.6 The index check
 
-`tern run` checks every array index that is a variable, as a debugging aid; the program itself has no check, and runs the same with or without it ([10.2](10-behavior.md#102-indexes-are-not-checked)). A bad index is printed with its source line, and the run goes on, so one run shows every bad access:
+`grousy run` checks every array index that is a variable, as a debugging aid; the program itself has no check, and runs the same with or without it ([10.2](10-behavior.md#102-indexes-are-not-checked)). A bad index is printed with its source line, and the run goes on, so one run shows every bad access:
 
-```tern
+```grousy
 var marks: [u8; 4]
 var n: u8 = 5
 
@@ -179,22 +179,22 @@ fn main() {
 ```
 
 ```
-> tern run --target c64 bad.tern
+> grousy run --target c64 bad.grousy
 Main returned: 143 cycles (87 in main)
 A=$01 X=$05 Y=$C3 SP=$FF PC=$081F
 Index check (the program has no check; the emulator found these):
-  bad.tern:6: Index 4 is outside 'marks', which has 4 elements
+  bad.grousy:6: Index 4 is outside 'marks', which has 4 elements
       marks[i] = 1
 ```
 
 The exit code is 3. Each place is reported once, with a count when it went wrong more than once (`... which has 4 elements (3 times)` with `n` = 7). An index the compiler can see is wrong is a compile error instead (`for i in 0..=4` here). Pointer accesses (`p[i]`) and `asm` blocks are not checked. An `indexed match` value outside its span is reported too, and stops the run, since its jump would land on whatever bytes follow the tables.
 
-## 12.7 `tern bench`
+## 12.7 `grousy bench`
 
-`tern bench` compiles and runs each variant as `tern run` does, and prints one line per variant. A variant is a whole program (a `.tern` file), or statements given with `--code`, which become the body of `main`; `--decl` adds declarations before `main` for every `--code` variant (imports first, then globals and functions):
+`grousy bench` compiles and runs each variant as `grousy run` does, and prints one line per variant. A variant is a whole program (a `.grousy` file), or statements given with `--code`, which become the body of `main`; `--decl` adds declarations before `main` for every `--code` variant (imports first, then globals and functions):
 
 ```
-> tern bench --target c64 --decl "import mem" --decl "var buf: [u8; 200]" --code "for i in 0..200 { buf[i] = 0 }" --code "mem.fill(addr(buf), 0, 200)" --dump buf:4
+> grousy bench --target c64 --decl "import mem" --decl "var buf: [u8; 200]" --code "for i in 0..200 { buf[i] = 0 }" --code "mem.fill(addr(buf), 0, 200)" --dump buf:4
 variant   program  main bytes   calls     cycles  per call    zp  other
 code 1         42          13       1       2807      2807     0    200
 code 2         89          22       1       3455      3455     0    200
@@ -222,22 +222,22 @@ Here the plain loop is smaller and faster than the library's `mem.fill` for 200 
 `--dump` is shown for each variant, so you can check that the variants do the same work; a bench with versions that disagree is measuring nothing. **`--fn f`** measures one function of a whole program instead of `main`, called as the program calls it:
 
 ```
-> tern bench --target c64 sum.tern --fn add_all --dump total
+> grousy bench --target c64 sum.grousy --fn add_all --dump total
 variant   program  add_all bytes   calls     cycles  per call    zp  other
-sum.tern      186          20       1        183       183     2      8
+sum.grousy      186          20       1        183       183     2      8
 ...
 Results:
-  sum.tern: total = 31
+  sum.grousy: total = 31
 ```
 
-To compare two versions of a function in a real program, make a copy of the program with the other version and bench both files with `--fn`. `--cycles`, `--irq`, `--set` and `--json` work as for `tern run`. Warnings are not shown, since a snippet often leaves a value unused. A variant that fails to compile, does not return, or has an index error fails the bench, and its errors are printed. The exit code is 0 when every variant compiled, returned and passed the index check, and each `--dump` named something; 1 otherwise.
+To compare two versions of a function in a real program, make a copy of the program with the other version and bench both files with `--fn`. `--cycles`, `--irq`, `--set` and `--json` work as for `grousy run`. Warnings are not shown, since a snippet often leaves a value unused. A variant that fails to compile, does not return, or has an index error fails the bench, and its errors are printed. The exit code is 0 when every variant compiled, returned and passed the index check, and each `--dump` named something; 1 otherwise.
 
 ## 12.8 JSON output
 
-`--json` prints the result as one JSON object, for scripts and coding agents. For `tern run` it has how the run ended, the cycles, the registers, the index errors, each `--dump` with its address, type, value and bytes, the screen, the profile and the compile's diagnostics:
+`--json` prints the result as one JSON object, for scripts and coding agents. For `grousy run` it has how the run ended, the cycles, the registers, the index errors, each `--dump` with its address, type, value and bytes, the screen, the profile and the compile's diagnostics:
 
 ```
-> tern run --json --target c64 sum.tern --dump total
+> grousy run --json --target c64 sum.grousy --dump total
 {
   "ok": true,
   "returned": true,
@@ -259,13 +259,13 @@ To compare two versions of a function in a real program, make a copy of the prog
 }
 ```
 
-(shown here with the short arrays on one line). `screen`, `functions` and `lines` are filled with `--screen` and `--profile`. `tern bench --json` gives the same table as fields, one object per variant in `variants` (`programBytes`, `functionBytes`, `calls`, `cycles`, `cyclesPerCall`, `zeroPageBytes`, `otherBytes`, `memory`, `results`, `indexErrors`).
+(shown here with the short arrays on one line). `screen`, `functions` and `lines` are filled with `--screen` and `--profile`. `grousy bench --json` gives the same table as fields, one object per variant in `variants` (`programBytes`, `functionBytes`, `calls`, `cycles`, `cyclesPerCall`, `zeroPageBytes`, `otherBytes`, `memory`, `results`, `indexErrors`).
 
 ## 12.9 A run as a test
 
-`tern run` makes a good test for game logic: put the logic in modules, write a small `main` that imports them, sets up a known state, runs for a set number of frames, and leaves the result in memory. Then check the result with `--dump` (or the JSON) and the exit code. A sketch, with a game's own `level` and `player` modules:
+`grousy run` makes a good test for game logic: put the logic in modules, write a small `main` that imports them, sets up a known state, runs for a set number of frames, and leaves the result in memory. Then check the result with `--dump` (or the JSON) and the exit code. A sketch, with a game's own `level` and `player` modules:
 
-```tern
+```grousy
 import level
 import player
 
@@ -282,7 +282,7 @@ fn main() {
 ```
 
 ```
-tern run --target c64 test_jump.tern --set $DC00=$6F --dump player.y --dump player.state
+grousy run --target c64 test_jump.grousy --set $DC00=$6F --dump player.y --dump player.state
 ```
 
 - **Fixed input:** `--set` holds a joystick value for the whole run. For input that changes, let the test's `main` write the input variable the game reads (for example `input.stick = ...` each frame) instead of the hardware register.
@@ -290,7 +290,7 @@ tern run --target c64 test_jump.tern --set $DC00=$6F --dump player.y --dump play
 - **Random numbers:** a seed read from hardware (the raster line, a timer) is the seeded memory's byte here, the same every run; set the seed in the test for a known level.
 - **Stop when done:** let `main` return, so the exit code is 0 and a run that hangs shows as 2.
 
-## 12.10 What `tern run` does not show
+## 12.10 What `grousy run` does not show
 
 - **Pictures and sound.** No chip is emulated. Sprites, colors, scrolling, display lists, PPU pixels and sound are checked on the machine's emulator.
 - **Timing against the video beam.** Code that waits for a raster line, or changes colors mid-line, runs differently or never ends; the cycle counts of the code itself are still exact.

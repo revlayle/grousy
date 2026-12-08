@@ -1562,3 +1562,9 @@ Spec 14.8; roadmap "Rename to Grousy" (new, before the first release) and "First
 - **`.grousy`, not a short extension:** three-letter extensions are mostly taken (`.grs` by Gravity Sketch, GRASS GIS and others), and a unique one keeps editors from opening the files with another program.
 - **No compatibility with `.tern`:** nothing has been released, so the rename is complete before the first release, not kept as an alias.
 
+## 2026-12-08: question 215, the spec session's files renamed
+
+Spec 14.8; roadmap "Rename to Grousy". From `docs/status.md`.
+
+- **The spec session's half of the rename is done:** `CLAUDE.md`, `docs/spec-v0.md`, `docs/roadmap.md`, `docs/guide/` (and `docs/guide.md`), `docs/workflow.md`, `.claude/commands/` and `.gitignore` say Grousy, `grousy`, `.grousy` and `GROUSY_*`; `.gitignore` ignores the API modules the compiler writes next to the examples as `*_api.grousy`. Kept on purpose: "Tern" in this file and in `docs/reviews/` (history), in spec 14.8 and in the roadmap's "Rename to Grousy" section (the old name). The coding session removes question 215 from `docs/status.md`.
+

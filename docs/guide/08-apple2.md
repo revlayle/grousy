@@ -19,7 +19,7 @@ import apple2
 import text
 import math
 
-data HELLO = "HELLO FROM TERN!\n"
+data HELLO = "HELLO FROM GROUSY!\n"
 data SQUARES = "SQUARES: "
 data INVERSE = "INVERSE"
 
@@ -54,7 +54,7 @@ memory {
 }
 ```
 
-The startup code moves the program's areas into place before anything else runs, so the file is not padded over the hi-res page. Then `apple2.show_hires()`, `show_graphics()` and `show_full()` switch the display, `apple2.clear()` clears the page `apple2.draw_page` names (`$20` or `$40`), and `apple2.plot(x, y)` sets a pixel (x 0-279, y 0-191). `apple2.key()` returns the waiting key with bit 7 set, and takes it, or 0; `apple2.read_key()` waits for one. `apple2.tone(half, count)` plays a square wave on the speaker. `examples/apple2/hires.tern` draws on hi-res page 1, with four rows of text under it (`show_mixed()`).
+The startup code moves the program's areas into place before anything else runs, so the file is not padded over the hi-res page. Then `apple2.show_hires()`, `show_graphics()` and `show_full()` switch the display, `apple2.clear()` clears the page `apple2.draw_page` names (`$20` or `$40`), and `apple2.plot(x, y)` sets a pixel (x 0-279, y 0-191). `apple2.key()` returns the waiting key with bit 7 set, and takes it, or 0; `apple2.read_key()` waits for one. `apple2.tone(half, count)` plays a square wave on the speaker. `examples/apple2/hires.grousy` draws on hi-res page 1, with four rows of text under it (`show_mixed()`).
 
 The module also has the monitor's routines (`home`, `put_hex`, `bell`, `wait`) and `apple2.mli(command, parameters)`, a call to ProDOS that returns its error code.
 
@@ -69,23 +69,23 @@ The Apple II's `io` has the same functions as the Atari's where the machine allo
 | `load_bin(name, n)` | Load a BIN file at the address in its aux type: the loader for overlays ([3.5](03-memory.md#35-overlays)) |
 | `status()` | The MLI's error code for the last call, 0 for success; `ST_OK`, `ST_EOF`, `ST_NOT_FOUND` |
 
-Results that are `bool` are true on failure. A program that uses a function that opens a file (`open`, `load`, `save` or `load_bin`) has `io`'s 1 KB buffer reserved for its whole run; the import alone does not reserve it. If that is too much, make the OPEN, READ and CLOSE calls yourself with `apple2.mli`, with a page-aligned buffer in memory that is free during the load, as `examples/smashy-smashy/src/apple2/title.tern` does with the end of hi-res page 2. Unlike `load_bin`, that loader does not check the file's type, loads to a fixed address, and does not notice a file that has been cut short.
+Results that are `bool` are true on failure. A program that uses a function that opens a file (`open`, `load`, `save` or `load_bin`) has `io`'s 1 KB buffer reserved for its whole run; the import alone does not reserve it. If that is too much, make the OPEN, READ and CLOSE calls yourself with `apple2.mli`, with a page-aligned buffer in memory that is free during the load, as `examples/smashy-smashy/src/apple2/title.grousy` does with the end of hi-res page 2. Unlike `load_bin`, that loader does not check the file's type, loads to a fixed address, and does not notice a file that has been cut short.
 
-Overlays are written as `.bin` files, and the disk script stores them with their load address as aux type, ProDOS's own convention. `examples/apple2/files.tern` saves a file, loads it back and loads an overlay.
+Overlays are written as `.bin` files, and the disk script stores them with their load address as aux type, ProDOS's own convention. `examples/apple2/files.grousy` saves a file, loads it back and loads an overlay.
 
-## 8.5 `tern run` on the Apple II
+## 8.5 `grousy run` on the Apple II
 
 The built-in emulator has stand-ins for COUT, HOME, the routines the startup code calls, and the MLI's CLOSE and QUIT, and reads the build's own overlay files by name in capitals (`"LEVEL1.BIN"`); a write stops the run, and so does a call to another ROM routine (`read_key`, `bell`, `wait`, `put_hex`). `--screen` shows the text screen, in the Apple II's row order. The keyboard `$C000` and the buttons `$C061`-`$C063` read below `$80` (no key, no button); `--set $C000=$C1` gives a pressed `A`. Graphics are checked in AppleWin.
 
 ## 8.6 Examples
 
-In `examples/apple2/`: `hello.tern` (text, inverse and numbers), `hires.tern` (hi-res graphics), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)); its Apple II version draws software sprites on two hi-res pages and loads its title from disk as an overlay.
+In `examples/apple2/`: `hello.grousy` (text, inverse and numbers), `hires.grousy` (hi-res graphics), `files.grousy` with `greet.grousy` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)); its Apple II version draws software sprites on two hi-res pages and loads its title from disk as an overlay.
 
 Not built yet: interrupt helpers (an interrupt needs a card) and waiting for the vertical blank, which differs between models (8.7 shows how a program does it).
 
 ## 8.7 Techniques for games
 
-The Apple II has no sprites, no scrolling, no frame interrupt and no timer: the CPU draws everything and keeps time itself. What smashy smashy's Apple II version needed, in short; the skill's Apple II page, [`apple2.md`](../../.claude/skills/tern/apple2.md), has each in full, with compiled examples and measurements.
+The Apple II has no sprites, no scrolling, no frame interrupt and no timer: the CPU draws everything and keeps time itself. What smashy smashy's Apple II version needed, in short; the skill's Apple II page, [`apple2.md`](../../.claude/skills/grousy/apple2.md), has each in full, with compiled examples and measurements.
 
 **The frame's cycles.** The video reads memory between the CPU's accesses, so every mode leaves the CPU the whole frame: 17,030 cycles at 60 Hz (262 lines of 65), of which 4,550 are the vertical blank. That is not much for hi-res: `apple2.clear()` takes more than five frames. Redraw only what changed, and draw on the hidden page (`apple2.draw_page = $40`), then show it (`show_page2()`), so nothing is seen half drawn.
 

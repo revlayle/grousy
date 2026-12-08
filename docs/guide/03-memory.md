@@ -57,9 +57,9 @@ A function is never split across areas. `data` with a placement (an address, a r
 
 ## 3.3 Binaries without `main`
 
-A main file with `export` and no `main` builds a **binary** for another program to call, such as a music player. It starts with a jump table (`setup`, then the exports in order), and the compiler also writes `name_api.tern` for the host to import. Binaries are for targets that load files from disk or tape, so the NES has none: a NES program is one cartridge image that starts in `main` ([9.1](09-nes.md#91-the-target)).
+A main file with `export` and no `main` builds a **binary** for another program to call, such as a music player. It starts with a jump table (`setup`, then the exports in order), and the compiler also writes `name_api.grousy` for the host to import. Binaries are for targets that load files from disk or tape, so the NES has none: a NES program is one cartridge image that starts in `main` ([9.1](09-nes.md#91-the-target)).
 
-`player.tern`, built on its own:
+`player.grousy`, built on its own:
 
 ```
 memory {
@@ -75,7 +75,7 @@ fn init() { frame = 0 }
 fn play() { frame += 1 }
 ```
 
-The compiler writes `player.prg` (loading at `$C000`, no BASIC line) and `player_api.tern`:
+The compiler writes `player.prg` (loading at `$C000`, no BASIC line) and `player_api.grousy`:
 
 ```
 const CODE_FIRST = $C000      // the program file: code, data and the gaps between
@@ -116,7 +116,7 @@ A binary's entries share their memory, so the host must not call one from an int
 
 A game that loads levels built separately, perhaps later or by someone else, describes them in a hand-written **interface module**: routines at fixed addresses, `volatile` fixed variables for data every level provides, and constants for the slot. The game imports it and calls the routines; each level is a binary with `export level_api`, and the compiler checks the level against the module: a function for every routine, with the same registers, return and `keeps`, and a `data` for every `volatile` variable. The interface must declare `setup` at its first address (the level's startup code goes there), routines at least 3 bytes apart, and no fixed inputs. A level implements one interface; a game may import as many as it has slots.
 
-The interface, `level_api.tern`:
+The interface, `level_api.grousy`:
 
 ```
 struct LevelHeader {
@@ -137,7 +137,7 @@ fn update() -> bool using carry @ $6006         // one step; true when the level
 volatile var header: LevelHeader @ HEADER       // every level's data at a fixed address
 ```
 
-A level, `forest.tern`, built on its own. Its functions may be in any order: each goes where `level_api` puts it.
+A level, `forest.grousy`, built on its own. Its functions may be in any order: each goes where `level_api` puts it.
 
 ```
 import game_api
@@ -165,7 +165,7 @@ fn update() -> bool using carry {
 }
 ```
 
-The other direction: `export add_score, show @ $0900` in a program with `main` puts a jump table at `$0900` and writes `game_api.tern`, which plug-ins import to call the game. The game reserves the slot, offers two services to its levels, and plays each level it loads:
+The other direction: `export add_score, show @ $0900` in a program with `main` puts a jump table at `$0900` and writes `game_api.grousy`, which plug-ins import to call the game. The game reserves the slot, offers two services to its levels, and plays each level it loads:
 
 ```
 import c64
@@ -192,7 +192,7 @@ fn play(name: ptr u8, n: u8) {
 }
 ```
 
-Building the game writes `game_api.tern`, so build it before the levels:
+Building the game writes `game_api.grousy`, so build it before the levels:
 
 ```
 fn add_score(points: u8 using A) @ $0900 keeps X, Y
@@ -222,7 +222,7 @@ import level2 @ levels
 - Making sure the right overlay is loaded before calling it is your job ([10.9](10-behavior.md#109-overlays-and-banks)).
 - A fixed-address variable over an overlay's file is an error unless it is marked `volatile`, which reads whatever overlay is loaded (memory an overlay loads on purpose, e.g. a level header).
 
-`level1.tern`, an overlay module (`level2.tern` is the same with `'B'` on the bottom half):
+`level1.grousy`, an overlay module (`level2.grousy` is the same with `'B'` on the bottom half):
 
 ```
 import mem
@@ -265,7 +265,7 @@ fn main() {
 }
 ```
 
-Compiling writes `levels.prg`, `level1.prg` and `level2.prg`. Put them on a disk image to run it; the commands are in the header of `examples/c64/levels.tern`. `examples/atari/files.tern` and `examples/apple2/files.tern` load an overlay on those machines.
+Compiling writes `levels.prg`, `level1.prg` and `level2.prg`. Put them on a disk image to run it; the commands are in the header of `examples/c64/levels.grousy`. `examples/atari/files.grousy` and `examples/apple2/files.grousy` load an overlay on those machines.
 
 ## 3.6 Overlay interfaces
 
@@ -284,4 +284,4 @@ level_api.update()                            // jsr $6003: the loaded level's u
 - A call through the interface counts as a call to every level's function, so their memory is shared with other code as usual.
 - Inside a level, use its own `data` name (`header`), not the interface's (`level_api.header`); the compiler says so.
 - `implements` works the same way for NES ROM banks, with each implementing module in its own bank.
-- `examples/c64/stages.tern` loads two stages in turn and calls them through `stage_api`; `tern run` can run it ([11.11](11-fast.md#1111-measuring)).
+- `examples/c64/stages.grousy` loads two stages in turn and calls them through `stage_api`; `grousy run` can run it ([11.11](11-fast.md#1111-measuring)).

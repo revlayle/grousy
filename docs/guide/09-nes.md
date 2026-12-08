@@ -1,6 +1,6 @@
 # 9. NES
 
-[Guide index](README.md) · previous: [8. Apple II](08-apple2.md) · next: [10. How Tern programs behave](10-behavior.md)
+[Guide index](README.md) · previous: [8. Apple II](08-apple2.md) · next: [10. How Grousy programs behave](10-behavior.md)
 
 ## 9.1 The target
 
@@ -18,7 +18,7 @@
 - The NES has no character set, so there is no default encoding: a program declares one for its tiles ([2.12](02-language.md#212-encodings)).
 - The CPU has no decimal mode: `sed` does nothing, and the compiler warns about one in an `asm` block. The library's `bcd` has a NES version with the same results, so scores and `wide`'s and `float`'s decimal output work as elsewhere, more slowly ([5.5](05-library.md#55-bcd)).
 - A `program` line in the `memory` block is an error, since the board gives the code areas; `reserved` and `region` lines narrow ROM and RAM as elsewhere.
-- A NES program needs a `main`: it is one cartridge image that starts at reset, so it cannot be a binary for another program to load ([3.3](03-memory.md#33-binaries-without-main)). To share code between Tern programs, import a module.
+- A NES program needs a `main`: it is one cartridge image that starts at reset, so it cannot be a binary for another program to load ([3.3](03-memory.md#33-binaries-without-main)). To share code between Grousy programs, import a module.
 - Run it in Mesen: `Mesen game.nes`. The `.mlb` file next to it gives Mesen the program's labels.
 
 ## 9.2 A first program
@@ -121,7 +121,7 @@ On `uxrom` and `mmc1` the tiles are in CHR RAM, empty at power-on: they are ordi
 
 ## 9.5 ROM banks
 
-Banks work like overlays ([3.5](03-memory.md#35-overlays)), except that the board switches a bank in instead of loading a file. Modules are placed in a bank on their import, a call into a bank is a plain `jsr`, and the program selects the bank first. From `examples/nes/scroll.tern`:
+Banks work like overlays ([3.5](03-memory.md#35-overlays)), except that the board switches a bank in instead of loading a file. Modules are placed in a bank on their import, a call into a bank is a plain `jsr`, and the program selects the bank first. From `examples/nes/scroll.grousy`:
 
 ```
 import nes
@@ -205,17 +205,17 @@ fn main() {
 
 `uxrom` (`import uxrom`) and `mmc1` (`import mmc1`) each have `select(n)` for their board; importing the other board's module is an error. Not built yet: sound and text helpers.
 
-## 9.7 `tern run` on the NES
+## 9.7 `grousy run` on the NES
 
 The built-in emulator models PPU memory and sprite memory, not pixels: writes through `$2006`/`$2007` go to a 16 KB PPU memory, and DMA to the 256-byte OAM. `$2002` reports vblank from the start of each frame until a read or the end of vblank, an NMI comes every frame when bit 7 of `$2000` is set (at once if it is set during vblank), a `brk` runs your IRQ handler if you set one, and writes to the UxROM latch switch the bank at `$8000`. For MMC1 it models the shift register, the program ROM's bank modes, the mirroring and the board's RAM, but not CHR banks. The controllers read as no buttons. `--screen` shows nametable 0, each tile as the character the program's default encoding gives it. Graphics are checked in Mesen.
 
 ## 9.8 Examples
 
-In `examples/nes/`: `hello.tern` (a font in CHR ROM and a line of text, on NROM), `scroll.tern` with `art.tern` and `motion.tern` (a scrolling background and bouncing sprites, on UxROM with code in two banks), `caves.tern` with `cavemap.tern`, `cavegen.tern` and `cavedraw.tern` (random caves that scroll, on MMC1 with code in two banks and 3,840 bytes of maps in the board's RAM). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)); on the NES it scrolls a playfield wider than the screen under a still score line, on MMC1.
+In `examples/nes/`: `hello.grousy` (a font in CHR ROM and a line of text, on NROM), `scroll.grousy` with `art.grousy` and `motion.grousy` (a scrolling background and bouncing sprites, on UxROM with code in two banks), `caves.grousy` with `cavemap.grousy`, `cavegen.grousy` and `cavedraw.grousy` (random caves that scroll, on MMC1 with code in two banks and 3,840 bytes of maps in the board's RAM). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)); on the NES it scrolls a playfield wider than the screen under a still score line, on MMC1.
 
 ## 9.9 Techniques for games
 
-What smashy smashy's NES version needed, in short; the skill's NES page, [`nes.md`](../../.claude/skills/tern/nes.md), has each in full, with compiled examples and measurements.
+What smashy smashy's NES version needed, in short; the skill's NES page, [`nes.md`](../../.claude/skills/grousy/nes.md), has each in full, with compiled examples and measurements.
 
 **The frame's cycles.**
 
@@ -228,7 +228,7 @@ The picture costs the CPU nothing; only the sprite DMA stops it (513 cycles in e
 
 **Changing the screen.** Keep a queue of changes in RAM (tiles, a row of the score, the palette), and let the NMI handler send as many as fit, after `nes.vblank()` and before `nes.scroll()`: the game logic in `main` never touches the PPU while rendering is on ([9.2](#92-a-first-program)). Unroll the copy of a row with a generator ([4.3](04-compile-time.md#43-generators)) when it must fit.
 
-**A still score over a scrolling playfield: sprite 0.** The boards have no line interrupt, but the PPU sets `nes.SPRITE0_HIT` in `ppu.status` when it first draws a pixel of sprite 0 over a background pixel, neither of colour 0. Put sprite 0, behind the background (`nes.BEHIND_BG`), on a pixel of the score's last row. The handler sets scroll 0, waits until the flag is clear (it stays set until the end of vblank), then until it is set, then to the end of the line, and sets the playfield's scroll. End both waits after a set number of passes, or a frame with no hit (rendering off, the score not drawn yet, or `tern run`, which has none) never ends. The wait costs time in every frame: about 5,000 cycles from the NMI at 60 Hz in smashy smashy, 10,000 at 50 Hz. Only `x` can change this way.
+**A still score over a scrolling playfield: sprite 0.** The boards have no line interrupt, but the PPU sets `nes.SPRITE0_HIT` in `ppu.status` when it first draws a pixel of sprite 0 over a background pixel, neither of colour 0. Put sprite 0, behind the background (`nes.BEHIND_BG`), on a pixel of the score's last row. The handler sets scroll 0, waits until the flag is clear (it stays set until the end of vblank), then until it is set, then to the end of the line, and sets the playfield's scroll. End both waits after a set number of passes, or a frame with no hit (rendering off, the score not drawn yet, or `grousy run`, which has none) never ends. The wait costs time in every frame: about 5,000 cycles from the NMI at 60 Hz in smashy smashy, 10,000 at 50 Hz. Only `x` can change this way.
 
 **60 and 50 Hz.** Tell them apart by timing a frame at the start (count a loop's passes between two `nes.frames`), with a handler that does not wait for sprite 0, whose wait is longer at 50 Hz. For the same speed on both, count the game's ticks in the handler, leaving out one frame in six at 60 Hz, and count the ticks owed, not a flag, so a long tick borrows from the next ([14.3](14-several-machines.md#143-the-games-speed)).
 

@@ -3,7 +3,7 @@ description: Start a coding session for the next milestone (run /clear first)
 argument-hint: "[milestone or task, optional]"
 ---
 
-You are the **coding session** for the Tern compiler. You start with no memory of earlier sessions; everything you need is in the repository.
+You are the **coding session** for the Grousy compiler. You start with no memory of earlier sessions; everything you need is in the repository.
 
 1. Read `docs/workflow.md`, `docs/status.md` and `docs/roadmap.md`. Read `docs/decisions.md` and the spec sections the milestone lists in `docs/spec-v0.md`.
 2. Work on: $ARGUMENTS (if empty, the "Next step" in `docs/status.md`).

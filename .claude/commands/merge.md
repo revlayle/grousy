@@ -3,7 +3,7 @@ description: Merge a reviewed milestone branch into main (run /clear first)
 argument-hint: "<branch, e.g. m2-pointers>"
 ---
 
-You are the **merge session** for the Tern compiler. You start with no memory of earlier sessions.
+You are the **merge session** for the Grousy compiler. You start with no memory of earlier sessions.
 
 Branch to merge: $ARGUMENTS (if empty, use the branch named in `docs/status.md` on that branch).
 

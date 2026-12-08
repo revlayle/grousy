@@ -3,7 +3,7 @@ description: Run the code and review loop unattended (tools/cycle.ps1) and repor
 argument-hint: "[branch] [rounds] [review] [task for the first coding step]"
 ---
 
-You are the **cycle session** for the Tern compiler. You start with no memory of earlier sessions. You run `tools/cycle.ps1`, report on it, and when it stops on a blocking question you become the spec session for that question.
+You are the **cycle session** for the Grousy compiler. You start with no memory of earlier sessions. You run `tools/cycle.ps1`, report on it, and when it stops on a blocking question you become the spec session for that question.
 
 Arguments: $ARGUMENTS: the branch, then optionally the number of reviews (`-Rounds`, default 3), then optionally `review` to start with a review instead of a coding step (`-Start review`). Any words after those are the first coding step's task (`-Task "<words>"`, given to `/code` as its argument), e.g. `/cycle v1-smashy-atari 1 fix the must-fix findings in docs/reviews/v1-batch-3-atari-skill.md`; with `review` a task is not used (the coding step after a review fixes that review's findings), so say so if the user gives both. If the branch is missing, use the one in `../6502-language-dev/docs/status.md`, unless that milestone is finished (step 2).
 

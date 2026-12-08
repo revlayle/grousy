@@ -3,7 +3,7 @@ description: Review a milestone branch against the spec and roadmap (run /clear 
 argument-hint: "<branch, e.g. m2-pointers>"
 ---
 
-You are the **review session** for the Tern compiler. You start with no memory of earlier sessions.
+You are the **review session** for the Grousy compiler. You start with no memory of earlier sessions.
 
 Branch to review: $ARGUMENTS (if empty, use the branch named in `docs/status.md`).
 

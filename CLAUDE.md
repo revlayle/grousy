@@ -1,6 +1,6 @@
-# Tern: a programming language for 6502 processors
+# Grousy: a programming language for 6502 processors
 
-Tern is a small, readable language that compiles to efficient 6502 machine code. The compiler is written in C# and has its own assembler and 6502 emulator. The first target is the Commodore 64; Atari 8-bit, Apple II and NES follow, in that order, for the first release. The Commander X16 and the Commodore 128 (native mode) come after the release.
+Grousy is a small, readable language that compiles to efficient 6502 machine code. The compiler is written in C# and has its own assembler and 6502 emulator. The first target is the Commodore 64; Atari 8-bit, Apple II and NES follow, in that order, for the first release. The Commander X16 and the Commodore 128 (native mode) come after the release.
 
 ## Key documents
 
@@ -19,26 +19,26 @@ Each session edits only the files it owns (see `docs/workflow.md`). Start a sess
 ## Layout
 
 ```
-src/Tern.Cpu/            instruction set table, encoder, cycle-exact 6502 emulator
-src/Tern.Compiler/
+src/Grousy.Cpu/          instruction set table, encoder, cycle-exact 6502 emulator
+src/Grousy.Compiler/
   Syntax/                lexer, AST, parser
   Semantics/             symbols, types, checker (names, types, constant folding, call graph)
   CompileTime/           interpreter for const fn and code generators (values, emit)
   Backend/               code generator, allocator (zero page, shared frames), assembler
-  Tools/                 agent tools: --json diagnostics, .lines table, tern run, tern bench
+  Tools/                 agent tools: --json diagnostics, .lines table, grousy run, grousy bench
   Platform.cs            target machine descriptions (C64, Atari)
-  TernCompiler.cs        driver: source -> .prg, listing, labels, report
-src/Tern.Cli/            `tern` command-line tool
-src/lib/                 standard library source (.tern); platform modules in src/lib/<platform>/; copied to lib/ next to the compiler
-tests/Tern.Cpu.Tests/    CPU tests, including Klaus Dormann's 6502 functional test
-tests/Tern.Compiler.Tests/  end-to-end tests: compile, run in the emulator, check memory
+  GrousyCompiler.cs      driver: source -> .prg, listing, labels, report
+src/Grousy.Cli/          `grousy` command-line tool
+src/lib/                 standard library source (.grousy); platform modules in src/lib/<platform>/; copied to lib/ next to the compiler
+tests/Grousy.Cpu.Tests/  CPU tests, including Klaus Dormann's 6502 functional test
+tests/Grousy.Compiler.Tests/  end-to-end tests: compile, run in the emulator, check memory
   Source/ ... Tools/       one folder per spec section (Source 2, Types 3, ..., Compiler 13, Tools 13's tools)
   Programs/ Benchmarks/ Harness/  the examples and ports, the benchmarks (13.2), the test helpers (Run, Expect, Listing, TestTarget)
-examples/c64/            example .tern programs for the C64
-examples/atari/          example .tern programs for the Atari
+examples/c64/            example .grousy programs for the C64
+examples/atari/          example .grousy programs for the Atari
 .claude/commands/        session commands: /spec, /code, /review, /merge, /cycle
 tools/cycle.ps1          runs /code and /review in a loop, unattended (docs/workflow.md)
-.claude/skills/tern/     the Tern skill for coding agents (checked by SkillTests)
+.claude/skills/grousy/   the Grousy skill for coding agents (checked by SkillTests)
 .claude-plugin/          plugin.json and marketplace.json: the repository as a Claude Code plugin
 ```
 
@@ -47,7 +47,7 @@ tools/cycle.ps1          runs /code and /review in a loop, unattended (docs/work
 ```
 dotnet build
 dotnet test                                              # all tests, about 2 seconds
-dotnet run --project src/Tern.Cli -- --target c64 examples/c64/border.tern  # writes .prg, .lst, .vs next to the source
+dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/border.grousy  # writes .prg, .lst, .vs next to the source
 ```
 
 To check a program on a real emulated C64 (VICE is installed at `C:\Vice\bin`):
@@ -111,13 +111,13 @@ These come from the spec and `docs/decisions.md`. Apply them to every change.
 ## Coding conventions
 
 - Keep methods under about 100 lines, a guideline rather than a rule. Readability comes first: never split a method only to get under 100 lines, since a long `switch` or a lookup may read best whole. List each longer method, with the reason, in `docs/status.md` (Known limitations) and name it in the session's report to the developer. Over 300 lines is almost always wrong: split it, unless it is a single `switch` or lookup that reads best whole. The hard maximum is 500 lines: a method that long is always split, and a lookup that long becomes a data table (an array or dictionary) instead of code.
-- Every language feature gets end-to-end tests in `tests/Tern.Compiler.Tests` that compile a program, run it in the emulator (`Run.Program`) and check memory. Test edge values (0, 255, 256, -128, wrap-around) and compare against results computed in C#.
-- A new test file goes in its spec section's folder. A test that names a C64 fact (an address, a cartridge) gets `[Trait("Platform", "c64")]`; the rest pass with `TERN_TARGET` set to each platform.
-- Every new compile error gets a test, in the feature's test file (`AsmTests`, `PointerTests`, ...), or in `ErrorTests.cs` for errors with no feature file (lexer, parser, general type errors). Error messages say what is wrong, then how to fix it in a sentence that starts with a verb from `Diagnostic.FixVerbs` (Use, Write, Remove, ...); `tern --json` reports that sentence as the suggestion.
+- Every language feature gets end-to-end tests in `tests/Grousy.Compiler.Tests` that compile a program, run it in the emulator (`Run.Program`) and check memory. Test edge values (0, 255, 256, -128, wrap-around) and compare against results computed in C#.
+- A new test file goes in its spec section's folder. A test that names a C64 fact (an address, a cartridge) gets `[Trait("Platform", "c64")]`; the rest pass with `GROUSY_TARGET` set to each platform.
+- Every new compile error gets a test, in the feature's test file (`AsmTests`, `PointerTests`, ...), or in `ErrorTests.cs` for errors with no feature file (lexer, parser, general type errors). Error messages say what is wrong, then how to fix it in a sentence that starts with a verb from `Diagnostic.FixVerbs` (Use, Write, Remove, ...); `grousy --json` reports that sentence as the suggestion.
 - When code shape matters, check the listing (`result.Listing`) in a test.
 - A spec keyword that is not implemented yet must give "'x' is not supported yet", not a confusing parse error.
 - No new NuGet dependencies without asking.
 - Keep source files under about 1,000 lines. When a class grows past that, split it into partial class files by area, named `Class.Area.cs` (e.g. `Checker.Asm.cs`).
-- `BenchmarkTests` fails on any change in bytes or cycles, better or worse. Rewrite the baseline (`TERN_UPDATE_BENCHMARKS=1 dotnet test`) in the same commit as the change that caused it, and give the old and new totals in the commit message.
-- `SkillTests` fails when the skill's examples or tool outputs change (addresses, cycles). Rewrite them with `TERN_UPDATE_SKILL=1 dotnet test --filter SkillTests` in the same commit as the change that moved them, read the diff, and fix any prose that no longer matches. Listing excerpts (```` ```lst ````) are updated by hand.
+- `BenchmarkTests` fails on any change in bytes or cycles, better or worse. Rewrite the baseline (`GROUSY_UPDATE_BENCHMARKS=1 dotnet test`) in the same commit as the change that caused it, and give the old and new totals in the commit message.
+- `SkillTests` fails when the skill's examples or tool outputs change (addresses, cycles). Rewrite them with `GROUSY_UPDATE_SKILL=1 dotnet test --filter SkillTests` in the same commit as the change that moved them, read the diff, and fix any prose that no longer matches. Listing excerpts (```` ```lst ````) are updated by hand.
 - Commit messages: a short summary line, then what changed and why.

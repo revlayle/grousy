@@ -2,7 +2,7 @@
 
 [Guide index](README.md) · previous: [4. Compile-time code](04-compile-time.md) · next: [6. Commodore 64](06-c64.md)
 
-The standard library is ordinary Tern and assembly in `lib/` next to the compiler (source in `src/lib/`), imported like your own modules. It gets no special treatment, so you can read it, copy it and change it. This chapter covers the modules that work on every target; each machine's own modules are in its chapter ([C64](06-c64.md), [Atari](07-atari.md), [Apple II](08-apple2.md), [NES](09-nes.md)). Every signature, with costs, is in spec section 10.1.
+The standard library is ordinary Grousy and assembly in `lib/` next to the compiler (source in `src/lib/`), imported like your own modules. It gets no special treatment, so you can read it, copy it and change it. This chapter covers the modules that work on every target; each machine's own modules are in its chapter ([C64](06-c64.md), [Atari](07-atari.md), [Apple II](08-apple2.md), [NES](09-nes.md)). Every signature, with costs, is in spec section 10.1.
 
 Two rules hold throughout:
 
@@ -93,7 +93,7 @@ fn main() {
 }
 ```
 
-`float.of` is a `const fn`: it computes a constant's four bytes at compile time. `float.dec(dst, p, decimals)` writes a value as text. With every routine used, the library is about 2,450 bytes; a program pays only for the routines it calls. Its work bytes are private, so use it from main or from one interrupt handler, not both. `examples/c64/floats.tern` shows more.
+`float.of` is a `const fn`: it computes a constant's four bytes at compile time. `float.dec(dst, p, decimals)` writes a value as text. With every routine used, the library is about 2,450 bytes; a program pays only for the routines it calls. Its work bytes are private, so use it from main or from one interrupt handler, not both. `examples/c64/floats.grousy` shows more.
 
 ## 5.7 `random`
 

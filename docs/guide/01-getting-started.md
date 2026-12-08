@@ -8,21 +8,21 @@ Build once, then compile a program:
 
 ```
 dotnet build
-dotnet run --project src/Tern.Cli -- --target c64 examples/c64/hello.tern
-dotnet run --project src/Tern.Cli -- --target c64 game.tern -o out/game.prg
+dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/hello.grousy
+dotnet run --project src/Grousy.Cli -- --target c64 game.grousy -o out/game.prg
 ```
 
-In this guide, `tern` is short for `dotnet run --project src/Tern.Cli --`.
+In this guide, `grousy` is short for `dotnet run --project src/Grousy.Cli --`.
 
-**A `tern` command of your own.** To call the compiler as `tern` from anywhere, publish it as one file that needs no .NET installed, then put the folder on your `PATH`:
+**A `grousy` command of your own.** To call the compiler as `grousy` from anywhere, publish it as one file that needs no .NET installed, then put the folder on your `PATH`:
 
 ```
-dotnet publish src/Tern.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist/win-x64
-dotnet publish src/Tern.Cli -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o dist/linux-x64
-dotnet publish src/Tern.Cli -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o dist/osx-arm64
+dotnet publish src/Grousy.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist/win-x64
+dotnet publish src/Grousy.Cli -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o dist/linux-x64
+dotnet publish src/Grousy.Cli -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o dist/osx-arm64
 ```
 
-Each folder holds `tern.exe` (Windows) or `tern` (Linux, macOS) and the `lib/` folder with the standard library, which the compiler finds next to itself: copy them together. Any of the three can be built on any of the systems; on Linux and macOS, `chmod +x tern` after copying from another system. The file is about 70 MB, since it carries the .NET runtime. Do not add `-p:PublishTrimmed=true`: the trimmed file is smaller, but `--json` fails in it. `dist/` is not part of the repository. A release package with the executable, the library and what else it needs is planned for later (roadmap, "Not scheduled").
+Each folder holds `grousy.exe` (Windows) or `grousy` (Linux, macOS) and the `lib/` folder with the standard library, which the compiler finds next to itself: copy them together. Any of the three can be built on any of the systems; on Linux and macOS, `chmod +x grousy` after copying from another system. The file is about 70 MB, since it carries the .NET runtime. Do not add `-p:PublishTrimmed=true`: the trimmed file is smaller, but `--json` fails in it. `dist/` is not part of the repository. A release package with the executable, the library and what else it needs is planned for later (roadmap, "Not scheduled").
 
 ## 1.2 Targets
 
@@ -39,18 +39,18 @@ The target decides which library modules exist (`import io` is the C64's `io` in
 
 ## 1.3 What the compiler writes
 
-For `game.tern` the compiler writes, next to the source (or the `-o` path), the program and label files above, and:
+For `game.grousy` the compiler writes, next to the source (or the `-o` path), the program and label files above, and:
 
 | File | Contents |
 |---|---|
 | `game.lst` | Listing: every source line with its addresses, bytes and cycle counts |
 | `game.lines` | The bytes, cycles and addresses of each source line, for tools |
-| `game_api.tern` | Only for a binary without `main`, or a program with an export table ([Memory](03-memory.md#33-binaries-without-main)): the module others import |
+| `game_api.grousy` | Only for a binary without `main`, or a program with an export table ([Memory](03-memory.md#33-binaries-without-main)): the module others import |
 | `level1.prg`, ... | One file per overlay module ([Overlays](03-memory.md#35-overlays)), named after the module, with the target's extension |
 
 It also prints a report: where code and variables went, the zero-page map, and the functions whose memory is reachable from two roots (main and an interrupt handler).
 
-The listing is the best way to learn what Tern generates. From the first C64 example:
+The listing is the best way to learn what Grousy generates. From the first C64 example:
 
 ```
                                 ;    7: c64.vic.border = c64.BLACK
@@ -69,13 +69,13 @@ Mesen game.nes                                             # NES: Mesen
 
 The compiler makes no disk images: `apple2-disk.ps1` copies the ProDOS boot disk and puts the program on it as the first system file, and any `.bin` overlays after it with their load address (`level1.bin@$6000`).
 
-`tern run --target c64 game.tern` runs a program in the compiler's built-in emulator, with stand-ins for a few ROM routines on each machine, and `tern bench` compares two ways of writing the same code ([12. Running and measuring](12-run-and-bench.md)).
+`grousy run --target c64 game.grousy` runs a program in the compiler's built-in emulator, with stand-ins for a few ROM routines on each machine, and `grousy bench` compares two ways of writing the same code ([12. Running and measuring](12-run-and-bench.md)).
 
 ## 1.5 Errors and warnings
 
-Errors look like `game.tern:12:5: error: ...` and say how to fix the problem. One compile reports every error it finds, in file and line order (`--max-errors 5` stops after five); errors of the later stages, such as memory placement, come only once the others are fixed. `tern --json --target c64 game.tern` gives the same result as JSON, for editors and coding agents: each diagnostic has its file, line, column, message, the fix as `suggestion`, and `calledFrom` for an error inside compile-time code.
+Errors look like `game.grousy:12:5: error: ...` and say how to fix the problem. One compile reports every error it finds, in file and line order (`--max-errors 5` stops after five); errors of the later stages, such as memory placement, come only once the others are fixed. `grousy --json --target c64 game.grousy` gives the same result as JSON, for editors and coding agents: each diagnostic has its file, line, column, message, the fix as `suggestion`, and `calledFrom` for an error inside compile-time code.
 
-The compiler also warns about code that does nothing: an unused local, an unused private or main-file declaration, an unused import, a statement that is never reached (`game.tern:9:5: warning: 'temp' is never used. ...`), and a `sed` in a NES build, whose CPU has no decimal mode. Code that runs is never warned about, however unusual. Warnings do not stop the build. To keep something unused on purpose, start its name with `_` (`fn _debug_dump()`); for a loop counter you do not read, write `for _ in ...`, which is never slower than a named counter. `--no-warnings` turns them off, `--warnings-as-errors` makes them errors (for CI); both work with `tern run` too, and `--json` reports them with `"severity": "warning"`.
+The compiler also warns about code that does nothing: an unused local, an unused private or main-file declaration, an unused import, a statement that is never reached (`game.grousy:9:5: warning: 'temp' is never used. ...`), and a `sed` in a NES build, whose CPU has no decimal mode. Code that runs is never warned about, however unusual. Warnings do not stop the build. To keep something unused on purpose, start its name with `_` (`fn _debug_dump()`); for a loop counter you do not read, write `for _ in ...`, which is never slower than a named counter. `--no-warnings` turns them off, `--warnings-as-errors` makes them errors (for CI); both work with `grousy run` too, and `--json` reports them with `"severity": "warning"`.
 
 ## 1.6 Where things are
 

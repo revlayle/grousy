@@ -1,8 +1,8 @@
-# 11. Writing fast Tern
+# 11. Writing fast Grousy
 
-[Guide index](README.md) · previous: [10. How Tern programs behave](10-behavior.md) · next: [12. Running and measuring](12-run-and-bench.md)
+[Guide index](README.md) · previous: [10. How Grousy programs behave](10-behavior.md) · next: [12. Running and measuring](12-run-and-bench.md)
 
-Each rule here was measured with `tern bench` ([11.11](#1111-measuring)) on the current compiler; the percentages are cycles saved in the example or benchmark named (`tests/benchmarks/variants.md` has the benchmark pairs). They describe this compiler, not the language: as the optimizer improves, a rule may stop paying, so measure when it matters. The rules hold on every target, since all four have the same 6502 instruction set.
+Each rule here was measured with `grousy bench` ([11.11](#1111-measuring)) on the current compiler; the percentages are cycles saved in the example or benchmark named (`tests/benchmarks/variants.md` has the benchmark pairs). They describe this compiler, not the language: as the optimizer improves, a rule may stop paying, so measure when it matters. The rules hold on every target, since all four have the same 6502 instruction set.
 
 ## 11.1 Arrays before pointers
 
@@ -84,7 +84,7 @@ A plain `match` tests its values in source order, so put the most common first. 
 
 ## 11.9 Unroll a per-frame loop with a generator
 
-The compiler never unrolls a loop by itself. When a loop must finish within a frame and does not, a generator ([4.3](04-compile-time.md#43-generators)) can write it out: the work stays the same, and the loop counters, pointer setup and `(p),y` go. In `examples/c64/speedcode.tern`, moving 22 rows of colour RAM one column left:
+The compiler never unrolls a loop by itself. When a loop must finish within a frame and does not, a generator ([4.3](04-compile-time.md#43-generators)) can write it out: the work stays the same, and the loop counters, pointer setup and `(p),y` go. In `examples/c64/speedcode.grousy`, moving 22 rows of colour RAM one column left:
 
 | Version | Bytes | Cycles |
 |---|--:|--:|
@@ -107,21 +107,21 @@ The `bubble.direct` (comparing the elements, no locals) and `bubble.minus` (`i -
 
 ## 11.11 Measuring
 
-`tern bench` runs two or more versions in the built-in emulator and prints the bytes and cycles of each ([12. Running and measuring](12-run-and-bench.md) has every option, the output explained, and using a run as a test):
+`grousy bench` runs two or more versions in the built-in emulator and prints the bytes and cycles of each ([12. Running and measuring](12-run-and-bench.md) has every option, the output explained, and using a run as a test):
 
 ```
-tern bench --target c64 --decl "var n: u8" --code "for i in 0..200 { n += i }" --code "for i in 0..200 using X { n += i }" --dump n
-tern bench --target c64 old.tern new.tern --dump result        // whole programs; --fn f measures one function
-tern run --target c64 game.tern --profile                      // the cycles of each function and source line
+grousy bench --target c64 --decl "var n: u8" --code "for i in 0..200 { n += i }" --code "for i in 0..200 using X { n += i }" --dump n
+grousy bench --target c64 old.grousy new.grousy --dump result        // whole programs; --fn f measures one function
+grousy run --target c64 game.grousy --profile                      // the cycles of each function and source line
 ```
 
 `--dump` shows a value after each run, to check that the versions agree. `--set $DC00=$7B` writes a byte before the run starts, for inputs such as the joystick; it takes addresses only, since the program's startup sets its own globals after loading and would overwrite a variable set by name.
 
-`tern run` also checks every variable array index ([10.2](10-behavior.md#102-indexes-are-not-checked)). An index outside its array is printed with the source line, and the run goes on, so one run shows every bad access. An `indexed match` value outside its span is printed and stops the run. The exit code is 0 when `main` returned with no error, 3 when `main` returned but the check reported an error, and 2 when `main` did not return (the cycle limit, or a stop after a bad `indexed match` value). Pointer accesses and `asm` are not checked.
+`grousy run` also checks every variable array index ([10.2](10-behavior.md#102-indexes-are-not-checked)). An index outside its array is printed with the source line, and the run goes on, so one run shows every bad access. An `indexed match` value outside its span is printed and stops the run. The exit code is 0 when `main` returned with no error, 3 when `main` returned but the check reported an error, and 2 when `main` did not return (the cycle limit, or a stop after a bad `indexed match` value). Pointer accesses and `asm` are not checked.
 
-The emulator is a 6502 with plain RAM and stand-ins for a few ROM routines on each machine; the chips are not emulated. What each target has: [C64](06-c64.md#67-tern-run-on-the-c64), [Atari](07-atari.md#76-tern-run-on-the-atari), [Apple II](08-apple2.md#85-tern-run-on-the-apple-ii), [NES](09-nes.md#97-tern-run-on-the-nes). `--screen` shows the text screen (on the NES, nametable 0).
+The emulator is a 6502 with plain RAM and stand-ins for a few ROM routines on each machine; the chips are not emulated. What each target has: [C64](06-c64.md#67-grousy-run-on-the-c64), [Atari](07-atari.md#76-grousy-run-on-the-atari), [Apple II](08-apple2.md#85-grousy-run-on-the-apple-ii), [NES](09-nes.md#97-grousy-run-on-the-nes). `--screen` shows the text screen (on the NES, nametable 0).
 
-A run does not start from a cleared machine. Memory outside the program is filled with bytes from a fixed seed, and A, X, Y and the carry, overflow and negative flags are not zero (decimal mode is off), so a program that reads memory it never wrote, or a register it never loaded, goes wrong in `tern run` as it would on the machine, rather than getting a lucky 0. The seed is fixed, so every run repeats exactly. The text screen starts blank, and input reads as idle: no key pressed, joysticks centered, buttons up (each machine's section lists the values). Give input with `--set`. Other I/O registers and OS variables hold the seeded bytes.
+A run does not start from a cleared machine. Memory outside the program is filled with bytes from a fixed seed, and A, X, Y and the carry, overflow and negative flags are not zero (decimal mode is off), so a program that reads memory it never wrote, or a register it never loaded, goes wrong in `grousy run` as it would on the machine, rather than getting a lucky 0. The seed is fixed, so every run repeats exactly. The text screen starts blank, and input reads as idle: no key pressed, joysticks centered, buttons up (each machine's section lists the values). Give input with `--set`. Other I/O registers and OS variables hold the seeded bytes.
 
 ## 11.12 Build a 16-bit value or a pointer from two bytes, one half at a time
 
@@ -165,6 +165,6 @@ The loop's counter then moves to memory, which costs cycles on every pass. So th
 |---|---|---|
 | One byte per pass, index straight from an array (`image[i]`) | 678 cycles | 793 |
 | One byte per pass, another loop | 769 | 744 |
-| Three bytes per pass (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.tern`) | 2,565 | 2,326 |
+| Three bytes per pass (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.grousy`) | 2,565 | 2,326 |
 
-In the first loop the helper is slower. Without it, the index is loaded straight into Y and never stored, so the helper has little to save, and the counter in memory still costs cycles. In the other two loops it saves about 2 and 17 cycles per pass. More work per pass does not always mean that the helper is faster, so compare both versions of your loop with `tern bench`.
+In the first loop the helper is slower. Without it, the index is loaded straight into Y and never stored, so the helper has little to save, and the counter in memory still costs cycles. In the other two loops it saves about 2 and 17 cycles per pass. More work per pass does not always mean that the helper is faster, so compare both versions of your loop with `grousy bench`.

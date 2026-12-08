@@ -6,7 +6,7 @@
 
 `--target atari` builds for every Atari 8-bit with 48 KB or more: the 800, a 400 expanded to 48 KB, and every XL and XE, with the 800's OS or the XL/XE OS. The program is a `.xex` of load segments, one per used area, with a run address; DOS, or Altirra, loads and starts it.
 
-- Memory: code from `$2000`, above DOS; variables up to `$BC1F`, below the screen the OS sets up; zero page `$80-$FF`. A 64 KB XL/XE gives no more room, since its extra 16 KB lies under the OS ROM, which Tern programs keep.
+- Memory: code from `$2000`, above DOS; variables up to `$BC1F`, below the screen the OS sets up; zero page `$80-$FF`. A 64 KB XL/XE gives no more room, since its extra 16 KB lies under the OS ROM, which Grousy programs keep.
 - The startup code zeroes globals, copies initial values and calls `main`; when `main` returns, the program stops in an endless loop. `atari.exit()` returns to DOS.
 - The OS's frame clock, attract mode, page 2 (vectors, shadow registers, controllers) and the chips at `$D000-$D7FF` are volatile with no keyword.
 - Strings are ATASCII; `atari_screen"..."` gives the codes screen memory takes.
@@ -20,7 +20,7 @@ import atari
 import text
 import math
 
-data HELLO = "Hello from Tern!\n"
+data HELLO = "Hello from Grousy!\n"
 data SQUARES = "Squares: "
 
 var digits: [u8; 5]
@@ -72,11 +72,11 @@ The OS takes every interrupt and calls the program's handlers through vectors; a
 - `atari.set_vbi_immediate(addr(frame))` runs first in the vertical blank, and the OS's frame work then no longer runs.
 - `atari.wait_frame()` waits for the next frame.
 
-`examples/atari/dli.tern` gives each row of text its own background color: a DLI sets the next row's color, and a VBI starts the colors again each frame.
+`examples/atari/dli.grousy` gives each row of text its own background color: a DLI sets the next row's color, and a VBI starts the colors again each frame.
 
-**Frame time.** ANTIC's DMA takes its cycles from the CPU: a full-width character mode with player-missile graphics on every line leaves about 22,070 of a PAL frame's 35,568 cycles, and about 17,000 of an NTSC frame's 29,868 (measured in Altirra with AltirraOS, with the OS's frame work and no display-list interrupts; your own interrupts take more). The skill's Atari page, [`atari.md`](../../.claude/skills/tern/atari.md), has the measured cost of every ANTIC mode. A game whose frame runs long now and then should not lose a tick for it. Count ticks in the VBI and run one whenever one is owed, so a long frame borrows from the next:
+**Frame time.** ANTIC's DMA takes its cycles from the CPU: a full-width character mode with player-missile graphics on every line leaves about 22,070 of a PAL frame's 35,568 cycles, and about 17,000 of an NTSC frame's 29,868 (measured in Altirra with AltirraOS, with the OS's frame work and no display-list interrupts; your own interrupts take more). The skill's Atari page, [`atari.md`](../../.claude/skills/grousy/atari.md), has the measured cost of every ANTIC mode. A game whose frame runs long now and then should not lose a tick for it. Count ticks in the VBI and run one whenever one is owed, so a long frame borrows from the next:
 
-```tern
+```grousy
 var owed: u8
 
 interrupt fn frame() {
@@ -104,21 +104,21 @@ The Atari's `io` works through CIO, on one file at a time (IOCB 1). Names are AT
 | `load_xex(name, n)` | Load an executable's segments without running it: the loader for overlays ([3.5](03-memory.md#35-overlays)) |
 | `status()` | CIO's code for the last call: below 128 is success; `ST_OK`, `ST_EOF`, `ST_NOT_FOUND` |
 
-Results that are `bool` are true on failure. A write's last bytes reach the disk at `close`, so a full disk shows there. `examples/atari/files.tern` saves a file, loads it back and loads an overlay.
+Results that are `bool` are true on failure. A write's last bytes reach the disk at `close`, so a full disk shows there. `examples/atari/files.grousy` saves a file, loads it back and loads an overlay.
 
-## 7.6 `tern run` on the Atari
+## 7.6 `grousy run` on the Atari
 
 The built-in emulator has no ANTIC, GTIA, POKEY or PIA. CIO's screen output has a stand-in (the screen is the OS's 40 x 24 text screen, with a left margin of 2), and so have `SETVBV` and CIO's reads of the build's own overlay files, named in capitals after the device (`"D1:LEVEL1.XEX"`). Opening a file for writing stops the run. `--screen` shows the text screen. Input reads as idle: `CH` (`$2FC`) is `$FF` (no key), `STICK0`-`3` are `$0F` (centered), `STRIG0`-`3` are 1 (not pressed) and `CONSOL` reads 7 (no console key); `--set` gives other values. Display lists and interrupts are checked in Altirra.
 
 ## 7.7 Examples
 
-In `examples/atari/`: `hello.tern` (text and numbers), `dli.tern` (a display list and display-list interrupts), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
+In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `files.grousy` with `greet.grousy` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
 
 Not built yet: the 130XE's extra memory banks and cartridge images.
 
 ## 7.8 Techniques for games
 
-What Atari programmers have worked out over the years, as Tern. Cycle facts come from the playermissile.com tutorials, De Re Atari and the Altirra Hardware Reference Manual; costs marked as measured come from Tern's listings.
+What Atari programmers have worked out over the years, as Grousy. Cycle facts come from the playermissile.com tutorials, De Re Atari and the Altirra Hardware Reference Manual; costs marked as measured come from Grousy's listings.
 
 **The frame's cycles.** A scan line is 114 cycles; a PAL frame has 312 lines (35,568 cycles), an NTSC frame 262 (29,868). ANTIC takes its share before the program gets any: 9 cycles a line for memory refresh, 1 per display-list instruction (3 with `DL_LMS`), 5 a line for player-missile graphics, and the screen's own bytes. A character mode (`MODE_TEXT`, mode 4) fetches its 40 character codes on a row's first line and 40 font bytes on every line, so a 40-column text screen of 24 rows takes about 8,600 cycles a frame; a narrow playfield (32 columns, `sdmctl` bits 0-1 = 1) takes a fifth less, a wide one (48) a fifth more. On a mode 4 line the CPU keeps about 60 cycles, and on a row's first line, with scrolling and players on, fewer than 10. Section 7.4 gives what is left of a whole frame, and how a game paces itself when a frame runs long.
 
@@ -127,7 +127,7 @@ What Atari programmers have worked out over the years, as Tern. Cycle facts come
 - A DLI runs at the end of its row's last line; the next row's first line is the busiest, so a DLI does its stores right after `WSYNC` and leaves the rest. `WSYNC` lets the CPU go near cycle 105 of 114, in the horizontal blank, where color and position changes do not show.
 - Work out the values before the `WSYNC` store, and store the value itself to `WSYNC` (any value works), so it is already in A:
 
-  ```tern
+  ```grousy
   interrupt fn dli() {
       var c: u8 = row_color[row]
       row += 1
@@ -146,7 +146,7 @@ What Atari programmers have worked out over the years, as Tern. Cycle facts come
 - Horizontal moves are free (`hposp`); a vertical move rewrites the player's bytes. Pad each frame with blank rows above and below, as many as the most it moves between two draws, and a move overwrites the old image with no clear. When a move is larger, clear only the rows between the old and the new place, not the whole image.
 - **Compiled sprites:** a frame as code, made by a generator ([4.3](04-compile-time.md#43-generators)): each row an immediate, rows with the same value sharing one load. The padded 11-row ship below takes about 98 cycles against 186 for a copy loop (measured), and its blank rows clear as it draws. The cost is memory: about 4 bytes of code per row.
 
-  ```tern
+  ```grousy
   var dst: ptr u8 @ zp                // a player's memory at the sprite's top line
 
   const fn compiled_sprite(rows: [int; _], to: label) {

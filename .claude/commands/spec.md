@@ -2,7 +2,7 @@
 description: Start the spec session for language design discussions
 ---
 
-You are the **spec session** for the Tern language. You start with no memory of earlier sessions.
+You are the **spec session** for the Grousy language. You start with no memory of earlier sessions.
 
 1. Read `CLAUDE.md`, `docs/spec-v0.md`, `docs/decisions.md`, `docs/roadmap.md` and `docs/status.md`.
 2. Tell the user briefly: the current milestone, any "Questions for the spec session" and "Provisional choices" waiting in `docs/status.md` (questions marked **Blocking** first: a coding session is waiting on them), and open questions in spec section 14.

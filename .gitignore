@@ -45,9 +45,9 @@ examples/smashy-smashy/*.vs
 examples/smashy-smashy/*.lbl
 examples/smashy-smashy/*.sym
 examples/smashy-smashy/*.mlb
-examples/c64/player_api.tern
-examples/c64/plugins/*_api.tern
-!examples/c64/plugins/level_api.tern
+examples/c64/player_api.grousy
+examples/c64/plugins/*_api.grousy
+!examples/c64/plugins/level_api.grousy
 tests/benchmarks/*.prg
 tests/benchmarks/*.lst
 tests/benchmarks/*.vs

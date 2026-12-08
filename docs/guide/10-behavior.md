@@ -1,8 +1,8 @@
-# 10. How Tern programs behave
+# 10. How Grousy programs behave
 
-[Guide index](README.md) · previous: [9. NES](09-nes.md) · next: [11. Writing fast Tern](11-fast.md)
+[Guide index](README.md) · previous: [9. NES](09-nes.md) · next: [11. Writing fast Grousy](11-fast.md)
 
-This is the developer guide: what the machine does with your code where a 6502 programmer might expect something else, or might rely on it. Tern trusts you and adds no hidden checks. None of these behaviors is warned about, because each is often exactly what you want; this chapter says how each one works so that none of them is a surprise.
+This is the developer guide: what the machine does with your code where a 6502 programmer might expect something else, or might rely on it. Grousy trusts you and adds no hidden checks. None of these behaviors is warned about, because each is often exactly what you want; this chapter says how each one works so that none of them is a surprise.
 
 ## 10.1 Everything wraps
 
@@ -42,11 +42,11 @@ fn main() {
 
 - A constant index past the end is a compile error, and so is a `for` loop with constant bounds that goes past it (`for i in 0..20 { a[i] }` on a `[u8; 10]`).
 - **To reach other memory on purpose, use a pointer.** A write through a pointer makes the optimizer forget what it holds for every variable, so nothing is read stale.
-- **`tern run` checks every variable index** as a debugging aid, and the program runs the same with or without it. The run goes on after a bad index, so one run shows every bad access:
+- **`grousy run` checks every variable index** as a debugging aid, and the program runs the same with or without it. The run goes on after a bad index, so one run shows every bad access:
 
 ```
 Index check (the program has no check; the emulator found these):
-  game.tern:17: Index 4 is outside 'a', which has 4 elements
+  game.grousy:17: Index 4 is outside 'a', which has 4 elements
       a[i] = 1
 ```
 
@@ -54,7 +54,7 @@ Pointer accesses and `asm` blocks are not checked.
 
 ## 10.3 Flags after an `asm` block
 
-A function with an empty body that returns `bool using carry` (or `zero`, `negative`, `overflow`) reads the flag the code before it left. The `cpu` module has one for each flag. That is defined only right after an `asm` block; after compiled Tern code the flags are unspecified, since the compiler may have reordered or removed the instructions you expect.
+A function with an empty body that returns `bool using carry` (or `zero`, `negative`, `overflow`) reads the flag the code before it left. The `cpu` module has one for each flag. That is defined only right after an `asm` block; after compiled Grousy code the flags are unspecified, since the compiler may have reordered or removed the instructions you expect.
 
 ```
 import cpu
@@ -173,7 +173,7 @@ A global used by main and by an interrupt handler is volatile by itself, so a ma
 
 ## 10.14 `indexed match` does not check its value
 
-`indexed match` is a jump table over the span from its lowest pattern to its highest. A value outside that span jumps through whatever bytes follow the tables; `_` catches only the values inside the span that no pattern lists. Mask the value into the span (`indexed match op & 15` with patterns 0 to 15), or list every value that can occur. A plain `match` skips values it does not list. `tern run` reports a value outside the span and stops the run.
+`indexed match` is a jump table over the span from its lowest pattern to its highest. A value outside that span jumps through whatever bytes follow the tables; `_` catches only the values inside the span that no pattern lists. Mask the value into the span (`indexed match op & 15` with patterns 0 to 15), or list every value that can occur. A plain `match` skips values it does not list. `grousy run` reports a value outside the span and stops the run.
 
 ## 10.15 When `main` returns
 
