@@ -1552,3 +1552,13 @@ Roadmap "Not scheduled" (new item); spec 13 (a pointer). The developer's, from `
 
 - **Gap 35, after the first release:** in the row-palette DLI's body, a `u8` index local stored and loaded again, and `x + 1` with x in X as `txa / clc / adc #1` rather than `inx`. Reason: an optimizer change now would move the benchmark baselines just before the release, and the body is assembly under decision 2026-11-21's rule, so nothing waits on it.
 - **The provisional choice "`import`, `private` and `volatile` are reserved words" is confirmed** and is no longer provisional: they are keywords, reserved everywhere (spec 13, guide 13.2). The coding session removes it from `docs/status.md`, with gap 35 and the answered questions 209-211.
+
+## 2026-12-08: the language is called Grousy
+
+Spec 14.8; roadmap "Rename to Grousy" (new, before the first release) and "First release". The developer's. Settles decision 2026-12-07 ("Tern" is a working title again).
+
+- **Grousy, source files `.grousy`, the tool `grousy`.** A bird, as the logo asks (the grouse, Pennsylvania's state bird, where MOS Technology was), and "grousy", grumbling: a compiler with strict errors. Silly, and fine. The tagline carries "6502" ("a small language for 6502 machines"), not the name: "Grouse 6502" was considered and dropped, since a descriptive word in the name does not help with trademarks and reads badly.
+- **How it was chosen** (web searches, and the USPTO search by the developer; not legal advice): Tern is used by several languages and by a folding-bike brand. **Grouse**: 44 USPTO results, 15 in class 9 (software) and 12 in class 42, among them a live GROUSE for Scotch whisky (William Grant & Sons); too many to clear. **Petrel**: SLB's software trademark (class 9). **Skua**: Paradigm's software trademark. **Sterna** (the tern's genus): usable, but EUMETSAT's EPS-STERNA (class 9) and two small developer tools on GitHub. Non-bird names (Rubylith, Bitskip, Linecrunch, Ghostbyte, Zeropage, Peddle) would have dropped the logo. **Grousy**: no USPTO result, no software or package of that name found.
+- **`.grousy`, not a short extension:** three-letter extensions are mostly taken (`.grs` by Gravity Sketch, GRASS GIS and others), and a unique one keeps editors from opening the files with another program.
+- **No compatibility with `.tern`:** nothing has been released, so the rename is complete before the first release, not kept as an alias.
+

@@ -1051,9 +1051,19 @@ Decision 2026-12-08 (the developer's). The last coding milestone before the rele
 
 Done when: the above is merged, and the suite and the `TERN_REAL` checks pass on `main`.
 
+### Rename to Grousy (small, after the release check, before the first release)
+
+Decision 2026-12-08 (the developer's; spec 14.8). The language is called Grousy; "Tern" was a working title. A rename only: no change to the language, the library's behavior or the generated code.
+
+- **Coding session:** the CLI `grousy` (`grousy run`, `grousy bench`, `grousy --json`); source files `.grousy`, also the interface modules the compiler writes (`player_api.grousy`); the projects, folders and namespaces (`src/Grousy.Cpu`, `src/Grousy.Compiler`, `src/Grousy.Cli`, the test projects); the environment variables (`GROUSY_TARGET`, `GROUSY_REAL`, `GROUSY_COMPARE`, `GROUSY_UPDATE_BENCHMARKS`, `GROUSY_UPDATE_SKILL`); messages, help and `--json` text that name the language; the library, examples and `validation/` files renamed to `.grousy`; the skill (`.claude/skills/grousy/`, its name and pages) and the plug-in (`.claude-plugin/`); `README.md`, `docs/status.md` and the test tools' scripts. A `.tern` file is not accepted: nothing has been released.
+- **Spec session, right after the merge:** `docs/spec-v0.md`, `docs/guide/`, `docs/roadmap.md`, `docs/workflow.md`, `CLAUDE.md` and `.claude/commands/`. `docs/decisions.md` and `docs/reviews/` keep "Tern" as history.
+- **The developer's:** the logo redrawn as a grouse, the GitHub repository's name and description (tagline "a small language for 6502 machines"), reserving `grousy` on NuGet, and the game repositories outside this one.
+
+Done when: no "Tern" or `tern` is left outside the history (decisions, reviews, git), except where it names the bird or the old name on purpose; the suite passes on every platform (`GROUSY_TARGET`), the real-emulator checks pass, the benchmarks are unchanged in bytes and cycles, `SkillTests` passes after its rewrite (the diff read), and every example builds for its platforms.
+
 ## First release (after R7)
 
-Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4, the C64 stable raster and the release check are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
+Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4, the C64 stable raster, the release check and the rename to Grousy are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
 
 ## After the first release
 
