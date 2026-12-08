@@ -1,5 +1,7 @@
 # Grousy
 
+[![Release](https://github.com/revlayle/grousy/actions/workflows/release.yml/badge.svg)](https://github.com/revlayle/grousy/actions/workflows/release.yml)
+
 *A small language for 6502 machines. It was called Tern while it was built.*
 
 <img src="docs/logo.svg" alt="Grousy logo: a bird made of five purple triangles" width="120">
