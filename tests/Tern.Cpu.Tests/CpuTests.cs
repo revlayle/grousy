@@ -194,6 +194,46 @@ public class CpuTests
         Assert.Equal(0x9E, cpu.A);
     }
 
+    [Fact]
+    public void BusCycle_gives_the_cycle_of_each_access_and_counts_stalls()
+    {
+        // lda $D012 (cycles 0-3, the read on 3) / sta $D021 (4-7, the write on 7) / inc $10 (8-12: read on 10,
+        // writes on 11 and 12). The bus stalls the CPU 5 cycles at the store, so inc's accesses come 5 later.
+        var bus = new CycleBus { StallAt = 0xD021 };
+        var bytes = new List<byte>();
+        Encoder.Encode(InstructionSet.Nmos6502, Lda, Absolute, 0xD012, 0x0200, bytes);
+        Encoder.Encode(InstructionSet.Nmos6502, Sta, Absolute, 0xD021, 0x0203, bytes);
+        Encoder.Encode(InstructionSet.Nmos6502, Inc, ZeroPage, 0x10, 0x0206, bytes);
+        bus.Ram.Load(0x0200, bytes.ToArray());
+        var cpu = new Cpu6502(bus) { PC = 0x0200 };
+        cpu.Step();
+        Assert.Equal(9, cpu.Step());
+        cpu.Step();
+        Assert.Equal([(0xD012, 3L), (0xD021, 7L), (0x10, 15L), (0x10, 16L), (0x10, 17L)],
+            bus.Data.Where(a => a.Address is 0xD012 or 0xD021 or 0x10));
+        Assert.Equal(18, cpu.Cycles);
+    }
+
+    private sealed class CycleBus : IBus
+    {
+        private Cpu6502? _cpu;
+        public Ram Ram { get; } = new();
+        public int StallAt { get; init; }
+        public List<(int Address, long Cycle)> Data { get; } = [];
+        public byte Read(ushort address)
+        {
+            Data.Add((address, _cpu!.BusCycle));
+            return Ram.Read(address);
+        }
+        public void Write(ushort address, byte value)
+        {
+            Data.Add((address, _cpu!.BusCycle));
+            if (address == StallAt) _cpu.Stall(5);
+            Ram.Write(address, value);
+        }
+        public void Attach(Cpu6502 cpu) => _cpu = cpu;
+    }
+
     private sealed class RecordingBus : IBus
     {
         public Ram Ram { get; } = new();

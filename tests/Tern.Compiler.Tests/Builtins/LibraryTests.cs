@@ -617,39 +617,30 @@ public class C64LibraryTests
         Assert.Equal(0xD000, r.Address("c64.sprite_xy"));
     }
 
+    [Trait("Platform", "c64")]
     [Fact]
     public void Raster_example_cycles_the_border_colors_from_its_interrupt()
     {
-        // The example never returns, so it is run for a fixed time, with an IRQ every 1000 cycles
-        // standing in for the VIC-II's raster interrupt.
+        // The example never returns, so it is run for 6 frames on C64Chips with exact timing. Its handler calls
+        // c64.stable(), so every band's color is written on cycle 62 of the line before its first (lines 50 + 24k), in
+        // the horizontal blank: after that line's last visible pixel and before the band's first.
         var path = AsmTests.FindExample("raster.tern");
         var result = TernCompiler.Compile(File.ReadAllText(path), sourcePath: path);
-        var ram = new Ram();
-        StartState.Fill(ram);
-        ram.Load((ushort)result.LoadAddress, result.Image);
-        var bus = new BusLog(ram, [0xD020]);
-        var cpu = new Cpu6502(bus, result.Platform.Cpu) { PC = (ushort)result.Entry, SP = 0xFF, I = true };
-        StartState.Set(cpu);
-        long next = 1000;
-        int taken = 0;
-        while (cpu.Cycles < 400_000)
-        {
-            if (cpu.Cycles >= next && cpu.Irq())
-            {
-                taken++;
-                next = cpu.Cycles + 1000;
-            }
-            cpu.Step();
-        }
+        C64Chips? chips = null;
+        var r = Run.Of(result, maxCycles: 7 * (long)C64Chips.FrameCycles, until: run => run.Cpu.Cycles > 6 * (long)C64Chips.FrameCycles,
+            bus: b => chips = new C64Chips(b, _ => 0, exact: true));
 
         byte[] colors = [2, 8, 7, 5, 3, 6, 4, 15];  // red, orange, yellow, green, cyan, blue, purple, light grey
-        var writes = bus.Writes(0xD020);
-        Assert.True(writes.Count > 100, $"{writes.Count} border writes");
-        Assert.Equal(taken, writes.Count);
+        var writes = chips!.Stores.Where(s => s.Address == 0xD020).ToList();
+        Assert.True(writes.Count >= 5 * 8, $"{writes.Count} border writes");
         for (int i = 0; i < writes.Count; i++)
-            Assert.Equal(colors[i % 8], writes[i]);
+        {
+            Assert.Equal(colors[i % 8], writes[i].Value);
+            Assert.Equal((49 + 24 * (i % 8), 62), C64Chips.Beam(writes[i].Cycle));
+        }
+        int taken = writes.Count;
 
-        byte[] m = ram.Bytes;
+        byte[] m = r.Ram.Bytes;
         Assert.Equal(0x35, m[0x01]);
         Assert.Equal(result.Symbols["raster"], m[0xFFFE] | m[0xFFFF] << 8);
         Assert.Equal(result.Symbols["c64.ignore_nmi"], m[0xFFFA] | m[0xFFFB] << 8);

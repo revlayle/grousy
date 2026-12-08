@@ -1,0 +1,67 @@
+// Stable raster bars: 24 bars of 8 lines in the background colour, each one
+// starting on its first line's first visible pixel in every frame, so their top
+// edges are straight from one border to the other.
+//
+// A raster interrupt's handler starts 0 to 7 cycles late, since the CPU first
+// finishes the instruction main was running; a colour written at a fixed place
+// in the handler then changes partway along the line by a varying amount, and
+// the bars' ends are ragged. c64.stable(), called first in the handler,
+// removes that: it returns at the start of the horizontal blank at the end of
+// the line two after the interrupt's line, and the colour below is written
+// there, on cycle 62, after the line's last visible pixel and before the next
+// line's first. Replace c64.stable() with "c64.vic.irq_status = 1" to see the
+// difference.
+//
+// stable() needs the interrupt's line and the two after it not to be bad lines
+// (the VIC-II stops the CPU for 40 cycles on every eighth line of the text
+// area: with vertical scroll 3, the lines whose number ends in binary 011). So
+// the interrupts come on lines ending in 100, and the bars start three lines
+// later, on lines ending in 111.
+import c64
+import mem
+
+const FIRST = 52                // the first interrupt's line; the first bar starts on 55
+const BARS = 24
+
+data colors: [u8; 8] = [c64.RED, c64.ORANGE, c64.YELLOW, c64.GREEN,
+                        c64.CYAN, c64.BLUE, c64.PURPLE, c64.LIGHT_GREY]
+
+var bar: u8                     // the bar whose interrupt comes next (BARS: black below the bars)
+var color: u8                   // its colour, ready before its interrupt
+var busy: [u8; 256]
+
+interrupt fn bars() {
+    c64.stable()
+    c64.vic.background = color
+    bar += 1
+    if bar > BARS {
+        bar = 0
+    }
+    if bar == BARS {
+        color = c64.BLACK
+    } else {
+        color = colors[bar & 7]
+    }
+    c64.vic.raster = FIRST + (bar << 3)
+}
+
+fn main() {
+    c64.kernal_off()
+    mem.fill(c64.SCREEN as ptr u8, 32, 1000)   // spaces
+    c64.vic.border = c64.BLACK
+    c64.vic.background = c64.BLACK
+    color = colors[0]
+    c64.vic.control1 = $1B      // screen on, 25 rows, vertical scroll 3, raster line bit 8 clear
+    c64.vic.raster = FIRST
+    c64.vic.irq_status = $FF
+    c64.vic.irq_enable = 1
+    c64.set_irq(addr(bars))
+    c64.interrupts_on()
+    // Main keeps busy with instructions of 2 to 7 cycles, as a game would.
+    var i: u8 = 0
+    while true {
+        busy[i] += i
+        i += busy[i] & 3
+        i += 1
+    }
+}
