@@ -93,7 +93,7 @@ end is a platform folder (spec 2.2) with the same modules, `video`, `sound`, `in
   letters have colour bands set per row by a DLI of their own. The game's own immediate VBI counts owed ticks (a
   long frame borrows from the next); the map rebuild's budget is counted from VCOUNT.
 
-- **`src/apple2/`** (in progress): hi-res graphics, the
+- **`src/apple2/`**: hi-res graphics, the
   C64's screen at 7/8 of its size each way, so a character cell is one byte by 7 lines and a tile 2 bytes by 14.
   The tiles are converted from `data/chars.bin` at compile time, each treasure's colour one of the hi-res
   colours. The sprites (`sprites`) are drawn in software on the page not on show, each frame stored once
