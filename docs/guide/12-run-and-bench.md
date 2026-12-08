@@ -1,6 +1,6 @@
 # 12. Running and measuring: `tern run` and `tern bench`
 
-[Guide index](README.md)
+[Guide index](README.md) · previous: [11. Writing fast Tern](11-fast.md) · next: [13. Grammar](13-grammar.md)
 
 The compiler has a built-in 6502 emulator. `tern run` compiles a program and runs it there, then shows what you ask for: memory, the text screen, where the cycles went. `tern bench` runs two or more versions of the same work and compares their bytes and cycles. Both take the same `--target` as a build, and both are exact and repeatable: the same program gives the same cycles every time.
 
@@ -115,20 +115,20 @@ With no interrupt, the run waits for the first frame until the cycle limit:
 
 ```
 > tern run --target c64 stick.tern --dump x --dump frames
-Stopped after 20000000 cycles; main had not returned: 20000002 cycles (19999984 in main)
-A=$00 X=$89 Y=$08 SP=$FD PC=$083E
-x $0002 u8 = 100 ($64)
-frames $0003 u8 = 0 ($00)
+Stopped after 20000000 cycles; main had not returned: 20000001 cycles (19999975 in main)
+A=$00 X=$93 Y=$08 SP=$FD PC=$0846
+x $0004 u8 = 100 ($64)
+frames $0005 u8 = 0 ($00)
 ```
 
 With an IRQ every PAL frame (63 cycles x 312 lines = 19,656 cycles; NTSC 65 x 263 = 17,095) and joystick 2 held left:
 
 ```
 > tern run --target c64 stick.tern --irq 19656 --set $DC00=$7B --dump x --dump frames
-Main returned: 983310 cycles (983292 in main), 50 interrupts
-A=$32 X=$89 Y=$08 SP=$FF PC=$0819
-x $0002 u8 = 50 ($32)
-frames $0003 u8 = 50 ($32)
+Main returned: 983306 cycles (983280 in main), 50 interrupts
+A=$32 X=$93 Y=$08 SP=$FF PC=$081F
+x $0004 u8 = 50 ($32)
+frames $0005 u8 = 50 ($32)
 ```
 
 `--irq` goes through `$FFFE`, so on the C64 it reaches a handler installed with `c64.set_irq` (the KERNAL switched off), not one installed through `$0314` with `c64.set_kernal_irq`: in `tern run` there is no KERNAL ROM to pass the interrupt on. The NES needs no `--irq`: the emulator starts a frame every 29,781 cycles, sets the vblank flag and raises the NMI when bit 7 of `$2000` is set ([9.7](09-nes.md#97-tern-run-on-the-nes)).

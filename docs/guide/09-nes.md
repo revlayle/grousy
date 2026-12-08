@@ -16,6 +16,7 @@
 - The startup code (the reset vector) turns interrupts and rendering off, selects bank 0 on `uxrom`, waits two frames for the PPU while it clears RAM, copies initial values and calls `main`. On `mmc1` it first sets the board up (bank 0, the mirroring, the RAM on), and it clears the board's RAM too. When `main` returns, the program stops in an endless loop and the NMI handler keeps running.
 - The PPU, APU and controller registers at `$2000-$401F` are volatile with no keyword.
 - The NES has no character set, so there is no default encoding: a program declares one for its tiles ([2.12](02-language.md#212-encodings)).
+- The CPU has no decimal mode: `sed` does nothing, and the compiler warns about one in an `asm` block. The library's `bcd` has a NES version with the same results, so scores and `wide`'s and `float`'s decimal output work as elsewhere, more slowly ([5.5](05-library.md#55-bcd)).
 - A `program` line in the `memory` block is an error, since the board gives the code areas; `reserved` and `region` lines narrow ROM and RAM as elsewhere.
 - A NES program needs a `main`: it is one cartridge image that starts at reset, so it cannot be a binary for another program to load ([3.3](03-memory.md#33-binaries-without-main)). To share code between Tern programs, import a module.
 - Run it in Mesen: `Mesen game.nes`. The `.mlb` file next to it gives Mesen the program's labels.
@@ -210,4 +211,27 @@ The built-in emulator models PPU memory and sprite memory, not pixels: writes th
 
 ## 9.8 Examples
 
-In `examples/nes/`: `hello.tern` (a font in CHR ROM and a line of text, on NROM), `scroll.tern` with `art.tern` and `motion.tern` (a scrolling background and bouncing sprites, on UxROM with code in two banks), `caves.tern` with `cavemap.tern`, `cavegen.tern` and `cavedraw.tern` (random caves that scroll, on MMC1 with code in two banks and 3,840 bytes of maps in the board's RAM).
+In `examples/nes/`: `hello.tern` (a font in CHR ROM and a line of text, on NROM), `scroll.tern` with `art.tern` and `motion.tern` (a scrolling background and bouncing sprites, on UxROM with code in two banks), `caves.tern` with `cavemap.tern`, `cavegen.tern` and `cavedraw.tern` (random caves that scroll, on MMC1 with code in two banks and 3,840 bytes of maps in the board's RAM). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)); on the NES it scrolls a playfield wider than the screen under a still score line, on MMC1.
+
+## 9.9 Techniques for games
+
+What smashy smashy's NES version needed, in short; the skill's NES page, [`nes.md`](../../.claude/skills/tern/nes.md), has each in full, with compiled examples and measurements.
+
+**The frame's cycles.**
+
+| | 60 Hz (NTSC) | 50 Hz (PAL) |
+|---|---|---|
+| A frame | 29,781 cycles | 33,248 cycles |
+| Its vertical blank | 2,273 cycles | 7,459 cycles |
+
+The picture costs the CPU nothing; only the sprite DMA stops it (513 cycles in each vblank). So there is plenty of time for the game, and little for changing the screen: after the DMA and the handler's start, about 1,500 cycles of a 60 Hz vblank are left for PPU memory. Write for that, since a 50 Hz clone's NMI comes only 20 lines before the picture.
+
+**Changing the screen.** Keep a queue of changes in RAM (tiles, a row of the score, the palette), and let the NMI handler send as many as fit, after `nes.vblank()` and before `nes.scroll()`: the game logic in `main` never touches the PPU while rendering is on ([9.2](#92-a-first-program)). Unroll the copy of a row with a generator ([4.3](04-compile-time.md#43-generators)) when it must fit.
+
+**A still score over a scrolling playfield: sprite 0.** The boards have no line interrupt, but the PPU sets `nes.SPRITE0_HIT` in `ppu.status` when it first draws a pixel of sprite 0 over a background pixel, neither of colour 0. Put sprite 0, behind the background (`nes.BEHIND_BG`), on a pixel of the score's last row. The handler sets scroll 0, waits until the flag is clear (it stays set until the end of vblank), then until it is set, then to the end of the line, and sets the playfield's scroll. End both waits after a set number of passes, or a frame with no hit (rendering off, the score not drawn yet, or `tern run`, which has none) never ends. The wait costs time in every frame: about 5,000 cycles from the NMI at 60 Hz in smashy smashy, 10,000 at 50 Hz. Only `x` can change this way.
+
+**60 and 50 Hz.** Tell them apart by timing a frame at the start (count a loop's passes between two `nes.frames`), with a handler that does not wait for sprite 0, whose wait is longer at 50 Hz. For the same speed on both, count the game's ticks in the handler, leaving out one frame in six at 60 Hz, and count the ticks owed, not a flag, so a long tick borrows from the next ([14.3](14-several-machines.md#143-the-games-speed)).
+
+**Sound.** There is no sound library yet; the APU's registers are `nes.apu`. Turn the channels on with `nes.apu.status = $0F`. For a pulse channel, register 0 is the duty cycle in bits 6-7 plus `$30` plus the volume (0-15), and registers 2 and 3 are the 11-bit timer, `1789773 / (16 * Hz) - 1` at 60 Hz (about a semitone lower at 50 Hz). Write register 3 only to start a note, since each write restarts the wave and clicks. Step the sound once a tick from the handler, from tables made at compile time.
+
+**Random numbers.** There is no random register: count the frames, or the passes of a wait, until the player presses a button, and seed `random` with the count.

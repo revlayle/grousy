@@ -79,6 +79,55 @@ The built-in emulator has stand-ins for COUT, HOME, the routines the startup cod
 
 ## 8.6 Examples
 
-In `examples/apple2/`: `hello.tern` (text, inverse and numbers), `hires.tern` (hi-res graphics), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([2.11](02-language.md#211-modules)); its Apple II version, with an overlay, is in progress.
+In `examples/apple2/`: `hello.tern` (text, inverse and numbers), `hires.tern` (hi-res graphics), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)); its Apple II version draws software sprites on two hi-res pages and loads its title from disk as an overlay.
 
-Not built yet: interrupt helpers (an interrupt needs a card) and waiting for the vertical blank, which differs between models.
+Not built yet: interrupt helpers (an interrupt needs a card) and waiting for the vertical blank, which differs between models (8.7 shows how a program does it).
+
+## 8.7 Techniques for games
+
+The Apple II has no sprites, no scrolling, no frame interrupt and no timer: the CPU draws everything and keeps time itself. What smashy smashy's Apple II version needed, in short; the skill's Apple II page, [`apple2.md`](../../.claude/skills/tern/apple2.md), has each in full, with compiled examples and measurements.
+
+**The frame's cycles.** The video reads memory between the CPU's accesses, so every mode leaves the CPU the whole frame: 17,030 cycles at 60 Hz (262 lines of 65), of which 4,550 are the vertical blank. That is not much for hi-res: `apple2.clear()` takes more than five frames. Redraw only what changed, and draw on the hidden page (`apple2.draw_page = $40`), then show it (`show_page2()`), so nothing is seen half drawn.
+
+**Memory.** With both hi-res pages in use, the program has `$0800-$1FFF` and `$6000-$BEFF`, 30,464 bytes. Measure what fits before choosing how to draw: pre-shifted sprite images are fast and large.
+
+**Software sprites.** An object's x is a byte column and a shift of 0 to 6 pixels (divide by 7 with a table). An image shifted by up to 6 pixels needs one more byte a line. Pre-shifting the image 7 ways at compile time with a `const fn` ([4.1](04-compile-time.md#41-const-fn)) is the fast way; shifting while drawing saves memory and costs cycles. A table of row addresses (`apple2.HIRES_ROWS`) replaces the multiply.
+
+**Ticks without an interrupt.** On a IIe and a IIgs, bit 7 of `$C019` goes from 1 to 0 once a frame. Count that change in a `poll()` called often: in waits, between objects, between the steps of long work. A frame is missed when nothing reads the bit for a whole blank (4,550 cycles), which is the usual bug: smashy smashy ran at 44 ticks a second, not 50, until its shared logic polled too.
+
+```
+var rdvbl: u8 @ $C019               // bit 7 goes from 1 to 0 once a frame (IIe, IIgs)
+var was: u8
+var sixth: u8
+var owed: u8
+
+fn poll() {
+    var now: u8 = rdvbl & $80
+    if now == was { return }
+    was = now
+    if now != 0 { return }
+    sixth += 1
+    if sixth == 6 {                 // 60 frames a second, 50 ticks: leave every sixth out
+        sixth = 0
+        return
+    }
+    if owed < 3 { owed += 1 }       // a long tick borrows from the next ones
+}
+
+fn wait_tick() {
+    poll()
+    while owed == 0 { poll() }
+    owed -= 1
+}
+```
+
+- **Skip the drawing, never the logic:** when the next tick is already owed, do not draw, but at most twice in a row, so the screen always moves.
+- **A 50 Hz IIe** has a tick every frame: time one frame at the start (with `apple2.wait`) to tell. A IIgs's faster CPU can look like 50 Hz, so tell it apart first (the ROM routine at `$FE1F`, called with the carry set, clears the carry on a IIgs only).
+- **A II+** has no such bit, and a IIc shows it only with its interrupts on: wait for a set time instead, estimated from the work done in the tick.
+- `$FBB3` is `$06` on a IIe, IIc or IIgs (`$EA` on a II+), and `$FBC0` is then `$00` on a IIc.
+
+**Keyboard, buttons and joystick.** `apple2.key()` sees presses, not holds; on a IIe, bit 7 of `$C010` says a key is down now. The keyboard gives only the last key, so the space bar cannot be held with an arrow as a fire button: use the Apple keys, Open Apple and Solid Apple, which are joystick buttons 0 and 1 (`$C061`, `$C062`, bit 7) and are read apart from the keyboard (Left and Right Alt in AppleWin). The joystick is two timers started by a read of `$C070`; time both axes in one loop, with a limit, since with no joystick they never stop. A II+ shows no held key and has no up or down arrow, so a game that needs holds needs a joystick there.
+
+**Sound.** The speaker moves once for each read of `$C030` (`apple2.click()`), so every sound is a timed loop and the CPU does nothing else while it plays: `apple2.tone(half, count)` plays `count` clicks `5 * half + 11` cycles apart. Keep effects short and spread them over ticks.
+
+**Random numbers.** There is no timer or random register: count the passes of the waits until the player presses fire, and seed `random` with the count.

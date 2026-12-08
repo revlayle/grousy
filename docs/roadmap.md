@@ -367,6 +367,7 @@ Decision 2026-11-07, scheduled 2026-11-08. User documentation that explains how 
 - when `main` returns, the program stops in an endless loop and interrupt handlers keep running; there is no return to BASIC (12.2)
 - fields left out of a struct literal are 0 (3.3)
 - which ROM bank is selected is not checked: a call into a bank area runs whatever bank is selected (8.5, 14.1)
+- `sed` does nothing on the NES: code that adds BCD with `sed` gives wrong digits there (warned, 13; 12.1)
 
 ## M20: Index checks in the emulator, and signed loop variables
 
@@ -1054,6 +1055,12 @@ Decision 2026-11-12 (was M23); the first milestone after the first release, befo
 - A Tern language server (LSP): errors as you type (in the M19 JSON format, several per compile since M23), hover with the doc comment, type and cost (bytes, cycles where fixed), go to definition, e.g. showing that `set_irq` needs an `interrupt fn`.
 
 The doc comment rule is settled (question 176, decision 2026-12-02; spec 2): `///` directly before any declaration that introduces a name, struct fields included; `//!` for the module; `@param` and `@returns` in a function's comment, with their names checked; a `///` that documents nothing is a plain comment; bad tags are warnings. Hover shows a function's whole comment, signature help the current parameter's `@param`, and hover on a parameter its `@param`. The library's comments become `///` and `//!`, with `@param` where a parameter needs explaining. A draft from the spec session of 2026-11-12, to start from, for the rest: The server is `tern lsp` (stdio, no new NuGet package) with a VS Code extension in `editors/vscode/` (colouring and a client); a module is compiled through a main file that imports it, or checked alone; hover shows signature, address, bytes and fixed cycles for functions, type and address for variables, values for constants, offsets for struct fields, from the last version that compiled when the text does not; go to definition for names, `module.name`, `import`, fields, asm `.label`s and `addr()` arguments.
+
+### NES `bcd` performance (small, after M28)
+
+Decision 2026-12-07 (the developer's). `lib/nes/bcd.tern` gives the same results as decimal mode, but an add of a 3-byte counter takes 267-303 cycles against the C64's 88, and `wide.dec32` 9,781-10,007 against 6,558-6,725 (guide 5.5). Every byte goes through a `jsr` to a shared step, which spends 12 cycles on the call and saves the carry with `php` / `plp`. Make the routines faster with the same results: inline the step in each routine's loop, keep the carry in the flag where the step allows it, and look at a table for the digit correction. Tests over every pair of byte values, and the existing tests against C# and the C64's decimal mode, on all four machines; the NES column of guide 5.5 is measured again.
+
+Done when: every `bcd` routine on the NES is faster than today's (cycles before and after in the commit message and the guide), the results are unchanged on every input the tests cover, and the other machines' `bcd` and the benchmarks are unchanged.
 
 ### Platform packages: design (spec session, after M28)
 

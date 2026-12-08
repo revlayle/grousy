@@ -1,6 +1,6 @@
 # 11. Writing fast Tern
 
-[Guide index](README.md) · previous: [10. How Tern programs behave](10-behavior.md)
+[Guide index](README.md) · previous: [10. How Tern programs behave](10-behavior.md) · next: [12. Running and measuring](12-run-and-bench.md)
 
 Each rule here was measured with `tern bench` ([11.11](#1111-measuring)) on the current compiler; the percentages are cycles saved in the example or benchmark named (`tests/benchmarks/variants.md` has the benchmark pairs). They describe this compiler, not the language: as the optimizer improves, a rule may stop paying, so measure when it matters. The rules hold on every target, since all four have the same 6502 instruction set.
 

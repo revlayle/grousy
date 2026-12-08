@@ -1,6 +1,6 @@
 # 13. Grammar
 
-[Guide index](README.md)
+[Guide index](README.md) · previous: [12. Running and measuring](12-run-and-bench.md) · next: [14. A game for several machines](14-several-machines.md)
 
 Tern's whole syntax in one place, for reference: the spec's sections 2 to 9 collected as a grammar. It describes the language as built; planned forms are listed in 13.7. The grammar gives the shape of a program only: types, constant rules, where each declaration may appear and what each form means are in the spec sections it names (`docs/spec-v0.md`). Where the grammar and the spec disagree, one of them is wrong, and the difference is fixed in both.
 

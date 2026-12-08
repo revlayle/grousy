@@ -112,7 +112,7 @@ The built-in emulator has no ANTIC, GTIA, POKEY or PIA. CIO's screen output has 
 
 ## 7.7 Examples
 
-In `examples/atari/`: `hello.tern` (text and numbers), `dli.tern` (a display list and display-list interrupts), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([2.11](02-language.md#211-modules)).
+In `examples/atari/`: `hello.tern` (text and numbers), `dli.tern` (a display list and display-list interrupts), `files.tern` with `greet.tern` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
 
 Not built yet: the 130XE's extra memory banks and cartridge images.
 

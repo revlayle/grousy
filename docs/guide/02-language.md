@@ -60,6 +60,27 @@ fn main() {
 - Literals: `200`, `$C000`, `0b1010_0101`, `'A'`, `"TEXT"`, `true`. A literal takes its type from where it is used, and one that does not fit is an error. Real numbers (`1.5`, `2e3`) exist only in compile-time code.
 - Strings and characters are in the target's encoding by default: PETSCII on the C64, ATASCII on the Atari, `apple2` (ASCII with bit 7 set) on the Apple II; the NES has none, so a NES program declares one ([2.12](#212-encodings)). A prefix picks another encoding: `screen"HELLO"` gives C64 screen codes for writing straight to screen memory, `petscii_mixed"Hello"` the lower-case set, `atari_screen"HELLO"` the Atari's screen codes. Strings have no terminator unless you write one (`"HI\0"`).
 
+**Operator precedence**, tightest first; operators of one level group left to right:
+
+| Level | Operators |
+|---|---|
+| 1 | `a[i]`, `s.x`, `x as T` |
+| 2 | unary `-` `+` `~` `!` |
+| 3 | `*` `/` `%` (constants only) |
+| 4 | `+` `-` |
+| 5 | `<<` `>>` |
+| 6 | `&` |
+| 7 | `^` |
+| 8 | `\|` |
+| 9 | `==` `!=` `<` `<=` `>` `>=` |
+| 10 | `&&` |
+| 11 | `\|\|` |
+
+- **Unlike C,** `&`, `^` and `|` bind tighter than the compares, so `flags & 4 != 0` means `(flags & 4) != 0`, as you would want.
+- **As in C,** shifts bind looser than `+`: `w << 5 + 3` is `w << 8`. Write `(w << 5) + 3`.
+- `as` binds tighter than unary `-`: `-x as i16` is `-(x as i16)`, which differs from `(-x) as i16` when `x` is -128.
+- Compares do not chain: `a < b < c` is an error; write `a < b && b < c`. Assignment (`=`, `+=`, `-=`, `&=`, `|=`, `^=`, `<<=`, `>>=`) is a statement, not an expression, and there is no `++` or `--`: write `x += 1`.
+
 ## 2.3 Declarations
 
 ```
@@ -150,6 +171,29 @@ var e: ptr Enemy @ zp
 e.hp -= 1                          // ldy #2 / lda (e),y / sec / sbc #1 / sta (e),y
 ```
 
+**Nested structs, padding and array fields.** A field may be another struct, an array, or `_`, which takes space but has no name. The compiler adds the offsets at compile time, so nesting costs nothing:
+
+```
+struct Point { x: u8, y: u8 }
+struct Enemy { pos: Point, hp: u8, name: [u8; 4], _: [u8; 1] }   // 8 bytes, padded with _
+
+var boss: Enemy
+boss.pos.y = 5                     // sta boss+1
+boss.name[j] = 1                   // ldx j / sta boss+3,x
+```
+
+A field with `@` gives its own offset, which leaves gaps for unused hardware registers, as in `Vic` above; fields may not overlap. A struct may hold a pointer to its own type (`next: ptr Enemy`), not itself.
+
+**Arrays of structs** have three layouts. Choose by how the array is used:
+
+| Declaration | Layout | `list[i].field` |
+|---|---|---|
+| `var enemies: [Enemy; 16]` | One table per byte of the record (the default) | `ldx i` / `lda enemies_pos_x,x`: the fastest. `addr(enemies)` is an error, and an array field takes only a constant index |
+| `linear var shots: [Enemy; 16]` | Whole records one after another, so a `ptr Enemy` can step through them | The index is shifted, so a variable index needs a record size of 1, 2, 4 or 8 (pad with `_`) and the whole array at most 256 bytes |
+| `indexed var boxes: [Box; 20]` | As `linear`, with a table of record offsets | `ldx i` / `ldy boxes.offsets,x` / `lda boxes+2,y`, for any record size: one byte of table per element |
+
+Use the default unless hardware, assembly or a pointer needs whole records. A `linear` array of any size still works through a pointer and with constant indexes; a variable index that cannot work is an error that says what to change.
+
 **Struct literals** give a global struct, a global array of structs or `data` its initial bytes: the struct's name, then `field = value` for the fields to set; the others are 0. The tables are built at compile time in the array's layout, so a list of records costs the same as parallel arrays. `[T; _]` takes the length from the list, and `[u8; _]` from a string (`var text: [u8; _] = screen"GALAXY 00\0"` has 10 bytes). In code, assign the fields one by one.
 
 ```
@@ -223,6 +267,8 @@ chrout('A')                        // lda #$41 / jsr $FFD2
 ```
 
 `keeps` lists the registers the routine leaves alone; the compiler trusts it ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
+
+**Function addresses.** `addr(f)` is a function's address, a `u16` constant: for installing a handler (`c64.set_irq(addr(raster))`), or for a jump table in `data`. It works for functions whose parameters are all in registers, since a call through the address cannot set memory parameters, and not for an `inline fn`. The compiler cannot see calls through an address, so such a function's memory overlaps no other's, and calling it from two roots is your responsibility ([10.6](10-behavior.md#106-promises-the-compiler-trusts)). A call through a variable (`jmp (v)`) is written in assembly; calls through function variables in Tern are planned, not scheduled.
 
 A loop with its counter in a register (`for ... using Y`) may call only functions that keep that register. A function with a body says so after its return type, and the compiler checks it: the body indexes with the other register, and a statement that needs Y (`p[i]`), a call to a function that does not keep Y, or a result in Y is an error at that statement.
 
@@ -391,7 +437,7 @@ fn main() {
 }
 ```
 
-Name the right main file in each build: `tern --target c64 game/main.tern`, `tern --target apple2 game/apple2/main.tern`. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file also places an overlay.
+Name the right main file in each build: `tern --target c64 game/main.tern`, `tern --target apple2 game/apple2/main.tern`. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file also places an overlay. [14. A game for several machines](14-several-machines.md) shows the whole approach: what is shared, what each machine's modules provide, and keeping the game's speed on every machine.
 
 ## 2.12 Encodings
 

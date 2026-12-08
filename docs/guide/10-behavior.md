@@ -200,3 +200,7 @@ The same expression can give different results in a `const fn` and in a function
 ## 10.19 Division by zero in the library
 
 `math.div8`, `div16`, `divs8` and `wide`'s divisions do not trap on a zero divisor; the result is unspecified. `float.div` gives the largest value with the dividend's sign and sets `float.overflow`.
+
+## 10.20 `sed` does nothing on the NES
+
+The NES's CPU is a 6502 without decimal mode: `sed` sets the flag, but `adc` and `sbc` still add in binary. Code written for the other machines that adds BCD with `sed` gives wrong digits there, with no error. The compiler warns about a `sed` in an `asm` block (or a generator's `emit`) in a NES build. Use the `bcd` library, which has a NES version with the same results ([5.5](05-library.md#55-bcd)), or keep a NES copy of the module that adds in binary ([2.11](02-language.md#211-modules)).
