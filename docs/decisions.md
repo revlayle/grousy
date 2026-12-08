@@ -1531,3 +1531,10 @@ Spec 10.1 (the `c64` table); roadmap "Not scheduled". From the C64 stable raster
 - **`set_irq` keeps the handler's address** in a private zero-page variable, from which `stable()`'s second stage restores `$FFFE`, so the handler must be installed with `set_irq` (4 bytes and 6 cycles more in `set_irq`). Reason: saving the old vector inside `stable()` does not fit in the line with the entry jitter, and the spec already says to install the handler with `set_irq`. Rejected: a `set_stable_irq` (more interface for no gain), the handler's address passed in a register.
 - **PAL only.** The waits count 63-cycle lines; on an NTSC C64 the edges are not stable. NTSC support (the line length detected at start-up, a second wait) is "Not scheduled". Reason: the C64 programs so far are timed for PAL.
 - **The interrupt's line may not be 255 or 311, and no sprites may be on lines N to N + 2.** `inc $D012` does not carry into `$D011`, so on those lines the second interrupt never comes; sprites take cycles the first stage cannot spare. Documented in spec 10.1, guide 6.9 and the skill's raster page, not checked.
+
+## 2026-12-08: questions 212 and 213, Galaxy Stars' Atari HUD set and NES score
+
+Roadmap "Galaxy Stars' score on `bcd`" (new, after the release). Spec unchanged. From Galaxy Stars' Atari and NES batches (`docs/status.md`). The developer's, taking the spec session's recommendations.
+
+- **212: the Atari HUD row keeps a character set of its own, as built** (`hud_set`, 1 KB in the place of `hud_font`, so no memory change). Reason: set B has no room for the quasar's two icon codes, and freeing one would take a character from the burst animation the HOW TO PLAY page shows.
+- **213: the NES's copy of `score.tern` stays for the release; the shared module moves to `bcd` in a small batch after it**, following the NES `bcd` performance item, so the NES gets the faster routines. Reason: the move changes the C64, Atari and Apple II builds and `compare.py`'s numbers, which the release does not need; a test keeps the copy in step meanwhile.

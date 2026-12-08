@@ -1062,6 +1062,12 @@ Decision 2026-12-07 (the developer's). `lib/nes/bcd.tern` gives the same results
 
 Done when: every `bcd` routine on the NES is faster than today's (cycles before and after in the commit message and the guide), the results are unchanged on every input the tests cover, and the other machines' `bcd` and the benchmarks are unchanged.
 
+### Galaxy Stars' score on `bcd` (small, after the NES `bcd` performance item)
+
+Decision 2026-12-08 (question 213). Galaxy Stars' shared `score.tern` adds BCD with `sed` in three `asm` functions, so the NES build has its own copy in plain Tern (`src/nes/score.tern`, kept in step by a test). Move the shared module onto the `bcd` library, as smashy smashy's is, and remove the NES copy. Its C64, Atari and Apple II builds change, so `compare.py`'s numbers are measured again.
+
+Done when: one `score.tern` for all four machines, using `bcd`; Galaxy Stars' known results unchanged on every machine; the new sizes and cycles in its README and `gaps.md`.
+
 ### Platform packages: design (spec session, after M28)
 
 Decision 2026-11-21. A spec session settles a published interface for platforms, so that other developers can add 6502 targets without changing the compiler, and so that the four built-in platforms use it too. After R6 a platform is its description and its library, but the description, its output format and its `tern run` machine are C# inside the compiler (`Platform.cs`, `Output/`, `Tools/*Machine.cs`, `NesBus.cs`), and `Platform.All` is fixed when the compiler is built. Notes from the spec session of 2026-11-21, a starting point, not decisions:
