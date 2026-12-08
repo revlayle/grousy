@@ -45,7 +45,7 @@ On nine benchmark tasks, Grousy's code is about 2% larger and 5% slower than han
 
 ## Getting started
 
-The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET: unzip it and run `grousy` from its folder, keeping `lib/` beside it (`grousy --target c64 hello.grousy`). On macOS the binaries are not signed: run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
+The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET: unzip it and run `grousy` from its folder, keeping `lib/` beside it (`grousy --target c64 examples/c64/hello.grousy`, with the [examples](examples/) from the repository). On macOS the binaries are not signed: run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
 
 To build from source, you need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
