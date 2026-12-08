@@ -26,9 +26,13 @@ public static class Win {
 
 # Altirra runs on a copy of its settings (/portablealt) with "Pause when inactive" off: with it on, Altirra stops
 # whenever another window takes the focus, and every shot shows the same frame. The copy also keeps runs from sharing
-# the .ini file, and C:\Altirra\Altirra.ini is left as it is.
+# the .ini file, and C:\Altirra\Altirra.ini is left as it is. The copy also places the main window at a fixed size,
+# not maximized (left, top, right, bottom, maximized, dpi), so the shots are 1424 x 694 as the expected ones are,
+# however the window was left in Altirra itself.
 $ini = Join-Path ([IO.Path]::GetTempPath()) "altirra-shot-$PID.ini"
-(Get-Content 'C:\Altirra\Altirra.ini') -replace '^"Pause when inactive" = 1$', '"Pause when inactive" = 0' | Set-Content $ini
+$placement = '"Main window" = [BA 00 00 00 F9 00 00 00 5A 06 00 00 EA 03 00 00 00 00 00 00 60 00 00 00]'
+(Get-Content 'C:\Altirra\Altirra.ini') -replace '^"Pause when inactive" = 1$', '"Pause when inactive" = 0' `
+    -replace '^"Main window" = \[.*\]$', $placement | Set-Content $ini
 
 $times = @($Seconds -split ',' | ForEach-Object { [double]$_ })
 $base = [IO.Path]::ChangeExtension([IO.Path]::GetFullPath($Shot), $null).TrimEnd('.')
