@@ -1530,7 +1530,7 @@ Spec 10.1 (the `c64` table); roadmap "Not scheduled". From the C64 stable raster
 
 - **`set_irq` keeps the handler's address** in a private zero-page variable, from which `stable()`'s second stage restores `$FFFE`, so the handler must be installed with `set_irq` (4 bytes and 6 cycles more in `set_irq`). Reason: saving the old vector inside `stable()` does not fit in the line with the entry jitter, and the spec already says to install the handler with `set_irq`. Rejected: a `set_stable_irq` (more interface for no gain), the handler's address passed in a register.
 - **PAL only.** The waits count 63-cycle lines; on an NTSC C64 the edges are not stable. NTSC support (the line length detected at start-up, a second wait) is "Not scheduled". Reason: the C64 programs so far are timed for PAL.
-- **The interrupt's line may not be 255 or 311, and no sprites may be on lines N to N + 2.** `inc $D012` does not carry into `$D011`, so on those lines the second interrupt never comes; sprites take cycles the first stage cannot spare. Documented in spec 10.1, guide 6.9 and the skill's raster page, not checked.
+- **The interrupt's line may not be 255 or 311, and no sprites may be on lines N to N + 2.** `inc $D012` does not carry into `$D011`, so after line 255 the second interrupt comes on line 0, about 57 lines late, and after 311 on line 312, which a PAL frame does not have; either way `stable()` returns unstable with `$FFFE` still pointing at its second stage. Rejected: a carry into `$D011` in the first stage, which has only a few cycles to spare; sprites take cycles the first stage cannot spare. Documented in spec 10.1, guide 6.9 and the skill's raster page, not checked.
 
 ## 2026-12-08: questions 212 and 213, Galaxy Stars' Atari HUD set and NES score
 
