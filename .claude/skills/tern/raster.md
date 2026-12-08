@@ -98,8 +98,8 @@ the raster interrupt one line later, acknowledges, enables interrupts and waits 
 second interrupt comes at most one cycle late. The second stage drops its stack bytes, puts back
 the handler and the line, and reads `$D012` on the line's last cycle or the next line's first; a
 compare that still sees the old line takes one cycle more. Then it waits, with straight-line code,
-to the end of that line. It takes about two lines and a half, and its timing does not depend on
-where it is placed.
+to the end of that line. It takes nearly three lines (182 cycles from the start of the interrupt's
+line), and its timing does not depend on where it is placed.
 
 Rules:
 
