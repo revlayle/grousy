@@ -106,7 +106,7 @@ jobs:
           "$g" --json --target c64 src/main.grousy -o smashy-smashy.prg | grep -q '"ok": true'
           ls -la
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.version.outputs.name }}
           path: dist/${{ steps.version.outputs.name }}.zip
@@ -121,7 +121,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
