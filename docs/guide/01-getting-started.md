@@ -2,9 +2,25 @@
 
 [Guide index](README.md)
 
-## 1.1 Building and compiling
+## 1.1 Installing and compiling
 
-Build once, then compile a program:
+**From a release.** Download the zip for your machine from the repository's [Releases](https://github.com/revlayle/grousy/releases) page, unzip it anywhere, and run `grousy` from its folder, or add the folder to your `PATH`. The download needs no .NET: it is one self-contained file, with the standard library in `lib/` beside it. Keep `lib/` next to `grousy`.
+
+| Machine | Download |
+|---|---|
+| Windows (x64) | `grousy-<version>-win-x64.zip` |
+| Linux (x64) | `grousy-<version>-linux-x64.zip` |
+| macOS (Apple silicon) | `grousy-<version>-osx-arm64.zip` |
+| macOS (Intel) | `grousy-<version>-osx-x64.zip` |
+
+On macOS the files are not signed, so macOS stops the first run: clear the quarantine flag in the unzipped folder with `xattr -d com.apple.quarantine grousy`, or run it once and allow it in System Settings, Privacy & Security. `grousy --version` prints the version.
+
+```
+grousy --target c64 hello.grousy
+grousy --target c64 game.grousy -o out/game.prg
+```
+
+**From source.** With the .NET 10 SDK, in a clone of the repository, build once, then compile a program:
 
 ```
 dotnet build
@@ -12,17 +28,17 @@ dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/hello.grousy
 dotnet run --project src/Grousy.Cli -- --target c64 game.grousy -o out/game.prg
 ```
 
-In this guide, `grousy` is short for `dotnet run --project src/Grousy.Cli --`.
+In this guide, `grousy` is the downloaded compiler, or short for `dotnet run --project src/Grousy.Cli --` in the repository.
 
-**A `grousy` command of your own.** To call the compiler as `grousy` from anywhere, publish it as one file that needs no .NET installed, then put the folder on your `PATH`:
+To make a download of your own, publish the compiler for a machine as one trimmed, self-contained file, as the release workflow does:
 
 ```
-dotnet publish src/Grousy.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist/win-x64
-dotnet publish src/Grousy.Cli -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o dist/linux-x64
-dotnet publish src/Grousy.Cli -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o dist/osx-arm64
+dotnet publish src/Grousy.Cli -c Release -r win-x64 -p:DebugType=none -o dist/win-x64
+dotnet publish src/Grousy.Cli -c Release -r linux-x64 -p:DebugType=none -o dist/linux-x64
+dotnet publish src/Grousy.Cli -c Release -r osx-arm64 -p:DebugType=none -o dist/osx-arm64
 ```
 
-Each folder holds `grousy.exe` (Windows) or `grousy` (Linux, macOS) and the `lib/` folder with the standard library, which the compiler finds next to itself: copy them together. Any of the three can be built on any of the systems; on Linux and macOS, `chmod +x grousy` after copying from another system. The file is about 70 MB, since it carries the .NET runtime. Do not add `-p:PublishTrimmed=true`: the trimmed file is smaller, but `--json` fails in it. `dist/` is not part of the repository. A release package with the executable, the library and what else it needs is planned for later (roadmap, "Not scheduled").
+Each folder holds `grousy.exe` (Windows) or `grousy` (Linux, macOS), about 15 MB, and `lib/`: copy them together. Any of them can be built on any of the systems; on Linux and macOS, `chmod +x grousy` after copying from another system. `dist/` is not part of the repository.
 
 ## 1.2 Targets
 

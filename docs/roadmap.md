@@ -1089,7 +1089,7 @@ Decision 2026-12-08, "after v0.1.0, the skill in the download and a faster relea
 - **The workflow's tests:** job `test` runs the full `dotnet test` on `ubuntu-latest`; on `windows-latest` and `macos-latest` it runs only the tests that touch the machine (`PublishedBuildTests` with `GROUSY_PUBLISHED=1`, the CLI tests, path and file tests), chosen with a trait or a filter that a test checks is not empty. The package jobs and their try steps are unchanged.
 - **`ValidationTests` split** into one class per game and platform (and one for the shared helpers), so xUnit runs them in parallel; no test lost (the count before and after in the commit message), `GROUSY_REAL` checks still serial where emulators cannot share (one Altirra at a time).
 - **The three warnings:** `AtariLibraryTests.A_vbi_handler_can_be_replaced_while_vertical_blanks_happen` uses or drops `vector`; `PlatformFolderTests.Main` renamed; the null warning at `Semantics/Checker.Banks.cs:33` fixed without a behaviour change. `dotnet build` with no warnings.
-- **Docs:** `CLAUDE.md`'s "about 2 seconds" for `dotnet test` is the spec session's, updated after the merge with the measured time.
+- **Docs:** `CLAUDE.md`'s time for `dotnet test` (4-6 minutes locally, 10-11 on GitHub, as of `v0.1.0`) is the spec session's, updated after the merge with the measured time.
 
 Done when: a `workflow_dispatch` run on `main` passes, with no build warnings and no Node.js 20 warning, its zips hold `skills/grousy/`, and its test jobs take under half of the 611 s and 660 s of the `v0.1.0` run; local `dotnet test` wall time measured before and after (in the commit message and `status.md`); the version test passes.
 
