@@ -30,7 +30,8 @@ public sealed partial class Checker
         var board = _layout.Cartridge?.Board;
         foreach (var other in _platform.Boards.Where(b => b.BankModule is not null && b != board))
         {
-            string name = other.BankModule![(other.BankModule.LastIndexOf('/') + 1)..];
+            string module = other.BankModule!;
+            string name = module[(module.LastIndexOf('/') + 1)..];
             foreach (var importer in modules)
                 foreach (var import in importer.Syntax.Imports.Where(i => i.Name == name && importer.Imports.GetValueOrDefault(name)?.IsLibrary == true))
                     Recover(() => throw new CompileError(import.Pos,

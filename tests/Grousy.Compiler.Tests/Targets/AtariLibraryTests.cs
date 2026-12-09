@@ -174,9 +174,9 @@ public class AtariLibraryTests
     /// interrupt going to the OS or to one of the handlers.
     /// </summary>
     [Theory]
-    [InlineData("set_vbi", 0x0224)]
-    [InlineData("set_vbi_immediate", 0x0222)]
-    public void A_vbi_handler_can_be_replaced_while_vertical_blanks_happen(string install, int vector)
+    [InlineData("set_vbi")]               // VVBLKD, $0224
+    [InlineData("set_vbi_immediate")]     // VVBLKI, $0222
+    public void A_vbi_handler_can_be_replaced_while_vertical_blanks_happen(string install)
     {
         var result = GrousyCompiler.Compile($$"""
             import atari
