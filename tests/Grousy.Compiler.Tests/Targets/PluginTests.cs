@@ -3,6 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>Plug-ins against a fixed interface (spec 12.3): <c>export level_api</c> in a binary, <c>export f, g @ addr</c> in a program.</summary>
+[Trait("EveryOs", "true")]
 public sealed class PluginTests : TempFolderTest
 {
 

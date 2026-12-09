@@ -7,6 +7,7 @@ namespace Grousy.Compiler.Tests;
 /// before <c>&lt;folder&gt;/video.grousy</c>; a file in a platform folder imports as if it were in the folder above;
 /// another platform's folder is never searched.
 /// </summary>
+[Trait("EveryOs", "true")]
 public sealed class PlatformFolderTests : TempFolderTest
 {
     private string Lib => Path.Combine(_dir.FullName, "lib");

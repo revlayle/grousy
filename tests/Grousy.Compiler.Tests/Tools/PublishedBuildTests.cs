@@ -11,6 +11,7 @@ namespace Grousy.Compiler.Tests;
 /// would need, so this checks that the JSON is source-generated (<c>JsonOutputContext</c>). The release
 /// workflow runs it on Windows, Linux and macOS.
 /// </summary>
+[Trait("EveryOs", "true")]
 public sealed class PublishedBuildTests : TempFolderTest
 {
     [FactWhen("GROUSY_PUBLISHED", "it publishes the trimmed CLI with dotnet publish, which takes about a minute")]

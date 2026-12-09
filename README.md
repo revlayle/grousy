@@ -49,6 +49,8 @@ On nine benchmark tasks, Grousy's code is about 2% larger and 5% slower than han
 
 The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET: unzip it and run `grousy` from its folder, keeping `lib/` beside it (`grousy --target c64 examples/c64/hello.grousy`, with the [examples](examples/) from the repository). On macOS the binaries are not signed: run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
 
+Each download also holds the Grousy skill in `skills/grousy/`: it teaches coding agents the language, what each construct costs and the compiler's tools, and its bytes and cycles are those of the compiler beside it. For Claude Code, copy the folder into `~/.claude/skills/` (or a project's `.claude/skills/`); any agent that reads skill folders (a folder with `SKILL.md`) can use it. Claude Code can also install it as a plugin, which follows the latest release, not `main`: `/plugin marketplace add revlayle/grousy`, then `/plugin install grousy@grousy`.
+
 To build from source, you need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```

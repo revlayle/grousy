@@ -9,6 +9,7 @@ namespace Grousy.Compiler.Tests;
 /// <c>--no-warnings</c> and <c>--warnings-as-errors</c> (not both); <c>grousy run</c> reports them,
 /// <c>grousy bench</c> does not.
 /// </summary>
+[Trait("EveryOs", "true")]
 public sealed class WarningToolTests : TempFolderTest
 {
 

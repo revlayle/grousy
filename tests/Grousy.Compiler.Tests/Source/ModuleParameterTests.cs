@@ -3,6 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>Module parameters (spec 2.2) and compile-time <c>assert</c> (spec 4.1).</summary>
+[Trait("EveryOs", "true")]
 public sealed class ModuleParameterTests : TempFolderTest
 {
     private string Lib => Path.Combine(_dir.FullName, "lib");

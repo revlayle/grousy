@@ -3,6 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>Modules and imports (spec 2.2): <c>import name</c>, qualified names, lookup, platform modules.</summary>
+[Trait("EveryOs", "true")]
 public sealed class ModuleTests : TempFolderTest
 {
     /// <summary>A temporary folder for the program's files, with a library folder inside it.</summary>

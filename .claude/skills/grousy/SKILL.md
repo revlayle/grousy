@@ -31,8 +31,9 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 ## 1. The tools
 
 `grousy` is the compiler. In the Grousy repository it is `dotnet run --project src/Grousy.Cli --`; after
-`dotnet build`, `src/Grousy.Cli/bin/Debug/net10.0/grousy` starts faster. Elsewhere, ask the user where
-the compiler is. The standard library is in `lib/` next to it.
+`dotnet build`, `src/Grousy.Cli/bin/Debug/net10.0/grousy` starts faster. In a release download, this
+skill is in `skills/grousy/`: `grousy` is two folders above it, with `lib/` beside it. Elsewhere, ask the
+user where the compiler is. The standard library is in `lib/` next to it.
 
 | Command | What it does |
 |---|---|
