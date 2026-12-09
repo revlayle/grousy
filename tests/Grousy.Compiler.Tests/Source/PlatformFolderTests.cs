@@ -7,6 +7,7 @@ namespace Grousy.Compiler.Tests;
 /// before <c>&lt;folder&gt;/video.grousy</c>; a file in a platform folder imports as if it were in the folder above;
 /// another platform's folder is never searched.
 /// </summary>
+[Trait("EveryOs", "true")]
 public sealed class PlatformFolderTests : TempFolderTest
 {
     private string Lib => Path.Combine(_dir.FullName, "lib");
@@ -24,14 +25,14 @@ public sealed class PlatformFolderTests : TempFolderTest
     private const string Nrom = "memory {\n    cartridge nrom vertical\n}\n";
 
     /// <summary>Main's text for the platform: the NES needs its cartridge, after the imports.</summary>
-    private static string Main(Platform platform, string imports, string rest) =>
+    private static string MainText(Platform platform, string imports, string rest) =>
         imports + "\n" + (platform == Platform.Nes ? Nrom : "") + rest;
 
     private Run RunMain(Platform platform, string relative, string imports, string rest) =>
-        Run.Program(Main(platform, imports, rest), sourcePath: Path.Combine(Game, relative), libraryDirectory: Lib, platform: platform);
+        Run.Program(MainText(platform, imports, rest), sourcePath: Path.Combine(Game, relative), libraryDirectory: Lib, platform: platform);
 
     private CompileError Fails(Platform platform, string relative, string imports, string rest) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(Main(platform, imports, rest), platform, Path.Combine(Game, relative), Lib));
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(MainText(platform, imports, rest), platform, Path.Combine(Game, relative), Lib));
 
     /// <summary>The shared modules and two platform folders of spec 2.2's example.</summary>
     private void WriteGame()

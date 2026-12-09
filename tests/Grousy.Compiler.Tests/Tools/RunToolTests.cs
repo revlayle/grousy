@@ -4,6 +4,7 @@ using Grousy.Compiler.Tools;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>M19: <c>grousy run</c>, the emulator run tool (<see cref="Runner"/>, <see cref="MemoryDump"/>, <see cref="RunReport"/>). Spec 13 (compiler design: the tools).</summary>
+[Trait("EveryOs", "true")]
 public class RunToolTests
 {
     private static (CompileResult Program, RunResult Run) RunSource(string source, RunOptions? options = null)

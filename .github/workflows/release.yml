@@ -1,5 +1,6 @@
-# The release downloads (roadmap: release package). On a pushed tag v*: the tests on Windows, Linux and macOS,
-# a self-contained, trimmed single file for each machine zipped with lib/, README.md and LICENSE, each zip
+# The release downloads (roadmap: release package, release follow-up). On a pushed tag v*: the whole suite on
+# Linux and the tests that touch the machine on Windows and macOS, a self-contained, trimmed single file for each
+# machine zipped with lib/, the Grousy skill (skills/grousy/), README.md and LICENSE, each zip
 # unpacked and tried on its own machine, then a draft release with the zips. Nothing is published: the
 # developer reads the draft and publishes it. Run by hand (workflow_dispatch), it makes the zips (as the
 # run's artifacts) without a release, to try it before tagging.
@@ -19,7 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        # The compiler's output does not depend on the machine, so the whole suite runs on Linux only; Windows and
+        # macOS run the test classes marked [Trait("EveryOs", "true")]: the CLI, the published build, files and
+        # paths (ReleaseTests checks that the filter selects them).
+        include:
+          - { os: ubuntu-latest, filter: '' }
+          - { os: windows-latest, filter: '--filter "EveryOs=true"' }
+          - { os: macos-latest, filter: '--filter "EveryOs=true"' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -30,7 +37,8 @@ jobs:
       # GROUSY_PUBLISHED: PublishedBuildTests publishes the trimmed CLI for this machine and runs --json with it.
       # The GROUSY_REAL checks (VICE, Altirra, AppleWin, Mesen) skip, as they do without the variable.
       - name: dotnet test
-        run: dotnet test
+        shell: bash
+        run: dotnet test ${{ matrix.filter }}
         env:
           GROUSY_PUBLISHED: '1'
 
@@ -70,6 +78,7 @@ jobs:
           name="${{ steps.version.outputs.name }}"
           dotnet publish src/Grousy.Cli -c Release -r ${{ matrix.rid }} -p:Version=${{ steps.version.outputs.version }} -p:DebugType=none -o "dist/$name"
           cp README.md LICENSE "dist/$name/"
+          mkdir "dist/$name/skills" && cp -r .claude/skills/grousy "dist/$name/skills/grousy"
           ls -la "dist/$name"
 
       # zip keeps the executable bit on Linux and macOS; Compress-Archive would not.
@@ -98,6 +107,7 @@ jobs:
           cp -r examples/smashy-smashy try/game
           cd try/game
           test "$("$g" --version | tr -d '\r')" = "grousy $v"
+          test -s "$(dirname "$g")/skills/grousy/SKILL.md"
           "$g" --target c64 src/main.grousy -o smashy-smashy.prg > /dev/null
           "$g" --target atari src/main.grousy -o smashy-smashy.xex > /dev/null
           "$g" --target apple2 src/apple2/main.grousy -o smashy-smashy.system > /dev/null

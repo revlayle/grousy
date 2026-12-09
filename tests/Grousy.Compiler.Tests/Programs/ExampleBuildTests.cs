@@ -7,6 +7,7 @@ namespace Grousy.Compiler.Tests;
 /// Roadmap "Release check": every example in <c>examples/</c> builds for each platform it is written for, with its
 /// overlays, plug-ins and binaries, and every module is built through a main file that imports it.
 /// </summary>
+[Trait("EveryOs", "true")]
 public sealed class ExampleBuildTests
 {
     private static readonly string[] Platforms = Platform.All.Select(p => p.Name).ToArray();

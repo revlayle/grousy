@@ -4,6 +4,7 @@ using Grousy.Compiler.Tools;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>M19: <c>grousy bench</c>, comparing ways of writing the same code (<see cref="Bench"/>). Spec 13 (compiler design: the tools).</summary>
+[Trait("EveryOs", "true")]
 public class BenchToolTests
 {
     private static readonly string[] Decl = ["var a: [u8; 16]"];

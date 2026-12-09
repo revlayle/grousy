@@ -8,6 +8,7 @@ namespace Grousy.Compiler.Tests;
 /// problem is a message and a documented exit code, never a stack trace or a lost file.
 /// Spec 13 (compiler design: the tools).
 /// </summary>
+[Trait("EveryOs", "true")]
 public sealed class CliTests : TempFolderTest
 {
 
