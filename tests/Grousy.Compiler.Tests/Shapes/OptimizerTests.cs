@@ -190,24 +190,6 @@ public class OptimizerTests
 
     [Trait("Shape", "nmos6502")]
     [Fact]
-    public void A_long_function_is_optimized_quickly()
-    {
-        // Review M7, finding 2: 4500 statements took 228 seconds when each removal was followed by
-        // a new analysis of the whole function.
-        var body = new System.Text.StringBuilder();
-        for (int k = 0; k < 1500; k++)
-            body.Append($"    x = {k & 0xFF}\n    y = x\n    z[x & 3] = y\n");
-        var source = $"var x: u8\nvar y: u8\nvar z: [u8; 4]\nfn main() {{\n{body}}}\n";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var r = GrousyCompiler.Compile(source);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
-        var main = Listing.Instructions(r);
-        Assert.DoesNotContain("lda x", main);   // every y = x uses the A that was just stored
-        Assert.Contains("sta y", main);
-    }
-
-    [Trait("Shape", "nmos6502")]
-    [Fact]
     public void An_endless_loop_has_no_rts_after_it()
     {
         var r = GrousyCompiler.Compile("""
@@ -837,5 +819,34 @@ public class LoopRegisterTests
             """);
         Assert.Equal(11, r.U8("at"));
         Assert.DoesNotContain("find.i", r.Result.Symbols.Keys);
+    }
+}
+
+/// <summary>
+/// The optimizer's time on a long function, with a limit. It runs alone after the parallel tests (DisableParallelization),
+/// so the load of the rest of the suite cannot push it past the limit (review release follow-up, suggestion 2).
+/// </summary>
+[CollectionDefinition("Timed", DisableParallelization = true)]
+public class TimedCollection;
+
+[Collection("Timed")]
+public class OptimizerTimeTests
+{
+    [Trait("Shape", "nmos6502")]
+    [Fact]
+    public void A_long_function_is_optimized_quickly()
+    {
+        // Review M7, finding 2: 4500 statements took 228 seconds when each removal was followed by
+        // a new analysis of the whole function.
+        var body = new System.Text.StringBuilder();
+        for (int k = 0; k < 1500; k++)
+            body.Append($"    x = {k & 0xFF}\n    y = x\n    z[x & 3] = y\n");
+        var source = $"var x: u8\nvar y: u8\nvar z: [u8; 4]\nfn main() {{\n{body}}}\n";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var r = GrousyCompiler.Compile(source);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+        var main = Listing.Instructions(r);
+        Assert.DoesNotContain("lda x", main);   // every y = x uses the A that was just stored
+        Assert.Contains("sta y", main);
     }
 }
