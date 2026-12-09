@@ -1061,7 +1061,7 @@ Decision 2026-12-08 (the developer's; spec 14.8). The language is called Grousy;
 
 Done when: no "Tern" or `tern` is left outside the history (decisions, reviews, git), except where it names the bird or the old name on purpose; the suite passes on every platform (`GROUSY_TARGET`), the real-emulator checks pass, the benchmarks are unchanged in bytes and cycles, `SkillTests` passes after its rewrite (the diff read), and every example builds for its platforms.
 
-### Release package (small, after the rename, before the first release)
+### Release package (done; small, after the rename, before the first release)
 
 Decision 2026-12-08 (the developer's; was "A release package" under "Not scheduled"). The first release is `v0.1.0`, a GitHub release with downloads, so trying Grousy needs no .NET SDK. Built by GitHub Actions on a tag, not on the developer's PC: the compiler has only run on Windows, and Linux and macOS machines catch what Windows hides (case-sensitive paths such as `lib/`, separators, line endings). The repository is public, so Actions costs nothing. Branch `release-package`.
 
@@ -1074,15 +1074,28 @@ Decision 2026-12-08 (the developer's; was "A release package" under "Not schedul
 
 Done when: a `workflow_dispatch` run passes on all three machines and its zips work as in (3); the suite, benchmarks and `SkillTests` are unchanged on Windows; then the tag's run makes the draft release.
 
-## First release (after R7)
+## First release (done: `v0.1.0`, published 2026-12-08)
 
 Decision 2026-11-08, changed 2026-11-13: the first release comes once the four platforms C64, Atari, Apple II and NES work; the Commander X16 and the Commodore 128 come after it. Done when: M27, R1-R6, R8, V1 (the Atari treasure colours test, Galaxy Stars' Atari colour batch and its multicolour HUD and fixes do not hold up the release), V1 fixes, V1 fixes 2, MMC1, the MMC1 follow-up, the NES messages and decimal arithmetic on the NES, V1 fixes 3, V1 fixes 4, the C64 stable raster, the release check, the rename to Grousy and the release package are merged, R7's must-fix items are fixed or accepted, the developer guide covers every behavior in its list, the guide (`docs/guide/`) and spec 10.1 describe the compiler and library as built, and every example builds for its platforms.
 
 ## After the first release
 
+### Release follow-up: the skill in the download and faster CI (small, first after the first release)
+
+Decision 2026-12-08, "after v0.1.0, the skill in the download and a faster release workflow". Branch `release-followup`. No language, library or code generator change: benchmarks and `SkillTests`' numbers stay as they are.
+
+- **The skill in each zip:** the release workflow copies `.claude/skills/grousy/` into each package as `skills/grousy/`, and the try step checks it is there. The skill's line about where the compiler is (SKILL.md, "Elsewhere, ask the user") names the download's layout: `grousy` two folders above the skill, `lib/` next to it; the repository's `dotnet run` line stays. The release notes and README name the folder and say how to add it to an agent (Claude Code: copy it into `~/.claude/skills/` or a project's `.claude/skills/`).
+- **The plugin on the release tag:** `marketplace.json`'s `grousy` entry takes the repository at a tag (a `github` source with `ref`), `plugin.json` gets `version`; a test checks that `src/Directory.Build.props`' version, `plugin.json`'s and the marketplace's tag (`v` + version) agree. The README's plugin lines (`/plugin marketplace add revlayle/grousy`, `/plugin install grousy@grousy`) say it follows the latest release.
+- **The workflow's tests:** job `test` runs the full `dotnet test` on `ubuntu-latest`; on `windows-latest` and `macos-latest` it runs only the tests that touch the machine (`PublishedBuildTests` with `GROUSY_PUBLISHED=1`, the CLI tests, path and file tests), chosen with a trait or a filter that a test checks is not empty. The package jobs and their try steps are unchanged.
+- **`ValidationTests` split** into one class per game and platform (and one for the shared helpers), so xUnit runs them in parallel; no test lost (the count before and after in the commit message), `GROUSY_REAL` checks still serial where emulators cannot share (one Altirra at a time).
+- **The three warnings:** `AtariLibraryTests.A_vbi_handler_can_be_replaced_while_vertical_blanks_happen` uses or drops `vector`; `PlatformFolderTests.Main` renamed; the null warning at `Semantics/Checker.Banks.cs:33` fixed without a behaviour change. `dotnet build` with no warnings.
+- **Docs:** `CLAUDE.md`'s "about 2 seconds" for `dotnet test` is the spec session's, updated after the merge with the measured time.
+
+Done when: a `workflow_dispatch` run on `main` passes, with no build warnings and no Node.js 20 warning, its zips hold `skills/grousy/`, and its test jobs take under half of the 611 s and 660 s of the `v0.1.0` run; local `dotnet test` wall time measured before and after (in the commit message and `status.md`); the version test passes.
+
 ### M28: Doc comments and a language server
 
-Decision 2026-11-12 (was M23); the first milestone after the first release, before the X16 and the C128 (decision 2026-11-13). Starts with a spec session that settles the design; its spec section is not written yet.
+Decision 2026-11-12 (was M23); the first milestone after the first release (after the release follow-up, decision 2026-12-08), before the X16 and the C128 (decision 2026-11-13). Starts with a spec session that settles the design; its spec section is not written yet.
 
 - `///` doc comments before declarations, kept by the compiler.
 - Each message made as its parts: the problem, the fix sentence and a code, with an end position, at every place that makes an error, in one pass; `FixVerbs` then checks the fix's first word instead of finding it (question 177, decision 2026-11-21). R8's whole-message tests guard it: the text a user sees does not change.
