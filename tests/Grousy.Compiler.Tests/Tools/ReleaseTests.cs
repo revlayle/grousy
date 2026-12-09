@@ -48,7 +48,8 @@ public class ReleaseTests
             .Where(t => t.GetCustomAttributesData().Any(a => a.AttributeType == typeof(TraitAttribute)
                 && a.ConstructorArguments.Select(c => c.Value as string).SequenceEqual(["EveryOs", "true"])))
             .ToList();
-        Assert.Superset(new HashSet<string> { "CliTests", "PublishedBuildTests", "ExampleBuildTests", "PlatformFolderTests", "ModuleTests" },
+        Assert.Superset(new HashSet<string> { "CliTests", "PublishedBuildTests", "ExampleBuildTests", "PlatformFolderTests", "ModuleTests",
+            "RunToolTests", "BenchToolTests", "LineTableTests" },
             marked.Select(t => t.Name).ToHashSet());
         foreach (var type in marked)
             Assert.True(type.GetMethods().Any(m => m.GetCustomAttributes<FactAttribute>().Any()), $"{type.Name} has no tests");

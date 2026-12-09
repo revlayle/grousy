@@ -4,6 +4,7 @@ using Grousy.Compiler.Tools;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>M19: the source map (<see cref="CompileResult.Instructions"/>) and the bytes and cycles per source line. Spec 13 (compiler design: the tools).</summary>
+[Trait("EveryOs", "true")]
 public class LineTableTests
 {
     [Fact]
