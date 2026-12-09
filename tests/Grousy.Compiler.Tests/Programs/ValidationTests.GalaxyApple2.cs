@@ -84,32 +84,6 @@ public partial class ValidationTests
                 $"Galaxy Stars on the Apple II (an enhanced IIe at 60 Hz) after {frames} frames in the emulator", GalaxyApple2State(r));
         }
 
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void Galaxy_stars_plays_a_scripted_game_on_the_apple2(bool iie)
-        {
-            // Step 2: fire on the title, then each direction of the joystick for 40 frames, without and with fire (a
-            // boost hurls hostiles off the playfield, so objects reach its edges); the emulator's index check fails the
-            // run on a bad index. The game is played (its galaxy is set and its time runs). Fire is held for 12 frames:
-            // while the logo builds, the title reads the controls only every 7 to 9 frames (gaps.md, "The ticks").
-            var result = CompileGalaxyStarsForTheApple2();
-            const int frames = 3000;
-            byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];        // up, right, down, left (the C64's bits)
-            byte Joystick(long f) => f < 100 ? (byte)0 : f < 112 ? (byte)16 : play[f / 40 % play.Length];
-            byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
-            Apple2Chips? chips = null;
-            var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
-                standIns: true, until: _ => chips!.Frame >= frames,
-                bus: b => chips = new Apple2Chips(b, iie, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))));
-            output.WriteLine(string.Join(" ", GalaxyApple2State(r)[0].Item2));
-            Assert.Empty(r.IndexErrors);
-            Assert.True(r.U8("input.has_stick") != 0);
-            Assert.Equal(0, r.U8("demo.on"));
-            Assert.InRange(r.U8("score.galaxy"), 1, 99);
-            Assert.NotEqual(0x60, r.U8("score.time"));
-        }
-
         [Fact]
         public void Galaxy_stars_draws_the_player_white_on_the_apple2()
         {
@@ -133,50 +107,6 @@ public partial class ValidationTests
             Assert.Equal(orange, r.U8("sprites.tint", 1));
         }
 
-        [Fact]
-        public void Galaxy_stars_draws_galaxy_clear_over_the_sprites_on_the_apple2()
-        {
-            // The developer's choice: on the Apple II the game's messages are in front of the sprites, which would
-            // otherwise put back the tiles over them. In the demo's first GALAXY CLEAR (char rows 10 and 12), an object
-            // is moved over the text every frame for 60 frames (between byte columns 15 and 17, lines 83-100); then the
-            // page on show still has the text's bytes as drawn when the message appeared.
-            var result = CompileGalaxyStarsForTheApple2();
-            Apple2Chips? chips = null;
-            int clearAt = result.Symbols["game.galaxy_clear"];
-            int on = result.Symbols["sprites.on"], col = result.Symbols["sprites.col"], shift = result.Symbols["sprites.shift"],
-                y = result.Symbols["sprites.y"], frame = result.Symbols["sprites.frame"], tint = result.Symbols["sprites.tint"],
-                changed = result.Symbols["sprites.changed"];
-            static int Line(int l) => 0x2000 + 1024 * (l % 8) + 128 * (l / 8 % 8) + 40 * (l / 64);
-            // GALAXY CLEAR at row 10, columns 14-25; TIME BONUS at row 12, columns 12-21
-            var cells = new List<int>();
-            foreach (var (row, c0, c1) in new[] { (10, 14, 25), (12, 12, 21) })
-                for (int l = 20 + 7 * (row - 1); l < 27 + 7 * (row - 1); l++)
-                    for (int c = c0; c <= c1; c++) cells.Add(Line(l) + c);
-            long from = -1, poked = -1;
-            byte[]? before = null;
-            var r = Run.Of(result, maxCycles: 9000 * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
-                standIns: true, until: run =>
-                {
-                    long f = chips!.Frame;
-                    if (from < 0 && run.Cpu.PC == clearAt) from = f;
-                    if (from < 0 || f < from + 5) return false;
-                    var ram = run.Ram.Bytes;
-                    before ??= [.. cells.Select(a => ram[a])];             // the text as drawn, on page 1
-                    if (f != poked)
-                    {
-                        poked = f;
-                        ram[on] = 1; ram[col] = (byte)(15 + (f & 1) * 2); ram[shift] = 0; ram[y] = 72;
-                        ram[frame] = 0; ram[tint] = 4; ram[changed] = 1;
-                    }
-                    return f >= from + 65;
-                },
-                bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, _ => false));
-            Assert.True(before is not null, "the demo did not reach GALAXY CLEAR");
-            int shown = r.U16("video.back") == 0x2000 ? 0 : 0x2000;     // page 1, or page 2 ($2000 on)
-            var wrong = cells.Where((a, i) => r.Ram.Bytes[a + shown] != before![i]).Select(a => $"${a + shown:X4}").ToList();
-            Assert.True(wrong.Count == 0, $"{wrong.Count} bytes of the text changed: {string.Join(" ", wrong.Take(10))}");
-        }
-
         private static string NameIn(CompileResult result, int address) =>
             result.Symbols.Where(s => s.Value <= address && !s.Key.Contains("._")).OrderByDescending(s => s.Value).Select(s => s.Key).FirstOrDefault() ?? "?";
 
@@ -192,76 +122,6 @@ public partial class ValidationTests
             ("tiles (video.look: star shapes 0-9, explosions 10-36, FF empty)", Rows(r.Ram, r.Address("video.look"), 240, 20, 0xFF)),
             ("tiles (video.tint)", Rows(r.Ram, r.Address("video.tint"), 240, 20, 0xFF)),
         ];
-
-        [Theory]
-        [InlineData(262)]
-        [InlineData(312)]
-        public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(int lines)
-        {
-            // Step 3: in the scripted game of the test above (with fire held 4 frames, not 12), a IIe at 60 Hz loses at
-            // most 3 ticks over 1,000 frames of play (poll() sees nearly every vertical blank): 50 ticks a second. Reports
-            // how many ticks drew the sprites, the time from a drawing to the page shown (the wait for the tick
-            // included), and the longest stretches without a poll() (between which callers).
-            var result = CompileGalaxyStarsForTheApple2();
-            const int from = 300, frames = 1000;
-            byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
-            byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
-            byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
-            Apple2Chips? chips = null;
-            int ticksAt = result.Symbols["video.frames"], renderAt = result.Symbols["sprites.render"], showAt = result.Symbols["video.show"];
-            int ticks = 0, renders = 0;
-            long renderStart = 0, renderMax = 0, renderSum = 0;
-            byte last = 0;
-            int pollAt = result.Symbols["video.poll"];
-            long lastPoll = 0; int lastCaller = 0;
-            string Name(int a) => NameIn(result, a);
-            var gaps = new Dictionary<string, (int Count, long Max)>();
-            bool Done(Run run)
-            {
-                long f = chips!.Frame;
-                if (run.Cpu.PC == pollAt && f >= from)
-                {
-                    int caller = (run.Ram.Bytes[0x101 + run.Cpu.SP] | run.Ram.Bytes[0x102 + run.Cpu.SP] << 8) - 2;
-                    long gap = run.Cpu.Cycles - lastPoll;
-                    if (gap > 4000 && lastPoll != 0)
-                    {
-                        string key = $"{Name(lastCaller)} -> {Name(caller)}";
-                        var g = gaps.GetValueOrDefault(key);
-                        gaps[key] = (g.Count + 1, Math.Max(g.Max, gap));
-                    }
-                    lastPoll = run.Cpu.Cycles; lastCaller = caller;
-                }
-                byte now = run.Ram.Bytes[ticksAt];
-                if (f >= from && f < from + frames)
-                {
-                    ticks += (byte)(now - last);
-                    if (run.Cpu.PC == renderAt) { renders++; renderStart = run.Cpu.Cycles; }
-                    if (run.Cpu.PC == showAt && renderStart != 0)
-                    {
-                        long c = run.Cpu.Cycles - renderStart;
-                        renderSum += c;
-                        renderMax = Math.Max(renderMax, c);
-                        renderStart = 0;
-                    }
-                }
-                last = now;
-                return f >= from + frames;
-            }
-            var r = Run.Of(result, maxCycles: (from + frames + 10) * (long)lines * Apple2Chips.LineCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
-                standIns: true, until: Done,
-                bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))) { FrameLines = lines });
-            foreach (var (k, v) in gaps.OrderByDescending(g => g.Value.Max).Take(5)) output.WriteLine($"{k}: {v.Count} x, max {v.Max}");
-            output.WriteLine($"{lines} lines: {ticks} ticks, {renders} drawings of the sprites, {renderSum / Math.Max(1, renders)} cycles on average, at most {renderMax}");
-            Assert.NotEqual(0x60, r.U8("score.time"));       // the game is played: the 4-frame press met a read of the title
-            Assert.Equal(0, r.U8("demo.on"));
-            // At 60 Hz nearly every tick is kept: the shared logic has no poll(), and between its calls to the front end
-            // it can run past a whole vertical blank (gaps.md). At 50 Hz a tick is a whole frame (20,280 cycles), and a run of heavy ticks
-            // (explosions over the sprites) can owe more than MAX_OWED: about 1% are lost.
-            if (lines == 262)
-                Assert.InRange(ticks, frames * 5 / 6 - 3, frames * 5 / 6);
-            else
-                Assert.InRange(ticks, frames * 98 / 100, frames);
-        }
 
         [FactWhen("GROUSY_REAL", "it runs Galaxy Stars in AppleWin and compares the screenshot")]
         public void Galaxy_stars_shows_its_scoring_page_in_applewin()
@@ -279,6 +139,149 @@ public partial class ValidationTests
             ExpectAppleWinScreenshot(output, disk, Path.Combine(work, "applewin"), expected, updateSeconds: 36, shotCount: 100,
                 hint: $". If the shots in {work} end before SCORING, AppleWin ran too slowly");
             Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
+        }
+
+        public sealed class Play(Xunit.Abstractions.ITestOutputHelper output)
+        {
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void Galaxy_stars_plays_a_scripted_game_on_the_apple2(bool iie)
+            {
+                // Step 2: fire on the title, then each direction of the joystick for 40 frames, without and with fire (a
+                // boost hurls hostiles off the playfield, so objects reach its edges); the emulator's index check fails the
+                // run on a bad index. The game is played (its galaxy is set and its time runs). Fire is held for 12 frames:
+                // while the logo builds, the title reads the controls only every 7 to 9 frames (gaps.md, "The ticks").
+                var result = CompileGalaxyStarsForTheApple2();
+                const int frames = 3000;
+                byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];        // up, right, down, left (the C64's bits)
+                byte Joystick(long f) => f < 100 ? (byte)0 : f < 112 ? (byte)16 : play[f / 40 % play.Length];
+                byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
+                Apple2Chips? chips = null;
+                var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
+                    standIns: true, until: _ => chips!.Frame >= frames,
+                    bus: b => chips = new Apple2Chips(b, iie, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))));
+                output.WriteLine(string.Join(" ", GalaxyApple2State(r)[0].Item2));
+                Assert.Empty(r.IndexErrors);
+                Assert.True(r.U8("input.has_stick") != 0);
+                Assert.Equal(0, r.U8("demo.on"));
+                Assert.InRange(r.U8("score.galaxy"), 1, 99);
+                Assert.NotEqual(0x60, r.U8("score.time"));
+            }
+
+            [Theory]
+            [InlineData(262)]
+            [InlineData(312)]
+            public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(int lines)
+            {
+                // Step 3: in the scripted game of the test above (with fire held 4 frames, not 12), a IIe at 60 Hz loses at
+                // most 3 ticks over 1,000 frames of play (poll() sees nearly every vertical blank): 50 ticks a second. Reports
+                // how many ticks drew the sprites, the time from a drawing to the page shown (the wait for the tick
+                // included), and the longest stretches without a poll() (between which callers).
+                var result = CompileGalaxyStarsForTheApple2();
+                const int from = 300, frames = 1000;
+                byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
+                byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
+                byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
+                Apple2Chips? chips = null;
+                int ticksAt = result.Symbols["video.frames"], renderAt = result.Symbols["sprites.render"], showAt = result.Symbols["video.show"];
+                int ticks = 0, renders = 0;
+                long renderStart = 0, renderMax = 0, renderSum = 0;
+                byte last = 0;
+                int pollAt = result.Symbols["video.poll"];
+                long lastPoll = 0; int lastCaller = 0;
+                string Name(int a) => NameIn(result, a);
+                var gaps = new Dictionary<string, (int Count, long Max)>();
+                bool Done(Run run)
+                {
+                    long f = chips!.Frame;
+                    if (run.Cpu.PC == pollAt && f >= from)
+                    {
+                        int caller = (run.Ram.Bytes[0x101 + run.Cpu.SP] | run.Ram.Bytes[0x102 + run.Cpu.SP] << 8) - 2;
+                        long gap = run.Cpu.Cycles - lastPoll;
+                        if (gap > 4000 && lastPoll != 0)
+                        {
+                            string key = $"{Name(lastCaller)} -> {Name(caller)}";
+                            var g = gaps.GetValueOrDefault(key);
+                            gaps[key] = (g.Count + 1, Math.Max(g.Max, gap));
+                        }
+                        lastPoll = run.Cpu.Cycles; lastCaller = caller;
+                    }
+                    byte now = run.Ram.Bytes[ticksAt];
+                    if (f >= from && f < from + frames)
+                    {
+                        ticks += (byte)(now - last);
+                        if (run.Cpu.PC == renderAt) { renders++; renderStart = run.Cpu.Cycles; }
+                        if (run.Cpu.PC == showAt && renderStart != 0)
+                        {
+                            long c = run.Cpu.Cycles - renderStart;
+                            renderSum += c;
+                            renderMax = Math.Max(renderMax, c);
+                            renderStart = 0;
+                        }
+                    }
+                    last = now;
+                    return f >= from + frames;
+                }
+                var r = Run.Of(result, maxCycles: (from + frames + 10) * (long)lines * Apple2Chips.LineCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
+                    standIns: true, until: Done,
+                    bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))) { FrameLines = lines });
+                foreach (var (k, v) in gaps.OrderByDescending(g => g.Value.Max).Take(5)) output.WriteLine($"{k}: {v.Count} x, max {v.Max}");
+                output.WriteLine($"{lines} lines: {ticks} ticks, {renders} drawings of the sprites, {renderSum / Math.Max(1, renders)} cycles on average, at most {renderMax}");
+                Assert.NotEqual(0x60, r.U8("score.time"));       // the game is played: the 4-frame press met a read of the title
+                Assert.Equal(0, r.U8("demo.on"));
+                // At 60 Hz nearly every tick is kept: the shared logic has no poll(), and between its calls to the front end
+                // it can run past a whole vertical blank (gaps.md). At 50 Hz a tick is a whole frame (20,280 cycles), and a run of heavy ticks
+                // (explosions over the sprites) can owe more than MAX_OWED: about 1% are lost.
+                if (lines == 262)
+                    Assert.InRange(ticks, frames * 5 / 6 - 3, frames * 5 / 6);
+                else
+                    Assert.InRange(ticks, frames * 98 / 100, frames);
+            }
+
+            [Fact]
+            public void Galaxy_stars_draws_galaxy_clear_over_the_sprites_on_the_apple2()
+            {
+                // The developer's choice: on the Apple II the game's messages are in front of the sprites, which would
+                // otherwise put back the tiles over them. In the demo's first GALAXY CLEAR (char rows 10 and 12), an object
+                // is moved over the text every frame for 60 frames (between byte columns 15 and 17, lines 83-100); then the
+                // page on show still has the text's bytes as drawn when the message appeared.
+                var result = CompileGalaxyStarsForTheApple2();
+                Apple2Chips? chips = null;
+                int clearAt = result.Symbols["game.galaxy_clear"];
+                int on = result.Symbols["sprites.on"], col = result.Symbols["sprites.col"], shift = result.Symbols["sprites.shift"],
+                    y = result.Symbols["sprites.y"], frame = result.Symbols["sprites.frame"], tint = result.Symbols["sprites.tint"],
+                    changed = result.Symbols["sprites.changed"];
+                static int Line(int l) => 0x2000 + 1024 * (l % 8) + 128 * (l / 8 % 8) + 40 * (l / 64);
+                // GALAXY CLEAR at row 10, columns 14-25; TIME BONUS at row 12, columns 12-21
+                var cells = new List<int>();
+                foreach (var (row, c0, c1) in new[] { (10, 14, 25), (12, 12, 21) })
+                    for (int l = 20 + 7 * (row - 1); l < 27 + 7 * (row - 1); l++)
+                        for (int c = c0; c <= c1; c++) cells.Add(Line(l) + c);
+                long from = -1, poked = -1;
+                byte[]? before = null;
+                var r = Run.Of(result, maxCycles: 9000 * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie: true),
+                    standIns: true, until: run =>
+                    {
+                        long f = chips!.Frame;
+                        if (from < 0 && run.Cpu.PC == clearAt) from = f;
+                        if (from < 0 || f < from + 5) return false;
+                        var ram = run.Ram.Bytes;
+                        before ??= [.. cells.Select(a => ram[a])];             // the text as drawn, on page 1
+                        if (f != poked)
+                        {
+                            poked = f;
+                            ram[on] = 1; ram[col] = (byte)(15 + (f & 1) * 2); ram[shift] = 0; ram[y] = 72;
+                            ram[frame] = 0; ram[tint] = 4; ram[changed] = 1;
+                        }
+                        return f >= from + 65;
+                    },
+                    bus: b => chips = new Apple2Chips(b, iie: true, _ => 0, _ => false));
+                Assert.True(before is not null, "the demo did not reach GALAXY CLEAR");
+                int shown = r.U16("video.back") == 0x2000 ? 0 : 0x2000;     // page 1, or page 2 ($2000 on)
+                var wrong = cells.Where((a, i) => r.Ram.Bytes[a + shown] != before![i]).Select(a => $"${a + shown:X4}").ToList();
+                Assert.True(wrong.Count == 0, $"{wrong.Count} bytes of the text changed: {string.Join(" ", wrong.Take(10))}");
+            }
         }
     }
 }

@@ -121,54 +121,6 @@ public partial class ValidationTests
             }
         }
 
-        [Theory]
-        [InlineData(262, 65, false, true, false)]       // a IIe at 60 Hz, at 50 Hz, and with frames nearer to the limit
-        [InlineData(312, 65, false, true, true)]
-        [InlineData(275, 65, false, true, false)]
-        [InlineData(300, 65, false, true, true)]
-        [InlineData(262, 65, true, true, false)]        // a IIgs: never, at either CPU speed
-        [InlineData(312, 65, true, true, false)]
-        [InlineData(262, 182, true, true, false)]
-        [InlineData(312, 182, true, true, false)]
-        [InlineData(312, 65, false, false, false)]      // a II+
-        public void Smashy_smashy_tells_a_50_hz_iie_on_the_apple2(int lines, int lineCycles, bool gs, bool iie, bool hz50)
-        {
-            var result = CompileSmashyForTheApple2();
-            int title = result.Symbols["attract.title"];
-            var r = Run.Of(result, maxCycles: 100L * lineCycles * lines, setup: ram => Apple2Chips.Rom(ram, iie, gs), standIns: true,
-                until: run => run.Cpu.PC == title,
-                bus: b => new Apple2Chips(b, iie, _ => 0, _ => false) { FrameLines = lines, CpuLineCycles = lineCycles, Gs = gs });
-            Assert.Equal(title, r.Cpu.PC);
-            Assert.Equal(iie, r.U8("video.has_vbl") != 0);
-            Assert.Equal(hz50, r.U8("video.hz50") != 0);
-        }
-
-        [Theory]
-        [InlineData(262, false, 250)]       // 50 ticks a second
-        [InlineData(312, false, 300)]       // 50
-        [InlineData(262, true, 250)]        // 50
-        [InlineData(312, true, 250)]        // 41.7
-        public void Smashy_smashy_counts_its_ticks_at_60_and_50_hz_on_the_apple2(int lines, bool gs, int expected)
-        {
-            // In 300 frames of play (5 seconds at 60 Hz, 6 at 50 Hz), with no input. The IIgs here has a IIe's speed.
-            var result = CompileSmashyForTheApple2();
-            Apple2Chips? chips = null;
-            int ticksAt = result.Symbols["video.frames"], ticks = 0;
-            byte last = 0;
-            Run.Of(result, maxCycles: 720L * Apple2Chips.LineCycles * lines, setup: ram => Apple2Chips.Rom(ram, true, gs), standIns: true,
-                until: run =>
-                {
-                    if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
-                    byte now = run.Ram.Bytes[ticksAt];
-                    if (chips!.Frame >= 400) ticks += (byte)(now - last);
-                    last = now;
-                    return chips.Frame >= 700;
-                },
-                bus: b => chips = new Apple2Chips(b, true, _ => 0, f => f is >= 60 and < 70) { FrameLines = lines, Gs = gs });
-            Assert.Equal(700, chips!.Frame);
-            Assert.Equal(expected, ticks);
-        }
-
         /// <summary>
         /// Plays smashy smashy, on a IIe with the keyboard (or a joystick) or on a II+ with a joystick: fire, pressed once a second, starts a game from the title and leaves a game
         /// over. Each game has a set seed, and the play script starts again with it and goes on by its ticks of play, not
@@ -212,195 +164,6 @@ public partial class ValidationTests
             byte Axis(int low, int high) => (byte)((Joystick() & low) != 0 ? 0 : (Joystick() & high) != 0 ? 255 : 128);
         }
 
-        [Theory]
-        [InlineData(true, 262)]
-        [InlineData(true, 312)]
-        [InlineData(false, 262)]
-        public void Smashy_smashy_plays_a_scripted_game_on_the_apple2(bool iie, int lines)
-        {
-            // V1 batch 4, step 4: the Apple II known result (question 189): the shared logic's state after 2,000 ticks of
-            // play with a set seed and input script. Not the picture, which depends on which ticks are drawn: the test
-            // of the sprites checks it, and the AppleWin screenshot. The same on a II+ with the joystick as on a IIe with
-            // the keys, at 60 or 50 Hz.
-            var result = CompileSmashyForTheApple2();
-            const int playTicks = 2000;
-            int tick = result.Symbols["score.tick"], ticks = 0;
-            var r = PlaySmashyOnTheApple2(result, 9000, run => run.Cpu.PC == tick && ++ticks == playTicks, iie, lines: lines);
-            Assert.Equal(!iie, r.U8("input.has_stick") != 0);
-            Assert.Equal(playTicks, ticks);
-            Assert.Empty(r.IndexErrors);
-            Expect(Path.Combine(FindExample("smashy-smashy"), "expected", $"apple2-tick-{playTicks}.txt"),
-                $"Smashy smashy on the Apple II after {playTicks} ticks of play in the emulator", SmashyState(r));
-        }
-
-        [Theory]
-        [InlineData(true, false)]
-        [InlineData(false, false)]
-        [InlineData(true, true)]
-        [InlineData(false, true)]
-        public void Smashy_smashy_seeds_each_game_from_the_time_of_the_press_on_the_apple2(bool iie, bool keyFirst)
-        {
-            // V1 batch 4's review, finding 2: the state at the start of a game, before any test sets it. Presses on the
-            // title at 8 times inside one tick (the button goes down at a cycle, not at a frame), and then one 256 reads
-            // of the controls later than the first, when the count of the reads is the same again. Also with a key
-            // pressed before fire in the same tick: only fire's time counts.
-            var result = CompileSmashyForTheApple2();
-            int read = result.Symbols["input.read"], newGame = result.Symbols["game.new_game"];
-
-            // Fire goes down `after` cycles after the read numbered `reads` starts.
-            (string State, byte Reads) Start(int reads, int after)
-            {
-                Apple2Chips? chips = null;
-                int count = 0;
-                long press = long.MaxValue, keyPress = long.MaxValue;
-                string? state = null;
-                byte seed = 0;
-                Cpu6502? cpu = null;
-                Run.Of(result, maxCycles: 900L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
-                    until: run =>
-                    {
-                        cpu = run.Cpu;
-                        if (run.Cpu.PC == read && ++count == reads) (keyPress, press) = (run.Cpu.Cycles + 5_000, run.Cpu.Cycles + after);
-                        if (run.Cpu.PC != newGame) return false;
-                        state = string.Join("/", new[] { "x", "a", "b", "c" }.Select(n => run.U8("levelgen.rnd_" + n)));
-                        seed = run.U8("input.seed");
-                        return true;
-                    },
-                    bus: b => chips = new Apple2Chips(b, iie,
-                        _ => keyFirst && cpu is not null && cpu.Cycles >= keyPress ? SpaceKey : (byte)0,
-                        _ => cpu is not null && cpu.Cycles >= press));
-                Assert.NotNull(state);
-                return (state, seed);
-            }
-
-            // The title's wait is the last part of a tick (20,436 cycles on average): the presses are in it, 600 cycles apart.
-            var inTick = Enumerable.Range(0, 8).Select(i => Start(40, 12_000 + 600 * i)).ToArray();
-            var later = Start(40 + 256, 12_000);
-            output.WriteLine($"iie {iie}, a key first {keyFirst}: {string.Join(", ", inTick.Select(s => s.State))}; 256 reads later: {later.State}");
-            Assert.Single(inTick.Select(s => s.Reads).Append(later.Reads).Distinct());      // the count of the reads does not tell them apart
-            Assert.Equal(9, inTick.Select(s => s.State).Append(later.State).Distinct().Count());
-        }
-
-        [Theory]
-        [InlineData(1)]
-        [InlineData(5)]
-        [InlineData(9)]
-        public void Smashy_smashy_keeps_its_speed_on_a_2plus_with_a_joystick(int level)
-        {
-            // V1 batch 4's review, finding 1: a II+ estimates the time of each tick, and reading the joystick, which it
-            // needs, is part of it. A scripted game from each level: within 4% of 50 ticks a second (20,436 cycles a
-            // tick; the best estimates are whole units, and one a tick is 1.6%), and video.spent never wraps around.
-            var result = CompileSmashyForTheApple2();
-            int tick = result.Symbols["score.tick"], load = result.Symbols["game.load_level"], spentAt = result.Symbols["video.spent"];
-            long lastTick = -1, playCycles = 0;
-            int playTicks = 0, drawings = 0, render = result.Symbols["sprites.render"], most = 0;
-            bool playing = false;
-            byte spent = 0;
-            var wraps = new List<string>();
-            var r = PlaySmashyOnTheApple2(result, 2500, run =>
-            {
-                int pc = run.Cpu.PC;
-                byte now = run.Ram.Bytes[spentAt];
-                // The estimates add at most 28 (the logic); anything that small and upwards past 255 is a wrap.
-                if (playing && now < spent && (byte)(now - spent) <= 28) wraps.Add($"{spent} to {now}");
-                spent = now;
-                if (playing) most = Math.Max(most, now);
-                if (pc == load)
-                {
-                    run.Ram.Bytes[result.Symbols["score.level"]] = (byte)level;
-                    playing = false;
-                }
-                if (pc == render && playing) drawings++;
-                if (pc == tick)
-                {
-                    // Not the first tick after READY?, or after a pause, a game over or the title
-                    if (playing && run.Cpu.Cycles - lastTick < 200_000) (playCycles, playTicks) = (playCycles + run.Cpu.Cycles - lastTick, playTicks + 1);
-                    (playing, lastTick) = (true, run.Cpu.Cycles);
-                }
-                return false;
-            }, iie: false);
-            long cycles = playCycles / Math.Max(playTicks, 1);
-            output.WriteLine($"level {level}: {playTicks} ticks of play, {cycles} cycles a tick, {1_022_727.0 / cycles:F1} a second, "
-                + $"{drawings} drawings, spent at most {most}");
-            Assert.NotEqual(0, r.U8("input.has_stick"));
-            Assert.True(playTicks > 900, $"only {playTicks} ticks of play");
-            Assert.Empty(wraps);
-            Assert.InRange(cycles, 20_436 * 96 / 100, 20_436 * 104 / 100);
-            Assert.True(drawings * 3 >= playTicks, $"{drawings} drawings in {playTicks} ticks");
-            Assert.Empty(r.IndexErrors);
-        }
-
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void Smashy_smashy_reads_the_joystick_on_both_sides_of_its_limits_on_the_apple2(bool iie)
-        {
-            // V1 batch 4's review: the game's own reads of the joystick (on the title, each tick), at each position near
-            // the limits, 64 and 192, and at the ends, on one axis, with the other at 0, 128 and 255. So one axis's timer
-            // often stops before the other's. A pass of the loop is 3 counts, so a limit is right within 4. The game does
-            // not use up, so up's limit is checked only by the look for a joystick at the start, below.
-            var result = CompileSmashyForTheApple2();
-            int read = result.Symbols["input.read"];
-            int[] near = [0, 1, .. Enumerable.Range(52, 25), 128, .. Enumerable.Range(180, 25), 254, 255];
-            int[] others = [0, 128, 255];
-            var cases = (from other in others from v in near select (X: v, Y: other))
-                .Concat(from other in others from v in near select (X: other, Y: v)).ToArray();
-            (int X, int Y) at = (128, 128);
-            int reads = 0;
-            var held = new List<byte>();
-            var r = Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
-                until: run =>
-                {
-                    if (run.Cpu.PC != read) return false;
-                    if (++reads > 1) held.Add(run.U8("input.held"));
-                    if (reads <= cases.Length) at = cases[reads - 1];
-                    return reads > cases.Length;
-                },
-                bus: b => new Apple2Chips(b, iie, _ => 0, _ => false, _ => ((byte)at.X, (byte)at.Y)));
-            Assert.NotEqual(0, r.U8("input.has_stick"));
-            Assert.Equal(cases.Length, held.Count);
-            var wrong = new List<string>();
-            void Check((int X, int Y) c, int v, int bit, bool on, bool off, int got)
-            {
-                if (on && (got & bit) == 0) wrong.Add($"{c}: ${got:X2}, without ${bit:X2} (at {v})");
-                if (off && (got & bit) != 0) wrong.Add($"{c}: ${got:X2}, with ${bit:X2} (at {v})");
-            }
-            foreach (var (c, got) in cases.Zip(held))
-            {
-                Check(c, c.X, Left, c.X <= 60, c.X >= 68, got);
-                Check(c, c.X, Right, c.X >= 200, c.X <= 188, got);
-                Check(c, c.Y, Down, c.Y >= 200, c.Y <= 188, got);
-            }
-            Assert.Empty(wrong);
-            string Limits(Func<(int X, int Y), int> axis, Func<(int X, int Y), int> other, int bit, bool low) =>
-                string.Join("/", others.Select(o =>
-                {
-                    var on = cases.Zip(held).Where(p => other(p.First) == o && (p.Second & bit) != 0).Select(p => axis(p.First));
-                    return low ? on.Max() : on.Min();
-                }));
-            output.WriteLine($"iie {iie}: left to {Limits(c => c.X, c => c.Y, Left, true)}, right from "
-                + $"{Limits(c => c.X, c => c.Y, Right, false)}, down from {Limits(c => c.Y, c => c.X, Down, false)} (the other axis at 0/128/255)");
-        }
-
-        [Theory]
-        [InlineData(128, 128, true)]
-        [InlineData(68, 68, true)]
-        [InlineData(188, 188, true)]
-        [InlineData(60, 128, false)]
-        [InlineData(128, 60, false)]
-        [InlineData(200, 128, false)]
-        [InlineData(128, 200, false)]
-        public void Smashy_smashy_uses_a_joystick_that_starts_near_its_centre_on_the_apple2(int x, int y, bool used)
-        {
-            // Between the limits on both axes at the start (up's limit too), or it is not there.
-            var result = CompileSmashyForTheApple2();
-            int read = result.Symbols["input.read"];
-            var r = Run.Of(result, maxCycles: 100L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, false), standIns: true,
-                until: run => run.Cpu.PC == read, bus: b => new Apple2Chips(b, false, _ => 0, _ => false, _ => ((byte)x, (byte)y)));
-            Assert.Equal(read, r.Cpu.PC);
-            Assert.Equal(used, r.U8("input.has_stick") != 0);
-        }
-
         private const byte LeftKey = 0x08, DownKey = 0x0A, RightKey = 0x15, EscKey = 0x1B, SpaceKey = 0x20, Again = 0x80;
         private const byte EscBit = 0x20;
         private const byte OpenApple = 1, SolidApple = 2;
@@ -435,178 +198,6 @@ public partial class ValidationTests
         {
             var got = ReadKeys(result, true, [.. steps.SelectMany(s => Enumerable.Repeat((s.Key, s.Apple), s.Reads))]);
             Assert.Equal(steps.SelectMany(s => Enumerable.Range(0, s.Reads).Select(i => ((byte)s.Held, (byte)(i == 0 ? s.Pressed : 0)))), got);
-        }
-
-        [Theory]
-        [InlineData(OpenApple)]
-        [InlineData(SolidApple)]
-        public void Smashy_smashy_takes_an_apple_key_with_each_arrow_on_the_apple2(byte apple)
-        {
-            // Fire is read apart from the keyboard, so it and a key are both held, whichever is pressed first, and
-            // neither hides the other.
-            var result = CompileSmashyForTheApple2();
-            foreach (var (key, bit) in new[] { (LeftKey, (int)Left), (RightKey, Right), (DownKey, Down) })
-            {
-                CheckKeys(result,
-                    (key, 0, 3, bit, bit),
-                    (key, apple, 3, bit | Fire, Fire),          // the key first
-                    (key, 0, 3, bit, 0),
-                    (key, apple, 3, bit | Fire, Fire),          // fire again, with the key down all the time
-                    (0, apple, 3, Fire, 0),                     // the key let go
-                    (key, apple, 3, bit | Fire, bit),           // fire first
-                    (key, 0, 3, bit, 0),
-                    (0, 0, 3, 0, 0),
-                    (key, apple, 3, bit | Fire, bit | Fire),    // both between two reads
-                    (0, 0, 1, 0, 0));
-            }
-            CheckKeys(result,
-                (RightKey, apple, 3, Right | Fire, Right | Fire),
-                (LeftKey, apple, 3, Left | Fire, Left),         // another arrow while fire is held
-                (LeftKey, OpenApple | SolidApple, 3, Left | Fire, 0),   // the other Apple key too: still held
-                (LeftKey, (byte)(apple ^ 3), 3, Left | Fire, 0));
-            // Esc once in each run: a second press ends the pause, which clears what was pressed.
-            CheckKeys(result, (EscKey, 0, 3, EscBit, EscBit), (EscKey, apple, 3, EscBit | Fire, Fire), (0, apple, 3, Fire, 0));
-            CheckKeys(result, (0, apple, 3, Fire, Fire), (EscKey, apple, 3, EscBit | Fire, EscBit), (EscKey, 0, 3, EscBit, 0));
-        }
-
-        [Fact]
-        public void Smashy_smashy_ignores_the_space_bar_on_the_apple2()
-        {
-            // It is like any key that is not a control: alone, with fire, again (a press or a repeat), and after an
-            // arrow still down, which it hides.
-            var result = CompileSmashyForTheApple2();
-            CheckKeys(result,
-                (SpaceKey, 0, 3, 0, 0),
-                (SpaceKey | Again, 0, 1, 0, 0),
-                (SpaceKey, OpenApple, 3, Fire, Fire),
-                (SpaceKey, 0, 3, 0, 0),
-                (RightKey, 0, 3, Right, Right),
-                (SpaceKey, 0, 12, 0, 0),
-                (SpaceKey | Again, 0, 1, 0, 0),
-                (LeftKey, 0, 3, Left, Left),
-                (0, 0, 1, 0, 0));
-            // A II+ shows a press in one read, and no key held.
-            Assert.Equal([(Right, Right), (0, 0), (0, 0), (0, 0), (Fire, Fire)],
-                ReadKeys(result, false, [(RightKey, 0), (RightKey, 0), (SpaceKey, 0), (SpaceKey, 0), (SpaceKey, OpenApple)]));
-        }
-
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void Smashy_smashy_does_not_start_a_game_with_the_space_bar_on_the_apple2(bool iie)
-        {
-            // On the title it does nothing, held or pressed again. Solid Apple (button 1) then starts a game.
-            var result = CompileSmashyForTheApple2();
-            Apple2Chips? chips = null;
-            long started = -1;
-            Run.Of(result, maxCycles: 300L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
-                until: run =>
-                {
-                    if (run.Cpu.PC != result.Symbols["game.new_game"]) return false;
-                    started = chips!.Frame;
-                    return true;
-                },
-                bus: b => chips = new Apple2Chips(b, iie, f => f < 60 ? (byte)0 : f % 30 == 0 ? (byte)(SpaceKey | Again) : SpaceKey,
-                    _ => false, button1: f => f >= 200));
-            Assert.InRange(started, 200, 205);
-        }
-
-        [Fact]
-        public void Smashy_smashy_jumps_as_high_as_its_apple_key_is_held_on_the_apple2()
-        {
-            // In play, with the right arrow down: a whole jump, then one whose Apple key is let go after 10 ticks, then
-            // one where the arrow changes to left for 10 ticks as it rises. The last is as high as the first: an arrow
-            // pressed during a jump turns it and does not end it. The level is only its floor, with no enemies, and the
-            // player starts near its left edge.
-            const byte grounded = 0, rising = 1, dead = 6;
-            var result = CompileSmashyForTheApple2();
-            int read = result.Symbols["input.read"];
-            Apple2Chips? chips = null;
-            byte key = RightKey, last = grounded;
-            bool fire = false;
-            int reads = 0, ground = 0, up = 0, lastX = 0;
-            var jumps = new List<(int Height, int Across, int Back)>();
-            (int X, int Y) start = (0, 0);
-            Run.Of(result, maxCycles: 1200L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
-                until: run =>
-                {
-                    if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
-                    if (run.Cpu.PC != read || chips!.Frame < 400) return false;
-                    if (reads++ == 0)
-                    {
-                        Array.Clear(run.Ram.Bytes, run.Address("tilemap.tiles"), 11 * 20);
-                        (run.Ram.Bytes[run.Address("actors.x")], run.Ram.Bytes[run.Address("actors.x") + 6]) = (20, 0);
-                        for (int i = 1; i <= 5; i++)
-                        {
-                            run.Ram.Bytes[run.Address("actors.state") + i] = dead;
-                            run.Ram.Bytes[run.Address("enemies.respawn_timer") + i] = 200;
-                        }
-                    }
-                    byte state = run.U8("actors.state");
-                    int x = run.U16At("actors.x", 0, 6), y = run.U8("actors.y");
-                    if (state == rising && last != rising)
-                    {
-                        jumps.Add((0, 0, 0));
-                        (start, up) = ((lastX, y), 0);
-                    }
-                    if (state == rising)
-                    {
-                        up++;
-                        var j = jumps[^1];
-                        jumps[^1] = (Math.Max(j.Height, start.Y - y), x - start.X, j.Back + Math.Max(0, lastX - x));
-                    }
-                    ground = state == grounded ? ground + 1 : 0;
-                    (last, lastX) = (state, x);
-                    if (ground == 5) fire = true;
-                    else if (state != rising && ground == 0 || jumps.Count == 2 && state == rising && up >= 10) fire = false;
-                    key = jumps.Count == 3 && up is >= 10 and < 20 ? LeftKey : RightKey;
-                    return jumps.Count == 3 && state != rising;
-                },
-                bus: b => chips = new Apple2Chips(b, true, _ => key, f => f is >= 60 and < 70 || fire));
-            output.WriteLine(string.Join(", ", jumps));
-            Assert.Equal(3, jumps.Count);
-            Assert.InRange(jumps[0].Height, 90, 96);                    // player.JUMP_HEIGHT is 96
-            Assert.InRange(jumps[0].Across, 50, 60);                    // 1.5 px a tick for about 38 ticks
-            Assert.Equal(0, jumps[0].Back);
-            Assert.InRange(jumps[1].Height, 10, jumps[0].Height / 2);
-            Assert.InRange(jumps[2].Height, jumps[0].Height - 3, jumps[0].Height + 3);
-            Assert.InRange(jumps[2].Back, 10, 20);                      // 10 ticks to the left
-        }
-
-        [Fact]
-        public void Smashy_smashy_makes_each_burst_of_noise_different_on_the_apple2()
-        {
-            // V1 batch 4's review: the noise of a cracked tile, in a burst on each of 8 ticks, gave the same clicks on
-            // every tick. Here the ROM page it reads has set random bytes, and no two bursts have the same times between
-            // their clicks. Nothing here hears it.
-            var result = CompileSmashyForTheApple2();
-            int tick = result.Symbols["score.tick"], step = result.Symbols["sound.step"];
-            Apple2Chips? chips = null;
-            var starts = new List<int>();   // the clicks made before each burst, and after the last
-            int ticks = 0;
-            Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, standIns: true,
-                setup: ram =>
-                {
-                    Apple2Chips.Rom(ram, true);
-                    var random = new Random(1);
-                    for (int i = 0; i < 256; i++) ram.Bytes[0xF900 + i] = (byte)random.Next(256);
-                },
-                until: run =>
-                {
-                    if (run.Cpu.PC == tick && ++ticks == 5) run.Ram.Bytes[result.Symbols["sound.request"]] = 1 + 1;   // DAMAGE
-                    if (run.Cpu.PC == step && ticks >= 5) starts.Add(chips!.Clicks.Count);
-                    return starts.Count == 9;
-                },
-                bus: b => chips = new Apple2Chips(b, true, _ => 0, f => f is >= 60 and < 70));
-            Assert.Equal(9, starts.Count);
-            var spacings = Enumerable.Range(0, 8).Select(i =>
-            {
-                var clicks = chips!.Clicks.GetRange(starts[i], starts[i + 1] - starts[i]);
-                return string.Join(" ", clicks.Zip(clicks.Skip(1), (a, b) => b - a));
-            }).ToArray();
-            output.WriteLine(string.Join("; ", spacings));
-            Assert.All(spacings, s => Assert.Contains(" ", s));     // at least three clicks
-            Assert.Equal(8, spacings.Distinct().Count());
         }
 
         private static int HiresLine(int y) => 0x2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64);
@@ -925,5 +516,419 @@ public partial class ValidationTests
             }
         }
 
+        public sealed class Keys(Xunit.Abstractions.ITestOutputHelper output)
+        {
+            [Theory]
+            [InlineData(1)]
+            [InlineData(5)]
+            [InlineData(9)]
+            public void Smashy_smashy_keeps_its_speed_on_a_2plus_with_a_joystick(int level)
+            {
+                // V1 batch 4's review, finding 1: a II+ estimates the time of each tick, and reading the joystick, which it
+                // needs, is part of it. A scripted game from each level: within 4% of 50 ticks a second (20,436 cycles a
+                // tick; the best estimates are whole units, and one a tick is 1.6%), and video.spent never wraps around.
+                var result = CompileSmashyForTheApple2();
+                int tick = result.Symbols["score.tick"], load = result.Symbols["game.load_level"], spentAt = result.Symbols["video.spent"];
+                long lastTick = -1, playCycles = 0;
+                int playTicks = 0, drawings = 0, render = result.Symbols["sprites.render"], most = 0;
+                bool playing = false;
+                byte spent = 0;
+                var wraps = new List<string>();
+                var r = PlaySmashyOnTheApple2(result, 2500, run =>
+                {
+                    int pc = run.Cpu.PC;
+                    byte now = run.Ram.Bytes[spentAt];
+                    // The estimates add at most 28 (the logic); anything that small and upwards past 255 is a wrap.
+                    if (playing && now < spent && (byte)(now - spent) <= 28) wraps.Add($"{spent} to {now}");
+                    spent = now;
+                    if (playing) most = Math.Max(most, now);
+                    if (pc == load)
+                    {
+                        run.Ram.Bytes[result.Symbols["score.level"]] = (byte)level;
+                        playing = false;
+                    }
+                    if (pc == render && playing) drawings++;
+                    if (pc == tick)
+                    {
+                        // Not the first tick after READY?, or after a pause, a game over or the title
+                        if (playing && run.Cpu.Cycles - lastTick < 200_000) (playCycles, playTicks) = (playCycles + run.Cpu.Cycles - lastTick, playTicks + 1);
+                        (playing, lastTick) = (true, run.Cpu.Cycles);
+                    }
+                    return false;
+                }, iie: false);
+                long cycles = playCycles / Math.Max(playTicks, 1);
+                output.WriteLine($"level {level}: {playTicks} ticks of play, {cycles} cycles a tick, {1_022_727.0 / cycles:F1} a second, "
+                    + $"{drawings} drawings, spent at most {most}");
+                Assert.NotEqual(0, r.U8("input.has_stick"));
+                Assert.True(playTicks > 900, $"only {playTicks} ticks of play");
+                Assert.Empty(wraps);
+                Assert.InRange(cycles, 20_436 * 96 / 100, 20_436 * 104 / 100);
+                Assert.True(drawings * 3 >= playTicks, $"{drawings} drawings in {playTicks} ticks");
+                Assert.Empty(r.IndexErrors);
+            }
+
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void Smashy_smashy_reads_the_joystick_on_both_sides_of_its_limits_on_the_apple2(bool iie)
+            {
+                // V1 batch 4's review: the game's own reads of the joystick (on the title, each tick), at each position near
+                // the limits, 64 and 192, and at the ends, on one axis, with the other at 0, 128 and 255. So one axis's timer
+                // often stops before the other's. A pass of the loop is 3 counts, so a limit is right within 4. The game does
+                // not use up, so up's limit is checked only by the look for a joystick at the start, below.
+                var result = CompileSmashyForTheApple2();
+                int read = result.Symbols["input.read"];
+                int[] near = [0, 1, .. Enumerable.Range(52, 25), 128, .. Enumerable.Range(180, 25), 254, 255];
+                int[] others = [0, 128, 255];
+                var cases = (from other in others from v in near select (X: v, Y: other))
+                    .Concat(from other in others from v in near select (X: other, Y: v)).ToArray();
+                (int X, int Y) at = (128, 128);
+                int reads = 0;
+                var held = new List<byte>();
+                var r = Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
+                    until: run =>
+                    {
+                        if (run.Cpu.PC != read) return false;
+                        if (++reads > 1) held.Add(run.U8("input.held"));
+                        if (reads <= cases.Length) at = cases[reads - 1];
+                        return reads > cases.Length;
+                    },
+                    bus: b => new Apple2Chips(b, iie, _ => 0, _ => false, _ => ((byte)at.X, (byte)at.Y)));
+                Assert.NotEqual(0, r.U8("input.has_stick"));
+                Assert.Equal(cases.Length, held.Count);
+                var wrong = new List<string>();
+                void Check((int X, int Y) c, int v, int bit, bool on, bool off, int got)
+                {
+                    if (on && (got & bit) == 0) wrong.Add($"{c}: ${got:X2}, without ${bit:X2} (at {v})");
+                    if (off && (got & bit) != 0) wrong.Add($"{c}: ${got:X2}, with ${bit:X2} (at {v})");
+                }
+                foreach (var (c, got) in cases.Zip(held))
+                {
+                    Check(c, c.X, Left, c.X <= 60, c.X >= 68, got);
+                    Check(c, c.X, Right, c.X >= 200, c.X <= 188, got);
+                    Check(c, c.Y, Down, c.Y >= 200, c.Y <= 188, got);
+                }
+                Assert.Empty(wrong);
+                string Limits(Func<(int X, int Y), int> axis, Func<(int X, int Y), int> other, int bit, bool low) =>
+                    string.Join("/", others.Select(o =>
+                    {
+                        var on = cases.Zip(held).Where(p => other(p.First) == o && (p.Second & bit) != 0).Select(p => axis(p.First));
+                        return low ? on.Max() : on.Min();
+                    }));
+                output.WriteLine($"iie {iie}: left to {Limits(c => c.X, c => c.Y, Left, true)}, right from "
+                    + $"{Limits(c => c.X, c => c.Y, Right, false)}, down from {Limits(c => c.Y, c => c.X, Down, false)} (the other axis at 0/128/255)");
+            }
+
+            [Theory]
+            [InlineData(128, 128, true)]
+            [InlineData(68, 68, true)]
+            [InlineData(188, 188, true)]
+            [InlineData(60, 128, false)]
+            [InlineData(128, 60, false)]
+            [InlineData(200, 128, false)]
+            [InlineData(128, 200, false)]
+            public void Smashy_smashy_uses_a_joystick_that_starts_near_its_centre_on_the_apple2(int x, int y, bool used)
+            {
+                // Between the limits on both axes at the start (up's limit too), or it is not there.
+                var result = CompileSmashyForTheApple2();
+                int read = result.Symbols["input.read"];
+                var r = Run.Of(result, maxCycles: 100L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, false), standIns: true,
+                    until: run => run.Cpu.PC == read, bus: b => new Apple2Chips(b, false, _ => 0, _ => false, _ => ((byte)x, (byte)y)));
+                Assert.Equal(read, r.Cpu.PC);
+                Assert.Equal(used, r.U8("input.has_stick") != 0);
+            }
+
+            [Theory]
+            [InlineData(OpenApple)]
+            [InlineData(SolidApple)]
+            public void Smashy_smashy_takes_an_apple_key_with_each_arrow_on_the_apple2(byte apple)
+            {
+                // Fire is read apart from the keyboard, so it and a key are both held, whichever is pressed first, and
+                // neither hides the other.
+                var result = CompileSmashyForTheApple2();
+                foreach (var (key, bit) in new[] { (LeftKey, (int)Left), (RightKey, Right), (DownKey, Down) })
+                {
+                    CheckKeys(result,
+                        (key, 0, 3, bit, bit),
+                        (key, apple, 3, bit | Fire, Fire),          // the key first
+                        (key, 0, 3, bit, 0),
+                        (key, apple, 3, bit | Fire, Fire),          // fire again, with the key down all the time
+                        (0, apple, 3, Fire, 0),                     // the key let go
+                        (key, apple, 3, bit | Fire, bit),           // fire first
+                        (key, 0, 3, bit, 0),
+                        (0, 0, 3, 0, 0),
+                        (key, apple, 3, bit | Fire, bit | Fire),    // both between two reads
+                        (0, 0, 1, 0, 0));
+                }
+                CheckKeys(result,
+                    (RightKey, apple, 3, Right | Fire, Right | Fire),
+                    (LeftKey, apple, 3, Left | Fire, Left),         // another arrow while fire is held
+                    (LeftKey, OpenApple | SolidApple, 3, Left | Fire, 0),   // the other Apple key too: still held
+                    (LeftKey, (byte)(apple ^ 3), 3, Left | Fire, 0));
+                // Esc once in each run: a second press ends the pause, which clears what was pressed.
+                CheckKeys(result, (EscKey, 0, 3, EscBit, EscBit), (EscKey, apple, 3, EscBit | Fire, Fire), (0, apple, 3, Fire, 0));
+                CheckKeys(result, (0, apple, 3, Fire, Fire), (EscKey, apple, 3, EscBit | Fire, EscBit), (EscKey, 0, 3, EscBit, 0));
+            }
+
+            [Fact]
+            public void Smashy_smashy_ignores_the_space_bar_on_the_apple2()
+            {
+                // It is like any key that is not a control: alone, with fire, again (a press or a repeat), and after an
+                // arrow still down, which it hides.
+                var result = CompileSmashyForTheApple2();
+                CheckKeys(result,
+                    (SpaceKey, 0, 3, 0, 0),
+                    (SpaceKey | Again, 0, 1, 0, 0),
+                    (SpaceKey, OpenApple, 3, Fire, Fire),
+                    (SpaceKey, 0, 3, 0, 0),
+                    (RightKey, 0, 3, Right, Right),
+                    (SpaceKey, 0, 12, 0, 0),
+                    (SpaceKey | Again, 0, 1, 0, 0),
+                    (LeftKey, 0, 3, Left, Left),
+                    (0, 0, 1, 0, 0));
+                // A II+ shows a press in one read, and no key held.
+                Assert.Equal([(Right, Right), (0, 0), (0, 0), (0, 0), (Fire, Fire)],
+                    ReadKeys(result, false, [(RightKey, 0), (RightKey, 0), (SpaceKey, 0), (SpaceKey, 0), (SpaceKey, OpenApple)]));
+            }
+
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void Smashy_smashy_does_not_start_a_game_with_the_space_bar_on_the_apple2(bool iie)
+            {
+                // On the title it does nothing, held or pressed again. Solid Apple (button 1) then starts a game.
+                var result = CompileSmashyForTheApple2();
+                Apple2Chips? chips = null;
+                long started = -1;
+                Run.Of(result, maxCycles: 300L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
+                    until: run =>
+                    {
+                        if (run.Cpu.PC != result.Symbols["game.new_game"]) return false;
+                        started = chips!.Frame;
+                        return true;
+                    },
+                    bus: b => chips = new Apple2Chips(b, iie, f => f < 60 ? (byte)0 : f % 30 == 0 ? (byte)(SpaceKey | Again) : SpaceKey,
+                        _ => false, button1: f => f >= 200));
+                Assert.InRange(started, 200, 205);
+            }
+
+            [Fact]
+            public void Smashy_smashy_jumps_as_high_as_its_apple_key_is_held_on_the_apple2()
+            {
+                // In play, with the right arrow down: a whole jump, then one whose Apple key is let go after 10 ticks, then
+                // one where the arrow changes to left for 10 ticks as it rises. The last is as high as the first: an arrow
+                // pressed during a jump turns it and does not end it. The level is only its floor, with no enemies, and the
+                // player starts near its left edge.
+                const byte grounded = 0, rising = 1, dead = 6;
+                var result = CompileSmashyForTheApple2();
+                int read = result.Symbols["input.read"];
+                Apple2Chips? chips = null;
+                byte key = RightKey, last = grounded;
+                bool fire = false;
+                int reads = 0, ground = 0, up = 0, lastX = 0;
+                var jumps = new List<(int Height, int Across, int Back)>();
+                (int X, int Y) start = (0, 0);
+                Run.Of(result, maxCycles: 1200L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, true), standIns: true,
+                    until: run =>
+                    {
+                        if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
+                        if (run.Cpu.PC != read || chips!.Frame < 400) return false;
+                        if (reads++ == 0)
+                        {
+                            Array.Clear(run.Ram.Bytes, run.Address("tilemap.tiles"), 11 * 20);
+                            (run.Ram.Bytes[run.Address("actors.x")], run.Ram.Bytes[run.Address("actors.x") + 6]) = (20, 0);
+                            for (int i = 1; i <= 5; i++)
+                            {
+                                run.Ram.Bytes[run.Address("actors.state") + i] = dead;
+                                run.Ram.Bytes[run.Address("enemies.respawn_timer") + i] = 200;
+                            }
+                        }
+                        byte state = run.U8("actors.state");
+                        int x = run.U16At("actors.x", 0, 6), y = run.U8("actors.y");
+                        if (state == rising && last != rising)
+                        {
+                            jumps.Add((0, 0, 0));
+                            (start, up) = ((lastX, y), 0);
+                        }
+                        if (state == rising)
+                        {
+                            up++;
+                            var j = jumps[^1];
+                            jumps[^1] = (Math.Max(j.Height, start.Y - y), x - start.X, j.Back + Math.Max(0, lastX - x));
+                        }
+                        ground = state == grounded ? ground + 1 : 0;
+                        (last, lastX) = (state, x);
+                        if (ground == 5) fire = true;
+                        else if (state != rising && ground == 0 || jumps.Count == 2 && state == rising && up >= 10) fire = false;
+                        key = jumps.Count == 3 && up is >= 10 and < 20 ? LeftKey : RightKey;
+                        return jumps.Count == 3 && state != rising;
+                    },
+                    bus: b => chips = new Apple2Chips(b, true, _ => key, f => f is >= 60 and < 70 || fire));
+                output.WriteLine(string.Join(", ", jumps));
+                Assert.Equal(3, jumps.Count);
+                Assert.InRange(jumps[0].Height, 90, 96);                    // player.JUMP_HEIGHT is 96
+                Assert.InRange(jumps[0].Across, 50, 60);                    // 1.5 px a tick for about 38 ticks
+                Assert.Equal(0, jumps[0].Back);
+                Assert.InRange(jumps[1].Height, 10, jumps[0].Height / 2);
+                Assert.InRange(jumps[2].Height, jumps[0].Height - 3, jumps[0].Height + 3);
+                Assert.InRange(jumps[2].Back, 10, 20);                      // 10 ticks to the left
+            }
+
+            [Fact]
+            public void Smashy_smashy_makes_each_burst_of_noise_different_on_the_apple2()
+            {
+                // V1 batch 4's review: the noise of a cracked tile, in a burst on each of 8 ticks, gave the same clicks on
+                // every tick. Here the ROM page it reads has set random bytes, and no two bursts have the same times between
+                // their clicks. Nothing here hears it.
+                var result = CompileSmashyForTheApple2();
+                int tick = result.Symbols["score.tick"], step = result.Symbols["sound.step"];
+                Apple2Chips? chips = null;
+                var starts = new List<int>();   // the clicks made before each burst, and after the last
+                int ticks = 0;
+                Run.Of(result, maxCycles: 700L * Apple2Chips.FrameCycles, standIns: true,
+                    setup: ram =>
+                    {
+                        Apple2Chips.Rom(ram, true);
+                        var random = new Random(1);
+                        for (int i = 0; i < 256; i++) ram.Bytes[0xF900 + i] = (byte)random.Next(256);
+                    },
+                    until: run =>
+                    {
+                        if (run.Cpu.PC == tick && ++ticks == 5) run.Ram.Bytes[result.Symbols["sound.request"]] = 1 + 1;   // DAMAGE
+                        if (run.Cpu.PC == step && ticks >= 5) starts.Add(chips!.Clicks.Count);
+                        return starts.Count == 9;
+                    },
+                    bus: b => chips = new Apple2Chips(b, true, _ => 0, f => f is >= 60 and < 70));
+                Assert.Equal(9, starts.Count);
+                var spacings = Enumerable.Range(0, 8).Select(i =>
+                {
+                    var clicks = chips!.Clicks.GetRange(starts[i], starts[i + 1] - starts[i]);
+                    return string.Join(" ", clicks.Zip(clicks.Skip(1), (a, b) => b - a));
+                }).ToArray();
+                output.WriteLine(string.Join("; ", spacings));
+                Assert.All(spacings, s => Assert.Contains(" ", s));     // at least three clicks
+                Assert.Equal(8, spacings.Distinct().Count());
+            }
+        }
+
+        public sealed class Play(Xunit.Abstractions.ITestOutputHelper output)
+        {
+            [Theory]
+            [InlineData(262, 65, false, true, false)]       // a IIe at 60 Hz, at 50 Hz, and with frames nearer to the limit
+            [InlineData(312, 65, false, true, true)]
+            [InlineData(275, 65, false, true, false)]
+            [InlineData(300, 65, false, true, true)]
+            [InlineData(262, 65, true, true, false)]        // a IIgs: never, at either CPU speed
+            [InlineData(312, 65, true, true, false)]
+            [InlineData(262, 182, true, true, false)]
+            [InlineData(312, 182, true, true, false)]
+            [InlineData(312, 65, false, false, false)]      // a II+
+            public void Smashy_smashy_tells_a_50_hz_iie_on_the_apple2(int lines, int lineCycles, bool gs, bool iie, bool hz50)
+            {
+                var result = CompileSmashyForTheApple2();
+                int title = result.Symbols["attract.title"];
+                var r = Run.Of(result, maxCycles: 100L * lineCycles * lines, setup: ram => Apple2Chips.Rom(ram, iie, gs), standIns: true,
+                    until: run => run.Cpu.PC == title,
+                    bus: b => new Apple2Chips(b, iie, _ => 0, _ => false) { FrameLines = lines, CpuLineCycles = lineCycles, Gs = gs });
+                Assert.Equal(title, r.Cpu.PC);
+                Assert.Equal(iie, r.U8("video.has_vbl") != 0);
+                Assert.Equal(hz50, r.U8("video.hz50") != 0);
+            }
+
+            [Theory]
+            [InlineData(262, false, 250)]       // 50 ticks a second
+            [InlineData(312, false, 300)]       // 50
+            [InlineData(262, true, 250)]        // 50
+            [InlineData(312, true, 250)]        // 41.7
+            public void Smashy_smashy_counts_its_ticks_at_60_and_50_hz_on_the_apple2(int lines, bool gs, int expected)
+            {
+                // In 300 frames of play (5 seconds at 60 Hz, 6 at 50 Hz), with no input. The IIgs here has a IIe's speed.
+                var result = CompileSmashyForTheApple2();
+                Apple2Chips? chips = null;
+                int ticksAt = result.Symbols["video.frames"], ticks = 0;
+                byte last = 0;
+                Run.Of(result, maxCycles: 720L * Apple2Chips.LineCycles * lines, setup: ram => Apple2Chips.Rom(ram, true, gs), standIns: true,
+                    until: run =>
+                    {
+                        if (run.Cpu.PC == result.Symbols["game.new_game"]) SeedSmashy(run, 0x12);
+                        byte now = run.Ram.Bytes[ticksAt];
+                        if (chips!.Frame >= 400) ticks += (byte)(now - last);
+                        last = now;
+                        return chips.Frame >= 700;
+                    },
+                    bus: b => chips = new Apple2Chips(b, true, _ => 0, f => f is >= 60 and < 70) { FrameLines = lines, Gs = gs });
+                Assert.Equal(700, chips!.Frame);
+                Assert.Equal(expected, ticks);
+            }
+
+            [Theory]
+            [InlineData(true, 262)]
+            [InlineData(true, 312)]
+            [InlineData(false, 262)]
+            public void Smashy_smashy_plays_a_scripted_game_on_the_apple2(bool iie, int lines)
+            {
+                // V1 batch 4, step 4: the Apple II known result (question 189): the shared logic's state after 2,000 ticks of
+                // play with a set seed and input script. Not the picture, which depends on which ticks are drawn: the test
+                // of the sprites checks it, and the AppleWin screenshot. The same on a II+ with the joystick as on a IIe with
+                // the keys, at 60 or 50 Hz.
+                var result = CompileSmashyForTheApple2();
+                const int playTicks = 2000;
+                int tick = result.Symbols["score.tick"], ticks = 0;
+                var r = PlaySmashyOnTheApple2(result, 9000, run => run.Cpu.PC == tick && ++ticks == playTicks, iie, lines: lines);
+                Assert.Equal(!iie, r.U8("input.has_stick") != 0);
+                Assert.Equal(playTicks, ticks);
+                Assert.Empty(r.IndexErrors);
+                Expect(Path.Combine(FindExample("smashy-smashy"), "expected", $"apple2-tick-{playTicks}.txt"),
+                    $"Smashy smashy on the Apple II after {playTicks} ticks of play in the emulator", SmashyState(r));
+            }
+
+            [Theory]
+            [InlineData(true, false)]
+            [InlineData(false, false)]
+            [InlineData(true, true)]
+            [InlineData(false, true)]
+            public void Smashy_smashy_seeds_each_game_from_the_time_of_the_press_on_the_apple2(bool iie, bool keyFirst)
+            {
+                // V1 batch 4's review, finding 2: the state at the start of a game, before any test sets it. Presses on the
+                // title at 8 times inside one tick (the button goes down at a cycle, not at a frame), and then one 256 reads
+                // of the controls later than the first, when the count of the reads is the same again. Also with a key
+                // pressed before fire in the same tick: only fire's time counts.
+                var result = CompileSmashyForTheApple2();
+                int read = result.Symbols["input.read"], newGame = result.Symbols["game.new_game"];
+
+                // Fire goes down `after` cycles after the read numbered `reads` starts.
+                (string State, byte Reads) Start(int reads, int after)
+                {
+                    Apple2Chips? chips = null;
+                    int count = 0;
+                    long press = long.MaxValue, keyPress = long.MaxValue;
+                    string? state = null;
+                    byte seed = 0;
+                    Cpu6502? cpu = null;
+                    Run.Of(result, maxCycles: 900L * Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie), standIns: true,
+                        until: run =>
+                        {
+                            cpu = run.Cpu;
+                            if (run.Cpu.PC == read && ++count == reads) (keyPress, press) = (run.Cpu.Cycles + 5_000, run.Cpu.Cycles + after);
+                            if (run.Cpu.PC != newGame) return false;
+                            state = string.Join("/", new[] { "x", "a", "b", "c" }.Select(n => run.U8("levelgen.rnd_" + n)));
+                            seed = run.U8("input.seed");
+                            return true;
+                        },
+                        bus: b => chips = new Apple2Chips(b, iie,
+                            _ => keyFirst && cpu is not null && cpu.Cycles >= keyPress ? SpaceKey : (byte)0,
+                            _ => cpu is not null && cpu.Cycles >= press));
+                    Assert.NotNull(state);
+                    return (state, seed);
+                }
+
+                // The title's wait is the last part of a tick (20,436 cycles on average): the presses are in it, 600 cycles apart.
+                var inTick = Enumerable.Range(0, 8).Select(i => Start(40, 12_000 + 600 * i)).ToArray();
+                var later = Start(40 + 256, 12_000);
+                output.WriteLine($"iie {iie}, a key first {keyFirst}: {string.Join(", ", inTick.Select(s => s.State))}; 256 reads later: {later.State}");
+                Assert.Single(inTick.Select(s => s.Reads).Append(later.Reads).Distinct());      // the count of the reads does not tell them apart
+                Assert.Equal(9, inTick.Select(s => s.State).Append(later.State).Distinct().Count());
+            }
+        }
     }
 }
