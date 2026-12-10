@@ -229,6 +229,28 @@ public sealed class DocCommentTests
     public void A_mid_line_at_sign_is_not_a_tag() =>
         Assert.Empty(Warnings("var out: u8\n/// Placed @ $C000, see @see\nfn main() { out = 1 }\n"));
 
+    /// <summary>A tag's warning covers the tag's name, and the parameter an <c>@param</c> names (review m28a, 2).</summary>
+    [Fact]
+    public void A_tags_warning_covers_the_tag() =>
+        Assert.Equal(
+            ["1:5-1:14 W0005", "3:5-3:14 W0006", "4:5-4:11 W0004", "5:5-5:9 W0001", "6:6-6:14 W0003", "9:5-9:13 W0002"],
+            GrousyCompiler.Check("""
+                /// @param zz nobody
+                /// @param a  first
+                /// @param  a again
+                /// @param
+                /// @see other
+                ///  @returns nothing
+                fn add(a: u8, b: u8) { out = a + b }
+                var out: u8
+                /// @param x
+                const C: u8 = 1
+                fn main() {
+                    add(1, C)
+                }
+                """, TestTarget.Default).Warnings
+                .Select(w => $"{w.Pos.Line}:{w.Pos.Column}-{w.End?.Line}:{w.End?.Column} {w.Parts.Code}").ToList());
+
     // ---------- The library ----------
 
     /// <summary>The standard library documents each module with <c>//!</c> and each public function with <c>///</c> (M28a).</summary>

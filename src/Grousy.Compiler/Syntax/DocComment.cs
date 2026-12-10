@@ -25,14 +25,16 @@ public sealed class DocComment
                 while (end < trimmed.Length && char.IsLetter(trimmed[end])) end++;
                 string name = trimmed[1..end], rest = trimmed[end..].TrimStart();
                 string? argument = null;
+                int tagEnd = at + end;
                 if (name == "param")
                 {
                     int word = 0;
                     while (word < rest.Length && (char.IsLetterOrDigit(rest[word]) || rest[word] == '_')) word++;
                     argument = word > 0 ? rest[..word] : null;
+                    if (word > 0) tagEnd = at + trimmed.Length - rest.Length + word;
                     rest = rest[word..].TrimStart();
                 }
-                tag = new DocTag(name, argument, rest, pos with { Column = pos.Column + at });
+                tag = new DocTag(name, argument, rest, pos with { Column = pos.Column + at }, pos with { Column = pos.Column + tagEnd });
                 tags.Add(tag);
             }
             else if (tag is not null) tag.Text = tag.Text.Length == 0 ? trimmed : tag.Text + "\n" + text;
@@ -61,7 +63,7 @@ public sealed class DocComment
 }
 
 /// <summary>One tag of a <see cref="DocComment"/>: <c>@name</c> (without the '@') at <see cref="Pos"/>, the parameter an <c>@param</c> names, and its text.</summary>
-public sealed class DocTag(string name, string? argument, string text, SourcePos pos)
+public sealed class DocTag(string name, string? argument, string text, SourcePos pos, SourcePos end)
 {
     public string Name { get; } = name;
     /// <summary>For <c>@param</c>, the parameter's name; null when none is written.</summary>
@@ -69,4 +71,6 @@ public sealed class DocTag(string name, string? argument, string text, SourcePos
     public string Text { get; internal set; } = text;
     /// <summary>Where the '@' is.</summary>
     public SourcePos Pos { get; } = pos;
+    /// <summary>Where the tag ends (exclusive): after its name, or after the parameter an <c>@param</c> names.</summary>
+    public SourcePos End { get; } = end;
 }

@@ -52,7 +52,7 @@ public sealed partial class Checker
             }
 
             if (!_platform.InstructionSet.DecimalMode) WarnSed(syntax, Warn);
-            WarnDocTags(syntax, Warn);
+            WarnDocTags(syntax, (tag, problem, fix, code) => warnings.Add(new CompileError(tag.Pos, new Message(problem, fix, code)) { IsWarning = true, End = tag.End }));
 
             // Unused declarations: private ones of a module, any of the main file.
             var declarations = syntax.Consts.Select(c => (c.Name, c.Pos, Fixed: false))
