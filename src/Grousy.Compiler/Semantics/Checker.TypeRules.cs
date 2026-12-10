@@ -28,7 +28,7 @@ public sealed partial class Checker
         if (v >= 0 && v <= 65535) return GrousyType.U16;
         if (v >= -128 && v < 0) return GrousyType.I8;
         if (v >= -32768 && v < 0) return GrousyType.I16;
-        throw new CompileError(e.Pos, $"{v} does not fit in 16 bits.", "Use a value from -32768 to 65535", "E0536");
+        throw new CompileError(e, $"{v} does not fit in 16 bits.", "Use a value from -32768 to 65535", "E0536");
     }
 
     /// <summary>Makes two operands the same type, applying the automatic conversions.</summary>
@@ -67,7 +67,7 @@ public sealed partial class Checker
     private static void RequireValue(Expr e)
     {
         if (e.Type.Kind == TypeKind.Void)
-            throw new CompileError(e.Pos, "This function call does not return a value.", "Call it as a statement on its own", "E0539");
+            throw new CompileError(e, "This function call does not return a value.", "Call it as a statement on its own", "E0539");
     }
 
     /// <summary>Checks that <paramref name="e"/> can be used where <paramref name="target"/> is expected.</summary>
@@ -77,22 +77,22 @@ public sealed partial class Checker
         if (source.Kind == TypeKind.Error) return;
         RequireValue(e);
         if (source.IsStruct)
-            throw new CompileError(e.Pos, "A struct cannot be used as a value, since structs are never copied.", $"Use one of its fields, or a pointer: addr(...) gives a ptr {source}", "E0540");
+            throw new CompileError(e, "A struct cannot be used as a value, since structs are never copied.", $"Use one of its fields, or a pointer: addr(...) gives a ptr {source}", "E0540");
 
         if (source.Kind == TypeKind.IntLiteral)
         {
             if (target.Kind == TypeKind.Bool)
-                throw new CompileError(e.Pos, "Expected bool, found a number.", "Write true or false, or compare, as in 'x != 0'", "E0541");
+                throw new CompileError(e, "Expected bool, found a number.", "Write true or false, or compare, as in 'x != 0'", "E0541");
             if (!target.IsInteger && !target.IsPointer)
-                throw new CompileError(e.Pos, $"Expected {target}, found a number.", $"Use a {target} here", "E0542");
+                throw new CompileError(e, $"Expected {target}, found a number.", $"Use a {target} here", "E0542");
             long v = e.ConstValue!.Value;
             // ~$0F is the bit pattern ...1111_0000, as wide as the type it is used as.
             if (e.IsBitPattern && v < 0 && !target.IsSigned && v >= -(1L << (8 * target.Size)))
                 e.ConstValue = v = Normalize(v, target);
             if (e.IsBitPattern && v < 0 && !target.IsSigned)
-                throw new CompileError(e.Pos, $"'~' gives {v} here, a pattern wider than {target}: the value before '~' has bits above {target}.", $"Use a value that fits in {target} before '~'", "E0543");
+                throw new CompileError(e, $"'~' gives {v} here, a pattern wider than {target}: the value before '~' has bits above {target}.", $"Use a value that fits in {target} before '~'", "E0543");
             if (v < target.MinValue || v > target.MaxValue)
-                throw new CompileError(e.Pos, $"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}).", "Use a value in that range, or a wider type", "E0544") { Reason = new DoesNotFit(v) };
+                throw new CompileError(e, $"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}).", "Use a value in that range, or a wider type", "E0544") { Reason = new DoesNotFit(v) };
             e.Type = target;
             return;
         }
@@ -100,30 +100,30 @@ public sealed partial class Checker
         // The address as a number, where a u16 is expected (spec 3.5): no code.
         if (source.IsPointer && target.Kind == TypeKind.U16) return;
         if (target.IsPointer && source.IsPointer)
-            throw new CompileError(e.Pos, $"Expected {target}, found {source}.", $"Convert with 'as {target}'", "E0545");
+            throw new CompileError(e, $"Expected {target}, found {source}.", $"Convert with 'as {target}'", "E0545");
         if (source.IsInteger && target.IsInteger && source.IsSigned == target.IsSigned && source.Size < target.Size)
             return; // automatic widening; the code generator extends the value
         // Only u16 converts to and from a pointer (spec 3.5).
         if (target.IsPointer && source.IsInteger && source.Kind != TypeKind.U16)
-            throw new CompileError(e.Pos, $"Expected {target}, found {source}.", $"Convert with 'as u16' first, then 'as {target}'", "E0546");
+            throw new CompileError(e, $"Expected {target}, found {source}.", $"Convert with 'as u16' first, then 'as {target}'", "E0546");
         if (source.IsPointer && target.IsInteger)
-            throw new CompileError(e.Pos, target.Size == 1 ? new Message($"Expected {target}, found {source}.", "Convert with 'as u16' first, then take .lo or .hi", "E0547") : new Message($"Expected {target}, found {source}.", $"Convert with 'as u16' first, then 'as {target}'", "E0548"));
+            throw new CompileError(e, target.Size == 1 ? new Message($"Expected {target}, found {source}.", "Convert with 'as u16' first, then take .lo or .hi", "E0547") : new Message($"Expected {target}, found {source}.", $"Convert with 'as u16' first, then 'as {target}'", "E0548"));
         if ((source.IsInteger || source.IsPointer) && (target.IsInteger || target.IsPointer))
-            throw new CompileError(e.Pos, $"Expected {target}, found {source}.", $"Convert with 'as {target}'", "E0549");
+            throw new CompileError(e, $"Expected {target}, found {source}.", $"Convert with 'as {target}'", "E0549");
         if (target.Kind == TypeKind.Bool && source.IsInteger)
-            throw new CompileError(e.Pos, $"Expected bool, found {source}.", "Compare instead, as in 'x != 0'", "E0550");
+            throw new CompileError(e, $"Expected bool, found {source}.", "Compare instead, as in 'x != 0'", "E0550");
         // 'as' first, with the expression's own text (review R6, suggestion 7): a bool converts to 0 or 1 (spec 3.5).
         if (source.Kind == TypeKind.Bool && target.IsInteger)
         {
             if (e is BoolExpr)
-                throw new CompileError(e.Pos, $"Expected {target}, found bool.", "Write 1 for true, 0 for false", "E0551");
+                throw new CompileError(e, $"Expected {target}, found bool.", "Write 1 for true, 0 for false", "E0551");
             string conversion = Describe(e) is not { } text ? $"as {target}" : e is BinaryExpr ? $"({text}) as {target}" : $"{text} as {target}";
-            throw new CompileError(e.Pos, $"Expected {target}, found bool.", $"Convert with '{conversion}' (0 or 1), or use 'if' to choose another number", "E0552");
+            throw new CompileError(e, $"Expected {target}, found bool.", $"Convert with '{conversion}' (0 or 1), or use 'if' to choose another number", "E0552");
         }
         // A whole array is never a value (spec 3.2): name what can be used instead (review R2, suggestion 4).
         if (source.IsArray)
-            throw new CompileError(e.Pos, Describe(e) is { } array ? new Message($"Expected {target}, found {source}: '{array}' is a whole array, which is never a value.", $"Use one element, as in {array}[0], or addr({array}) for its address", "E0553") : new Message($"Expected {target}, found {source}, a whole array, which is never a value.", "Use one element of it, or its address with addr()", "E0554"));
-        throw new CompileError(e.Pos, $"Expected {target}, found {source}, which does not convert to {target}.", $"Use a {target} here", "E0555");
+            throw new CompileError(e, Describe(e) is { } array ? new Message($"Expected {target}, found {source}: '{array}' is a whole array, which is never a value.", $"Use one element, as in {array}[0], or addr({array}) for its address", "E0553") : new Message($"Expected {target}, found {source}, a whole array, which is never a value.", "Use one element of it, or its address with addr()", "E0554"));
+        throw new CompileError(e, $"Expected {target}, found {source}, which does not convert to {target}.", $"Use a {target} here", "E0555");
     }
 
     /// <summary>
@@ -137,7 +137,7 @@ public sealed partial class Checker
         {
             long v = e.ConstValue!.Value;
             var wider = WiderFor(v, target);
-            throw new CompileError(e.Pos, isConstant
+            throw new CompileError(e, isConstant
                 ? new Message($"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}), the type of the constant '{setBy}' in it, which sets the operation's type.",
                     wider is null ? "Use a smaller value" : $"Give '{setBy}' the type {wider}", "E0725")
                 : new Message($"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}), the type of '{setBy}', which it is combined with.",

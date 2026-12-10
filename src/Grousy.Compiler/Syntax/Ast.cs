@@ -20,6 +20,9 @@ public abstract class Node(SourcePos pos)
     /// </summary>
     public SourceSpan Span { get; set; }
 
+    /// <summary>Where <see cref="Span"/> ends, as a place (exclusive): the end of an error's range at this node (spec 13). Null when the span is not set.</summary>
+    public SourcePos? EndPos { get; set; }
+
     /// <summary>
     /// The nodes directly inside this one, in source order (review code-quality-semantics 14). Every
     /// type, expression, statement and assembly line must list them (the property is abstract there),

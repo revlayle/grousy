@@ -1,0 +1,42 @@
+namespace Grousy.Compiler.Syntax;
+
+/// <summary>
+/// The text of each file parsed on this thread, by path ("" for source given without one), so that an error made
+/// at a place has a range (spec 13): the word or token that starts there. A compile runs on a thread of its own.
+/// </summary>
+internal static class SourceTexts
+{
+    [ThreadStatic] private static Dictionary<string, (string Text, List<int> LineStarts)>? _files;
+
+    public static void Add(string? file, string text) => (_files ??= [])[file ?? ""] = (text, []);
+
+    /// <summary>Where the word, number, literal or operator that starts at <paramref name="pos"/> ends (exclusive); null when the text is not known.</summary>
+    public static SourcePos? WordEnd(SourcePos pos)
+    {
+        if (_files is null || !_files.TryGetValue(pos.File ?? "", out var file) || pos.Line < 1) return null;
+        var (text, starts) = file;
+        if (starts.Count == 0)
+        {
+            starts.Add(0);
+            for (int k = 0; k < text.Length; k++) if (text[k] == '\n') starts.Add(k + 1);
+        }
+        if (pos.Line > starts.Count) return null;
+        int i = starts[pos.Line - 1] + pos.Column - 1, j = i;
+        if (pos.Column < 1 || i >= text.Length || text[i] is '\n' or '\r') return null;
+        char c = text[i];
+        if (char.IsLetter(c) || c == '_')
+            while (j < text.Length && (char.IsLetterOrDigit(text[j]) || text[j] == '_')) j++;
+        else if (char.IsDigit(c) || c is '$' or '%')
+            while (j < text.Length && (char.IsLetterOrDigit(text[j]) || text[j] is '_' or '$' or '%' or '.')) j++;
+        else if (c is '"' or '\'')
+        {
+            j++;
+            while (j < text.Length && text[j] != c && text[j] != '\n') j += text[j] == '\\' ? 2 : 1;
+            if (j < text.Length && text[j] == c) j++;
+        }
+        else if ("+-*/<>=!&|^~".Contains(c))
+            while (j < text.Length && "+-*/<>=!&|^~".Contains(text[j])) j++;
+        else j++;
+        return pos with { Column = pos.Column + Math.Min(j, text.Length) - i };
+    }
+}

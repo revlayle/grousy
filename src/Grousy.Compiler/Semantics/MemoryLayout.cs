@@ -103,12 +103,12 @@ public sealed class MemoryLayout
         foreach (var (line, first, last) in lines)
         {
             if (first < 0 || last > 0xFFFF)
-                throw new CompileError(line.Pos, $"The range ${first:X}..=${last:X} is outside memory ($0000-$FFFF).", "Use addresses in that range", "E0567");
+                throw new CompileError(line, $"The range ${first:X}..=${last:X} is outside memory ($0000-$FFFF).", "Use addresses in that range", "E0567");
             if (first > last)
-                throw new CompileError(line.Pos, $"The range starts at ${first:X4} and ends at ${last:X4}, before its start.", "Write the lower address first", "E0568");
+                throw new CompileError(line, $"The range starts at ${first:X4} and ends at ${last:X4}, before its start.", "Write the lower address first", "E0568");
             var range = new AddressRange((int)first, (int)last);
             if (line.Kind is MemoryKind.Bank or MemoryKind.Chr && cartridge is null)
-                throw new CompileError(line.Pos, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {platform.Title} does not have.", "Remove the line", "E0569");
+                throw new CompileError(line, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {platform.Title} does not have.", "Remove the line", "E0569");
             if (line.Kind == MemoryKind.Bank) AddBank(areas, cartridge!, line, range);
             if (line.Kind == MemoryKind.Chr)
             {
@@ -124,7 +124,7 @@ public sealed class MemoryLayout
         var programAreas = areas.Program.Count > 0 ? areas.Program
             : Subtract(cartridge is not null ? cartridge.Board.CodeAreas : [new AddressRange(platform.LoadAddress, platform.RamEnd)], taken);
         if (programAreas.Count == 0)
-            throw new CompileError(lines[0].Line.Pos, cartridge is not null ? new Message($"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}.", "Leave room for the program", "E0570") : new Message($"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}.", "Leave room for the program", "E0571"));
+            throw new CompileError(lines[0].Line, cartridge is not null ? new Message($"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}.", "Leave room for the program", "E0570") : new Message($"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}.", "Leave room for the program", "E0571"));
         List<AddressRange> memories = platform.VariableRam is var (ramFirst, ramLast) ? [new AddressRange(ramFirst, ramLast)] : [];
         if (cartridge?.Board.WorkRam is { } workRam) memories.Add(workRam);
         var layout = new MemoryLayout
@@ -160,13 +160,13 @@ public sealed class MemoryLayout
     {
         var board = cartridge!.Board;
         if (board.BankArea is not { } window)
-            throw new CompileError(line.Pos, $"The board '{board.Name}' has no banks.", "Remove the line, or name a board with banks, such as 'cartridge uxrom'", "E0573");
+            throw new CompileError(line, $"The board '{board.Name}' has no banks.", "Remove the line, or name a board with banks, such as 'cartridge uxrom'", "E0573");
         if (range != window)
-            throw new CompileError(line.Pos, $"The board '{board.Name}' switches banks at {window}, not at {range}.", $"Write '${window.First:X4}..=${window.Last:X4} bank {line.Name}'", "E0574");
+            throw new CompileError(line, $"The board '{board.Name}' switches banks at {window}, not at {range}.", $"Write '${window.First:X4}..=${window.Last:X4} bank {line.Name}'", "E0574");
         if (areas.Banks.Count > 0)
-            throw new CompileError(line.Pos, $"The board '{board.Name}' has one bank area, and the block already declares it as '{areas.Banks.Keys.First()}'.", "Remove the line", "E0575");
+            throw new CompileError(line, $"The board '{board.Name}' has one bank area, and the block already declares it as '{areas.Banks.Keys.First()}'.", "Remove the line", "E0575");
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!) || areas.Chr.ContainsKey(line.Name!))
-            throw new CompileError(line.Pos, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0576");
+            throw new CompileError(line, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0576");
         areas.Banks[line.Name!] = board.BankRoom!.Value;
     }
 
@@ -175,14 +175,14 @@ public sealed class MemoryLayout
     {
         // The PPU's addresses: not checked against the CPU's ranges.
         if (!cartridge.Board.ChrRom)
-            throw new CompileError(line.Pos,
+            throw new CompileError(line,
                 $"The board '{cartridge.Board.Name}' has CHR RAM, empty at power-on, not CHR ROM.", "Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", "E0577");
         if (range.Last > 0x1FFF)
-            throw new CompileError(line.Pos, $"A chr area lies in the PPU's pattern tables, $0000-$1FFF; {range} does not.", "Use addresses in that range", "E0578");
+            throw new CompileError(line, $"A chr area lies in the PPU's pattern tables, $0000-$1FFF; {range} does not.", "Use addresses in that range", "E0578");
         if (areas.Chr.Count > 0)
-            throw new CompileError(line.Pos, $"The board '{cartridge.Board.Name}' has one CHR ROM, and the block already declares it as '{areas.Chr.Keys.First()}'.", "Remove the line, or join the two", "E0579");
+            throw new CompileError(line, $"The board '{cartridge.Board.Name}' has one CHR ROM, and the block already declares it as '{areas.Chr.Keys.First()}'.", "Remove the line, or join the two", "E0579");
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!))
-            throw new CompileError(line.Pos, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0580");
+            throw new CompileError(line, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0580");
         areas.Chr[line.Name!] = range;
     }
 
@@ -197,18 +197,18 @@ public sealed class MemoryLayout
             board.CodeAreas.Concat(board.BankArea is { } b2 ? [b2] : []).Max(a => a.Last));
         // Decision 2026-11-14 (question 160): the board gives the code areas, so the line has no meaning.
         if (line.Kind == MemoryKind.Program)
-            throw new CompileError(line.Pos,
+            throw new CompileError(line,
                 $"A 'program' line has no meaning on the {platform.Title}: the board '{board.Name}' gives the code areas ({List(board.CodeAreas)}), and the variables are in RAM, {ram}{(board.WorkRam is { } more ? $" and {more}" : "")}.", "Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", "E0581");
         if (line.Kind == MemoryKind.Overlay)
-            throw new CompileError(line.Pos,
+            throw new CompileError(line,
                 "A cartridge has no disk to load an overlay from" + (board.WorkRam?.Contains(range) == true ? "." : $", and the board '{board.Name}' no RAM at {range} to load it into."),
                 board.BankArea is { } window
                     ? $"Remove the line, and place modules in banks: '${window.First:X4}..=${window.Last:X4} bank {line.Name}' and 'import m @ {line.Name}[0]'"
                     : "Remove the line, or use a board with banks ('cartridge uxrom') and place modules in a bank area", "E0728");
         if (line.Kind == MemoryKind.Region && !inRam)
-            throw new CompileError(line.Pos, board.WorkRam is not null ? new Message($"A region must lie in RAM, {allRam}; {range} does not.", "Use addresses in one of them", "E0582") : new Message($"A region must lie in RAM, {ram}; {range} does not ({new AddressRange(platform.RamEnd + 1, 0x1FFF)} repeats the RAM, and the board '{board.Name}' has no RAM elsewhere).", "Use addresses in that range", "E0583"));
+            throw new CompileError(line, board.WorkRam is not null ? new Message($"A region must lie in RAM, {allRam}; {range} does not.", "Use addresses in one of them", "E0582") : new Message($"A region must lie in RAM, {ram}; {range} does not ({new AddressRange(platform.RamEnd + 1, 0x1FFF)} repeats the RAM, and the board '{board.Name}' has no RAM elsewhere).", "Use addresses in that range", "E0583"));
         if (line.Kind == MemoryKind.Reserved && !inRam && !rom.Contains(range))
-            throw new CompileError(line.Pos,
+            throw new CompileError(line,
                 $"A reserved range must lie in RAM, {allRam}, or in the board's ROM, {rom}; {range} does not.", "Use addresses in one of them", "E0584");
     }
 
@@ -220,25 +220,25 @@ public sealed class MemoryLayout
             case MemoryKind.Program: areas.Program.Add(range); break;
             case MemoryKind.Zeropage:
                 if (range.Last > 0xFF)
-                    throw new CompileError(line.Pos, $"A zeropage range must lie in $00-$FF; {range} does not.", "Use addresses below $100", "E0585");
+                    throw new CompileError(line, $"A zeropage range must lie in $00-$FF; {range} does not.", "Use addresses below $100", "E0585");
                 areas.ZeroPage.Add(range);
                 break;
             case MemoryKind.Reserved: areas.Reserved.Add(range); break;
             case MemoryKind.Region:
                 if (areas.Overlays.ContainsKey(line.Name!) || !areas.Regions.TryAdd(line.Name!, range))
-                    throw new CompileError(line.Pos, $"The region '{line.Name}' is declared twice.", "Give each region its own name", "E0586");
+                    throw new CompileError(line, $"The region '{line.Name}' is declared twice.", "Give each region its own name", "E0586");
                 break;
             case MemoryKind.Volatile: areas.VolatileRanges.Add(range); break;
             case MemoryKind.Overlay:
                 if (!areas.Overlays.TryAdd(line.Name!, range) || areas.Regions.ContainsKey(line.Name!) || areas.Banks.ContainsKey(line.Name!))
-                    throw new CompileError(line.Pos, $"The overlay area '{line.Name}' is declared twice.", "Give each area its own name", "E0587");
+                    throw new CompileError(line, $"The overlay area '{line.Name}' is declared twice.", "Give each area its own name", "E0587");
                 break;
         }
         if (line.Kind != MemoryKind.Volatile)
         {
             foreach (var (other, otherLine) in areas.Claimed)
                 if (range.Overlaps(other))
-                    throw new CompileError(line.Pos,
+                    throw new CompileError(line,
                         $"{range} ({Describe(line)}) overlaps {other} ({Describe(otherLine)}, line {otherLine.Pos.Line}). Ranges may not overlap, except volatile ones.", "Move one of them", "E0588");
             areas.Claimed.Add((range, line));
         }

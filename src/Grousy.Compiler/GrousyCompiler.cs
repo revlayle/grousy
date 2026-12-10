@@ -272,7 +272,7 @@ public static partial class GrousyCompiler
     {
         var layout = program.Layout;
         if (layout.Program.Concat(layout.Reserved).Any(a => a.Contains(range))) return;
-        throw new CompileError(program.Modules[^1].Syntax.ExportTable!.Address.Pos,
+        throw new CompileError(program.Modules[^1].Syntax.ExportTable!.Address,
             $"The export table at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Give it an address in one of them", "E0104");
     }
 

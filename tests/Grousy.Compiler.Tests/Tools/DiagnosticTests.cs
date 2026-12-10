@@ -98,6 +98,69 @@ public class DiagnosticTests
         Assert.Equal("Match on .lo or .hi, or use if / else if", e.GetProperty("suggestion").GetString());
     }
 
+    /// <summary>M28a: three fields after the others, which keep their names and order: the range's end and the code.</summary>
+    [Fact]
+    public void The_json_of_an_error_ends_with_its_range_and_its_code()
+    {
+        var d = Error("var total: u16\nvar small: u8\nfn main() {\n    small = total\n}");
+        using var doc = JsonDocument.Parse(Diagnostic.ToJson(false, [], null, [d]));
+        var e = doc.RootElement.GetProperty("diagnostics")[0];
+        Assert.Equal(["file", "line", "column", "severity", "message", "suggestion", "calledFrom", "endLine", "endColumn", "code"],
+            e.EnumerateObject().Select(p => p.Name));
+        // 'total' at column 13: the range ends after its last character.
+        Assert.Equal((4, 13, 4, 18), (e.GetProperty("line").GetInt32(), e.GetProperty("column").GetInt32(),
+            e.GetProperty("endLine").GetInt32(), e.GetProperty("endColumn").GetInt32()));
+        Assert.Matches("^E[0-9]{4}$", e.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("var v: u8\nfn main() {\n    v = 300\n}", 3, 9, 12)]                 // a constant: its digits
+    [InlineData("fn main() {\n    nosuch = 1\n}", 2, 5, 11)]                         // a name
+    [InlineData("var a: u8\nfn main() {\n    a = a + true\n}", 3, 11, 17)]          // an operation: from its operator
+    public void A_range_covers_what_is_wrong(string source, int line, int column, int endColumn)
+    {
+        var d = Error(source);
+        Assert.Equal((line, column, line, endColumn), (d.Line, d.Column, d.EndLine, d.EndColumn));
+    }
+
+    [Fact]
+    public void An_error_at_a_place_with_no_end_covers_one_character()
+    {
+        var e = new CompileError(new SourcePos(3, 7, "not-parsed.grousy"), "Wrong.", "Use another", "E0001");
+        var d = Diagnostic.From(e, "game.grousy");
+        Assert.Equal((3, 8), (d.EndLine, d.EndColumn));
+    }
+
+    [Fact]
+    public void The_same_kind_of_error_has_the_same_code_and_another_kind_another()
+    {
+        var a = Error("var v: u8\nfn main() {\n    v = 300\n}");
+        var b = Error("var v: u8\nfn main() {\n    v = 1000\n}");
+        var c = Error("fn main() {\n    nosuch = 1\n}");
+        Assert.Equal(a.Code, b.Code);
+        Assert.NotEqual(a.Code, c.Code);
+    }
+
+    [Fact]
+    public void A_warnings_code_starts_with_w()
+    {
+        var w = Assert.Single(GrousyCompiler.Compile("fn main() { var unused: u8 = 1 }").Warnings);
+        var d = Diagnostic.From(w, "game.grousy");
+        Assert.Matches("^W[0-9]{4}$", d.Code);
+        Assert.Equal((1, 13, 1, 16), (d.Line, d.Column, d.EndLine, d.EndColumn));
+    }
+
+    [Fact]
+    public void A_command_line_error_has_a_code_and_no_place()
+    {
+        var (code, output, _) = Command.Grousy("--json", "--target", "c64", "--nosuch");
+        Assert.Equal(1, code);
+        var e = JsonDocument.Parse(output).RootElement.GetProperty("diagnostics")[0];
+        Assert.Equal("Unknown option --nosuch.", e.GetProperty("message").GetString());
+        Assert.Matches("^E[0-9]{4}$", e.GetProperty("code").GetString());
+        Assert.Equal((0, 0), (e.GetProperty("endLine").GetInt32(), e.GetProperty("endColumn").GetInt32()));
+    }
+
     [Fact]
     public void The_json_of_a_compiled_program_lists_the_files_and_the_report()
     {

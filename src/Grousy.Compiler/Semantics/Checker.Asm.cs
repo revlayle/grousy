@@ -13,7 +13,7 @@ public sealed partial class Checker
         var labels = new Dictionary<string, AsmLabel>();
         foreach (var l in block.Lines.OfType<AsmLabel>())
             if (!labels.TryAdd(l.Name, l))
-                throw new CompileError(l.Pos, $"Label '{l.Name}' is defined twice in this block.", "Rename one of them", "E0119");
+                throw new CompileError(l, $"Label '{l.Name}' is defined twice in this block.", "Rename one of them", "E0119");
 
         var effects = new AsmEffects();
         foreach (var ins in block.Lines.OfType<AsmInstruction>())
@@ -51,7 +51,7 @@ public sealed partial class Checker
                 continue;
             }
             if (Lookup(g.Call.Name) is FunctionSymbol)
-                throw new CompileError(g.Pos, $"'{g.Call.Name}' is a function, which runs on the 6502.", $"Call it with 'jsr {g.Call.Name}'", "E0120");
+                throw new CompileError(g, $"'{g.Call.Name}' is a function, which runs on the 6502.", $"Call it with 'jsr {g.Call.Name}'", "E0120");
             lines.AddRange(CompileTime.Interpreter.Generate(g.Call, this, ref numbers, labels));
         }
         block.Lines.Clear();
@@ -66,7 +66,7 @@ public sealed partial class Checker
             case AsmLabelExpr l:
                 return labels.TryGetValue(l.Name, out var label)
                     ? new AsmValue(0, Label: label)
-                    : throw new CompileError(l.Pos, $"Label '{l.Name}' is not defined in this asm block.", $"Define it with '{l.Name}:' on a line of the block", "E0121");
+                    : throw new CompileError(l, $"Label '{l.Name}' is not defined in this asm block.", $"Define it with '{l.Name}:' on a line of the block", "E0121");
 
             case NameExpr n:
                 switch (Named(n.Bound, n.Name) ?? Lookup(n.Name))
@@ -77,7 +77,7 @@ public sealed partial class Checker
                     case FunctionSymbol f: return new AsmValue(0, Function: f);
                     case VariableSymbol v:
                         if (!v.InMemory)
-                            throw new CompileError(n.Pos, v.Kind == VariableKind.Parameter ? new Message($"'{n.Name}' is passed in register {v.Register};", "Use the register directly", "E0122") : new Message($"'{n.Name}' lives in register {v.Register};", "Use the register directly", "E0123"));
+                            throw new CompileError(n, v.Kind == VariableKind.Parameter ? new Message($"'{n.Name}' is passed in register {v.Register};", "Use the register directly", "E0122") : new Message($"'{n.Name}' lives in register {v.Register};", "Use the register directly", "E0123"));
                         n.Symbol = v;
                         UseGlobal(v, n.Pos);
                         v.Weight += Weight();
@@ -91,13 +91,13 @@ public sealed partial class Checker
                 CheckMemberTarget(m);
                 CheckExpr(m.Target);
                 if (!(m.Target.Type.IsStruct || m.Target.Type is { IsPointer: true, Element.IsStruct: true }))
-                    throw new CompileError(m.Pos, $"Unknown member '.{m.Member}'; assembly only has .lo and .hi, and fields of struct variables.", "Use one of those", "E0124");
+                    throw new CompileError(m, $"Unknown member '.{m.Member}'; assembly only has .lo and .hi, and fields of struct variables.", "Use one of those", "E0124");
                 CheckField(m);
                 if (m.Lowered is NameExpr { Symbol.AliasOf: { } storage } view)
                     return new AsmValue(view.Symbol!.AliasOffset, Variable: storage);
                 if (m.Place is { Kind: PlaceKind.Memory } place)
                     return new AsmValue(place.Offset, Variable: place.Base);
-                throw new CompileError(m.Pos,
+                throw new CompileError(m,
                     "In assembly, a field must belong to a struct variable (lda player.hp). Fields through a pointer or in an array of structs have no fixed address.", "Read them with an index register: ldy #offset(T.field) and lda (p),y", "E0125");
             }
 
@@ -106,7 +106,7 @@ public sealed partial class Checker
                 CheckMemberTarget(m);
                 var inner = AsmOperand(m.Target, labels);
                 bool high = m.Member == "hi";
-                if (inner.High is not null) throw new CompileError(m.Pos, $".{m.Member} of a value that is already one byte.", $"Remove one '.{m.Member}'", "E0126");
+                if (inner.High is not null) throw new CompileError(m, $".{m.Member} of a value that is already one byte.", $"Remove one '.{m.Member}'", "E0126");
                 if (inner.IsNumber) return new AsmValue(high ? (inner.Number >> 8) & 0xFF : inner.Number & 0xFF);
                 return inner with { High = high };
             }
@@ -120,13 +120,13 @@ public sealed partial class Checker
                     return l with { Number = l.Number + (b.Op == TokenKind.Plus ? r.Number : -r.Number) };
                 if (!r.IsNumber && r.High is null && l.IsNumber && b.Op == TokenKind.Plus)
                     return r with { Number = r.Number + l.Number };
-                throw new CompileError(b.Pos, "In assembly, an address can only have a constant added or subtracted.", "Write e.g. name+1 or (name+1).hi", "E0127");
+                throw new CompileError(b, "In assembly, an address can only have a constant added or subtracted.", "Write e.g. name+1 or (name+1).hi", "E0127");
             }
 
             case UnaryExpr { Op: TokenKind.Minus or TokenKind.Plus or TokenKind.Tilde } u:
             {
                 var inner = AsmOperand(u.Operand, labels);
-                if (!inner.IsNumber) throw new CompileError(u.Pos, "Only numbers can be negated or inverted.", "Use a constant here, not an address", "E0128");
+                if (!inner.IsNumber) throw new CompileError(u, "Only numbers can be negated or inverted.", "Use a constant here, not an address", "E0128");
                 return new AsmValue(u.Op switch { TokenKind.Minus => ConstNegate(u.Pos, inner.Number), TokenKind.Tilde => ~inner.Number, _ => inner.Number });
             }
         }
@@ -134,17 +134,17 @@ public sealed partial class Checker
         // Literals, len(), sizeof(), casts of constants.
         CheckExpr(e);
         if (e.ConstValue is long value) return new AsmValue(value);
-        throw new CompileError(e.Pos, "An assembly operand must be a constant, or the name of a variable, function or .label.", "Declare a constant for a computed value", "E0129");
+        throw new CompileError(e, "An assembly operand must be a constant, or the name of a variable, function or .label.", "Declare a constant for a computed value", "E0129");
     }
 
     private static long FoldAsm(BinaryExpr b, long l, long r) => b.Op switch
     {
-        TokenKind.Slash or TokenKind.Percent when r == 0 => throw new CompileError(b.Pos, "Division by zero.", "Check the divisor", "E0130"),
+        TokenKind.Slash or TokenKind.Percent when r == 0 => throw new CompileError(b, "Division by zero.", "Check the divisor", "E0130"),
         TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent
             or TokenKind.Amp or TokenKind.Pipe or TokenKind.Caret => ConstArithmetic(b.Pos, b.Op, l, r),
         TokenKind.Shl or TokenKind.Shr when r is >= 0 and < 64 => ConstArithmetic(b.Pos, b.Op, l, r),
-        TokenKind.Shl or TokenKind.Shr => throw new CompileError(b.Right.Pos, "Shift count must be 0 to 63.", "Use a count in that range", "E0131"),
-        _ => throw new CompileError(b.Pos, "Assembly operands can only use + - * / % & | ^ << >>.", "Declare a constant for anything else", "E0132"),
+        TokenKind.Shl or TokenKind.Shr => throw new CompileError(b.Right, "Shift count must be 0 to 63.", "Use a count in that range", "E0131"),
+        _ => throw new CompileError(b, "Assembly operands can only use + - * / % & | ^ << >>.", "Declare a constant for anything else", "E0132"),
     };
 
     /// <summary>
@@ -158,41 +158,41 @@ public sealed partial class Checker
         bool Has(AddressingMode mode) => _instructions.TryGet(m, mode, out _);
         // The code generator keeps the offset in an int. The assembler checks the address itself.
         if (v is { IsNumber: false, Number: < -0xFFFF or > 0xFFFF })
-            throw new CompileError(ins.Operand!.Pos, $"Offset {v.Number} from an address is outside memory.", "Use a smaller offset", "E0133");
+            throw new CompileError(ins.Operand!, $"Offset {v.Number} from an address is outside memory.", "Use a smaller offset", "E0133");
 
         switch (ins.Form)
         {
             case AsmForm.None:
                 if (Has(Implied)) return Implied;
                 if (Has(Accumulator)) return Accumulator;
-                throw new CompileError(ins.Pos, $"'{name}' needs an operand.", $"Write one after it, e.g. {name} #0 or {name} name", "E0134");
+                throw new CompileError(ins, $"'{name}' needs an operand.", $"Write one after it, e.g. {name} #0 or {name} name", "E0134");
             case AsmForm.Accumulator:
                 return Accumulator;
             case AsmForm.Immediate:
-                if (!Has(Immediate)) throw new CompileError(ins.Pos, $"'{name}' has no immediate mode (#).", "Remove '#' to use the address, or use another instruction", "E0135");
+                if (!Has(Immediate)) throw new CompileError(ins, $"'{name}' has no immediate mode (#).", "Remove '#' to use the address, or use another instruction", "E0135");
                 if (v!.IsNumber && v.Number is < -128 or > 255)
-                    throw new CompileError(ins.Operand!.Pos, $"#{v.Number} does not fit in a byte.", "Use a value from -128 to 255, or .lo and .hi of it", "E0136");
+                    throw new CompileError(ins.Operand!, $"#{v.Number} does not fit in a byte.", "Use a value from -128 to 255, or .lo and .hi of it", "E0136");
                 if (!v.IsNumber && v.High is null)
-                    throw new CompileError(ins.Operand!.Pos, "An address has two bytes.", "Write #name.lo or #name.hi", "E0137");
+                    throw new CompileError(ins.Operand!, "An address has two bytes.", "Write #name.lo or #name.hi", "E0137");
                 return Immediate;
         }
 
         if (Has(Relative))
         {
             if (ins.Form != AsmForm.Direct || ins.Index is not null || v!.Label is null && v.Function is null || v.High is not null)
-                throw new CompileError(ins.Pos, $"'{name}' needs a label.", $"Use one, as in '{name} .loop'", "E0138");
+                throw new CompileError(ins, $"'{name}' needs a label.", $"Use one, as in '{name} .loop'", "E0138");
             return Relative;
         }
         if (v!.High is not null)
-            throw new CompileError(ins.Operand!.Pos, ".lo and .hi give a byte value, not an address.", "Use it as an immediate: #name.lo", "E0139");
+            throw new CompileError(ins.Operand!, ".lo and .hi give a byte value, not an address.", "Use it as an immediate: #name.lo", "E0139");
         if (v.IsNumber && v.Number is < 0 or > 0xFFFF)
-            throw new CompileError(ins.Operand!.Pos, $"Address {v.Number} is outside memory.", "Use an address from $0000 to $FFFF", "E0140");
+            throw new CompileError(ins.Operand!, $"Address {v.Number} is outside memory.", "Use an address from $0000 to $FFFF", "E0140");
 
         switch (ins.Form)
         {
             case AsmForm.Direct when ins.Index is null:
                 if (Has(Absolute)) return Absolute;
-                throw new CompileError(ins.Pos, $"'{name}' takes no operand.", "Remove it", "E0141");
+                throw new CompileError(ins, $"'{name}' takes no operand.", "Remove it", "E0141");
             case AsmForm.Direct:
             {
                 var (abs, zp) = ins.Index == Register.X ? (AbsoluteX, ZeroPageX) : (AbsoluteY, ZeroPageY);
@@ -203,16 +203,16 @@ public sealed partial class Checker
                     RequireZeroPage(ins, v, $"'{name} {form}'");
                     return zp;
                 }
-                throw new CompileError(ins.Pos, $"'{name}' has no {form} mode.", "Use another addressing mode or instruction", "E0142");
+                throw new CompileError(ins, $"'{name}' has no {form} mode.", "Use another addressing mode or instruction", "E0142");
             }
             case AsmForm.Indirect:
                 if (Has(Indirect)) return Indirect;
-                throw new CompileError(ins.Pos, $"'{name}' has no (address) mode.", "Write (pointer),y to read through a pointer", "E0143");
+                throw new CompileError(ins, $"'{name}' has no (address) mode.", "Write (pointer),y to read through a pointer", "E0143");
             default:
             {
                 var mode = ins.Form == AsmForm.IndexedIndirect ? IndexedIndirect : IndirectIndexed;
                 string form = mode == IndexedIndirect ? "(address,x)" : "(address),y";
-                if (!Has(mode)) throw new CompileError(ins.Pos, $"'{name}' has no {form} mode.", "Use another addressing mode or instruction", "E0144");
+                if (!Has(mode)) throw new CompileError(ins, $"'{name}' has no {form} mode.", "Use another addressing mode or instruction", "E0144");
                 RequireZeroPage(ins, v, $"'{name} {form}'");
                 return mode;
             }
@@ -267,10 +267,10 @@ public sealed partial class Checker
         foreach (var reg in _body.LoopRegisters)
         {
             if (ins.Mnemonic == Mnemonic.Jsr && routine?.Keeps.Contains(reg) != true)
-                throw new CompileError(ins.Pos,
+                throw new CompileError(ins,
                     $"'jsr' calls a subroutine, which can change {reg}, the register of the loop variable.", $"Remove 'using {reg}' from the loop, or call a routine that keeps {reg}", "E0150");
             if (writes.HasFlag(reg == Register.X ? CpuState.X : CpuState.Y))
-                throw new CompileError(ins.Pos,
+                throw new CompileError(ins,
                     $"This changes {reg}, which holds the loop variable.", $"Remove 'using {reg}' from the loop, or leave {reg} unchanged", "E0151");
         }
     }
@@ -282,13 +282,13 @@ public sealed partial class Checker
         if (function is { IsInterrupt: true } handler)
         {
             if (ins.Mnemonic == Mnemonic.Jsr)
-                throw new CompileError(ins.Operand!.Pos,
+                throw new CompileError(ins.Operand!,
                     $"'{handler.Name}' is an interrupt handler: it ends with rti, so jsr cannot call it.", $"Install its address instead: lda #{handler.Name}.lo", "E0152");
             // Naming a handler (to install it) keeps it in the program, as a root of its own.
             if (!_body.Dead) _body.Function!.UsedInterrupts.Add(handler);
         }
         else if (function is { IsInline: true } inlined)
-            throw new CompileError(ins.Operand!.Pos,
+            throw new CompileError(ins.Operand!,
                 $"'{inlined.Name}' is inline: it is copied into each Grousy caller and has no address of its own.", "Call it from Grousy, or remove 'inline'", "E0153");
         else if (function is { FixedAddress: null } named && v.High is not null)
         {
@@ -307,7 +307,7 @@ public sealed partial class Checker
         if (function is { FixedAddress: null } callee && callee != _body.Function && v.High is null
             && ins.Mnemonic is Mnemonic.Jsr or Mnemonic.Jmp && ins.Mode == Absolute
             && callee.Parameters.FirstOrDefault(p => p.PassedIn is null) is { } memoryParam)
-            throw new CompileError(ins.Operand!.Pos,
+            throw new CompileError(ins.Operand!,
                 $"'{callee.Name}' takes '{memoryParam.Name}' in memory, which assembly cannot set.", $"Pass it in a register ({memoryParam.Name}: {memoryParam.Type} using A), or call {callee.Name} from Grousy", "E0154");
     }
 
@@ -325,7 +325,7 @@ public sealed partial class Checker
         {
             // jmp ($xxFF) reads the high byte from $xx00 on the NMOS 6502.
             if (variable.FixedAddress is int fixedAt && ((fixedAt + v.Number) & 0xFF) == 0xFF)
-                throw new CompileError(ins.Operand!.Pos,
+                throw new CompileError(ins.Operand!,
                     $"jmp (...) at ${fixedAt + v.Number:X4} reads its high byte from ${(fixedAt + v.Number) & 0xFF00:X4} on the 6502, since the address ends in $FF.", $"Move '{variable.Name}'", "E0155");
             variable.JumpVectorOffsets.Add((int)v.Number);
         }
@@ -335,9 +335,9 @@ public sealed partial class Checker
             // On a cartridge, data is ROM: a store leaves it as it is and reaches the board's latch, as
             // uxrom.select's bus-conflict table needs (provisional, question 159).
             if (variable.IsData && _layout.Cartridge is not null) return;
-            if (variable.IsData) throw new CompileError(ins.Operand!.Pos, $"'{variable.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0156");
+            if (variable.IsData) throw new CompileError(ins.Operand!, $"'{variable.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0156");
             if (variable.ReadOnly)
-                throw new CompileError(ins.Operand!.Pos, $"Loop variable '{variable.Name}' cannot be changed inside the loop.", "Use a 'while' loop to change the counter yourself", "E0157");
+                throw new CompileError(ins.Operand!, $"Loop variable '{variable.Name}' cannot be changed inside the loop.", "Use a 'while' loop to change the counter yourself", "E0157");
             effects.VariablesWritten.Add(variable);
         }
     }

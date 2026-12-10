@@ -14,13 +14,13 @@ public sealed partial class Checker
                 $"'{import.Area}' is a bank area, so the import names the bank the module goes in.", $"Write '@ {import.Area}[0]', or another bank's number", "E0158");
         CheckExpr(n);
         if (n.ConstValue is not long bank)
-            throw new CompileError(n.Pos, "The bank's number must be known at compile time.", "Use a number or a constant", "E0159");
+            throw new CompileError(n, "The bank's number must be known at compile time.", "Use a number or a constant", "E0159");
         int last = board.MaxBanks - 1;
         if (bank == last)
-            throw new CompileError(n.Pos,
+            throw new CompileError(n,
                 $"Bank {bank} is the fixed bank when the image has {board.MaxBanks} banks, and it holds the resident program at {board.CodeAreas[0]}.", $"Use a bank from 0 to {last - 1}", "E0160");
         if (bank < 0 || bank > last)
-            throw new CompileError(n.Pos, $"The board '{board.Name}' has at most {board.MaxBanks} banks, the last one fixed, so a module goes in bank 0 to {last - 1}, not {bank}.", "Use a number in that range", "E0161");
+            throw new CompileError(n, $"The board '{board.Name}' has at most {board.MaxBanks} banks, the last one fixed, so a module goes in bank 0 to {last - 1}, not {bank}.", "Use a number in that range", "E0161");
         return (int)bank;
     }
 
@@ -34,7 +34,7 @@ public sealed partial class Checker
             string name = module[(module.LastIndexOf('/') + 1)..];
             foreach (var importer in modules)
                 foreach (var import in importer.Syntax.Imports.Where(i => i.Name == name && importer.Imports.GetValueOrDefault(name)?.IsLibrary == true))
-                    Recover(() => throw new CompileError(import.Pos,
+                    Recover(() => throw new CompileError(import,
                         $"'{name}' selects banks on the board '{other.Name}', but the memory block names " + (board is null ? "no board" : $"'{board.Name}'") + ".",
                         $"Remove the import, or write 'cartridge {other.Name} ...' in the memory block", "E0720"));
         }

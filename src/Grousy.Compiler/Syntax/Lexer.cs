@@ -55,13 +55,31 @@ public sealed class CompileError(SourcePos pos, Message message) : Exception($"{
     /// <param name="code">The message's code (<see cref="Message.Code"/>).</param>
     public CompileError(SourcePos pos, string problem, string? fix, string code) : this(pos, new Message(problem, fix, code)) { }
 
+    /// <summary>
+    /// An error at <paramref name="node"/>: its range runs to the node's end when that is on the same line (a
+    /// declaration or a block that spans lines gives only its start).
+    /// </summary>
+    public CompileError(Node node, string problem, string? fix, string code) : this(node, new Message(problem, fix, code)) { }
+    public CompileError(Node node, Message message) : this(node.Pos, message) => End = OnLineOf(node.Pos, node.EndPos) ?? End;
+
+    /// <summary>An error at <paramref name="token"/>: its range is the token.</summary>
+    public CompileError(Token token, string problem, string? fix, string code) : this(token, new Message(problem, fix, code)) { }
+    public CompileError(Token token, Message message) : this(token.Pos, message) => End = token.EndPos;
+
+    /// <summary><paramref name="end"/> when it is after <paramref name="start"/> on its line, else null.</summary>
+    internal static SourcePos? OnLineOf(SourcePos start, SourcePos? end) =>
+        end is { } e && e.Line == start.Line && e.Column > start.Column ? e : null;
+
     public SourcePos Pos { get; } = pos;
     /// <summary>The message in its parts.</summary>
     public Message Parts { get; } = message;
     /// <summary>The whole text, as the text output shows it after the place.</summary>
     public string Description => Parts.Text;
-    /// <summary>Where the range the error covers ends (exclusive), on the line of <see cref="Pos"/> or after it; null when only its start is known.</summary>
-    public SourcePos? End { get; init; }
+    /// <summary>
+    /// Where the range the error covers ends (exclusive): the end of the node or token it is at, or of the word that
+    /// starts at <see cref="Pos"/>; null when the source text is not known.
+    /// </summary>
+    public SourcePos? End { get; init; } = SourceTexts.WordEnd(pos);
     /// <summary>
     /// For an error while a const fn runs or in generated code: the line that started the evaluation or
     /// called the generator (spec 4.1), which the message names too. <c>grousy --json</c> gives it as a field.
@@ -160,6 +178,9 @@ public enum TokenKind
 public readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, DocComment? Doc = null)
 {
     public override string ToString() => Kind == TokenKind.Identifier || Kind == TokenKind.Number ? Text : Kind.ToString();
+
+    /// <summary>Where the token ends, as a place (exclusive); a token never spans lines.</summary>
+    public SourcePos EndPos => Pos with { Column = Pos.Column + (End - Start) };
 }
 
 public static class Lexer

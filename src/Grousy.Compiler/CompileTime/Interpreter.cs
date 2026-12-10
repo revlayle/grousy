@@ -86,6 +86,13 @@ public sealed partial class Interpreter
     /// </summary>
     private CompileError Error(SourcePos pos, string problem, string? fix, string code) => Error(pos, new Message(problem, fix, code));
 
+    /// <summary>An error at <paramref name="node"/>, whose range runs to the node's end.</summary>
+    private CompileError Error(Node node, string problem, string? fix, string code)
+    {
+        var e = Error(node.Pos, new Message(problem, fix, code));
+        return new CompileError(e.Pos, e.Parts) { CalledFrom = e.CalledFrom, End = CompileError.OnLineOf(node.Pos, node.EndPos) ?? e.End };
+    }
+
     private CompileError Error(SourcePos pos, Message message)
     {
         if (Top.Function is null) return new CompileError(pos, message);
@@ -115,9 +122,9 @@ public sealed partial class Interpreter
             case BoolExpr b: return CtBool.Of(b.Value);
             case CharExpr c: return new CtInt(_host.Encode(Top.Module, c));
             case StringExpr:
-                throw Error(e.Pos, "A string is not a compile-time value.", "Use a list of numbers, or read the bytes from data", "E0023");
+                throw Error(e, "A string is not a compile-time value.", "Use a list of numbers, or read the bytes from data", "E0023");
             case StructLiteralExpr s:
-                throw Error(e.Pos, "A struct literal is not a compile-time value.", "Use the value of each field, e.g. a list of numbers", "E0024");
+                throw Error(e, "A struct literal is not a compile-time value.", "Use the value of each field, e.g. a list of numbers", "E0024");
             case NameExpr n: return Read(n);
             case UnaryExpr u: return Unary(u);
             case BinaryExpr b: return Binary(b.Op, b.Left, b.Right, b.Pos);
@@ -133,20 +140,20 @@ public sealed partial class Interpreter
                 return new CtInt(m.Member == "lo" ? v & 0xFF : (v >> 8) & 0xFF);
             }
             case MemberExpr m:
-                throw Error(m.Pos, $"Unknown member '.{m.Member}'.", "Use .lo and .hi of a number in a const fn", "E0025");
+                throw Error(m, $"Unknown member '.{m.Member}'.", "Use .lo and .hi of a number in a const fn", "E0025");
             case CastExpr c:
-                throw Error(c.Pos, "'as' converts runtime types, which a const fn does not have.", "Use '& $FF' for 8-bit behavior, or round(x), floor(x), ceil(x) or trunc(x) for a real", "E0026");
+                throw Error(c, "'as' converts runtime types, which a const fn does not have.", "Use '& $FF' for 8-bit behavior, or round(x), floor(x), ceil(x) or trunc(x) for a real", "E0026");
             case ArrayLiteralExpr a: return MakeArray(a.Elements.Select(Eval).ToList(), a.Elements.Select(x => x.Pos).ToList(), a.Pos);
             case ListForExpr l: return ListFor(l);
             case AsmLabelExpr l:
                 // Only as an argument on a generator's call line (spec 4.1).
                 if (_blockLabels is null || Top.Function is not null)
-                    throw Error(l.Pos, $"'{l.Name}' is a label of an asm block.", "Pass it as an argument on the generator's call line", "E0027");
+                    throw Error(l, $"'{l.Name}' is a label of an asm block.", "Pass it as an argument on the generator's call line", "E0027");
                 if (!_blockLabels.Contains(l.Name))
-                    throw Error(l.Pos, $"'{l.Name}' is not a label of this block.", $"Use a label the block places, e.g. '{l.Name}:'", "E0028");
+                    throw Error(l, $"'{l.Name}' is not a label of this block.", $"Use a label the block places, e.g. '{l.Name}:'", "E0028");
                 return new CtLabel(0, l.Pos) { BlockLabel = l.Name };
             default:
-                throw Error(e.Pos, "This is not a compile-time value.", "Use numbers, reals, bools, arrays, constants and const fn calls", "E0029");
+                throw Error(e, "This is not a compile-time value.", "Use numbers, reals, bools, arrays, constants and const fn calls", "E0029");
         }
     }
 
@@ -158,7 +165,7 @@ public sealed partial class Interpreter
         {
             "PI" => new CtReal(Math.PI),
             "TAU" => new CtReal(Math.Tau),
-            _ => throw Error(n.Pos, $"'{n.Name}' is not declared.", "Check the spelling, or declare it", "E0030"),
+            _ => throw Error(n, $"'{n.Name}' is not declared.", "Check the spelling, or declare it", "E0030"),
         };
     }
 
@@ -174,10 +181,10 @@ public sealed partial class Interpreter
     private (CtArray Array, int Index) Element(IndexExpr ix)
     {
         if (Eval(ix.Target) is not CtArray array)
-            throw Error(ix.Pos, "Only arrays can be indexed.", "Use an array, or a data table", "E0031");
+            throw Error(ix, "Only arrays can be indexed.", "Use an array, or a data table", "E0031");
         long i = Int(Eval(ix.Index), ix.Index.Pos, "An index");
         if (i < 0 || i >= array.Items.Length)
-            throw Error(ix.Index.Pos, $"Index {i} is outside the array (length {array.Items.Length}).", $"Use an index from 0 to {array.Items.Length - 1}", "E0032");
+            throw Error(ix.Index, $"Index {i} is outside the array (length {array.Items.Length}).", $"Use an index from 0 to {array.Items.Length - 1}", "E0032");
         return (array, (int)i);
     }
 
@@ -214,7 +221,7 @@ public sealed partial class Interpreter
                 values.Add(Eval(l.Element));
                 positions.Add(l.Element.Pos);
                 if (values.Count > 0x10000)
-                    throw Error(l.Pos, "An array has at most 65536 elements.", "Use a shorter range", "E0034");
+                    throw Error(l, "An array has at most 65536 elements.", "Use a shorter range", "E0034");
             }
         }
         finally { Top.Scopes.RemoveAt(Top.Scopes.Count - 1); }
@@ -234,7 +241,7 @@ public sealed partial class Interpreter
         if (stepExpr is not null)
         {
             step = Int(Eval(stepExpr), stepExpr.Pos, "The step");
-            if (step == 0) throw Error(stepExpr.Pos, "The step is 0, so the loop would never end.", "Use a step other than 0", "E0035");
+            if (step == 0) throw Error(stepExpr, "The step is 0, so the loop would never end.", "Use a step other than 0", "E0035");
         }
         else if (from > to && IsConstant(fromExpr) && IsConstant(toExpr))
             throw Error(fromExpr.Pos, Checker.CountsUpMessage(text, "Write 'step -1' to count down"));
@@ -270,15 +277,15 @@ public sealed partial class Interpreter
         {
             case TokenKind.Bang:
                 if (v is CtBool b) return CtBool.Of(!b.Value);
-                throw Error(u.Pos, $"'!' needs a bool, not {Describe(v.Type)}.", "Use '~' to flip the bits of an int", "E0036");
+                throw Error(u, $"'!' needs a bool, not {Describe(v.Type)}.", "Use '~' to flip the bits of an int", "E0036");
             case TokenKind.Minus when v is CtInt i: return new CtInt(Checker.ConstNegate(u.Pos, i.Value));
             case TokenKind.Minus when v is CtReal r: return new CtReal(-r.Value);
             case TokenKind.Plus when v is CtInt or CtReal: return v;
             case TokenKind.Tilde when v is CtInt i: return new CtInt(~i.Value);
             case TokenKind.Tilde:
-                throw Error(u.Pos, $"'~' needs an int, not {Describe(v.Type)}.", "Use round() or floor() to make a real an int", "E0037");
+                throw Error(u, $"'~' needs an int, not {Describe(v.Type)}.", "Use round() or floor() to make a real an int", "E0037");
             default:
-                throw Error(u.Pos, $"'{(u.Op == TokenKind.Minus ? "-" : "+")}' needs a number, not {Describe(v.Type)}.", "Use '!' to negate a bool", "E0038");
+                throw Error(u, $"'{(u.Op == TokenKind.Minus ? "-" : "+")}' needs a number, not {Describe(v.Type)}.", "Use '!' to negate a bool", "E0038");
         }
     }
 
@@ -413,23 +420,23 @@ public sealed partial class Interpreter
     private CtValue Call(CallExpr c, bool statement)
     {
         if (!c.Name.Contains('.') && FindSlot(c.Name) is not null)
-            throw Error(c.Pos, $"'{c.Name}' is a variable, not a function.", "Remove the ()", "E0053");
+            throw Error(c, $"'{c.Name}' is a variable, not a function.", "Remove the ()", "E0053");
         if (_host.ConstFn(Top.Module, c.Name, c.Pos) is { } fn)
         {
             var result = CallConstFn(fn, c, statement);
             if (result is null && !statement)
-                throw Error(c.Pos, $"'{fn.Name}' returns no value.", "Give it a return type, or call it on a line of its own", "E0054");
+                throw Error(c, $"'{fn.Name}' returns no value.", "Give it a return type, or call it on a line of its own", "E0054");
             return result ?? CtBool.False;
         }
         switch (c.Name)
         {
             case "len":
             {
-                if (c.Args.Count != 1) throw Error(c.Pos, "len() takes one array.", "Pass the array, e.g. len(t)", "E0055");
-                return Eval(c.Args[0]) is CtArray a ? new CtInt(a.Items.Length) : throw Error(c.Pos, "len() needs an array.", "Use sizeof() for the size of a type", "E0056");
+                if (c.Args.Count != 1) throw Error(c, "len() takes one array.", "Pass the array, e.g. len(t)", "E0055");
+                return Eval(c.Args[0]) is CtArray a ? new CtInt(a.Items.Length) : throw Error(c, "len() needs an array.", "Use sizeof() for the size of a type", "E0056");
             }
             case "sizeof":
-                if (c.Args is not [NameExpr type]) throw Error(c.Pos, "sizeof() takes one type name.", "Write e.g. sizeof(Enemy)", "E0057");
+                if (c.Args is not [NameExpr type]) throw Error(c, "sizeof() takes one type name.", "Write e.g. sizeof(Enemy)", "E0057");
                 return new CtInt(_host.SizeOf(Top.Module, type.Name, type.Pos));
             case "offset":
                 return new CtInt(_host.OffsetOf(Top.Module, c));
@@ -437,16 +444,16 @@ public sealed partial class Interpreter
             {
                 // A label placed by the compiler (spec 4.1): its number is known only after placement.
                 if (c.Args is not [NameExpr name])
-                    throw Error(c.Pos, "addr() in a const fn takes the name of a global, data or function.", "Write e.g. addr(buffer)", "E0058");
+                    throw Error(c, "addr() in a const fn takes the name of a global, data or function.", "Write e.g. addr(buffer)", "E0058");
                 if (FindSlot(name.Name) is not null)
-                    throw Error(name.Pos, $"'{name.Name}' is a variable of the const fn, which has no address.", "Use addr() with a global, data or a function", "E0059");
+                    throw Error(name, $"'{name.Name}' is a variable of the const fn, which has no address.", "Use addr() with a global, data or a function", "E0059");
                 var symbol = _host.AddressOf(Top.Module, name.Name, name.Pos);
                 return new CtLabel(0, c.Pos) { Address = symbol, AddressName = name.Name };
             }
             case "include_bytes":
-                throw Error(c.Pos, "include_bytes() can only be the value of data.", "Declare the data, and read it in the const fn", "E0060");
+                throw Error(c, "include_bytes() can only be the value of data.", "Declare the data, and read it in the const fn", "E0060");
         }
-        if (!Builtins.Contains(c.Name)) throw Error(c.Pos, $"'{c.Name}' is not declared.", "Check the spelling, or declare it as a const fn", "E0061");
+        if (!Builtins.Contains(c.Name)) throw Error(c, $"'{c.Name}' is not declared.", "Check the spelling, or declare it as a const fn", "E0061");
         return Builtin(c);
     }
 
@@ -455,10 +462,10 @@ public sealed partial class Interpreter
         var args = c.Args.Select(Eval).ToList();
         void Count(int n)
         {
-            if (args.Count != n) throw Error(c.Pos, $"{c.Name}() takes {n} argument{(n == 1 ? "" : "s")}, not {args.Count}.", $"Pass {n}", "E0062");
+            if (args.Count != n) throw Error(c, $"{c.Name}() takes {n} argument{(n == 1 ? "" : "s")}, not {args.Count}.", $"Pass {n}", "E0062");
         }
         double Arg(int k) => args[k] is CtInt or CtReal ? Real(args[k])
-            : throw Error(c.Args[k].Pos, $"{c.Name}() needs a number, not {Describe(args[k].Type)}", null, "E0063");
+            : throw Error(c.Args[k], $"{c.Name}() needs a number, not {Describe(args[k].Type)}", null, "E0063");
         CtReal Result(double v) => Finite(v, c.Pos, $"{c.Name}()");
 
         switch (c.Name)
@@ -472,7 +479,7 @@ public sealed partial class Interpreter
                 Count(2);
                 long count = Int(args[1], c.Args[1].Pos, "The count of repeat()");
                 if (count < 0 || count > 0x10000)
-                    throw Error(c.Args[1].Pos, $"An array has 0 to 65536 elements, not {count}.", "Use a smaller count", "E0064");
+                    throw Error(c.Args[1], $"An array has 0 to 65536 elements, not {count}.", "Use a smaller count", "E0064");
                 var items = new CtValue[count];
                 for (int k = 0; k < count; k++) items[k] = args[0].Copy();
                 return new CtArray(items, args[0].Type);
@@ -485,11 +492,11 @@ public sealed partial class Interpreter
             case "pow": Count(2); return Result(Math.Pow(Arg(0), Arg(1)));
             case "sqrt":
                 Count(1);
-                if (Arg(0) < 0) throw Error(c.Pos, $"sqrt() of a negative number ({Show(args[0])}) has no real value.", "Use a number of 0 or more", "E0065");
+                if (Arg(0) < 0) throw Error(c, $"sqrt() of a negative number ({Show(args[0])}) has no real value.", "Use a number of 0 or more", "E0065");
                 return Result(Math.Sqrt(Arg(0)));
             case "log" or "log2":
                 Count(1);
-                if (Arg(0) <= 0) throw Error(c.Pos, $"{c.Name}() of {Show(args[0])} has no real value.", "Use a number above 0", "E0066");
+                if (Arg(0) <= 0) throw Error(c, $"{c.Name}() of {Show(args[0])} has no real value.", "Use a number above 0", "E0066");
                 return Result(c.Name == "log" ? Math.Log(Arg(0)) : Math.Log2(Arg(0)));
             case "abs":
                 Count(1);
@@ -497,7 +504,7 @@ public sealed partial class Interpreter
                 return Result(Math.Abs(Arg(0)));
             case "min" or "max":
             {
-                if (args.Count < 2) throw Error(c.Pos, $"{c.Name}() takes two or more numbers.", "Pass at least two", "E0067");
+                if (args.Count < 2) throw Error(c, $"{c.Name}() takes two or more numbers.", "Pass at least two", "E0067");
                 for (int k = 0; k < args.Count; k++) Arg(k);
                 if (args.All(a => a is CtInt))
                 {
@@ -521,7 +528,7 @@ public sealed partial class Interpreter
                     _ => Math.Truncate(x),
                 };
                 if (r < -9.2233720368547758E18 || r >= 9.2233720368547758E18)
-                    throw Error(c.Pos, $"{c.Name}() gives {Show(args[0])}, outside the signed 64-bit range of int.", "Use a smaller value", "E0068");
+                    throw Error(c, $"{c.Name}() gives {Show(args[0])}, outside the signed 64-bit range of int.", "Use a smaller value", "E0068");
                 return new CtInt((long)r);
             }
         }
@@ -535,14 +542,14 @@ public sealed partial class Interpreter
     private CtValue? CallConstFn(ConstFnSymbol fn, CallExpr c, bool statement)
     {
         if (fn.Emits && !statement)
-            throw Error(c.Pos, $"'{fn.Name}' emits assembly, so it returns no value.", "Call it on a line of its own in an asm block", "E0069");
+            throw Error(c, $"'{fn.Name}' emits assembly, so it returns no value.", "Call it on a line of its own in an asm block", "E0069");
         if (c.Args.Count != fn.Parameters.Count)
-            throw Error(c.Pos, $"'{fn.Name}' takes {Count(fn.Parameters.Count, "argument")}, not {c.Args.Count}.", $"Pass {Count(fn.Parameters.Count, "argument")}", "E0070");
+            throw Error(c, $"'{fn.Name}' takes {Count(fn.Parameters.Count, "argument")}, not {c.Args.Count}.", $"Pass {Count(fn.Parameters.Count, "argument")}", "E0070");
         var args = new List<CtValue>();
         for (int k = 0; k < c.Args.Count; k++)
             args.Add(Convert(Eval(c.Args[k]), fn.Parameters[k].Type, c.Args[k].Pos, $"The argument '{fn.Parameters[k].Name}' of '{fn.Name}'"));
         if (_frames.Count > CallDepthLimit)
-            throw Error(c.Pos, $"Const fn calls are nested more than {CallDepthLimit} deep here, through '{fn.Name}'.", $"Use a loop instead of calling '{fn.Name}' from itself", "E0071");
+            throw Error(c, $"Const fn calls are nested more than {CallDepthLimit} deep here, through '{fn.Name}'.", $"Use a loop instead of calling '{fn.Name}' from itself", "E0071");
 
         var frame = new Frame(fn);
         for (int k = 0; k < args.Count; k++)
@@ -612,17 +619,17 @@ public sealed partial class Interpreter
                         {
                             long n = Int(Eval(written), written.Pos, "An array's length");
                             if (n != given.Items.Length)
-                                throw Error(v.Init.Pos, $"'{v.Name}' is declared with {n} elements, but its value has {given.Items.Length}.", $"Write [{type.Element}; _], or give {n} values", "E0073");
+                                throw Error(v.Init, $"'{v.Name}' is declared with {n} elements, but its value has {given.Items.Length}.", $"Write [{type.Element}; _], or give {n} values", "E0073");
                         }
                     }
                     else if (v.TypeSyntax is ArrayTypeSyntax { Length: { } lengthExpr } at && type.Element!.Kind is CtKind.Int or CtKind.Real or CtKind.Bool)
                     {
                         long n = Int(Eval(lengthExpr), lengthExpr.Pos, "An array's length");
-                        if (n < 0 || n > 0x10000) throw Error(lengthExpr.Pos, $"An array has 0 to 65536 elements, not {n}.", "Use a smaller length", "E0074");
+                        if (n < 0 || n > 0x10000) throw Error(lengthExpr, $"An array has 0 to 65536 elements, not {n}.", "Use a smaller length", "E0074");
                         CtValue zero = type.Element.Kind switch { CtKind.Int => new CtInt(0), CtKind.Real => new CtReal(0), _ => CtBool.False };
                         value = new CtArray(Enumerable.Repeat(zero, (int)n).ToArray(), type.Element);
                     }
-                    else throw Error(v.Pos, $"'{v.Name}' needs an initial value.", $"Write 'var {v.Name}: {type} = ...'", "E0075");
+                    else throw Error(v, $"'{v.Name}' needs an initial value.", $"Write 'var {v.Name}: {type} = ...'", "E0075");
                 }
                 else
                 {
@@ -690,11 +697,11 @@ public sealed partial class Interpreter
             case AssertStmt a:
                 // The same wording as a top-level assert (review M24 follow-up, suggestion 1).
                 if (Eval(a.Condition) is not CtBool holds)
-                    throw Error(a.Condition.Pos, "An assert condition is a bool.", "Write a comparison, e.g. COUNT <= 64", "E0076");
+                    throw Error(a.Condition, "An assert condition is a bool.", "Write a comparison, e.g. COUNT <= 64", "E0076");
                 if (!holds.Value) throw Error(a.Pos, Message.OfAssert(a.Message, "E0707"));
                 return Flow.Normal;
             default:
-                throw Error(s.Pos, "This statement cannot run at compile time.", "Remove it from the const fn", "E0077");
+                throw Error(s, "This statement cannot run at compile time.", "Remove it from the const fn", "E0077");
         }
     }
 
@@ -704,15 +711,15 @@ public sealed partial class Interpreter
         var root = a.Target;
         while (root is IndexExpr ix) root = ix.Target;
         if (root is not NameExpr name)
-            throw Error(a.Target.Pos, "A const fn assigns only its own variables and their elements.", "Declare a variable in the const fn, and return its value", "E0078");
+            throw Error(a.Target, "A const fn assigns only its own variables and their elements.", "Declare a variable in the const fn, and return its value", "E0078");
         var slot = FindSlot(name.Name);
         if (slot is null)
         {
             _host.Read(Top.Module, name.Name, name.Pos, true);
-            throw Error(name.Pos, $"'{name.Name}' is not a variable of this const fn, which changes only its own variables.", $"Declare a local copy: 'var my_{name.Name.Replace('.', '_')} = {name.Name}'", "E0079");
+            throw Error(name, $"'{name.Name}' is not a variable of this const fn, which changes only its own variables.", $"Declare a local copy: 'var my_{name.Name.Replace('.', '_')} = {name.Name}'", "E0079");
         }
         if (slot.ReadOnly != Fixed.No)
-            throw Error(name.Pos, $"'{name.Name}' is {Describe(slot.ReadOnly)}, which cannot be changed.", "Declare a variable with 'var' for a value that changes", "E0080");
+            throw Error(name, $"'{name.Name}' is {Describe(slot.ReadOnly)}, which cannot be changed.", "Declare a variable with 'var' for a value that changes", "E0080");
 
         CtValue Combine(CtValue old) => a.Op == TokenKind.Eq ? Eval(a.Value) : Binary(CompoundOp(a.Op), old, Eval(a.Value), a.Pos);
 
@@ -762,9 +769,9 @@ public sealed partial class Interpreter
         var interpreter = new Interpreter(host, call.Pos) { _output = [], _emits = numbers, _labels = numbers, _blockLabels = blockLabels };
         var fn = host.ConstFn(null, call.Name, call.Pos);
         if (fn is null)
-            throw new CompileError(call.Pos, Builtins.Contains(call.Name) || Checker.BuiltinNames.Contains(call.Name) ? new Message($"{call.Name}() is not a generator.", "Name a const fn that emits assembly on this line, or use the value in an operand", "E0081") : new Message($"'{call.Name}' is not declared.", "Check the spelling, or declare it as a const fn", "E0082"));
+            throw new CompileError(call, Builtins.Contains(call.Name) || Checker.BuiltinNames.Contains(call.Name) ? new Message($"{call.Name}() is not a generator.", "Name a const fn that emits assembly on this line, or use the value in an operand", "E0081") : new Message($"'{call.Name}' is not declared.", "Check the spelling, or declare it as a const fn", "E0082"));
         if (fn.ReturnType is not null)
-            throw new CompileError(call.Pos, $"'{fn.Name}' returns a value, so it is not a generator, which emits assembly.", $"Use its value in an operand, e.g. 'lda #{call.Name}(...)'", "E0083");
+            throw new CompileError(call, $"'{fn.Name}' returns a value, so it is not a generator, which emits assembly.", $"Use its value in an operand, e.g. 'lda #{call.Name}(...)'", "E0083");
         interpreter.CallConstFn(fn, call, statement: true);
         numbers = Math.Max(interpreter._emits, interpreter._labels);
         foreach (var (id, use) in interpreter._used)
@@ -777,13 +784,13 @@ public sealed partial class Interpreter
     private void Emit(EmitStmt e)
     {
         if (_output is null)
-            throw Error(e.Pos, "'emit' adds instructions to the asm block that calls the generator, but this evaluation is not a generator call.", "Call the generator on a line of its own in an asm block", "E0084");
+            throw Error(e, "'emit' adds instructions to the asm block that calls the generator, but this evaluation is not a generator call.", "Call the generator on a line of its own in an asm block", "E0084");
         if (_frames.FirstOrDefault(f => f.Function?.ReturnType is not null)?.Function is { } valued)
-            throw Error(e.Pos, $"'{valued.Name}' returns a value, so the const fns it calls cannot emit assembly.", "Call the generator from an asm block instead", "E0085");
+            throw Error(e, $"'{valued.Name}' returns a value, so the const fns it calls cannot emit assembly.", "Call the generator from an asm block instead", "E0085");
         _emits++;
         var locals = new HashSet<string>();
         foreach (var l in e.Fragment.Lines.OfType<AsmLabel>().Where(l => l.Name.StartsWith('.')))
-            if (!locals.Add(l.Name)) throw Error(l.Pos, $"Label '{l.Name}' is defined twice in this emit.", "Rename one", "E0086");
+            if (!locals.Add(l.Name)) throw Error(l, $"Label '{l.Name}' is defined twice in this emit.", "Rename one", "E0086");
         foreach (var line in e.Fragment.Lines)
         {
             switch (line)
@@ -798,13 +805,13 @@ public sealed partial class Interpreter
                     if (slot?.Value is not CtLabel label)
                         throw Error(l.Pos, slot is null ? new Message($"'{l.Name}' is not a label variable.", $"Make one with 'var {l.Name} = label()', or write a local label '.{l.Name}:'", "E0087") : new Message($"'{l.Name}' is not a label() value, so it cannot be placed.", $"Make one with 'var {l.Name} = label()'", "E0088"));
                     if (label.AddressName is { } of)
-                        throw Error(l.Pos, $"'{l.Name}' is the address of '{of}', which is already placed.", "Use label() for a new label", "E0089");
+                        throw Error(l, $"'{l.Name}' is the address of '{of}', which is already placed.", "Use label() for a new label", "E0089");
                     if (label.BlockLabel is not null)
-                        throw Error(l.Pos, $"'{l.Name}' is placed by the calling block.", "Use label() for a new label", "E0090");
+                        throw Error(l, $"'{l.Name}' is placed by the calling block.", "Use label() for a new label", "E0090");
                     if (label.Offset != 0)
-                        throw Error(l.Pos, $"'{l.Name}' is a label plus an offset of {label.Offset}, which cannot be placed.", "Place the label itself, made with label()", "E0091");
+                        throw Error(l, $"'{l.Name}' is a label plus an offset of {label.Offset}, which cannot be placed.", "Place the label itself, made with label()", "E0091");
                     if (_placed.TryGetValue(label.Id, out var first))
-                        throw Error(l.Pos, $"This label() is placed twice, first at {Where(first)}.", "Place it once", "E0092");
+                        throw Error(l, $"This label() is placed twice, first at {Where(first)}.", "Place it once", "E0092");
                     _placed[label.Id] = l.Pos;
                     _output.Add(new AsmLabel(l.Pos, LabelName(label)) { CalledFrom = _origin });
                     break;
@@ -817,7 +824,7 @@ public sealed partial class Interpreter
                     break;
             }
             if (_output.Count > EmitLimit)
-                throw Error(e.Pos, $"The generator emitted more than {EmitLimit} lines, more than fit in memory.", "Check its loops", "E0093");
+                throw Error(e, $"The generator emitted more than {EmitLimit} lines, more than fit in memory.", "Check its loops", "E0093");
         }
     }
 
@@ -834,7 +841,7 @@ public sealed partial class Interpreter
         {
             case AsmLabelExpr l:
                 if (!locals.Contains(l.Name))
-                    throw Error(l.Pos, $"Label '{l.Name}' is not defined in this emit. A generator cannot use the labels of the asm block that calls it;", "Pass a label() value instead", "E0094");
+                    throw Error(l, $"Label '{l.Name}' is not defined in this emit. A generator cannot use the labels of the asm block that calls it;", "Pass a label() value instead", "E0094");
                 return new AsmLabelExpr(l.Pos, $"{l.Name}#{_emits}");
             case NameExpr n when FindSlot(n.Name) is null && NamesAddress(n):
                 return new NameExpr(n.Pos, n.Name) { Bound = _host.Symbol(Top.Module, n.Name) };
@@ -861,9 +868,9 @@ public sealed partial class Interpreter
                 return label.Offset == 0 ? name : new BinaryExpr(e.Pos, TokenKind.Plus, name, new NumberExpr(e.Pos, label.Offset));
             }
             case CtReal:
-                throw Error(e.Pos, "This operand is a real.", "Use round(x), floor(x), ceil(x) or trunc(x)", "E0095");
+                throw Error(e, "This operand is a real.", "Use round(x), floor(x), ceil(x) or trunc(x)", "E0095");
             case var v:
-                throw Error(e.Pos, $"This operand is {Describe(v.Type)}, but an instruction takes a number, an address or a label.", "Use round() for a real number", "E0096");
+                throw Error(e, $"This operand is {Describe(v.Type)}, but an instruction takes a number, an address or a label.", "Use round() for a real number", "E0096");
         }
     }
 
@@ -900,11 +907,11 @@ public static class Types
                     "real" => CtType.Real,
                     "bool" => CtType.Bool,
                     "label" => CtType.Label,
-                    "u8" or "i8" or "u16" or "i16" => throw new CompileError(n.Pos, $"'{n.Name}' is a runtime type.", "Use int; the value is checked when it leaves the const fn", "E0097"),
-                    _ => throw new CompileError(n.Pos, $"'{n.Name}' is not a compile-time type.", "Use int, real, bool, label or an array of them", "E0098"),
+                    "u8" or "i8" or "u16" or "i16" => throw new CompileError(n, $"'{n.Name}' is a runtime type.", "Use int; the value is checked when it leaves the const fn", "E0097"),
+                    _ => throw new CompileError(n, $"'{n.Name}' is not a compile-time type.", "Use int, real, bool, label or an array of them", "E0098"),
                 };
             case PointerTypeSyntax p:
-                throw new CompileError(p.Pos, "A pointer is a runtime type.", "Use int for an address; the value is checked when it leaves the const fn", "E0099");
+                throw new CompileError(p, "A pointer is a runtime type.", "Use int for an address; the value is checked when it leaves the const fn", "E0099");
             case ArrayTypeSyntax a:
                 return CtType.ArrayOf(Resolve(a.Element));
             default:

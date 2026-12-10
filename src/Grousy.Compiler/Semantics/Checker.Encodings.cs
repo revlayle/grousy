@@ -33,7 +33,7 @@ public sealed partial class Checker
     private void DeclareEncoding(EncodingDecl e)
     {
         if (CharEncoding.ByName.ContainsKey(e.Name))
-            throw new CompileError(e.Pos, $"'{e.Name}' is a built-in encoding, so the prefix {e.Name}\"...\" would have two meanings.", "Rename the encoding", "E0403");
+            throw new CompileError(e, $"'{e.Name}' is a built-in encoding, so the prefix {e.Name}\"...\" would have two meanings.", "Rename the encoding", "E0403");
         Declare(new EncodingSymbol(e.Name, e.Pos, e) { Module = _module }, e.Name);
     }
 
@@ -43,12 +43,12 @@ public sealed partial class Checker
         var lines = module.Syntax.DefaultEncodings;
         if (lines.Count == 0) return;
         if (!module.IsMain)
-            Recover(() => throw new CompileError(lines[0].Pos,
+            Recover(() => throw new CompileError(lines[0],
                 $"'default encoding' sets the encoding of the whole program's text, so it goes in the main file; '{module.Name}' is a module.", $"Move the line to the main file, or write the prefix on each literal ({lines[0].Name}\"...\")", "E0404"));
         else
         {
             foreach (var extra in lines.Skip(1))
-                Recover(() => throw new CompileError(extra.Pos, $"The program has one 'default encoding' line, at line {lines[0].Pos.Line}.", "Remove one", "E0405"));
+                Recover(() => throw new CompileError(extra, $"The program has one 'default encoding' line, at line {lines[0].Pos.Line}.", "Remove one", "E0405"));
             // Worked out now, so that an error in it is reported even if no literal uses it.
             Recover(() => ProgramDefault(lines[0].Pos));
         }
@@ -149,7 +149,7 @@ public sealed partial class Checker
                 var (encoding, entry) = _checkingLines[^1];
                 throw new CompileError(pos, encoding == decl ? new Message($"The byte of {Shown(entry)} in the encoding '{decl.Name}' uses '{decl.Name}' itself.", "Write the byte as a number", "E0412") : new Message($"The byte of {Shown(entry)} in the encoding '{encoding.Name}' uses the encoding '{decl.Name}', which needs '{encoding.Name}'.", "Write the byte as a number", "E0413"));
             }
-            throw new CompileError(decl.Pos, $"The encoding '{decl.Name}' is based on itself, through '{decl.BaseName}'.", "Change the base of one of them, or remove it", "E0414");
+            throw new CompileError(decl, $"The encoding '{decl.Name}' is based on itself, through '{decl.BaseName}'.", "Change the base of one of them, or remove it", "E0414");
         }
         symbol.Resolving = true;
         symbol.LinesBefore = _checkingLines.Count;
@@ -182,9 +182,9 @@ public sealed partial class Checker
             try { CheckExpr(entry.Value); }
             finally { _checkingLines.RemoveAt(_checkingLines.Count - 1); }
             if (entry.Value.ConstValue is not long first)
-                throw new CompileError(entry.Value.Pos, "An encoding's byte must be known at compile time.", "Use a number or a constant", "E0415");
+                throw new CompileError(entry.Value, "An encoding's byte must be known at compile time.", "Use a number or a constant", "E0415");
             if (first is < 0 or > 0xFF)
-                throw new CompileError(entry.Value.Pos, $"{first} is not a byte; an encoding gives each character one byte, $00 to $FF.", "Use a value in that range", "E0416");
+                throw new CompileError(entry.Value, $"{first} is not a byte; an encoding gives each character one byte, $00 to $FF.", "Use a value in that range", "E0416");
             int count = entry.Last - entry.First + 1;
             if (count > 0x100)
                 throw new CompileError(entry.Pos, $"The range {Shown(entry)} has {count} characters, but an encoding has 256 bytes.", "Split the range", "E0417");

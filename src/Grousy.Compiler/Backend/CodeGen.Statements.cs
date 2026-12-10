@@ -323,7 +323,7 @@ public sealed partial class CodeGen
             int offset = (low - bias) & 0xFF;
             if (offset != 0) { Emit(Sec); Op(Sbc, Byte(offset)); }
             if (_reserved.Contains(Register.X) && _reserved.Contains(Register.Y))
-                throw new CompileError(m.Pos, "An 'indexed match' needs X or Y to index its table, but both hold loop variables here.", "Use a plain 'match', or free a register", "E0020");
+                throw new CompileError(m, "An 'indexed match' needs X or Y to index its table, but both hold loop variables here.", "Use a plain 'match', or free a register", "E0020");
             var reg = FreeIndexRegister(m.Pos);
             Emit(reg == Register.X ? Tax : Tay);
             var targets = new Label[span];

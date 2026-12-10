@@ -23,11 +23,11 @@ public sealed partial class Checker
         if (decl is { IsAsm: true, IsInline: true })
             foreach (var ins in ((AsmStmt)decl.Body.Statements[0]).Lines.OfType<AsmInstruction>())
                 if (Grousy.Cpu.Instructions.Returns(ins.Mnemonic))
-                    throw new CompileError(ins.Pos,
+                    throw new CompileError(ins,
                         $"'{ins.Mnemonic.ToString().ToLowerInvariant()}' in an inline asm fn would end the function that calls it, since the code is copied there.", "Remove it: the code simply runs on after the copy", "E0164");
 
         if (_body.Function.ReturnType.Kind != TypeKind.Void && !decl.IsAsm && NeverFinishes(decl.Body, constantConditions: true) is null)
-            throw new CompileError(decl.Pos, $"'{decl.Name}' can reach its end without returning a value.", "Add a 'return' at the end", "E0165");
+            throw new CompileError(decl, $"'{decl.Name}' can reach its end without returning a value.", "Add a 'return' at the end", "E0165");
 
         _scopes.Clear();
         _body = new BodyContext();
@@ -60,7 +60,7 @@ public sealed partial class Checker
             case AssignStmt a: CheckAssign(a); break;
             case ExprStmt e:
                 if (e.Expr is not CallExpr)
-                    throw new CompileError(e.Pos, "Only a function call can be used as a statement.", "Assign the value to a variable, or remove it", "E0166");
+                    throw new CompileError(e, "Only a function call can be used as a statement.", "Assign the value to a variable, or remove it", "E0166");
                 CheckExpr(e.Expr);
                 break;
             case BlockStmt b: CheckBlock(b); break;
@@ -93,17 +93,17 @@ public sealed partial class Checker
             case MatchStmt m: CheckMatch(m); break;
             case AsmStmt a: CheckAsm(a); break;
             case BreakStmt or ContinueStmt:
-                if (_body.LoopDepth == 0) throw new CompileError(stmt.Pos, "'break' and 'continue' must be inside a loop.", "Use 'return' to leave the function", "E0167");
+                if (_body.LoopDepth == 0) throw new CompileError(stmt, "'break' and 'continue' must be inside a loop.", "Use 'return' to leave the function", "E0167");
                 break;
             case ReturnStmt r:
                 var ret = _body.Function!.ReturnType;
                 if (ret.Kind == TypeKind.Void)
                 {
-                    if (r.Value is not null) throw new CompileError(r.Pos, $"'{_body.Function.Name}' does not return a value.", "Remove the value, or give the function a return type", "E0168");
+                    if (r.Value is not null) throw new CompileError(r, $"'{_body.Function.Name}' does not return a value.", "Remove the value, or give the function a return type", "E0168");
                 }
                 else
                 {
-                    if (r.Value is null) throw new CompileError(r.Pos, $"'{_body.Function.Name}' must return a {ret} value.", "Write the value after 'return'", "E0169");
+                    if (r.Value is null) throw new CompileError(r, $"'{_body.Function.Name}' must return a {ret} value.", "Write the value after 'return'", "E0169");
                     CheckValueFor(r.Value, ret);
                     Coerce(r.Value, ret);
                 }
@@ -123,19 +123,19 @@ public sealed partial class Checker
         try
         {
             if (inAsmFn && decl.Init is not null)
-                throw new CompileError(decl.Init.Pos, $"'{decl.Name}' in an asm fn has no initial value: the assembly sets it.", "Remove the value and store it in the assembly", "E0170");
+                throw new CompileError(decl.Init, $"'{decl.Name}' in an asm fn has no initial value: the assembly sets it.", "Remove the value and store it in the assembly", "E0170");
             if (decl.Init is null)
             {
                 if (!type.IsArray && !type.IsStruct && !inAsmFn)
-                    throw new CompileError(decl.Pos, $"Local variable '{decl.Name}' needs an initial value.", $"Write one: var {decl.Name}: {type} = 0", "E0171");
+                    throw new CompileError(decl, $"Local variable '{decl.Name}' needs an initial value.", $"Write one: var {decl.Name}: {type} = 0", "E0171");
             }
             else
             {
                 if (decl.Init is StructLiteralExpr lit) throw StructLiteralInCode(lit, decl.Name);
                 if (type.IsStruct || type.IsStructArray)
-                    throw new CompileError(decl.Init.Pos, "A struct cannot have an initial value.", "Assign its fields", "E0172");
+                    throw new CompileError(decl.Init, "A struct cannot have an initial value.", "Assign its fields", "E0172");
                 if (type.IsArray && IsCompileTimeArray(decl.Init)) CheckExpr(decl.Init);
-                if (type.IsArray) throw new CompileError(decl.Init.Pos, "An initial value for a local array is not supported yet.", "Assign the elements, or use a global or data", "E0173");
+                if (type.IsArray) throw new CompileError(decl.Init, "An initial value for a local array is not supported yet.", "Assign the elements, or use a global or data", "E0173");
                 CheckValueFor(decl.Init, type);
                 Coerce(decl.Init, type);
                 v.Weight += Weight();
@@ -161,11 +161,11 @@ public sealed partial class Checker
         CheckExpr(a.Target);
         var target = a.Target;
         if (target.Type.IsStruct)
-            throw new CompileError(target.Pos, "Structs are never copied, so a struct cannot be assigned.", "Assign its fields one by one, or copy the memory with mem.copy", "E0174");
+            throw new CompileError(target, "Structs are never copied, so a struct cannot be assigned.", "Assign its fields one by one, or copy the memory with mem.copy", "E0174");
         if (!IsAssignable(target))
-            throw new CompileError(target.Pos, "The left side of an assignment must be a variable, an array element, a field, or .lo/.hi of one.", "Assign to one of those", "E0175");
+            throw new CompileError(target, "The left side of an assignment must be a variable, an array element, a field, or .lo/.hi of one.", "Assign to one of those", "E0175");
         if (!target.Type.IsScalar)
-            throw new CompileError(target.Pos, "Whole arrays cannot be assigned.", "Assign the elements in a loop, or copy the memory with mem.copy", "E0176");
+            throw new CompileError(target, "Whole arrays cannot be assigned.", "Assign the elements in a loop, or copy the memory with mem.copy", "E0176");
 
         if (a.Op == TokenKind.Eq) CheckValueFor(a.Value, target.Type);
         else CheckExpr(a.Value);
@@ -177,12 +177,12 @@ public sealed partial class Checker
         if (target.Type.IsPointer)
         {
             if (a.Op is not (TokenKind.PlusEq or TokenKind.MinusEq))
-                throw new CompileError(a.Pos, $"'{OpText(a.Op)}' does not work on pointers; only '+=' and '-=' do.", "Convert the pointer with 'as u16' for other operators", "E0177");
+                throw new CompileError(a, $"'{OpText(a.Op)}' does not work on pointers; only '+=' and '-=' do.", "Convert the pointer with 'as u16' for other operators", "E0177");
             CheckPointerOffset(a.Value);
             return;
         }
         if (!target.Type.IsInteger)
-            throw new CompileError(a.Pos, $"'{OpText(a.Op)}' needs a number on the left.", "Use a number variable, or '=' with the whole value", "E0178");
+            throw new CompileError(a, $"'{OpText(a.Op)}' needs a number on the left.", "Use a number variable, or '=' with the whole value", "E0178");
         if (a.Op is TokenKind.ShlEq or TokenKind.ShrEq)
             CheckShiftCount(a.Value, target.Type);
         else
@@ -192,11 +192,11 @@ public sealed partial class Checker
             {
                 var operation = TypedOperationType(target.Type, typed, a.Pos);
                 if (!operation.SameAs(target.Type))
-                    throw new CompileError(a.Value.Pos, $"Expected {target.Type}, found {operation}: '{a.Value.ConstTypeFrom}' is {typed}.", $"Convert with 'as {target.Type}'", "E0179");
+                    throw new CompileError(a.Value, $"Expected {target.Type}, found {operation}: '{a.Value.ConstTypeFrom}' is {typed}.", $"Convert with 'as {target.Type}'", "E0179");
             }
             // Inside an operator a pointer still needs 'as' (spec 3.5), as in w = w + p.
             if (a.Value.Type.IsPointer && target.Type.Kind == TypeKind.U16)
-                throw new CompileError(a.Value.Pos, $"Expected {target.Type}, found {a.Value.Type}.", "Convert with 'as u16'", "E0180");
+                throw new CompileError(a.Value, $"Expected {target.Type}, found {a.Value.Type}.", "Convert with 'as u16'", "E0180");
             try { Coerce(a.Value, target.Type); }
             catch (CompileError error) when (error.Reason is DoesNotFit && a.Value.ConstValue is long v)
             {
@@ -207,7 +207,7 @@ public sealed partial class Checker
                 var fix = v < 0 && !target.Type.IsSigned && -v <= target.Type.MaxValue && written is not null && a.Op is TokenKind.PlusEq or TokenKind.MinusEq
                     ? $"Write '{written} {(a.Op == TokenKind.PlusEq ? "-=" : "+=")} {-v}'"
                     : wider is not null && Unwrap(target) is NameExpr ? $"Declare {name} as {wider}, or use a smaller value" : "Use a smaller value";
-                throw new CompileError(a.Value.Pos,
+                throw new CompileError(a.Value,
                     $"{v} does not fit in {target.Type} ({target.Type.MinValue} to {target.Type.MaxValue}), the type of {name}, which it is combined with.", fix, "E0181");
             }
         }
@@ -218,12 +218,12 @@ public sealed partial class Checker
         switch (Unwrap(e))
         {
             case NameExpr { Symbol: VariableSymbol v }:
-                if (v.IsData) throw new CompileError(e.Pos, $"'{v.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0182");
-                if (v.ReadOnly) throw new CompileError(e.Pos, $"Loop variable '{v.Name}' cannot be changed inside the loop.", "Use a 'while' loop to change the counter yourself", "E0183");
+                if (v.IsData) throw new CompileError(e, $"'{v.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0182");
+                if (v.ReadOnly) throw new CompileError(e, $"Loop variable '{v.Name}' cannot be changed inside the loop.", "Use a 'while' loop to change the counter yourself", "E0183");
                 return true;
             case IndexExpr ix:
                 if (Unwrap(ix.Target) is NameExpr { Symbol: { IsData: true } d })
-                    throw new CompileError(e.Pos, $"'{d.Storage.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0184");
+                    throw new CompileError(e, $"'{d.Storage.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0184");
                 return true;
             case MemberExpr m:
                 return Unwrap(m.Target) is NameExpr or IndexExpr && IsAssignable(m.Target);
@@ -240,7 +240,7 @@ public sealed partial class Checker
         foreach (var bound in new[] { f.From, f.To })
         {
             if (!(bound.Type.IsInteger || bound.Type.Kind == TypeKind.IntLiteral))
-                throw new CompileError(bound.Pos, "Loop bounds must be numbers.", "Use integer values, or convert with 'as'", "E0185");
+                throw new CompileError(bound, "Loop bounds must be numbers.", "Use integer values, or convert with 'as'", "E0185");
             // A typed constant gives the counter its type, as a variable of that type would, when its value fits it.
             if (bound is { Type.Kind: TypeKind.IntLiteral, ConstType: { } typed, ConstValue: long value }
                 && value >= typed.MinValue && value <= typed.MaxValue) Coerce(bound, typed);
@@ -263,7 +263,7 @@ public sealed partial class Checker
             var (literal, other) = fromLiteral ? (f.From, f.To) : (f.To, f.From);
             long v = literal.ConstValue!.Value;
             if (v < 0 && other.Type.IsInteger && !other.Type.IsSigned)
-                throw new CompileError(literal.Pos,
+                throw new CompileError(literal,
                     $"A loop from a negative bound counts with a signed variable, but the other bound is {other.Type}.", $"Convert it with 'as {(v >= -128 && other.Type.Size == 1 ? "i8" : "i16")}'", "E0186");
             // A u8 start with an exclusive end of 256 counts with a u8 to the end of the page (decision 2026-11-15, question 172).
             if (literal == f.To && v == 256 && !f.Inclusive && other.Type.Kind == TypeKind.U8 && f.Step is null or { ConstValue: > 0 })
@@ -284,11 +284,11 @@ public sealed partial class Checker
         else if (f.Step is not null)
         {
             if (f.Step.ConstValue is not long step || step == 0)
-                throw new CompileError(f.Step.Pos, "'step' must be a non-zero constant, or a u8 variable in a loop that counts up with a u8 counter.", "Use one of those", "E0187");
+                throw new CompileError(f.Step, "'step' must be a non-zero constant, or a u8 variable in a loop that counts up with a u8 counter.", "Use one of those", "E0187");
             if (Math.Abs(step) > 127)
-                throw new CompileError(f.Step.Pos, "'step' must be between -127 and 127.", "Use a smaller step, or a 'while' loop", "E0188");
+                throw new CompileError(f.Step, "'step' must be between -127 and 127.", "Use a smaller step, or a 'while' loop", "E0188");
             if (from is not null && to is not null && from != to && (to > from) != (step > 0))
-                throw new CompileError(f.Step.Pos, $"A step of {step} goes the wrong way from {from} to {to}.", "Change the sign of the step, or swap the bounds", "E0189");
+                throw new CompileError(f.Step, $"A step of {step} goes the wrong way from {from} to {to}.", "Change the sign of the step, or swap the bounds", "E0189");
             f.StepValue = (int)step;
         }
         else
@@ -302,14 +302,14 @@ public sealed partial class Checker
         if (f.UsingRegister is { } reg)
         {
             if (reg is not (Register.X or Register.Y))
-                throw new CompileError(f.Pos, "A loop variable can only use X or Y.", "Write 'using X' or 'using Y'", "E0190");
+                throw new CompileError(f, "A loop variable can only use X or Y.", "Write 'using X' or 'using Y'", "E0190");
             if (type.Size != 1)
-                throw new CompileError(f.Pos,
+                throw new CompileError(f,
                     $"{(type.IsSigned ? "An" : "A")} {type} loop variable does not fit in {reg}.", $"Remove 'using {reg}', or use bounds that fit in {(type.IsSigned ? "an i8" : "a u8")}", "E0191");
             if (!_body.LoopRegisters.Add(reg))
-                throw new CompileError(f.Pos, $"{reg} is already used by an enclosing loop.", "Use the other index register, or leave out 'using'", "E0192");
+                throw new CompileError(f, $"{reg} is already used by an enclosing loop.", "Use the other index register, or leave out 'using'", "E0192");
             if (ContainsCall(f.Body, reg))
-                throw new CompileError(f.Pos,
+                throw new CompileError(f,
                     $"The loop body calls a function, which can change {reg}.", $"Remove 'using {reg}', or call only routines that keep {reg}", "E0193");
         }
 
@@ -355,11 +355,11 @@ public sealed partial class Checker
     {
         var step = f.Step!;
         if (step.Type.IsSigned)
-            throw new CompileError(step.Pos, $"A variable step must be a u8, but this is {step.Type}: a variable step cannot be negative.", "Use a constant negative step to count down", "E0194");
+            throw new CompileError(step, $"A variable step must be a u8, but this is {step.Type}: a variable step cannot be negative.", "Use a constant negative step to count down", "E0194");
         if (step.Type.Size != 1)
-            throw new CompileError(step.Pos, $"A variable step must be a u8, but this is {step.Type}.", "Convert with 'as u8' if it always fits", "E0195");
+            throw new CompileError(step, $"A variable step must be a u8, but this is {step.Type}.", "Convert with 'as u8' if it always fits", "E0195");
         if (counter.Size != 1 || counter.IsSigned)
-            throw new CompileError(step.Pos, $"A variable step needs a u8 loop counter, but the bounds are {counter}.", "Use a constant step, or u8 bounds", "E0196");
+            throw new CompileError(step, $"A variable step needs a u8 loop counter, but the bounds are {counter}.", "Use a constant step, or u8 bounds", "E0196");
         if (NeverRuns(f, counter, from, to))
             throw CountsUp(f.RangeText, step.Pos, "Use a constant negative step to count down");
         f.VariableStep = true;
@@ -370,7 +370,7 @@ public sealed partial class Checker
     private void CheckLoopIndex(Expr index, string name, int length)
     {
         if (Unwrap(index) is NameExpr { Symbol: VariableSymbol counter } && _body.LoopMax.TryGetValue(counter, out var last) && last >= length)
-            throw new CompileError(index.Pos,
+            throw new CompileError(index,
                 $"The loop reaches {last}, past the end of '{name}' (length {length}).", $"Make the loop stop before {length}", "E0197");
     }
 
@@ -406,9 +406,9 @@ public sealed partial class Checker
         if (m.Subject.Type.Kind == TypeKind.IntLiteral) Coerce(m.Subject, DefaultType(m.Subject));
         var type = m.Subject.Type;
         if (type.Kind is TypeKind.U16 or TypeKind.I16)
-            throw new CompileError(m.Subject.Pos, "'match' on a 16-bit value is not supported yet.", "Match on .lo or .hi, or use if / else if", "E0198");
+            throw new CompileError(m.Subject, "'match' on a 16-bit value is not supported yet.", "Match on .lo or .hi, or use if / else if", "E0198");
         if (type.Kind is not (TypeKind.U8 or TypeKind.I8))
-            throw new CompileError(m.Subject.Pos, $"'match' needs a u8 or i8 value, not {type}.", "Convert it with 'as u8', or use if / else if", "E0199");
+            throw new CompileError(m.Subject, $"'match' needs a u8 or i8 value, not {type}.", "Convert it with 'as u8', or use if / else if", "E0199");
         int bias = type.IsSigned ? 128 : 0;
 
         // Which arm matches each value, to find values matched twice.
@@ -435,7 +435,7 @@ public sealed partial class Checker
             CheckBlock(arm.Body);
         }
         if (m.IsIndexed && m.Arms.All(a => a.IsDefault))
-            throw new CompileError(m.Pos, "An 'indexed match' needs at least one pattern besides '_': its table covers the values from the lowest pattern to the highest.", "Add a pattern, or remove 'indexed'", "E0203");
+            throw new CompileError(m, "An 'indexed match' needs at least one pattern besides '_': its table covers the values from the lowest pattern to the highest.", "Add a pattern, or remove 'indexed'", "E0203");
     }
 
     /// <summary>A constant in a match pattern, as a value of the subject's type.</summary>
@@ -443,7 +443,7 @@ public sealed partial class Checker
     {
         CheckExpr(e);
         if (e.ConstValue is not long v)
-            throw new CompileError(e.Pos, "A match pattern must be a constant: a number, a character or a const.", "Use if / else if to compare with a variable", "E0204");
+            throw new CompileError(e, "A match pattern must be a constant: a number, a character or a const.", "Use if / else if to compare with a variable", "E0204");
         Coerce(e, type);
         return v;
     }
@@ -490,6 +490,6 @@ public sealed partial class Checker
         CheckExpr(cond);
         RequireValue(cond);
         if (cond.Type.Kind != TypeKind.Bool)
-            throw new CompileError(cond.Pos, $"A condition must be bool, not {cond.Type}.", "Compare it, e.g. 'x != 0'", "E0205");
+            throw new CompileError(cond, $"A condition must be bool, not {cond.Type}.", "Compare it, e.g. 'x != 0'", "E0205");
     }
 }

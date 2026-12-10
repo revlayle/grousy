@@ -190,7 +190,9 @@ so fix them all before compiling again (`--max-errors n` reports the first `n`).
 declaration has an error adds no errors where it is used. Errors found when the program is laid out (zero page full, recursion, an
 overlap) come one at a time, once there are no others. With `--json` each error is an entry in
 `diagnostics`, the fix is a separate `suggestion`, and for an error inside a `const fn` or
-generated code, `calledFrom` is the line that called it (`null` otherwise):
+generated code, `calledFrom` is the line that called it (`null` otherwise); `endLine` and `endColumn`
+end the range the error covers (the column after its last character), and `code` names the kind of
+message (`E0549`), the same for every error of that kind:
 
 ```grousy error
 // broken.grousy
@@ -223,7 +225,10 @@ $ grousy --target c64 --json broken.grousy
       "severity": "error",
       "message": "Expected u8, found u16.",
       "suggestion": "Convert with 'as u8'",
-      "calledFrom": null
+      "calledFrom": null,
+      "endLine": 6,
+      "endColumn": 18,
+      "code": "E0549"
     },
     {
       "file": "broken.grousy",
@@ -232,7 +237,10 @@ $ grousy --target c64 --json broken.grousy
       "severity": "error",
       "message": "Expected u16, found bool.",
       "suggestion": "Write 1 for true, 0 for false",
-      "calledFrom": null
+      "calledFrom": null,
+      "endLine": 7,
+      "endColumn": 17,
+      "code": "E0551"
     }
   ]
 }
