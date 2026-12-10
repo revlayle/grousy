@@ -15,7 +15,7 @@ public sealed record SignatureInfo(string Label, IReadOnlyList<(int Start, int E
 /// current text, and found in a checked version of its program, by name: the latest when it found no error, else the
 /// last that did, "where the name is still in it". So a file with an error still answers for what it had.
 /// </summary>
-public sealed class Navigator(Module module, string text, string path)
+public sealed class Navigator(Module module, IReadOnlyList<Module> modules, string text, string path)
 {
     private readonly List<Token> _tokens = Lexer.Tokenize(text, path, report: _ => { });
 
@@ -216,6 +216,9 @@ public sealed class Navigator(Module module, string text, string path)
         return label is null ? null : new Declared($"```grousy\n.{bare}\n```\nAn assembly label.", path, label.Pos, label.Pos with { Column = label.Pos.Column + bare.Length + 1 });
     }
 
+    /// <summary>The file a top-level symbol is declared in.</summary>
+    private Module OwnerOf(Symbol s) => s.Module ?? (module.Scope.Values.Contains(s) ? module : modules.FirstOrDefault(m => m.Scope.Values.Contains(s))) ?? module;
+
     // ---------- What hover shows ----------
 
     private static string Code(string code) => $"```grousy\n{code}\n```";
@@ -232,21 +235,21 @@ public sealed class Navigator(Module module, string text, string path)
         switch (found)
         {
             case FunctionSymbol { Declaration: { } d } f:
-                return Decl(d, Code(SignatureText(d, f.Module)), FunctionDoc(d.Doc), f.Module);
+                return Decl(d, Code(SignatureText(d, OwnerOf(f))), FunctionDoc(d.Doc), OwnerOf(f));
             case ConstFnSymbol c:
-                return Decl(c.Declaration, Code(SignatureText(c.Declaration, c.Module)), FunctionDoc(c.Declaration.Doc), c.Module);
-            case VariableSymbol v when v.Module is { } m && m.Syntax.Globals.FirstOrDefault(g => g.Name == v.Name) is { } g:
-                return Decl(g, Code(VariableText(g, v.Type, v)), g.Doc?.Text, m);
+                return Decl(c.Declaration, Code(SignatureText(c.Declaration, OwnerOf(c))), FunctionDoc(c.Declaration.Doc), OwnerOf(c));
+            case VariableSymbol v when OwnerOf(v).Syntax.Globals.FirstOrDefault(g => g.Symbol == v) is { } g:
+                return Decl(g, Code(VariableText(g, v.Type, v)), g.Doc?.Text, OwnerOf(v));
             case ConstSymbol c:
                 return ConstantOf(c);
             case StructSymbol s:
                 return Decl(s.Declaration, Code($"struct {s.Name}") + $"\n\n{s.Size} bytes: " +
-                    string.Join(", ", s.Fields.Select(f => $"`{f.Name}: {f.Type}`")), s.Declaration.Doc?.Text, s.Module);
+                    string.Join(", ", s.Fields.Select(f => $"`{f.Name}: {f.Type}`")), s.Declaration.Doc?.Text, OwnerOf(s));
             case EncodingSymbol e:
-                return Decl(e.Declaration, Code($"encoding {e.Name}"), e.Declaration.Doc?.Text, e.Module);
+                return Decl(e.Declaration, Code($"encoding {e.Name}"), e.Declaration.Doc?.Text, OwnerOf(e));
             case Field f:
                 var field = f.Struct.Declaration.Fields.FirstOrDefault(x => x.Name == f.Value.Name);
-                return At(f.Struct.Module, Code($"{f.Value.Name}: {f.Value.Type}") + $"\n\nAt offset {f.Value.Offset} in struct `{f.Struct.Name}`.",
+                return At(OwnerOf(f.Struct), Code($"{f.Value.Name}: {f.Value.Type}") + $"\n\nAt offset {f.Value.Offset} in struct `{f.Struct.Name}`.",
                     field?.Doc?.Text, f.Value.Pos, f.Value.Name.Length);
             case Local l:
                 return OfLocal(l);
@@ -257,7 +260,7 @@ public sealed class Navigator(Module module, string text, string path)
 
     private Declared ConstantOf(ConstSymbol c)
     {
-        var owner = c.Module ?? module;
+        var owner = OwnerOf(c);
         string type = c.Type.Kind == TypeKind.IntLiteral ? "" : $": {c.Type}";
         string hover = Code($"const {c.Name}{type} = {ValueText(c)}");
         if (owner.Syntax.Consts.FirstOrDefault(x => x.Name == c.Name) is { } decl) return Decl(decl, hover, decl.Doc?.Text, owner);

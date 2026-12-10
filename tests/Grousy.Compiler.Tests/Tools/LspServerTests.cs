@@ -167,6 +167,9 @@ public sealed class LspServerTests : IDisposable
         Write("shapes.grousy", """
             /// A point.
             struct Point { x: u8, y: u8 }
+            /// How many moved.
+            var moved: u8
+            const STEP = 2
 
             /// Moves the point right.
             fn right(p: u8) -> u8 {
@@ -182,12 +185,13 @@ public sealed class LspServerTests : IDisposable
             fn main() {
                 p.x = shapes.right(p.y)
                 text.put(65)
+                shapes.moved = shapes.STEP
             }
             """;
         string uri = Open("main.grousy", source);
         var right = Definition(uri, source, "right(p.y)");
         Assert.EndsWith("shapes.grousy", (string)right!["uri"]!);
-        Assert.Equal(4, (int)right["range"]!["start"]!["line"]!);
+        Assert.Equal(7, (int)right["range"]!["start"]!["line"]!);
         Assert.Equal(3, (int)right["range"]!["start"]!["character"]!);
 
         var field = Definition(uri, source, "y)");
@@ -200,6 +204,15 @@ public sealed class LspServerTests : IDisposable
         var library = Definition(uri, source, "put(65)");
         Assert.EndsWith("text.grousy", (string)library!["uri"]!);
         Assert.StartsWith(Lsp.UriOf(GrousyCompiler.DefaultLibraryDirectory), (string)library["uri"]!);
+
+        var moved = Definition(uri, source, "moved =");
+        Assert.EndsWith("shapes.grousy", (string)moved!["uri"]!);
+        Assert.Equal(3, (int)moved["range"]!["start"]!["line"]!);
+        Assert.Contains("var moved: u8", Hover(uri, source, "moved ="));
+        Assert.Contains("How many moved.", Hover(uri, source, "moved ="));
+        var step = Definition(uri, source, "STEP");
+        Assert.EndsWith("shapes.grousy", (string)step!["uri"]!);
+        Assert.Equal(4, (int)step["range"]!["start"]!["line"]!);
 
         var global = Definition(uri, source, "p.x");
         Assert.Equal(Range(source, "p: shapes.Point", length: 1)["start"]!.ToJsonString(), global!["range"]!["start"]!.ToJsonString());

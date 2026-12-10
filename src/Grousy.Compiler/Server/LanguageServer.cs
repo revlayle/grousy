@@ -220,7 +220,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         var (main, platform, synthetic) = _workspace.ProgramOf(path);
         var checks = _workspace.Checks(main, platform) ?? (_workspace.Check(main, platform, synthetic), null);
         var check = checks.Latest.Result.Ok ? checks.Latest : checks.LastOk ?? checks.Latest;
-        return check.ModuleOf(path) is { Declared: true } module ? new Navigator(module, text, path) : null;
+        return check.ModuleOf(path) is { Declared: true } module ? new Navigator(module, check.Result.Modules, text, path) : null;
     }
 
     private JsonNode? Hover(JsonObject p)
