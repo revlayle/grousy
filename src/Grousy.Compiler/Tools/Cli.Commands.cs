@@ -19,10 +19,12 @@ public static partial class Cli
             string? input = args.Files.FirstOrDefault(), outputPath = args.Value("-o");
             if (string.IsNullOrWhiteSpace(input)) return Usage1("No source file given. Name a .grousy file");
             if (args.WarningProblem is { } both) return Usage1(both);
-            if (args.Platform(out var noTarget) is not { } platform) return Usage1(noTarget);
+            if (!Target(args, input, out var target, out var noTarget)) return Usage1(noTarget);
+            if (args.Has("--check")) return CheckFile(input, target, json, MaxErrors(args), args.Warnings);
             if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, Diagnostic.Error(input, badOutput), badOutput);
-            var result = CompileFile(input, platform, json, MaxErrors(args), args.Warnings);
+            var result = CompileFile(input, target, json, MaxErrors(args), args.Warnings);
             if (result is null) return 1;
+            var platform = result.Platform;
             outputPath ??= Path.ChangeExtension(input, result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension);
 
             // Every path first, so that no output overwrites the source or another output (review code-quality-tools 3).
@@ -72,9 +74,9 @@ public static partial class Cli
             string? input = args.Files.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(input)) return Usage1("No source file given. Name a .grousy file");
             if (args.WarningProblem is { } both) return Usage1(both);
-            if (args.Platform(out var noTarget) is not { } platform) return Usage1(noTarget);
+            if (!Target(args, input, out var target, out var noTarget)) return Usage1(noTarget);
 
-            var program = CompileFile(input, platform, json, MaxErrors(args), args.Warnings);
+            var program = CompileFile(input, target, json, MaxErrors(args), args.Warnings);
             if (program is null) return 1;
             List<MemoryDump> dumps;
             try { dumps = args.All("--dump").Select(d => MemoryDump.Parse(d, program)).ToList(); }
@@ -140,42 +142,70 @@ public static partial class Cli
             Sets = args.All("--set").Select(MemorySet.Parse).ToList(),
         };
 
-        private CompileResult? CompileFile(string input, Platform platform, bool json, int maxErrors, WarningMode warnings)
+        /// <summary>
+        /// The target of a compile or run: <c>--target</c>, or with none, null for the main file's <c>default target</c>
+        /// line (spec 12), which the compile reads; false with <paramref name="problem"/> when there is neither. A file
+        /// that cannot be read gives null too, so that the compile reports it.
+        /// </summary>
+        private static bool Target(Arguments args, string input, out Platform? platform, out string problem)
         {
-            string source;
-            try
-            {
-                source = File.ReadAllText(input);
-            }
+            platform = args.Platform(out problem);
+            if (platform is not null || args.Has("--target")) return platform is not null;
+            try { return GrousyCompiler.DefaultTargetName(File.ReadAllText(input)) is not null; }
+            catch (Exception e) when (FileProblem(e) is not null) { return true; }
+        }
+
+        /// <summary>
+        /// <c>grousy --check</c> (spec 13): the checks of a build, with its messages and exit code, and no files written.
+        /// </summary>
+        private int CheckFile(string input, Platform? platform, bool json, int maxErrors, WarningMode warnings)
+        {
+            if (ReadSource(input, json) is not { } source) return 1;
+            var result = GrousyCompiler.Check(source, platform, sourcePath: input, maxErrors: maxErrors > 0 ? maxErrors : null, warnings: warnings);
+            if (json) output.WriteLine(Diagnostic.ToJson(result.Ok, [], null, result.Diagnostics(input)));
+            else if (result.All.Count > 0) Print(result.All, result.MoreNotReported, input, maxErrors);
+            return result.Ok ? 0 : 1;
+        }
+
+        /// <summary>The source file's text, or null after reporting why it cannot be read.</summary>
+        private string? ReadSource(string input, bool json)
+        {
+            try { return File.ReadAllText(input); }
             catch (Exception e) when (FileProblem(e) is { } why)
             {
                 string text = ReadProblem(input, why);
                 Fail(json, Diagnostic.Error(input, text), text);
                 return null;
             }
+        }
+
+        /// <summary>Errors and warnings as text, by place, then their numbers (spec 13).</summary>
+        private void Print(IReadOnlyList<CompileError> list, bool more, string input, int maxErrors)
+        {
+            foreach (var x in list)
+            {
+                var d = Diagnostic.From(x, input);
+                error.WriteLine($"{d.File}:{d.Line}:{d.Column}: {d.SeverityWord}: {x.Description}");
+            }
+            error.WriteLine(Diagnostic.Count(list.Count(x => !x.IsWarning), more, maxErrors, list.Count(x => x.IsWarning)));
+        }
+
+        private CompileResult? CompileFile(string input, Platform? platform, bool json, int maxErrors, WarningMode warnings)
+        {
+            if (ReadSource(input, json) is not { } source) return null;
             try
             {
                 var result = GrousyCompiler.Compile(source, platform, sourcePath: input, maxErrors: maxErrors > 0 ? maxErrors : null, warnings: warnings);
                 // In JSON the warnings are in the result's diagnostics.
-                if (!json && result.Warnings.Count > 0) Print(result.Warnings, false);
+                if (!json && result.Warnings.Count > 0) Print(result.Warnings, false, input, maxErrors);
                 return result;
             }
             catch (CompileError e)
             {
                 // Every error found, with any warnings, sorted by place (spec 13); the text ends with their numbers.
                 if (json) output.WriteLine(Diagnostic.ToJson(false, [], null, Diagnostic.All(e, input)));
-                else Print(e.WithWarnings, e.MoreNotReported);
+                else Print(e.WithWarnings, e.MoreNotReported, input, maxErrors);
                 return null;
-            }
-
-            void Print(IReadOnlyList<CompileError> list, bool more)
-            {
-                foreach (var x in list)
-                {
-                    var d = Diagnostic.From(x, input);
-                    error.WriteLine($"{d.File}:{d.Line}:{d.Column}: {d.SeverityWord}: {x.Description}");
-                }
-                error.WriteLine(Diagnostic.Count(list.Count(x => !x.IsWarning), more, maxErrors, list.Count(x => x.IsWarning)));
             }
         }
 

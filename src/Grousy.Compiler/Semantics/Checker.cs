@@ -176,7 +176,24 @@ public sealed partial class Checker
             if (module.Scope.GetValueOrDefault(e.Name) is EncodingSymbol es && es.Declaration == e)
                 Declaring(e.Name, e.Pos, () => Resolve(es, e.Pos));
         CheckDefaultEncodingLines(module);
+        CheckDefaultTargetLines(module);
         module.Declared = true;
+    }
+
+    /// <summary>The <c>default target</c> lines of a file (spec 12): one, in the main file, naming a platform.</summary>
+    private void CheckDefaultTargetLines(Module module)
+    {
+        var lines = module.Syntax.DefaultTargets;
+        if (lines.Count == 0) return;
+        if (!module.IsMain)
+        {
+            Recover(() => throw new CompileError(lines[0].Pos, "Only the main file can name the default target. Move the line to the main file"));
+            return;
+        }
+        foreach (var extra in lines.Skip(1))
+            Recover(() => throw new CompileError(extra.Pos, $"The program has one 'default target' line, at line {lines[0].Pos.Line}. Remove one"));
+        if (Platform.ByName(lines[0].Name) is null)
+            Recover(() => throw new CompileError(lines[0].NamePos, $"Unknown target '{lines[0].Name}'. Write {Platform.Names}"));
     }
 
     /// <summary>The main file's memory block: a NES program needs one, and a region's name must not be another name of the file (spec 8.4).</summary>

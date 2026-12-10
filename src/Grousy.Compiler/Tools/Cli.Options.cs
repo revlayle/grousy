@@ -40,12 +40,16 @@ public static partial class Cli
     [
         new("--target", "<machine>", Takes.Text, EveryCommand,
             // From each platform's description, so a new one is in the help with no edit here (review R8, finding 4).
-            "the machine to build for, which every command needs: " + Joined(Platform.All.Select(p => $"{p.Name} ({p.Description})"))),
+            "the machine to build for: " + Joined(Platform.All.Select(p => $"{p.Name} ({p.Description})"))
+            + ". Without it, the main file's 'default target' line names it (grousy bench needs --target)"),
         new("-o", "<output>", Takes.Text, [Command.Compile],
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
         new("--json", "", Takes.Nothing, EveryCommand,
             "print the result as JSON: ok, the files written, the report's lines, and diagnostics (file, line, " +
             "column, severity, message, suggestion)"),
+        new("--check", "", Takes.Nothing, [Command.Compile],
+            "check the program (names, types, constants, calls) without building it, and write no files: the errors and " +
+            "warnings of those checks, faster than a build. Errors only a build finds (memory full, an overlay too big) are not reported"),
         new("--max-errors", "<n>", Takes.Count, EveryCommand, "report the first n errors; without it, every error found is reported")
             { Max = int.MaxValue },
         new("--no-warnings", "", Takes.Nothing, [Command.Compile, Command.Run], "do not report warnings"),

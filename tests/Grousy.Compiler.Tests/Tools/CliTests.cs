@@ -337,7 +337,7 @@ public sealed class CliTests : TempFolderTest
         // --version is a command of its own (Version_prints_the_version_from_the_build), not an option of one.
         var names = System.Text.RegularExpressions.Regex.Matches(Grousy("--help").Output, @"(?<![\w-])(-o|--[a-z-]+)\b").Select(m => m.Value)
             .Where(n => n != "--version").Distinct().ToList();
-        Assert.Equal(15, names.Count);
+        Assert.Equal(16, names.Count);
         foreach (var name in names)
         {
             // Each command either reads the option or names the commands it belongs to; none calls it unknown.

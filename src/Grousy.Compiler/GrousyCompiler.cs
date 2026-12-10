@@ -105,6 +105,7 @@ public static partial class GrousyCompiler
     /// <summary>The standard library: the <c>lib</c> folder next to the compiler.</summary>
     public static string DefaultLibraryDirectory => Path.Combine(AppContext.BaseDirectory, "lib");
 
+    /// <param name="platform">The target; null for the main file's <c>default target</c> (spec 12), or the C64 when it has none.</param>
     /// <param name="sourcePath">The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</param>
     /// <param name="libraryDirectory">Where <c>import</c> looks first; <see cref="DefaultLibraryDirectory"/> if null.</param>
     /// <param name="maxErrors">Report only the first this many errors (<c>--max-errors</c>); null for no limit.</param>
@@ -134,7 +135,7 @@ public static partial class GrousyCompiler
         WarningMode warnings = WarningMode.Report, Func<string, string?>? openFile = null) =>
         OnLargeStack(() =>
         {
-            var checking = new Checking(platform ?? Platform.C64, maxErrors, warnings);
+            var checking = new Checking(platform ?? DefaultTarget(source) ?? Platform.C64, maxErrors, warnings);
             try
             {
                 var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary: false, openFile);
@@ -145,6 +146,28 @@ public static partial class GrousyCompiler
                 return new CheckResult(checking.Modules, null, e.WithWarnings, e.MoreNotReported);
             }
         });
+
+    /// <summary>
+    /// The name on the main file's <c>default target</c> line (spec 12), or null when it has none: read from its
+    /// tokens, before the build chooses its platform. The checker reports a second line or an unknown name.
+    /// </summary>
+    public static string? DefaultTargetName(string source)
+    {
+        var tokens = Lexer.Tokenize(source, report: _ => { });
+        int depth = 0;
+        for (int i = 0; i + 2 < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == TokenKind.LBrace) depth++;
+            else if (tokens[i].Kind == TokenKind.RBrace) depth--;
+            else if (depth == 0 && (i == 0 || tokens[i - 1].Kind == TokenKind.Newline) && Word.Is(tokens[i], Word.Default)
+                     && Word.Is(tokens[i + 1], Word.Target) && tokens[i + 2].Kind == TokenKind.Identifier)
+                return tokens[i + 2].Text;
+        }
+        return null;
+    }
+
+    /// <summary>The platform the main file's <c>default target</c> line names, or null.</summary>
+    private static Platform? DefaultTarget(string source) => DefaultTargetName(source) is { } name ? Platform.ByName(name) : null;
 
     /// <summary>
     /// The stack a compile runs on. The passes walk the syntax tree by recursion, up to
@@ -176,7 +199,7 @@ public static partial class GrousyCompiler
     private static CompileResult CompileHere(string source, Platform? platform, string? sourcePath, string? libraryDirectory, int? maxErrors,
         WarningMode warnings, bool warnLibrary, bool optimize)
     {
-        platform ??= Platform.C64;
+        platform ??= DefaultTarget(source) ?? Platform.C64;
         var checking = new Checking(platform, maxErrors, warnings);
         var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary, openFile: null);
         try

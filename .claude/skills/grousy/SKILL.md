@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Grousy, a small languag
 
 Grousy is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one, or the main file names its own with a line `default target nes` (`--target` overrides it). The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -39,6 +39,7 @@ user where the compiler is. The standard library is in `lib/` next to it.
 |---|---|
 | `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report |
 | `grousy --json --target c64 game.grousy` | the same, with the result and every error and warning as JSON: `file`, `line`, `column`, `severity`, `message`, `suggestion` |
+| `grousy --check --target c64 game.grousy` | check only: the errors and warnings of the checks (names, types, constants, calls), with `--json` too, and no files written; faster than a build, but errors only a build finds (memory full, an overlay too big) are not reported |
 | `grousy run --target c64 game.grousy` | compile and run in the built-in emulator until `main` returns; `--dump name` shows a variable, `--screen` the screen as text, `--profile` the cycles of each function and source line; `--set '$DC00=$7B'` writes a byte before the run |
 | `grousy bench --target c64 a.grousy b.grousy` | run each version and compare bytes and cycles; `--fn f` measures one function (a module's function with its module: `--fn ship.move`); `--code '...'` measures statements as the body of `main`, after `--decl '...'` lines |
 

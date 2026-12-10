@@ -22,6 +22,7 @@ public sealed partial class Parser
         public readonly List<FnDecl> ConstFns = [];
         public readonly List<EncodingDecl> Encodings = [];
         public readonly List<DefaultEncoding> DefaultEncodings = [];
+        public readonly List<DefaultTarget> DefaultTargets = [];
         public readonly List<AssertDecl> Asserts = [];
         public readonly List<ExportName> Exports = [];
         public readonly HashSet<string> PrivateNames = [];
@@ -48,6 +49,7 @@ public sealed partial class Parser
                 case ImportDecl d: Imports.Add(d); return "";
                 case MemoryDecl d: Memory = d; return "";
                 case DefaultEncoding d: DefaultEncodings.Add(d); return "";
+                case DefaultTarget d: DefaultTargets.Add(d); return "";
                 case ExportName d: Exports.Add(d); return "";
                 case ExportTable d: ExportTable = d; return "";
                 default: throw new InvalidOperationException($"No list for {declaration.GetType().Name}");
@@ -57,7 +59,7 @@ public sealed partial class Parser
         public ProgramSyntax Program(bool hasSyntaxErrors) => new(Consts, Globals, Functions)
         {
             Header = Header, Asserts = Asserts, Imports = Imports, Memory = Memory, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
-            PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, BrokenNames = BrokenNames,
+            PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, DefaultTargets = DefaultTargets, BrokenNames = BrokenNames,
             HasSyntaxErrors = hasSyntaxErrors, Declarations = All,
         };
     }
@@ -257,6 +259,16 @@ public sealed partial class Parser
                 Advance();
                 var (name, pos) = ParseEncodingName("the name of an encoding after 'default encoding'");
                 file.Add(Finish(new DefaultEncoding(word.Pos, name, pos), from));
+                ExpectEndOfStatement();
+                return null;
+            }
+            case TokenKind.Identifier when IsDefaultTarget():
+            {
+                int from = _pos;
+                var word = Advance();
+                Advance();
+                var name = Expect(TokenKind.Identifier, "the name of a platform after 'default target'");
+                file.Add(Finish(new DefaultTarget(word.Pos, name.Text, name.Pos), from));
                 ExpectEndOfStatement();
                 return null;
             }
@@ -464,6 +476,8 @@ public sealed partial class Parser
     }
 
     /// <summary><c>encoding</c> is a word only at the start of a top-level declaration (spec 2.1), so it is still a usable name elsewhere.</summary>
+    private bool IsDefaultTarget() => AtWord(Word.Default) && Word.Is(PeekAt(1), Word.Target);
+
     private bool IsEncodingWord() => AtWord(Word.Encoding) && PeekAt(1).Kind == TokenKind.Identifier;
 
     /// <summary><c>default</c> is a word only before <c>encoding</c> (spec 2.1).</summary>

@@ -630,6 +630,13 @@ public sealed class DefaultEncoding(SourcePos pos, string name, SourcePos namePo
     public SourcePos NamePos { get; } = namePos;
 }
 
+/// <summary><c>default target name</c> (spec 12), at the word <c>default</c>; the platform's name at <see cref="NamePos"/>.</summary>
+public sealed class DefaultTarget(SourcePos pos, string name, SourcePos namePos) : Node(pos)
+{
+    public string Name { get; } = name;
+    public SourcePos NamePos { get; } = namePos;
+}
+
 /// <summary>One source file: a program's main file or a module.</summary>
 public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals, List<FnDecl> functions)
 {
@@ -653,6 +660,8 @@ public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals,
     public List<EncodingDecl> Encodings { get; init; } = [];
     /// <summary>The <c>default encoding</c> lines; the checker allows one, in the main file.</summary>
     public List<DefaultEncoding> DefaultEncodings { get; init; } = [];
+    /// <summary>The <c>default target</c> lines; the checker allows one, in the main file.</summary>
+    public List<DefaultTarget> DefaultTargets { get; init; } = [];
     /// <summary>
     /// Top-level names whose declaration had a syntax error, and imports that did (spec 13): the checker
     /// declares them so that their uses add no errors. The declarations are not in the other lists.
