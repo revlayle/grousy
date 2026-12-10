@@ -22,6 +22,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `language.md` | writing Grousy: types, declarations, arrays, structs, pointers, control flow, functions, interrupts, modules, `asm`, compile-time tables and generators (`const fn`, `emit`) |
 | `costs.md` | the code each construct compiles to, and how to write fast Grousy (measured) |
 | `errors.md` | a compile error you do not understand: the common ones, with fixes |
+| `codes.md` | a message's `code` from `--json` (`E0549`): every code with its message |
 | `raster.md` | raster effects on the C64: the frame's cycles, where in a line a store is safe, bad lines, the interrupt's jitter, and `c64.stable()` for exact timing |
 | `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64 |
 | `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |

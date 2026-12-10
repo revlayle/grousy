@@ -47,7 +47,7 @@ public static partial class Cli
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
         new("--json", "", Takes.Nothing, EveryCommand,
             "print the result as JSON: ok, the files written, the report's lines, and diagnostics (file, line, " +
-            "column, severity, message, suggestion)"),
+            "column, severity, message, suggestion, the line that called a const fn, the end of the range, and the message's code)"),
         new("--check", "", Takes.Nothing, [Command.Compile],
             "check the program (names, types, constants, calls) without building it, and write no files: the errors and " +
             "warnings of those checks, faster than a build. Errors only a build finds (memory full, an overlay too big) are not reported"),

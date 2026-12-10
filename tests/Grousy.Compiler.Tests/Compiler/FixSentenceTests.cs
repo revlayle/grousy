@@ -80,6 +80,35 @@ public class FixSentenceTests
         Assert.Contains(all, m => m.Code == "W0001");
     }
 
+    /// <summary>
+    /// The skill's <c>codes.md</c> lists every code with its message (M28a: "the guide lists the codes"), made from the
+    /// source; <c>GROUSY_UPDATE_SKILL=1</c> writes it.
+    /// </summary>
+    [Fact]
+    public void The_skill_lists_every_code()
+    {
+        var text = new StringBuilder("""
+            # Message codes
+
+            Every error and warning has a code (`"code"` in `grousy --json`): `E` for errors, `W` for warnings. A code
+            names one kind of message and is never used for another. `{}` stands for a value the message puts in: a
+            name, a type, a number. The fix, when the message has one, follows the problem.
+
+            | Code | Message |
+            |---|---|
+
+            """.Replace("\r\n", "\n"));
+        foreach (var m in Messages().GroupBy(m => m.Code).OrderBy(g => g.Key[0] == 'W').ThenBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var first = m.First();
+            string fix = first.Fixes is { Count: > 0 } f ? " " + f[0] : "";
+            text.Append($"| {m.Key} | {(first.Problems[0] + fix).Replace("|", "\\|").Replace("\n", " ")} |\n");
+        }
+        string path = Path.Combine(CompilerSource(), "..", "..", ".claude", "skills", "grousy", "codes.md");
+        if (Environment.GetEnvironmentVariable("GROUSY_UPDATE_SKILL") == "1") File.WriteAllText(path, text.ToString());
+        Assert.Equal(text.ToString(), File.ReadAllText(path).Replace("\r\n", "\n"));
+    }
+
     // ---------- Reading the messages from the compiler's source ----------
 
     private static string CompilerSource()
