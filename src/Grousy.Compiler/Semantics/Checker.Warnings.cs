@@ -30,7 +30,8 @@ public sealed partial class Checker
     private List<CompileError> FindWarnings(List<Module> modules, bool includeLibrary, List<FunctionSymbol> exports)
     {
         var warnings = new List<CompileError>();
-        void Warn(SourcePos pos, string text) => warnings.Add(new CompileError(pos, text) { IsWarning = true });
+        void Warn(SourcePos pos, string problem, string? fix, string code) => WarnWith(pos, new Message(problem, fix, code));
+        void WarnWith(SourcePos pos, Message message) => warnings.Add(new CompileError(pos, message) { IsWarning = true });
         var mainModule = modules[^1];
         var exported = mainModule.Syntax.Exports.Select(e => e.Name).ToHashSet();
 
@@ -45,9 +46,7 @@ public sealed partial class Checker
                 var uses = new LocalUses(f.IsConst ? name => NamedInConstFn(module, name) : null);
                 uses.Function(f);
                 foreach (var local in uses.Unread)
-                    Warn(local.Pos, local.IsLoopVariable
-                        ? $"'{local.Name}' is never used. Write '_' as the loop variable"
-                        : $"'{local.Name}' is never used. Remove it, or start its name with '_' to keep it");
+                    WarnWith(local.Pos, local.IsLoopVariable ? new Message($"'{local.Name}' is never used.", "Write '_' as the loop variable", "W0007") : new Message($"'{local.Name}' is never used.", "Remove it, or start its name with '_' to keep it", "W0008"));
 
                 Unreachable.Check(f.Body, Warn);
             }
@@ -68,7 +67,7 @@ public sealed partial class Checker
                 if (name.StartsWith('_') || isFixed || module.IsMain && name == "main") continue;
                 if (module.Scope.GetValueOrDefault(name) is not { } symbol || symbol is ErrorSymbol || symbol.Pos != pos) continue;
                 if (_named.Contains(symbol) || symbol is FunctionSymbol f && exports.Contains(f) || module.IsMain && _namedInParameterValues.Contains(name)) continue;
-                Warn(pos, $"'{name}' is never used. Remove it, or start its name with '_' to keep it");
+                Warn(pos, $"'{name}' is never used.", "Remove it, or start its name with '_' to keep it", "W0009");
             }
 
             // Unused imports. One that sets module parameters is used by the module itself; one that places
@@ -77,7 +76,7 @@ public sealed partial class Checker
             {
                 if (import.Args.Count > 0 || import.Area is not null || !module.Imports.ContainsKey(import.Name)) continue;
                 if (_usedImports.Contains((module, import.Name)) || module.IsMain && exported.Contains(import.Name)) continue;
-                Warn(import.Pos, $"'{import.Name}' is imported but not used. Remove the import");
+                Warn(import.Pos, $"'{import.Name}' is imported but not used.", "Remove the import", "W0010");
             }
         }
         return warnings;
@@ -88,13 +87,13 @@ public sealed partial class Checker
     /// nothing. Asm blocks, asm fn bodies and generators' emit lines; a line a generator emitted into a block has
     /// the emit line's place, so it is warned once.
     /// </summary>
-    private void WarnSed(ProgramSyntax syntax, Action<SourcePos, string> warn)
+    private void WarnSed(ProgramSyntax syntax, Action<SourcePos, string, string?, string> warn)
     {
         var places = new HashSet<SourcePos>();
         foreach (var f in syntax.Functions.Concat(syntax.ConstFns))
             foreach (var sed in f.Body.Descendants().OfType<AsmInstruction>().Where(i => i.Mnemonic == Mnemonic.Sed))
                 if (places.Add(sed.Pos))
-                    warn(sed.Pos, $"'sed' does nothing on the {_platform.Title}, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic");
+                    warn(sed.Pos, $"'sed' does nothing on the {_platform.Title}, whose CPU has no decimal mode.", "Remove it, and use 'bcd' for decimal arithmetic", "W0011");
     }
 
     /// <summary>A name in a const fn's body that is not one of its locals: a top-level name of its module, or <c>m.name</c>.</summary>
@@ -292,7 +291,7 @@ public sealed partial class Checker
     /// </summary>
     private static class Unreachable
     {
-        public static void Check(BlockStmt block, Action<SourcePos, string> warn)
+        public static void Check(BlockStmt block, Action<SourcePos, string, string?, string> warn)
         {
             var statements = block.Statements;
             for (int i = 0; i < statements.Count; i++)
@@ -301,7 +300,7 @@ public sealed partial class Checker
                 if (NeverFinishes(statements[i], constantConditions: false) is not { } end) continue;
                 string why = Why(end);
                 if (i + 1 < statements.Count)
-                    warn(Start(statements[i + 1]), $"This statement is never reached, since {why}. Remove it");
+                    warn(Start(statements[i + 1]), $"This statement is never reached, since {why}.", "Remove it", "W0012");
                 return;
             }
         }
@@ -325,7 +324,7 @@ public sealed partial class Checker
         };
 
         /// <summary>Checks the blocks inside a statement.</summary>
-        private static void Inner(Stmt s, Action<SourcePos, string> warn)
+        private static void Inner(Stmt s, Action<SourcePos, string, string?, string> warn)
         {
             switch (s)
             {

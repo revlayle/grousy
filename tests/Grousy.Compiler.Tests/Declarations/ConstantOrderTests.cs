@@ -206,7 +206,7 @@ public sealed class ConstantOrderTests : TempFolderTest
     [Fact]
     public void The_suggestion_for_a_cycle_is_the_fix()
     {
-        var d = Grousy.Compiler.Tools.Diagnostic.Split("'A' depends on itself: A -> A. Give one of them a value that does not use the others");
-        Assert.Equal("Give one of them a value that does not use the others", d.Suggestion);
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("const A: u8 = A\nfn main() { }", Platform.C64));
+        Assert.Equal("Give one of them a value that does not use the others", e.Parts.Fix);
     }
 }

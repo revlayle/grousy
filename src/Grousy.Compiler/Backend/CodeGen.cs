@@ -225,9 +225,7 @@ public sealed partial class CodeGen
     private Register FreeIndexRegister(SourcePos pos) =>
         !_reserved.Contains(Register.X) ? Register.X
         : !_reserved.Contains(Register.Y) ? Register.Y
-        : throw new CompileError(pos, _keeping.Any(k => k.Register is Register.X or Register.Y)
-            ? "No free index register: X and Y are both held, by a loop variable or a function's 'keeps'. Remove 'using' from the loop or a register from 'keeps'"
-            : "No free index register: X and Y are both used by loop variables. Remove 'using' from one of the loops");
+        : throw new CompileError(pos, _keeping.Any(k => k.Register is Register.X or Register.Y) ? new Message("No free index register: X and Y are both held, by a loop variable or a function's 'keeps'.", "Remove 'using' from the loop or a register from 'keeps'", "E0014") : new Message("No free index register: X and Y are both used by loop variables.", "Remove 'using' from one of the loops", "E0015"));
 
     // ---------- Functions ----------
 
@@ -258,7 +256,7 @@ public sealed partial class CodeGen
         {
             if (f.Declaration.Keeps.Count > 0)
                 throw new CompileError(f.Declaration.Keeps[0].Pos,
-                    $"'{f.Name}' is an interrupt fn that only the CPU runs, and it saves and restores what it changes, so 'keeps' has no use. Remove 'keeps'");
+                    $"'{f.Name}' is an interrupt fn that only the CPU runs, and it saves and restores what it changes, so 'keeps' has no use.", "Remove 'keeps'", "E0016");
             GenInterrupt(f);
             return;
         }

@@ -128,12 +128,11 @@ public static class Allocator
         foreach (var g in program.Globals.Where(g => g.IsOverlayImage))
             if (g.RequireZeroPage || g.ForcedZeroPage)
                 throw new CompileError(g.Pos,
-                    $"'{g.Name}' must be in zero page, but it belongs to the overlay {g.Module!.Name}, whose variables are set by loading its file, and zero page is not part of the file. " +
-                    "Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file");
+                    $"'{g.Name}' must be in zero page, but it belongs to the overlay {g.Module!.Name}, whose variables are set by loading its file, and zero page is not part of the file.", "Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file", "E0001");
 
         foreach (var g in program.Globals.Where(g => g.Alignment > 1 && g.ForcedZeroPage && !g.RequireZeroPage))
             throw new CompileError(g.Pos,
-                $"'{g.Name}' must be in zero page, since it is {(g.Dereferenced ? "dereferenced as a pointer" : "a zero-page operand of assembly code")}, so it cannot be placed with '@ align({g.Alignment})'. Remove '@ align({g.Alignment})'");
+                $"'{g.Name}' must be in zero page, since it is {(g.Dereferenced ? "dereferenced as a pointer" : "a zero-page operand of assembly code")}, so it cannot be placed with '@ align({g.Alignment})'.", $"Remove '@ align({g.Alignment})'", "E0002");
     }
 
     /// <summary>
@@ -169,7 +168,7 @@ public static class Allocator
             if (ZpNeeded() <= zpCapacity) return;
             var users = string.Join(", ", inZp.Select(v => $"{v.QualifiedName} ({v.Type.Size})"));
             throw new CompileError(added.First().Pos,
-                $"Zero page is full: {what} need {ZpNeeded()} bytes, {zpCapacity} are free. Users: {users}. Remove '@ zp' from some of them");
+                $"Zero page is full: {what} need {ZpNeeded()} bytes, {zpCapacity} are free. Users: {users}.", "Remove '@ zp' from some of them", "E0003");
         }
         Require(placeable.Where(v => v.RequireZeroPage), "'@ zp' variables");
         Require(placeable.Where(v => v.ForcedZeroPage && !v.RequireZeroPage),
@@ -240,8 +239,7 @@ public static class Allocator
                     .OrderBy(v => v.Weight).ThenBy(v => v.QualifiedName, StringComparer.Ordinal).FirstOrDefault();
                 if (leave is null)
                     throw new CompileError(needed.Pos,
-                        $"'{needed.QualifiedName}' ({needed.Type.Size} bytes) would cross the end of a zero-page range at ${zeroPage[index + needed.Type.Size - 1]:X2}. " +
-                        $"Zero-page ranges: {MemoryLayout.ListZeroPage(layout.ZeroPage)}. Join the ranges or reorder the variables");
+                        $"'{needed.QualifiedName}' ({needed.Type.Size} bytes) would cross the end of a zero-page range at ${zeroPage[index + needed.Type.Size - 1]:X2}. " + $"Zero-page ranges: {MemoryLayout.ListZeroPage(layout.ZeroPage)}.", "Join the ranges or reorder the variables", "E0004");
             }
             if (leave is null) break;
             inZp.Remove(leave);
@@ -268,7 +266,7 @@ public static class Allocator
                     {
                         var (first, second) = other.Pos.Line <= g.Pos.Line ? (other, g) : (g, other);
                         throw new CompileError(second.Pos,
-                            $"'{second.Name}' at {new AddressRange(second.Address, second.Address + second.Type.Size - 1)} overlaps '{first.Name}' at {new AddressRange(first.Address, first.Address + first.Type.Size - 1)} in '{name}'. Move one of them, with '@ {name} + offset'");
+                            $"'{second.Name}' at {new AddressRange(second.Address, second.Address + second.Type.Size - 1)} overlaps '{first.Name}' at {new AddressRange(first.Address, first.Address + first.Type.Size - 1)} in '{name}'.", $"Move one of them, with '@ {name} + offset'", "E0005");
                     }
                 placed.Add(g);
             }
@@ -284,8 +282,7 @@ public static class Allocator
                 {
                     if (at + g.Type.Size - 1 > range.Last)
                         throw new CompileError(g.Pos,
-                            $"{(chr ? "The chr area" : "Region")} '{name}' ({range}, {range.Size} bytes) is full: '{g.Name}' needs {g.Type.Size} bytes at ${at:X4}, " +
-                            $"{Math.Max(0, range.Last + 1 - at)} are left. Place it elsewhere or make the {(chr ? "area" : "region")} larger");
+                            $"{(chr ? "The chr area" : "Region")} '{name}' ({range}, {range.Size} bytes) is full: '{g.Name}' needs {g.Type.Size} bytes at ${at:X4}, " + $"{Math.Max(0, range.Last + 1 - at)} are left.", $"Place it elsewhere or make the {(chr ? "area" : "region")} larger", "E0006");
                     g.Address = at;
                     at += g.Type.Size;
                     Overlaps(g);

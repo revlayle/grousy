@@ -258,7 +258,7 @@ public static partial class GrousyCompiler
         // --warnings-as-errors: each warning is an error, and the build stops (spec 13).
         private void ThrowWarningsAsErrors()
         {
-            foreach (var w in _found!) _errors.Add(new CompileError(w.Pos, w.Description));
+            foreach (var w in _found!) _errors.Add(new CompileError(w.Pos, w.Parts) { End = w.End });
             _errors.ThrowIfAny();
         }
     }
@@ -273,9 +273,7 @@ public static partial class GrousyCompiler
         var layout = program.Layout;
         if (layout.Program.Concat(layout.Reserved).Any(a => a.Contains(range))) return;
         throw new CompileError(program.Modules[^1].Syntax.ExportTable!.Address.Pos,
-            $"The export table at {range} is not in a program or reserved area. " +
-            $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}. " +
-            "Give it an address in one of them");
+            $"The export table at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Give it an address in one of them", "E0104");
     }
 
     /// <summary>
@@ -294,17 +292,15 @@ public static partial class GrousyCompiler
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} is outside the {(g.Module!.InBank ? "bank" : "overlay")} area {areaName}" +
                     (layout.PlacedArea(areaName) is { } a0 ? $" ({a0})" : "") +
-                    ", where its module is loaded. Fixed data of an overlay module must lie in its own area; put data for the resident program in the main file or a resident module");
+                    ", where its module is loaded. Fixed data of an overlay module must lie in its own area;", "Put data for the resident program in the main file or a resident module", "E0718");
             }
             foreach (var (areaName2, area2) in layout.Overlays.Concat(layout.Banks))
                     if (area2.Overlaps(range))
                         throw new CompileError(g.Pos,
-                            $"'{g.Name}' at {range} is in the overlay area {areaName2} ({area2}), but it belongs to the resident program. Fixed data in an overlay area belongs in an overlay module, which is loaded there. Move it to that module");
+                            $"'{g.Name}' at {range} is in the overlay area {areaName2} ({area2}), but it belongs to the resident program. Fixed data in an overlay area belongs in an overlay module, which is loaded there.", "Move it to that module", "E0105");
             if (layout.Program.Concat(layout.Reserved).Any(a => a.Contains(range))) continue;
             throw new CompileError(g.Pos,
-                $"'{g.Name}' at {range} is not in a program or reserved area. " +
-                $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}. " +
-                "Add a 'reserved' line for it to the memory block");
+                $"'{g.Name}' at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Add a 'reserved' line for it to the memory block", "E0106");
         }
     }
 
@@ -328,30 +324,27 @@ public static partial class GrousyCompiler
                 var used = new AddressRange(area.Free.First, area.UsedEnd - 1);
                 if (area.UsedEnd > area.Free.First && range.Overlaps(used))
                     throw new CompileError(g.Pos,
-                        $"'{g.Name}' at {range} overlaps the program and its variables at {used}. " +
-                        $"Move '{g.Name}', or make the program smaller") { Reason = new OverlapsPlaced() };
+                        $"'{g.Name}' at {range} overlaps the program and its variables at {used}.", $"Move '{g.Name}', or make the program smaller", "E0107") { Reason = new OverlapsPlaced() };
             }
             foreach (var module in code.Sections.Where(s => s.Overlay is not null && s.Size > 0).GroupBy(s => s.Overlay!))
             {
                 var file = new AddressRange(module.Min(s => s.Address), module.Max(s => s.Address + s.Size - 1));
                 if (!g.DeclaredVolatile && module.Any(s => range.Overlaps(new AddressRange(s.Address, s.Address + s.Size - 1))))
                     throw new CompileError(g.Pos,
-                        $"'{g.Name}' at {range} overlaps the overlay {module.Key} at {file}, which is loaded there. " +
-                        $"Declare it 'volatile var {g.Name}' if the overlap is intended; otherwise name the overlay's own variable ({module.Key}.name) or move '{g.Name}' out of the overlay's area") { Reason = new OverlapsPlaced() };
+                        $"'{g.Name}' at {range} overlaps the overlay {module.Key} at {file}, which is loaded there.", $"Declare it 'volatile var {g.Name}' if the overlap is intended; otherwise name the overlay's own variable ({module.Key}.name) or move '{g.Name}' out of the overlay's area", "E0108") { Reason = new OverlapsPlaced() };
             }
             foreach (var (regionName, use) in plan.RegionUse)
                 if (range.Overlaps(use))
                     throw new CompileError(g.Pos,
-                        $"'{g.Name}' at {range} overlaps the variables the compiler placed in region '{regionName}' at {use}. Move '{g.Name}', or place it with the region") { Reason = new OverlapsPlaced() };
+                        $"'{g.Name}' at {range} overlaps the variables the compiler placed in region '{regionName}' at {use}.", $"Move '{g.Name}', or place it with the region", "E0109") { Reason = new OverlapsPlaced() };
             foreach (var section in code.Sections.Where(s => s.IsFixed && s.Size > 0 && (s.Overlay is null || (g.Module?.OverlayArea is not null && g.Module.Unit == s.Overlay))))
                 if (range.Overlaps(new AddressRange(section.Address, section.Address + section.Size - 1)))
                     throw new CompileError(g.Pos,
-                        $"'{g.Name}' at {range} overlaps the data '{section.Name}' at {new AddressRange(section.Address, section.Address + section.Size - 1)}. Move one of them") { Reason = new OverlapsPlaced() };
+                        $"'{g.Name}' at {range} overlaps the data '{section.Name}' at {new AddressRange(section.Address, section.Address + section.Size - 1)}.", "Move one of them", "E0110") { Reason = new OverlapsPlaced() };
             foreach (var v in inZeroPage)
                 if (first <= v.Address + v.Type.Size - 1 && range.Last >= v.Address)
                     throw new CompileError(g.Pos,
-                        $"'{g.Name}' at {range} overlaps '{v.QualifiedName}' at {new AddressRange(v.Address, v.Address + v.Type.Size - 1)}, " +
-                        $"which the compiler placed in zero page. Move '{g.Name}' out of {MemoryLayout.ListZeroPage(zeroPage)}") { Reason = new OverlapsPlaced() };
+                        $"'{g.Name}' at {range} overlaps '{v.QualifiedName}' at {new AddressRange(v.Address, v.Address + v.Type.Size - 1)}, " + "which the compiler placed in zero page.", $"Move '{g.Name}' out of {MemoryLayout.ListZeroPage(zeroPage)}", "E0111") { Reason = new OverlapsPlaced() };
         }
     }
 

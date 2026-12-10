@@ -14,14 +14,14 @@ public static partial class Cli
 
         public int Compile(string[] arguments)
         {
-            if (Read(Command.Compile, arguments, out var bad) is not { } args) return Usage1(bad!);
+            if (Read(Command.Compile, arguments, out var bad) is not { } args) return Usage1(bad!.Value);
             bool json = args.Has("--json");
             string? input = args.Files.FirstOrDefault(), outputPath = args.Value("-o");
-            if (string.IsNullOrWhiteSpace(input)) return Usage1("No source file given. Name a .grousy file");
+            if (string.IsNullOrWhiteSpace(input)) return Usage1(new("No source file given.", "Name a .grousy file", "E0768"));
             if (args.WarningProblem is { } both) return Usage1(both);
             if (!Target(args, input, out var target, out var noTarget)) return Usage1(noTarget);
             if (args.Has("--check")) return CheckFile(input, target, json, MaxErrors(args), args.Warnings);
-            if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, Diagnostic.Error(input, badOutput), badOutput);
+            if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, input, badOutput);
             var result = CompileFile(input, target, json, MaxErrors(args), args.Warnings);
             if (result is null) return 1;
             var platform = result.Platform;
@@ -43,14 +43,13 @@ public static partial class Cli
             if (result.ApiModule is not null)
                 extra.Add((Path.Combine(directory, result.ApiModuleName + ".grousy"), p => File.WriteAllText(p, result.ApiModule)));
             var writes = program.Concat(extra).ToList();
-            if (Clash(result.SourceFiles.Append(input), writes.Select(w => w.Path).ToList()) is { } clash) return Fail(json, Diagnostic.Error(input, clash), clash);
+            if (Clash(result.SourceFiles.Append(input), writes.Select(w => w.Path).ToList()) is { } clash) return Fail(json, input, clash);
             foreach (var (path, write) in writes)
             {
                 try { write(path); }
                 catch (Exception e) when (FileProblem(e) is { } why)
                 {
-                    string text = $"Cannot write {path}: {why}";
-                    return Fail(json, Diagnostic.Error(input, text), text);
+                    return Fail(json, input, new Message($"Cannot write {path}: {why}", null, "E0767"));
                 }
             }
 
@@ -69,10 +68,10 @@ public static partial class Cli
 
         public int Run(string[] arguments)
         {
-            if (Read(Command.Run, arguments, out var bad) is not { } args) return Usage1(bad!);
+            if (Read(Command.Run, arguments, out var bad) is not { } args) return Usage1(bad!.Value);
             bool json = args.Has("--json");
             string? input = args.Files.FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(input)) return Usage1("No source file given. Name a .grousy file");
+            if (string.IsNullOrWhiteSpace(input)) return Usage1(new("No source file given.", "Name a .grousy file", "E0768"));
             if (args.WarningProblem is { } both) return Usage1(both);
             if (!Target(args, input, out var target, out var noTarget)) return Usage1(noTarget);
 
@@ -80,10 +79,10 @@ public static partial class Cli
             if (program is null) return 1;
             List<MemoryDump> dumps;
             try { dumps = args.All("--dump").Select(d => MemoryDump.Parse(d, program)).ToList(); }
-            catch (FormatException e) { return Usage1("--dump " + e.Message); }   // an option's value, as --set's: no file, and the help's pointer
+            catch (OptionError e) { return Usage1(e.Parts with { Problem = "--dump " + e.Parts.Problem }); }   // an option's value, as --set's: no file, and the help's pointer
             RunResult run;
             try { run = Runner.Run(program, RunOptionsOf(args) with { MainFile = Path.GetFileName(input) }); }
-            catch (RunError e) { return Fail(json, Diagnostic.Error(input, e.Message), e.Message); }
+            catch (RunError e) { return Fail(json, input, e.Parts); }
             bool screen = args.Has("--screen");
             var lines = args.Has("--profile") ? LineTable.Rows(program, Path.GetFileName(input), run.Profile) : null;
             output.Write(json ? RunReport.Json(run, dumps, screen, lines, Warnings(program, input)) + Environment.NewLine : RunReport.Text(run, dumps, screen, lines));
@@ -94,12 +93,12 @@ public static partial class Cli
 
         public int Bench(string[] arguments)
         {
-            if (Read(Command.Bench, arguments, out var bad) is not { } args) return Usage1(bad!);
+            if (Read(Command.Bench, arguments, out var bad) is not { } args) return Usage1(bad!.Value);
             bool json = args.Has("--json");
             // The variants in the order given: files and --code snippets.
             var variants = args.Items.Where(x => x.Option is null || x.Option.Name == "--code")
                 .Select(x => x.Option is null ? (Path: x.Text, Code: (string?)null) : (Path: (string?)null, Code: x.Text)).ToList();
-            if (variants.Count == 0) return Usage1("No variant given. Name .grousy files, or give --code");
+            if (variants.Count == 0) return Usage1(new("No variant given.", "Name .grousy files, or give --code", "E0769"));
             if (args.Platform(out var noTarget) is not { } platform) return Usage1(noTarget);
 
             var declarations = args.All("--decl").ToList();
@@ -120,8 +119,7 @@ public static partial class Cli
                     try { variant = new BenchVariant(name, File.ReadAllText(path!), path); }
                     catch (Exception e) when (FileProblem(e) is { } why)
                     {
-                        string text = ReadProblem(path!, why);
-                        return Fail(json, Diagnostic.Error(path!, text), text);
+                        return Fail(json, path!, ReadProblem(path!, why));
                     }
                 }
                 results.Add(Tools.Bench.Measure(variant, args.Value("--fn"), dumps, RunOptionsOf(args), maxErrors, platform));
@@ -147,7 +145,7 @@ public static partial class Cli
         /// line (spec 12), which the compile reads; false with <paramref name="problem"/> when there is neither. A file
         /// that cannot be read gives null too, so that the compile reports it.
         /// </summary>
-        private static bool Target(Arguments args, string input, out Platform? platform, out string problem)
+        private static bool Target(Arguments args, string input, out Platform? platform, out Message problem)
         {
             platform = args.Platform(out problem);
             if (platform is not null || args.Has("--target")) return platform is not null;
@@ -173,8 +171,7 @@ public static partial class Cli
             try { return File.ReadAllText(input); }
             catch (Exception e) when (FileProblem(e) is { } why)
             {
-                string text = ReadProblem(input, why);
-                Fail(json, Diagnostic.Error(input, text), text);
+                Fail(json, input, ReadProblem(input, why));
                 return null;
             }
         }
@@ -211,19 +208,22 @@ public static partial class Cli
 
         private static List<Diagnostic> Warnings(CompileResult result, string input) => result.Warnings.Select(w => Diagnostic.From(w, input)).ToList();
 
-        private int Fail(bool json, Diagnostic d, string text)
+        /// <summary>Reports a problem of the tool with <paramref name="file"/> (a path, a run), which is at no place in the source.</summary>
+        private int Fail(bool json, string file, Message message)
         {
-            if (json) output.WriteLine(Diagnostic.ToJson(false, [], null, [d]));
-            else error.WriteLine(d.Line == 0 ? text : $"{d.File}:{d.Line}:{d.Column}: error: {text}");
+            if (json) output.WriteLine(Diagnostic.ToJson(false, [], null, [Diagnostic.Error(file, message)]));
+            else error.WriteLine(message.Text);
             return 1;
         }
 
-        public int Usage1(string problem)
+        /// <summary>A command-line problem, with the help's pointer after its fix.</summary>
+        public int Usage1(Message problem)
         {
-            string text = $"{problem}. Run 'grousy --help' for the options";
+            const string help = "Run 'grousy --help' for the options";
+            var message = problem.Fix is null ? problem with { Problem = $"{problem.Problem}. {help}" } : problem with { Fix = $"{problem.Fix}. {help}" };
             // With --json, a command-line problem is JSON too, with no file (review code-quality-tools 13).
-            if (jsonOut) output.WriteLine(Diagnostic.ToJson(false, [], null, [Diagnostic.Error("", text)]));
-            else error.WriteLine(text + ".");
+            if (jsonOut) output.WriteLine(Diagnostic.ToJson(false, [], null, [Diagnostic.Error("", message)]));
+            else error.WriteLine(message.Text + ".");
             return 1;
         }
     }

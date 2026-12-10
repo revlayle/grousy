@@ -11,16 +11,16 @@ public sealed partial class Checker
         var board = _layout.Cartridge!.Board;
         if (import.Bank is not { } n)
             throw new CompileError(import.AreaPos,
-                $"'{import.Area}' is a bank area, so the import names the bank the module goes in. Write '@ {import.Area}[0]', or another bank's number");
+                $"'{import.Area}' is a bank area, so the import names the bank the module goes in.", $"Write '@ {import.Area}[0]', or another bank's number", "E0158");
         CheckExpr(n);
         if (n.ConstValue is not long bank)
-            throw new CompileError(n.Pos, "The bank's number must be known at compile time. Use a number or a constant");
+            throw new CompileError(n.Pos, "The bank's number must be known at compile time.", "Use a number or a constant", "E0159");
         int last = board.MaxBanks - 1;
         if (bank == last)
             throw new CompileError(n.Pos,
-                $"Bank {bank} is the fixed bank when the image has {board.MaxBanks} banks, and it holds the resident program at {board.CodeAreas[0]}. Use a bank from 0 to {last - 1}");
+                $"Bank {bank} is the fixed bank when the image has {board.MaxBanks} banks, and it holds the resident program at {board.CodeAreas[0]}.", $"Use a bank from 0 to {last - 1}", "E0160");
         if (bank < 0 || bank > last)
-            throw new CompileError(n.Pos, $"The board '{board.Name}' has at most {board.MaxBanks} banks, the last one fixed, so a module goes in bank 0 to {last - 1}, not {bank}. Use a number in that range");
+            throw new CompileError(n.Pos, $"The board '{board.Name}' has at most {board.MaxBanks} banks, the last one fixed, so a module goes in bank 0 to {last - 1}, not {bank}.", "Use a number in that range", "E0161");
         return (int)bank;
     }
 
@@ -35,8 +35,8 @@ public sealed partial class Checker
             foreach (var importer in modules)
                 foreach (var import in importer.Syntax.Imports.Where(i => i.Name == name && importer.Imports.GetValueOrDefault(name)?.IsLibrary == true))
                     Recover(() => throw new CompileError(import.Pos,
-                        $"'{name}' selects banks on the board '{other.Name}', but the memory block names " + (board is null ? "no board" : $"'{board.Name}'") +
-                        $". Remove the import, or write 'cartridge {other.Name} ...' in the memory block"));
+                        $"'{name}' selects banks on the board '{other.Name}', but the memory block names " + (board is null ? "no board" : $"'{board.Name}'") + ".",
+                        $"Remove the import, or write 'cartridge {other.Name} ...' in the memory block", "E0720"));
         }
     }
 
@@ -61,12 +61,10 @@ public sealed partial class Checker
                 var vector = vectors.First(g => g.FunctionAddresses.Contains(select));
                 string declared = vector.Name[(vector.Name.LastIndexOf('.') + 1)..];
                 throw new CompileError(vector.Pos,
-                    $"The vector '{declared}' names '{select.Name}', " +
-                    "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+                    $"The vector '{declared}' names '{select.Name}', " + "and an interrupt between the five writes of a bank switch in main would break the switch.", "Select banks in main only", "E0162");
             }
             throw new CompileError(handler.Pos,
-                $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " +
-                "and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only");
+                $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " + "and an interrupt between the five writes of a bank switch in main would break the switch.", "Select banks in main only", "E0163");
         }
     }
 

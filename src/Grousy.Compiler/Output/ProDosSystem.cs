@@ -326,8 +326,7 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
         }
         if (at - 1 > Platform.RamEnd)
             throw new CompileError(pos,
-                $"The system file is {at - Platform.LoadAddress} bytes, but ProDOS loads it at ${Platform.LoadAddress:X4} and it may reach only ${Platform.RamEnd:X4} " +
-                $"({Platform.RamEnd + 1 - Platform.LoadAddress} bytes). Make the program smaller, or move data out of it");
+                $"The system file is {at - Platform.LoadAddress} bytes, but ProDOS loads it at ${Platform.LoadAddress:X4} and it may reach only ${Platform.RamEnd:X4} " + $"({Platform.RamEnd + 1 - Platform.LoadAddress} bytes).", "Make the program smaller, or move data out of it", "E0116");
         var file = order.SelectMany(r => r.Bytes).ToArray();
 
         static AddressRange Bytes(int first, int count) => new(first, first + count - 1);
@@ -347,9 +346,7 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
             {
                 var blocked = pending[0];
                 var target = Bytes(blocked.To, blocked.Count);
-                throw new CompileError(layoutPos, Free(blocked)
-                    ? $"The startup code copies the program's areas from the system file, which ProDOS loads at ${Platform.LoadAddress:X4}, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at {target} first). Start the first program area at ${Platform.LoadAddress:X4}, or place the areas further from ${Platform.LoadAddress:X4}-${at - 1:X4}"
-                    : $"The area at {target} would overwrite the startup code that copies the areas into place, which runs at {copier} in the system file. Start the first program area at ${Platform.LoadAddress:X4}, or leave {copier} out of the program areas");
+                throw new CompileError(layoutPos, Free(blocked) ? new Message($"The startup code copies the program's areas from the system file, which ProDOS loads at ${Platform.LoadAddress:X4}, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at {target} first).", $"Start the first program area at ${Platform.LoadAddress:X4}, or place the areas further from ${Platform.LoadAddress:X4}-${at - 1:X4}", "E0117") : new Message($"The area at {target} would overwrite the startup code that copies the areas into place, which runs at {copier} in the system file.", $"Start the first program area at ${Platform.LoadAddress:X4}, or leave {copier} out of the program areas", "E0118"));
             }
             ordered.Add(pending[i]);
             pending.RemoveAt(i);

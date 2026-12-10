@@ -1,3 +1,4 @@
+using Grousy.Compiler.Syntax;
 using System.Globalization;
 
 namespace Grousy.Compiler.Tools;
@@ -26,7 +27,7 @@ public static partial class Cli
     {
         public bool Many { get; init; }
         public long Max { get; init; } = long.MaxValue;
-        public Func<string, string?>? Check { get; init; }
+        public Func<string, Message?>? Check { get; init; }
 
         /// <summary>The option as the help writes it: "--cycles &lt;n&gt;".</summary>
         public string Synopsis => Value == "" ? Name : $"{Name} {Value}";
@@ -83,10 +84,10 @@ public static partial class Cli
 
     private static Option OptionNamed(string name) => Options.First(o => o.Name == name);
 
-    private static string? SetProblem(string text)
+    private static Message? SetProblem(string text)
     {
         try { MemorySet.Parse(text); return null; }
-        catch (FormatException e) { return "--set " + e.Message; }
+        catch (OptionError e) { return e.Parts with { Problem = "--set " + e.Parts.Problem }; }
     }
 
     /// <summary>A command's arguments after reading: each option with its value, and the files, in the order given.</summary>
@@ -109,16 +110,16 @@ public static partial class Cli
             Has("--no-warnings") ? WarningMode.Off : Has("--warnings-as-errors") ? WarningMode.AsErrors : WarningMode.Report;
 
         /// <summary>What is wrong with the warning options, or null (spec 13).</summary>
-        public string? WarningProblem =>
-            Has("--no-warnings") && Has("--warnings-as-errors") ? "--no-warnings and --warnings-as-errors cannot be given together. Remove one of them" : null;
+        public Message? WarningProblem =>
+            Has("--no-warnings") && Has("--warnings-as-errors") ? new("--no-warnings and --warnings-as-errors cannot be given together.", "Remove one of them", "E0749") : null;
 
         /// <summary>The platform of <c>--target</c> (spec 12.2), or null with <paramref name="problem"/> saying what is wrong.</summary>
-        public Platform? Platform(out string problem)
+        public Platform? Platform(out Message problem)
         {
             var names = All("--target").ToList();
-            problem = names.Count > 1 ? "--target is given more than once. Give one target"
-                : names.Count == 0 ? $"No target given. Write {Compiler.Platform.Choices}"
-                : $"Unknown target '{names[0]}'. Use {Compiler.Platform.Choices}";
+            problem = names.Count > 1 ? new("--target is given more than once.", "Give one target", "E0750")
+                : names.Count == 0 ? new("No target given.", $"Write {Compiler.Platform.Choices}", "E0751")
+                : new($"Unknown target '{names[0]}'.", $"Use {Compiler.Platform.Choices}", "E0752");
             return names.Count == 1 ? Compiler.Platform.ByName(names[0]) : null;
         }
     }
@@ -127,7 +128,7 @@ public static partial class Cli
     /// Reads <paramref name="arguments"/> for <paramref name="command"/> by <see cref="Options"/>, or gives the first
     /// problem: an unknown option, an option of another command, a missing or bad value (review code-quality-tools 13).
     /// </summary>
-    private static Arguments? Read(Command command, string[] arguments, out string? problem)
+    private static Arguments? Read(Command command, string[] arguments, out Message? problem)
     {
         var read = new Arguments();
         problem = null;
@@ -138,15 +139,15 @@ public static partial class Cli
             if (option is null)
             {
                 // Bench compares any number of files; the other commands take one.
-                if (a.StartsWith('-')) problem = $"Unknown option {a}. Check the spelling";
-                else if (command != Command.Bench && read.Files.Any()) problem = $"{a} is a second source file, and {NameOf(command)} takes one. Remove it";
+                if (a.StartsWith('-')) problem = new($"Unknown option {a}.", "Check the spelling", "E0753");
+                else if (command != Command.Bench && read.Files.Any()) problem = new($"{a} is a second source file, and {NameOf(command)} takes one.", "Remove it", "E0754");
                 else read.Items.Add((null, a));
             }
             else if (!option.Commands.Contains(command))
-                problem = $"{a} is an option of {string.Join(" and ", option.Commands.Select(NameOf))}, not of {NameOf(command)}. Remove it";
+                problem = new($"{a} is an option of {string.Join(" and ", option.Commands.Select(NameOf))}, not of {NameOf(command)}.", "Remove it", "E0755");
             else if (option.Takes == Takes.Nothing) read.Items.Add((option, ""));
             else if (i + 1 >= arguments.Length)
-                problem = option.Takes == Takes.Count ? $"{a} has no value. Give a whole number above 0 after it" : $"{a} has no value. Give its value after it";
+                problem = option.Takes == Takes.Count ? new($"{a} has no value.", "Give a whole number above 0 after it", "E0756") : new($"{a} has no value.", "Give its value after it", "E0757");
             else
             {
                 string text = arguments[++i];
@@ -159,8 +160,8 @@ public static partial class Cli
     }
 
     /// <summary>What is wrong with a count's value: "--cycles needs a whole number above 0, found 'abc'", or null.</summary>
-    private static string? CountProblem(Option option, string text) =>
+    private static Message? CountProblem(Option option, string text) =>
         long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long value) && value >= 1 && value <= option.Max ? null
-        : option.Max == long.MaxValue ? $"{option.Name} needs a whole number above 0, found '{text}'. Give a number of 1 or more, in digits"
-        : $"{option.Name} needs a whole number from 1 to {option.Max}, found '{text}'. Give a number in that range, in digits";
+        : option.Max == long.MaxValue ? new($"{option.Name} needs a whole number above 0, found '{text}'.", "Give a number of 1 or more, in digits", "E0758")
+        : new($"{option.Name} needs a whole number from 1 to {option.Max}, found '{text}'.", "Give a number in that range, in digits", "E0759");
 }

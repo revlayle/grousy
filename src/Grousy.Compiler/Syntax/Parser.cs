@@ -54,7 +54,7 @@ public sealed partial class Parser
     {
         if (_depth == MaxDepth)
             throw new CompileError(Current.Pos,
-                $"This is nested more than {MaxDepth} deep (brackets, operators in a row, blocks or types). Split it with a constant, a variable or a function");
+                $"This is nested more than {MaxDepth} deep (brackets, operators in a row, blocks or types).", "Split it with a constant, a variable or a function", "E0613");
         _depth++;
     }
 
@@ -265,9 +265,9 @@ public sealed partial class Parser
             // A keyword where a name is meant (fn step(), var data: u8), told by the token after it.
             if (kind == TokenKind.Identifier && Lexer.IsKeyword(Current.Kind) && PeekAt(1).Kind is
                     TokenKind.LParen or TokenKind.RParen or TokenKind.Colon or TokenKind.Eq or TokenKind.LBrace or TokenKind.Comma or TokenKind.In)
-                throw new CompileError(Current.Pos, $"Expected {what}, found '{Current.Text}', which is a keyword. Use another name");
+                throw new CompileError(Current.Pos, $"Expected {what}, found '{Current.Text}', which is a keyword.", "Use another name", "E0614");
             if (LeadingOperator() is { } lead) throw lead;
-            throw new CompileError(Current.Pos, $"Expected {what}, found {Describe(Current)}");
+            throw new CompileError(Current.Pos, $"Expected {what}, found {Describe(Current)}", null, "E0615");
         }
         return Advance();
     }
@@ -289,7 +289,7 @@ public sealed partial class Parser
                 or TokenKind.Less or TokenKind.LessEq or TokenKind.Greater or TokenKind.GreaterEq))
             return null;
         return new CompileError(t.Pos,
-            $"A line cannot start with '{t.Text}': the line break before it ends the expression. Move '{t.Text}' to the end of the line before, where the expression then continues");
+            $"A line cannot start with '{t.Text}': the line break before it ends the expression.", $"Move '{t.Text}' to the end of the line before, where the expression then continues", "E0616");
     }
 
     private static string Describe(Token t) => t.Kind switch
@@ -314,6 +314,6 @@ public sealed partial class Parser
         if (_failures > 0 && StartsCurrentDeclaration() && Current.Pos.Line != _tokens[_pos - 1].Pos.Line) return;
         // So does a line that starts no further right than this statement.
         if (_failures > 0 && StartsLineAt(_statementColumn)) return;
-        throw new CompileError(Current.Pos, $"Expected end of statement, found {Describe(Current)}. Put each statement on its own line, or separate them with ';'");
+        throw new CompileError(Current.Pos, $"Expected end of statement, found {Describe(Current)}.", "Put each statement on its own line, or separate them with ';'", "E0617");
     }
 }

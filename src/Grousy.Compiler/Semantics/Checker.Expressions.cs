@@ -42,8 +42,7 @@ public sealed partial class Checker
                 break;
 
             case StringExpr:
-                throw new CompileError(e.Pos, "A string can only be the value of data or a global array. "
-                    + "Declare it as data, e.g. 'data HI = \"HI\"', and pass addr(HI), len(HI)");
+                throw new CompileError(e.Pos, "A string can only be the value of data or a global array.", "Declare it as data, e.g. 'data HI = \"HI\"', and pass addr(HI), len(HI)", "E0421");
 
             case NameExpr n: CheckName(n); break;
             case UnaryExpr u: CheckUnary(u); break;
@@ -54,7 +53,7 @@ public sealed partial class Checker
             case CastExpr c: CheckCast(c); break;
 
             case ArrayLiteralExpr:
-                throw new CompileError(e.Pos, "An array literal can only be used to initialize a global array. Declare the list as data, and read it from there");
+                throw new CompileError(e.Pos, "An array literal can only be used to initialize a global array.", "Declare the list as data, and read it from there", "E0422");
 
             default:
                 throw new InvalidOperationException(e.GetType().Name);
@@ -71,7 +70,7 @@ public sealed partial class Checker
                 break;
             case null: throw NotDeclared(n.Name, n.Pos);
             case ConstFnSymbol:
-                throw new CompileError(n.Pos, $"'{n.Name}' is a const fn; call it with ()");
+                throw new CompileError(n.Pos, $"'{n.Name}' is a const fn;", "Call it with ()", "E0423");
             case ConstSymbol { Real: not null }:
                 if (InRuntimeCode) throw InRuntime(n);
                 EvaluateConstant(n);
@@ -90,9 +89,9 @@ public sealed partial class Checker
                 if (v.Type.IsStruct) n.Place = new StructPlace(PlaceKind.Memory, 0, Base: v);
                 break;
             case FunctionSymbol:
-                throw new CompileError(n.Pos, $"'{n.Name}' is a function; call it with ()");
+                throw new CompileError(n.Pos, $"'{n.Name}' is a function;", "Call it with ()", "E0424");
             case StructSymbol:
-                throw new CompileError(n.Pos, $"'{n.Name}' is a struct type, not a value. Use sizeof({n.Name}) for its size, or a variable of the type");
+                throw new CompileError(n.Pos, $"'{n.Name}' is a struct type, not a value.", $"Use sizeof({n.Name}) for its size, or a variable of the type", "E0425");
         }
     }
 
@@ -109,16 +108,16 @@ public sealed partial class Checker
             var element = ix.Target.Type.Element!;
             if (element.IsStruct)
                 throw new CompileError(ix.Pos,
-                    $"A pointer to a struct cannot be indexed: p[i] would need a multiply by the struct size. Move the pointer instead: p = p + sizeof({element})");
+                    "A pointer to a struct cannot be indexed: p[i] would need a multiply by the struct size.", $"Move the pointer instead: p = p + sizeof({element})", "E0426");
             if (element.Size == 2 && ix.Index.ConstValue is > 127)
                 throw new CompileError(ix.Index.Pos,
-                    $"Index {ix.Index.ConstValue} is too large: p[i] reaches 256 bytes, which is 128 {element} values. Move the pointer forward first: p + 256");
+                    $"Index {ix.Index.ConstValue} is too large: p[i] reaches 256 bytes, which is 128 {element} values.", "Move the pointer forward first: p + 256", "E0427");
             if (indexed is NameExpr { Symbol: { AliasOf: null } pv }) pv.Dereferenced = true;
             ix.Type = element;
             return;
         }
         if (indexed is not NameExpr { Symbol: VariableSymbol arr } || !arr.Type.IsArray)
-            throw new CompileError(ix.Pos, "Only arrays and pointers can be indexed. Use .lo or .hi for a byte of a 16-bit value");
+            throw new CompileError(ix.Pos, "Only arrays and pointers can be indexed.", "Use .lo or .hi for a byte of a 16-bit value", "E0428");
         if (arr.Type.IsStructArray)
         {
             CheckRecordIndex(ix, arr);
@@ -126,9 +125,9 @@ public sealed partial class Checker
         }
         if (arr.Type.Length > 256)
             throw new CompileError(ix.Pos,
-                $"'{arr.Name}' has {arr.Type.Length} elements, too many for a u8 index. Read it through a pointer: addr({arr.Name})");
+                $"'{arr.Name}' has {arr.Type.Length} elements, too many for a u8 index.", $"Read it through a pointer: addr({arr.Name})", "E0429");
         if (ix.Index.ConstValue is long idx && idx >= arr.Type.Length)
-            throw new CompileError(ix.Index.Pos, $"Index {idx} is past the end of '{arr.Name}' (length {arr.Type.Length}). Use an index below {arr.Type.Length}");
+            throw new CompileError(ix.Index.Pos, $"Index {idx} is past the end of '{arr.Name}' (length {arr.Type.Length}).", $"Use an index below {arr.Type.Length}", "E0430");
         CheckLoopIndex(ix.Index, arr.Name, arr.Type.Length);
         ix.Type = arr.Type.Element!;
         if (arr.Type.Linear) ix.Lowered = LinearIndex(ix);
@@ -151,7 +150,7 @@ public sealed partial class Checker
             return;
         }
         if (m.Member is not ("lo" or "hi"))
-            throw new CompileError(m.Pos, $"Unknown member '.{m.Member}'. Use .lo or .hi, or a field of a struct");
+            throw new CompileError(m.Pos, $"Unknown member '.{m.Member}'.", "Use .lo or .hi, or a field of a struct", "E0431");
         // A typed 16-bit constant keeps its size (LINE.hi with LINE: u16 = 250 is 0), and so does an
         // untyped one, whatever its value (BASE.hi with BASE = $C0 is 0); a typed u8 or i8 is one byte.
         if (m.Target.Type.Kind == TypeKind.IntLiteral)
@@ -162,9 +161,9 @@ public sealed partial class Checker
                 _ => LiteralType(m.Target),
             });
         if (m.Target.Type.IsPointer)
-            throw new CompileError(m.Pos, $".{m.Member} needs a number; convert the pointer first: (p as u16).{m.Member}");
+            throw new CompileError(m.Pos, $".{m.Member} needs a number;", $"Convert the pointer first: (p as u16).{m.Member}", "E0432");
         if (m.Target.Type.Size != 2 || !m.Target.Type.IsInteger)
-            throw new CompileError(m.Pos, $".{m.Member} needs a 16-bit value, not {m.Target.Type}. Remove '.{m.Member}': a {m.Target.Type} is one byte already");
+            throw new CompileError(m.Pos, $".{m.Member} needs a 16-bit value, not {m.Target.Type}.", $"Remove '.{m.Member}': a {m.Target.Type} is one byte already", "E0433");
         m.Type = GrousyType.U8;
         if (m.Target.ConstValue is long mv)
             m.ConstValue = m.Member == "lo" ? mv & 0xFF : (mv >> 8) & 0xFF;
@@ -177,17 +176,17 @@ public sealed partial class Checker
         RequireValue(c.Operand);
         var target = ResolveType(c.Target);
         var source = c.Operand.Type;
-        if (!target.IsScalar) throw new CompileError(c.Pos, $"Cannot convert to {target}. Convert to a number, bool or pointer type");
+        if (!target.IsScalar) throw new CompileError(c.Pos, $"Cannot convert to {target}.", "Convert to a number, bool or pointer type", "E0434");
         if (target.Kind == TypeKind.Bool)
-            throw new CompileError(c.Pos, "Numbers cannot be converted to bool; compare instead, e.g. 'x != 0'");
+            throw new CompileError(c.Pos, "Numbers cannot be converted to bool;", "Compare instead, e.g. 'x != 0'", "E0435");
         if (target.IsPointer || source.IsPointer)
         {
             // Pointers convert to other pointers and to and from u16, with no code.
             if (source.Kind == TypeKind.IntLiteral) Coerce(c.Operand, GrousyType.U16);
             else if (!(source.IsPointer || source.Kind == TypeKind.U16))
-                throw new CompileError(c.Pos, $"Cannot convert {source} to {target}; only u16 and pointers convert to a pointer. Convert to u16 first");
+                throw new CompileError(c.Pos, $"Cannot convert {source} to {target}; only u16 and pointers convert to a pointer.", "Convert to u16 first", "E0436");
             if (!(target.IsPointer || target.Kind == TypeKind.U16))
-                throw new CompileError(c.Pos, $"Cannot convert {source} to {target}; a pointer converts only to u16 or another pointer. Convert to u16 first, then take .lo or .hi");
+                throw new CompileError(c.Pos, $"Cannot convert {source} to {target}; a pointer converts only to u16 or another pointer.", "Convert to u16 first, then take .lo or .hi", "E0437");
         }
         else if (source.Kind == TypeKind.IntLiteral && c.Operand.ConstValue is long big && (big < -32768 || big > 65535))
         {
@@ -198,7 +197,7 @@ public sealed partial class Checker
         else if (source.Kind == TypeKind.IntLiteral)
             Coerce(c.Operand, c.Operand.IsBitPattern && c.Operand.ConstValue < 0 ? target : LiteralType(c.Operand));
         else if (!source.IsScalar)
-            throw new CompileError(c.Pos, $"Cannot convert {source} to {target}. Convert one element or field of it instead");
+            throw new CompileError(c.Pos, $"Cannot convert {source} to {target}.", "Convert one element or field of it instead", "E0438");
         c.Type = target;
         if (c.Operand.ConstValue is long cv) c.ConstValue = Normalize(cv, target);
     }
@@ -212,7 +211,7 @@ public sealed partial class Checker
         switch (u.Op)
         {
             case TokenKind.Bang:
-                if (t.Kind != TypeKind.Bool) throw new CompileError(u.Pos, "'!' needs a bool; use '~' to flip bits");
+                if (t.Kind != TypeKind.Bool) throw new CompileError(u.Pos, "'!' needs a bool;", "Use '~' to flip bits", "E0439");
                 u.Type = GrousyType.Bool;
                 if (v is not null) u.ConstValue = v == 0 ? 1 : 0;
                 return;
@@ -225,7 +224,7 @@ public sealed partial class Checker
                     u.IsBitPattern = u.Op == TokenKind.Plus && u.Operand.IsBitPattern;
                     return;
                 }
-                if (!t.IsInteger) throw new CompileError(u.Pos, $"Unary '{(u.Op == TokenKind.Minus ? "-" : "+")}' needs a number. Use '!' to negate a bool");
+                if (!t.IsInteger) throw new CompileError(u.Pos, $"Unary '{(u.Op == TokenKind.Minus ? "-" : "+")}' needs a number.", "Use '!' to negate a bool", "E0440");
                 u.Type = t;
                 if (v is not null) u.ConstValue = Normalize(u.Op == TokenKind.Minus ? -v.Value : v.Value, t);
                 return;
@@ -239,7 +238,7 @@ public sealed partial class Checker
                     u.IsBitPattern = true;
                     return;
                 }
-                if (!t.IsInteger) throw new CompileError(u.Pos, "'~' needs a number; use '!' for bool");
+                if (!t.IsInteger) throw new CompileError(u.Pos, "'~' needs a number;", "Use '!' for bool", "E0441");
                 u.Type = t;
                 if (v is not null) u.ConstValue = Normalize(~v.Value, t);
                 return;
@@ -257,13 +256,13 @@ public sealed partial class Checker
         long? l = b.Left.ConstValue, r = b.Right.ConstValue;
         if ((b.Left.Type.IsStruct || b.Right.Type.IsStruct)
             && b.Op is not (TokenKind.EqEq or TokenKind.NotEq or TokenKind.Less or TokenKind.LessEq or TokenKind.Greater or TokenKind.GreaterEq))
-            throw new CompileError(b.Pos, $"A struct is not a number; use one of its fields, e.g. s.x {OpText(b.Op)} 1");
+            throw new CompileError(b.Pos, "A struct is not a number;", $"Use one of its fields, e.g. s.x {OpText(b.Op)} 1", "E0442");
 
         switch (b.Op)
         {
             case TokenKind.AmpAmp or TokenKind.PipePipe:
                 if (b.Left.Type.Kind != TypeKind.Bool || b.Right.Type.Kind != TypeKind.Bool)
-                    throw new CompileError(b.Pos, $"'{OpText(b.Op)}' needs bool values; use '{(b.Op == TokenKind.AmpAmp ? "&" : "|")}' for bits");
+                    throw new CompileError(b.Pos, $"'{OpText(b.Op)}' needs bool values;", $"Use '{(b.Op == TokenKind.AmpAmp ? "&" : "|")}' for bits", "E0443");
                 b.Type = GrousyType.Bool;
                 if (l is not null && r is not null)
                     b.ConstValue = (b.Op == TokenKind.AmpAmp ? l != 0 && r != 0 : l != 0 || r != 0) ? 1 : 0;
@@ -272,18 +271,18 @@ public sealed partial class Checker
             case TokenKind.EqEq or TokenKind.NotEq or TokenKind.Less or TokenKind.LessEq or TokenKind.Greater or TokenKind.GreaterEq:
             {
                 if (b.Left.Type.IsStruct || b.Right.Type.IsStruct)
-                    throw new CompileError(b.Pos, "Structs cannot be compared; compare their fields, e.g. a.x == b.x");
+                    throw new CompileError(b.Pos, "Structs cannot be compared;", "Compare their fields, e.g. a.x == b.x", "E0444");
                 if (b.Left.Type.IsPointer || b.Right.Type.IsPointer)
                 {
                     if (b.Left.Type.Kind == TypeKind.IntLiteral) Coerce(b.Left, b.Right.Type);
                     else if (b.Right.Type.Kind == TypeKind.IntLiteral) Coerce(b.Right, b.Left.Type);
                     else if (!b.Left.Type.SameAs(b.Right.Type))
-                        throw new CompileError(b.Pos, $"Cannot compare {b.Left.Type} with {b.Right.Type}; convert one side with 'as'");
+                        throw new CompileError(b.Pos, $"Cannot compare {b.Left.Type} with {b.Right.Type};", "Convert one side with 'as'", "E0445");
                 }
                 else if (b.Left.Type.Kind == TypeKind.Bool || b.Right.Type.Kind == TypeKind.Bool)
                 {
                     if (b.Left.Type.Kind != b.Right.Type.Kind || b.Op is not (TokenKind.EqEq or TokenKind.NotEq))
-                        throw new CompileError(b.Pos, "bool values can only be compared with == and !=. Use one of those");
+                        throw new CompileError(b.Pos, "bool values can only be compared with == and !=.", "Use one of those", "E0446");
                 }
                 else
                 {
@@ -305,7 +304,7 @@ public sealed partial class Checker
             {
                 var t = b.Left.Type;
                 if (!(t.IsInteger || t.Kind == TypeKind.IntLiteral))
-                    throw new CompileError(b.Pos, "Only numbers can be shifted. Convert the value to a number with 'as'");
+                    throw new CompileError(b.Pos, "Only numbers can be shifted.", "Convert the value to a number with 'as'", "E0447");
                 CheckShiftCount(b.Right, t);
                 b.Type = t;
                 if (l is not null)
@@ -323,9 +322,9 @@ public sealed partial class Checker
             {
                 if (l is null || r is null)
                     throw new CompileError(b.Pos,
-                        $"'{OpText(b.Op)}' only works on constants. Use a library function at run time (mul8, div8, ...), or shifts for powers of two");
+                        $"'{OpText(b.Op)}' only works on constants.", "Use a library function at run time (mul8, div8, ...), or shifts for powers of two", "E0448");
                 var t = Unify(b.Left, b.Right, b.Pos);
-                if (b.Op != TokenKind.Star && r == 0) throw new CompileError(b.Pos, "Division by zero. Check the divisor");
+                if (b.Op != TokenKind.Star && r == 0) throw new CompileError(b.Pos, "Division by zero.", "Check the divisor", "E0449");
                 long value = ConstArithmetic(b.Pos, b.Op, l.Value, r.Value);
                 b.Type = t;
                 b.ConstValue = t.Kind == TypeKind.IntLiteral ? value : Normalize(value, t);
@@ -342,7 +341,7 @@ public sealed partial class Checker
                 }
                 // Before Unify, which said "Cannot combine bool and bool. Convert one side with 'as'" (review R6 follow-up, finding 2).
                 if (b.Left.Type.Kind == TypeKind.Bool || b.Right.Type.Kind == TypeKind.Bool)
-                    throw new CompileError(b.Pos, $"'{OpText(b.Op)}' needs numbers. Use '&&', '||' and '!' for bool values");
+                    throw new CompileError(b.Pos, $"'{OpText(b.Op)}' needs numbers.", "Use '&&', '||' and '!' for bool values", "E0450");
                 var t = Unify(b.Left, b.Right, b.Pos);
                 b.Type = t;
                 if (l is not null && r is not null)
@@ -383,22 +382,22 @@ public sealed partial class Checker
     {
         bool leftPtr = b.Left.Type.IsPointer;
         if (b.Op is not (TokenKind.Plus or TokenKind.Minus))
-            throw new CompileError(b.Pos, $"'{OpText(b.Op)}' does not work on pointers. Convert to u16 first: (p as u16)");
+            throw new CompileError(b.Pos, $"'{OpText(b.Op)}' does not work on pointers.", "Convert to u16 first: (p as u16)", "E0451");
         if (leftPtr && b.Right.Type.IsPointer)
         {
             if (b.Op == TokenKind.Plus)
-                throw new CompileError(b.Pos, "Two pointers cannot be added. Convert them to u16 first: (p as u16)");
+                throw new CompileError(b.Pos, "Two pointers cannot be added.", "Convert them to u16 first: (p as u16)", "E0452");
             if (!b.Left.Type.SameAs(b.Right.Type))
-                throw new CompileError(b.Pos, $"Cannot subtract {b.Right.Type} from {b.Left.Type}; convert one side with 'as'");
+                throw new CompileError(b.Pos, $"Cannot subtract {b.Right.Type} from {b.Left.Type};", "Convert one side with 'as'", "E0453");
             b.Type = GrousyType.U16;
             return;
         }
         if (!leftPtr && b.Op == TokenKind.Minus)
-            throw new CompileError(b.Pos, "A pointer cannot be subtracted from a number. Convert the pointer with 'as u16'");
+            throw new CompileError(b.Pos, "A pointer cannot be subtracted from a number.", "Convert the pointer with 'as u16'", "E0454");
         // w + p would be a pointer while w + (p as u16) is a number: only a constant may come first (spec 3.5).
         if (!leftPtr && b.Left.ConstValue is null)
             throw new CompileError(b.Pos,
-                $"A number before a pointer is not pointer arithmetic. Write '{Describe(b.Right) ?? "p"} + {Describe(b.Left) ?? "n"}' to move the pointer, or convert the pointer with 'as u16' for a number");
+                "A number before a pointer is not pointer arithmetic.", $"Write '{Describe(b.Right) ?? "p"} + {Describe(b.Left) ?? "n"}' to move the pointer, or convert the pointer with 'as u16' for a number", "E0455");
         CheckPointerOffset(leftPtr ? b.Right : b.Left);
         b.Type = leftPtr ? b.Left.Type : b.Right.Type;
     }
@@ -409,21 +408,21 @@ public sealed partial class Checker
         if (offset.Type.Kind == TypeKind.IntLiteral)
         {
             if (offset.ConstValue < 0)
-                throw new CompileError(offset.Pos, "A pointer moves by an unsigned number; use '-' to move back");
+                throw new CompileError(offset.Pos, "A pointer moves by an unsigned number;", "Use '-' to move back", "E0456");
             Coerce(offset, offset.ConstValue <= 255 ? GrousyType.U8 : GrousyType.U16);
             return;
         }
         if (!offset.Type.IsInteger || offset.Type.IsSigned)
-            throw new CompileError(offset.Pos, $"A pointer moves by a u8 or u16, not {offset.Type}. Convert the offset with 'as u16'");
+            throw new CompileError(offset.Pos, $"A pointer moves by a u8 or u16, not {offset.Type}.", "Convert the offset with 'as u16'", "E0457");
     }
 
     private void CheckShiftCount(Expr count, GrousyType shifted)
     {
         if (count.ConstValue is not long n)
-            throw new CompileError(count.Pos, "The shift count must be a constant. Use shl8/shr8 for a variable count");
+            throw new CompileError(count.Pos, "The shift count must be a constant.", "Use shl8/shr8 for a variable count", "E0458");
         int bits = shifted.Kind == TypeKind.IntLiteral ? 64 : shifted.Size * 8;
         if (n < 0 || n >= bits)
-            throw new CompileError(count.Pos, $"Shift count must be 0 to {bits - 1}. Use a count in that range");
+            throw new CompileError(count.Pos, $"Shift count must be 0 to {bits - 1}.", "Use a count in that range", "E0459");
         if (count.Type.Kind == TypeKind.IntLiteral) Coerce(count, GrousyType.U8);
     }
 
@@ -464,18 +463,16 @@ public sealed partial class Checker
     {
         if (_body.Function is not null && NotPresentWith(f, _body.Function.OverlayArea, _body.Function.OverlayUnit))
             throw new CompileError(pos,
-                $"addr({f.Name}) is in {f.Module!.Name}, which is {NeverTogether(f.Module, _body.Function.Module!)} as {_body.Function.Module!.Name}. They are never loaded together, so the address would point at the wrong code. " +
-                "Take the address in resident code, or put one of them in another area");
+                $"addr({f.Name}) is in {f.Module!.Name}, which is {NeverTogether(f.Module, _body.Function.Module!)} as {_body.Function.Module!.Name}. They are never loaded together, so the address would point at the wrong code.", "Take the address in resident code, or put one of them in another area", "E0460");
     }
 
     private void TakeFunctionAddress(CallExpr c, FunctionSymbol f, SourcePos pos)
     {
         if (f.IsInline)
-            throw new CompileError(pos, $"'{f.Name}' is inline: it is copied into each caller and has no address of its own. Remove 'inline'");
+            throw new CompileError(pos, $"'{f.Name}' is inline: it is copied into each caller and has no address of its own.", "Remove 'inline'", "E0461");
         if (f.Parameters.FirstOrDefault(p => p.PassedIn is null) is { } memoryParam)
             throw new CompileError(pos,
-                $"'{f.Name}' takes '{memoryParam.Name}' in memory, which a call through an address cannot set. " +
-                $"Pass it in a register ({memoryParam.Name}: {memoryParam.Type} using A)");
+                $"'{f.Name}' takes '{memoryParam.Name}' in memory, which a call through an address cannot set.", $"Pass it in a register ({memoryParam.Name}: {memoryParam.Type} using A)", "E0462");
         CheckSiblingAddress(f, pos);
         if (!_body.Dead) f.AddressTaken = true;
         c.FunctionAddress = f;
@@ -499,13 +496,13 @@ public sealed partial class Checker
         {
             case PlaceKind.Pointer:
                 throw new CompileError(field.Pos,
-                    $"'{name}' is reached through a pointer, so it has no fixed address. addr() works on fields of struct variables. Add the field's offset to the pointer: p + offset(T.field)");
+                    $"'{name}' is reached through a pointer, so it has no fixed address. addr() works on fields of struct variables.", "Add the field's offset to the pointer: p + offset(T.field)", "E0463");
             case PlaceKind.Table:
                 throw new CompileError(field.Pos,
-                    $"'{name}' is in an array of structs, which is stored as one table per field, so the record has no address. addr() works on fields of struct variables. Declare the array 'linear' to keep each record in one piece");
+                    $"'{name}' is in an array of structs, which is stored as one table per field, so the record has no address. addr() works on fields of struct variables.", "Declare the array 'linear' to keep each record in one piece", "E0464");
             case PlaceKind.Records:
                 throw new CompileError(field.Pos,
-                    $"'{name}' has a variable index, so its address is not known at compile time. Use a constant index, or add the record's offset to the array's address");
+                    $"'{name}' has a variable index, so its address is not known at compile time.", "Use a constant index, or add the record's offset to the array's address", "E0465");
         }
         var view = place is { Kind: PlaceKind.Memory } at
             ? View(at.Base!, at.Offset, field.Type, name)
@@ -519,7 +516,7 @@ public sealed partial class Checker
         {
             case "len":
             {
-                if (c.Args.Count != 1) throw new CompileError(c.Pos, "len() takes one array. Write len(name)");
+                if (c.Args.Count != 1) throw new CompileError(c.Pos, "len() takes one array.", "Write len(name)", "E0466");
                 if (IsCompileTimeArray(c.Args[0]))
                 {
                     c.Type = GrousyType.IntLiteral;
@@ -530,17 +527,17 @@ public sealed partial class Checker
                 if (c.Args[0] is NameExpr { Name: var tiles } && Lookup(tiles) is VariableSymbol { InChr: true } chrData)
                 {
                     c.Type = GrousyType.IntLiteral;
-                    c.ConstValue = chrData.Type.IsArray ? chrData.Type.Length : throw new CompileError(c.Pos, "len() needs an array. Use sizeof() for the size of a type");
+                    c.ConstValue = chrData.Type.IsArray ? chrData.Type.Length : throw new CompileError(c.Pos, "len() needs an array.", "Use sizeof() for the size of a type", "E0467");
                     return;
                 }
                 CheckExpr(c.Args[0]);
-                if (!c.Args[0].Type.IsArray) throw new CompileError(c.Pos, "len() needs an array. Use sizeof() for the size of a type");
+                if (!c.Args[0].Type.IsArray) throw new CompileError(c.Pos, "len() needs an array.", "Use sizeof() for the size of a type", "E0468");
                 c.Type = GrousyType.IntLiteral;
                 c.ConstValue = c.Args[0].Type.Length;
                 return;
             }
             case "include_bytes":
-                throw new CompileError(c.Pos, "include_bytes() can only be the value of data or a global array. Declare data with it: data name = include_bytes(\"file.bin\")");
+                throw new CompileError(c.Pos, "include_bytes() can only be the value of data or a global array.", "Declare data with it: data name = include_bytes(\"file.bin\")", "E0469");
             case "addr":
             {
                 if (c.Args.Count == 1 && c.Args[0] is MemberExpr { Member: not ("lo" or "hi") } field)
@@ -549,15 +546,15 @@ public sealed partial class Checker
                     return;
                 }
                 if (c.Args.Count != 1 || c.Args[0] is not NameExpr name)
-                    throw new CompileError(c.Pos, "addr() takes the name of a variable, array or data, or a field of a struct variable. Write addr(name)");
+                    throw new CompileError(c.Pos, "addr() takes the name of a variable, array or data, or a field of a struct variable.", "Write addr(name)", "E0470");
                 switch (Lookup(name.Name))
                 {
                     // Constants are declared before the file's functions.
                     case null when _module.Syntax.Functions.Any(f => f.Name == name.Name):
                         throw new CompileError(name.Pos,
-                            $"addr({name.Name}) is known only when the program is placed, so it cannot be part of a constant. Use it in a var, data or code");
+                            $"addr({name.Name}) is known only when the program is placed, so it cannot be part of a constant.", "Use it in a var, data or code", "E0471");
                     case null: throw NotDeclared(name.Name, name.Pos);
-                    case ConstSymbol: throw new CompileError(name.Pos, $"'{name.Name}' is a constant, which has no address. Use data for a value in memory");
+                    case ConstSymbol: throw new CompileError(name.Pos, $"'{name.Name}' is a constant, which has no address.", "Use data for a value in memory", "E0472");
                     case FunctionSymbol f:
                         TakeFunctionAddress(c, f, name.Pos);
                         return;
@@ -570,13 +567,13 @@ public sealed partial class Checker
                         c.Type = GrousyType.U16;
                         return;
                     case VariableSymbol v:
-                        if (!v.InMemory) throw new CompileError(name.Pos, $"'{name.Name}' lives in a register and has no address. Remove 'using' to keep it in memory");
+                        if (!v.InMemory) throw new CompileError(name.Pos, $"'{name.Name}' lives in a register and has no address.", "Remove 'using' to keep it in memory", "E0473");
                         name.Symbol = v;
                         name.Type = v.Type;
                         UseGlobal(v, name.Pos);
                         if (v.Type.IsStructArray && !v.Type.Linear)
                             throw new CompileError(name.Pos,
-                                $"'{name.Name}' is stored as one table per field, so there is no record to point to. Declare it 'linear var' to store whole records");
+                                $"'{name.Name}' is stored as one table per field, so there is no record to point to.", "Declare it 'linear var' to store whole records", "E0474");
                         TakeAddress(c, v);
                         return;
                 }
@@ -589,7 +586,7 @@ public sealed partial class Checker
             case "sizeof":
             {
                 if (c.Args.Count != 1 || c.Args[0] is not NameExpr typeName)
-                    throw new CompileError(c.Pos, "sizeof() takes one type name. Write e.g. sizeof(Enemy)");
+                    throw new CompileError(c.Pos, "sizeof() takes one type name.", "Write e.g. sizeof(Enemy)", "E0475");
                 c.Type = GrousyType.IntLiteral;
                 c.ConstValue = ResolveType(new NamedTypeSyntax(typeName.Pos, typeName.Name)).Size;
                 return;
@@ -604,15 +601,15 @@ public sealed partial class Checker
         }
         if (symbol is null && c.Name.Contains('.')) throw NotDeclared(c.Name, c.Pos);
         if (symbol is not FunctionSymbol fn)
-            throw new CompileError(c.Pos, symbol is null ? $"'{c.Name}' is not a function. Check the spelling, or declare it" : $"'{c.Name}' is not a function. Remove the ()");
+            throw new CompileError(c.Pos, symbol is null ? new Message($"'{c.Name}' is not a function.", "Check the spelling, or declare it", "E0476") : new Message($"'{c.Name}' is not a function.", "Remove the ()", "E0477"));
         if (fn.IsInterrupt)
         {
             if (_body.Function is not { IsInterrupt: true })
                 throw new CompileError(c.Pos,
-                    $"'{c.Name}' is an interrupt fn, which only the CPU or another interrupt fn calls. Install its address in the interrupt vector, or call it from an interrupt fn");
+                    $"'{c.Name}' is an interrupt fn, which only the CPU or another interrupt fn calls.", "Install its address in the interrupt vector, or call it from an interrupt fn", "E0478");
         }
         if (c.Args.Count != fn.Parameters.Count)
-            throw new CompileError(c.Pos, $"'{fn.Name}' takes {fn.Parameters.Count} argument(s), not {c.Args.Count}. Pass {fn.Parameters.Count}: {fn.Name}({Signature.Parameters(fn)})");
+            throw new CompileError(c.Pos, $"'{fn.Name}' takes {fn.Parameters.Count} argument(s), not {c.Args.Count}.", $"Pass {fn.Parameters.Count}: {fn.Name}({Signature.Parameters(fn)})", "E0479");
         for (int i = 0; i < c.Args.Count; i++)
         {
             CheckValueFor(c.Args[i], fn.Parameters[i].Type);
@@ -623,10 +620,10 @@ public sealed partial class Checker
                 if (fn.Parameters[i].PassedIn is { } pr && pr.Uses(held)
                     // The loop variable itself, to a function that keeps its register: already in place (spec 6.6).
                     && !(pr == held && fn.Keeps.Contains(held) && c.Args[i] is NameExpr { Symbol: VariableSymbol { Register: var r } } && r == held))
-                    throw new CompileError(c.Pos, $"'{fn.Name}' takes '{fn.Parameters[i].Name}' in {held}, which holds the loop variable. Remove 'using {held}' from the loop");
+                    throw new CompileError(c.Pos, $"'{fn.Name}' takes '{fn.Parameters[i].Name}' in {held}, which holds the loop variable.", $"Remove 'using {held}' from the loop", "E0480");
         foreach (var (reg, _) in fn.FixedInputs)
             if (_body.LoopRegisters.Contains(reg))
-                throw new CompileError(c.Pos, $"'{fn.Name}' takes a fixed input in {reg}, which holds the loop variable. Remove 'using {reg}' from the loop");
+                throw new CompileError(c.Pos, $"'{fn.Name}' takes a fixed input in {reg}, which holds the loop variable.", $"Remove 'using {reg}' from the loop", "E0481");
         c.Function = fn;
         c.Type = fn.ReturnType;
         if (_body.Function is not null) AddCall(_body.Function, fn, c.Pos);
@@ -652,18 +649,15 @@ public sealed partial class Checker
                 if (!seen.Add(inline)) return;
                 foreach (var g in inline.UsedGlobals.Where(g => NotPresentWith(g, area, caller.OverlayUnit)))
                     throw new CompileError(pos,
-                        $"'{caller.Name}' calls the inline function '{callee.Name}', which is copied into it and uses '{g.Name}', {(g.IsData ? "data" : "a variable")} of {g.Module!.Name}. " +
-                        $"{caller.Module!.Name} and {g.Module.Name} are {NeverTogether(caller.Module, g.Module)}, never loaded together, and share their memory. Keep shared state in a resident module or the main file");
+                        $"'{caller.Name}' calls the inline function '{callee.Name}', which is copied into it and uses '{g.Name}', {(g.IsData ? "data" : "a variable")} of {g.Module!.Name}. " + $"{caller.Module!.Name} and {g.Module.Name} are {NeverTogether(caller.Module, g.Module)}, never loaded together, and share their memory.", "Keep shared state in a resident module or the main file", "E0482");
                 foreach (var f in inline.UsedAddresses.Where(f => NotPresentWith(f, area, caller.OverlayUnit)))
                     throw new CompileError(pos,
-                        $"'{caller.Name}' calls the inline function '{callee.Name}', which is copied into it and takes addr({f.Name}). " +
-                        $"{caller.Module!.Name} and {f.Module!.Name} are {NeverTogether(caller.Module, f.Module)}, never loaded together, so the address would point at the wrong code. Take the address in resident code");
+                        $"'{caller.Name}' calls the inline function '{callee.Name}', which is copied into it and takes addr({f.Name}). " + $"{caller.Module!.Name} and {f.Module!.Name} are {NeverTogether(caller.Module, f.Module)}, never loaded together, so the address would point at the wrong code.", "Take the address in resident code", "E0483");
                 foreach (var next in inline.Callees)
                     if (next.IsInline) Visit(next);
                     else if (NotPresentWith(next, area, caller.OverlayUnit))
                         throw new CompileError(pos,
-                            $"'{caller.Name}' calls the inline function '{callee.Name}', which is copied into it and calls '{next.Name}'. " +
-                            $"{caller.Module!.Name} and {next.Module!.Name} are {NeverTogether(caller.Module, next.Module!)}, so they are never loaded together. Call between them from resident code");
+                            $"'{caller.Name}' calls the inline function '{callee.Name}', which is copied into it and calls '{next.Name}'. " + $"{caller.Module!.Name} and {next.Module!.Name} are {NeverTogether(caller.Module, next.Module!)}, so they are never loaded together.", "Call between them from resident code", "E0484");
             }
             Visit(callee);
         }
@@ -678,10 +672,6 @@ public sealed partial class Checker
         if (!_body.Dead) caller.Callees.Add(callee);
         if (!_body.Dead && callee.IsInline && caller.OverlayArea is not null && callee.OverlayUnit != caller.OverlayUnit) _inlineCalls.Add((caller, callee, pos));
         if (NotPresentWith(callee, caller.OverlayArea, caller.OverlayUnit) && !callee.IsInline)
-            throw new CompileError(pos, caller.Module!.InBank
-                ? $"'{caller.Name}' calls '{callee.Name}', but the modules {caller.Module.Name} and {callee.Module!.Name} are {NeverTogether(caller.Module, callee.Module)}, and only one bank is selected at a time. " +
-                  "Put both modules in the same bank, or call between them from resident code"
-                : $"'{caller.Name}' calls '{callee.Name}', but the modules {caller.Module.Name} and {callee.Module!.Name} are both in the overlay area '{caller.OverlayArea}', so they are never loaded together. " +
-                  "Call between them from resident code, or put one of them in another area");
+            throw new CompileError(pos, caller.Module!.InBank ? new Message($"'{caller.Name}' calls '{callee.Name}', but the modules {caller.Module.Name} and {callee.Module!.Name} are {NeverTogether(caller.Module, callee.Module)}, and only one bank is selected at a time.", "Put both modules in the same bank, or call between them from resident code", "E0485") : new Message($"'{caller.Name}' calls '{callee.Name}', but the modules {caller.Module.Name} and {callee.Module!.Name} are both in the overlay area '{caller.OverlayArea}', so they are never loaded together.", "Call between them from resident code, or put one of them in another area", "E0486"));
     }
 }

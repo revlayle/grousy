@@ -65,7 +65,7 @@ public static class ModuleLoader
         // A main file in another platform's folder (spec 2.2): its imports would come from that platform's modules.
         if (sourcePath is not null && PlatformOfFolder(main.Directory) is { } other && other != platform.Name)
             throw new CompileError(new SourcePos(1, 1, sourcePath),
-                $"This file is in the folder for the {other} platform ({main.Directory}); this program is compiled for {platform.Name}. Use --target {other} for it, or a main file outside {other}/");
+                $"This file is in the folder for the {other} platform ({main.Directory}); this program is compiled for {platform.Name}.", $"Use --target {other} for it, or a main file outside {other}/", "E0589");
         var loaded = new Dictionary<string, Module>();
         var order = new List<Module>();
 
@@ -89,19 +89,17 @@ public static class ModuleLoader
             {
                 if (import.Area is not null && !m.IsMain)
                     throw new CompileError(import.AreaPos,
-                        $"Only the program's main file places modules in overlay areas, since the areas belong to the whole program. Import '{import.Name}' plainly here and write 'import {import.Name} @ {import.Area}' in the main file");
+                        "Only the program's main file places modules in overlay areas, since the areas belong to the whole program.", $"Import '{import.Name}' plainly here and write 'import {import.Name} @ {import.Area}' in the main file", "E0590");
                 if (import.Args.Count > 0 && !m.IsMain)
                     throw new CompileError(import.Args[0].Pos,
-                        $"Only the program's main file can set the parameters of '{import.Name}', since a module is loaded once. Import it plainly here and set {import.Args[0].Name} in the main file");
+                        $"Only the program's main file can set the parameters of '{import.Name}', since a module is loaded once.", $"Import it plainly here and set {import.Args[0].Name} in the main file", "E0591");
                 if (!loaded.TryGetValue(import.Name, out var module))
                 {
                     // The main file has rules no module has (spec 2.2), so it is not a module too. Checked on
                     // the file the import would load: a library module of the same name comes first.
                     string? mainPath = sourcePath is null ? null : System.IO.Path.GetFullPath(sourcePath);
                     bool IsMainFile(string p) => mainPath is not null && string.Equals(p, mainPath, StringComparison.OrdinalIgnoreCase);
-                    CompileError MainImported() => new(import.Pos, m.IsMain
-                        ? $"'{import.Name}' is this file, the program's main file, which cannot be imported. Remove this import"
-                        : $"'{import.Name}' is the program's main file, which cannot be imported. Move what {m.Name} needs from it into a module that both import");
+                    CompileError MainImported() => new CompileError(import.Pos, m.IsMain ? new Message($"'{import.Name}' is this file, the program's main file, which cannot be imported.", "Remove this import", "E0592") : new Message($"'{import.Name}' is the program's main file, which cannot be imported.", $"Move what {m.Name} needs from it into a module that both import", "E0593"));
                     string path;
                     try { path = Find(import, m, platform, libraryDirectory, IsMainFile, files); }
                     catch (CompileError) when (IsMainFile(System.IO.Path.GetFullPath(System.IO.Path.Combine(m.Directory, import.Name + ".grousy"))))
@@ -158,7 +156,7 @@ public static class ModuleLoader
             var actual = files.IsOpen(path) ? file : System.IO.Path.GetFileName(System.IO.Directory.GetFiles(dir, file).Single());
             if (actual != file)
                 throw new CompileError(import.Pos,
-                    $"The module file is named {actual}; write 'import {System.IO.Path.GetFileNameWithoutExtension(actual)}'");
+                    $"The module file is named {actual};", $"Write 'import {System.IO.Path.GetFileNameWithoutExtension(actual)}'", "E0594");
             var full = System.IO.Path.GetFullPath(path);
             // A program's own module may not have a library module's name (spec 2.2), so the library
             // never silently hides it. A main file of that name is never imported, and is allowed.
@@ -166,7 +164,7 @@ public static class ModuleLoader
                 foreach (var own in candidates.Skip(2).Select(System.IO.Path.GetFullPath))
                     if (files.Exists(own) && !isMainFile(own) && !string.Equals(own, full, StringComparison.OrdinalIgnoreCase))
                         throw new CompileError(import.Pos,
-                            $"'{import.Name}' is both a library module ({full}) and your file {own}. Rename your file, e.g. to my_{file}, and import it by its new name");
+                            $"'{import.Name}' is both a library module ({full}) and your file {own}.", $"Rename your file, e.g. to my_{file}, and import it by its new name", "E0595");
             return full;
         }
 
@@ -174,15 +172,15 @@ public static class ModuleLoader
             foreach (var dir in System.IO.Directory.GetDirectories(library))
                 if (files.Exists(System.IO.Path.Combine(dir, file)))
                     throw new CompileError(import.Pos,
-                        $"'{import.Name}' is a module for the {System.IO.Path.GetFileName(dir)} platform; this program is compiled for {platform.Name}. Remove the import, or use a module for {platform.Name}");
+                        $"'{import.Name}' is a module for the {System.IO.Path.GetFileName(dir)} platform; this program is compiled for {platform.Name}.", $"Remove the import, or use a module for {platform.Name}", "E0596");
         if (!inLibrary)
             foreach (var other in Platform.All.Where(p => p != platform))
                 if (System.IO.Path.Combine(program, other.Name, file) is var there && files.Exists(there))
                     throw new CompileError(import.Pos,
-                        $"'{import.Name}' is a module for the {other.Name} platform ({System.IO.Path.GetFullPath(there)}); this program is compiled for {platform.Name}. Add {platform.Name}/{file}, or remove the import");
+                        $"'{import.Name}' is a module for the {other.Name} platform ({System.IO.Path.GetFullPath(there)}); this program is compiled for {platform.Name}.", $"Add {platform.Name}/{file}, or remove the import", "E0597");
 
         throw new CompileError(import.Pos,
-            $"Cannot find module '{import.Name}': there is no {file} in the library ({library}) or in {program}. Check the spelling, or put {file} next to the importing file");
+            $"Cannot find module '{import.Name}': there is no {file} in the library ({library}) or in {program}.", $"Check the spelling, or put {file} next to the importing file", "E0598");
     }
 
     /// <summary>The platform a folder is named after (a platform folder, spec 2.2), or null.</summary>

@@ -20,7 +20,7 @@ public sealed partial class Checker
     {
         if (_memoryState == 2 || !_module.IsMain) return;
         if (_memoryState == 1)
-            throw new CompileError(_module.Syntax.Memory!.Pos, "The memory block depends on itself: a constant it uses needs a variable placed in one of its regions. Give that constant a value that does not use the variable");
+            throw new CompileError(_module.Syntax.Memory!.Pos, "The memory block depends on itself: a constant it uses needs a variable placed in one of its regions.", "Give that constant a value that does not use the variable", "E0299");
         _memoryState = 1;
         // After an error the default layout is kept, and the block is not evaluated again (spec 13).
         try { if (_module.Syntax.Memory is { } memory) _layout = EvaluateMemory(memory); }
@@ -33,7 +33,7 @@ public sealed partial class Checker
         long Value(Expr e)
         {
             CheckExpr(e);
-            return e.ConstValue ?? throw new CompileError(e.Pos, "A memory range must be known at compile time. Use numbers and constants");
+            return e.ConstValue ?? throw new CompileError(e.Pos, "A memory range must be known at compile time.", "Use numbers and constants", "E0300");
         }
         return MemoryLayout.Build(_platform, memory.Lines.Select(l => (l, Value(l.First), Value(l.Last))).ToList(), memory.Cartridge, memory.Pos);
     }
@@ -44,10 +44,10 @@ public sealed partial class Checker
         name ??= symbol.Name;
         var scope = _scopes.Count > 0 ? _scopes[^1] : _module.Scope;
         if (_module.Imports.ContainsKey(name))
-            throw new CompileError(symbol.Pos, $"'{name}' is the name of an imported module; choose another name");
+            throw new CompileError(symbol.Pos, $"'{name}' is the name of an imported module;", "Choose another name", "E0301");
         // A name reported as not declared, used before this declaration, is now declared (spec 13).
         if (Lookup(name, demand: false) is { } existing and not ErrorSymbol)
-            throw new CompileError(symbol.Pos, $"'{name}' is already declared at {existing.Pos}. Rename one of them");
+            throw new CompileError(symbol.Pos, $"'{name}' is already declared at {existing.Pos}.", "Rename one of them", "E0302");
         scope[name] = symbol;
     }
 
@@ -133,7 +133,7 @@ public sealed partial class Checker
         {
             var chain = _declaring.Skip(first).Select(d => d.Decl is EncodingDecl ? $"encoding {d.Module.Qualify(d.Name)}" : d.Module.Qualify(d.Name)).Append(_module.Qualify(name));
             throw new CompileError(decl.Pos,
-                $"'{name}' depends on itself: {string.Join(" -> ", chain)}. Give one of them a value that does not use the others");
+                $"'{name}' depends on itself: {string.Join(" -> ", chain)}.", "Give one of them a value that does not use the others", "E0303");
         }
         _declaring.Add((_module, name, decl));
     }
@@ -142,31 +142,30 @@ public sealed partial class Checker
     private CompileError NotDeclared(string name, SourcePos pos)
     {
         if (_module.Imports.ContainsKey(name))
-            return new CompileError(pos, $"'{name}' is a module; use the names in it as {name}.name");
+            return new CompileError(pos, $"'{name}' is a module;", $"Use the names in it as {name}.name", "E0304");
         int dot = name.IndexOf('.');
-        if (dot <= 0) return new CompileError(pos, $"'{name}' is not declared. Check the spelling, or declare it") { Reason = new NotDeclared(name) };
+        if (dot <= 0) return new CompileError(pos, $"'{name}' is not declared.", "Check the spelling, or declare it", "E0305") { Reason = new NotDeclared(name) };
         // s.a() where s is declared: a field or member, not a function in a module.
         switch (Lookup(name[..dot]))
         {
             case VariableSymbol { Type: var t } when t.IsStruct || t is { IsPointer: true, Element.IsStruct: true }:
-                return new CompileError(pos, $"'{name}' is a field, not a function; only functions can be called. Remove the ()");
+                return new CompileError(pos, $"'{name}' is a field, not a function; only functions can be called.", "Remove the ()", "E0306");
             case { } s:
-                return new CompileError(pos, $"'{name}' is not a function: '{name[..dot]}' is a {KindName(s)}, not a module. Check the spelling of the module name");
+                return new CompileError(pos, $"'{name}' is not a function: '{name[..dot]}' is a {KindName(s)}, not a module.", "Check the spelling of the module name", "E0307");
         }
         if (!_module.Imports.TryGetValue(name[..dot], out var other))
             return MissingImport(name[..dot], pos);
         if (other.Syntax.PrivateNames.Contains(name[(dot + 1)..]))
-            return new CompileError(pos, $"'{name}' is private to the module {other.Name}; only code in {other.Name} can use it. Remove 'private' there, or use another of its functions");
+            return new CompileError(pos, $"'{name}' is private to the module {other.Name}; only code in {other.Name} can use it.", "Remove 'private' there, or use another of its functions", "E0308");
         // Modules that import each other are declared one after the other, so a declaration
         // in the first one cannot use the second one's names yet.
         if (!other.Declared)
         {
             string here = _module.IsMain ? "the main file" : _module.Name;
             return new CompileError(pos,
-                $"'{name}' cannot be used in a declaration of {here}: {other.Name} and {here} import each other, and {other.Name} is declared after {here}. " +
-                $"Move {name[(dot + 1)..]} to {here}, or to a module both import");
+                $"'{name}' cannot be used in a declaration of {here}: {other.Name} and {here} import each other, and {other.Name} is declared after {here}.", $"Move {name[(dot + 1)..]} to {here}, or to a module both import", "E0309");
         }
-        return new CompileError(pos, $"'{name}' is not declared. Check the spelling, or declare it in {other.Name}") { Reason = new NotDeclared(name) };
+        return new CompileError(pos, $"'{name}' is not declared.", $"Check the spelling, or declare it in {other.Name}", "E0310") { Reason = new NotDeclared(name) };
     }
 
     private static string KindName(Symbol s) => s switch
@@ -181,7 +180,7 @@ public sealed partial class Checker
 
     /// <summary><c>text.put</c> where <c>text</c> is not declared: most likely a missing import.</summary>
     private static CompileError MissingImport(string module, SourcePos pos) =>
-        new(pos, $"'{module}' is not declared. Add 'import {module}' at the top of the file to use the module {module}") { Reason = new NotDeclared(module) };
+        new(pos, $"'{module}' is not declared.", $"Add 'import {module}' at the top of the file to use the module {module}", "E0732") { Reason = new NotDeclared(module) };
 
     /// <summary>Reports <c>name.member</c> where <c>name</c> is not declared as a missing import.</summary>
     private void CheckMemberTarget(MemberExpr m)
@@ -196,14 +195,13 @@ public sealed partial class Checker
         CheckNotBinaryData(v, pos);
         if (v.InChr)
             throw new CompileError(pos,
-                $"'{v.Name}' is tile data in the chr area '{v.Region}', in the PPU's memory, which the CPU cannot read. Use addr({v.Name}) for its PPU address, or len({v.Name})");
+                $"'{v.Name}' is tile data in the chr area '{v.Region}', in the PPU's memory, which the CPU cannot read.", $"Use addr({v.Name}) for its PPU address, or len({v.Name})", "E0311");
         if (v.Kind != VariableKind.Global || _body.Function is null) return;
         // Overlays in one area share their memory: another one's variables are not there while this one runs.
         // A bank's variables are resident, in RAM; its data is in the bank.
         if (NotPresentWith(v, _body.Function.OverlayArea, _body.Function.OverlayUnit))
             throw new CompileError(pos,
-                $"'{v.Name}' belongs to {v.Module!.Name}, which is {NeverTogether(v.Module, _body.Function.Module!)} as {_body.Function.Module!.Name}. They are never loaded together and share their memory. " +
-                "Keep shared state in a resident module or the main file");
+                $"'{v.Name}' belongs to {v.Module!.Name}, which is {NeverTogether(v.Module, _body.Function.Module!)} as {_body.Function.Module!.Name}. They are never loaded together and share their memory.", "Keep shared state in a resident module or the main file", "E0312");
         if (_body.Dead) return;
         _body.Function.UsedGlobals.Add(v);
         // A table of function addresses keeps those functions in the program, also through a table it names.
@@ -221,9 +219,9 @@ public sealed partial class Checker
         var header = module.Syntax.Header;
         var import = module.ImportedBy;
         if (header is not null && module.IsMain)
-            throw new CompileError(header.Pos, "The main file has no module header; 'module' is only for modules that have parameters. Remove the header");
+            throw new CompileError(header.Pos, "The main file has no module header; 'module' is only for modules that have parameters.", "Remove the header", "E0313");
         if (header is not null && header.Name != module.Name)
-            throw new CompileError(header.Pos, $"The module header says '{header.Name}' but the file is {module.Name}.grousy; the name must match the file. Rename one of them");
+            throw new CompileError(header.Pos, $"The module header says '{header.Name}' but the file is {module.Name}.grousy; the name must match the file.", "Rename one of them", "E0314");
         var parameters = header?.Parameters ?? [];
         if (import is not null)
         {
@@ -231,11 +229,9 @@ public sealed partial class Checker
             foreach (var arg in import.Args)
             {
                 if (parameters.All(p => p.Name != arg.Name))
-                    throw new CompileError(arg.Pos, header is null
-                        ? $"Module '{module.Name}' has no parameters (it has no 'module {module.Name}(...)' header). Remove the arguments from the import"
-                        : $"Module '{module.Name}' has no parameter '{arg.Name}'; its parameters are {string.Join(", ", parameters.Select(p => p.Name))}. Use one of those names");
+                    throw new CompileError(arg.Pos, header is null ? new Message($"Module '{module.Name}' has no parameters (it has no 'module {module.Name}(...)' header).", "Remove the arguments from the import", "E0315") : new Message($"Module '{module.Name}' has no parameter '{arg.Name}'; its parameters are {string.Join(", ", parameters.Select(p => p.Name))}.", "Use one of those names", "E0316"));
                 if (!seen.Add(arg.Name))
-                    throw new CompileError(arg.Pos, $"Parameter '{arg.Name}' is set twice. Remove one");
+                    throw new CompileError(arg.Pos, $"Parameter '{arg.Name}' is set twice.", "Remove one", "E0317");
             }
         }
         var saved = _module;
@@ -243,7 +239,7 @@ public sealed partial class Checker
         {
             var type = ResolveType(p.Type);
             if (!(type.IsInteger || type.Kind == TypeKind.Bool))
-                throw new CompileError(p.Type.Pos, "A module parameter is an integer type or bool. Use u8, i8, u16, i16 or bool");
+                throw new CompileError(p.Type.Pos, "A module parameter is an integer type or bool.", "Use u8, i8, u16, i16 or bool", "E0318");
             var arg = import?.Args.FirstOrDefault(a => a.Name == p.Name);
             Expr value = arg?.Value ?? p.Default;
             if (arg is not null)
@@ -256,15 +252,15 @@ public sealed partial class Checker
                 {
                     // Made from the reason, with one fix (review R6, suggestion 2); other errors have their own.
                     if (_unusableConstants.TryGetValue(missing, out var why))
-                        throw new CompileError(e.Pos, $"'{missing}' cannot be used in a parameter value, since it does not check without the rest of the program: {why}. Write the value as a number");
-                    throw new CompileError(e.Pos, $"'{missing}' is not a constant that a parameter value can use: a parameter value uses literals and the main file's constants that do not depend on imported modules. Write the value as a number, or check the spelling");
+                        throw new CompileError(e.Pos, $"'{missing}' cannot be used in a parameter value, since it does not check without the rest of the program: {why}.", "Write the value as a number", "E0319");
+                    throw new CompileError(e.Pos, $"'{missing}' is not a constant that a parameter value can use: a parameter value uses literals and the main file's constants that do not depend on imported modules.", "Write the value as a number, or check the spelling", "E0320");
                 }
                 finally { _module = saved; }
             }
             else
                 CheckExpr(value);
             if (value.ConstValue is not long v)
-                throw new CompileError(value.Pos, $"The value of parameter '{p.Name}' is not known at compile time. Use numbers and constants");
+                throw new CompileError(value.Pos, $"The value of parameter '{p.Name}' is not known at compile time.", "Use numbers and constants", "E0321");
             Coerce(value, type);
             Declare(new ConstSymbol(p.Name, p.Pos, type, v) { UsedParameters = [p.Name] });
         }
@@ -303,8 +299,7 @@ public sealed partial class Checker
             catch (CompileError e)
             {
                 // Needs an import, data or a later constant: why, without the error's own fix.
-                int fix = Tools.Diagnostic.FixStart(e.Description);
-                _unusableConstants[c.Name] = fix < 0 ? e.Description : e.Description[..fix];
+                _unusableConstants[c.Name] = e.Parts.Fix is null ? e.Description : e.Parts.Problem[..^1];
             }
         }
         _module = saved;
@@ -315,9 +310,9 @@ public sealed partial class Checker
     {
         CheckExpr(a.Condition);
         if (a.Condition.Type.Kind != TypeKind.Bool)
-            throw new CompileError(a.Condition.Pos, "An assert condition is a bool. Write a comparison, e.g. COUNT <= 64");
+            throw new CompileError(a.Condition.Pos, "An assert condition is a bool.", "Write a comparison, e.g. COUNT <= 64", "E0322");
         if (a.Condition.ConstValue is not long v)
-            throw new CompileError(a.Condition.Pos, "An assert condition must be known at compile time. Use constants, sizeof and len");
+            throw new CompileError(a.Condition.Pos, "An assert condition must be known at compile time.", "Use constants, sizeof and len", "E0323");
         if (v != 0) return;
         // A wrong parameter is reported where the main file set it, also when the condition only
         // uses constants computed from it.
@@ -326,8 +321,8 @@ public sealed partial class Checker
         CollectNames(a.Condition, used);
         var parameters = used.SelectMany(n => module.Scope.GetValueOrDefault(n) is ConstSymbol c ? c.UsedParameters : []).ToHashSet();
         if (import is not null && import.Args.Any(arg => parameters.Contains(arg.Name)))
-            throw new CompileError(import.Pos, $"{a.Message} (assert at {a.Pos})");
-        throw new CompileError(a.Pos, a.Message);
+            throw new CompileError(import.Pos, Message.OfAssert($"{a.Message} (assert at {a.Pos})", "E0324"));
+        throw new CompileError(a.Pos, Message.OfAssert(a.Message, "E0707"));
     }
 
     private static void CollectNames(Expr e, HashSet<string> names) =>
@@ -346,16 +341,16 @@ public sealed partial class Checker
     private void DeclareConstValue(ConstDecl decl)
     {
         if (decl.Value is StructLiteralExpr lit)
-            throw new CompileError(lit.Pos, $"A constant cannot be a struct. Declare it as data: 'data {decl.Name} = {lit.StructName} {{ ... }}'");
+            throw new CompileError(lit.Pos, "A constant cannot be a struct.", $"Declare it as data: 'data {decl.Name} = {lit.StructName} {{ ... }}'", "E0325");
         if (DeclaredRealConst(decl)) return;
         CheckExpr(decl.Value);
         if (decl.Value.ConstValue is not long value)
-            throw new CompileError(decl.Value.Pos, $"The value of '{decl.Name}' is not known at compile time. Use numbers and constants, or a var for a value computed at run time");
+            throw new CompileError(decl.Value.Pos, $"The value of '{decl.Name}' is not known at compile time.", "Use numbers and constants, or a var for a value computed at run time", "E0326");
         var type = decl.Value.Type;
         if (decl.TypeSyntax is not null)
         {
             type = ResolveType(decl.TypeSyntax);
-            if (!type.IsScalar) throw new CompileError(decl.Pos, "Constants must be numbers or bool. Use data for an array or a string");
+            if (!type.IsScalar) throw new CompileError(decl.Pos, "Constants must be numbers or bool.", "Use data for an array or a string", "E0327");
             Coerce(decl.Value, type);
         }
         var names = new HashSet<string>();
@@ -371,7 +366,7 @@ public sealed partial class Checker
     private void DeclareFunction(FnDecl decl)
     {
         if (BuiltinNames.Contains(decl.Name))
-            throw new CompileError(decl.Pos, $"'{decl.Name}' is a built-in function; choose another name");
+            throw new CompileError(decl.Pos, $"'{decl.Name}' is a built-in function;", "Choose another name", "E0328");
         var fn = new FunctionSymbol(_module.Qualify(decl.Name), decl.Pos) { Declaration = decl, IsInterrupt = decl.IsInterrupt, IsInline = decl.IsInline };
         decl.Symbol = fn;
         fn.Module = _module;
@@ -383,34 +378,32 @@ public sealed partial class Checker
             {
                 // Checked with the routine's address, after the globals are declared.
                 if (decl.Address is null)
-                    throw new CompileError(p.Pos, decl.IsAsm
-                        ? "Fixed inputs are only for routines at a fixed address. An asm fn sets up its inputs in its own code. Remove it"
-                        : "Fixed inputs are only for routines at a fixed address (fn name(...) @ $addr). Give the parameter a name and a type: 'name: type'");
+                    throw new CompileError(p.Pos, decl.IsAsm ? new Message("Fixed inputs are only for routines at a fixed address. An asm fn sets up its inputs in its own code.", "Remove it", "E0329") : new Message("Fixed inputs are only for routines at a fixed address (fn name(...) @ $addr).", "Give the parameter a name and a type: 'name: type'", "E0330"));
                 continue;
             }
             var type = ResolveType(p.Type);
             if (type.IsStruct)
-                throw new CompileError(p.Pos, $"A struct cannot be passed to a function, since structs are never copied. Pass a pointer (ptr {type}) or an index");
-            if (!type.IsScalar) throw new CompileError(p.Pos, "Parameters must be numbers or bool. Pass a pointer to an array: ptr u8");
+                throw new CompileError(p.Pos, "A struct cannot be passed to a function, since structs are never copied.", $"Pass a pointer (ptr {type}) or an index", "E0331");
+            if (!type.IsScalar) throw new CompileError(p.Pos, "Parameters must be numbers or bool.", "Pass a pointer to an array: ptr u8", "E0332");
             var param = new VariableSymbol(p.Name, p.Pos, type, VariableKind.Parameter, fn);
             if (fn.Parameters.Any(x => x.Name == p.Name))
-                throw new CompileError(p.Pos, $"Parameter '{p.Name}' is declared twice. Rename one of them");
+                throw new CompileError(p.Pos, $"Parameter '{p.Name}' is declared twice.", "Rename one of them", "E0333");
             if (p.UsingRegister is { } reg)
             {
                 CheckRegisterFits(reg, type, p.Pos, allowFlags: false);
                 foreach (char r in reg.ToString().Where(char.IsUpper))
                     if (!usedRegisters.Add(r))
-                        throw new CompileError(p.Pos, $"Register {r} is used by more than one parameter. Use another register for one of them");
+                        throw new CompileError(p.Pos, $"Register {r} is used by more than one parameter.", "Use another register for one of them", "E0334");
                 param.PassedIn = reg;
                 // An asm fn or a fixed-address routine uses register parameters where they arrive; they have no memory.
                 if (decl.IsAsm || decl.Address is not null) param.Register = reg;
             }
             else if (decl.IsAsm && decl.IsInline)
                 throw new CompileError(p.Pos,
-                    $"Parameter '{p.Name}' of an inline asm fn must be passed in a register (using A, X, Y, AX, AY or XY): it is copied into each caller, which has no memory for it. Add 'using A', 'using X' or 'using Y'");
+                    $"Parameter '{p.Name}' of an inline asm fn must be passed in a register (using A, X, Y, AX, AY or XY): it is copied into each caller, which has no memory for it.", "Add 'using A', 'using X' or 'using Y'", "E0335");
             else if (decl.Address is not null)
                 throw new CompileError(p.Pos,
-                    $"Parameter '{p.Name}' must be passed in a register (using A, X, Y, AX, AY or XY): a routine at a fixed address has no memory for parameters. Add 'using A', 'using X' or 'using Y'");
+                    $"Parameter '{p.Name}' must be passed in a register (using A, X, Y, AX, AY or XY): a routine at a fixed address has no memory for parameters.", "Add 'using A', 'using X' or 'using Y'", "E0336");
             fn.Parameters.Add(param);
             if (param.InMemory) fn.FrameVariables.Add(param);
         }
@@ -419,8 +412,8 @@ public sealed partial class Checker
         {
             fn.ReturnType = ResolveType(decl.ReturnType);
             if (fn.ReturnType.IsStruct)
-                throw new CompileError(decl.ReturnType.Pos, $"A function cannot return a struct, since structs are never copied. Return a pointer (ptr {fn.ReturnType}) or an index");
-            if (!fn.ReturnType.IsScalar) throw new CompileError(decl.ReturnType.Pos, "Functions can only return numbers or bool. Return a pointer to an array: ptr u8");
+                throw new CompileError(decl.ReturnType.Pos, "A function cannot return a struct, since structs are never copied.", $"Return a pointer (ptr {fn.ReturnType}) or an index", "E0337");
+            if (!fn.ReturnType.IsScalar) throw new CompileError(decl.ReturnType.Pos, "Functions can only return numbers or bool.", "Return a pointer to an array: ptr u8", "E0338");
             fn.ReturnRegister = decl.ReturnUsing ?? fn.ReturnType.Kind switch
             {
                 TypeKind.Bool => Register.Carry,
@@ -430,10 +423,10 @@ public sealed partial class Checker
             CheckRegisterFits(fn.ReturnRegister.Value, fn.ReturnType, decl.ReturnType.Pos, allowFlags: true);
             if (fn.ReturnRegister == Register.Overflow && !decl.IsAsm && decl.Address is null)
                 throw new CompileError(decl.ReturnType.Pos,
-                    "Only an asm fn, an inline asm fn or a routine at a fixed address can return a bool using overflow: no instruction sets the V flag, so a fn cannot 'return true' in it. Return it using carry, zero or negative");
+                    "Only an asm fn, an inline asm fn or a routine at a fixed address can return a bool using overflow: no instruction sets the V flag, so a fn cannot 'return true' in it.", "Return it using carry, zero or negative", "E0339");
         }
         else if (decl.ReturnUsing is not null)
-            throw new CompileError(decl.Pos, "'using' needs a return type. Write it before 'using': -> u8 using A");
+            throw new CompileError(decl.Pos, "'using' needs a return type.", "Write it before 'using': -> u8 using A", "E0340");
         // A routine at a fixed address lists them after its address (DeclareRoutine).
         if (decl.Address is null) DeclareKeeps(decl, fn);
 
@@ -447,22 +440,22 @@ public sealed partial class Checker
         var value = p.FixedValue!;
         CheckExpr(value);
         if (value.ConstValue is not long v)
-            throw new CompileError(value.Pos, "A fixed input must be a constant. Use a number, true, false or a const");
+            throw new CompileError(value.Pos, "A fixed input must be a constant.", "Use a number, true, false or a const", "E0341");
         switch (reg)
         {
             case Register.Carry:
                 if (value.Type.Kind != TypeKind.Bool)
-                    throw new CompileError(value.Pos, "The carry takes true or false. Write 'true using carry' or 'false using carry'");
+                    throw new CompileError(value.Pos, "The carry takes true or false.", "Write 'true using carry' or 'false using carry'", "E0342");
                 break;
             case Register.A or Register.X or Register.Y:
                 Coerce(value, GrousyType.U8);
                 break;
             default:
-                throw new CompileError(p.Pos, $"A fixed input goes in A, X, Y or the carry, not {reg}. Use one of those");
+                throw new CompileError(p.Pos, $"A fixed input goes in A, X, Y or the carry, not {reg}.", "Use one of those", "E0343");
         }
         char key = reg == Register.Carry ? 'c' : reg.ToString()[0];
         if (!usedRegisters.Add(key))
-            throw new CompileError(p.Pos, reg == Register.Carry ? "The carry is set more than once. Remove one" : $"Register {reg} is used by more than one parameter. Use another register for one of them");
+            throw new CompileError(p.Pos, reg == Register.Carry ? new Message("The carry is set more than once.", "Remove one", "E0344") : new Message($"Register {reg} is used by more than one parameter.", "Use another register for one of them", "E0345"));
         fn.FixedInputs.Add((reg, v));
     }
 
@@ -471,9 +464,9 @@ public sealed partial class Checker
     {
         CheckExpr(decl.Address!);
         if (decl.Address!.ConstValue is not long a)
-            throw new CompileError(decl.Address.Pos, "The address must be known at compile time. Use a number or a constant");
+            throw new CompileError(decl.Address.Pos, "The address must be known at compile time.", "Use a number or a constant", "E0346");
         if (a < 0 || a > 0xFFFF)
-            throw new CompileError(decl.Address.Pos, $"Address ${a:X} is outside memory. Use an address from $0000 to $FFFF");
+            throw new CompileError(decl.Address.Pos, $"Address ${a:X} is outside memory.", "Use an address from $0000 to $FFFF", "E0347");
         fn.FixedAddress = (int)a;
 
         var usedRegisters = fn.Parameters.SelectMany(p => p.PassedIn!.Value.ToString().Where(char.IsUpper)).ToHashSet();
@@ -492,11 +485,11 @@ public sealed partial class Checker
         foreach (var (reg, pos) in decl.Keeps)
         {
             if (reg is not (Register.A or Register.X or Register.Y))
-                throw new CompileError(pos, $"'keeps' lists the registers A, X and Y, not {reg}. Flags always count as changed. Remove {reg}");
+                throw new CompileError(pos, $"'keeps' lists the registers A, X and Y, not {reg}. Flags always count as changed.", $"Remove {reg}", "E0348");
             if (!fn.Keeps.Add(reg))
-                throw new CompileError(pos, $"{reg} is listed twice after 'keeps'. Remove one");
+                throw new CompileError(pos, $"{reg} is listed twice after 'keeps'.", "Remove one", "E0349");
             if (fn.ReturnRegister is { } ret && ret.Uses(reg))
-                throw new CompileError(pos, $"'{fn.Name}' returns a value in {reg}, so it cannot keep {reg}. Remove {reg} from 'keeps'");
+                throw new CompileError(pos, $"'{fn.Name}' returns a value in {reg}, so it cannot keep {reg}.", $"Remove {reg} from 'keeps'", "E0350");
         }
     }
 
@@ -508,7 +501,7 @@ public sealed partial class Checker
             Register.AX or Register.AY or Register.XY => type.Size == 2,
             _ => allowFlags && type.Kind == TypeKind.Bool,
         };
-        if (!ok) throw new CompileError(pos, $"A {type} value cannot be passed using {reg}. Use {(type.Size == 2 ? "AX, AY or XY" : "A, X or Y")}");
+        if (!ok) throw new CompileError(pos, $"A {type} value cannot be passed using {reg}.", $"Use {(type.Size == 2 ? "AX, AY or XY" : "A, X or Y")}", "E0351");
     }
 
     /// <summary>Globals of the file being declared whose initial values hold addresses (spec 4), worked out after its last global.</summary>
@@ -542,7 +535,7 @@ public sealed partial class Checker
         var type = bytes is not null && decl.TypeSyntax is null ? GrousyType.ArrayOf(GrousyType.U8, bytes.Length) : DeclaredType(decl, longBytes, listLength);
         if (!decl.IsData && decl.TypeSyntax is not null && decl.Init is not null && type.IsArray && type.Length > 256)
             throw new CompileError(decl.Init.Pos,
-                $"'{decl.Name}' is a long byte array ({type.Length} bytes), which is zeroed at startup and has no initial value. Fill it at run time, or declare it with 'data'");
+                $"'{decl.Name}' is a long byte array ({type.Length} bytes), which is zeroed at startup and has no initial value.", "Fill it at run time, or declare it with 'data'", "E0352");
         var v = new VariableSymbol(_module.Qualify(decl.Name), decl.Pos, type, VariableKind.Global, null)
         {
             IsData = decl.IsData, NoInit = decl.IsNoinit, DeclaredVolatile = decl.IsVolatile, IsIndexed = decl.IsIndexed,
@@ -551,26 +544,26 @@ public sealed partial class Checker
         v.Module = _module;
         ApplyPlacement(decl, v, allowAddress: true);
         if (decl.IsNoinit && decl.Init is not null)
-            throw new CompileError(decl.Init.Pos, $"'{decl.Name}' is noinit, so it cannot have an initial value. Leave out one or the other");
+            throw new CompileError(decl.Init.Pos, $"'{decl.Name}' is noinit, so it cannot have an initial value.", "Leave out one or the other", "E0353");
         if (decl.IsNoinit && v.FixedAddress is not null)
-            throw new CompileError(decl.Pos, $"'{decl.Name}' is at a fixed address, which is never zeroed; leave out 'noinit'");
+            throw new CompileError(decl.Pos, $"'{decl.Name}' is at a fixed address, which is never zeroed;", "Leave out 'noinit'", "E0354");
 
         // A single value placed with '@' is bytes the hardware reads, such as the NES's interrupt vectors
         // (spec 12.2: data nmi_vector: u16 @ $FFFA = addr(frame)); provisional, question 157.
         if (decl.IsData && !type.IsArray && !type.IsStruct && v.FixedAddress is null && v.Region is null)
-            throw new CompileError(decl.Pos, "Data must be an array, a string or a struct, unless it is placed with '@'. Use 'const' for a single value");
+            throw new CompileError(decl.Pos, "Data must be an array, a string or a struct, unless it is placed with '@'.", "Use 'const' for a single value", "E0355");
         if (decl.Init is not null)
         {
             if (v.FixedAddress is not null && !decl.IsData)
-                throw new CompileError(decl.Init.Pos, "A variable at a fixed address cannot have an initial value. Assign it at the start of main, or use data");
+                throw new CompileError(decl.Init.Pos, "A variable at a fixed address cannot have an initial value.", "Assign it at the start of main, or use data", "E0356");
             if (v.Region is not null && !decl.IsData)
-                throw new CompileError(decl.Init.Pos, "A variable in a region cannot have an initial value: the region is not part of the program file. Assign it at the start of main");
+                throw new CompileError(decl.Init.Pos, "A variable in a region cannot have an initial value: the region is not part of the program file.", "Assign it at the start of main", "E0357");
             if (bytes is not null)
             {
                 if (!type.IsArray || type.Element!.Kind != TypeKind.U8)
-                    throw new CompileError(decl.Init.Pos, $"This value is a [u8; {bytes.Length}] array, but '{decl.Name}' is {type}. Change the type to [u8; {bytes.Length}]");
+                    throw new CompileError(decl.Init.Pos, $"This value is a [u8; {bytes.Length}] array, but '{decl.Name}' is {type}.", $"Change the type to [u8; {bytes.Length}]", "E0358");
                 if (type.Length != bytes.Length)
-                    throw new CompileError(decl.Init.Pos, $"Expected {type.Length} bytes, found {bytes.Length}. Change the length to {bytes.Length}, or write '_' to take it from the value");
+                    throw new CompileError(decl.Init.Pos, $"Expected {type.Length} bytes, found {bytes.Length}.", $"Change the length to {bytes.Length}, or write '_' to take it from the value", "E0359");
                 v.InitialBytes = bytes;
             }
             else if (UsesAddr(decl.Init)) _addressInits.Add((decl, v, _module));
@@ -587,7 +580,7 @@ public sealed partial class Checker
         switch (init)
         {
             case StringExpr s:
-                if (s.Text.Length == 0) throw new CompileError(s.Pos, "A string must have at least one character. Write at least one");
+                if (s.Text.Length == 0) throw new CompileError(s.Pos, "A string must have at least one character.", "Write at least one", "E0360");
                 var encoding = EncodingOf(s.Encoding, s.Pos);
                 return s.Text.Select(c => (byte)Encode(c, encoding, s.Pos)).ToArray();
             case CallExpr { Name: "include_bytes" } call:
@@ -606,13 +599,13 @@ public sealed partial class Checker
         if (Lexer.IsRawByte(c)) return c - Lexer.RawByteBase;
         if (encoding.Encode(c) is int value) return value;
         string shown = c == '\n' ? "\\n" : c.ToString();
-        throw new CompileError(pos, $"'{shown}' has no code in the {encoding.Name} encoding. Write the byte as \\$NN");
+        throw new CompileError(pos, $"'{shown}' has no code in the {encoding.Name} encoding.", "Write the byte as \\$NN", "E0361");
     }
 
     private byte[] IncludeBytes(CallExpr call)
     {
         if (call.Args is not [StringExpr { Encoding: null } file])
-            throw new CompileError(call.Pos, "include_bytes() takes a file name in quotes. Write include_bytes(\"file.bin\")");
+            throw new CompileError(call.Pos, "include_bytes() takes a file name in quotes.", "Write include_bytes(\"file.bin\")", "E0362");
         var path = Path.Combine(_module.Directory, file.Text);
         byte[] bytes;
         try
@@ -621,9 +614,9 @@ public sealed partial class Checker
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            throw new CompileError(file.Pos, $"Cannot read '{file.Text}' ({path}): {e.Message.TrimEnd('.')}. Check the file name, relative to the source file");
+            throw new CompileError(file.Pos, $"Cannot read '{file.Text}' ({path}): {e.Message.TrimEnd('.')}.", "Check the file name, relative to the source file", "E0363");
         }
-        if (bytes.Length == 0) throw new CompileError(file.Pos, $"'{file.Text}' is empty. Use a file with at least one byte");
+        if (bytes.Length == 0) throw new CompileError(file.Pos, $"'{file.Text}' is empty.", "Use a file with at least one byte", "E0364");
         return bytes;
     }
 
@@ -637,11 +630,10 @@ public sealed partial class Checker
             var t = decl.TypeSyntax is null ? null : ResolveType(decl.TypeSyntax, listLength: listLength);
             if (t is null || !t.IsStructArray)
                 throw new CompileError(decl.Pos,
-                    "'indexed' is for arrays of structs, e.g. 'indexed var list: [Enemy; 20]'. Arrays of numbers are indexed directly. Remove 'indexed'");
+                    "'indexed' is for arrays of structs, e.g. 'indexed var list: [Enemy; 20]'. Arrays of numbers are indexed directly.", "Remove 'indexed'", "E0365");
             if (t.Size > 256)
                 throw new CompileError(decl.Pos,
-                    $"An indexed array is at most 256 bytes, so that every byte is reachable with an 8-bit offset; '{decl.Name}' is {t.Size} ({t.Length} records of {t.Element!.Size}). " +
-                    "Use fewer records, or step through it with a pointer");
+                    $"An indexed array is at most 256 bytes, so that every byte is reachable with an 8-bit offset; '{decl.Name}' is {t.Size} ({t.Length} records of {t.Element!.Size}).", "Use fewer records, or step through it with a pointer", "E0366");
             return GrousyType.ArrayOf(t.Element!, t.Length, linear: true);
         }
         if (decl.IsLinear)
@@ -649,20 +641,18 @@ public sealed partial class Checker
             var t = decl.TypeSyntax is null ? null : ResolveType(decl.TypeSyntax, listLength: listLength);
             if (t is null || !t.IsArray)
                 throw new CompileError(decl.Pos,
-                    "'linear' is for arrays of 16-bit values or structs, e.g. 'linear var pts: [u16; 32]' or 'linear var list: [Enemy; 8]'. Remove 'linear'");
+                    "'linear' is for arrays of 16-bit values or structs, e.g. 'linear var pts: [u16; 32]' or 'linear var list: [Enemy; 8]'.", "Remove 'linear'", "E0367");
             if (t.Element!.Size == 1 && !t.Element.IsStruct)
-                throw new CompileError(decl.Pos, $"'linear' is only for arrays of 16-bit values or structs: the elements of a {t} are one byte each, so they are already stored in order. Remove 'linear'");
+                throw new CompileError(decl.Pos, $"'linear' is only for arrays of 16-bit values or structs: the elements of a {t} are one byte each, so they are already stored in order.", "Remove 'linear'", "E0368");
             if (!t.Element.IsStruct && t.Length > 128)
                 throw new CompileError(decl.Pos,
-                    $"A linear array of 16-bit values has at most 128 elements, so that the doubled index fits in a register; '{decl.Name}' has {t.Length}. Leave out 'linear' to store it split");
+                    $"A linear array of 16-bit values has at most 128 elements, so that the doubled index fits in a register; '{decl.Name}' has {t.Length}.", "Leave out 'linear' to store it split", "E0369");
             return GrousyType.ArrayOf(t.Element, t.Length, linear: true);
         }
         if (decl.TypeSyntax is not null) return ResolveType(decl.TypeSyntax, longBytes: longBytes, listLength: listLength);
-        if (decl.Init is null) throw new CompileError(decl.Pos, $"'{decl.Name}' needs a type or an initial value. Write one: var {decl.Name}: u8");
+        if (decl.Init is null) throw new CompileError(decl.Pos, $"'{decl.Name}' needs a type or an initial value.", $"Write one: var {decl.Name}: u8", "E0370");
         if (decl.Init is ArrayLiteralExpr || IsCompileTimeArray(decl.Init))
-            throw new CompileError(decl.Pos, decl.IsData
-                ? $"Data arrays need a written type. Write data {decl.Name}: [u8; _] = [...], where '_' takes the length from the list"
-                : $"Array variables need a written type. Write var {decl.Name}: [u8; _] = [...], where '_' takes the length from the list");
+            throw new CompileError(decl.Pos, decl.IsData ? new Message("Data arrays need a written type.", $"Write data {decl.Name}: [u8; _] = [...], where '_' takes the length from the list", "E0371") : new Message("Array variables need a written type.", $"Write var {decl.Name}: [u8; _] = [...], where '_' takes the length from the list", "E0372"));
         if (decl.Init is StructLiteralExpr lit) return ResolveType(new NamedTypeSyntax(lit.Pos, lit.StructName));
         CheckExpr(decl.Init);
         if (decl.Init.Type.IsStruct) Coerce(decl.Init, decl.Init.Type); // "A struct cannot be used as a value"
@@ -678,10 +668,10 @@ public sealed partial class Checker
             if (init is not ArrayLiteralExpr list)
             {
                 if (IsCompileTimeArray(init)) return ArrayBytes(CompileTimeArray(init), type, init.Pos);
-                throw new CompileError(init.Pos, "An array must be initialized with [ ... ]. Write the elements in brackets");
+                throw new CompileError(init.Pos, "An array must be initialized with [ ... ].", "Write the elements in brackets", "E0373");
             }
             if (list.Elements.Count != type.Length)
-                throw new CompileError(init.Pos, $"Expected {type.Length} values, found {list.Elements.Count}. Change the length to {list.Elements.Count}, or write '_' to take it from the list");
+                throw new CompileError(init.Pos, $"Expected {type.Length} values, found {list.Elements.Count}.", $"Change the length to {list.Elements.Count}, or write '_' to take it from the list", "E0374");
             var bytes = new List<byte>();
             foreach (var e in list.Elements) bytes.AddRange(ConstantBytes(e, type.Element!, target, at + bytes.Count));
             return bytes.ToArray();
@@ -692,18 +682,18 @@ public sealed partial class Checker
         CheckExpr(init);
         Coerce(init, type);
         if (init.ConstValue is not long value)
-            throw new CompileError(init.Pos, "A global's initial value must be known at compile time. Assign it at the start of main instead");
+            throw new CompileError(init.Pos, "A global's initial value must be known at compile time.", "Assign it at the start of main instead", "E0375");
         return type.Size == 1 ? [(byte)value] : [(byte)value, (byte)(value >> 8)];
     }
 
     /// <summary>A struct literal where a number, bool or pointer is expected; <paramref name="field"/> names the field, if any.</summary>
     private static CompileError LiteralForScalar(StructLiteralExpr lit, GrousyType type, string? field)
     {
-        if (!type.IsPointer) return new CompileError(lit.Pos, $"Expected {type}, found a {lit.StructName} literal. Use a struct literal only for a struct");
+        if (!type.IsPointer) return new CompileError(lit.Pos, $"Expected {type}, found a {lit.StructName} literal.", "Use a struct literal only for a struct", "E0376");
         string what = field is null ? "This value" : $"'{field}'";
         string write = field is null ? "addr(name)" : $"{field} = addr(name)";
         return new CompileError(lit.Pos,
-            $"{what} is {type}, an address, not a {lit.StructName}. Declare the record as data and write '{write}'");
+            $"{what} is {type}, an address, not a {lit.StructName}.", $"Declare the record as data and write '{write}'", "E0377");
     }
 
     /// <summary>
@@ -716,22 +706,22 @@ public sealed partial class Checker
         var named = s.Fields.Where(f => f.Name != "_").Select(f => f.Name).ToList();
         if (init is not StructLiteralExpr lit)
             throw new CompileError(init.Pos,
-                $"A {s.Name} is initialized with a struct literal. Write '{s.Name} {{ {named.FirstOrDefault() ?? "field"} = ... }}'");
+                $"A {s.Name} is initialized with a struct literal.", $"Write '{s.Name} {{ {named.FirstOrDefault() ?? "field"} = ... }}'", "E0378");
         var written = ResolveType(new NamedTypeSyntax(lit.Pos, lit.StructName));
         if (!written.IsStruct)
-            throw new CompileError(lit.Pos, $"'{lit.StructName}' is not a struct, so '{lit.StructName} {{ ... }}' is not a struct literal. Check the spelling of the struct name");
+            throw new CompileError(lit.Pos, $"'{lit.StructName}' is not a struct, so '{lit.StructName} {{ ... }}' is not a struct literal.", "Check the spelling of the struct name", "E0379");
         if (written.Struct != s)
-            throw new CompileError(lit.Pos, $"This is a {written.Struct!.Name} literal, but the value here is a {s.Name}. Write '{s.Name} {{ ... }}'");
+            throw new CompileError(lit.Pos, $"This is a {written.Struct!.Name} literal, but the value here is a {s.Name}.", $"Write '{s.Name} {{ ... }}'", "E0380");
         var bytes = new byte[s.Size];
         var given = new HashSet<string>();
         foreach (var f in lit.Fields)
         {
             if (f.Name == "_")
-                throw new CompileError(f.Pos, $"'_' is padding, which has no value; fields not listed are 0. Remove '_ = ...'");
+                throw new CompileError(f.Pos, "'_' is padding, which has no value; fields not listed are 0.", "Remove '_ = ...'", "E0381");
             var field = s.Field(f.Name)
-                ?? throw new CompileError(f.Pos, $"'{s.Name}' has no field '{f.Name}'. Use one of its fields: {string.Join(", ", named)}");
+                ?? throw new CompileError(f.Pos, $"'{s.Name}' has no field '{f.Name}'.", $"Use one of its fields: {string.Join(", ", named)}", "E0382");
             if (!given.Add(f.Name))
-                throw new CompileError(f.Pos, $"'{f.Name}' is given twice in this {s.Name} literal. Remove one");
+                throw new CompileError(f.Pos, $"'{f.Name}' is given twice in this {s.Name} literal.", "Remove one", "E0383");
             FieldBytes(f.Value, field, target, bytes, at);
         }
         return bytes;
@@ -762,9 +752,9 @@ public sealed partial class Checker
         if (ByteSource(value) is { } text)
         {
             if (element.Size != 1 || !element.IsInteger)
-                throw new CompileError(value.Pos, $"A string is a [u8; {text.Length}] array, but the field '{field.Name}' is {type}. Change the field to [u8; {text.Length}]");
+                throw new CompileError(value.Pos, $"A string is a [u8; {text.Length}] array, but the field '{field.Name}' is {type}.", $"Change the field to [u8; {text.Length}]", "E0384");
             if (text.Length != n)
-                throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}: expected {n} bytes, found {text.Length}. Write a string of {n} characters");
+                throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}: expected {n} bytes, found {text.Length}.", $"Write a string of {n} characters", "E0385");
             text.CopyTo(record, offset);
             return;
         }
@@ -773,7 +763,7 @@ public sealed partial class Checker
             // An array from a const fn, repeat() or a list built with for (spec 3.3).
             var array = CompileTimeArray(value);
             if (array.Items.Length != n)
-                throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}: expected {n} values, found an array of {array.Items.Length}. Return an array of {n} values");
+                throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}: expected {n} values, found an array of {array.Items.Length}.", $"Return an array of {n} values", "E0386");
             var items = ArrayBytes(array, type, value.Pos);
             for (int i = 0; i < n; i++)
             {
@@ -783,9 +773,9 @@ public sealed partial class Checker
             return;
         }
         if (value is not ArrayLiteralExpr list)
-            throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}, so its value is a list or an array from a const fn. Write [ ... ] with {n} values");
+            throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}, so its value is a list or an array from a const fn.", $"Write [ ... ] with {n} values", "E0387");
         if (list.Elements.Count != n)
-            throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}: expected {n} values, found {list.Elements.Count}. Write {n} values");
+            throw new CompileError(value.Pos, $"The field '{field.Name}' is {type}: expected {n} values, found {list.Elements.Count}.", $"Write {n} values", "E0388");
         for (int i = 0; i < n; i++)
             ScalarInto(list.Elements[i], element, target, record, offset + i, element.Size == 2 ? offset + n + i : null, at);
     }
@@ -811,8 +801,7 @@ public sealed partial class Checker
             ? $"{name ?? "s"}.{f.Name} = {Describe(f.Value) ?? "..."}"
             : $"{name ?? "s"}.field = ...";
         return new CompileError(lit.Pos,
-            "A struct literal is only the initial value of a global or of data: structs are never copied, so here it would be stores at run time. "
-            + $"Assign the fields one by one, e.g. '{example}'");
+            "A struct literal is only the initial value of a global or of data: structs are never copied, so here it would be stores at run time.", $"Assign the fields one by one, e.g. '{example}'", "E0389");
     }
 
     /// <summary>
@@ -830,19 +819,18 @@ public sealed partial class Checker
             part = half.Member == "lo" ? AddressPart.Low : AddressPart.High;
             e = half.Target;
             if (type.Kind != TypeKind.U8)
-                throw new CompileError(init.Pos, $"'.{half.Member}' of an address is one byte, a u8, but this value is {type}. Use a [u8; n] table, or the whole address");
+                throw new CompileError(init.Pos, $"'.{half.Member}' of an address is one byte, a u8, but this value is {type}.", "Use a [u8; n] table, or the whole address", "E0390");
         }
         CheckExpr(e);
         if (part == AddressPart.Word) Coerce(e, type);
         if (Placed(e) is not var (function, variable, offset))
             throw new CompileError(init.Pos,
-                "An address in an initial value is filled in when the program is placed, so it can only be used alone, plus or minus a constant, or as .lo / .hi. Assign other values at the start of main");
+                "An address in an initial value is filled in when the program is placed, so it can only be used alone, plus or minus a constant, or as .lo / .hi.", "Assign other values at the start of main", "E0391");
         // Overlays in one area share their memory: the other one's code or data is not there while this one is loaded (spec 8.5).
         var (otherModule, name) = function is not null ? (function.Module, function.Name) : (variable!.Module, variable.QualifiedName);
         if (function is not null ? NotPresentWith(function, target.OverlayArea, target.OverlayUnit) : NotPresentWith(variable!, target.OverlayArea, target.OverlayUnit))
             throw new CompileError(init.Pos,
-                $"'{name}' is in {otherModule!.Name}, which is {NeverTogether(otherModule, target.Module!)} as {target.Module!.Name}. They are never loaded together, so the address would point at the wrong memory. " +
-                "Take the address in resident code, or put one of them in another area");
+                $"'{name}' is in {otherModule!.Name}, which is {NeverTogether(otherModule, target.Module!)} as {target.Module!.Name}. They are never loaded together, so the address would point at the wrong memory.", "Take the address in resident code, or put one of them in another area", "E0392");
         var (fillVariable, fillOffset) = (variable?.AliasOf ?? variable, (int)offset + (variable?.AliasOffset ?? 0));
         if (part == AddressPart.Word && highAt is { } h && h != at + 1)
         {
@@ -890,7 +878,7 @@ public sealed partial class Checker
                     case "u16": return GrousyType.U16;
                     case "i16": return GrousyType.I16;
                     case "bool": return GrousyType.Bool;
-                    case "ptr": throw new CompileError(n.Pos, "'ptr' needs the type it points to. Write e.g. 'ptr u8'");
+                    case "ptr": throw new CompileError(n.Pos, "'ptr' needs the type it points to.", "Write e.g. 'ptr u8'", "E0393");
                 }
                 switch (Lookup(n.Name))
                 {
@@ -900,34 +888,32 @@ public sealed partial class Checker
                     case null when n.Name.Contains('.'):
                         throw NotDeclared(n.Name, n.Pos);
                     case null:
-                        throw new CompileError(n.Pos, $"Unknown type '{n.Name}'. Check the spelling, or declare a struct of that name");
+                        throw new CompileError(n.Pos, $"Unknown type '{n.Name}'.", "Check the spelling, or declare a struct of that name", "E0394");
                     default:
-                        throw new CompileError(n.Pos, $"'{n.Name}' is not a type. Use a number type, bool, ptr, an array or a struct");
+                        throw new CompileError(n.Pos, $"'{n.Name}' is not a type.", "Use a number type, bool, ptr, an array or a struct", "E0395");
                 }
             case PointerTypeSyntax p:
                 var target = ResolveType(p.Target, layOut: false);
-                if (!target.IsScalar && !target.IsStruct) throw new CompileError(p.Pos, "A pointer must point to a number, bool, pointer or struct. Use the array's element type: ptr u8");
+                if (!target.IsScalar && !target.IsStruct) throw new CompileError(p.Pos, "A pointer must point to a number, bool, pointer or struct.", "Use the array's element type: ptr u8", "E0396");
                 return GrousyType.PointerTo(target);
             case ArrayTypeSyntax a:
                 var element = ResolveType(a.Element);
-                if (!element.IsScalar && !element.IsStruct) throw new CompileError(a.Pos, "Array elements must be numbers, bool, pointers or structs. Use one array per row, or a longer array");
+                if (!element.IsScalar && !element.IsStruct) throw new CompileError(a.Pos, "Array elements must be numbers, bool, pointers or structs.", "Use one array per row, or a longer array", "E0397");
                 long len;
                 if (a.Length is null)
                 {
                     len = listLength ?? throw new CompileError(a.Pos,
-                        "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here");
+                        "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'.", "Write the length here", "E0398");
                 }
                 else
                 {
                     CheckExpr(a.Length);
-                    len = a.Length.ConstValue ?? throw new CompileError(a.Length.Pos, "Array length must be known at compile time. Use a number or a constant");
+                    len = a.Length.ConstValue ?? throw new CompileError(a.Length.Pos, "Array length must be known at compile time.", "Use a number or a constant", "E0399");
                 }
                 if (len < 1 || len > 256 && !(longBytes && element.Size == 1 && element.IsInteger))
-                    throw new CompileError(a.Length?.Pos ?? a.Pos, len > 256
-                        ? $"An array of {element} has at most 256 elements. Only a global var or data of u8 or i8 may be longer (spec 3.2), and it is used through a pointer. Split it into arrays of at most 256"
-                        : $"Array length must be 1 to 256, not {len}. Use a length in that range");
+                    throw new CompileError(a.Length?.Pos ?? a.Pos, len > 256 ? new Message($"An array of {element} has at most 256 elements. Only a global var or data of u8 or i8 may be longer (spec 3.2), and it is used through a pointer.", "Split it into arrays of at most 256", "E0400") : new Message($"Array length must be 1 to 256, not {len}.", "Use a length in that range", "E0401"));
                 if (len > 0x10000)
-                    throw new CompileError(a.Length?.Pos ?? a.Pos, $"An array of {element} has at most 65536 elements, all of memory, not {len}. Use a smaller length");
+                    throw new CompileError(a.Length?.Pos ?? a.Pos, $"An array of {element} has at most 65536 elements, all of memory, not {len}.", "Use a smaller length", "E0402");
                 return GrousyType.ArrayOf(element, (int)len);
             default:
                 throw new InvalidOperationException();

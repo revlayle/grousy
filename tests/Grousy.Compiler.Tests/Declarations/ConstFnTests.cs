@@ -689,11 +689,11 @@ public sealed class ConstFnTests : TempFolderTest
     /// suggestion off, not after the first ". ": before R6 a first sentence with "e.g." was cut in two.
     /// </summary>
     [Theory]
-    [InlineData("A value, e.g. 5, is wrong. Use another", "A value, e.g. 5, is wrong (called from line 2). Use another")]
-    [InlineData("It is wrong; use another", "It is wrong (called from line 2); use another")]
-    [InlineData("It is wrong. It cannot be fixed", "It is wrong. It cannot be fixed (called from line 2)")]
-    public void The_called_from_note_goes_before_the_fix(string message, string expected) =>
-        Assert.Equal(expected, CompileTime.Interpreter.WithNote(message, "called from line 2"));
+    [InlineData("A value, e.g. 5, is wrong.", "Use another", "A value, e.g. 5, is wrong (called from line 2). Use another")]
+    [InlineData("It is wrong;", "Use another", "It is wrong (called from line 2); use another")]
+    [InlineData("It is wrong. It cannot be fixed", null, "It is wrong. It cannot be fixed (called from line 2)")]
+    public void The_called_from_note_goes_before_the_fix(string problem, string? fix, string expected) =>
+        Assert.Equal(expected, new Syntax.Message(problem, fix, "E0001").WithNote("called from line 2").Text);
 
     // Review code-quality-syntax 2: an error two or three const fn calls deep names the line that started the evaluation too.
     [Theory]

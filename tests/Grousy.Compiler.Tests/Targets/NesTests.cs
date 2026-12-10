@@ -628,7 +628,7 @@ public class NesTests : TempFolderTest
         Assert.DoesNotContain(lines, l => l.StartsWith("NesInternalRam:") && l.EndsWith(":bg"));
         Assert.Contains($"NesInternalRam:{r.Symbols["out"]:X4}:out", lines);
         Assert.True(r.Variables["bg"].InChr);
-        var e = Assert.Throws<FormatException>(() => Tools.MemoryDump.Parse("bg", r));
+        var e = Assert.Throws<Tools.OptionError>(() => Tools.MemoryDump.Parse("bg", r));
         Assert.Equal("'bg' is tile data in a chr area, at $0020 in the PPU's memory, and --dump shows the CPU's memory. Check tile data in an emulator", e.Message);
     }
 }

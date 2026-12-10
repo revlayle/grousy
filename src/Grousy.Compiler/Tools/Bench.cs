@@ -98,21 +98,21 @@ public static class Bench
         }
         var section = program.Sections.FirstOrDefault(s => s.Name == measured);
         if (section is null && program.DeclaredFunctions.Contains(measured))
-            return Failed(new Diagnostic(variant.Name, 0, 0, Severity.Error,
+            return Failed(Diagnostic.Error(variant.Name, new Message(
                 $"The function '{measured}' has no code of its own (an inline function is copied into each caller, and a function nothing calls is left out).",
-                "Measure a function that calls it"));
+                "Measure a function that calls it", "E0746")));
         if (section is null)
         {
             // A module's function is named with its module: ship.move.
             var inModule = program.DeclaredFunctions.Where(f => f.EndsWith("." + measured)).Order(StringComparer.Ordinal).ToList();
-            return Failed(new Diagnostic(variant.Name, 0, 0, Severity.Error,
+            return Failed(Diagnostic.Error(variant.Name, new Message(
                 $"There is no function '{measured}' in the program.",
-                inModule.Count == 0 ? null : "Use " + string.Join(" or ", inModule.Select(f => $"'{f}'")) + ": a module's function is named with its module"));
+                inModule.Count == 0 ? null : "Use " + string.Join(" or ", inModule.Select(f => $"'{f}'")) + ": a module's function is named with its module", "E0747")));
         }
 
         if (program.HaltAddress < 0)
-            return Failed(new Diagnostic(variant.Name, 0, 0, Severity.Error, "A binary without main cannot be run on its own.",
-                "Measure the function in a program that loads and calls it"));
+            return Failed(Diagnostic.Error(variant.Name, new Message("A binary without main cannot be run on its own.",
+                "Measure the function in a program that loads and calls it", "E0748")));
 
         var run = Runner.Run(program, (options ?? new RunOptions()) with { MainFile = variant.Name });
         var indexErrors = run.IndexErrors.Select(e =>

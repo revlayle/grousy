@@ -173,9 +173,9 @@ public class ErrorTests
     public void The_fix_for_a_c_habit_is_the_suggestion()
     {
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("var n: u8\nfn main() { n++ }"));
-        Assert.Equal(("Grousy has no '++'.", "Write 'n += 1'"), Tools.Diagnostic.Split(e.Description));
+        Assert.Equal(("Grousy has no '++'.", "Write 'n += 1'"), (e.Parts.Shown, e.Parts.Fix));
         e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn match() { }\nfn main() { }"));
-        Assert.Equal("Use another name", Tools.Diagnostic.Split(e.Description).Suggestion);
+        Assert.Equal("Use another name", e.Parts.Fix);
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class ErrorTests
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source));
         Assert.Equal($"A line cannot start with '{op}': the line break before it ends the expression. Move '{op}' to the end of the line before, where the expression then continues", e.Description);
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
-        Assert.Equal($"Move '{op}' to the end of the line before, where the expression then continues", Tools.Diagnostic.Split(e.Description).Suggestion);
+        Assert.Equal($"Move '{op}' to the end of the line before, where the expression then continues", e.Parts.Fix);
     }
 
     [Fact]

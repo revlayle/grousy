@@ -239,13 +239,13 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             var range = new AddressRange(g.Address, g.Address + g.Type.Size - 1);
             if (range.First < rom.First)
                 throw new CompileError(g.Pos,
-                    $"'{g.Name}' at {range} is outside the cartridge's ROM ({rom}), and the image cannot put bytes in RAM. Make it a 'var' with an initial value and no fixed address, which the startup code copies to RAM, or place it in ROM");
+                    $"'{g.Name}' at {range} is outside the cartridge's ROM ({rom}), and the image cannot put bytes in RAM.", "Make it a 'var' with an initial value and no fixed address, which the startup code copies to RAM, or place it in ROM", "E0112");
             if (range.Overlaps(new AddressRange(ResetVector, ResetVector + 1)))
                 throw new CompileError(g.Pos,
-                    $"'{g.Name}' at {range} covers the reset vector (${ResetVector:X4}), which belongs to the startup code: reset sets up the machine and then calls main. Remove the data, and start the program in main");
+                    $"'{g.Name}' at {range} covers the reset vector (${ResetVector:X4}), which belongs to the startup code: reset sets up the machine and then calls main.", "Remove the data, and start the program in main", "E0113");
             if (Board.SerialRegisters && new AddressRange(StubAddress, NmiVector - 1) is var stubRange && range.Overlaps(stubRange))
                 throw new CompileError(g.Pos,
-                    $"'{g.Name}' at {range} covers the reset stub ({stubRange}), which the board '{Board.Name}' needs at the end of every bank. Move the data below it");
+                    $"'{g.Name}' at {range} covers the reset stub ({stubRange}), which the board '{Board.Name}' needs at the end of every bank.", "Move the data below it", "E0114");
             foreach (var (vector, what) in new[] { (NmiVector, "NMI"), (IrqVector, "IRQ") })
             {
                 if (!range.Overlaps(new AddressRange(vector, vector + 1))) continue;
@@ -256,13 +256,12 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
                     throw new CompileError(g.Pos,
                         $"The {what} vector (${vector:X4}) must be the address of an interrupt fn or an asm fn, which return with rti" +
                         (f is null || fill!.Offset != 0 ? "" : f.IsPart ? $"; '{f.Name}' is called by another interrupt fn, so it is compiled as a part, which returns with rts"
-                            : $"; '{f.Name}' is a plain fn, which returns with rts") +
-                        $". {(f is not null && !f.IsPart && fill!.Offset == 0 ? $"Declare it 'interrupt fn {f.Name}'" : "Write addr() of an interrupt fn")}");
+                            : $"; '{f.Name}' is a plain fn, which returns with rts") + ".",
+                        f is not null && !f.IsPart && fill!.Offset == 0 ? $"Declare it 'interrupt fn {f.Name}'" : "Write addr() of an interrupt fn", "E0719");
                 // Decision 2026-11-14 (question 169): an interrupt can come with any bank selected.
                 if (f.Module is { InBank: true } m)
                     throw new CompileError(g.Pos,
-                        $"The {what} vector (${vector:X4}) points to '{f.Name}' in bank {m.Bank} of the bank area '{m.OverlayArea}', but an interrupt can come with any bank selected. " +
-                        $"Call it from a resident interrupt fn through an interface its module implements, or import {m.Name} without '@ {m.OverlayArea}[{m.Bank}]'");
+                        $"The {what} vector (${vector:X4}) points to '{f.Name}' in bank {m.Bank} of the bank area '{m.OverlayArea}', but an interrupt can come with any bank selected.", $"Call it from a resident interrupt fn through an interface its module implements, or import {m.Name} without '@ {m.OverlayArea}[{m.Bank}]'", "E0115");
                 if (vector == NmiVector) nmi = true; else irq = true;
             }
         }

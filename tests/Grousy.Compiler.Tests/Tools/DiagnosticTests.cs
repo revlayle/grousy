@@ -61,17 +61,24 @@ public class DiagnosticTests
         Assert.Contains("')'", d.Message);
     }
 
+    /// <summary>A message's parts make its text (M28a): the fix after the problem's '.', or after its ';' with a small letter.</summary>
     [Theory]
-    [InlineData("Something is wrong", "Something is wrong", null)]
-    [InlineData("A is wrong. It is bad. Write b instead", "A is wrong. It is bad.", "Write b instead")]
-    [InlineData("Use 'a.b' here", "Use 'a.b' here", null)]
-    [InlineData("x.y is wrong. remove it", "x.y is wrong.", "Remove it")]
-    public void Split_finds_the_first_sentence_with_a_fix(string text, string message, string? suggestion)
+    [InlineData("Something is wrong", null, "Something is wrong", "Something is wrong")]
+    [InlineData("A is wrong. It is bad.", "Write b instead", "A is wrong. It is bad. Write b instead", "A is wrong. It is bad.")]
+    [InlineData("x is wrong;", "Use y", "x is wrong; use y", "x is wrong")]
+    public void A_messages_parts_make_its_text(string problem, string? fix, string text, string shown)
     {
-        var (m, s) = Diagnostic.Split(text);
-        Assert.Equal(message, m);
-        Assert.Equal(suggestion, s);
+        var m = new Syntax.Message(problem, fix, "E0001");
+        Assert.Equal(text, m.Text);
+        Assert.Equal(shown, m.Shown);
     }
+
+    [Theory]
+    [InlineData("Use another", true)]
+    [InlineData("Write 'n += 1'", true)]
+    [InlineData("Usually fine", false)]
+    [InlineData("use another", false)]
+    public void A_fix_starts_with_a_fix_verb(string fix, bool starts) => Assert.Equal(starts, Diagnostic.StartsWithFixVerb(fix));
 
     [Fact]
     public void The_json_of_an_error()

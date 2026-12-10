@@ -22,20 +22,20 @@ public sealed partial class Checker : ICompileTimeHost
     private void DeclareConstFn(FnDecl decl)
     {
         if (BuiltinNames.Contains(decl.Name))
-            throw new CompileError(decl.Pos, $"'{decl.Name}' is a built-in function; choose another name");
+            throw new CompileError(decl.Pos, $"'{decl.Name}' is a built-in function;", "Choose another name", "E0206");
         var fn = new ConstFnSymbol(_module.Qualify(decl.Name), decl.Pos, decl) { Module = _module };
         foreach (var p in decl.Parameters)
         {
             if (p.FixedValue is not null)
-                throw new CompileError(p.Pos, "A const fn's parameter is a name and a compile-time type. Write 'n: int'");
+                throw new CompileError(p.Pos, "A const fn's parameter is a name and a compile-time type.", "Write 'n: int'", "E0207");
             if (p.UsingRegister is not null)
-                throw new CompileError(p.Pos, $"A const fn runs at compile time, so '{p.Name}' is in no register. Remove 'using {p.UsingRegister}'");
+                throw new CompileError(p.Pos, $"A const fn runs at compile time, so '{p.Name}' is in no register.", $"Remove 'using {p.UsingRegister}'", "E0208");
             if (fn.Parameters.Any(x => x.Name == p.Name))
-                throw new CompileError(p.Pos, $"Parameter '{p.Name}' is declared twice. Rename one of them");
+                throw new CompileError(p.Pos, $"Parameter '{p.Name}' is declared twice.", "Rename one of them", "E0209");
             fn.Parameters.Add((p.Name, ConstFnType(p.Type)));
         }
         if (decl.ReturnUsing is not null)
-            throw new CompileError(decl.ReturnType!.Pos, $"A const fn runs at compile time, so its value is in no register. Remove 'using {decl.ReturnUsing}'");
+            throw new CompileError(decl.ReturnType!.Pos, "A const fn runs at compile time, so its value is in no register.", $"Remove 'using {decl.ReturnUsing}'", "E0210");
         if (decl.ReturnType is not null) fn.ReturnType = ConstFnType(decl.ReturnType);
         new ConstFnBodyCheck(fn, TopLevelNames(_module)).Run();
         Declare(fn, decl.Name);
@@ -46,7 +46,7 @@ public sealed partial class Checker : ICompileTimeHost
     {
         for (var at = t; at is ArrayTypeSyntax a; at = a.Element)
             if (a.Length is not null)
-                throw new CompileError(a.Length.Pos, "A const fn takes and returns arrays of any length. Write '_' for the length, e.g. '[int; _]'");
+                throw new CompileError(a.Length.Pos, "A const fn takes and returns arrays of any length.", "Write '_' for the length, e.g. '[int; _]'", "E0211");
         return Types.Resolve(t);
     }
 
@@ -81,11 +81,11 @@ public sealed partial class Checker : ICompileTimeHost
         private void Name(string name, SourcePos pos, bool isParameter = false)
         {
             if (topLevel.TryGetValue(name, out var top))
-                throw new CompileError(pos, $"'{name}' is already declared at {top}. Use another name");
+                throw new CompileError(pos, $"'{name}' is already declared at {top}.", "Use another name", "E0212");
             if (isParameter) return;
             foreach (var scope in _scopes)
                 if (scope.TryGetValue(name, out var earlier))
-                    throw new CompileError(pos, $"'{name}' is already declared at {earlier}. Use another name");
+                    throw new CompileError(pos, $"'{name}' is already declared at {earlier}.", "Use another name", "E0213");
             _scopes[^1][name] = pos;
         }
 
@@ -102,11 +102,11 @@ public sealed partial class Checker : ICompileTimeHost
             {
                 case VarDecl v:
                     if (v.IsLinear || v.IsIndexed)
-                        throw new CompileError(v.Pos, "A const fn's array holds compile-time values, stored nowhere. Remove 'linear' or 'indexed'");
+                        throw new CompileError(v.Pos, "A const fn's array holds compile-time values, stored nowhere.", "Remove 'linear' or 'indexed'", "E0214");
                     if (v.Placement.Kind != PlacementKind.None)
-                        throw new CompileError(v.Pos, $"'{v.Name}' exists only at compile time, so it has no address. Remove the '@'");
+                        throw new CompileError(v.Pos, $"'{v.Name}' exists only at compile time, so it has no address.", "Remove the '@'", "E0215");
                     if (v.TypeSyntax is not null) Types.Resolve(v.TypeSyntax);
-                    else if (v.Init is null) throw new CompileError(v.Pos, $"'{v.Name}' needs an initial value. Write 'var {v.Name} = ...'");
+                    else if (v.Init is null) throw new CompileError(v.Pos, $"'{v.Name}' needs an initial value.", $"Write 'var {v.Name} = ...'", "E0216");
                     Name(v.Name, v.Pos);
                     break;
                 case ConstDecl c:
@@ -116,7 +116,7 @@ public sealed partial class Checker : ICompileTimeHost
                 case AssignStmt or AssertStmt: break;
                 case ExprStmt e:
                     if (e.Expr is not CallExpr)
-                        throw new CompileError(e.Pos, "Only a function call can be used as a statement. Assign the value to a variable, or remove it");
+                        throw new CompileError(e.Pos, "Only a function call can be used as a statement.", "Assign the value to a variable, or remove it", "E0217");
                     break;
                 case BlockStmt b: Block(b); break;
                 case IfStmt i:
@@ -130,7 +130,7 @@ public sealed partial class Checker : ICompileTimeHost
                     break;
                 case ForStmt f:
                     if (f.UsingRegister is { } reg)
-                        throw new CompileError(f.Pos, $"A const fn's loop runs at compile time, with its variable in no register. Remove 'using {reg}'");
+                        throw new CompileError(f.Pos, "A const fn's loop runs at compile time, with its variable in no register.", $"Remove 'using {reg}'", "E0218");
                     _scopes.Add([]);
                     if (f.Variable is not null) Name(f.Variable, f.Pos);
                     _loops++;
@@ -142,26 +142,26 @@ public sealed partial class Checker : ICompileTimeHost
                     foreach (var arm in m.Arms) Block(arm.Body);
                     break;
                 case BreakStmt or ContinueStmt:
-                    if (_loops == 0) throw new CompileError(s.Pos, "'break' and 'continue' must be inside a loop. Use 'return' to leave the function");
+                    if (_loops == 0) throw new CompileError(s.Pos, "'break' and 'continue' must be inside a loop.", "Use 'return' to leave the function", "E0219");
                     break;
                 case ReturnStmt r:
                     if (fn.ReturnType is null && r.Value is not null)
-                        throw new CompileError(r.Pos, $"'{fn.Name}' returns no value. Remove the value, or give it a return type, e.g. 'const fn {fn.Declaration.Name}(...) -> int'");
+                        throw new CompileError(r.Pos, $"'{fn.Name}' returns no value.", $"Remove the value, or give it a return type, e.g. 'const fn {fn.Declaration.Name}(...) -> int'", "E0220");
                     if (fn.ReturnType is { } t && r.Value is null)
-                        throw new CompileError(r.Pos, $"'{fn.Name}' must return {Interpreter.Describe(t)} value. Write the value after 'return'");
+                        throw new CompileError(r.Pos, $"'{fn.Name}' must return {Interpreter.Describe(t)} value.", "Write the value after 'return'", "E0221");
                     break;
                 case EmitStmt e:
                     if (fn.ReturnType is not null)
-                        throw new CompileError(e.Pos, $"'{fn.Name}' returns a value, so it cannot emit assembly: a generator returns nothing. Move the emit into a const fn with no return type");
+                        throw new CompileError(e.Pos, $"'{fn.Name}' returns a value, so it cannot emit assembly: a generator returns nothing.", "Move the emit into a const fn with no return type", "E0222");
                     // Checked when the const fn is read, like the rest of the fragment (review M22, finding 6).
                     if (e.Fragment.Lines.OfType<AsmGeneratorCall>().FirstOrDefault() is { } inner)
-                        throw new CompileError(inner.Pos, $"A generator is called as a statement of the const fn, not inside 'emit'. Move '{inner.Call.Name}(...)' out of the emit");
+                        throw new CompileError(inner.Pos, "A generator is called as a statement of the const fn, not inside 'emit'.", $"Move '{inner.Call.Name}(...)' out of the emit", "E0223");
                     fn.Emits = true;
                     break;
                 case AsmStmt a:
-                    throw new CompileError(a.Pos, "A const fn runs at compile time, so it cannot run assembly. Use 'emit { ... }' to generate assembly where the const fn is called");
+                    throw new CompileError(a.Pos, "A const fn runs at compile time, so it cannot run assembly.", "Use 'emit { ... }' to generate assembly where the const fn is called", "E0224");
                 default:
-                    throw new CompileError(s.Pos, "This statement cannot run at compile time. Remove it from the const fn");
+                    throw new CompileError(s.Pos, "This statement cannot run at compile time.", "Remove it from the const fn", "E0225");
             }
         }
     }
@@ -182,19 +182,19 @@ public sealed partial class Checker : ICompileTimeHost
     private CompileError InRuntime(Expr e) => e switch
     {
         RealExpr r => new CompileError(e.Pos,
-            $"{r.Text} is a real number, which exists only at compile time. Use a constant or a const fn to compute the value, e.g. 'const K = round({r.Text} * 40)'"),
-        ListForExpr => new CompileError(e.Pos, "A list built with 'for' is computed at compile time. Use a 'for' loop to fill the array at runtime"),
+            $"{r.Text} is a real number, which exists only at compile time.", $"Use a constant or a const fn to compute the value, e.g. 'const K = round({r.Text} * 40)'", "E0226"),
+        ListForExpr => new CompileError(e.Pos, "A list built with 'for' is computed at compile time.", "Use a 'for' loop to fill the array at runtime", "E0227"),
         CallExpr { Name: "repeat" } when Lookup("repeat") is null =>
-            new CompileError(e.Pos, "'repeat' builds an array at compile time. Use a 'for' loop to fill the array at runtime"),
+            new CompileError(e.Pos, "'repeat' builds an array at compile time.", "Use a 'for' loop to fill the array at runtime", "E0228"),
         CallExpr c when Lookup(c.Name) is ConstFnSymbol { Emits: true } => new CompileError(e.Pos,
-            $"'{c.Name}' is a generator, which emits assembly. Call it on a line of its own in an asm block"),
+            $"'{c.Name}' is a generator, which emits assembly.", "Call it on a line of its own in an asm block", "E0229"),
         CallExpr c when Lookup(c.Name) is ConstFnSymbol => new CompileError(e.Pos,
-            $"'{c.Name}' is a const fn, which runs only at compile time. Use it in a constant, in data or in a global's initial value"),
+            $"'{c.Name}' is a const fn, which runs only at compile time.", "Use it in a constant, in data or in a global's initial value", "E0230"),
         CallExpr c => new CompileError(e.Pos,
-            $"{c.Name}() works only at compile time. Use it in a constant, in data, in a global's initial value or in a const fn"),
+            $"{c.Name}() works only at compile time.", "Use it in a constant, in data, in a global's initial value or in a const fn", "E0231"),
         NameExpr n => new CompileError(e.Pos,
-            $"'{n.Name}' is a real number, which exists only at compile time. Use it in a constant or a const fn, e.g. 'const {n.Name}_40 = round({n.Name} * 40)'"),
-        _ => new CompileError(e.Pos, "This value exists only at compile time. Use it in a const, data or a const fn"),
+            $"'{n.Name}' is a real number, which exists only at compile time.", $"Use it in a constant or a const fn, e.g. 'const {n.Name}_40 = round({n.Name} * 40)'", "E0232"),
+        _ => new CompileError(e.Pos, "This value exists only at compile time.", "Use it in a const, data or a const fn", "E0233"),
     };
 
     /// <summary>
@@ -236,10 +236,10 @@ public sealed partial class Checker : ICompileTimeHost
         switch (CompileTimeValue(decl.Value))
         {
             case CtArray:
-                throw new CompileError(decl.Value.Pos, $"'{decl.Name}' is an array, which a const cannot hold. Use data, e.g. 'data {decl.Name}: [u8; _] = ...'");
+                throw new CompileError(decl.Value.Pos, $"'{decl.Name}' is an array, which a const cannot hold.", $"Use data, e.g. 'data {decl.Name}: [u8; _] = ...'", "E0234");
             case CtReal r when decl.TypeSyntax is not null:
                 throw new CompileError(decl.TypeSyntax.Pos,
-                    $"'{decl.Name}' is the real number {r}, which has no runtime type. Remove the type to keep a real constant, or use round(x), floor(x), ceil(x) or trunc(x)");
+                    $"'{decl.Name}' is the real number {r}, which has no runtime type.", "Remove the type to keep a real constant, or use round(x), floor(x), ceil(x) or trunc(x)", "E0235");
             case CtReal r:
                 var names = new HashSet<string>();
                 CollectNames(decl.Value, names);
@@ -269,15 +269,13 @@ public sealed partial class Checker : ICompileTimeHost
                 break;
             case CtReal r:
                 throw new CompileError(e.Pos,
-                    $"This value is the real number {r}, but an int is expected here. Use round(x), floor(x), ceil(x) or trunc(x) to make it an int");
+                    $"This value is the real number {r}, but an int is expected here.", "Use round(x), floor(x), ceil(x) or trunc(x) to make it an int", "E0236");
             case CtArray a:
                 throw new CompileError(e.Pos,
-                    $"This value is an array of {a.Items.Length}, which only data or a global array can hold. Use it as their initial value, e.g. 'data t: [u8; _] = ...'");
+                    $"This value is an array of {a.Items.Length}, which only data or a global array can hold.", "Use it as their initial value, e.g. 'data t: [u8; _] = ...'", "E0237");
             default:
                 // label() written here (spec 4.1), or a label from a const fn, which may come from addr().
-                throw new CompileError(e.Pos, e is CallExpr { Name: "label" }
-                    ? "A label() value is only for emit in a generator. Use it in a const fn that emits assembly"
-                    : "This value is a label, an address decided when the program is placed, so a constant cannot hold it. Use addr() in the initial value of a var or data, or pass the label to a generator");
+                throw new CompileError(e.Pos, e is CallExpr { Name: "label" } ? new Message("A label() value is only for emit in a generator.", "Use it in a const fn that emits assembly", "E0238") : new Message("This value is a label, an address decided when the program is placed, so a constant cannot hold it.", "Use addr() in the initial value of a var or data, or pass the label to a generator", "E0239"));
         }
     }
 
@@ -291,7 +289,7 @@ public sealed partial class Checker : ICompileTimeHost
         };
 
     private CtArray CompileTimeArray(Expr e) => CompileTimeValue(e) as CtArray
-        ?? throw new CompileError(e.Pos, "This value is not an array. Use a list, a string or a const fn that returns an array");
+        ?? throw new CompileError(e.Pos, "This value is not an array.", "Use a list, a string or a const fn that returns an array", "E0240");
 
     /// <summary>
     /// A compile-time array as the bytes of a table (spec 4.1): the length is checked, and each element
@@ -300,10 +298,10 @@ public sealed partial class Checker : ICompileTimeHost
     private static byte[] ArrayBytes(CtArray array, GrousyType type, SourcePos pos)
     {
         if (array.Items.Length != type.Length)
-            throw new CompileError(pos, $"Expected {type.Length} values, found {array.Items.Length}. Change the length to {array.Items.Length}, or write '_' to take it from the value");
+            throw new CompileError(pos, $"Expected {type.Length} values, found {array.Items.Length}.", $"Change the length to {array.Items.Length}, or write '_' to take it from the value", "E0241");
         var element = type.Element!;
         if (!element.IsScalar)
-            throw new CompileError(pos, $"A compile-time array holds numbers or bools, so it cannot fill a table of {element}. Use a table of numbers");
+            throw new CompileError(pos, $"A compile-time array holds numbers or bools, so it cannot fill a table of {element}.", "Use a table of numbers", "E0242");
         var bytes = new List<byte>(type.Size);
         for (int k = 0; k < array.Items.Length; k++)
         {
@@ -311,18 +309,18 @@ public sealed partial class Checker : ICompileTimeHost
             var item = array.Items[k];
             if (element.Kind == TypeKind.Bool)
                 value = item is CtBool b ? (b.Value ? 1 : 0)
-                    : throw new CompileError(pos, $"Element {k} is {Interpreter.Describe(item.Type)}, but the table holds bool. Use true and false");
+                    : throw new CompileError(pos, $"Element {k} is {Interpreter.Describe(item.Type)}, but the table holds bool.", "Use true and false", "E0243");
             else
             {
                 value = item switch
                 {
                     CtInt i => i.Value,
                     CtReal r => throw new CompileError(pos,
-                        $"Element {k} is the real number {r}, which needs rounding to fit in {element}. Use round(x), floor(x), ceil(x) or trunc(x)"),
-                    _ => throw new CompileError(pos, $"Element {k} is {Interpreter.Describe(item.Type)}, but the table holds {element}. Use round() or floor() for a real number"),
+                        $"Element {k} is the real number {r}, which needs rounding to fit in {element}.", "Use round(x), floor(x), ceil(x) or trunc(x)", "E0244"),
+                    _ => throw new CompileError(pos, $"Element {k} is {Interpreter.Describe(item.Type)}, but the table holds {element}.", "Use round() or floor() for a real number", "E0245"),
                 };
                 if (value < element.MinValue || value > element.MaxValue)
-                    throw new CompileError(pos, $"Element {k} is {value}, which does not fit in {element} ({element.MinValue} to {element.MaxValue}). Use '& $FF' to keep the low byte, or a wider element type");
+                    throw new CompileError(pos, $"Element {k} is {value}, which does not fit in {element} ({element.MinValue} to {element.MaxValue}).", "Use '& $FF' to keep the low byte, or a wider element type", "E0246");
             }
             bytes.Add((byte)value);
             if (element.Size == 2) bytes.Add((byte)(value >> 8));
@@ -346,32 +344,30 @@ public sealed partial class Checker : ICompileTimeHost
         switch (LookupIn(module, name))
         {
             case null when FunctionDeclaredIn(module ?? _module, name):
-                throw new CompileError(pos, $"'{name}' is a function, not a value. Use addr({name}) for its address");
+                throw new CompileError(pos, $"'{name}' is a function, not a value.", $"Use addr({name}) for its address", "E0247");
             case null: return null;
             case ConstSymbol { Real: { } real }: return new CtReal(real);
             case ConstSymbol c: return c.Type.Kind == TypeKind.Bool ? CtBool.Of(c.Value != 0) : new CtInt(c.Value);
             case VariableSymbol { IsData: true, Kind: VariableKind.Global } v: return DataValue(v, name, pos);
             case VariableSymbol:
-                throw new CompileError(pos, inConstFn
-                    ? $"'{name}' is a variable, which a const fn cannot read. Use a const or data"
-                    : $"'{name}' is a variable, whose value is not known at compile time. Use a const or data");
+                throw new CompileError(pos, inConstFn ? new Message($"'{name}' is a variable, which a const fn cannot read.", "Use a const or data", "E0248") : new Message($"'{name}' is a variable, whose value is not known at compile time.", "Use a const or data", "E0249"));
             case ConstFnSymbol:
-                throw new CompileError(pos, $"'{name}' is a const fn; call it with ()");
+                throw new CompileError(pos, $"'{name}' is a const fn;", "Call it with ()", "E0250");
             case FunctionSymbol:
-                throw new CompileError(pos, $"'{name}' is a function, not a value. Use addr({name}) for its address");
+                throw new CompileError(pos, $"'{name}' is a function, not a value.", $"Use addr({name}) for its address", "E0251");
             default:
-                throw new CompileError(pos, $"'{name}' is a struct type, not a value. Use sizeof({name}) for its size");
+                throw new CompileError(pos, $"'{name}' is a struct type, not a value.", $"Use sizeof({name}) for its size", "E0252");
         }
     }
 
     ConstFnSymbol? ICompileTimeHost.ConstFn(Module? module, string name, SourcePos pos) => LookupIn(module, name) switch
     {
         // Functions are declared after constants, so one may not be in the scope yet.
-        null when FunctionDeclaredIn(module ?? _module, name) => throw new CompileError(pos, $"'{name}' runs on the 6502, so compile-time code cannot call it. Use a const fn"),
+        null when FunctionDeclaredIn(module ?? _module, name) => throw new CompileError(pos, $"'{name}' runs on the 6502, so compile-time code cannot call it.", "Use a const fn", "E0253"),
         null => null,
         ConstFnSymbol f => f,
-        FunctionSymbol => throw new CompileError(pos, $"'{name}' runs on the 6502, so compile-time code cannot call it. Use a const fn"),
-        var other => throw new CompileError(pos, $"'{name}' is a {KindName(other)}, not a function. Remove the ()"),
+        FunctionSymbol => throw new CompileError(pos, $"'{name}' runs on the 6502, so compile-time code cannot call it.", "Use a const fn", "E0254"),
+        var other => throw new CompileError(pos, $"'{name}' is a {KindName(other)}, not a function.", "Remove the ()", "E0255"),
     };
 
     /// <summary>Whether <paramref name="name"/> (perhaps <c>module.name</c>) is a function of the program, declared or not yet.</summary>
@@ -390,10 +386,10 @@ public sealed partial class Checker : ICompileTimeHost
         FunctionSymbol f => f,
         // Functions are declared after constants: a constant cannot hold a label anyway.
         null when FunctionDeclaredIn(module ?? _module, name) => throw new CompileError(pos,
-            $"addr({name}) is a label, decided when the program is placed, so it cannot be part of a constant. Use it in a generator's emit"),
+            $"addr({name}) is a label, decided when the program is placed, so it cannot be part of a constant.", "Use it in a generator's emit", "E0256"),
         null => throw NotDeclared(name, pos),
-        ConstSymbol => throw new CompileError(pos, $"'{name}' is a constant, which has no address. Use the constant itself"),
-        var other => throw new CompileError(pos, $"'{name}' is a {KindName(other)}, which has no address. Use addr() with a global, data or a function"),
+        ConstSymbol => throw new CompileError(pos, $"'{name}' is a constant, which has no address.", "Use the constant itself", "E0257"),
+        var other => throw new CompileError(pos, $"'{name}' is a {KindName(other)}, which has no address.", "Use addr() with a global, data or a function", "E0258"),
     };
 
     long ICompileTimeHost.SizeOf(Module? module, string type, SourcePos pos)
@@ -431,11 +427,11 @@ public sealed partial class Checker : ICompileTimeHost
     {
         if (_dataArrays.TryGetValue(v, out var known)) return known;
         if (v.Type.IsStruct || v.Type.IsStructArray)
-            throw new CompileError(pos, $"'{name}' holds structs, which are not compile-time values. Read a table of numbers");
+            throw new CompileError(pos, $"'{name}' holds structs, which are not compile-time values.", "Read a table of numbers", "E0259");
         if (v.AddressFills.Count > 0 || _addressInits.Any(a => a.Variable == v))
-            throw new CompileError(pos, $"'{name}' holds addresses, which are decided after compile-time evaluation. Read a table without addr()");
+            throw new CompileError(pos, $"'{name}' holds addresses, which are decided after compile-time evaluation.", "Read a table without addr()", "E0260");
         if (v.InitialBytes is not { } bytes)
-            throw new CompileError(pos, $"'{name}' is read while its own initial value is computed, so it depends on itself. Give it a value that does not read '{name}'");
+            throw new CompileError(pos, $"'{name}' is read while its own initial value is computed, so it depends on itself.", $"Give it a value that does not read '{name}'", "E0261");
         if (v.Type.Element is not { } element) return FromBytes(v.Type, bytes, 0);
         var items = new CtValue[v.Type.Length];
         for (int k = 0; k < items.Length; k++)

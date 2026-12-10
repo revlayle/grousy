@@ -511,7 +511,7 @@ public class PointerTests
     public void An_address_constant_where_a_pointer_is_expected_is_declared_as_a_pointer(string source, int line, int column, string fix)
     {
         var e = Expect.Error(source, line, column, DoesNotFit + fix);
-        Assert.Equal(fix, Tools.Diagnostic.Split(e.Description).Suggestion);
+        Assert.Equal(fix, e.Parts.Fix);
     }
 
     /// <summary>The constant folded with another one (SCREEN + 1) is still the one to declare (review V1 fixes 2, finding 2).</summary>
@@ -520,7 +520,7 @@ public class PointerTests
     {
         var e = Expect.Error(AddressConstant + "fn main() { p = SCREEN + 1 + col }", 5, 24,
             "49153 does not fit in u8 (0 to 255), the type of 'col', which it is combined with. " + Declare);
-        Assert.Equal(Declare, Tools.Diagnostic.Split(e.Description).Suggestion);
+        Assert.Equal(Declare, e.Parts.Fix);
         // Two named constants in the folded part: no single one to name, so the message is as before.
         Expect.Error("const SCREEN = $C000\nconst ROW = $0028\nvar col: u8 = 3\nvar p: ptr u8\nfn main() { p = SCREEN + ROW + col }", 5, 24,
             "49192 does not fit in u8 (0 to 255), the type of 'col', which it is combined with. " + Convert);

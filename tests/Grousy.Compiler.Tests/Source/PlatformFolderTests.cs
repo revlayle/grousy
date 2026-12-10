@@ -80,7 +80,7 @@ public sealed class PlatformFolderTests : TempFolderTest
         Write("atari/video.grousy", "fn draw() -> u8 { return 1 }");
         var e = Fails(Platform.Nes, "main.grousy", "import video", "fn main() { var d: u8 = video.draw() }");
         Expect.Message(e, 1, 8, $"'video' is a module for the atari platform ({Path.Combine(Game, "atari", "video.grousy")}); this program is compiled for nes. Add nes/video.grousy, or remove the import");
-        Assert.Equal("Add nes/video.grousy, or remove the import", Tools.Diagnostic.Split(e.Description).Suggestion);
+        Assert.Equal("Add nes/video.grousy, or remove the import", e.Parts.Fix);
 
         // A file in the atari folder does not reach it either, in another target's build.
         Write("nes/start.grousy", "import video\nfn go() { }");
