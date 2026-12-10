@@ -1,4 +1,7 @@
 // Clears the screen and prints a message in rainbow colours, through pointers.
+
+default target c64
+
 const SCREEN = $0400
 const COLORS = $D800
 var border: u8 @ $D020

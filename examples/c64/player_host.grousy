@@ -14,6 +14,8 @@ memory {
     player_api.ZP_FIRST..=player_api.ZP_LAST          reserved
 }
 
+default target c64
+
 data player @ player_api.CODE_FIRST - 2 = include_bytes("player.prg")
 
 const FRAME_LINE = 250

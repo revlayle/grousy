@@ -8,9 +8,10 @@
 //   x64sc -default -warp -autostart examples/c64/kernal_irq.d64
 //
 // Result: the border is blue at the top and red from line 150 down, and "00, OK,00,00" is printed.
-
 import c64
 import io
+
+default target c64
 
 const SPLIT = 150
 const TOP = 20

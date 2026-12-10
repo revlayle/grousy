@@ -22,6 +22,8 @@ memory {
     $6000..=$7FFF  overlay levels
 }
 
+default target c64
+
 data NAME1 = "LEVEL1"
 data NAME2 = "LEVEL2"
 

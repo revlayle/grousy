@@ -8,6 +8,8 @@ memory {
     $2000..=$2FFF  reserved
 }
 
+default target c64
+
 const BLOCK = $2000 / 64
 
 var pointer0: u8 @ $07F8

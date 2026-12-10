@@ -20,6 +20,8 @@
 import c64
 import mem
 
+default target c64
+
 const FIRST = 52                // the first interrupt's line; the first bar starts on 55
 const BARS = 24
 

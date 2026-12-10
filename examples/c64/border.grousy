@@ -1,4 +1,7 @@
 // Cycles the C64 border colour and fills the top screen row.
+
+default target c64
+
 var border: u8 @ $D020
 var screen: [u8; 40] @ $0400
 

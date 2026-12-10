@@ -4,6 +4,8 @@ import mem
 import c64
 import hudfont
 
+default target c64
+
 default encoding hudfont.hud
 
 const CHARSET = $2000               // in VIC bank 0, like the screen at $0400

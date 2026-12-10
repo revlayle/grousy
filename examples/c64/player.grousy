@@ -11,6 +11,8 @@ memory {
     $FB..=$FE      zeropage          // the player's own zero page; the host leaves it alone
 }
 
+default target c64
+
 // SID frequencies for C4 to C5 (PAL).
 data notes: [u16; 8] = [4455, 5001, 5613, 5947, 6675, 7493, 8410, 8910]
 

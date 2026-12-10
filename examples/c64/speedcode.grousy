@@ -29,6 +29,8 @@
 import c64
 import text
 
+default target c64
+
 const SPEED = 2                    // frames per step
 
 var tick: u8 = SPEED

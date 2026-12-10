@@ -25,6 +25,8 @@ memory {
     $6000..=$7FFF  overlay stages
 }
 
+default target c64
+
 data NAME1 = "STAGE1"
 data NAME2 = "STAGE2"
 
