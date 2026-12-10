@@ -1080,7 +1080,7 @@ Decision 2026-11-08, changed 2026-11-13: the first release comes once the four p
 
 ## After the first release
 
-### Release follow-up: the skill in the download and faster CI (small, first after the first release)
+### Release follow-up: the skill in the download and faster CI (done; small, first after the first release)
 
 Decision 2026-12-08, "after v0.1.0, the skill in the download and a faster release workflow". Branch `release-followup`. No language, library or code generator change: benchmarks and `SkillTests`' numbers stay as they are.
 
@@ -1092,6 +1092,8 @@ Decision 2026-12-08, "after v0.1.0, the skill in the download and a faster relea
 - **Docs:** `CLAUDE.md`'s time for `dotnet test` (4-6 minutes locally, 10-11 on GitHub, as of `v0.1.0`) is the spec session's, updated after the merge with the measured time.
 
 Done when: a `workflow_dispatch` run on `main` passes, with no build warnings and no Node.js 20 warning, its zips hold `skills/grousy/`, and its test jobs take under half of the 611 s and 660 s of the `v0.1.0` run; local `dotnet test` wall time measured before and after (in the commit message and `status.md`); the version test passes.
+
+Closed on 2026-12-10 (decision of that date): released as `v0.2.0`. The `v0.2.0` run's Windows and macOS test jobs took about 1-1.5 minutes; the Linux job, the full suite, about 7.5 minutes, over the target, which the developer accepted.
 
 ### M28: Doc comments and a language server
 

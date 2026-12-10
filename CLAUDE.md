@@ -46,7 +46,7 @@ tools/cycle.ps1          runs /code and /review in a loop, unattended (docs/work
 
 ```
 dotnet build
-dotnet test                                              # all tests: 4-6 minutes on the developer's PC, about 10-11 on GitHub's runners
+dotnet test                                              # all tests: about 2-5 minutes on the developer's PC, about 7.5 on GitHub's Linux runner
 dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/border.grousy  # writes .prg, .lst, .vs next to the source
 ```
 

@@ -1591,3 +1591,11 @@ Roadmap "Release follow-up: the skill in the download and faster CI" (new, the f
 - **`ValidationTests` is split into one class per game and platform.** xUnit runs the tests of one class one after another, and this class (every game port) sets the suite's shortest possible time: about 215 s of a 3 m 40 s local run when last measured, more on GitHub's 3-4 core runners. Tests only; no compiler change.
 - **The three build warnings the run showed are fixed** (xUnit1026 in `AtariLibraryTests`, CS7022 for `PlatformFolderTests.Main`, CS8602 in `Checker.Banks.cs`), so the next run starts clean.
 - **Question 216: `.github/` and `docs/release-notes/` are the coding session's** (`docs/workflow.md`). The provisional choices it named are settled by the run: `macos-15-intel` exists and built and tried `osx-x64`; `upload-artifact@v4` and `download-artifact@v4` targeted the deprecated Node.js 20 and were moved to `@v7` and `@v8` on `main` (`99a519e`).
+
+## 2026-12-10: the release follow-up is closed, and question 217
+
+Roadmap "Release follow-up: the skill in the download and faster CI" (done). The developer's (the CI times, 2026-12-09); question 217 from `docs/status.md`.
+
+- **The release follow-up is closed on the `v0.2.0` run's times.** Its tag run (2026-12-09) took about 1-1.5 minutes for the Windows and macOS test jobs and about 7.5 minutes for the full suite on Linux. The "done when" asked for under half of `v0.1.0`'s 611 s and 660 s; Linux misses it (450 s against 305 s). Accepted: the release workflow runs only on a tag or by hand, so the wait is rare, and GitHub's 4-vCPU runners give the parallel tests less room than the developer's PC. If CI comes to run on every push, the fix is to split the Linux job's tests across a matrix of jobs; not before.
+- **`CLAUDE.md`'s test times** are the measured ones: about 2-5 minutes locally (the branch's runs, 138-288 s), about 7.5 minutes on GitHub's Linux runner.
+- **Question 217, as built:** the `v0.1.0` release notes went out with that release and stay as they are; the README names `skills/grousy/`, and so do the notes of the next release, `v0.2.0` (`docs/release-notes/v0.2.0.md`). The coding session removes the question from `docs/status.md`.
