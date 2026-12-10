@@ -443,7 +443,7 @@ public class MemoryTests
     [InlineData("memory { $C000..=$C0FF region x }\nvar x: u8\nfn main() { x = 1 }", 1, 24, "The region 'x' has the name of a variable of the main file (line 2), so '@ x' would be ambiguous. Rename the region")]
     [InlineData("memory { $C000..=$C0FF region main }\nfn main() { }", 1, 24, "The region 'main' has the name of a function of the main file (line 2), so '@ main' would be ambiguous. Rename the region")]
     [InlineData("import c64\nmemory { $C000..=$C0FF region c64 }\nfn main() { }", 2, 24, "The region 'c64' has the name of an imported module, so '@ c64' would be ambiguous. Rename the region")]
-    [InlineData("memory { $C000..=$C00F region r }\nfn main() { var local: u8 @ r = 0 }", 2, 13, "Only global variables can have a fixed address. Move the variable out of the function")]
+    [InlineData("memory { $C000..=$C00F region r }\nfn main() { var local: u8 @ r = 0 }", 2, 17, "Only global variables can have a fixed address. Move the variable out of the function")]
     [InlineData("data a: [u8; 2] @ $C000 = [1, 2]\nfn main() { }", 1, 1, "'a' at $C000-$C001 is not in a program or reserved area. Program areas: $0801-$9FFF; reserved: none. Add a 'reserved' line for it to the memory block")]
     [InlineData("memory { $2000..=$2FFF reserved }\ndata a: [u8; 2] @ $2000 = [1, 2]\ndata b: [u8; 1] @ $2001 = [3]\nfn main() { }", 1, 1, "'a' ($2000-$2001) and 'b' ($2001) are placed at overlapping addresses. Move one of them")]
     [InlineData("memory { $2000..=$2FFF reserved }\ndata a: [u8; 2] @ $2000 = [1, 2]\nvar v: u8 @ $2001\nfn main() { }", 3, 1, "'v' at $2001 overlaps the data 'a' at $2000-$2001. Move one of them")]

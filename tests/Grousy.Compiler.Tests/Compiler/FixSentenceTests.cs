@@ -23,7 +23,6 @@ public class FixSentenceTests
         ["Expected an expression, found {}"] = "a value is missing; which one depends on what the line was meant to say",
         // Made before M28a without a fix sentence the old scan found; their text is kept as it was (M28a changes no text).
         ["{}() needs a number, not {}"] = "the function's name and the type found say what to pass",
-        ["';' is not used in assembly: write one instruction per line, and comments with //"] = "its fix is after the ':', a form messages in parts do not join",
         // A failed assert's text is the program's (Message.OfAssert finds a fix sentence in it, if it has one).
         [$"{AssertText}"] = "the program's own assert text",
         [$"{AssertText} (assert at {{}})"] = "the program's own assert text, with where the assert is",

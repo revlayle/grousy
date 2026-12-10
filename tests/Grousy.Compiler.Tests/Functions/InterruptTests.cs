@@ -517,7 +517,7 @@ public class InterruptTests
     [InlineData("fn main() { interrupt fn h() { } }", 1, 13, "'interrupt fn' must be declared outside functions. Move it to the top level of the file")]
     [InlineData("interrupt asm fn h() {\n rti\n }\nfn main() { }", 1, 1, "An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy. Remove 'interrupt'")]
     [InlineData("interrupt var x: u8\nfn main() { }", 1, 1, "'interrupt' goes before 'fn', e.g. 'interrupt fn raster() { ... }'; found 'var'. Write 'interrupt fn' or remove 'interrupt'")]
-    [InlineData("interrupt fn h() @ $1000\nfn main() { }", 1, 11, "An interrupt handler needs a body; '@ $addr' declares a routine that is already there. Remove 'interrupt' or the address")]
+    [InlineData("interrupt fn h() @ $1000\nfn main() { }", 1, 14, "An interrupt handler needs a body; '@ $addr' declares a routine that is already there. Remove 'interrupt' or the address")]
     [InlineData("interrupt fn main() { }", 1, 11, "'main' cannot be an interrupt handler; give the handler another name")]
     public void Reports_errors(string source, int line, int column, string expected)
     {

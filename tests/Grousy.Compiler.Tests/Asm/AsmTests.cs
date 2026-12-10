@@ -485,7 +485,7 @@ public class AsmTests
 
     [Theory]
     [InlineData("fn main() { asm {\n lda #1 sta 2\n } }", 2, 9, "Expected the end of the line after the instruction, found 'sta'. Put each instruction on its own line")]
-    [InlineData("fn main() { asm {\n lda #1; sta 2\n } }", 2, 8, "';' is not used in assembly: write one instruction per line, and comments with //")]
+    [InlineData("fn main() { asm {\n lda #1; sta 2\n } }", 2, 8, "';' is not used in assembly. Write one instruction per line, and comments with //")]
     [InlineData("fn main() { asm {\n foo #1\n } }", 2, 2, "Unknown instruction 'foo'. Use a 6502 mnemonic such as lda, sta or jmp, or write a label as .name:")]
     [InlineData("fn main() { asm {\n loop:\n } }", 2, 2, "Labels in assembly start with '.'. Write .loop:")]
     [InlineData("fn main() { asm {\n .loop\n } }", 2, 7, "Expected ':' after the label, found end of line")]

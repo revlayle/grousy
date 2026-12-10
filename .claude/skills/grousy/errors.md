@@ -176,7 +176,7 @@ fn main() {
 ```
 
 ```text
-example.grousy:2:5: error: Local variable 'count' needs an initial value. Write one: var count: u8 = 0
+example.grousy:2:9: error: Local variable 'count' needs an initial value. Write one: var count: u8 = 0
 1 error
 ```
 
@@ -447,7 +447,7 @@ fn main() {
 ```
 
 ```text
-example.grousy:5:21: error: ';' is not used in assembly: write one instruction per line, and comments with //
+example.grousy:5:21: error: ';' is not used in assembly. Write one instruction per line, and comments with //
 1 error
 ```
 

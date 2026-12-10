@@ -287,7 +287,7 @@ public class AlignTests
     public void A_local_cannot_be_aligned()
     {
         var e = Error("fn main() {\n    var buf: [u8; 4] @ align(4)\n    buf[0] = 1\n}");
-        Expect.Message(e, 2, 5, "Only global variables and data can be aligned: a local's memory is shared with other functions' (spec 8.1). Move the variable out of the function");
+        Expect.Message(e, 2, 9, "Only global variables and data can be aligned: a local's memory is shared with other functions' (spec 8.1). Move the variable out of the function");
     }
 
     [Fact]

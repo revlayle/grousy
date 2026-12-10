@@ -105,7 +105,7 @@ public sealed class OffsetTests : TempFolderTest
     [InlineData("const K = offset(Enemy)", 5, 11, "offset() takes a struct type and one of its fields. Write e.g. offset(Enemy.hp)")]
     [InlineData("const K = offset(Enemy.hp, 1)", 5, 11, "offset() takes a struct type and one of its fields. Write e.g. offset(Enemy.hp)")]
     [InlineData("const fn f() -> int { return offset(Enemy.nope) }\nconst K = f()", 5, 42, "Struct 'Enemy' has no field 'nope' (called from line 6). Use one of its fields: kind, pos, vel, hp")]
-    [InlineData("fn offset() { }", 5, 1, "'offset' is a built-in function; choose another name")]
+    [InlineData("fn offset() { }", 5, 4, "'offset' is a built-in function; choose another name")]
     public void Errors(string source, int line, int column, string expected)
     {
         var e = Error(Structs + "const N = 3\n" + source + "\nfn main() { }");

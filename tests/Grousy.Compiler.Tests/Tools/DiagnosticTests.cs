@@ -117,9 +117,10 @@ public class DiagnosticTests
     [InlineData("var v: u8\nfn main() {\n    v = 300\n}", 3, 9, 12)]                 // a constant: its digits
     [InlineData("fn main() {\n    nosuch = 1\n}", 2, 5, 11)]                         // a name
     [InlineData("var a: u8\nfn main() {\n    a = a + true\n}", 3, 11, 17)]          // an operation: from its operator
-    [InlineData("var r: u8\nfn helper(x: u8) -> u8 {  \n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // a node over lines: its first line
-    [InlineData("var r: u8\nfn helper(x: u8) -> u8 { // note\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // ... without a comment at its end
-    [InlineData("var r: u8\nfn helper(x: u8) -> u8 { /* note */\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 {\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 4, 10)]   // a declaration: its name (question 220)
+    [InlineData("var r: u8\nfn main() {\n    indexed match r {  \n        _ => { r = 1 }\n    }\n}", 3, 13, 22)]   // a node over lines: its first line
+    [InlineData("var r: u8\nfn main() {\n    indexed match r { // note\n        _ => { r = 1 }\n    }\n}", 3, 13, 22)]   // ... without a comment at its end
+    [InlineData("var r: u8\nfn main() {\n    indexed match r { /* note */\n        _ => { r = 1 }\n    }\n}", 3, 13, 22)]
     public void A_range_covers_what_is_wrong(string source, int line, int column, int endColumn)
     {
         var d = Error(source);

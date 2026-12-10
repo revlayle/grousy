@@ -226,7 +226,7 @@ public class InlineTests
     [InlineData("interrupt inline fn f() { }\nfn main() { }", 1, 1, "'interrupt' goes before 'fn', e.g. 'interrupt fn raster() { ... }'; found 'inline'. Write 'interrupt fn' or remove 'interrupt'")]
     [InlineData("fn main() { inline fn f() { } }", 1, 13, "'inline fn' must be declared outside functions. Move it to the top level of the file")]
     [InlineData("inline fn main() { }", 1, 8, "'main' cannot be inline: nothing calls it. Remove 'inline'")]
-    [InlineData("inline fn f() @ $1000\nfn main() { }", 1, 8, "An inline function needs a body; '@ $addr' declares a routine that is already there. Remove 'inline' or the address")]
+    [InlineData("inline fn f() @ $1000\nfn main() { }", 1, 11, "An inline function needs a body; '@ $addr' declares a routine that is already there. Remove 'inline' or the address")]
     [InlineData("inline fn f() { }\nfn main() { asm {\n jsr f\n } }", 3, 6, "'f' is inline: it is copied into each Grousy caller and has no address of its own. Call it from Grousy, or remove 'inline'")]
     [InlineData("inline fn f() { g() }\ninline fn g() { f() }\nfn main() { f() }", 1, 8, "Recursion is not allowed: f -> g -> f. Use a loop instead, with an array as the stack if needed")]
     [InlineData("inline asm fn f() {\n var t: u8\n lda t\n var u: u8\n}\nfn main() { f() }", 4, 2, "'var' lines go at the start of an asm fn, before the first instruction. Move this line up")]

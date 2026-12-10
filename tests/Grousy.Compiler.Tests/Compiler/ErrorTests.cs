@@ -11,7 +11,7 @@ public class ErrorTests
     [InlineData("var x: u8\nvar y: u8\nfn main() { x = x * y }", 3, 19, "'*' only works on constants. Use a library function at run time (mul8, div8, ...), or shifts for powers of two")]
     [InlineData("var x: u8\nfn main() { x = x << x }", 2, 22, "The shift count must be a constant. Use shl8/shr8 for a variable count")]
     [InlineData("fn a() { b() }\nfn b() { a() }\nfn main() { a() }", 1, 1, "Recursion is not allowed: a -> b -> a. Use a loop instead, with an array as the stack if needed")]
-    [InlineData("fn f() -> u8 { if true { return 1 } }\nfn main() { }", 1, 1, "'f' can reach its end without returning a value. Add a 'return' at the end")]
+    [InlineData("fn f() -> u8 { if true { return 1 } }\nfn main() { }", 1, 4, "'f' can reach its end without returning a value. Add a 'return' at the end")]
     [InlineData("var w: u16\nvar b: u8\nfn main() { b = w }", 3, 17, "Expected u8, found u16. Convert with 'as u8'")]
     [InlineData("var s: i8\nvar u: u8\nvar r: u8\nfn main() { r = s + u }", 4, 19, "Cannot mix signed and unsigned (i8 and u8); convert one side with 'as'")]
     [InlineData("fn g() { }\nfn main() { for i in 0..10 using X { g() } }", 2, 13, "The loop body calls a function, which can change X. Remove 'using X', or call only routines that keep X")]
@@ -24,12 +24,12 @@ public class ErrorTests
     [InlineData("struct E { x: u8, hp: u8 }\nvar e: [E; 4]\nfn main() { for i in 0..8 { e[i].hp = 1 } }", 3, 31, "The loop reaches 7, past the end of 'e' (length 4). Make the loop stop before 4")]
     [InlineData("struct E { x: u8, hp: u8 }\nvar e: [E; 4]\nvar v: u8\nfn main() { for i in 0..=4 { v = e[i].x } }", 4, 36, "The loop reaches 4, past the end of 'e' (length 4). Make the loop stop before 4")]
     [InlineData("struct S { name: [u8; 4] }\nvar p: ptr S\nfn main() { for i in 0..6 { p.name[i] = 1 } }", 3, 36, "The loop reaches 5, past the end of 'p.name' (length 4). Make the loop stop before 4")]
-    [InlineData("fn main() { var x: u8 }", 1, 13, "Local variable 'x' needs an initial value. Write one: var x: u8 = 0")]
+    [InlineData("fn main() { var x: u8 }", 1, 17, "Local variable 'x' needs an initial value. Write one: var x: u8 = 0")]
     [InlineData("fn main() { x = 1 }", 1, 13, "'x' is not declared. Check the spelling, or declare it")]
     [InlineData("fn main() { var b: bool = 1 as bool }", 1, 29, "Numbers cannot be converted to bool; compare instead, e.g. 'x != 0'")]
     [InlineData("var b: u8\nvar c: u8\nfn main() { c = b[0] }", 3, 18, "Only arrays and pointers can be indexed. Use .lo or .hi for a byte of a 16-bit value")]
-    [InlineData("fn addr(x: u8) -> u8 { return x }\nfn main() { }", 1, 1, "'addr' is a built-in function; choose another name")]
-    [InlineData("fn len() { }\nfn main() { }", 1, 1, "'len' is a built-in function; choose another name")]
+    [InlineData("fn addr(x: u8) -> u8 { return x }\nfn main() { }", 1, 4, "'addr' is a built-in function; choose another name")]
+    [InlineData("fn len() { }\nfn main() { }", 1, 4, "'len' is a built-in function; choose another name")]
     public void Reports_errors(string source, int line, int column, string expected)
     {
         Expect.Error(source, line, column, expected);

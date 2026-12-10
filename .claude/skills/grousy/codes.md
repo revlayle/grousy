@@ -708,7 +708,7 @@ message has one, follows the problem.
 | E0700 | Labels in assembly start with '.'. Write .{}: |
 | E0701 | Unknown instruction '{}'. Use a 6502 mnemonic such as lda, sta or jmp, or write a label as .name: |
 | E0702 | Expected the end of the line after the instruction, found {}. Put each instruction on its own line |
-| E0703 | ';' is not used in assembly: write one instruction per line, and comments with // |
+| E0703 | ';' is not used in assembly. Write one instruction per line, and comments with // |
 | E0704 | An immediate operand is one byte, and an address has two. Write #name.lo or #name.hi |
 | E0705 | Expected x or y after ',', found '{}'. Write ',x' or ',y' |
 | E0706 | Expected {} in {}, found '{}'. Write {} |
