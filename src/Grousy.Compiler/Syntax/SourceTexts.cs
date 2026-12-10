@@ -13,16 +13,8 @@ internal static class SourceTexts
     /// <summary>Where the word, number, literal or operator that starts at <paramref name="pos"/> ends (exclusive); null when the text is not known.</summary>
     public static SourcePos? WordEnd(SourcePos pos)
     {
-        if (_files is null || !_files.TryGetValue(pos.File ?? "", out var file) || pos.Line < 1) return null;
-        var (text, starts) = file;
-        if (starts.Count == 0)
-        {
-            starts.Add(0);
-            for (int k = 0; k < text.Length; k++) if (text[k] == '\n') starts.Add(k + 1);
-        }
-        if (pos.Line > starts.Count) return null;
-        int i = starts[pos.Line - 1] + pos.Column - 1, j = i;
-        if (pos.Column < 1 || i >= text.Length || text[i] is '\n' or '\r') return null;
+        if (Find(pos) is not var (text, i)) return null;
+        int j = i;
         char c = text[i];
         if (char.IsLetter(c) || c == '_')
             while (j < text.Length && (char.IsLetterOrDigit(text[j]) || text[j] == '_')) j++;
@@ -38,5 +30,31 @@ internal static class SourceTexts
             while (j < text.Length && "+-*/<>=!&|^~".Contains(text[j])) j++;
         else j++;
         return pos with { Column = pos.Column + Math.Min(j, text.Length) - i };
+    }
+
+    /// <summary>Where the text of <paramref name="pos"/>'s line ends (exclusive), without the spaces at its end; null when the text is not known.</summary>
+    public static SourcePos? LineEnd(SourcePos pos)
+    {
+        if (Find(pos) is not var (text, i)) return null;
+        int j = text.IndexOf('\n', i);
+        if (j < 0) j = text.Length;
+        while (j > i && char.IsWhiteSpace(text[j - 1])) j--;
+        return pos with { Column = pos.Column + j - i };
+    }
+
+    /// <summary>The text of <paramref name="pos"/>'s file and the index of <paramref name="pos"/> in it; null when not known or not on a character of a line.</summary>
+    private static (string Text, int Index)? Find(SourcePos pos)
+    {
+        if (_files is null || !_files.TryGetValue(pos.File ?? "", out var file) || pos.Line < 1) return null;
+        var (text, starts) = file;
+        if (starts.Count == 0)
+        {
+            starts.Add(0);
+            for (int k = 0; k < text.Length; k++) if (text[k] == '\n') starts.Add(k + 1);
+        }
+        if (pos.Line > starts.Count) return null;
+        int i = starts[pos.Line - 1] + pos.Column - 1;
+        if (pos.Column < 1 || i >= text.Length || text[i] is '\n' or '\r') return null;
+        return (text, i);
     }
 }

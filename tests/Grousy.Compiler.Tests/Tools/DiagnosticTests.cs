@@ -117,6 +117,7 @@ public class DiagnosticTests
     [InlineData("var v: u8\nfn main() {\n    v = 300\n}", 3, 9, 12)]                 // a constant: its digits
     [InlineData("fn main() {\n    nosuch = 1\n}", 2, 5, 11)]                         // a name
     [InlineData("var a: u8\nfn main() {\n    a = a + true\n}", 3, 11, 17)]          // an operation: from its operator
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 {  \n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // a node over lines: its first line
     public void A_range_covers_what_is_wrong(string source, int line, int column, int endColumn)
     {
         var d = Error(source);

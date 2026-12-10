@@ -56,11 +56,12 @@ public sealed class CompileError(SourcePos pos, Message message) : Exception($"{
     public CompileError(SourcePos pos, string problem, string? fix, string code) : this(pos, new Message(problem, fix, code)) { }
 
     /// <summary>
-    /// An error at <paramref name="node"/>: its range runs to the node's end when that is on the same line (a
-    /// declaration or a block that spans lines gives only its start).
+    /// An error at <paramref name="node"/>: its range runs to the node's end when that is on the same line, else to
+    /// the end of the node's first line (a declaration or a block that spans lines).
     /// </summary>
     public CompileError(Node node, string problem, string? fix, string code) : this(node, new Message(problem, fix, code)) { }
-    public CompileError(Node node, Message message) : this(node.Pos, message) => End = OnLineOf(node.Pos, node.EndPos) ?? End;
+    public CompileError(Node node, Message message) : this(node.Pos, message) =>
+        End = OnLineOf(node.Pos, node.EndPos) ?? (node.EndPos?.Line > node.Pos.Line ? SourceTexts.LineEnd(node.Pos) : null) ?? End;
 
     /// <summary>An error at <paramref name="token"/>: its range is the token.</summary>
     public CompileError(Token token, string problem, string? fix, string code) : this(token, new Message(problem, fix, code)) { }
