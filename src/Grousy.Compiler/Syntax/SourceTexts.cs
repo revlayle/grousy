@@ -32,12 +32,22 @@ internal static class SourceTexts
         return pos with { Column = pos.Column + Math.Min(j, text.Length) - i };
     }
 
-    /// <summary>Where the text of <paramref name="pos"/>'s line ends (exclusive), without the spaces at its end; null when the text is not known.</summary>
+    /// <summary>
+    /// Where the text of <paramref name="pos"/>'s line ends (exclusive), before a comment that starts outside a string
+    /// and without the spaces at its end; null when the text is not known.
+    /// </summary>
     public static SourcePos? LineEnd(SourcePos pos)
     {
         if (Find(pos) is not var (text, i)) return null;
-        int j = text.IndexOf('\n', i);
-        if (j < 0) j = text.Length;
+        int j = i;
+        char quote = '\0';
+        for (; j < text.Length && text[j] != '\n'; j++)
+        {
+            char c = text[j];
+            if (quote != '\0') { if (c == '\\' && j + 1 < text.Length && text[j + 1] != '\n') j++; else if (c == quote) quote = '\0'; }
+            else if (c is '"' or '\'') quote = c;
+            else if (c == '/' && j + 1 < text.Length && text[j + 1] is '/' or '*') break;
+        }
         while (j > i && char.IsWhiteSpace(text[j - 1])) j--;
         return pos with { Column = pos.Column + j - i };
     }

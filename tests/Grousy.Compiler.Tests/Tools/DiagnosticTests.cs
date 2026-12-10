@@ -118,10 +118,22 @@ public class DiagnosticTests
     [InlineData("fn main() {\n    nosuch = 1\n}", 2, 5, 11)]                         // a name
     [InlineData("var a: u8\nfn main() {\n    a = a + true\n}", 3, 11, 17)]          // an operation: from its operator
     [InlineData("var r: u8\nfn helper(x: u8) -> u8 {  \n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // a node over lines: its first line
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 { // note\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // ... without a comment at its end
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 { /* note */\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]
     public void A_range_covers_what_is_wrong(string source, int line, int column, int endColumn)
     {
         var d = Error(source);
         Assert.Equal((line, column, line, endColumn), (d.Line, d.Column, d.EndLine, d.EndColumn));
+    }
+
+    [Theory]
+    [InlineData("x = \"a//b\" // note", 11)]        // a comment mark inside a string is text
+    [InlineData("x = 'a\\'//' /* note */", 12)]     // ... after an escaped quote too
+    [InlineData("x = \"open\\", 11)]               // an unclosed string ends with its line
+    public void A_line_ends_before_its_comment(string line, int endColumn)
+    {
+        SourceTexts.Add("line-end.grousy", line + "\nnext");
+        Assert.Equal(endColumn, SourceTexts.LineEnd(new SourcePos(1, 1, "line-end.grousy"))?.Column);
     }
 
     [Fact]
