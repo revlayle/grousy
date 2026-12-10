@@ -171,7 +171,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
             string file = Workspace.Normalize(e.Pos.File ?? check.Main);
             if (check.Synthetic && !check.Files.Any(f => Workspace.SamePath(f, file))) continue;   // the made-up main file's
             if (!byFile.TryGetValue(file, out var list)) byFile[file] = list = [];
-            list.Add(Diagnostic(e));
+            list.Add((JsonNode)Diagnostic(e));
         }
         if (_reported.TryGetValue(key, out var before))
             foreach (string file in before) byFile.TryAdd(file, []);
@@ -244,7 +244,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         {
             var parameter = new JsonObject { ["label"] = new JsonArray(start, end) };
             if (doc is not null) parameter["documentation"] = new JsonObject { ["kind"] = "markdown", ["value"] = doc };
-            parameters.Add(parameter);
+            parameters.Add((JsonNode)parameter);
         }
         var info = new JsonObject { ["label"] = signature.Label, ["parameters"] = parameters };
         if (!string.IsNullOrEmpty(signature.Doc)) info["documentation"] = new JsonObject { ["kind"] = "markdown", ["value"] = signature.Doc };

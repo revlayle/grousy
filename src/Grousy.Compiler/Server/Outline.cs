@@ -25,7 +25,7 @@ public static class Outline
                 StructDecl s => Symbol(s.Name, Struct, s, children: s.Fields.Select(f => Symbol(f.Name, Field, f, f.Pos, f.Name.Length))),
                 _ => null,
             };
-            if (symbol is not null) symbols.Add(symbol);
+            if (symbol is not null) symbols.Add((JsonNode)symbol);
         }
         return symbols;
     }

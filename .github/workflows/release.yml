@@ -1,7 +1,7 @@
 # The release downloads (roadmap: release package, release follow-up). On a pushed tag v*: the whole suite on
 # Linux and the tests that touch the machine on Windows and macOS, a self-contained, trimmed single file for each
 # machine zipped with lib/, the Grousy skill (skills/grousy/), README.md and LICENSE, each zip
-# unpacked and tried on its own machine, then a draft release with the zips. Nothing is published: the
+# unpacked and tried on its own machine, the VS Code extension's .vsix, then a draft release with the zips and the .vsix. Nothing is published: the
 # developer reads the draft and publishes it. Run by hand (workflow_dispatch), it makes the zips (as the
 # run's artifacts) without a release, to try it before tagging.
 name: Release
@@ -114,6 +114,8 @@ jobs:
           "$g" --target nes src/nes/main.grousy -o smashy-smashy.nes > /dev/null
           for f in smashy-smashy.prg smashy-smashy.xex smashy-smashy.system attract.bin smashy-smashy.nes; do test -s "$f"; done
           "$g" --json --target c64 src/main.grousy -o smashy-smashy.prg | grep -q '"ok": true'
+          # The language server answers initialize, and stops at the end of its input.
+          printf 'Content-Length: 58\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | "$g" lsp | grep -q '"hoverProvider":true'
           ls -la
 
       - uses: actions/upload-artifact@v7
@@ -122,9 +124,37 @@ jobs:
           path: dist/${{ steps.version.outputs.name }}.zip
           if-no-files-found: error
 
+  # The VS Code extension (editors/vscode), as a .vsix with the release's version; not published to the Marketplace.
+  vscode:
+    name: VS Code extension
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Build the .vsix
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"
+          else v="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Directory.Build.props)"; fi
+          mkdir dist
+          cd editors/vscode
+          npm ci
+          npm version "$v" --no-git-tag-version --allow-same-version
+          npx tsc -p ./
+          npx vsce package --out "../../dist/grousy-$v.vsix"
+          echo "name=grousy-$v-vscode" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.name }}
+          path: dist/*.vsix
+          if-no-files-found: error
+
   release:
     name: Draft release
-    needs: package
+    needs: [package, vscode]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -139,5 +169,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.vsix --draft --verify-tag \
             --title "Grousy ${GITHUB_REF_NAME#v}" --notes-file "docs/release-notes/$GITHUB_REF_NAME.md"

@@ -1,0 +1,53 @@
+using System.Text.Json;
+using System.Xml.Linq;
+using Grousy.Compiler.Syntax;
+
+namespace Grousy.Compiler.Tests;
+
+/// <summary>
+/// The VS Code extension (spec 13, M28b, <c>editors/vscode/</c>): what in it must agree with the compiler. Its
+/// TypeScript is checked by hand in VS Code; these check its data.
+/// </summary>
+public class EditorTests
+{
+    private static readonly string Root = Path.GetDirectoryName(ValidationTests.FindRepositoryFolder("src"))!;
+    private static readonly string Extension = Path.Combine(Root, "editors", "vscode");
+
+    private static JsonElement Package() => JsonDocument.Parse(File.ReadAllText(Path.Combine(Extension, "package.json"))).RootElement;
+
+    [Fact]
+    public void The_extensions_version_is_the_compilers()
+    {
+        string version = XDocument.Load(Path.Combine(Root, "src", "Directory.Build.props")).Descendants("Version").Single().Value;
+        Assert.Equal(version, Package().GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public void The_target_setting_lists_every_platform()
+    {
+        var target = Package().GetProperty("contributes").GetProperty("configuration").GetProperty("properties").GetProperty("grousy.target");
+        var names = target.GetProperty("enum").EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString());
+        Assert.Equal(Platform.All.Select(p => p.Name), names);
+    }
+
+    /// <summary>Each keyword, and each word that is a keyword only in its place (<c>memory</c>, <c>step</c>, <c>default target</c>), is coloured.</summary>
+    [Fact]
+    public void The_grammar_colours_every_keyword()
+    {
+        string grammar = File.ReadAllText(Path.Combine(Extension, "syntaxes", "grousy.tmLanguage.json"));
+        JsonDocument.Parse(grammar);
+        var keywords = Enum.GetValues<TokenKind>().Where(Lexer.IsKeyword).Select(k => k.ToString().ToLowerInvariant())
+            .Concat(typeof(Word).GetFields().Where(f => f.IsLiteral && (string)f.GetRawConstantValue()! != Word.Discard).Select(f => (string)f.GetRawConstantValue()!));
+        Assert.Empty(keywords.Where(k => !System.Text.RegularExpressions.Regex.IsMatch(grammar, $@"[(|]{k}[|)]")));
+    }
+
+    [Fact]
+    public void The_release_workflow_builds_the_vsix_and_attaches_it()
+    {
+        string workflow = File.ReadAllText(Path.Combine(Root, ".github", "workflows", "release.yml"));
+        Assert.Contains("cd editors/vscode", workflow);
+        Assert.Contains("npx vsce package", workflow);
+        Assert.Contains("dist/*.zip dist/*.vsix --draft", workflow);
+        Assert.Contains("\"$g\" lsp", workflow);
+    }
+}
