@@ -58,9 +58,11 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
                 if (!known) Respond(id, error: new JsonObject { ["code"] = -32601, ["message"] = $"'{method}' is not supported." });
                 else Respond(id, result);
             }
-            catch (Exception e) when (id is not null)
+            catch (Exception e)
             {
-                Respond(id, error: new JsonObject { ["code"] = -32603, ["message"] = e.Message });
+                // A bug in the compiler: the request fails, or the notification is dropped; the server goes on.
+                if (id is not null) Respond(id, error: new JsonObject { ["code"] = -32603, ["message"] = e.Message });
+                else Log($"Internal error in {method} ({e.GetType().Name}): {e.Message}");
             }
         }
     }
@@ -76,9 +78,12 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
             foreach (string path in paths)
             {
                 if (_workspace.Open(path) is null) continue;
-                var (main, platform, synthetic) = _workspace.ProgramOf(path);
-                if (!done.Add(main + "|" + platform.Name)) continue;
-                Publish(_workspace.Check(main, platform, synthetic));
+                try
+                {
+                    var (main, platform, synthetic) = _workspace.ProgramOf(path);
+                    if (done.Add(main + "|" + platform.Name)) Publish(_workspace.Check(main, platform, synthetic));
+                }
+                catch (Exception e) { Log($"Internal error checking {path} ({e.GetType().Name}): {e.Message}"); }
             }
         }
     }
@@ -262,6 +267,9 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         else message["result"] = result;
         send(message);
     }
+
+    /// <summary>A message for the editor's output panel (window/logMessage, type 1: an error).</summary>
+    private void Log(string text) => send(Notification("window/logMessage", new JsonObject { ["type"] = 1, ["message"] = text }));
 
     private static JsonObject Notification(string method, JsonObject p) => new() { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = p };
 }
