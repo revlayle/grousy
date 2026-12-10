@@ -63,7 +63,7 @@ public sealed class CheckTests : TempFolderTest
         var result = GrousyCompiler.Check("fn main() {\n    var temp: u8 = 3\n}\n");
         Assert.True(result.Ok);
         Assert.Empty(result.Errors);
-        Assert.Equal(["2:5: 'temp' is never used. Remove it, or start its name with '_' to keep it"], result.Warnings.Select(Line));
+        Assert.Equal(["2:9: 'temp' is never used. Remove it, or start its name with '_' to keep it"], result.Warnings.Select(Line));
 
         var strict = GrousyCompiler.Check("fn main() {\n    var temp: u8 = 3\n}\n", warnings: WarningMode.AsErrors);
         Assert.False(strict.Ok);

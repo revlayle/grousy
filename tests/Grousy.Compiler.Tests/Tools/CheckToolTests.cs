@@ -76,7 +76,7 @@ public sealed class CheckToolTests : TempFolderTest
         string path = Write("var out: u8\nfn main() {\n var unused: u8 = 1\n out = 7\n}\n");
         var (code, _, error) = Grousy("--check", path);
         Assert.Equal(0, code);
-        Assert.Equal($"{path}:3:2: warning: 'unused' is never used. Remove it, or start its name with '_' to keep it{Environment.NewLine}1 warning", error.Trim());
+        Assert.Equal($"{path}:3:6: warning: 'unused' is never used. Remove it, or start its name with '_' to keep it{Environment.NewLine}1 warning", error.Trim());
 
         Assert.Equal((0, ""), (Grousy("--check", "--no-warnings", path) is var off ? (off.Code, off.Error) : default));
         var strict = Grousy("--check", "--warnings-as-errors", path);

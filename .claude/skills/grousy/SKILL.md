@@ -267,8 +267,8 @@ fn main() {
 
 ```text
 tidy.grousy:2:8: warning: 'text' is imported but not used. Remove the import
-tidy.grousy:6:1: warning: 'old_draw' is never used. Remove it, or start its name with '_' to keep it
-tidy.grousy:9:5: warning: 'temp' is never used. Remove it, or start its name with '_' to keep it
+tidy.grousy:6:4: warning: 'old_draw' is never used. Remove it, or start its name with '_' to keep it
+tidy.grousy:9:9: warning: 'temp' is never used. Remove it, or start its name with '_' to keep it
 tidy.grousy:10:9: warning: 'i' is never used. Write '_' as the loop variable
 tidy.grousy:12:5: warning: This statement is never reached, since the 'return' on line 11 ends the function. Remove it
 5 warnings

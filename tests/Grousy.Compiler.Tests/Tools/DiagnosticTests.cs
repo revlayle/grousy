@@ -161,7 +161,7 @@ public class DiagnosticTests
         var w = Assert.Single(GrousyCompiler.Compile("fn main() { var unused: u8 = 1 }").Warnings);
         var d = Diagnostic.From(w, "game.grousy");
         Assert.Matches("^W[0-9]{4}$", d.Code);
-        Assert.Equal((1, 13, 1, 16), (d.Line, d.Column, d.EndLine, d.EndColumn));
+        Assert.Equal((1, 17, 1, 23), (d.Line, d.Column, d.EndLine, d.EndColumn));
     }
 
     [Fact]

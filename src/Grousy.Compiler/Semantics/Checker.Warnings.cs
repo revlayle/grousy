@@ -55,19 +55,20 @@ public sealed partial class Checker
             WarnDocTags(syntax, (tag, problem, fix, code) => warnings.Add(new CompileError(tag.Pos, new Message(problem, fix, code)) { IsWarning = true, End = tag.End }));
 
             // Unused declarations: private ones of a module, any of the main file.
-            var declarations = syntax.Consts.Select(c => (c.Name, c.Pos, Fixed: false))
-                .Concat(syntax.Globals.Select(g => (g.Name, g.Pos, Fixed: g.Placement.Kind is not (PlacementKind.None or PlacementKind.Align))))
-                .Concat(syntax.Functions.Select(f => (f.Name, f.Pos, Fixed: false)))
-                .Concat(syntax.ConstFns.Select(f => (f.Name, f.Pos, Fixed: false)))
-                .Concat(syntax.Structs.Select(s => (s.Name, s.Pos, Fixed: false)))
-                .Concat(syntax.Encodings.Select(e => (e.Name, e.Pos, Fixed: false)));
-            foreach (var (name, pos, isFixed) in declarations)
+            var declarations = syntax.Consts.Select(c => (c.Name, Node: (Node)c, Fixed: false))
+                .Concat(syntax.Globals.Select(g => (g.Name, Node: (Node)g, Fixed: g.Placement.Kind is not (PlacementKind.None or PlacementKind.Align))))
+                .Concat(syntax.Functions.Select(f => (f.Name, Node: (Node)f, Fixed: false)))
+                .Concat(syntax.ConstFns.Select(f => (f.Name, Node: (Node)f, Fixed: false)))
+                .Concat(syntax.Structs.Select(s => (s.Name, Node: (Node)s, Fixed: false)))
+                .Concat(syntax.Encodings.Select(e => (e.Name, Node: (Node)e, Fixed: false)));
+            foreach (var (name, node, isFixed) in declarations)
             {
                 if (!module.IsMain && !syntax.PrivateNames.Contains(name)) continue;
                 if (name.StartsWith('_') || isFixed || module.IsMain && name == "main") continue;
-                if (module.Scope.GetValueOrDefault(name) is not { } symbol || symbol is ErrorSymbol || symbol.Pos != pos) continue;
+                if (module.Scope.GetValueOrDefault(name) is not { } symbol || symbol is ErrorSymbol || symbol.Pos != node.Pos) continue;
                 if (_named.Contains(symbol) || symbol is FunctionSymbol f && exports.Contains(f) || module.IsMain && _namedInParameterValues.Contains(name)) continue;
-                Warn(pos, $"'{name}' is never used.", "Remove it, or start its name with '_' to keep it", "W0009");
+                // At the declaration's name (question 220).
+                Warn(node.NameToken?.Pos ?? node.Pos, $"'{name}' is never used.", "Remove it, or start its name with '_' to keep it", "W0009");
             }
 
             // Unused imports. One that sets module parameters is used by the module itself; one that places
@@ -188,11 +189,11 @@ public sealed partial class Checker
             {
                 case VarDecl v:
                     Children(v);
-                    Add(v.Name, v.Pos, warned: true, symbol: v.Symbol);
+                    Add(v.Name, v.NameToken?.Pos ?? v.Pos, warned: true, symbol: v.Symbol);
                     break;
                 case ConstDecl c:
                     Children(c);
-                    Add(c.Name, c.Pos, warned: true);
+                    Add(c.Name, c.NameToken?.Pos ?? c.Pos, warned: true);
                     break;
                 case AssignStmt a:
                     Write(a.Target);
