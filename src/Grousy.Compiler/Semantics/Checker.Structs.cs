@@ -19,7 +19,7 @@ public sealed partial class Checker
     private void DeclareStruct(StructDecl decl)
     {
         if (decl.Name is "u8" or "i8" or "u16" or "i16" or "bool" or "ptr")
-            throw new CompileError(decl.Pos, $"'{decl.Name}' is a built-in type; choose another name");
+            throw new CompileError(decl, $"'{decl.Name}' is a built-in type;", "Choose another name", "E0512");
         Declare(new StructSymbol(_module.Qualify(decl.Name), decl.Pos, decl) { Module = _module }, decl.Name);
     }
 
@@ -35,39 +35,39 @@ public sealed partial class Checker
             return;
         }
         if (s.LayoutState == 1)
-            throw new CompileError(s.Pos, $"Struct '{s.Name}' contains itself, so its size would be endless. Use a pointer: ptr {s.Name}");
+            throw new CompileError(s.Pos, $"Struct '{s.Name}' contains itself, so its size would be endless.", $"Use a pointer: ptr {s.Name}", "E0513");
         s.LayoutState = 1;
         try
         {
             var decl = s.Declaration;
-            if (decl.Fields.Count == 0) throw new CompileError(decl.Pos, $"Struct '{s.Name}' has no fields. Add at least one field");
+            if (decl.Fields.Count == 0) throw new CompileError(decl, $"Struct '{s.Name}' has no fields.", "Add at least one field", "E0514");
 
             int next = 0;
             foreach (var f in decl.Fields)
             {
                 if (f.Name != "_" && s.Field(f.Name) is { } twice)
-                    throw new CompileError(f.Pos, $"Field '{f.Name}' is declared twice in '{s.Name}' (first at {twice.Pos}). Rename one of them");
+                    throw new CompileError(f, $"Field '{f.Name}' is declared twice in '{s.Name}' (first at {twice.Pos}).", "Rename one of them", "E0515");
                 var type = ResolveType(f.Type);
                 if (type.IsArray && type.Element!.IsStruct)
-                    throw new CompileError(f.Pos, "A field that is an array of structs is not supported yet. Use an array of structs outside the struct, or a pointer");
+                    throw new CompileError(f, "A field that is an array of structs is not supported yet.", "Use an array of structs outside the struct, or a pointer", "E0516");
                 int offset = next;
                 if (f.Offset is not null)
                 {
                     CheckExpr(f.Offset);
                     if (f.Offset.ConstValue is not long o)
-                        throw new CompileError(f.Offset.Pos, "A field offset must be known at compile time. Use a number or a constant");
-                    if (o < 0 || o > 0xFFFF) throw new CompileError(f.Offset.Pos, $"Field offset {o} is outside memory. Use an offset from 0 to $FFFF");
+                        throw new CompileError(f.Offset, "A field offset must be known at compile time.", "Use a number or a constant", "E0517");
+                    if (o < 0 || o > 0xFFFF) throw new CompileError(f.Offset, $"Field offset {o} is outside memory.", "Use an offset from 0 to $FFFF", "E0518");
                     offset = (int)o;
                 }
                 foreach (var other in s.Fields)
                     if (offset < other.Offset + other.Type.Size && other.Offset < offset + type.Size)
-                        throw new CompileError(f.Pos,
-                            $"Field '{f.Name}' (offset {offset}, {type.Size} byte(s)) overlaps field '{other.Name}' (offset {other.Offset}, {other.Type.Size} byte(s)). Move one with '@ offset'");
+                        throw new CompileError(f,
+                            $"Field '{f.Name}' (offset {offset}, {type.Size} byte(s)) overlaps field '{other.Name}' (offset {other.Offset}, {other.Type.Size} byte(s)).", "Move one with '@ offset'", "E0519");
                 s.Fields.Add(new StructField(f.Name, f.Pos, type, offset));
                 next = offset + type.Size;
                 s.Size = Math.Max(s.Size, next);
             }
-            if (s.Size > 0xFFFF) throw new CompileError(decl.Pos, $"Struct '{s.Name}' is {s.Size} bytes, more than memory. Make its fields smaller");
+            if (s.Size > 0xFFFF) throw new CompileError(decl, $"Struct '{s.Name}' is {s.Size} bytes, more than memory.", "Make its fields smaller", "E0520");
             s.LayoutState = 2;
         }
         catch (Exception e) when (e is CompileError or FollowOnError)
@@ -120,9 +120,9 @@ public sealed partial class Checker
         }
 
         if (m.Member == "_")
-            throw new CompileError(m.Pos, $"'_' is padding in struct '{s.Name}': it takes space but has no name, so it cannot be read or written. Give the field a name to use it");
+            throw new CompileError(m, $"'_' is padding in struct '{s.Name}': it takes space but has no name, so it cannot be read or written.", "Give the field a name to use it", "E0521");
         var field = s.Field(m.Member)
-            ?? throw new CompileError(m.Pos, $"Struct '{s.Name}' has no field '{m.Member}'. Use one of its fields: {string.Join(", ", s.Fields.Where(f => f.Name != "_").Select(f => f.Name))}");
+            ?? throw new CompileError(m, $"Struct '{s.Name}' has no field '{m.Member}'.", $"Use one of its fields: {string.Join(", ", s.Fields.Where(f => f.Name != "_").Select(f => f.Name))}", "E0522");
         var type = field.Type;
         m.Type = type;
         var at = place with { Offset = place.Offset + field.Offset };
@@ -166,7 +166,7 @@ public sealed partial class Checker
             {
                 int last = at.Offset + (type.Size == 2 ? secondByte : 0);
                 if (last > 255)
-                    throw new CompileError(pos, $"'{name}' is at offset {last} of the struct; through a pointer, (p),y reaches offsets 0 to 255. Move the pointer to the field first: p + offset(T.field)");
+                    throw new CompileError(pos, $"'{name}' is at offset {last} of the struct; through a pointer, (p),y reaches offsets 0 to 255.", "Move the pointer to the field first: p + offset(T.field)", "E0523");
                 var zero = new NumberExpr(pos, 0) { Type = GrousyType.U8, ConstValue = 0 };
                 return new IndexExpr(pos, at.Pointer!, zero) { Type = type, Offset = at.Offset, SecondByte = secondByte };
             }
@@ -188,11 +188,9 @@ public sealed partial class Checker
         if (at.Kind is PlaceKind.Table or PlaceKind.Records)
         {
             if (ix.Index.ConstValue is not long j)
-                throw new CompileError(ix.Index.Pos, at.Kind == PlaceKind.Table
-                    ? "An array field in an array of structs needs a constant index, since a variable one would need a multiply. Declare the array 'linear' and step through it with a pointer"
-                    : "An array field in an array of structs needs a constant index, since the record's offset is already in the index register. Use a pointer to step through the array");
+                throw new CompileError(ix.Index, at.Kind == PlaceKind.Table ? new Message("An array field in an array of structs needs a constant index, since a variable one would need a multiply.", "Declare the array 'linear' and step through it with a pointer", "E0524") : new Message("An array field in an array of structs needs a constant index, since the record's offset is already in the index register.", "Use a pointer to step through the array", "E0525"));
             if (j >= array.Length)
-                throw new CompileError(ix.Index.Pos, $"Index {j} is past the end of '{name}' (length {array.Length}). Use an index below {array.Length}");
+                throw new CompileError(ix.Index, $"Index {j} is past the end of '{name}' (length {array.Length}).", $"Use an index below {array.Length}", "E0526");
             ix.Lowered = LowerScalar(ix.Pos, at with { Offset = at.Offset + (int)j }, element, $"{name}[{j}]", secondByte: array.Length);
             return true;
         }
@@ -202,12 +200,12 @@ public sealed partial class Checker
         if (ix.Index.ConstValue is long ci)
         {
             if (ci >= array.Length)
-                throw new CompileError(ix.Index.Pos, $"Index {ci} is past the end of '{name}' (length {array.Length}). Use an index below {array.Length}");
+                throw new CompileError(ix.Index, $"Index {ci} is past the end of '{name}' (length {array.Length}).", $"Use an index below {array.Length}", "E0527");
             last = at.Offset + (int)ci + (element.Size == 2 ? array.Length : 0);
         }
         CheckLoopIndex(ix.Index, name, array.Length);
         if (last > 255)
-            throw new CompileError(ix.Pos, $"'{name}' reaches offset {last} of the struct; through a pointer, (p),y reaches offsets 0 to 255. Move the pointer to the field first: p + offset(T.field)");
+            throw new CompileError(ix, $"'{name}' reaches offset {last} of the struct; through a pointer, (p),y reaches offsets 0 to 255.", "Move the pointer to the field first: p + offset(T.field)", "E0528");
         ix.Lowered = new IndexExpr(ix.Pos, at.Pointer!, ix.Index)
         {
             Type = element,
@@ -222,7 +220,7 @@ public sealed partial class Checker
     private void CheckRecordIndex(IndexExpr ix, VariableSymbol arr)
     {
         if (ix.Index.ConstValue is long idx && idx >= arr.Type.Length)
-            throw new CompileError(ix.Index.Pos, $"Index {idx} is past the end of '{arr.Name}' (length {arr.Type.Length}). Use an index below {arr.Type.Length}");
+            throw new CompileError(ix.Index, $"Index {idx} is past the end of '{arr.Name}' (length {arr.Type.Length}).", $"Use an index below {arr.Type.Length}", "E0529");
         CheckLoopIndex(ix.Index, arr.Name, arr.Type.Length);
         var element = arr.Type.Element!;
         ix.Type = element;
@@ -239,8 +237,8 @@ public sealed partial class Checker
         }
         int size = element.Size;
         if (arr.Type.Size > 256)
-            throw new CompileError(ix.Pos,
-                $"'{arr.Name}' is {arr.Type.Size} bytes, more than the 256 an 8-bit offset reaches, so it cannot be indexed with a variable. Use a pointer to step through it: p = p + sizeof({element})");
+            throw new CompileError(ix,
+                $"'{arr.Name}' is {arr.Type.Size} bytes, more than the 256 an 8-bit offset reaches, so it cannot be indexed with a variable.", $"Use a pointer to step through it: p = p + sizeof({element})", "E0530");
         var u8 = GrousyType.U8;
         Expr offset;
         if (arr.IsIndexed)
@@ -263,9 +261,8 @@ public sealed partial class Checker
         else
         {
             int next = size < 4 ? 4 : size < 8 ? 8 : 16;
-            throw new CompileError(ix.Pos,
-                $"'{arr.Name}' has records of {size} bytes, and a variable index into a linear array needs 1, 2, 4 or 8. " +
-                $"Add '_' fields to {element} to make it {next} bytes (e.g. _: [u8; {next - size}]), or declare the array 'indexed var {arr.Name}' to use a table of {arr.Type.Length} bytes");
+            throw new CompileError(ix,
+                $"'{arr.Name}' has records of {size} bytes, and a variable index into a linear array needs 1, 2, 4 or 8.", $"Add '_' fields to {element} to make it {next} bytes (e.g. _: [u8; {next - size}]), or declare the array 'indexed var {arr.Name}' to use a table of {arr.Type.Length} bytes", "E0531");
         }
         ix.Place = new StructPlace(PlaceKind.Records, 0, Base: arr, Index: offset);
     }
@@ -313,7 +310,7 @@ public sealed partial class Checker
             at = m.Target;
         }
         if (at is not NameExpr root || parts.Count == 0)
-            throw new CompileError(c.Pos, "offset() takes a struct type and one of its fields. Write e.g. offset(Enemy.hp)");
+            throw new CompileError(c, "offset() takes a struct type and one of its fields.", "Write e.g. offset(Enemy.hp)", "E0532");
         parts.Insert(0, (root.Name, root.Pos));
         // The type is the first name, or a module's struct: the first two.
         int fields = 1;
@@ -324,17 +321,17 @@ public sealed partial class Checker
         if (type is not StructSymbol s)
             throw type is null && !_module.Imports.ContainsKey(root.Name) && root.Name is not ("u8" or "i8" or "u16" or "i16" or "bool")
                 ? NotDeclared(root.Name, root.Pos)
-                : new CompileError(root.Pos, $"'{typeName}' is not a struct type. Use offset() with a struct type and one of its fields, e.g. offset(Enemy.hp)");
+                : new CompileError(root, $"'{typeName}' is not a struct type.", "Use offset() with a struct type and one of its fields, e.g. offset(Enemy.hp)", "E0533");
         long offset = 0;
         StructSymbol? current = s;
         foreach (var (name, pos) in parts.Skip(fields))
         {
             if (current is null)
-                throw new CompileError(pos, $"'{typeName}' is not a struct, so it has no field '{name}'. Remove '.{name}'");
+                throw new CompileError(pos, $"'{typeName}' is not a struct, so it has no field '{name}'.", $"Remove '.{name}'", "E0534");
             LayOut(current);
             var field = name == "_" ? null : current.Field(name);
             if (field is null)
-                throw new CompileError(pos, $"Struct '{current.Name}' has no field '{name}'. Use one of its fields: {string.Join(", ", current.Fields.Where(f => f.Name != "_").Select(f => f.Name))}");
+                throw new CompileError(pos, $"Struct '{current.Name}' has no field '{name}'.", $"Use one of its fields: {string.Join(", ", current.Fields.Where(f => f.Name != "_").Select(f => f.Name))}", "E0535");
             offset += field.Offset;
             typeName += $".{name}";
             current = field.Type.Struct;

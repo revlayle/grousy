@@ -33,7 +33,7 @@ public class LanguageServerTests
     public void Doc_comments_go_to_the_next_token()
     {
         var tokens = Lexer.Tokenize("/// First line.\n///Second.\n//// not a doc comment\n// nor this\nfn f() { }\nvar x: u8");
-        Assert.Equal("First line.\nSecond.", tokens[0].Doc);
+        Assert.Equal("First line.\nSecond.", tokens[0].Doc!.Text);
         Assert.All(tokens.Skip(1), t => Assert.Null(t.Doc));
     }
 
@@ -102,10 +102,10 @@ public class LanguageServerTests
             fn other() { }
             """;
         var program = Parser.Parse(source);
-        Assert.Equal("The width.", program.Consts[0].Doc);
-        Assert.Equal("A point.", program.Structs[0].Doc);
-        Assert.Equal("The cursor.\nTwo lines.", program.Globals[0].Doc);
-        Assert.Equal("Starts.", program.Functions[0].Doc);
+        Assert.Equal("The width.", program.Consts[0].Doc!.Text);
+        Assert.Equal("A point.", program.Structs[0].Doc!.Text);
+        Assert.Equal("The cursor.\nTwo lines.", program.Globals[0].Doc!.Text);
+        Assert.Equal("Starts.", program.Functions[0].Doc!.Text);
         Assert.Null(program.Functions[1].Doc);
     }
 

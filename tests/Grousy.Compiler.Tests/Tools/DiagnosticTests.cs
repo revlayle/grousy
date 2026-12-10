@@ -61,17 +61,24 @@ public class DiagnosticTests
         Assert.Contains("')'", d.Message);
     }
 
+    /// <summary>A message's parts make its text (M28a): the fix after the problem's '.', or after its ';' with a small letter.</summary>
     [Theory]
-    [InlineData("Something is wrong", "Something is wrong", null)]
-    [InlineData("A is wrong. It is bad. Write b instead", "A is wrong. It is bad.", "Write b instead")]
-    [InlineData("Use 'a.b' here", "Use 'a.b' here", null)]
-    [InlineData("x.y is wrong. remove it", "x.y is wrong.", "Remove it")]
-    public void Split_finds_the_first_sentence_with_a_fix(string text, string message, string? suggestion)
+    [InlineData("Something is wrong", null, "Something is wrong", "Something is wrong")]
+    [InlineData("A is wrong. It is bad.", "Write b instead", "A is wrong. It is bad. Write b instead", "A is wrong. It is bad.")]
+    [InlineData("x is wrong;", "Use y", "x is wrong; use y", "x is wrong")]
+    public void A_messages_parts_make_its_text(string problem, string? fix, string text, string shown)
     {
-        var (m, s) = Diagnostic.Split(text);
-        Assert.Equal(message, m);
-        Assert.Equal(suggestion, s);
+        var m = new Syntax.Message(problem, fix, "E0001");
+        Assert.Equal(text, m.Text);
+        Assert.Equal(shown, m.Shown);
     }
+
+    [Theory]
+    [InlineData("Use another", true)]
+    [InlineData("Write 'n += 1'", true)]
+    [InlineData("Usually fine", false)]
+    [InlineData("use another", false)]
+    public void A_fix_starts_with_a_fix_verb(string fix, bool starts) => Assert.Equal(starts, Diagnostic.StartsWithFixVerb(fix));
 
     [Fact]
     public void The_json_of_an_error()
@@ -89,6 +96,82 @@ public class DiagnosticTests
         Assert.Equal("error", e.GetProperty("severity").GetString());
         Assert.Equal("'match' on a 16-bit value is not supported yet.", e.GetProperty("message").GetString());
         Assert.Equal("Match on .lo or .hi, or use if / else if", e.GetProperty("suggestion").GetString());
+    }
+
+    /// <summary>M28a: three fields after the others, which keep their names and order: the range's end and the code.</summary>
+    [Fact]
+    public void The_json_of_an_error_ends_with_its_range_and_its_code()
+    {
+        var d = Error("var total: u16\nvar small: u8\nfn main() {\n    small = total\n}");
+        using var doc = JsonDocument.Parse(Diagnostic.ToJson(false, [], null, [d]));
+        var e = doc.RootElement.GetProperty("diagnostics")[0];
+        Assert.Equal(["file", "line", "column", "severity", "message", "suggestion", "calledFrom", "endLine", "endColumn", "code"],
+            e.EnumerateObject().Select(p => p.Name));
+        // 'total' at column 13: the range ends after its last character.
+        Assert.Equal((4, 13, 4, 18), (e.GetProperty("line").GetInt32(), e.GetProperty("column").GetInt32(),
+            e.GetProperty("endLine").GetInt32(), e.GetProperty("endColumn").GetInt32()));
+        Assert.Matches("^E[0-9]{4}$", e.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("var v: u8\nfn main() {\n    v = 300\n}", 3, 9, 12)]                 // a constant: its digits
+    [InlineData("fn main() {\n    nosuch = 1\n}", 2, 5, 11)]                         // a name
+    [InlineData("var a: u8\nfn main() {\n    a = a + true\n}", 3, 11, 17)]          // an operation: from its operator
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 {  \n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // a node over lines: its first line
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 { // note\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]   // ... without a comment at its end
+    [InlineData("var r: u8\nfn helper(x: u8) -> u8 { /* note */\n    x = 1\n}\nfn main() {\n    r = helper(1)\n}", 2, 1, 25)]
+    public void A_range_covers_what_is_wrong(string source, int line, int column, int endColumn)
+    {
+        var d = Error(source);
+        Assert.Equal((line, column, line, endColumn), (d.Line, d.Column, d.EndLine, d.EndColumn));
+    }
+
+    [Theory]
+    [InlineData("x = \"a//b\" // note", 11)]        // a comment mark inside a string is text
+    [InlineData("x = 'a\\'//' /* note */", 12)]     // ... after an escaped quote too
+    [InlineData("x = \"open\\", 11)]               // an unclosed string ends with its line
+    public void A_line_ends_before_its_comment(string line, int endColumn)
+    {
+        SourceTexts.Add("line-end.grousy", line + "\nnext");
+        Assert.Equal(endColumn, SourceTexts.LineEnd(new SourcePos(1, 1, "line-end.grousy"))?.Column);
+    }
+
+    [Fact]
+    public void An_error_at_a_place_with_no_end_covers_one_character()
+    {
+        var e = new CompileError(new SourcePos(3, 7, "not-parsed.grousy"), "Wrong.", "Use another", "E0001");
+        var d = Diagnostic.From(e, "game.grousy");
+        Assert.Equal((3, 8), (d.EndLine, d.EndColumn));
+    }
+
+    [Fact]
+    public void The_same_kind_of_error_has_the_same_code_and_another_kind_another()
+    {
+        var a = Error("var v: u8\nfn main() {\n    v = 300\n}");
+        var b = Error("var v: u8\nfn main() {\n    v = 1000\n}");
+        var c = Error("fn main() {\n    nosuch = 1\n}");
+        Assert.Equal(a.Code, b.Code);
+        Assert.NotEqual(a.Code, c.Code);
+    }
+
+    [Fact]
+    public void A_warnings_code_starts_with_w()
+    {
+        var w = Assert.Single(GrousyCompiler.Compile("fn main() { var unused: u8 = 1 }").Warnings);
+        var d = Diagnostic.From(w, "game.grousy");
+        Assert.Matches("^W[0-9]{4}$", d.Code);
+        Assert.Equal((1, 13, 1, 16), (d.Line, d.Column, d.EndLine, d.EndColumn));
+    }
+
+    [Fact]
+    public void A_command_line_error_has_a_code_and_no_place()
+    {
+        var (code, output, _) = Command.Grousy("--json", "--target", "c64", "--nosuch");
+        Assert.Equal(1, code);
+        var e = JsonDocument.Parse(output).RootElement.GetProperty("diagnostics")[0];
+        Assert.Equal("Unknown option --nosuch.", e.GetProperty("message").GetString());
+        Assert.Matches("^E[0-9]{4}$", e.GetProperty("code").GetString());
+        Assert.Equal((0, 0), (e.GetProperty("endLine").GetInt32(), e.GetProperty("endColumn").GetInt32()));
     }
 
     [Fact]

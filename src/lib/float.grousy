@@ -1,27 +1,27 @@
-// Floating-point numbers in 4 bytes (spec 10.1). The format suits the 6502 rather than IEEE 754:
-//     bytes 0-2  the mantissa, low byte first: 24 bits, the leading 1 not stored; bit 7 of byte 2 is the sign
-//     byte 3     the exponent plus $80; $00 means the value is 0
-// The value is 0.1mmm...m (binary) * 2^(exponent - $80): from about 2.9e-39 to 1.7e38, about 7.2 digits.
-// Results are rounded to nearest, halves away from zero. A result too large becomes the largest value
-// with its sign and sets `overflow`; so does division by zero. A result too small becomes 0.
-//
-// As in `wide`, every function takes pointers and the result goes into the first operand:
-//     float.mul(addr(v), addr(dt))
-// Constants: var g: float.F32 = float.F32 { bytes = float.of(9.81) }
-//
-// The work bytes are private, so use the routines from main only, or from one interrupt handler only.
+//! Floating-point numbers in 4 bytes (spec 10.1). The format suits the 6502 rather than IEEE 754:
+//!     bytes 0-2  the mantissa, low byte first: 24 bits, the leading 1 not stored; bit 7 of byte 2 is the sign
+//!     byte 3     the exponent plus $80; $00 means the value is 0
+//! The value is 0.1mmm...m (binary) * 2^(exponent - $80): from about 2.9e-39 to 1.7e38, about 7.2 digits.
+//! Results are rounded to nearest, halves away from zero. A result too large becomes the largest value
+//! with its sign and sets `overflow`; so does division by zero. A result too small becomes 0.
+//!
+//! As in `wide`, every function takes pointers and the result goes into the first operand:
+//!     float.mul(addr(v), addr(dt))
+//! Constants: var g: float.F32 = float.F32 { bytes = float.of(9.81) }
+//!
+//! The work bytes are private, so use the routines from main only, or from one interrupt handler only.
 import bcd
 import text_digits
 
 struct F32 { bytes: [u8; 4] }
 
-// Set when a result was too large, a division was by zero, or a conversion to an integer was out of
-// range. It stays set until the program clears it.
+/// Set when a result was too large, a division was by zero, or a conversion to an integer was out of
+/// range. It stays set until the program clears it.
 var overflow: bool
 
-// The operands, unpacked. A: the mantissa in wa+1..wa+3 with its leading 1 (bit 7 of wa+3) and a guard
-// byte below it in wa; the exponent in we, 16 bits, as it may leave 1-255 during an operation; the sign
-// in bit 7 of ws. B: the same in wb, eb and sb.
+/// The operands, unpacked. A: the mantissa in wa+1..wa+3 with its leading 1 (bit 7 of wa+3) and a guard
+/// byte below it in wa; the exponent in we, 16 bits, as it may leave 1-255 during an operation; the sign
+/// in bit 7 of ws. B: the same in wb, eb and sb.
 private var pa: ptr F32
 private var pb: ptr F32
 private var wa: [u8; 4]
@@ -37,7 +37,7 @@ private var wn: u8
 private var wm: u8
 private var wz: u8
 
-// dec: the number as an integer (16 bytes, low first) and its packed decimal digits (20 bytes, low first).
+/// dec: the number as an integer (16 bytes, low first) and its packed decimal digits (20 bytes, low first).
 private var big: [u8; 16]
 private var digits: [u8; 20]
 
@@ -46,7 +46,7 @@ private data BIT: [u8; 8] = [$01, $02, $04, $08, $10, $20, $40, $80]
 
 // ---- Constants ----
 
-// The 4 bytes of x, rounded to nearest, halves away from zero. A value too large is an error.
+/// The 4 bytes of x, rounded to nearest, halves away from zero. A value too large is an error.
 const fn of(x: real) -> [int; _] {
     if x == 0.0 { return [0, 0, 0, 0] }
     var sign = 0
@@ -76,7 +76,7 @@ const fn of(x: real) -> [int; _] {
 
 // ---- Simple operations ----
 
-// dst = src.
+/// dst = src.
 asm fn copy(dst: ptr F32, src: ptr F32) {
     ldy #3
 .loop:
@@ -86,7 +86,7 @@ asm fn copy(dst: ptr F32, src: ptr F32) {
     bpl .loop
 }
 
-// p = -p. 0 stays 0.
+/// p = -p. 0 stays 0.
 asm fn neg(p: ptr F32) {
     ldy #3
     lda (p),y
@@ -98,7 +98,7 @@ asm fn neg(p: ptr F32) {
 .done:
 }
 
-// p = |p|.
+/// p = |p|.
 asm fn abs(p: ptr F32) {
     ldy #2
     lda (p),y
@@ -106,13 +106,13 @@ asm fn abs(p: ptr F32) {
     sta (p),y
 }
 
-// True if p == 0.
+/// True if p == 0.
 asm fn is_zero(p: ptr F32) -> bool using zero {
     ldy #3
     lda (p),y
 }
 
-// -1 if p < q, 0 if p == q, 1 if p > q.
+/// -1 if p < q, 0 if p == q, 1 if p > q.
 asm fn cmp(p: ptr F32, q: ptr F32) -> i8 {
     // The signs, 0 counting as positive.
     ldy #3
@@ -180,7 +180,7 @@ asm fn cmp(p: ptr F32, q: ptr F32) -> i8 {
 
 // ---- Arithmetic ----
 
-// p += q.
+/// p += q.
 asm fn add(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -194,7 +194,7 @@ asm fn add(p: ptr F32, q: ptr F32) {
     jmp add_b
 }
 
-// p -= q.
+/// p -= q.
 asm fn sub(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -211,7 +211,7 @@ asm fn sub(p: ptr F32, q: ptr F32) {
     jmp add_b
 }
 
-// p *= q.
+/// p *= q.
 asm fn mul(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -230,7 +230,7 @@ asm fn mul(p: ptr F32, q: ptr F32) {
     jmp store_zero
 }
 
-// p /= q. Division by zero gives the largest value with the sign of p, and sets overflow.
+/// p /= q. Division by zero gives the largest value with the sign of p, and sets overflow.
 asm fn div(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -252,7 +252,7 @@ asm fn div(p: ptr F32, q: ptr F32) {
     jmp div_ab
 }
 
-// *pa = A + B, with B unpacked.
+/// *pa = A + B, with B unpacked.
 private asm fn add_b() {
     lda eb
     bne .b
@@ -411,7 +411,7 @@ private asm fn add_b() {
     jmp finish
 }
 
-// *pa = A * B, both unpacked and not 0. Shift-and-add over the 48-bit product.
+/// *pa = A * B, both unpacked and not 0. Shift-and-add over the 48-bit product.
 private asm fn mul_ab() {
     lda ws
     eor sb
@@ -472,7 +472,7 @@ private asm fn mul_ab() {
     jmp finish
 }
 
-// *pa = A / B, both unpacked and not 0. Shift-and-subtract: 32 bits of the quotient into wa.
+/// *pa = A / B, both unpacked and not 0. Shift-and-subtract: 32 bits of the quotient into wa.
 private asm fn div_ab() {
     lda ws
     eor sb
@@ -540,7 +540,7 @@ private asm fn div_ab() {
 
 // ---- Integers ----
 
-// p = v.
+/// p = v.
 asm fn from_u16(p: ptr F32, v: u16) {
     lda p
     sta pa
@@ -553,7 +553,7 @@ asm fn from_u16(p: ptr F32, v: u16) {
     jmp from_int
 }
 
-// p = v.
+/// p = v.
 asm fn from_i16(p: ptr F32, v: i16) {
     lda p
     sta pa
@@ -577,7 +577,7 @@ asm fn from_i16(p: ptr F32, v: i16) {
     jmp from_int
 }
 
-// p toward zero. Out of range gives 0 or 65535 and sets overflow.
+/// p toward zero. Out of range gives 0 or 65535 and sets overflow.
 asm fn to_u16(p: ptr F32) -> u16 {
     lda p
     sta pa
@@ -587,7 +587,7 @@ asm fn to_u16(p: ptr F32) -> u16 {
     jmp to_unsigned
 }
 
-// p to nearest, halves away from zero. Out of range gives 0 or 65535 and sets overflow.
+/// p to nearest, halves away from zero. Out of range gives 0 or 65535 and sets overflow.
 asm fn round_u16(p: ptr F32) -> u16 {
     lda p
     sta pa
@@ -597,7 +597,7 @@ asm fn round_u16(p: ptr F32) -> u16 {
     jmp to_unsigned
 }
 
-// p toward zero. Out of range gives -32768 or 32767 and sets overflow.
+/// p toward zero. Out of range gives -32768 or 32767 and sets overflow.
 asm fn to_i16(p: ptr F32) -> i16 {
     lda p
     sta pa
@@ -607,7 +607,7 @@ asm fn to_i16(p: ptr F32) -> i16 {
     jmp to_signed
 }
 
-// p to nearest, halves away from zero. Out of range gives -32768 or 32767 and sets overflow.
+/// p to nearest, halves away from zero. Out of range gives -32768 or 32767 and sets overflow.
 asm fn round_i16(p: ptr F32) -> i16 {
     lda p
     sta pa
@@ -617,7 +617,7 @@ asm fn round_i16(p: ptr F32) -> i16 {
     jmp to_signed
 }
 
-// *pa = the magnitude in AX with the sign in ws. Exact.
+/// *pa = the magnitude in AX with the sign in ws. Exact.
 private asm fn from_int(v: u16 using AX) {
     sta wa+2
     stx wa+3
@@ -635,7 +635,7 @@ private asm fn from_int(v: u16 using AX) {
     jmp finish
 }
 
-// *pa as a u16, toward zero (round 0) or to nearest (round 1).
+/// *pa as a u16, toward zero (round 0) or to nearest (round 1).
 private asm fn to_unsigned(round: u8 using A) -> u16 {
     pha
     jsr unpack_a
@@ -669,7 +669,7 @@ private asm fn to_unsigned(round: u8 using A) -> u16 {
     tax
 }
 
-// *pa as an i16, toward zero (round 0) or to nearest (round 1).
+/// *pa as an i16, toward zero (round 0) or to nearest (round 1).
 private asm fn to_signed(round: u8 using A) -> i16 {
     pha
     jsr unpack_a
@@ -714,8 +714,8 @@ private asm fn to_signed(round: u8 using A) -> i16 {
     ldx #$80
 }
 
-// The magnitude of A (unpacked) as an integer in wd, 3 bytes, toward zero (round 0) or to nearest,
-// halves up (round 1). wd+2 is not 0 when the integer is 65536 or more.
+/// The magnitude of A (unpacked) as an integer in wd, 3 bytes, toward zero (round 0) or to nearest,
+/// halves up (round 1). wd+2 is not 0 when the integer is 65536 or more.
 private asm fn int_part(round: u8 using A) {
     sta wt
     lda #0
@@ -783,7 +783,7 @@ private asm fn int_part(round: u8 using A) {
     sta wd+2
 }
 
-// p toward zero, kept a float.
+/// p toward zero, kept a float.
 asm fn trunc(p: ptr F32) {
     lda p
     sta pa
@@ -802,7 +802,7 @@ asm fn trunc(p: ptr F32) {
 .done:
 }
 
-// p toward minus infinity, kept a float.
+/// p toward minus infinity, kept a float.
 asm fn floor(p: ptr F32) {
     lda p
     sta pa
@@ -873,8 +873,8 @@ asm fn floor(p: ptr F32) {
 .done:
 }
 
-// Clear the fraction bits of A (we from 129 to 151): the low 152 - we bits of the mantissa.
-// Returns the cleared bits ORed together, so not 0 when there was a fraction.
+/// Clear the fraction bits of A (we from 129 to 151): the low 152 - we bits of the mantissa.
+/// Returns the cleared bits ORed together, so not 0 when there was a fraction.
 private asm fn chop() -> u8 {
     lda #0
     sta wt
@@ -910,10 +910,10 @@ private asm fn chop() -> u8 {
 
 // ---- Text ----
 
-// Write p at dst in decimal with `decimals` digits after the point (0 to 9; more is written as 9),
-// rounded to nearest, halves away from zero, in the codes of text_digits: a '-' for a negative value that does
-// not round to 0, the whole part without leading zeros (at least "0"), then '.' and the decimals.
-// Returns the number of characters, at most 50 (39 digits for the largest values).
+/// Write p at dst in decimal with `decimals` digits after the point (0 to 9; more is written as 9),
+/// rounded to nearest, halves away from zero, in the codes of text_digits: a '-' for a negative value that does
+/// not round to 0, the whole part without leading zeros (at least "0"), then '.' and the decimals.
+/// Returns the number of characters, at most 50 (39 digits for the largest values).
 fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
     var d: u8 = decimals
     if d > 9 { d = 9 }
@@ -965,10 +965,10 @@ fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
     return count
 }
 
-// The integer round(|p| * 10^d) in big, or |p| when it has no fraction bits (2^23 or more); the sign
-// in ws. Sets up its conversion to packed decimal in digits: wt bits from the top of the wn bytes of
-// big, into wm bytes of digits (all cleared). Returns the number of zeros to write after the point: d
-// when the integer is |p|, else 0.
+/// The integer round(|p| * 10^d) in big, or |p| when it has no fraction bits (2^23 or more); the sign
+/// in ws. Sets up its conversion to packed decimal in digits: wt bits from the top of the wn bytes of
+/// big, into wm bytes of digits (all cleared). Returns the number of zeros to write after the point: d
+/// when the integer is |p|, else 0.
 private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     lda p
     sta pa
@@ -1176,7 +1176,7 @@ private asm fn to_digits(p: ptr F32, d: u8) -> u8 {
     lda wz
 }
 
-// Shift the wn bytes of big left by one bit. Returns the bit shifted out of the top.
+/// Shift the wn bytes of big left by one bit. Returns the bit shifted out of the top.
 private inline asm fn shift_big() -> u8 using A {
     ldx #0
     ldy wn
@@ -1192,7 +1192,7 @@ private inline asm fn shift_big() -> u8 using A {
 
 // ---- Shared steps ----
 
-// Unpack *pa into wa, we and ws. Ends with the exponent in A and Z set when the value is 0.
+/// Unpack *pa into wa, we and ws. Ends with the exponent in A and Z set when the value is 0.
 private asm fn unpack_a() {
     ldy #0
     sty wa
@@ -1212,7 +1212,7 @@ private asm fn unpack_a() {
     sta we
 }
 
-// Unpack *pb into wb, eb and sb. Ends with the exponent in A and Z set when the value is 0.
+/// Unpack *pb into wb, eb and sb. Ends with the exponent in A and Z set when the value is 0.
 private asm fn unpack_b() {
     ldy #0
     sty wb
@@ -1231,7 +1231,7 @@ private asm fn unpack_b() {
     sta eb
 }
 
-// Shift wa left until its top bit is set, taking 1 from we for each bit. wa is not 0.
+/// Shift wa left until its top bit is set, taking 1 from we for each bit. wa is not 0.
 private asm fn normalize() {
 .bytes:
     lda wa+3
@@ -1268,8 +1268,8 @@ private asm fn normalize() {
 .done:
 }
 
-// Round wa to 24 bits on its guard byte, check the exponent, and store the result at pa.
-// wa is normalized.
+/// Round wa to 24 bits on its guard byte, check the exponent, and store the result at pa.
+/// wa is normalized.
 private asm fn finish() {
     lda wa
     bpl .range
@@ -1311,7 +1311,7 @@ private asm fn finish() {
     jmp store_max
 }
 
-// *pa = 0.
+/// *pa = 0.
 private asm fn store_zero() {
     lda #0
     ldy #3
@@ -1321,7 +1321,7 @@ private asm fn store_zero() {
     bpl .loop
 }
 
-// *pa = the largest value with the sign in ws, and set overflow.
+/// *pa = the largest value with the sign in ws, and set overflow.
 private asm fn store_max() {
     lda #1
     sta overflow

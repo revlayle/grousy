@@ -19,7 +19,7 @@ public sealed class SeveralErrorsTests : TempFolderTest
         var e = Assert.Throws<CompileError>(() =>
             GrousyCompiler.Compile(source, sourcePath: Path.Combine(_dir.FullName, "main.grousy"), maxErrors: maxErrors));
         Assert.Same(e, e.All[0]);
-        return e.All.Select(x => (x.Pos.File is { } f && Path.GetFileName(f) != "main.grousy" ? Path.GetFileName(f) + ":" : "") + $"{x.Pos.Line}: {Diagnostic.Split(x.Description).Message.TrimEnd('.')}").ToList();
+        return e.All.Select(x => (x.Pos.File is { } f && Path.GetFileName(f) != "main.grousy" ? Path.GetFileName(f) + ":" : "") + $"{x.Pos.Line}: {x.Parts.Shown.TrimEnd('.')}").ToList();
     }
 
     [Fact]

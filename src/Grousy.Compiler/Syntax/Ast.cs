@@ -20,6 +20,9 @@ public abstract class Node(SourcePos pos)
     /// </summary>
     public SourceSpan Span { get; set; }
 
+    /// <summary>Where <see cref="Span"/> ends, as a place (exclusive): the end of an error's range at this node (spec 13). Null when the span is not set.</summary>
+    public SourcePos? EndPos { get; set; }
+
     /// <summary>
     /// The nodes directly inside this one, in source order (review code-quality-semantics 14). Every
     /// type, expression, statement and assembly line must list them (the property is abstract there),
@@ -277,8 +280,8 @@ public sealed class VarDecl(SourcePos pos, string name, TypeSyntax? type, Placem
     public bool IsNoinit { get; set; }
     /// <summary>Declared <c>volatile var</c>: memory that something else changes (spec 4).</summary>
     public bool IsVolatile { get; set; }
-    /// <summary>The <c>///</c> comment before a top-level declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
     public VariableSymbol? Symbol { get; set; }
 }
 public sealed class AssignStmt(SourcePos pos, Expr target, TokenKind op, Expr value) : Stmt(pos)
@@ -510,8 +513,8 @@ public sealed class ConstDecl(SourcePos pos, string name, TypeSyntax? type, Expr
     public string Name { get; } = name;
     public TypeSyntax? TypeSyntax { get; } = type;
     public Expr Value { get; set; } = value;
-    /// <summary>The <c>///</c> comment before a top-level declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
 }
 
 public sealed class ParamSyntax(SourcePos pos, string name, TypeSyntax type, Register? usingRegister) : Node(pos)
@@ -544,8 +547,8 @@ public sealed class FnDecl(
     public Expr? Address { get; init; }
     /// <summary>Registers named after <c>keeps</c>, with their positions.</summary>
     public List<(Register Register, SourcePos Pos)> Keeps { get; init; } = [];
-    /// <summary>The <c>///</c> comment before the declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
     public FunctionSymbol? Symbol { get; set; }
 }
 
@@ -600,19 +603,23 @@ public sealed class FieldSyntax(SourcePos pos, string name, TypeSyntax type, Exp
     public string Name { get; } = name;
     public TypeSyntax Type { get; } = type;
     public Expr? Offset { get; } = offset;
+    /// <summary>The <c>///</c> comment before the field, or null (spec 2).</summary>
+    public DocComment? Doc { get; init; }
 }
 
 public sealed class StructDecl(SourcePos pos, string name, List<FieldSyntax> fields) : Node(pos)
 {
     public string Name { get; } = name;
     public List<FieldSyntax> Fields { get; } = fields;
-    /// <summary>The <c>///</c> comment before the declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
 }
 
 /// <summary><c>encoding name: base { 'c' = $NN, 'a'..='z' = $NN }</c> (spec 2.1).</summary>
 public sealed class EncodingDecl(SourcePos pos, string name, string? baseName, SourcePos basePos, List<EncodingEntry> entries) : Node(pos)
 {
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
     public string Name { get; } = name;
     /// <summary>The encoding it starts from (<c>screen</c>, <c>font.tiles</c>), or null for none.</summary>
     public string? BaseName { get; } = baseName;
@@ -630,10 +637,19 @@ public sealed class DefaultEncoding(SourcePos pos, string name, SourcePos namePo
     public SourcePos NamePos { get; } = namePos;
 }
 
+/// <summary><c>default target name</c> (spec 12), at the word <c>default</c>; the platform's name at <see cref="NamePos"/>.</summary>
+public sealed class DefaultTarget(SourcePos pos, string name, SourcePos namePos) : Node(pos)
+{
+    public string Name { get; } = name;
+    public SourcePos NamePos { get; } = namePos;
+}
+
 /// <summary>One source file: a program's main file or a module.</summary>
 public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals, List<FnDecl> functions)
 {
     public ModuleHeader? Header { get; init; }
+    /// <summary>The <c>//!</c> lines at the top of the file, which document the module (spec 2), or null.</summary>
+    public DocComment? ModuleDoc { get; init; }
     public List<AssertDecl> Asserts { get; init; } = [];
     public List<ImportDecl> Imports { get; init; } = [];
     /// <summary>The <c>memory { ... }</c> block (spec 8.4), or null.</summary>
@@ -653,6 +669,8 @@ public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals,
     public List<EncodingDecl> Encodings { get; init; } = [];
     /// <summary>The <c>default encoding</c> lines; the checker allows one, in the main file.</summary>
     public List<DefaultEncoding> DefaultEncodings { get; init; } = [];
+    /// <summary>The <c>default target</c> lines; the checker allows one, in the main file.</summary>
+    public List<DefaultTarget> DefaultTargets { get; init; } = [];
     /// <summary>
     /// Top-level names whose declaration had a syntax error, and imports that did (spec 13): the checker
     /// declares them so that their uses add no errors. The declarations are not in the other lists.

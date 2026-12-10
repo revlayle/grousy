@@ -333,7 +333,7 @@ public class RunToolTests
     [InlineData("high:100", "'high:100' goes past $FFFF ('high' is at $FFF0). Give a smaller byte count")]
     public void A_bad_dump_says_what_is_wrong(string what, string expected)
     {
-        var e = Assert.Throws<FormatException>(() => MemoryDump.Parse(what, GrousyCompiler.Compile(Values)));
+        var e = Assert.Throws<Tools.OptionError>(() => MemoryDump.Parse(what, GrousyCompiler.Compile(Values)));
         Assert.Contains(expected, e.Message);
     }
 
@@ -419,7 +419,7 @@ public class RunToolTests
     [InlineData("$DC00=", "'' is not a byte")]
     public void A_bad_set_says_what_is_wrong(string text, string message)
     {
-        var e = Assert.Throws<FormatException>(() => MemorySet.Parse(text));
+        var e = Assert.Throws<Tools.OptionError>(() => MemorySet.Parse(text));
         Assert.Contains(message, e.Message);
     }
 

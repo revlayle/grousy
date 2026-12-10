@@ -1,19 +1,19 @@
-// Atari device I/O: files through CIO, the OS's central I/O.
-//
-//     import io
-//     data NAME = "D1:SCORES.DAT"
-//     io.save(addr(NAME), len(NAME), addr(scores), 16)            // whole file
-//     io.load(addr(NAME), len(NAME), addr(scores), 16)
-//
-// Names are ATASCII strings with their device, passed as a pointer and a length: "D1:SCORES.DAT" on
-// the first disk drive, "H:SCORES.DAT" on an emulator's host device. At most 39 characters.
-//
-// The module uses one I/O control block, IOCB below, so one file is open at a time. The screen
-// editor keeps IOCB 0 (atari.print).
-//
-// Errors. A function that returns a bool returns true on failure. status() gives CIO's code for the
-// last call: below 128 is success (usually ST_OK; the disk may give 3 when the byte just read is the
-// last of the file), 128 and above an error (ST_ below).
+//! Atari device I/O: files through CIO, the OS's central I/O.
+//!
+//!     import io
+//!     data NAME = "D1:SCORES.DAT"
+//!     io.save(addr(NAME), len(NAME), addr(scores), 16)            // whole file
+//!     io.load(addr(NAME), len(NAME), addr(scores), 16)
+//!
+//! Names are ATASCII strings with their device, passed as a pointer and a length: "D1:SCORES.DAT" on
+//! the first disk drive, "H:SCORES.DAT" on an emulator's host device. At most 39 characters.
+//!
+//! The module uses one I/O control block, IOCB below, so one file is open at a time. The screen
+//! editor keeps IOCB 0 (atari.print).
+//!
+//! Errors. A function that returns a bool returns true on failure. status() gives CIO's code for the
+//! last call: below 128 is success (usually ST_OK; the disk may give 3 when the byte just read is the
+//! last of the file), 128 and above an error (ST_ below).
 const IOCB = 1
 
 const READ = 4                  // modes for open()
@@ -23,7 +23,7 @@ const ST_OK = 1
 const ST_EOF = $88              // end of file: a read got fewer bytes than asked, maybe none
 const ST_NOT_FOUND = $AA        // no such file
 
-// IOCB 1, at $0340 + 16 * IOCB.
+/// IOCB 1, at $0340 + 16 * IOCB.
 private var iccom: u8 @ $0352
 private var icsta: u8 @ $0353
 private var icbuf: ptr u8 @ $0354
@@ -37,14 +37,14 @@ private const PUT_BYTES = $0B
 private const CLOSE = $0C
 private const EOL = $9B
 
-// CIO for IOCB 1: X = 16 * IOCB. It returns the status in Y, negative on an error.
+/// CIO for IOCB 1: X = 16 * IOCB. It returns the status in Y, negative on an error.
 private fn cio($10 using X) -> bool using negative @ $E456
 
 // ---------- Files ----------
 
-// Open the file `name` (n characters, its device included) with `mode`, READ or WRITE. Returns true
-// on failure, e.g. no such file (ST_NOT_FOUND). After a failure the IOCB may still be taken: call
-// close() before the next open().
+/// Open the file `name` (n characters, its device included) with `mode`, READ or WRITE. Returns true
+/// on failure, e.g. no such file (ST_NOT_FOUND). After a failure the IOCB may still be taken: call
+/// close() before the next open().
 fn open(name: ptr u8, n: u8, mode: u8) -> bool {
     var path: [u8; 40]                  // CIO wants the name to end with an EOL
     if n > 39 {
@@ -61,15 +61,15 @@ fn open(name: ptr u8, n: u8, mode: u8) -> bool {
     return cio()
 }
 
-// Close the file. Returns true on failure: when writing, the last bytes reach the disk only now, so a
-// full disk may show here.
+/// Close the file. Returns true on failure: when writing, the last bytes reach the disk only now, so a
+/// full disk may show here.
 fn close() -> bool {
     iccom = CLOSE
     return cio()
 }
 
-// Read up to `n` bytes from the open file into `dst`. Returns how many bytes were read: fewer than n
-// at the end of the file (status() is then ST_EOF), 0 on any other error.
+/// Read up to `n` bytes from the open file into `dst`. Returns how many bytes were read: fewer than n
+/// at the end of the file (status() is then ST_EOF), 0 on any other error.
 fn read(dst: ptr u8, n: u16) -> u16 {
     if n == 0 {
         return 0                        // CIO would read one byte into A
@@ -83,7 +83,7 @@ fn read(dst: ptr u8, n: u16) -> u16 {
     return iclen                        // CIO leaves the count it moved here
 }
 
-// Write `n` bytes from `src` to the open file. Returns true on failure.
+/// Write `n` bytes from `src` to the open file. Returns true on failure.
 fn write(src: ptr u8, n: u16) -> bool {
     if n == 0 {
         return false                    // CIO would write the byte in A
@@ -94,15 +94,15 @@ fn write(src: ptr u8, n: u16) -> bool {
     return cio()
 }
 
-// CIO's code for the last call: below 128 for success (not only ST_OK), 128 and above for an error.
+/// CIO's code for the last call: below 128 for success (not only ST_OK), 128 and above for an error.
 inline fn status() -> u8 {
     return icsta
 }
 
 // ---------- Whole files ----------
 
-// Load the file `name` into `dst`, at most `max` bytes. A shorter file is not an error. Returns true
-// on failure; status() then gives the first error.
+/// Load the file `name` into `dst`, at most `max` bytes. A shorter file is not an error. Returns true
+/// on failure; status() then gives the first error.
 fn load(name: ptr u8, n: u8, dst: ptr u8, max: u16) -> bool {
     if open(name, n, READ) {
         return close_after_error()
@@ -114,8 +114,8 @@ fn load(name: ptr u8, n: u8, dst: ptr u8, max: u16) -> bool {
     return close()
 }
 
-// Save `count` bytes from `src` as the file `name`, replacing a file of that name. Returns true on
-// failure; status() then gives the first error.
+/// Save `count` bytes from `src` as the file `name`, replacing a file of that name. Returns true on
+/// failure; status() then gives the first error.
 fn save(name: ptr u8, n: u8, src: ptr u8, count: u16) -> bool {
     if open(name, n, WRITE) || write(src, count) {
         return close_after_error()
@@ -123,11 +123,11 @@ fn save(name: ptr u8, n: u8, src: ptr u8, count: u16) -> bool {
     return close()
 }
 
-// Load a binary file (.xex) the way DOS does, each segment to its own address, e.g. an overlay, which
-// the compiler writes as a .xex without a run address. Nothing is run: a segment for RUNAD or INITAD
-// is loaded like any other. Returns true on failure: a missing file, a file that ends inside a
-// segment (status() ST_EOF), and, with a success code in status(), one that does not start with
-// $FF $FF or has a segment whose last address is below its first.
+/// Load a binary file (.xex) the way DOS does, each segment to its own address, e.g. an overlay, which
+/// the compiler writes as a .xex without a run address. Nothing is run: a segment for RUNAD or INITAD
+/// is loaded like any other. Returns true on failure: a missing file, a file that ends inside a
+/// segment (status() ST_EOF), and, with a success code in status(), one that does not start with
+/// $FF $FF or has a segment whose last address is below its first.
 fn load_xex(name: ptr u8, n: u8) -> bool {
     if open(name, n, READ) {
         return close_after_error()
@@ -167,7 +167,7 @@ fn load_xex(name: ptr u8, n: u8) -> bool {
     return close()
 }
 
-// Close after a failed call, keeping that call's status for status(). Returns true.
+/// Close after a failed call, keeping that call's status for status(). Returns true.
 private fn close_after_error() -> bool {
     var failed_with = icsta
     close()

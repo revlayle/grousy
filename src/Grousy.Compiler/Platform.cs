@@ -87,6 +87,9 @@ public sealed class Platform
     /// <summary>The platform named <paramref name="name"/>, or null.</summary>
     public static Platform? ByName(string name) => All.FirstOrDefault(p => p.Name == name);
 
+    /// <summary>The platforms' names, for messages: "c64, atari, apple2 or nes".</summary>
+    public static string Names => string.Join(", ", All.Take(All.Count - 1).Select(p => p.Name)) + " or " + All[^1].Name;
+
     /// <summary>"--target c64, --target atari, --target apple2 or --target nes", for messages that name the choices.</summary>
     public static string Choices => string.Join(", ", All.Take(All.Count - 1).Select(p => "--target " + p.Name)) + " or --target " + All[^1].Name;
 

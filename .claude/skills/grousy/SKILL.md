@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Grousy, a small languag
 
 Grousy is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one. The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one, or the main file names its own with a line `default target nes` (`--target` overrides it). The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -22,6 +22,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `language.md` | writing Grousy: types, declarations, arrays, structs, pointers, control flow, functions, interrupts, modules, `asm`, compile-time tables and generators (`const fn`, `emit`) |
 | `costs.md` | the code each construct compiles to, and how to write fast Grousy (measured) |
 | `errors.md` | a compile error you do not understand: the common ones, with fixes |
+| `codes.md` | a message's `code` from `--json` (`E0549`): every code with its message |
 | `raster.md` | raster effects on the C64: the frame's cycles, where in a line a store is safe, bad lines, the interrupt's jitter, and `c64.stable()` for exact timing |
 | `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64 |
 | `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |
@@ -39,6 +40,7 @@ user where the compiler is. The standard library is in `lib/` next to it.
 |---|---|
 | `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report |
 | `grousy --json --target c64 game.grousy` | the same, with the result and every error and warning as JSON: `file`, `line`, `column`, `severity`, `message`, `suggestion` |
+| `grousy --check --target c64 game.grousy` | check only: the errors and warnings of the checks (names, types, constants, calls), with `--json` too, and no files written; faster than a build, but errors only a build finds (memory full, an overlay too big) are not reported |
 | `grousy run --target c64 game.grousy` | compile and run in the built-in emulator until `main` returns; `--dump name` shows a variable, `--screen` the screen as text, `--profile` the cycles of each function and source line; `--set '$DC00=$7B'` writes a byte before the run |
 | `grousy bench --target c64 a.grousy b.grousy` | run each version and compare bytes and cycles; `--fn f` measures one function (a module's function with its module: `--fn ship.move`); `--code '...'` measures statements as the body of `main`, after `--decl '...'` lines |
 
@@ -189,7 +191,9 @@ so fix them all before compiling again (`--max-errors n` reports the first `n`).
 declaration has an error adds no errors where it is used. Errors found when the program is laid out (zero page full, recursion, an
 overlap) come one at a time, once there are no others. With `--json` each error is an entry in
 `diagnostics`, the fix is a separate `suggestion`, and for an error inside a `const fn` or
-generated code, `calledFrom` is the line that called it (`null` otherwise):
+generated code, `calledFrom` is the line that called it (`null` otherwise); `endLine` and `endColumn`
+end the range the error covers (the column after its last character), and `code` names the kind of
+message (`E0549`), the same for every error of that kind:
 
 ```grousy error
 // broken.grousy
@@ -222,7 +226,10 @@ $ grousy --target c64 --json broken.grousy
       "severity": "error",
       "message": "Expected u8, found u16.",
       "suggestion": "Convert with 'as u8'",
-      "calledFrom": null
+      "calledFrom": null,
+      "endLine": 6,
+      "endColumn": 18,
+      "code": "E0549"
     },
     {
       "file": "broken.grousy",
@@ -231,7 +238,10 @@ $ grousy --target c64 --json broken.grousy
       "severity": "error",
       "message": "Expected u16, found bool.",
       "suggestion": "Write 1 for true, 0 for false",
-      "calledFrom": null
+      "calledFrom": null,
+      "endLine": 7,
+      "endColumn": 17,
+      "code": "E0551"
     }
   ]
 }

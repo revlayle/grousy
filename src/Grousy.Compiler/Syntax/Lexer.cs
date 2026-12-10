@@ -6,10 +6,81 @@ public readonly record struct SourcePos(int Line, int Column, string? File = nul
     public override string ToString() => File is null ? $"{Line}:{Column}" : $"{Path.GetFileName(File)}:{Line}:{Column}";
 }
 
-public sealed class CompileError(SourcePos pos, string message) : Exception($"{pos}: {message}")
+/// <summary>
+/// A message's parts (spec 13, M28a): the problem, the sentence that says how to fix it (null when there is none
+/// that helps), and its code (<c>E0042</c>, <c>W0003</c>), a stable name for this kind of message.
+/// </summary>
+/// <param name="Problem">
+/// What is wrong, as the text shows it before the fix: with the '.' that ends it, or the ';' that joins the fix to it.
+/// </param>
+/// <param name="Fix">The fix as a sentence of its own: it starts with a capital letter and one of <see cref="Tools.Diagnostic.FixVerbs"/>.</param>
+public readonly record struct Message(string Problem, string? Fix, string Code)
 {
+    /// <summary>The whole text a user sees: the problem, then the fix (after a ';', with a small letter).</summary>
+    public string Text => Fix is null ? Problem
+        : Problem.EndsWith(';') ? $"{Problem} {char.ToLowerInvariant(Fix[0])}{Fix[1..]}"
+        : $"{Problem} {Fix}";
+
+    /// <summary>
+    /// The message of a program's own <c>assert</c>, whose text the program wrote: its fix is the first sentence (after
+    /// ". " or "; ") that starts with a fix verb, if there is one, so that a note goes before it and <c>--json</c> gives it.
+    /// </summary>
+    public static Message OfAssert(string text, string code)
+    {
+        for (int i = 0; i + 2 < text.Length; i++)
+        {
+            if (text[i] is not ('.' or ';') || text[i + 1] != ' ') continue;
+            string fix = char.ToUpperInvariant(text[i + 2]) + text[(i + 3)..];
+            if (Tools.Diagnostic.StartsWithFixVerb(fix)) return new Message(text[..(i + 1)], fix, code);
+        }
+        return new Message(text, null, code);
+    }
+
+    /// <summary>The problem as <c>grousy --json</c> gives it: without the ';' that joins the fix.</summary>
+    public string Shown => Fix is not null && Problem.EndsWith(';') ? Problem[..^1] : Problem;
+
+    /// <summary>
+    /// The message with <paramref name="note"/> in brackets after the problem, before the fix, so that the fix stays
+    /// at the end: "X is wrong (called from main.grousy:3:5). Use Y".
+    /// </summary>
+    public Message WithNote(string note) =>
+        Fix is null ? this with { Problem = $"{Problem} ({note})" }
+        : this with { Problem = $"{Problem[..^1]} ({note}){Problem[^1]}" };
+}
+
+public sealed class CompileError(SourcePos pos, Message message) : Exception($"{pos}: {message.Text}")
+{
+    /// <param name="problem">What is wrong (<see cref="Message.Problem"/>).</param>
+    /// <param name="fix">How to fix it, a sentence that starts with a fix verb; null when no fix helps.</param>
+    /// <param name="code">The message's code (<see cref="Message.Code"/>).</param>
+    public CompileError(SourcePos pos, string problem, string? fix, string code) : this(pos, new Message(problem, fix, code)) { }
+
+    /// <summary>
+    /// An error at <paramref name="node"/>: its range runs to the node's end when that is on the same line, else to
+    /// the end of the node's first line (a declaration or a block that spans lines).
+    /// </summary>
+    public CompileError(Node node, string problem, string? fix, string code) : this(node, new Message(problem, fix, code)) { }
+    public CompileError(Node node, Message message) : this(node.Pos, message) =>
+        End = OnLineOf(node.Pos, node.EndPos) ?? (node.EndPos?.Line > node.Pos.Line ? SourceTexts.LineEnd(node.Pos) : null) ?? End;
+
+    /// <summary>An error at <paramref name="token"/>: its range is the token.</summary>
+    public CompileError(Token token, string problem, string? fix, string code) : this(token, new Message(problem, fix, code)) { }
+    public CompileError(Token token, Message message) : this(token.Pos, message) => End = token.EndPos;
+
+    /// <summary><paramref name="end"/> when it is after <paramref name="start"/> on its line, else null.</summary>
+    internal static SourcePos? OnLineOf(SourcePos start, SourcePos? end) =>
+        end is { } e && e.Line == start.Line && e.Column > start.Column ? e : null;
+
     public SourcePos Pos { get; } = pos;
-    public string Description { get; } = message;
+    /// <summary>The message in its parts.</summary>
+    public Message Parts { get; } = message;
+    /// <summary>The whole text, as the text output shows it after the place.</summary>
+    public string Description => Parts.Text;
+    /// <summary>
+    /// Where the range the error covers ends (exclusive): the end of the node or token it is at, or of the word that
+    /// starts at <see cref="Pos"/>; null when the source text is not known.
+    /// </summary>
+    public SourcePos? End { get; init; } = SourceTexts.WordEnd(pos);
     /// <summary>
     /// For an error while a const fn runs or in generated code: the line that started the evaluation or
     /// called the generator (spec 4.1), which the message names too. <c>grousy --json</c> gives it as a field.
@@ -50,9 +121,9 @@ public sealed class CompileError(SourcePos pos, string message) : Exception($"{p
     internal CompileError Carrying(IReadOnlyList<CompileError> others, bool moreNotReported,
         Func<CompileError, IReadOnlyList<CompileError>>? withWarnings = null)
     {
-        var copy = new CompileError(Pos, Description)
+        var copy = new CompileError(Pos, Parts)
         {
-            CalledFrom = CalledFrom, Reason = Reason, IsWarning = IsWarning, MoreNotReported = moreNotReported, _others = others,
+            End = End, CalledFrom = CalledFrom, Reason = Reason, IsWarning = IsWarning, MoreNotReported = moreNotReported, _others = others,
         };
         copy._withWarnings = withWarnings?.Invoke(copy);
         return copy;
@@ -104,10 +175,13 @@ public enum TokenKind
 /// <param name="Encoding">The encoding prefix of a char or string literal (<c>screen"..."</c>), or null.</param>
 /// <param name="Start">Where the token starts in the source text, as an offset; with a prefix, at the prefix.</param>
 /// <param name="End">Where it ends: the offset after its last character (after the closing quote of a literal).</param>
-/// <param name="Doc">The <c>///</c> comment lines right before the token, joined with line breaks, or null (for doc comments, M28).</param>
-public readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, string? Doc = null)
+/// <param name="Doc">The <c>///</c> comment lines right before the token, with no blank line between, or null (spec 2).</param>
+public readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, DocComment? Doc = null)
 {
     public override string ToString() => Kind == TokenKind.Identifier || Kind == TokenKind.Number ? Text : Kind.ToString();
+
+    /// <summary>Where the token ends, as a place (exclusive); a token never spans lines.</summary>
+    public SourcePos EndPos => Pos with { Column = Pos.Column + (End - Start) };
 }
 
 public static class Lexer
@@ -166,7 +240,14 @@ public static class Lexer
     /// <param name="report">
     /// Takes each error, after which the rest of its line is skipped (spec 13). Null: the first error is thrown.
     /// </param>
-    public static List<Token> Tokenize(string source, string? file = null, Action<CompileError>? report = null)
+    public static List<Token> Tokenize(string source, string? file = null, Action<CompileError>? report = null) =>
+        Tokenize(source, file, report, out _);
+
+    /// <param name="moduleLines">
+    /// Each line that starts with <c>//!</c>: its text and where that starts. Those before the file's declarations
+    /// (after only <c>module</c> and <c>import</c> lines) document the module (spec 2), which the parser decides.
+    /// </param>
+    public static List<Token> Tokenize(string source, string? file, Action<CompileError>? report, out List<(string Text, SourcePos Pos)> moduleLines)
     {
         var tokens = new List<Token>();
         int i = 0, line = 1, lineStart = 0;
@@ -177,14 +258,15 @@ public static class Lexer
         // can span lines. A brace resets the count, so an unclosed bracket is reported near it.
         int nesting = 0;
 
-        // The /// lines read since the last token, for the next one.
-        string? doc = null;
+        // The /// lines read since the last token or blank line, for the next token; the //! lines.
+        var doc = new List<(string, SourcePos)>();
+        var bangLines = new List<(string, SourcePos)>();
 
         // A token from start to end (end: after its last character).
         void Add(TokenKind kind, string text, long value, int start, int end, string? encoding = null)
         {
-            tokens.Add(new Token(kind, text, value, Pos(start), encoding, start, end, kind == TokenKind.Newline ? null : doc));
-            if (kind != TokenKind.Newline) doc = null;
+            tokens.Add(new Token(kind, text, value, Pos(start), encoding, start, end, kind == TokenKind.Newline || doc.Count == 0 ? null : new DocComment(doc)));
+            if (kind != TokenKind.Newline) doc = [];
             if (kind is TokenKind.LParen or TokenKind.LBracket) nesting++;
             else if (kind is TokenKind.RParen or TokenKind.RBracket) nesting = Math.Max(0, nesting - 1);
             else if (kind is TokenKind.LBrace or TokenKind.RBrace) nesting = 0;
@@ -196,7 +278,7 @@ public static class Lexer
             char quote = source[i];
             string text = ReadQuoted(source, ref i, Pos);
             if (quote == '\'' && text.Length != 1)
-                throw new CompileError(Pos(start), "A character literal holds exactly one character; use \"...\" for a string");
+                throw new CompileError(Pos(start), "A character literal holds exactly one character;", "Use \"...\" for a string", "E0599");
             Add(quote == '"' ? TokenKind.String : TokenKind.Char, text, 0, start, i, encoding);
         }
 
@@ -245,6 +327,7 @@ public static class Lexer
         if (tokens.Count > 0 && EndsStatement(tokens[^1].Kind))
             Add(TokenKind.Newline, "\\n", 0, i, i);
         tokens.Add(new Token(TokenKind.Eof, "", 0, Pos(i), Start: i, End: i));
+        moduleLines = bangLines;
         return tokens;
 
         // Reads one token, or skips a line break, spaces or a comment.
@@ -254,6 +337,8 @@ public static class Lexer
 
             if (c == '\n')
             {
+                // A blank line: the /// lines before it document nothing (spec 2).
+                if (string.IsNullOrWhiteSpace(source[lineStart..i])) doc = [];
                 if (nesting == 0 && tokens.Count > 0 && EndsStatement(tokens[^1].Kind))
                     Add(TokenKind.Newline, "\\n", 0, i, i + 1);
                 i++;
@@ -267,12 +352,16 @@ public static class Lexer
             {
                 int start = i;
                 while (i < source.Length && source[i] != '\n') i++;
-                // A doc comment: /// but not ////. Its text, without one space after the slashes, goes to the next token.
-                if (string.CompareOrdinal(source, start, "///", 0, 3) == 0 && Peek(source, start + 3) != '/')
+                // A doc comment (spec 2): a line that starts with /// but not ////, for the next token; or with //!, for
+                // the module. Its text, without one space after the slashes, and where that starts.
+                bool lineStartsHere = string.IsNullOrWhiteSpace(source[lineStart..start]);
+                bool forNext = string.CompareOrdinal(source, start, "///", 0, 3) == 0 && Peek(source, start + 3) != '/';
+                bool forModule = string.CompareOrdinal(source, start, "//!", 0, 3) == 0;
+                if (lineStartsHere && (forNext || forModule))
                 {
-                    var text = source[(start + 3)..i].TrimEnd('\r');
-                    if (text.StartsWith(' ')) text = text[1..];
-                    doc = doc is null ? text : doc + "\n" + text;
+                    int from = start + 3;
+                    if (Peek(source, from) == ' ') from++;
+                    (forNext ? doc : bangLines).Add((source[from..i].TrimEnd('\r'), Pos(from)));
                 }
                 return;
             }
@@ -285,7 +374,7 @@ public static class Lexer
                     if (source[i] == '\n') { line++; lineStart = i + 1; }
                     i++;
                 }
-                if (i >= source.Length) throw new CompileError(start, "Unterminated block comment. Add '*/' where the comment ends");
+                if (i >= source.Length) throw new CompileError(start, "Unterminated block comment.", "Add '*/' where the comment ends", "E0600");
                 // A line break inside the comment ends the statement, as one outside it does (spec 2).
                 if (line > start.Line && nesting == 0 && tokens.Count > 0 && EndsStatement(tokens[^1].Kind))
                     Add(TokenKind.Newline, "\\n", 0, i, i);
@@ -337,7 +426,7 @@ public static class Lexer
             {
                 int end = i + 2;
                 while (end < source.Length && (IsHexDigit(source[end]) || source[end] == '_')) end++;
-                throw new CompileError(Pos(i), $"Grousy has no '0x'. Write hex numbers with '$', as in ${source[(i + 2)..end]}");
+                throw new CompileError(Pos(i), "Grousy has no '0x'.", $"Write hex numbers with '$', as in ${source[(i + 2)..end]}", "E0601");
             }
 
             if (char.IsAsciiDigit(c) || (c == '$' && IsHexDigit(Peek(source, i + 1))))
@@ -354,7 +443,7 @@ public static class Lexer
                     string text = source[start..realEnd];
                     double real = double.Parse(text.Replace("_", ""), System.Globalization.CultureInfo.InvariantCulture);
                     if (double.IsInfinity(real))
-                        throw new CompileError(Pos(start), $"The real number {text} is too large. Use a value below 1.7e308");
+                        throw new CompileError(Pos(start), $"The real number {text} is too large.", "Use a value below 1.7e308", "E0602");
                     i = realEnd;
                     Add(TokenKind.Real, text, 0, start, i);
                     return;
@@ -362,15 +451,15 @@ public static class Lexer
                 while (i < source.Length && (IsHexDigit(source[i]) || source[i] == '_')) i++;
                 string digits = source[digitsStart..i].Replace("_", "");
                 if (digits.Length == 0)
-                    throw new CompileError(Pos(start), "Number has no digits. Write digits after '$' or '0b', e.g. $FF or 0b1010");
+                    throw new CompileError(Pos(start), "Number has no digits.", "Write digits after '$' or '0b', e.g. $FF or 0b1010", "E0603");
                 long value = 0;
                 foreach (char d in digits)
                 {
                     int dv = Convert.ToInt32(d.ToString(), 16);
-                    if (dv >= radix) throw new CompileError(Pos(start), $"Invalid digit '{d}' in number {source[start..i]}. Use 0-9 in a decimal number, 0-9 and A-F after '$', 0 and 1 after '0b'");
+                    if (dv >= radix) throw new CompileError(Pos(start), $"Invalid digit '{d}' in number {source[start..i]}.", "Use 0-9 in a decimal number, 0-9 and A-F after '$', 0 and 1 after '0b'", "E0604");
                     // Spec 2.1: up to 2^63 - 1. Checked before the step, so the sum never overflows.
                     if (value > (long.MaxValue - dv) / radix)
-                        throw new CompileError(Pos(start), "Number is too large. Use a value up to $7FFFFFFFFFFFFFFF (9223372036854775807)");
+                        throw new CompileError(Pos(start), "Number is too large.", "Use a value up to $7FFFFFFFFFFFFFFF (9223372036854775807)", "E0605");
                     value = value * radix + dv;
                 }
                 Add(TokenKind.Number, source[start..i], value, start, i);
@@ -382,9 +471,7 @@ public static class Lexer
             if (c is '+' or '-' && Peek(source, i + 1) == c && EndsAfter(source, i + 2))
             {
                 string op = c == '+' ? "+=" : "-=";
-                throw new CompileError(Pos(i), OperandText() is { } target
-                    ? $"Grousy has no '{c}{c}'. Write '{target} {op} 1'"
-                    : $"Grousy has no '{c}{c}'. Write '{op} 1' instead");
+                throw new CompileError(Pos(i), OperandText() is { } target ? new Message($"Grousy has no '{c}{c}'.", $"Write '{target} {op} 1'", "E0606") : new Message($"Grousy has no '{c}{c}'.", $"Write '{op} 1' instead", "E0607"));
             }
 
             bool matched = false;
@@ -399,11 +486,11 @@ public static class Lexer
                 }
             }
             if (!matched)
-                throw new CompileError(Pos(i), $"Unexpected character '{c}'. Remove it, or put it in a string or a comment");
+                throw new CompileError(Pos(i), $"Unexpected character '{c}'.", "Remove it, or put it in a string or a comment", "E0608");
         }
 
         CompileError NotAscii(int at) =>
-            new(Pos(at), $"'{source[at]}' (U+{(int)source[at]:X4}) cannot be in a name: names use A-Z, a-z, 0-9 and '_'. Write the name with these");
+            new(Pos(at), $"'{source[at]}' (U+{(int)source[at]:X4}) cannot be in a name: names use A-Z, a-z, 0-9 and '_'.", "Write the name with these", "E0731");
     }
 
     /// <summary>Reads a quoted char or string literal starting at the quote, and decodes its escapes.</summary>
@@ -416,12 +503,12 @@ public static class Lexer
         while (true)
         {
             if (i >= source.Length || source[i] == '\n')
-                throw new CompileError(pos, quote == '"' ? "String is not closed with '\"'. Add '\"' at its end, on the same line" : "Character literal is not closed with '''. Add ''' after the character");
+                throw new CompileError(pos, quote == '"' ? new Message("String is not closed with '\"'.", "Add '\"' at its end, on the same line", "E0609") : new Message("Character literal is not closed with '''.", "Add ''' after the character", "E0610"));
             char c = source[i++];
             if (c == quote) return sb.ToString();
             // The compiler keeps \$NN bytes as these characters, so one in the source would become a raw byte.
             if (IsRawByte(c))
-                throw new CompileError(posAt(i - 1), $"The character U+{(int)c:X4} has no code in any encoding. Write the byte it stands for as \\$NN");
+                throw new CompileError(posAt(i - 1), $"The character U+{(int)c:X4} has no code in any encoding.", "Write the byte it stands for as \\$NN", "E0611");
             if (c != '\\')
             {
                 sb.Append(c);
@@ -439,7 +526,7 @@ public static class Lexer
                     i += 2;
                     break;
                 default:
-                    throw new CompileError(escapePos, $"Unknown escape '\\{e}'. Use \\0, \\n, \\\\, \\\", \\' or \\$NN for a byte");
+                    throw new CompileError(escapePos, $"Unknown escape '\\{e}'.", "Use \\0, \\n, \\\\, \\\", \\' or \\$NN for a byte", "E0612");
             }
         }
     }

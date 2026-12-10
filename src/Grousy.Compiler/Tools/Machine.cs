@@ -1,3 +1,4 @@
+using Grousy.Compiler.Syntax;
 using System.Text;
 using Grousy.Cpu;
 
@@ -16,7 +17,7 @@ internal abstract class Machine
     /// <exception cref="RunError">The platform has no model in <c>grousy run</c>.</exception>
     public static Machine For(Platform platform, CompileResult? program = null) =>
         platform.NewMachine?.Invoke(platform, program?.Overlays ?? [])
-        ?? throw new RunError($"grousy run has no model of the {platform.Title}. Use an emulator to run the program");
+        ?? throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
 
     /// <summary>
     /// A ROM routine with a stand-in (review code-quality-tools 6): its address, its name, what it

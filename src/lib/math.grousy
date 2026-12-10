@@ -1,16 +1,16 @@
-// Arithmetic that needs a loop or tables: multiply, divide, shifts by a variable count.
-// The operators *, / and % work only on constants (spec 3.1).
+//! Arithmetic that needs a loop or tables: multiply, divide, shifts by a variable count.
+//! The operators *, / and % work only on constants (spec 3.1).
 
-// The remainders of div8 and div16. Read them right after the call.
+/// The remainders of div8 and div16. Read them right after the call.
 var remainder8: u8
 var remainder16: u16
 
-// Work bytes for the routines below.
+/// Work bytes for the routines below.
 private var w0: u8
 private var w1: u8
 private var w2: u8
 
-// a * b. Shift-and-add: small, 151 to 183 cycles.
+/// a * b. Shift-and-add: small, 151 to 183 cycles.
 asm fn mul8(a: u8 using A, b: u8 using X) -> u16 {
     sta w0              // a
     stx w1              // b; its bits shift out as the product's low byte shifts in
@@ -30,9 +30,9 @@ asm fn mul8(a: u8 using A, b: u8 using X) -> u16 {
     lda w1
 }
 
-// a * b with quarter squares: a * b = f(a + b) - f(|a - b|), where f(x) = x * x / 4
-// (rounded down; exact here, since a + b and a - b are both even or both odd).
-// 65 to 73 cycles; adds 1 KB of tables.
+/// a * b with quarter squares: a * b = f(a + b) - f(|a - b|), where f(x) = x * x / 4
+/// (rounded down; exact here, since a + b and a - b are both even or both odd).
+/// 65 to 73 cycles; adds 1 KB of tables.
 asm fn mul8_fast(a: u8 using A, b: u8 using X) -> u16 {
     stx w0              // b
     sta w1              // a
@@ -67,7 +67,7 @@ asm fn mul8_fast(a: u8 using A, b: u8 using X) -> u16 {
     lda w2
 }
 
-// m * n, the low 16 bits. Shift-and-add; stops when no bits of n are left.
+/// m * n, the low 16 bits. Shift-and-add; stops when no bits of n are left.
 asm fn mul16(m: u16, n: u16) -> u16 {
     lda #0
     sta w0              // the product
@@ -95,7 +95,7 @@ asm fn mul16(m: u16, n: u16) -> u16 {
     ldx w1
 }
 
-// a / b, and a % b in remainder8. Shift-and-subtract. Division by zero gives no error.
+/// a / b, and a % b in remainder8. Shift-and-subtract. Division by zero gives no error.
 asm fn div8(a: u8 using A, b: u8 using X) -> u8 {
     stx w0              // b
     sta w1              // a; its bits shift out as the quotient's bits shift in
@@ -117,7 +117,7 @@ asm fn div8(a: u8 using A, b: u8 using X) -> u8 {
     lda w1
 }
 
-// n / d, and n % d in remainder16. Shift-and-subtract. Division by zero gives no error.
+/// n / d, and n % d in remainder16. Shift-and-subtract. Division by zero gives no error.
 asm fn div16(n: u16, d: u16) -> u16 {
     lda #0
     sta remainder16
@@ -149,7 +149,7 @@ asm fn div16(n: u16, d: u16) -> u16 {
     ldx n+1
 }
 
-// x << n, one shift per step.
+/// x << n, one shift per step.
 asm fn shl8(x: u8 using A, n: u8 using X) -> u8 {
     cpx #0
     beq .done
@@ -160,7 +160,7 @@ asm fn shl8(x: u8 using A, n: u8 using X) -> u8 {
 .done:
 }
 
-// x >> n, one shift per step.
+/// x >> n, one shift per step.
 asm fn shr8(x: u8 using A, n: u8 using X) -> u8 {
     cpx #0
     beq .done
@@ -171,7 +171,7 @@ asm fn shr8(x: u8 using A, n: u8 using X) -> u8 {
 .done:
 }
 
-// x << n, one shift per step.
+/// x << n, one shift per step.
 asm fn shl16(x: u16 using AX, n: u8 using Y) -> u16 {
     cpy #0
     beq .done
@@ -185,7 +185,7 @@ asm fn shl16(x: u16 using AX, n: u8 using Y) -> u16 {
 .done:
 }
 
-// x >> n, one shift per step.
+/// x >> n, one shift per step.
 asm fn shr16(x: u16 using AX, n: u8 using Y) -> u16 {
     cpy #0
     beq .done
@@ -199,8 +199,8 @@ asm fn shr16(x: u16 using AX, n: u8 using Y) -> u16 {
 .done:
 }
 
-// Tables for mul8_fast: f(x) = x * x / 4 for x = 0-255 (SQUARE_LO, SQUARE_HI)
-// and x = 256-511 (SQUARE_LO2, SQUARE_HI2).
+/// Tables for mul8_fast: f(x) = x * x / 4 for x = 0-255 (SQUARE_LO, SQUARE_HI)
+/// and x = 256-511 (SQUARE_LO2, SQUARE_HI2).
 private data SQUARE_LO: [u8; 256] = [
     $00, $00, $01, $02, $04, $06, $09, $0C, $10, $14, $19, $1E, $24, $2A, $31, $38,
     $40, $48, $51, $5A, $64, $6E, $79, $84, $90, $9C, $A9, $B6, $C4, $D2, $E1, $F0,
@@ -280,7 +280,7 @@ private var w3: u8
 private var w4: u8
 private var w5: u8
 
-// |x|. -128 gives 128, which fits in a u8.
+/// |x|. -128 gives 128, which fits in a u8.
 asm fn abs8(x: i8 using A) -> u8 {
     cmp #$80
     bcc .done
@@ -290,7 +290,7 @@ asm fn abs8(x: i8 using A) -> u8 {
 .done:
 }
 
-// |x|. -32768 gives 32768, which fits in a u16.
+/// |x|. -32768 gives 32768, which fits in a u16.
 asm fn abs16(x: i16 using AX) -> u16 {
     cpx #0
     bpl .done
@@ -306,7 +306,7 @@ asm fn abs16(x: i16 using AX) -> u16 {
 .done:
 }
 
-// a * b, signed. Multiplies the absolute values with mul8, then negates the product if the signs differ.
+/// a * b, signed. Multiplies the absolute values with mul8, then negates the product if the signs differ.
 asm fn muls8(a: i8 using A, b: i8 using X) -> i16 {
     sta w3
     txa
@@ -342,8 +342,8 @@ asm fn muls8(a: i8 using A, b: i8 using X) -> i16 {
 .done:
 }
 
-// a / b rounded towards zero, and a % b in remainder8 (it has the sign of a, so a == (a / b) * b + remainder8).
-// -128 / -1 gives -128. Division by zero gives no error.
+/// a / b rounded towards zero, and a % b in remainder8 (it has the sign of a, so a == (a / b) * b + remainder8).
+/// -128 / -1 gives -128. Division by zero gives no error.
 asm fn divs8(a: i8 using A, b: i8 using X) -> i8 {
     sta w3
     sta w5              // a, for the sign of the remainder
@@ -384,7 +384,7 @@ asm fn divs8(a: i8 using A, b: i8 using X) -> i8 {
     lda w4
 }
 
-// The smaller of a and b (unsigned).
+/// The smaller of a and b (unsigned).
 inline asm fn min8(a: u8 using A, b: u8 using X) -> u8 {
     var tmp: u8
     stx tmp
@@ -394,7 +394,7 @@ inline asm fn min8(a: u8 using A, b: u8 using X) -> u8 {
 .done:
 }
 
-// The larger of a and b (unsigned).
+/// The larger of a and b (unsigned).
 inline asm fn max8(a: u8 using A, b: u8 using X) -> u8 {
     var tmp: u8
     stx tmp
@@ -404,7 +404,7 @@ inline asm fn max8(a: u8 using A, b: u8 using X) -> u8 {
 .done:
 }
 
-// x limited to lo..=hi (unsigned). lo must not be above hi.
+/// x limited to lo..=hi (unsigned). lo must not be above hi.
 inline asm fn clamp8(x: u8 using A, lo: u8 using X, hi: u8 using Y) -> u8 {
     var tmp: u8
     stx tmp
@@ -419,7 +419,7 @@ inline asm fn clamp8(x: u8 using A, lo: u8 using X, hi: u8 using Y) -> u8 {
 .done:
 }
 
-// The smaller of a and b (signed).
+/// The smaller of a and b (signed).
 inline asm fn mins8(a: i8 using A, b: i8 using X) -> i8 {
     var ta: u8
     var tb: u8
@@ -438,7 +438,7 @@ inline asm fn mins8(a: i8 using A, b: i8 using X) -> i8 {
 .done:
 }
 
-// The larger of a and b (signed).
+/// The larger of a and b (signed).
 inline asm fn maxs8(a: i8 using A, b: i8 using X) -> i8 {
     var ta: u8
     var tb: u8
@@ -457,7 +457,7 @@ inline asm fn maxs8(a: i8 using A, b: i8 using X) -> i8 {
 .done:
 }
 
-// x limited to lo..=hi (signed). lo must not be above hi.
+/// x limited to lo..=hi (signed). lo must not be above hi.
 inline asm fn clamps8(x: i8 using A, lo: i8 using X, hi: i8 using Y) -> i8 {
     var tx: u8
     var tlo: u8
@@ -488,13 +488,13 @@ inline asm fn clamps8(x: i8 using A, lo: i8 using X, hi: i8 using Y) -> i8 {
 .done:
 }
 
-// sin(2 * pi * x / 256) * 127, rounded: -127 to 127. One table of 256 bytes, added when sin8 or cos8 is used.
+/// sin(2 * pi * x / 256) * 127, rounded: -127 to 127. One table of 256 bytes, added when sin8 or cos8 is used.
 inline asm fn sin8(x: u8 using A) -> i8 {
     tax
     lda SINE,x
 }
 
-// cos(2 * pi * x / 256) * 127, rounded: -127 to 127. The same table, a quarter circle on.
+/// cos(2 * pi * x / 256) * 127, rounded: -127 to 127. The same table, a quarter circle on.
 inline asm fn cos8(x: u8 using A) -> i8 {
     clc
     adc #64
@@ -502,7 +502,7 @@ inline asm fn cos8(x: u8 using A) -> i8 {
     lda SINE,x
 }
 
-// sin8: round(127 * sin(2 * pi * i / 256)) as two's complement, i = 0-255.
+/// sin8: round(127 * sin(2 * pi * i / 256)) as two's complement, i = 0-255.
 private data SINE: [u8; 256] = [
     $00, $03, $06, $09, $0C, $10, $13, $16, $19, $1C, $1F, $22, $25, $28, $2B, $2E,
     $31, $33, $36, $39, $3C, $3F, $41, $44, $47, $49, $4C, $4E, $51, $53, $55, $58,

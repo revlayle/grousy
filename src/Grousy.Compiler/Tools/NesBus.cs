@@ -1,3 +1,4 @@
+using Grousy.Compiler.Syntax;
 using Grousy.Cpu;
 
 namespace Grousy.Compiler.Tools;
@@ -89,7 +90,7 @@ public sealed class NesBus : IBus
         _mirroring = (image[6] & 1) != 0 ? 2 : 3;
         _mapper = image[6] >> 4 | (image[7] & 0xF0);
         if (_mapper is not (0 or 1 or 2))
-            throw new RunError($"The cartridge has mapper {_mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM). Use an emulator such as Mesen to run it");
+            throw new RunError(new Message($"The cartridge has mapper {_mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM).", "Use an emulator such as Mesen to run it", "E0734"));
         image.AsSpan(16 + prgSize, chrSize).CopyTo(Ppu);
         // NROM-128 is seen twice; otherwise the first bank at $8000 and the last at $C000.
         _prg.AsSpan(0, Bank).CopyTo(ram.Bytes.AsSpan(0x8000));

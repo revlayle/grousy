@@ -30,8 +30,7 @@ public sealed partial class Checker
                     // An area on a module's import is already an error (only the main file places modules).
                     if (import.Area is null)
                         throw new CompileError(firstPos,
-                            $"'implements' puts a jump table in an overlay's file, but '{import.Name}' is not placed in an overlay area. " +
-                            $"Place it with 'import {import.Name} @ area implements {firstName}'; a resident program offers entries with 'export f, g @ address'");
+                            $"'implements' puts a jump table in an overlay's file, but '{import.Name}' is not placed in an overlay area.", $"Place it with 'import {import.Name} @ area implements {firstName}'; a resident program offers entries with 'export f, g @ address'", "E0487");
                     if (!importer.IsMain || _layout.PlacedArea(import.Area) is not { } area) throw new FollowOnError();
                     if (!importer.Imports.TryGetValue(import.Name, out var module)) throw new FollowOnError();
                     var tables = new List<(string Interface, AddressRange Range)>();
@@ -39,19 +38,18 @@ public sealed partial class Checker
                     foreach (var (name, pos) in import.Implements)
                     {
                         if (!named.Add(name))
-                            throw new CompileError(pos, $"'{name}' is named twice after 'implements'. Remove one");
+                            throw new CompileError(pos, $"'{name}' is named twice after 'implements'.", "Remove one", "E0488");
                         if (!mainModule.Imports.TryGetValue(name, out var api))
                         {
                             if (mainModule.Syntax.BrokenNames.Any(b => b.Name == name)) throw new FollowOnError();
-                            throw new CompileError(pos, $"'{name}' is not a module the main file imports; 'implements' names interface modules. Add 'import {name}' to the main file");
+                            throw new CompileError(pos, $"'{name}' is not a module the main file imports; 'implements' names interface modules.", $"Add 'import {name}' to the main file", "E0489");
                         }
                         // Decision 123: its helpers would go into an overlay file the levels cannot call.
                         if (api.OverlayArea is { } apiArea)
-                            throw new CompileError(pos, $"'{name}' is placed in the overlay area '{apiArea}'; an interface must be resident. Remove '@ {apiArea}' from its import");
+                            throw new CompileError(pos, $"'{name}' is placed in the overlay area '{apiArea}'; an interface must be resident.", $"Remove '@ {apiArea}' from its import", "E0490");
                         if (module.InBank && module.Unit is { } unit && !inBank.TryAdd((api, unit), module))
                             throw new CompileError(pos,
-                                $"{inBank[(api, unit)].Name} and {module.Name} both implement {name} in bank {module.Bank} of the bank area '{import.Area}', so their tables would be on the same bytes. " +
-                                "Put them in different banks");
+                                $"{inBank[(api, unit)].Name} and {module.Name} both implement {name} in bank {module.Bank} of the bank area '{import.Area}', so their tables would be on the same bytes.", "Put them in different banks", "E0491");
                         // Both imports are used, by the table (spec 13).
                         _usedImports.Add((mainModule, name));
                         _usedImports.Add((importer, import.Name));
@@ -60,8 +58,7 @@ public sealed partial class Checker
                             var range = new AddressRange(entry.Routine.FixedAddress!.Value, entry.Routine.FixedAddress.Value + 2);
                             if (tables.FirstOrDefault(t => t.Range.Overlaps(range)) is { Interface: not null } clash)
                                 throw new CompileError(pos,
-                                    $"The tables of {clash.Interface} and {name} overlap in {module.Name}: '{name}.{entry.Name}' at {range} and an entry of {clash.Interface} at {clash.Range}. " +
-                                    "Move the routines of one interface so that each one's 3-byte jmp has its own addresses");
+                                    $"The tables of {clash.Interface} and {name} overlap in {module.Name}: '{name}.{entry.Name}' at {range} and an entry of {clash.Interface} at {clash.Range}.", "Move the routines of one interface so that each one's 3-byte jmp has its own addresses", "E0492");
                             result.Add(entry);
                         }
                         foreach (var entry in result.Where(e => e.Module == module && e.Interface == api))
@@ -105,12 +102,12 @@ public sealed partial class Checker
         {
             if (symbol is ErrorSymbol) throw new FollowOnError();
             throw new CompileError(pos,
-                $"'{api.Name}.{name}' has no function in {who.In}. Write 'fn {name}({Signature.Parameters(r)}){Signature.Return(r)}' in {who.File}");
+                $"'{api.Name}.{name}' has no function in {who.In}.", $"Write 'fn {name}({Signature.Parameters(r)}){Signature.Return(r)}' in {who.File}", "E0493");
         }
         CheckExportable(f, name, f.Pos, who.Caller);
         if (!Signature.Matches(f, r))
             throw new CompileError(f.Pos,
-                $"'{name}' does not match '{api.Name}.{name}': it is 'fn {name}({Signature.Parameters(f)}){Signature.Return(f)}', the interface says 'fn {name}({Signature.Parameters(r)}){Signature.Return(r)}'. Change the function to match");
+                $"'{name}' does not match '{api.Name}.{name}': it is 'fn {name}({Signature.Parameters(f)}){Signature.Return(f)}', the interface says 'fn {name}({Signature.Parameters(r)}){Signature.Return(r)}'.", "Change the function to match", "E0494");
         return f;
     }
 
@@ -121,10 +118,10 @@ public sealed partial class Checker
         if (!who.Module.Scope.TryGetValue(name, out var symbol) || symbol is not VariableSymbol d)
         {
             if (symbol is ErrorSymbol) throw new FollowOnError();
-            throw new CompileError(pos, $"'{api.Name}.{name}' is data {who.Providers} provides. Declare '{want} = ...' in {who.File}");
+            throw new CompileError(pos, $"'{api.Name}.{name}' is data {who.Providers} provides.", $"Declare '{want} = ...' in {who.File}", "E0495");
         }
         if (!d.IsData || !d.Type.SameAs(v.Type) || d.FixedAddress != v.FixedAddress)
-            throw new CompileError(d.Pos, $"'{name}' does not match '{api.Name}.{name}'. Declare it as '{want} = ...'");
+            throw new CompileError(d.Pos, $"'{name}' does not match '{api.Name}.{name}'.", $"Declare it as '{want} = ...'", "E0496");
         return d;
     }
 
@@ -134,7 +131,7 @@ public sealed partial class Checker
         var routines = InterfaceRoutines(api);
         var overlay = new Implementer(module, module.Name, module.Name, $"every module implementing {api.Name}", $"a call through {api.Name}");
         if (routines.Count == 0)
-            throw new CompileError(pos, $"'{api.Name}' has no routines at a fixed address to implement. Remove it from the 'implements' list, or declare its entries as 'fn name() @ address'");
+            throw new CompileError(pos, $"'{api.Name}' has no routines at a fixed address to implement.", "Remove it from the 'implements' list, or declare its entries as 'fn name() @ address'", "E0497");
 
         var result = new List<Implementation>();
         int next = -1;
@@ -143,14 +140,14 @@ public sealed partial class Checker
             int at = r.FixedAddress!.Value;
             if (at < next)
                 throw new CompileError(pos,
-                    $"'{api.Name}.{name}' at ${at:X4} overlaps the entry before it: each entry of the table is a 3-byte jmp. Move it to ${next:X4} or later in {api.Name}");
+                    $"'{api.Name}.{name}' at ${at:X4} overlaps the entry before it: each entry of the table is a 3-byte jmp.", $"Move it to ${next:X4} or later in {api.Name}", "E0498");
             next = at + 3;
             if (!area.Contains(new AddressRange(at, at + 2)))
                 throw new CompileError(pos,
-                    $"'{api.Name}.{name}' at ${at:X4} is outside the overlay area '{areaName}' {area}, where {module.Name}'s jmp to it would go. Move the routine into the area in {api.Name}");
+                    $"'{api.Name}.{name}' at ${at:X4} is outside the overlay area '{areaName}' {area}, where {module.Name}'s jmp to it would go.", $"Move the routine into the area in {api.Name}", "E0499");
             if (r.FixedInputs.Count > 0)
                 throw new CompileError(pos,
-                    $"'{api.Name}.{name}' has fixed inputs, which a function of {module.Name} cannot receive. Declare them as parameters in registers");
+                    $"'{api.Name}.{name}' has fixed inputs, which a function of {module.Name} cannot receive.", "Declare them as parameters in registers", "E0500");
             var f = ImplementingFunction(api, name, r, overlay, pos);
             _named.Add(f);
             result.Add(new Implementation(module, api, name, r, f));
@@ -162,7 +159,7 @@ public sealed partial class Checker
             var span = new AddressRange(v.FixedAddress!.Value, v.FixedAddress.Value + v.Type.Size - 1);
             if (!area.Contains(span))
                 throw new CompileError(pos,
-                    $"'{api.Name}.{name}' at {span} is outside the overlay area '{areaName}' {area}, so {module.Name} cannot provide it. Move the variable into the area in {api.Name}, or remove 'volatile' if it is not data of the overlay");
+                    $"'{api.Name}.{name}' at {span} is outside the overlay area '{areaName}' {area}, so {module.Name} cannot provide it.", $"Move the variable into the area in {api.Name}, or remove 'volatile' if it is not data of the overlay", "E0501");
             var d = ImplementingData(api, name, v, overlay, pos);
             _named.Add(d);
             _tableData.Add(d);

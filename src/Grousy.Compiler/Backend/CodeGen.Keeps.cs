@@ -49,13 +49,11 @@ public sealed partial class CodeGen
                 {
                     var callee = Callee(ins);
                     if (callee?.Keeps.Contains(reg) == true) continue;
-                    throw new CompileError(stmt.Pos, callee is null
-                        ? $"This calls a routine that can change {reg}, which '{f.Name}' keeps. Remove 'keeps {reg}' from '{f.Name}', or leave out the call"
-                        : $"'{callee.Name}' can change {reg}, which '{f.Name}' keeps. Write 'keeps {reg}' on '{callee.Name}' if it leaves {reg} alone, or remove 'keeps {reg}' from '{f.Name}'");
+                    throw new CompileError(stmt, callee is null ? new Message($"This calls a routine that can change {reg}, which '{f.Name}' keeps.", $"Remove 'keeps {reg}' from '{f.Name}', or leave out the call", "E0017") : new Message($"'{callee.Name}' can change {reg}, which '{f.Name}' keeps.", $"Write 'keeps {reg}' on '{callee.Name}' if it leaves {reg} alone, or remove 'keeps {reg}' from '{f.Name}'", "E0018"));
                 }
                 if ((Instructions.Effects(ins.Mnemonic, ins.Mode).Writes & State(reg)) != 0)
-                    throw new CompileError(stmt.Pos,
-                        $"This changes {reg}, which '{f.Name}' keeps ('{ins.Mnemonic.ToString().ToLowerInvariant()}'). Change the statement so that it leaves {reg} alone, or remove 'keeps {reg}' from '{f.Name}'");
+                    throw new CompileError(stmt,
+                        $"This changes {reg}, which '{f.Name}' keeps ('{ins.Mnemonic.ToString().ToLowerInvariant()}').", $"Change the statement so that it leaves {reg} alone, or remove 'keeps {reg}' from '{f.Name}'", "E0019");
             }
         }
     }

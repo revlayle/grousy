@@ -93,7 +93,7 @@ public static partial class Assembler
             LayFirstSection();
             var free = MemoryLayout.Subtract(areas, fixedRanges);
             if (free.Count == 0)
-                throw new CompileError(new SourcePos(1, 1), $"No program area is left: the data placed with '@' fills {MemoryLayout.List(areas)}. Move some of the data, or make an area larger");
+                throw new CompileError(new SourcePos(1, 1), $"No program area is left: the data placed with '@' fills {MemoryLayout.List(areas)}.", "Move some of the data, or make an area larger", "E0008");
             var used = free.Select(a => a.First).ToArray();
             var names = free.Select(_ => new List<string>()).ToArray();
             LayInAreas(free, used, names);
@@ -129,16 +129,15 @@ public static partial class Assembler
             string what = firstSection.Info.Title ?? firstSection.Info.Name;
             if (firstEnd > areas[0].Last + 1)
                 throw new CompileError(new SourcePos(1, 1),
-                    $"The {what} ({firstEnd - areas[0].First} bytes) must be at the start of the first program area, but it does not fit in {areas[0]}. Make the first area larger");
+                    $"The {what} ({firstEnd - areas[0].First} bytes) must be at the start of the first program area, but it does not fit in {areas[0]}.", "Make the first area larger", "E0009");
             foreach (var section in sections.Where(s => s.Info.FixedAddress is not null && s.Info.Overlay is null))
             {
                 int at = section.Info.FixedAddress!.Value;
                 int end = Lay(section, at);
                 if (end > at && head.Overlaps(new AddressRange(at, end - 1)))
                     throw new CompileError(new SourcePos(1, 1),
-                        $"'{section.Info.Name}' at {new AddressRange(at, end - 1)} overlaps the {what} at {head}, " +
-                        "which must be at the start of the first program area. " +
-                        (section.Info.Kind == SectionKind.ExportTable ? $"Give the export table an address after ${head.Last:X4}" : "Move the data, or start the program area lower"));
+                        $"'{section.Info.Name}' at {new AddressRange(at, end - 1)} overlaps the {what} at {head}, which must be at the start of the first program area.",
+                        section.Info.Kind == SectionKind.ExportTable ? $"Give the export table an address after ${head.Last:X4}" : "Move the data, or start the program area lower", "E0712");
             }
         }
 
@@ -195,12 +194,12 @@ public static partial class Assembler
                 var sizes = module.GroupBy(s => s.Info.Module ?? s.Info.Name)
                     .Select(g => $"{g.Key} ({g.Sum(s => SizeOf(s))} bytes)");
                 throw new CompileError(overlayImports?.GetValueOrDefault(module.Key) ?? new SourcePos(1, 1),
-                    $"Bank {bankNumber} of '{bankArea}' needs {size} bytes, but a bank has {area.Size}: {string.Join(", ", sizes)}. Move a module to another bank, or make one smaller");
+                    $"Bank {bankNumber} of '{bankArea}' needs {size} bytes, but a bank has {area.Size}: {string.Join(", ", sizes)}.", "Move a module to another bank, or make one smaller", "E0010");
             }
             if (!fits)
                 throw new CompileError(overlayImports?.GetValueOrDefault(module.Key) ?? new SourcePos(1, 1),
                     $"The overlay '{module.Key}' needs {size} bytes" + (fixedHere.Count > 0 ? $" of code, data and variables, plus {fixedHere.Sum(r => r.Size)} bytes of fixed data," : "") +
-                    $" but its area {area} has {area.Size}. Make the area larger, or split the module");
+                    $" but its area {area} has {area.Size}.", "Make the area larger, or split the module", "E0713");
         }
 
         /// <summary>
@@ -236,8 +235,8 @@ public static partial class Assembler
             return new CompileError(new SourcePos(1, 1),
                 (full.Count == 0 ? $"The variables need {block.Size} bytes, but the RAM for variables, "
                     : $"The variables that do not fit in {MemoryLayout.List(full)} need {block.Size} bytes, but the board's RAM, ") +
-                $"{MemoryLayout.List(block.Ram)} ({block.Ram.Sum(a => a.Size)} bytes), has room for {block.Ram.Max(a => a.Size)}. " +
-                "Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp'") { Reason = new AreasFull() };
+                $"{MemoryLayout.List(block.Ram)} ({block.Ram.Sum(a => a.Size)} bytes), has room for {block.Ram.Max(a => a.Size)}.",
+                "Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp'", "E0714") { Reason = new AreasFull() };
         }
 
         /// <summary>Turns each branch that does not reach into a long one (an inverted branch over a <c>jmp</c>); true if any changed.</summary>
@@ -251,7 +250,7 @@ public static partial class Assembler
                 {
                     if (i.AsmPos is { } pos)
                         throw Generated(i, pos,
-                            $"Branch to {target} is out of range ({Resolve(target.Label) + target.Offset - s.Address - 2} bytes; a branch reaches -128 to 127). Use jmp");
+                            $"Branch to {target} is out of range ({Resolve(target.Label) + target.Offset - s.Address - 2} bytes; a branch reaches -128 to 127).", "Use jmp", "E0710");
                     s.LongBranch = true;
                     changed = true;
                 }
@@ -271,7 +270,7 @@ public static partial class Assembler
                     if (x.Overlay is not null && y.Overlay is not null && x.Overlay != y.Overlay) continue;
                     if (x.Address < y.Address + y.Size && y.Address < x.Address + x.Size)
                         throw new CompileError(new SourcePos(1, 1),
-                            $"'{x.Name}' ({new AddressRange(x.Address, x.Address + x.Size - 1)}) and '{y.Name}' ({new AddressRange(y.Address, y.Address + y.Size - 1)}) are placed at overlapping addresses. Move one of them");
+                            $"'{x.Name}' ({new AddressRange(x.Address, x.Address + x.Size - 1)}) and '{y.Name}' ({new AddressRange(y.Address, y.Address + y.Size - 1)}) are placed at overlapping addresses.", "Move one of them", "E0011");
                 }
         }
 
@@ -318,7 +317,7 @@ public static partial class Assembler
             if (i.AsmPos is { } at && s.Mode != AddressingMode.Relative
                 && i.Operand switch { LabelOperand l => Resolve(l.Label) + l.Offset, VarOperand v => v.Variable.Address + v.Offset, _ => (int?)null }
                     is int sum and (< 0 or > 0xFFFF))
-                throw Generated(i, at, $"The address {i.Operand} is {(sum < 0 ? "-" : "")}${Math.Abs(sum):X}, outside memory. Use a smaller offset");
+                throw Generated(i, at, $"The address {i.Operand} is {(sum < 0 ? "-" : "")}${Math.Abs(sum):X}, outside memory.", "Use a smaller offset", "E0711");
             if (s.LongBranch)
             {
                 // bne far  ->  beq +3 / jmp far

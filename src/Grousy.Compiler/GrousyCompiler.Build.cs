@@ -144,8 +144,7 @@ public static partial class GrousyCompiler
                     if (retryPlain) { byPage = false; continue; }
                     var widest = plan.Blocks.SelectMany(b => b.Globals).Select(e => e.Var).MaxBy(v => v.Alignment)!;
                     throw new CompileError(widest.Pos,
-                        $"The variables after the program ({plan.Blocks.Sum(b => b.TotalSize)} bytes) must start where '{widest.Name}' is at a multiple of ${widest.Alignment:X}, and no program area has room for them there. " +
-                        "Make a program area larger, or use a smaller alignment");
+                        $"The variables after the program ({plan.Blocks.Sum(b => b.TotalSize)} bytes) must start where '{widest.Name}' is at a multiple of ${widest.Alignment:X}, and no program area has room for them there.", "Make a program area larger, or use a smaller alignment", "E0101");
                 }
                 if (!Output.Settled(code)) continue;
                 return new Assembled(plan, items, code);
@@ -169,13 +168,13 @@ public static partial class GrousyCompiler
                 if (v.Address is >= 0 and < 0x100 && v.FixedAddress is null)
                     foreach (int o in v.JumpVectorOffsets)
                         if (((v.Address + o) & 0xFF) == 0xFF)
-                            throw new CompileError(v.Pos, $"'{v.Name}' is used as jmp ({v.Name}{o:+0;-0;''}) and was placed so that the vector starts at $FF, where the 6502 reads it wrongly. Place it at a fixed address whose low byte is not $FF");
+                            throw new CompileError(v.Pos, $"'{v.Name}' is used as jmp ({v.Name}{o:+0;-0;''}) and was placed so that the vector starts at $FF, where the 6502 reads it wrongly.", "Place it at a fixed address whose low byte is not $FF", "E0102");
 
             // The C64's BASIC line must be where the file loads; a .xex names its run address.
             if (!binary && platform.Header.Length > 0 && layout.Program[0].First != platform.LoadAddress)
                 throw new CompileError(program.Main.Pos,
-                    $"A program with 'main' starts at ${platform.LoadAddress:X4}, where the {platform.Title} {platform.HeaderName} goes, but its first program area begins at ${layout.Program[0].First:X4}. " +
-                    (layout.ProgramReplaced ? $"Start the first 'program' line of the memory block at ${platform.LoadAddress:X4}" : "Move the 'reserved' or 'region' range that covers it"));
+                    $"A program with 'main' starts at ${platform.LoadAddress:X4}, where the {platform.Title} {platform.HeaderName} goes, but its first program area begins at ${layout.Program[0].First:X4}.",
+                    layout.ProgramReplaced ? $"Start the first 'program' line of the memory block at ${platform.LoadAddress:X4}" : "Move the 'reserved' or 'region' range that covers it", "E0715");
             CheckFixedData(program, plan);
             if (program.ExportTableAddress is int tableAt)
                 CheckExportTable(program, new AddressRange(tableAt, tableAt + 3 * program.Exports.Count - 1));
@@ -310,7 +309,7 @@ public static partial class GrousyCompiler
                     foreach (var reg in Changed(f is null ? interfaceSetup : program.ExportedAs[f], changed))
                         throw new CompileError(f?.Pos ?? program.Main.Pos,
                             f is null
-                                ? $"'{api.Name}.setup' promises to keep {reg}, but the binary's startup code changes it. Remove {reg} from its 'keeps' list"
+                                ? new Message($"'{api.Name}.setup' promises to keep {reg}, but the binary's startup code changes it.", $"Remove {reg} from its 'keeps' list", "E0716")
                                 : KeepsMessage(name, reg, $"{api.Name}.{name}"));
             }
             foreach (var entry in program.Implementations)
@@ -319,8 +318,8 @@ public static partial class GrousyCompiler
 
             static IEnumerable<Register> Changed(FunctionSymbol routine, CpuState changed) =>
                 routine.Keeps.OrderBy(r => r).Where(reg => changed.HasFlag(reg switch { Register.A => CpuState.A, Register.X => CpuState.X, _ => CpuState.Y }));
-            static string KeepsMessage(string name, Register reg, string routine) =>
-                $"'{name}' changes {reg}, which '{routine}' promises to keep. Change the function so that it leaves {reg} alone, or remove {reg} from the routine's 'keeps' list";
+            static Message KeepsMessage(string name, Register reg, string routine) =>
+                new($"'{name}' changes {reg}, which '{routine}' promises to keep.", $"Change the function so that it leaves {reg} alone, or remove {reg} from the routine's 'keeps' list", "E0717");
         }
 
         /// <summary>The program file in its kind (<see cref="OutputBuild.File"/>), and the image it was made from.</summary>

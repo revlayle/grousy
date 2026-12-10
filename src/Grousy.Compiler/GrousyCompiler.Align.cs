@@ -24,7 +24,7 @@ public static partial class GrousyCompiler
             for (int first = -pc & (n - 1), skip = first; skip < first + 512; skip += n)
                 if (Assembler.AvoidPageEnd(pc + skip, g.JumpVectorOffsets) == 0) return skip;
             throw new CompileError(g.Pos,
-                $"'{g.Name}' is used as jmp ({g.Name}+...), and at every multiple of ${n:X} a vector in it would start at $xxFF, where the 6502 reads it wrongly. Use a smaller alignment, or move the vector in the data");
+                $"'{g.Name}' is used as jmp ({g.Name}+...), and at every multiple of ${n:X} a vector in it would start at $xxFF, where the 6502 reads it wrongly.", "Use a smaller alignment, or move the vector in the data", "E0100");
         }, reason) { Fill = fill };
     }
 

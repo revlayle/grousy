@@ -7,20 +7,17 @@ namespace Grousy.Compiler.Tools;
 public enum Severity { Error, Warning }
 
 /// <summary>
-/// One compiler message for tools (<c>grousy --json</c>): where it is, what is wrong, and how to fix it.
-/// <see cref="Message"/> followed by <see cref="Suggestion"/> is the whole text of the error.
+/// One compiler message for tools (<c>grousy --json</c>): where it is, what is wrong, how to fix it, its code and
+/// where its range ends. <see cref="Message"/> followed by <see cref="Suggestion"/> is the whole text of the error.
 /// </summary>
 public sealed record Diagnostic(string File, int Line, int Column, Severity Severity, string Message, string? Suggestion)
 {
     /// <summary>
-    /// An error of the tool, not at a place in the source (a path, an option, a run): its text split into the
-    /// message and the suggestion as a compiler error's is (<see cref="Split"/>).
+    /// An error of the tool, not at a place in the source (a path, an option, a run): line and column 0, and its
+    /// end too.
     /// </summary>
-    public static Diagnostic Error(string file, string text)
-    {
-        var (message, suggestion) = Split(text);
-        return new Diagnostic(file, 0, 0, Severity.Error, message, suggestion);
-    }
+    public static Diagnostic Error(string file, Message message) =>
+        new(file, 0, 0, Severity.Error, message.Shown, message.Fix) { Code = message.Code };
 
     /// <summary>The errors of a failed compile and the warnings found before it, sorted by place (spec 13): the one conversion for every tool.</summary>
     public static List<Diagnostic> All(CompileError e, string defaultFile) => e.WithWarnings.Select(x => From(x, defaultFile)).ToList();
@@ -34,26 +31,42 @@ public sealed record Diagnostic(string File, int Line, int Column, Severity Seve
     /// </summary>
     public Location? CalledFrom { get; init; }
 
+    /// <summary>Where the message's range ends (spec 13; exclusive): its line, and the column after its last character.</summary>
+    public int EndLine { get; init; }
+    public int EndColumn { get; init; }
+
+    /// <summary>The message's code (spec 13), such as <c>E0042</c> or <c>W0003</c>: the same for every message of its kind.</summary>
+    public string Code { get; init; } = "";
+
     /// <summary>A place in a source file.</summary>
     public sealed record Location(string File, int Line, int Column);
 
     /// <summary>
-    /// Words that start the fix in an error's text: the first sentence (after ". " or "; ") that starts
-    /// with one of them begins the suggestion.
+    /// The words a fix starts with (CLAUDE.md): a message's fix (<see cref="Syntax.Message.Fix"/>) is a sentence whose first
+    /// word is one of them.
     /// </summary>
-    private static readonly HashSet<string> FixVerbs = new(StringComparer.OrdinalIgnoreCase)
+    public static readonly IReadOnlySet<string> FixVerbs = new HashSet<string>(StringComparer.Ordinal)
     {
-        "Add", "Assign", "Call", "Change", "Check", "Choose", "Compare", "Convert", "Declare", "Define", "Export", "Fill", "Free", "Give",
-        "Import", "Install", "Join", "Keep", "Leave", "Make", "Mark", "Match", "Move", "Name", "Pass", "Place", "Prefer", "Put",
-        "Read", "Remove", "Rename", "Replace", "Return", "Select", "Separate", "Set", "Split", "Start", "Store", "Take", "Use", "Write",
+        "Add", "Assign", "Call", "Change", "Check", "Choose", "Compare", "Convert", "Create", "Declare", "Define", "Export", "Fill", "Free", "Give",
+        "Import", "Install", "Join", "Keep", "Leave", "Make", "Mark", "Match", "Measure", "Move", "Name", "Pass", "Place", "Prefer", "Put",
+        "Read", "Remove", "Rename", "Replace", "Report", "Return", "Select", "Separate", "Set", "Split", "Start", "Store", "Take", "Use", "Write",
     };
+
+    /// <summary>Whether <paramref name="fix"/> starts with one of <see cref="FixVerbs"/>, as a fix must.</summary>
+    public static bool StartsWithFixVerb(string fix)
+    {
+        int end = 0;
+        while (end < fix.Length && char.IsLetter(fix[end])) end++;
+        return FixVerbs.Contains(fix[..end]);
+    }
 
     public static Diagnostic From(CompileError e, string defaultFile)
     {
-        var (message, suggestion) = Split(e.Description);
-        return new Diagnostic(e.Pos.File ?? defaultFile, e.Pos.Line, e.Pos.Column, e.IsWarning ? Severity.Warning : Severity.Error, message, suggestion)
+        var end = e.End ?? e.Pos with { Column = e.Pos.Column + 1 };
+        return new Diagnostic(e.Pos.File ?? defaultFile, e.Pos.Line, e.Pos.Column, e.IsWarning ? Severity.Warning : Severity.Error, e.Parts.Shown, e.Parts.Fix)
         {
             CalledFrom = e.CalledFrom is { } call ? new Location(call.File ?? defaultFile, call.Line, call.Column) : null,
+            EndLine = end.Line, EndColumn = end.Column, Code = e.Parts.Code,
         };
     }
 
@@ -64,32 +77,6 @@ public sealed record Diagnostic(string File, int Line, int Column, Severity Seve
         + (more ? $"; more errors were not reported (--max-errors {maxErrors})" : "");
 
     private static string Plural(int n, string what) => n switch { 0 => "", 1 => $"1 {what}", _ => $"{n} {what}s" };
-
-    /// <summary>Splits an error's text before the first sentence that tells how to fix it.</summary>
-    public static (string Message, string? Suggestion) Split(string text)
-    {
-        int i = FixStart(text);
-        if (i < 0) return (text, null);
-        string head = text[..i].TrimEnd();
-        string tail = text[(i + 2)..];
-        return (text[i] == '.' ? head + "." : head, char.ToUpperInvariant(tail[0]) + tail[1..]);
-    }
-
-    /// <summary>
-    /// Where the fix begins in an error's text: the index of the ". " or "; " before the first sentence that
-    /// starts with one of <see cref="FixVerbs"/>, or -1 when no sentence tells how to fix it.
-    /// </summary>
-    public static int FixStart(string text)
-    {
-        for (int i = 0; i + 2 < text.Length; i++)
-        {
-            if (text[i] is not ('.' or ';') || text[i + 1] != ' ') continue;
-            int start = i + 2, end = start;
-            while (end < text.Length && char.IsLetter(text[end])) end++;
-            if (end > start && FixVerbs.Contains(text[start..end])) return i;
-        }
-        return -1;
-    }
 
     /// <summary>
     /// The output of <c>grousy --json</c>: <c>ok</c>, the files written, the report's lines and the

@@ -136,7 +136,7 @@ public sealed partial class Checker
             _module = module;
             var program = module.Syntax;
             if (!module.IsMain && program.Functions.FirstOrDefault(f => f.Name == "main") is { } wrongMain)
-                Recover(() => throw new CompileError(wrongMain.Pos, $"Only the program's main file has 'fn main()'; '{module.Name}' is a module. Rename the function"));
+                Recover(() => throw new CompileError(wrongMain, $"Only the program's main file has 'fn main()'; '{module.Name}' is a module.", "Rename the function", "E0262"));
             foreach (var s in program.Structs) Declaring(s.Name, s.Pos, () => DeclareStruct(s));
             // After an error, the parameters not declared yet accept every use.
             if (!Recover(() => DeclareParameters(module, modules[^1])))
@@ -151,9 +151,9 @@ public sealed partial class Checker
         var program = module.Syntax;
         foreach (var c in program.Consts) Declaring(c.Name, c.Pos, () => DeclareConst(c));
         if (!module.IsMain && program.Memory is { } wrongMemory)
-            Recover(() => throw new CompileError(wrongMemory.Pos, $"Only the program's main file may have a memory block, since it describes the whole program; '{module.Name}' is a module. Move the block to the main file"));
+            Recover(() => throw new CompileError(wrongMemory, $"Only the program's main file may have a memory block, since it describes the whole program; '{module.Name}' is a module.", "Move the block to the main file", "E0263"));
         if (!module.IsMain && program.Exports.Count > 0)
-            Recover(() => throw new CompileError(program.Exports[0].Pos, $"Only the program's main file may export functions; '{module.Name}' is a module. Move the 'export' line to the main file"));
+            Recover(() => throw new CompileError(program.Exports[0], $"Only the program's main file may export functions; '{module.Name}' is a module.", "Move the 'export' line to the main file", "E0264"));
         if (module.IsMain) Recover(EnsureMemoryLayout);
         foreach (var s in program.Structs)
             if (module.Scope.GetValueOrDefault(s.Name) is StructSymbol st && st.Declaration == s)
@@ -176,7 +176,24 @@ public sealed partial class Checker
             if (module.Scope.GetValueOrDefault(e.Name) is EncodingSymbol es && es.Declaration == e)
                 Declaring(e.Name, e.Pos, () => Resolve(es, e.Pos));
         CheckDefaultEncodingLines(module);
+        CheckDefaultTargetLines(module);
         module.Declared = true;
+    }
+
+    /// <summary>The <c>default target</c> lines of a file (spec 12): one, in the main file, naming a platform.</summary>
+    private void CheckDefaultTargetLines(Module module)
+    {
+        var lines = module.Syntax.DefaultTargets;
+        if (lines.Count == 0) return;
+        if (!module.IsMain)
+        {
+            Recover(() => throw new CompileError(lines[0], "Only the main file can name the default target.", "Move the line to the main file", "E0265"));
+            return;
+        }
+        foreach (var extra in lines.Skip(1))
+            Recover(() => throw new CompileError(extra, $"The program has one 'default target' line, at line {lines[0].Pos.Line}.", "Remove one", "E0266"));
+        if (Platform.ByName(lines[0].Name) is null)
+            Recover(() => throw new CompileError(lines[0].NamePos, $"Unknown target '{lines[0].Name}'.", $"Write {Platform.Names}", "E0267"));
     }
 
     /// <summary>The main file's memory block: a NES program needs one, and a region's name must not be another name of the file (spec 8.4).</summary>
@@ -189,8 +206,8 @@ public sealed partial class Checker
         // "@ name" means a region or an address, never either depending on other declarations (spec 8.4).
         foreach (var line in mainModule.Syntax.Memory?.Lines.Where(l => l.Kind is MemoryKind.Region or MemoryKind.Chr) ?? [])
             if (mainModule.Scope.TryGetValue(line.Name!, out var clash) && clash is not ErrorSymbol || mainModule.Imports.ContainsKey(line.Name!))
-                Recover(() => throw new CompileError(line.Pos,
-                    $"The {(line.Kind == MemoryKind.Chr ? "chr area" : "region")} '{line.Name}' has the name of {(clash is null ? "an imported module" : $"a {KindName(clash)} of the main file (line {clash.Pos.Line})")}, so '@ {line.Name}' would be ambiguous. Rename the region"));
+                Recover(() => throw new CompileError(line,
+                    $"The {(line.Kind == MemoryKind.Chr ? "chr area" : "region")} '{line.Name}' has the name of {(clash is null ? "an imported module" : $"a {KindName(clash)} of the main file (line {clash.Pos.Line})")}, so '@ {line.Name}' would be ambiguous.", "Rename the region", "E0268"));
     }
 
     /// <summary>The areas named by the main file's imports (<c>import m @ area</c>, <c>@ area[n]</c>, spec 8.5).</summary>
@@ -203,8 +220,8 @@ public sealed partial class Checker
             if (_layout.Overlays.ContainsKey(import.Area!))
             {
                 if (import.Bank is not null)
-                    Recover(() => throw new CompileError(import.Bank.Pos,
-                        $"'{import.Area}' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]'"));
+                    Recover(() => throw new CompileError(import.Bank,
+                        $"'{import.Area}' is an overlay area, which holds one module at a time, loaded from disk; it has no banks.", "Remove '[...]'", "E0269"));
                 continue;
             }
             if (_layout.Banks.ContainsKey(import.Area!))
@@ -212,9 +229,7 @@ public sealed partial class Checker
                 Recover(() => InModule(mainModule, () => import.BankNumber = BankNumber(import)));
                 continue;
             }
-            Recover(() => throw new CompileError(import.AreaPos, _layout.Regions.ContainsKey(import.Area!)
-                ? $"'{import.Area}' is a region, not an overlay area; '@' on an import names an area declared with 'overlay {import.Area}' in the memory block. Use the name of an overlay area"
-                : $"The memory block has no overlay area '{import.Area}'. Add a line 'first..=last overlay {import.Area}' to it"));
+            Recover(() => throw new CompileError(import.AreaPos, _layout.Regions.ContainsKey(import.Area!) ? new Message($"'{import.Area}' is a region, not an overlay area; '@' on an import names an area declared with 'overlay {import.Area}' in the memory block.", "Use the name of an overlay area", "E0270") : new Message($"The memory block has no overlay area '{import.Area}'.", $"Add a line 'first..=last overlay {import.Area}' to it", "E0271")));
         }
     }
 
@@ -252,8 +267,8 @@ public sealed partial class Checker
             {
                 // export f, g @ $0900 in a program with main (spec 12.3).
                 if (!hasMain)
-                    throw new CompileError(table.Pos,
-                        "A binary's jump table is at the start of its first program area, so its 'export' line has no address. Remove the '@' and the address, or add 'fn main()' for a program whose table plug-ins call");
+                    throw new CompileError(table,
+                        "A binary's jump table is at the start of its first program area, so its 'export' line has no address.", "Remove the '@' and the address, or add 'fn main()' for a program whose table plug-ins call", "E0272");
                 exportTable = ExportTableAddress(table, mainModule);
             }
             if (mainModule.Syntax.Exports.Count > 0 && exportTable is null)
@@ -278,17 +293,17 @@ public sealed partial class Checker
                     // main may be in a declaration the parser dropped.
                     if (mainModule.Syntax.HasSyntaxErrors) throw new FollowOnError();
                     throw new CompileError(new SourcePos(1, 1, mainModule.Path),
-                        "The program has no 'fn main()'. Add 'fn main() { }'" + (_platform.CartridgeRequired ? "" : ", or an 'export' line for a binary that another program calls"));
+                        "The program has no 'fn main()'.", "Add 'fn main() { }'" + (_platform.CartridgeRequired ? "" : ", or an 'export' line for a binary that another program calls"), "E0721");
                 }
                 main = realMain;
                 if (main.Parameters.Count > 0 || main.ReturnType.Kind != TypeKind.Void)
-                    throw new CompileError(main.Pos, "'main' must have no parameters and no return value. Remove them");
+                    throw new CompileError(main.Pos, "'main' must have no parameters and no return value.", "Remove them", "E0273");
                 if (main.FixedAddress is not null)
-                    throw new CompileError(main.Pos, "'main' must have a body. Remove the address and write the body");
+                    throw new CompileError(main.Pos, "'main' must have a body.", "Remove the address and write the body", "E0274");
                 if (main.IsInterrupt)
-                    throw new CompileError(main.Pos, "'main' cannot be an interrupt handler; give the handler another name");
+                    throw new CompileError(main.Pos, "'main' cannot be an interrupt handler;", "Give the handler another name", "E0275");
                 if (main.IsInline)
-                    throw new CompileError(main.Pos, "'main' cannot be inline: nothing calls it. Remove 'inline'");
+                    throw new CompileError(main.Pos, "'main' cannot be inline: nothing calls it.", "Remove 'inline'", "E0276");
                 if (exportTable is not null)
                 {
                     if (ExportedModule(mainModule) is { } api)
@@ -319,10 +334,10 @@ public sealed partial class Checker
         var exports = mainModule.Syntax.Exports;
         // A program with main cannot export a module (export level_api), with or without an address.
         bool namesModule = ModuleOnExportLine(mainModule) is not null;
-        return new CompileError(exports[0].Pos,
-            $"A {_platform.Title} program is a cartridge that starts in 'main', so it cannot be a binary without one. Add 'fn main()'" +
-            (namesModule ? ", and remove the 'export' line"
-                : mainModule.Syntax.ExportTable is null ? ", and remove the 'export' line or give its table an address" : ""));
+        return new CompileError(exports[0],
+            $"A {_platform.Title} program is a cartridge that starts in 'main', so it cannot be a binary without one.",
+            "Add 'fn main()'" + (namesModule ? ", and remove the 'export' line"
+                : mainModule.Syntax.ExportTable is null ? ", and remove the 'export' line or give its table an address" : ""), "E0722");
     }
 
     /// <summary>
@@ -335,16 +350,14 @@ public sealed partial class Checker
         var exports = mainModule.Syntax.Exports;
         if (ModuleOnExportLine(mainModule) is { } api)
             return ModuleWithMain(mainModule, api, orRemoveMain: exports.Count == 1 && !_platform.CartridgeRequired);
-        return new CompileError(exports[0].Pos, _platform.CartridgeRequired
-            ? "A program with 'main' cannot export functions without an address. Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line"
-            : "A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'. Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'");
+        return new CompileError(exports[0], _platform.CartridgeRequired ? new Message("A program with 'main' cannot export functions without an address.", "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line", "E0277") : new Message("A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'.", "Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'", "E0278"));
     }
 
     /// <summary>The error for <c>export level_api</c> in a program with <c>main</c>.</summary>
     private static CompileError ModuleWithMain(Module mainModule, Module api, bool orRemoveMain) =>
-        new CompileError(mainModule.Syntax.Exports[0].Pos,
-            $"'export {api.Name}' builds a binary that plugs into {api.Name}'s jump table, which a program with 'main' does not. Write the program's own functions instead: 'export f, g @ address'" +
-            (orRemoveMain ? ", or remove 'main'" : ""));
+        new CompileError(mainModule.Syntax.Exports[0],
+            $"'export {api.Name}' builds a binary that plugs into {api.Name}'s jump table, which a program with 'main' does not.",
+            "Write the program's own functions instead: 'export f, g @ address'" + (orRemoveMain ? ", or remove 'main'" : ""), "E0723");
 
     /// <summary>The bodies of every file's functions.</summary>
     private void CheckBodies(List<Module> modules)
@@ -416,13 +429,13 @@ public sealed partial class Checker
         {
             if (mainModule.Scope.GetValueOrDefault(e.Name) is ErrorSymbol) throw new FollowOnError();
             if (!mainModule.Scope.TryGetValue(e.Name, out var symbol) || symbol is not FunctionSymbol f)
-                throw new CompileError(e.Pos, mainModule.Scope.ContainsKey(e.Name) ? $"'{e.Name}' is not a function, so it cannot be exported. Remove it from the export line" : $"'{e.Name}' is not declared; 'export' names functions of the main file. Declare it there, or remove it from the export line");
+                throw new CompileError(e, mainModule.Scope.ContainsKey(e.Name) ? new Message($"'{e.Name}' is not a function, so it cannot be exported.", "Remove it from the export line", "E0279") : new Message($"'{e.Name}' is not declared; 'export' names functions of the main file.", "Declare it there, or remove it from the export line", "E0280"));
             if (e.Name == "setup" && !inProgram)
-                throw new CompileError(e.Pos, "'setup' is the name of the binary's startup entry (entry 0 of the jump table). Rename the function");
+                throw new CompileError(e, "'setup' is the name of the binary's startup entry (entry 0 of the jump table).", "Rename the function", "E0281");
             if (e.Name == "main")
-                throw new CompileError(e.Pos, "'main' is where the program starts; plug-ins cannot call it. Remove it from the export line");
+                throw new CompileError(e, "'main' is where the program starts; plug-ins cannot call it.", "Remove it from the export line", "E0282");
             if (result.Contains(f))
-                throw new CompileError(e.Pos, $"'{e.Name}' is exported twice. Remove one");
+                throw new CompileError(e, $"'{e.Name}' is exported twice.", "Remove one", "E0283");
             CheckExportable(f, e.Name, e.Pos, inProgram ? "a plug-in" : "the caller of a binary");
             result.Add(f);
         }
@@ -433,14 +446,14 @@ public sealed partial class Checker
     private static void CheckExportable(FunctionSymbol f, string name, SourcePos pos, string caller)
     {
         if (f.IsInterrupt)
-            throw new CompileError(pos, $"'{name}' is an interrupt handler, which the CPU calls through a vector; it cannot be an entry of the jump table. Export a plain function that does the work");
+            throw new CompileError(pos, $"'{name}' is an interrupt handler, which the CPU calls through a vector; it cannot be an entry of the jump table.", "Export a plain function that does the work", "E0284");
         if (f.IsInline)
-            throw new CompileError(pos, $"'{name}' is inline: it has no code of its own to put in the jump table. Remove 'inline'");
+            throw new CompileError(pos, $"'{name}' is inline: it has no code of its own to put in the jump table.", "Remove 'inline'", "E0285");
         if (f.FixedAddress is not null)
-            throw new CompileError(pos, $"'{name}' is a routine at a fixed address, not part of this binary. Remove it from the export line");
+            throw new CompileError(pos, $"'{name}' is a routine at a fixed address, not part of this binary.", "Remove it from the export line", "E0286");
         if (f.Parameters.FirstOrDefault(p => p.PassedIn is null) is { } memoryParam)
             throw new CompileError(pos,
-                $"'{name}' takes '{memoryParam.Name}' in memory, which {caller} cannot set. Pass it in a register ({memoryParam.Name}: {memoryParam.Type} using A)");
+                $"'{name}' takes '{memoryParam.Name}' in memory, which {caller} cannot set.", $"Pass it in a register ({memoryParam.Name}: {memoryParam.Type} using A)", "E0287");
     }
 
     /// <summary>The address of a program's export table, a constant (spec 12.3).</summary>
@@ -449,10 +462,10 @@ public sealed partial class Checker
         _module = mainModule;
         CheckExpr(table.Address);
         if (table.Address.ConstValue is not long a)
-            throw new CompileError(table.Address.Pos, "The address of the export table must be known at compile time. Use a constant, such as $0900");
+            throw new CompileError(table.Address, "The address of the export table must be known at compile time.", "Use a constant, such as $0900", "E0288");
         int size = 3 * mainModule.Syntax.Exports.Count;
         if (a < 0 || a + size - 1 > 0xFFFF)
-            throw new CompileError(table.Address.Pos, $"The export table ({size} bytes) at ${a:X} does not fit in memory. Use a lower address");
+            throw new CompileError(table.Address, $"The export table ({size} bytes) at ${a:X} does not fit in memory.", "Use a lower address", "E0289");
         return (int)a;
     }
 
@@ -468,9 +481,9 @@ public sealed partial class Checker
         if (names.Count > 1)
         {
             var other = names.Skip(names.FindIndex(e => e.Name == module.Name) == 0 ? 1 : 0).First();
-            throw new CompileError(other.Pos,
-                $"'export {module.Name}' takes the entries and their addresses from {module.Name}, so the export line names nothing else. " +
-                (other.Name == module.Name ? $"Remove the second '{module.Name}'" : $"Declare a routine for '{other.Name}' in {module.Name} instead"));
+            throw new CompileError(other,
+                $"'export {module.Name}' takes the entries and their addresses from {module.Name}, so the export line names nothing else.",
+                other.Name == module.Name ? $"Remove the second '{module.Name}'" : $"Declare a routine for '{other.Name}' in {module.Name} instead", "E0724");
         }
         return module;
     }
@@ -489,15 +502,14 @@ public sealed partial class Checker
 
         if (routines.FirstOrDefault(r => r.Name == "setup").Routine is not { } setup)
             throw new CompileError(pos,
-                $"{api.Name} has no 'setup' routine. The host calls setup first, at entry 0 of the jump table. Declare 'fn setup() @ ${start:X4}' in {api.Name}");
+                $"{api.Name} has no 'setup' routine. The host calls setup first, at entry 0 of the jump table.", $"Declare 'fn setup() @ ${start:X4}' in {api.Name}", "E0290");
         if (setup.FixedAddress != start)
             throw new CompileError(pos,
-                $"'{api.Name}.setup' is at ${setup.FixedAddress:X4}, but setup is entry 0 of the jump table, at the start of the binary's first program area (${start:X4}). " +
-                $"Move setup to ${start:X4} in {api.Name}, or start the first program area at ${setup.FixedAddress:X4}");
+                $"'{api.Name}.setup' is at ${setup.FixedAddress:X4}, but setup is entry 0 of the jump table, at the start of the binary's first program area (${start:X4}).", $"Move setup to ${start:X4} in {api.Name}, or start the first program area at ${setup.FixedAddress:X4}", "E0291");
         if (setup.Parameters.Count > 0 || setup.FixedInputs.Count > 0 || setup.ReturnType.Kind != TypeKind.Void)
-            throw new CompileError(setup.Pos, $"'{api.Name}.setup' must take nothing and return nothing: it is the binary's startup code. Remove its parameters and return value");
+            throw new CompileError(setup.Pos, $"'{api.Name}.setup' must take nothing and return nothing: it is the binary's startup code.", "Remove its parameters and return value", "E0292");
         if (mainModule.Scope.TryGetValue("setup", out var ownSetup))
-            throw new CompileError(ownSetup.Pos, "'setup' is the name of the binary's startup entry (entry 0 of the jump table). Rename the function");
+            throw new CompileError(ownSetup.Pos, "'setup' is the name of the binary's startup entry (entry 0 of the jump table).", "Rename the function", "E0293");
 
         var result = new Dictionary<FunctionSymbol, FunctionSymbol>();
         int next = start + 3;
@@ -505,14 +517,14 @@ public sealed partial class Checker
         {
             if (r.FixedAddress < next)
                 throw new CompileError(r.Pos,
-                    $"'{api.Name}.{name}' at ${r.FixedAddress:X4} overlaps the entry before it: each entry of the jump table is a 3-byte jmp, from ${start:X4}. Move it to ${next:X4} or later");
+                    $"'{api.Name}.{name}' at ${r.FixedAddress:X4} overlaps the entry before it: each entry of the jump table is a 3-byte jmp, from ${start:X4}.", $"Move it to ${next:X4} or later", "E0294");
             next = r.FixedAddress!.Value + 3;
             if (next - 1 > _layout.Program[0].Last)
                 throw new CompileError(r.Pos,
-                    $"'{api.Name}.{name}' at ${r.FixedAddress:X4} is outside the binary's first program area {_layout.Program[0]}, where the jump table is. Move it in {api.Name} to the table, after the entry before it");
+                    $"'{api.Name}.{name}' at ${r.FixedAddress:X4} is outside the binary's first program area {_layout.Program[0]}, where the jump table is.", $"Move it in {api.Name} to the table, after the entry before it", "E0295");
             if (r.FixedInputs.Count > 0)
                 throw new CompileError(r.Pos,
-                    $"'{api.Name}.{name}' has fixed inputs, which a function of the binary cannot receive. Declare them as parameters in registers");
+                    $"'{api.Name}.{name}' has fixed inputs, which a function of the binary cannot receive.", "Declare them as parameters in registers", "E0296");
             result[ImplementingFunction(api, name, r, binary, pos)] = r;
         }
 
@@ -536,9 +548,9 @@ public sealed partial class Checker
     private void CheckNotBinaryData(VariableSymbol v, SourcePos pos)
     {
         if (_binaryData.TryGetValue(v, out var own))
-            throw new CompileError(pos, $"'{v.QualifiedName}' is this binary's data '{own}'. Use '{own}'");
+            throw new CompileError(pos, $"'{v.QualifiedName}' is this binary's data '{own}'.", $"Use '{own}'", "E0297");
         if (_moduleData.TryGetValue((_module, v), out var mine))
-            throw new CompileError(pos, $"'{v.QualifiedName}' is this module's data '{mine}'. Use '{mine}'");
+            throw new CompileError(pos, $"'{v.QualifiedName}' is this module's data '{mine}'.", $"Use '{mine}'", "E0298");
     }
 
     // ---------- Going on after an error (spec 13) ----------

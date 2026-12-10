@@ -28,7 +28,7 @@ public sealed partial class Parser
             if (At(TokenKind.Eof))
             {
                 if (_unclosedReported) throw new FollowOnError();
-                throw new CompileError(start.Pos, "Block is not closed with '}'. Add '}' where it ends");
+                throw new CompileError(start, "Block is not closed with '}'.", "Add '}' where it ends", "E0677");
             }
             int from = _pos;
             _statementColumn = Current.Pos.Column;
@@ -51,7 +51,12 @@ public sealed partial class Parser
     private Stmt ParseStatement()
     {
         int from = _pos;
-        return Finish(ParseStatementBody(), from);
+        var doc = Current.Doc;
+        var statement = Finish(ParseStatementBody(), from);
+        // A local's doc comment (spec 2); before any other statement, a /// is a plain comment.
+        if (statement is VarDecl v) v.Doc = doc;
+        else if (statement is ConstDecl c) c.Doc = doc;
+        return statement;
     }
 
     private Stmt ParseStatementBody()
@@ -60,7 +65,7 @@ public sealed partial class Parser
         {
             case TokenKind.Var: return ParseVar();
             case TokenKind.Const when PeekAt(1).Kind == TokenKind.Fn:
-                throw new CompileError(Current.Pos, "'const fn' must be declared outside functions. Move it to the top level of the file");
+                throw new CompileError(Current, "'const fn' must be declared outside functions.", "Move it to the top level of the file", "E0678");
             case TokenKind.Const: return ParseConst();
             case TokenKind.Identifier when _inConstFn && AtWord(Word.Emit) && PeekAt(1).Kind == TokenKind.LBrace:
             {
@@ -69,19 +74,19 @@ public sealed partial class Parser
             }
             // Outside a const fn, 'emit {' would be read as a struct literal (review code-quality-syntax 19).
             case TokenKind.Identifier when AtWord(Word.Emit) && PeekAt(1).Kind == TokenKind.LBrace:
-                throw new CompileError(Current.Pos,
-                    "'emit' adds assembly to the caller only in a const fn, a code generator. Write the assembly in an 'asm { }' block here, or move it into a const fn");
+                throw new CompileError(Current,
+                    "'emit' adds assembly to the caller only in a const fn, a code generator.", "Write the assembly in an 'asm { }' block here, or move it into a const fn", "E0679");
             // Any other 'name {' would be read as a struct literal too, and fail inside it (review R3, suggestion 6).
             case TokenKind.Identifier when PeekAt(1).Kind == TokenKind.LBrace && !IsIndexedWord():
-                throw new CompileError(Current.Pos,
-                    $"'{Current.Text} {{' starts a struct literal, which is a value, not a statement. Write 'asm {{ ... }}' for assembly, or use the literal as a variable's initial value");
+                throw new CompileError(Current,
+                    $"'{Current.Text} {{' starts a struct literal, which is a value, not a statement.", "Write 'asm { ... }' for assembly, or use the literal as a variable's initial value", "E0680");
             case TokenKind.Linear when PeekAt(1).Kind == TokenKind.Data:
-                throw new CompileError(PeekAt(1).Pos, "'data' must be declared outside functions. Move it to the top level of the file");
+                throw new CompileError(PeekAt(1).Pos, "'data' must be declared outside functions.", "Move it to the top level of the file", "E0681");
             case TokenKind.Linear: return ParseLinearVar();
             case TokenKind.Identifier when IsIndexedWord(): return ParseIndexedVar();
-            case TokenKind.Struct: throw new CompileError(Current.Pos, "A struct must be declared outside functions. Move it to the top level of the file");
+            case TokenKind.Struct: throw new CompileError(Current, "A struct must be declared outside functions.", "Move it to the top level of the file", "E0682");
             case TokenKind.Private:
-                throw new CompileError(Current.Pos, "'private' is only for top-level declarations; names inside a function are always private to it. Remove 'private'");
+                throw new CompileError(Current, "'private' is only for top-level declarations; names inside a function are always private to it.", "Remove 'private'", "E0683");
             case TokenKind.If: return ParseIf();
             case TokenKind.While:
             {
@@ -114,11 +119,11 @@ public sealed partial class Parser
                 return new ReturnStmt(t.Pos, value);
             }
             case TokenKind.LBrace: return ParseBlock();
-            case TokenKind.Data: throw new CompileError(Current.Pos, "'data' must be declared outside functions. Move it to the top level of the file");
+            case TokenKind.Data: throw new CompileError(Current, "'data' must be declared outside functions.", "Move it to the top level of the file", "E0684");
             case TokenKind.Asm when PeekAt(1).Kind == TokenKind.Fn:
-                throw new CompileError(Current.Pos, "'asm fn' must be declared outside functions. Move it to the top level of the file");
+                throw new CompileError(Current, "'asm fn' must be declared outside functions.", "Move it to the top level of the file", "E0685");
             case TokenKind.Interrupt:
-                throw new CompileError(Current.Pos, "'interrupt fn' must be declared outside functions. Move it to the top level of the file");
+                throw new CompileError(Current, "'interrupt fn' must be declared outside functions.", "Move it to the top level of the file", "E0686");
             case TokenKind.Assert when _inConstFn:
             {
                 var t = Advance();
@@ -129,15 +134,15 @@ public sealed partial class Parser
                 return new AssertStmt(t.Pos, cond, msg.Text);
             }
             case TokenKind.Assert:
-                throw new CompileError(Current.Pos, "An assert is checked at compile time. Write it at the top level or in a const fn");
+                throw new CompileError(Current, "An assert is checked at compile time.", "Write it at the top level or in a const fn", "E0687");
             case TokenKind.Module:
-                throw new CompileError(Current.Pos, "'module' must be the first line of the file, outside functions. Move it there");
+                throw new CompileError(Current, "'module' must be the first line of the file, outside functions.", "Move it there", "E0688");
             case TokenKind.Noinit:
-                throw new CompileError(Current.Pos, "'noinit' is for global variables; local variables are never zeroed. Remove 'noinit'");
+                throw new CompileError(Current, "'noinit' is for global variables; local variables are never zeroed.", "Remove 'noinit'", "E0689");
             case TokenKind.Volatile:
-                throw new CompileError(Current.Pos, "'volatile' is for global variables; nothing else can change a local variable. Remove 'volatile'");
+                throw new CompileError(Current, "'volatile' is for global variables; nothing else can change a local variable.", "Remove 'volatile'", "E0690");
             case TokenKind.Inline:
-                throw new CompileError(Current.Pos, "'inline fn' must be declared outside functions. Move it to the top level of the file");
+                throw new CompileError(Current, "'inline fn' must be declared outside functions.", "Move it to the top level of the file", "E0691");
             case TokenKind.Asm:
             {
                 var keyword = Advance().Pos;
@@ -191,7 +196,7 @@ public sealed partial class Parser
         SkipTerminators();
         while (!Accept(TokenKind.RBrace))
         {
-            if (At(TokenKind.Eof)) throw new CompileError(open.Pos, "'match' is not closed with '}'. Add '}' after its last arm");
+            if (At(TokenKind.Eof)) throw new CompileError(open, "'match' is not closed with '}'.", "Add '}' after its last arm", "E0692");
             var armPos = Current.Pos;
             var patterns = new List<MatchPattern>();
             bool isDefault = false;
@@ -201,7 +206,7 @@ public sealed partial class Parser
                 {
                     var underscore = Advance();
                     if (patterns.Count > 0 || At(TokenKind.Comma))
-                        throw new CompileError(underscore.Pos, "'_' matches every value, so it must be alone in its arm. Write '_ => ...' on its own");
+                        throw new CompileError(underscore, "'_' matches every value, so it must be alone in its arm.", "Write '_ => ...' on its own", "E0693");
                     isDefault = true;
                     break;
                 }
@@ -209,7 +214,7 @@ public sealed partial class Parser
                 Expr? high = null;
                 if (Accept(TokenKind.DotDotEq)) high = ParseExpr();
                 else if (At(TokenKind.DotDot))
-                    throw new CompileError(Current.Pos, "A range in a match includes its end. Write 'low..=high'");
+                    throw new CompileError(Current, "A range in a match includes its end.", "Write 'low..=high'", "E0694");
                 patterns.Add(new MatchPattern(low.Pos, low, high));
             } while (Accept(TokenKind.Comma));
             Expect(TokenKind.FatArrow, "'=>' after the match pattern");
@@ -222,7 +227,7 @@ public sealed partial class Parser
             else
             {
                 if (At(TokenKind.Newline) || At(TokenKind.RBrace))
-                    throw new CompileError(Current.Pos, "Expected a statement or '{ }' after '=>'. Write what the arm does, or '{ }' to do nothing");
+                    throw new CompileError(Current, "Expected a statement or '{ }' after '=>'.", "Write what the arm does, or '{ }' to do nothing", "E0695");
                 var stmt = ParseStatement();
                 body = new BlockStmt(stmt.Pos, [stmt]);
             }
@@ -242,7 +247,7 @@ public sealed partial class Parser
         bool inclusive;
         if (Accept(TokenKind.DotDotEq)) inclusive = true;
         else if (Accept(TokenKind.DotDot)) inclusive = false;
-        else throw new CompileError(Current.Pos, $"Expected '..' or '..=', found {Describe(Current)}. Write a range as first..last, or first..=last to include the last value");
+        else throw new CompileError(Current, $"Expected '..' or '..=', found {Describe(Current)}.", "Write a range as first..last, or first..=last to include the last value", "E0696");
         var to = ParseHeaderExpr();
         string range = TokenText(rangeStart, _pos);
         // 'step' is a keyword only here, right after the range (spec 13); elsewhere it is a name.
@@ -275,13 +280,11 @@ public sealed partial class Parser
         {
             while (Accept(TokenKind.Newline)) { }
             if (At(TokenKind.RBrace)) break;
-            if (At(TokenKind.Eof)) throw new CompileError(start.Pos, "asm block is not closed with '}'. Add '}' after its last line");
+            if (At(TokenKind.Eof)) throw new CompileError(start, "asm block is not closed with '}'.", "Add '}' after its last line", "E0697");
             if (At(TokenKind.Var))
             {
                 if (!isFn || lines.Count > 0)
-                    throw new CompileError(Current.Pos, isFn
-                        ? "'var' lines go at the start of an asm fn, before the first instruction. Move this line up"
-                        : "'var' is not allowed inside an asm block. Declare the variable before the block, or use 'var' lines at the start of an asm fn");
+                    throw new CompileError(Current, isFn ? new Message("'var' lines go at the start of an asm fn, before the first instruction.", "Move this line up", "E0698") : new Message("'var' is not allowed inside an asm block.", "Declare the variable before the block, or use 'var' lines at the start of an asm fn", "E0699"));
                 locals.Add(ParseVar());
                 continue;
             }
@@ -303,7 +306,7 @@ public sealed partial class Parser
                 continue;
             }
             if (At(TokenKind.Colon))
-                throw new CompileError(word.Pos, $"Labels in assembly start with '.'. Write .{word.Text}:");
+                throw new CompileError(word, "Labels in assembly start with '.'.", $"Write .{word.Text}:", "E0700");
             if (!Enum.TryParse<Mnemonic>(word.Text, ignoreCase: true, out var mnemonic) || !Enum.IsDefined(mnemonic))
             {
                 // A generator call on a line of its own: copy_rows(...) or tables.copy_rows(...) (spec 4.1).
@@ -315,14 +318,14 @@ public sealed partial class Parser
                     lines.Add(new AsmGeneratorCall(call.Pos, (CallExpr)call));
                 }
                 else
-                    throw new CompileError(word.Pos, $"Unknown instruction '{word.Text}'. Use a 6502 mnemonic such as lda, sta or jmp, or write a label as .name:");
+                    throw new CompileError(word, $"Unknown instruction '{word.Text}'.", "Use a 6502 mnemonic such as lda, sta or jmp, or write a label as .name:", "E0701");
             }
             else
                 lines.Add(ParseAsmInstruction(word.Pos, mnemonic));
 
             if (Accept(TokenKind.Newline) || At(TokenKind.RBrace)) continue;
             if (At(TokenKind.Semicolon)) throw SemicolonInAsm();
-            throw new CompileError(Current.Pos, $"Expected the end of the line after the instruction, found {Describe(Current)}. Put each instruction on its own line");
+            throw new CompileError(Current, $"Expected the end of the line after the instruction, found {Describe(Current)}.", "Put each instruction on its own line", "E0702");
         }
         Advance();
         var block = new AsmStmt(start.Pos, lines);
@@ -330,8 +333,8 @@ public sealed partial class Parser
         return block;
     }
 
-    private CompileError SemicolonInAsm() => new(Current.Pos,
-        "';' is not used in assembly: write one instruction per line, and comments with //");
+    private CompileError SemicolonInAsm() => new CompileError(Current,
+        "';' is not used in assembly: write one instruction per line, and comments with //", null, "E0703");
 
     private AsmInstruction ParseAsmInstruction(SourcePos pos, Mnemonic m)
     {
@@ -341,7 +344,7 @@ public sealed partial class Parser
         if (Accept(TokenKind.Hash))
         {
             if (At(TokenKind.Less) || At(TokenKind.Greater))
-                throw new CompileError(Current.Pos, "An immediate operand is one byte, and an address has two. Write #name.lo or #name.hi");
+                throw new CompileError(Current, "An immediate operand is one byte, and an address has two.", "Write #name.lo or #name.hi", "E0704");
             return new AsmInstruction(pos, m, AsmForm.Immediate, ParseExpr(), null);
         }
 
@@ -379,7 +382,7 @@ public sealed partial class Parser
             var r = Expect(TokenKind.Identifier, "x or y after ','");
             index = Registers.Named(r.Text, asm: true) is Register.X or Register.Y
                 ? Registers.Named(r.Text, asm: true)
-                : throw new CompileError(r.Pos, $"Expected x or y after ',', found '{r.Text}'. Write ',x' or ',y'");
+                : throw new CompileError(r, $"Expected x or y after ',', found '{r.Text}'.", "Write ',x' or ',y'", "E0705");
         }
         return new AsmInstruction(pos, m, AsmForm.Direct, operand, index);
     }
@@ -388,6 +391,6 @@ public sealed partial class Parser
     {
         var r = Expect(TokenKind.Identifier, $"{reg.ToString().ToLowerInvariant()} in {form}");
         if (Registers.Named(r.Text, asm: true) != reg)
-            throw new CompileError(r.Pos, $"Expected {reg.ToString().ToLowerInvariant()} in {form}, found '{r.Text}'. Write {form}");
+            throw new CompileError(r, $"Expected {reg.ToString().ToLowerInvariant()} in {form}, found '{r.Text}'.", $"Write {form}", "E0706");
     }
 }

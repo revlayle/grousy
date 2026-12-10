@@ -22,6 +22,7 @@ public sealed partial class Parser
         public readonly List<FnDecl> ConstFns = [];
         public readonly List<EncodingDecl> Encodings = [];
         public readonly List<DefaultEncoding> DefaultEncodings = [];
+        public readonly List<DefaultTarget> DefaultTargets = [];
         public readonly List<AssertDecl> Asserts = [];
         public readonly List<ExportName> Exports = [];
         public readonly HashSet<string> PrivateNames = [];
@@ -32,7 +33,7 @@ public sealed partial class Parser
         /// <summary>
         /// Files a declaration under its kind, with the <c>///</c> comment before it, and returns its name ("" for one without a name).
         /// </summary>
-        public string Add(Node declaration, string? doc = null)
+        public string Add(Node declaration, DocComment? doc = null)
         {
             All.Add(declaration);
             switch (declaration)
@@ -42,22 +43,23 @@ public sealed partial class Parser
                 case FnDecl { IsConst: true } d: ConstFns.Add(d); d.Doc = doc; return d.Name;
                 case FnDecl d: Functions.Add(d); d.Doc = doc; return d.Name;
                 case StructDecl d: Structs.Add(d); d.Doc = doc; return d.Name;
-                case EncodingDecl d: Encodings.Add(d); return d.Name;
+                case EncodingDecl d: Encodings.Add(d); d.Doc = doc; return d.Name;
                 case AssertDecl d: Asserts.Add(d); return "";
                 case ModuleHeader d: Header = d; return "";
                 case ImportDecl d: Imports.Add(d); return "";
                 case MemoryDecl d: Memory = d; return "";
                 case DefaultEncoding d: DefaultEncodings.Add(d); return "";
+                case DefaultTarget d: DefaultTargets.Add(d); return "";
                 case ExportName d: Exports.Add(d); return "";
                 case ExportTable d: ExportTable = d; return "";
                 default: throw new InvalidOperationException($"No list for {declaration.GetType().Name}");
             }
         }
 
-        public ProgramSyntax Program(bool hasSyntaxErrors) => new(Consts, Globals, Functions)
+        public ProgramSyntax Program(bool hasSyntaxErrors, DocComment? moduleDoc) => new(Consts, Globals, Functions)
         {
-            Header = Header, Asserts = Asserts, Imports = Imports, Memory = Memory, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
-            PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, BrokenNames = BrokenNames,
+            Header = Header, ModuleDoc = moduleDoc, Asserts = Asserts, Imports = Imports, Memory = Memory, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
+            PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, DefaultTargets = DefaultTargets, BrokenNames = BrokenNames,
             HasSyntaxErrors = hasSyntaxErrors, Declarations = All,
         };
     }
@@ -100,6 +102,9 @@ public sealed partial class Parser
             });
             SkipTerminators();
         }
+        // The //! lines before the first declaration that is not the header or an import document the module (spec 2).
+        var moduleLines = _moduleLines.Where(l => l.Pos.Line < Current.Pos.Line).ToList();
+        var moduleDoc = moduleLines.Count == 0 ? null : new DocComment(moduleLines);
         // Constants may come before the memory block, so its ranges can use them (spec 8.4).
         while (At(TokenKind.Const))
         {
@@ -133,7 +138,7 @@ public sealed partial class Parser
             });
             SkipTerminators();
         }
-        return file.Program(hasSyntaxErrors: _failures > 0);
+        return file.Program(hasSyntaxErrors: _failures > 0, moduleDoc);
     }
 
     /// <summary><c>module name(P: type = default, ...)</c>, the first line of a module with parameters, up to the end of its line.</summary>
@@ -162,7 +167,7 @@ public sealed partial class Parser
         Advance();
         var name = Expect(TokenKind.Identifier, "a module name after 'import'");
         if (!_modules.Add(name.Text))
-            throw new CompileError(name.Pos, $"'{name.Text}' is imported twice. Remove one of the imports");
+            throw new CompileError(name, $"'{name.Text}' is imported twice.", "Remove one of the imports", "E0618");
         var args = new List<ImportArg>();
         if (Accept(TokenKind.LParen))
         {
@@ -208,7 +213,7 @@ public sealed partial class Parser
         // Any declaration that has a name, with its modifiers; not 'private' again, and 'asm' only of 'asm fn'.
         if (!(IsDeclarationKeyword(Current.Kind) || Current.Kind is TokenKind.Linear or TokenKind.Interrupt or TokenKind.Noinit or TokenKind.Volatile or TokenKind.Inline
               || IsIndexedWord() || IsEncodingWord() || (At(TokenKind.Asm) && PeekAt(1).Kind == TokenKind.Fn)))
-            throw new CompileError(p.Pos, $"'private' goes before a declaration (const, var, data, struct or fn); found {Describe(Current)}. Write it at the start of the declaration it hides");
+            throw new CompileError(p, $"'private' goes before a declaration (const, var, data, struct or fn); found {Describe(Current)}.", "Write it at the start of the declaration it hides", "E0619");
         return true;
     }
 
@@ -231,9 +236,9 @@ public sealed partial class Parser
         switch (Current.Kind)
         {
             case TokenKind.Import:
-                throw new CompileError(Current.Pos, "'import' must be at the top of the file, before other declarations. Move it there");
+                throw new CompileError(Current, "'import' must be at the top of the file, before other declarations.", "Move it there", "E0620");
             case TokenKind.Module:
-                throw new CompileError(Current.Pos, "'module' must be the first line of the file, before the imports. Move it there");
+                throw new CompileError(Current, "'module' must be the first line of the file, before the imports.", "Move it there", "E0621");
             case TokenKind.Assert:
             {
                 var t = Advance();
@@ -247,7 +252,7 @@ public sealed partial class Parser
                 ParseExport(file);
                 return null;
             case TokenKind.Identifier when IsMemoryBlock():
-                throw new CompileError(Current.Pos, "The memory block goes after the imports and constants, before other declarations, and there is only one. Move it there, or join the two blocks");
+                throw new CompileError(Current, "The memory block goes after the imports and constants, before other declarations, and there is only one.", "Move it there, or join the two blocks", "E0622");
             case TokenKind.Identifier when IsIndexedWord(): return ParseIndexedVar();
             case TokenKind.Identifier when IsEncodingWord(): return ParseEncoding();
             case TokenKind.Identifier when IsDefaultEncoding():
@@ -257,6 +262,16 @@ public sealed partial class Parser
                 Advance();
                 var (name, pos) = ParseEncodingName("the name of an encoding after 'default encoding'");
                 file.Add(Finish(new DefaultEncoding(word.Pos, name, pos), from));
+                ExpectEndOfStatement();
+                return null;
+            }
+            case TokenKind.Identifier when IsDefaultTarget():
+            {
+                int from = _pos;
+                var word = Advance();
+                Advance();
+                var name = Expect(TokenKind.Identifier, "the name of a platform after 'default target'");
+                file.Add(Finish(new DefaultTarget(word.Pos, name.Text, name.Pos), from));
                 ExpectEndOfStatement();
                 return null;
             }
@@ -274,10 +289,10 @@ public sealed partial class Parser
                 bool isAsm = At(TokenKind.Asm) && PeekAt(1).Kind == TokenKind.Fn;
                 if (isAsm) Advance();
                 if (!At(TokenKind.Fn))
-                    throw new CompileError(t.Pos, $"'inline' goes before 'fn', e.g. 'inline fn wait_frame() {{ ... }}'; found {Describe(Current)}. Write 'inline fn' or remove 'inline'");
+                    throw new CompileError(t, $"'inline' goes before 'fn', e.g. 'inline fn wait_frame() {{ ... }}'; found {Describe(Current)}.", "Write 'inline fn' or remove 'inline'", "E0623");
                 var d = ParseFn(isAsm);
                 if (d.Address is not null)
-                    throw new CompileError(d.Pos, "An inline function needs a body; '@ $addr' declares a routine that is already there. Remove 'inline' or the address");
+                    throw new CompileError(d, "An inline function needs a body; '@ $addr' declares a routine that is already there.", "Remove 'inline' or the address", "E0624");
                 d.IsInline = true;
                 return d;
             }
@@ -285,12 +300,10 @@ public sealed partial class Parser
             {
                 var t = Advance();
                 if (!At(TokenKind.Fn))
-                    throw new CompileError(t.Pos, At(TokenKind.Asm)
-                        ? "An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy. Remove 'interrupt'"
-                        : $"'interrupt' goes before 'fn', e.g. 'interrupt fn raster() {{ ... }}'; found {Describe(Current)}. Write 'interrupt fn' or remove 'interrupt'");
+                    throw new CompileError(t, At(TokenKind.Asm) ? new Message("An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy.", "Remove 'interrupt'", "E0625") : new Message($"'interrupt' goes before 'fn', e.g. 'interrupt fn raster() {{ ... }}'; found {Describe(Current)}.", "Write 'interrupt fn' or remove 'interrupt'", "E0626"));
                 var d = ParseFn();
                 if (d.Address is not null)
-                    throw new CompileError(d.Pos, "An interrupt handler needs a body; '@ $addr' declares a routine that is already there. Remove 'interrupt' or the address");
+                    throw new CompileError(d, "An interrupt handler needs a body; '@ $addr' declares a routine that is already there.", "Remove 'interrupt' or the address", "E0627");
                 d.IsInterrupt = true;
                 return d;
             }
@@ -298,11 +311,11 @@ public sealed partial class Parser
                 Advance();
                 return ParseFn(isAsm: true);
             case TokenKind.Asm:
-                throw new CompileError(Current.Pos,
-                    "An asm block must be inside a function. Use 'asm fn name() { ... }' for a whole function in assembly");
+                throw new CompileError(Current,
+                    "An asm block must be inside a function.", "Use 'asm fn name() { ... }' for a whole function in assembly", "E0628");
             default:
                 if (LeadingOperator() is { } lead) throw lead;
-                throw new CompileError(Current.Pos, $"Expected 'const', 'var', 'data', 'struct' or 'fn', found {Describe(Current)}. Check that statements are inside a function, and that each '{{' has its '}}'");
+                throw new CompileError(Current, $"Expected 'const', 'var', 'data', 'struct' or 'fn', found {Describe(Current)}.", "Check that statements are inside a function, and that each '{' has its '}'", "E0629");
         }
     }
 
@@ -317,9 +330,7 @@ public sealed partial class Parser
         {
             var t = Advance();
             if (!(Current.Kind is TokenKind.Var or TokenKind.Linear or TokenKind.Noinit or TokenKind.Volatile || IsIndexedWord()))
-                throw new CompileError(t.Pos, t.Kind == TokenKind.Noinit
-                    ? $"'noinit' goes before 'var', e.g. 'noinit var buffer: [u8; 256]'; found {Describe(Current)}. Write 'noinit var' or remove 'noinit'"
-                    : $"'volatile' goes before 'var', e.g. 'volatile var flags: u8 @ $C000'; found {Describe(Current)}. Write 'volatile var' or remove 'volatile'");
+                throw new CompileError(t, t.Kind == TokenKind.Noinit ? new Message($"'noinit' goes before 'var', e.g. 'noinit var buffer: [u8; 256]'; found {Describe(Current)}.", "Write 'noinit var' or remove 'noinit'", "E0630") : new Message($"'volatile' goes before 'var', e.g. 'volatile var flags: u8 @ $C000'; found {Describe(Current)}.", "Write 'volatile var' or remove 'volatile'", "E0631"));
             words.Add(t);
         }
         var d = At(TokenKind.Var) ? ParseVar() : At(TokenKind.Linear) ? ParseLinearVar() : ParseIndexedVar();
@@ -328,14 +339,14 @@ public sealed partial class Parser
         {
             if (t.Kind == TokenKind.Noinit)
             {
-                if (d.IsData) throw new CompileError(t.Pos, "'noinit' is for variables; data is never zeroed. Remove 'noinit'");
-                if (d.IsNoinit) throw new CompileError(t.Pos, "'noinit' is written twice. Remove one");
+                if (d.IsData) throw new CompileError(t, "'noinit' is for variables; data is never zeroed.", "Remove 'noinit'", "E0632");
+                if (d.IsNoinit) throw new CompileError(t, "'noinit' is written twice.", "Remove one", "E0633");
                 d.IsNoinit = true;
             }
             else
             {
-                if (d.IsData) throw new CompileError(t.Pos, "'volatile' is for variables; data is read-only, so nothing changes it. Remove 'volatile'");
-                if (d.IsVolatile) throw new CompileError(t.Pos, "'volatile' is written twice. Remove one");
+                if (d.IsData) throw new CompileError(t, "'volatile' is for variables; data is read-only, so nothing changes it.", "Remove 'volatile'", "E0634");
+                if (d.IsVolatile) throw new CompileError(t, "'volatile' is written twice.", "Remove one", "E0635");
                 d.IsVolatile = true;
             }
         }
@@ -350,8 +361,8 @@ public sealed partial class Parser
         if (At(TokenKind.Fn))
         {
             string name = PeekAt(1).Kind == TokenKind.Identifier ? PeekAt(1).Text : "f";
-            throw new CompileError(Current.Pos,
-                $"'export' lists functions declared elsewhere, so it is not followed by 'fn'. Remove 'fn' here and declare the function on its own: 'export {name}' and 'fn {name}() {{ }}'");
+            throw new CompileError(Current,
+                "'export' lists functions declared elsewhere, so it is not followed by 'fn'.", $"Remove 'fn' here and declare the function on its own: 'export {name}' and 'fn {name}() {{ }}'", "E0636");
         }
         do
         {
@@ -365,7 +376,7 @@ public sealed partial class Parser
             int from = _pos;
             var at = Advance();
             if (file.ExportTable is not null)
-                throw new CompileError(at.Pos, "A program has one export table. Write all its functions on the 'export' line with the '@'");
+                throw new CompileError(at, "A program has one export table.", "Write all its functions on the 'export' line with the '@'", "E0637");
             file.Add(Finish(new ExportTable(at.Pos, ParseExpr()), from));
         }
         ExpectEndOfStatement();
@@ -398,15 +409,15 @@ public sealed partial class Parser
         SkipTerminators();
         while (!At(TokenKind.RBrace))
         {
-            if (At(TokenKind.Eof)) throw new CompileError(start.Pos, "The memory block is not closed with '}'. Add '}' after its last range");
+            if (At(TokenKind.Eof)) throw new CompileError(start, "The memory block is not closed with '}'.", "Add '}' after its last range", "E0638");
             // cartridge board option...: before the ranges, at most once (spec 8.4).
             if (AtWord(Word.Cartridge) && PeekAt(1).Kind == TokenKind.Identifier)
             {
                 var word = Advance();
                 if (cartridge is not null)
-                    throw new CompileError(word.Pos, "The memory block has a second 'cartridge' line. Remove one: a build is an image for one board");
+                    throw new CompileError(word, "The memory block has a second 'cartridge' line.", "Remove one: a build is an image for one board", "E0639");
                 if (lines.Count > 0)
-                    throw new CompileError(word.Pos, "The 'cartridge' line comes before the ranges of the memory block. Move it to the top of the block");
+                    throw new CompileError(word, "The 'cartridge' line comes before the ranges of the memory block.", "Move it to the top of the block", "E0640");
                 var board = Advance();
                 var options = new List<(string, SourcePos)>();
                 while (At(TokenKind.Identifier)) { var o = Advance(); options.Add((o.Text, o.Pos)); }
@@ -417,12 +428,12 @@ public sealed partial class Parser
             }
             var first = ParseExpr();
             if (At(TokenKind.DotDot))
-                throw new CompileError(Current.Pos, "A memory range includes its last address. Write first..=last");
+                throw new CompileError(Current, "A memory range includes its last address.", "Write first..=last", "E0641");
             Expect(TokenKind.DotDotEq, "'..=' and the last address of the range");
             var last = ParseExpr();
             var kind = At(TokenKind.Volatile) ? Advance() : Expect(TokenKind.Identifier, $"the kind of memory: {MemoryKinds.List}");
             if (MemoryKinds.Named(kind.Text) is not { } memoryKind)
-                throw new CompileError(kind.Pos, $"Unknown kind of memory '{kind.Text}'. Use {MemoryKinds.List}");
+                throw new CompileError(kind, $"Unknown kind of memory '{kind.Text}'.", $"Use {MemoryKinds.List}", "E0642");
             string? name = memoryKind.HasName() ? Expect(TokenKind.Identifier, $"a name after '{kind.Text}'").Text : null;
             lines.Add(new MemoryLine(kind.Pos, first, last, memoryKind, name));
             // The lexer ends no statement after the keyword 'volatile'.
@@ -447,23 +458,25 @@ public sealed partial class Parser
         {
             while (Accept(TokenKind.Newline)) { }
             if (Accept(TokenKind.RBrace)) break;
-            if (At(TokenKind.Eof)) throw new CompileError(start.Pos, $"Struct '{name.Text}' is not closed with '}}'. Add '}}' after its last field");
+            if (At(TokenKind.Eof)) throw new CompileError(start, $"Struct '{name.Text}' is not closed with '}}'.", "Add '}' after its last field", "E0643");
             var field = Expect(TokenKind.Identifier, "a field 'name: type'");
             Expect(TokenKind.Colon, "':' and the field's type");
             var type = ParseType();
             bool placed = Accept(TokenKind.At);
             if (placed && AtWord(Word.Align) && PeekAt(1).Kind == TokenKind.LParen)
-                throw new CompileError(Current.Pos, "A struct field's '@' is its offset from the start of the struct, so it cannot be aligned. Write the offset, as in '@ 2'");
+                throw new CompileError(Current, "A struct field's '@' is its offset from the start of the struct, so it cannot be aligned.", "Write the offset, as in '@ 2'", "E0644");
             Expr? offset = placed ? ParseExpr() : null;
-            fields.Add(new FieldSyntax(field.Pos, field.Text, type, offset));
+            fields.Add(new FieldSyntax(field.Pos, field.Text, type, offset) { Doc = field.Doc });
             if (Accept(TokenKind.Comma) || At(TokenKind.Newline) || At(TokenKind.RBrace)) continue;
-            throw new CompileError(Current.Pos, $"Expected ',' or a line break after the field, found {Describe(Current)}. Separate the fields with ',' or a line break");
+            throw new CompileError(Current, $"Expected ',' or a line break after the field, found {Describe(Current)}.", "Separate the fields with ',' or a line break", "E0645");
         }
         ExpectEndOfStatement();
         return new StructDecl(start.Pos, name.Text, fields);
     }
 
     /// <summary><c>encoding</c> is a word only at the start of a top-level declaration (spec 2.1), so it is still a usable name elsewhere.</summary>
+    private bool IsDefaultTarget() => AtWord(Word.Default) && Word.Is(PeekAt(1), Word.Target);
+
     private bool IsEncodingWord() => AtWord(Word.Encoding) && PeekAt(1).Kind == TokenKind.Identifier;
 
     /// <summary><c>default</c> is a word only before <c>encoding</c> (spec 2.1).</summary>
@@ -493,22 +506,22 @@ public sealed partial class Parser
         {
             while (Accept(TokenKind.Newline)) { }
             if (Accept(TokenKind.RBrace)) break;
-            if (At(TokenKind.Eof) || StartsCurrentDeclaration()) throw new CompileError(start.Pos, $"Encoding '{name.Text}' is not closed with '}}'. Add '}}' after its last line");
+            if (At(TokenKind.Eof) || StartsCurrentDeclaration()) throw new CompileError(start, $"Encoding '{name.Text}' is not closed with '}}'.", "Add '}' after its last line", "E0646");
             var first = EntryChar();
             char last = first.Text[0];
             if (At(TokenKind.DotDot))
-                throw new CompileError(Current.Pos, "A range of characters includes its last one. Write '..=', as in 'a'..='z'");
+                throw new CompileError(Current, "A range of characters includes its last one.", "Write '..=', as in 'a'..='z'", "E0647");
             if (Accept(TokenKind.DotDotEq))
             {
                 var lastToken = EntryChar();
                 last = lastToken.Text[0];
                 if (last < first.Text[0])
-                    throw new CompileError(first.Pos, $"The range '{first.Text}'..='{lastToken.Text}' goes down. Write the lower character first: '{lastToken.Text}'..='{first.Text}'");
+                    throw new CompileError(first, $"The range '{first.Text}'..='{lastToken.Text}' goes down.", $"Write the lower character first: '{lastToken.Text}'..='{first.Text}'", "E0648");
             }
             Expect(TokenKind.Eq, "'= byte' after the character");
             entries.Add(new EncodingEntry(first.Pos, first.Text[0], last, ParseExpr()));
             if (Accept(TokenKind.Comma) || At(TokenKind.Newline) || At(TokenKind.RBrace)) continue;
-            throw new CompileError(Current.Pos, $"Expected ',' or a line break after the byte, found {Describe(Current)}. Separate the lines with ',' or a line break");
+            throw new CompileError(Current, $"Expected ',' or a line break after the byte, found {Describe(Current)}.", "Separate the lines with ',' or a line break", "E0649");
         }
         ExpectEndOfStatement();
         return new EncodingDecl(start.Pos, name.Text, baseName, basePos, entries);
@@ -517,9 +530,9 @@ public sealed partial class Parser
         {
             var t = Expect(TokenKind.Char, "a character in quotes, such as 'A'");
             if (t.Encoding is not null)
-                throw new CompileError(t.Pos, $"An encoding lists characters, not bytes of another encoding. Remove '{t.Encoding}' before the quote");
+                throw new CompileError(t, "An encoding lists characters, not bytes of another encoding.", $"Remove '{t.Encoding}' before the quote", "E0650");
             if (Lexer.IsRawByte(t.Text[0]))
-                throw new CompileError(t.Pos, "'\\0' and '\\$NN' are bytes, not characters, so an encoding has no code to give them. Write a character, such as 'A' or '\\n'");
+                throw new CompileError(t, "'\\0' and '\\$NN' are bytes, not characters, so an encoding has no code to give them.", "Write a character, such as 'A' or '\\n'", "E0651");
             return t;
         }
     }
@@ -532,9 +545,9 @@ public sealed partial class Parser
     {
         var word = Advance();
         if (At(TokenKind.Linear))
-            throw new CompileError(word.Pos, "'indexed' replaces 'linear': it stores records the same way. Write 'indexed var', not 'indexed linear var'");
+            throw new CompileError(word, "'indexed' replaces 'linear': it stores records the same way.", "Write 'indexed var', not 'indexed linear var'", "E0652");
         if (At(TokenKind.Data))
-            throw new CompileError(word.Pos, "'indexed' is for arrays of structs, which cannot be data. Write 'indexed var list: [Enemy; 8]'");
+            throw new CompileError(word, "'indexed' is for arrays of structs, which cannot be data.", "Write 'indexed var list: [Enemy; 8]'", "E0653");
         var decl = ParseVar(word);
         decl.IsIndexed = true;
         return decl;
@@ -545,9 +558,9 @@ public sealed partial class Parser
     {
         var linear = Expect(TokenKind.Linear, "'linear'");
         if (AtWord(Word.Indexed))
-            throw new CompileError(Current.Pos, "'indexed' replaces 'linear': it stores records the same way. Write 'indexed var', not 'linear indexed var'");
+            throw new CompileError(Current, "'indexed' replaces 'linear': it stores records the same way.", "Write 'indexed var', not 'linear indexed var'", "E0654");
         if (!At(TokenKind.Var) && !At(TokenKind.Data))
-            throw new CompileError(Current.Pos, $"'linear' goes before 'var' or 'data', e.g. 'linear var list: [Enemy; 8]'; found {Describe(Current)}. Write 'linear var' or remove 'linear'");
+            throw new CompileError(Current, $"'linear' goes before 'var' or 'data', e.g. 'linear var list: [Enemy; 8]'; found {Describe(Current)}.", "Write 'linear var' or remove 'linear'", "E0655");
         var decl = At(TokenKind.Data) ? ParseData(linear) : ParseVar(linear);
         decl.IsLinear = true;
         return decl;
@@ -585,7 +598,7 @@ public sealed partial class Parser
         if (!Accept(TokenKind.At)) return Placement.None;
         if (At(TokenKind.Zp))
         {
-            if (!allowZeroPage) throw new CompileError(Current.Pos, "Data is read-only and lives in the program; '@ zp' is for variables. Remove '@ zp', or make it a var");
+            if (!allowZeroPage) throw new CompileError(Current, "Data is read-only and lives in the program; '@ zp' is for variables.", "Remove '@ zp', or make it a var", "E0656");
             Advance();
             return OneLocation(new Placement(PlacementKind.ZeroPage));
         }
@@ -608,8 +621,8 @@ public sealed partial class Parser
             ? At(TokenKind.Zp) || At(TokenKind.Identifier) || At(TokenKind.Number)
             : AtWord(Word.Align);
         if (second)
-            throw new CompileError(Current.Pos,
-                "'@' takes one location (an address, a region, 'zp' or 'align(n)'), and this has two. Remove 'align(n)', or the other location");
+            throw new CompileError(Current,
+                "'@' takes one location (an address, a region, 'zp' or 'align(n)'), and this has two.", "Remove 'align(n)', or the other location", "E0657");
         return placement;
     }
 
@@ -638,12 +651,12 @@ public sealed partial class Parser
         var fn = Current.Pos;
         var f = ParseFn(first: start);
         if (f.Address is not null)
-            throw new CompileError(fn, "A const fn runs at compile time and has no address. Remove '@' and the address, and give it a body");
+            throw new CompileError(fn, "A const fn runs at compile time and has no address.", "Remove '@' and the address, and give it a body", "E0658");
         if (f.Keeps.Count > 0)
-            throw new CompileError(f.Keeps[0].Pos, "A const fn runs at compile time, so it has no registers to keep. Remove 'keeps'");
+            throw new CompileError(f.Keeps[0].Pos, "A const fn runs at compile time, so it has no registers to keep.", "Remove 'keeps'", "E0659");
         // A generator is called from asm lines, where a mnemonic is read as the instruction (review code-quality-syntax 13).
         if (f.ReturnType is null && Enum.GetNames<Mnemonic>().Contains(f.Name, StringComparer.OrdinalIgnoreCase))
-            throw new CompileError(fn, $"'{f.Name}' is a 6502 instruction, so an asm line cannot call a generator of that name. Use another name");
+            throw new CompileError(fn, $"'{f.Name}' is a 6502 instruction, so an asm line cannot call a generator of that name.", "Use another name", "E0660");
         f.IsConst = true;
         return f;
     }
@@ -665,7 +678,7 @@ public sealed partial class Parser
                 {
                     var value = ParseExpr();
                     if (!At(TokenKind.Using))
-                        throw new CompileError(Current.Pos, $"Expected a parameter 'name: type', or a fixed input such as 'true using carry'; found {Describe(Current)}. Write the parameter as 'name: type'");
+                        throw new CompileError(Current, $"Expected a parameter 'name: type', or a fixed input such as 'true using carry'; found {Describe(Current)}.", "Write the parameter as 'name: type'", "E0661");
                     Advance();
                     parameters.Add(new ParamSyntax(value.Pos, "", new NamedTypeSyntax(value.Pos, ""), ParseRegister()) { FixedValue = value });
                     continue;
@@ -689,18 +702,18 @@ public sealed partial class Parser
         // keeps on a function with a body (spec 6.1): after the return type, before the body.
         var bodyKeeps = ParseKeeps();
         if (bodyKeeps.Count > 0 && At(TokenKind.At))
-            throw new CompileError(Current.Pos, $"For a routine at a fixed address, 'keeps' comes after the address. Write fn {name.Text}(...) @ $addr keeps {bodyKeeps[0].Register}");
+            throw new CompileError(Current, "For a routine at a fixed address, 'keeps' comes after the address.", $"Write fn {name.Text}(...) @ $addr keeps {bodyKeeps[0].Register}", "E0662");
 
         // A routine that already exists at a fixed address: no body.
         if (At(TokenKind.At))
         {
             var at = Advance();
             if (isAsm)
-                throw new CompileError(at.Pos, "An asm fn at a fixed address is not supported yet. Remove 'asm' and the body to declare a routine that is already there, or remove the address");
+                throw new CompileError(at, "An asm fn at a fixed address is not supported yet.", "Remove 'asm' and the body to declare a routine that is already there, or remove the address", "E0663");
             var address = ParseExpr();
             var keeps = ParseKeeps();
             if (At(TokenKind.LBrace))
-                throw new CompileError(at.Pos, "A function with a body at a fixed address is not supported yet. Without a body, it declares a routine that is already there. Remove the address or the body");
+                throw new CompileError(at, "A function with a body at a fixed address is not supported yet. Without a body, it declares a routine that is already there.", "Remove the address or the body", "E0664");
             ExpectEndOfStatement();
             return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, new BlockStmt(at.Pos, []))
             {
@@ -728,7 +741,7 @@ public sealed partial class Parser
     {
         var t = Expect(TokenKind.Identifier, "a register or flag (A, X, Y, AX, AY, XY, carry, zero, negative, overflow)");
         return Registers.Named(t.Text)
-            ?? throw new CompileError(t.Pos, $"Unknown register or flag '{t.Text}'. Use A, X, Y, AX, AY, XY, carry, zero, negative or overflow");
+            ?? throw new CompileError(t, $"Unknown register or flag '{t.Text}'.", "Use A, X, Y, AX, AY, XY, carry, zero, negative or overflow", "E0665");
     }
 
     private TypeSyntax ParseType()

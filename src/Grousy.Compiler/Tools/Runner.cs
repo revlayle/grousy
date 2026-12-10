@@ -1,3 +1,4 @@
+using Grousy.Compiler.Syntax;
 using System.Text;
 using Grousy.Compiler.Backend;
 using Grousy.Cpu;
@@ -29,14 +30,14 @@ public sealed record MemorySet(int Address, byte Value)
     {
         int equals = text.IndexOf('=');
         if (equals < 0)
-            throw new FormatException($"'{text}' is not an address and a byte. Write them as $DC00=$FF");
+            throw new OptionError(new Message($"'{text}' is not an address and a byte.", "Write them as $DC00=$FF", "E0735"));
         int address = Number(text[..equals].Trim(), 0xFFFF, "an address");
         int value = Number(text[(equals + 1)..].Trim(), 0xFF, "a byte (0 to 255)");
         return new MemorySet(address, (byte)value);
 
         int Number(string s, int max, string what)
         {
-            if (!TryNumber(s, out int n) || n > max) throw new FormatException($"'{text}': '{s}' is not {what}. Write $DC00=$FF or 56320=255");
+            if (!TryNumber(s, out int n) || n > max) throw new OptionError(new Message($"'{text}': '{s}' is not {what}.", "Write $DC00=$FF or 56320=255", "E0736"));
             return n;
         }
     }
@@ -85,7 +86,7 @@ public static class Runner
     {
         options ??= new RunOptions();
         if (program.HaltAddress < 0)
-            throw new RunError("A binary without main cannot be run on its own. Call it from a program that loads it, and run that program");
+            throw new RunError(new Message("A binary without main cannot be run on its own.", "Call it from a program that loads it, and run that program", "E0737"));
         var (machine, ram, cpu) = Start(program, options);
 
         var inProgram = program.Sections.Select(s => (s.Address, End: s.Address + s.Size)).ToList();

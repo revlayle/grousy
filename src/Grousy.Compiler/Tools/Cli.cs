@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+using Grousy.Compiler.Syntax;
+using System.Reflection;
 
 namespace Grousy.Compiler.Tools;
 
@@ -46,9 +47,9 @@ public static partial class Cli
         catch (Exception e)
         {
             // A bug in the compiler or the emulator: a message and a fixed exit code, never a stack trace (review code-quality-tools 2).
-            string text = $"Internal error ({e.GetType().Name}): {e.Message}. Report it with the program that caused it";
-            if (jsonOut) output.WriteLine(Diagnostic.ToJson(false, [], null, [Diagnostic.Error("", text)]));
-            else error.WriteLine(text);
+            var message = new Message($"Internal error ({e.GetType().Name}): {e.Message}.", "Report it with the program that caused it", "E0760");
+            if (jsonOut) output.WriteLine(Diagnostic.ToJson(false, [], null, [Diagnostic.Error("", message)]));
+            else error.WriteLine(message.Text);
             return InternalError;
         }
     }
@@ -88,8 +89,8 @@ public static partial class Cli
             imported; by line and column), then their number. Errors of the later stages
             (memory allocation, code generation, layout) come only when there are no others.
             Warnings are for code that does nothing: an unused local, declaration or import,
-            a statement that is never reached, and 'sed' on the NES, whose CPU has no
-            decimal mode. A name starting with '_' is never warned as unused. Warnings come
+            a statement that is never reached, 'sed' on the NES, whose CPU has no decimal
+            mode, and a doc comment's wrong tags (@param, @returns). A name starting with '_' is never warned as unused. Warnings come
             only when the checks found no error, listed by place with the errors; they do not
             stop the build.
 
@@ -195,22 +196,22 @@ public static partial class Cli
         _ => null,
     };
 
-    private static string ReadProblem(string path, string why) =>
-        Directory.Exists(path) ? $"Cannot read {path}: it is a folder. Give a .grousy file" : $"Cannot read {path}: {why}. Check the path";
+    private static Message ReadProblem(string path, string why) =>
+        Directory.Exists(path) ? new($"Cannot read {path}: it is a folder.", "Give a .grousy file", "E0761") : new($"Cannot read {path}: {why}.", "Check the path", "E0762");
 
     /// <summary>What is wrong with <c>-o</c> before compiling: a folder, or a path in a folder that does not exist.</summary>
-    private static string? OutputProblem(string outputPath)
+    private static Message? OutputProblem(string outputPath)
     {
         if (Directory.Exists(outputPath))
-            return $"-o {outputPath} is a folder. Give a file name in it, as in -o {Path.Combine(outputPath, "game")}";
+            return new($"-o {outputPath} is a folder.", $"Give a file name in it, as in -o {Path.Combine(outputPath, "game")}", "E0763");
         string? folder = Path.GetDirectoryName(Path.GetFullPath(outputPath));
         return folder is not null && !Directory.Exists(folder)
-            ? $"Cannot write {outputPath}: the folder {folder} does not exist. Create it, or give -o a path in a folder that exists"
+            ? new($"Cannot write {outputPath}: the folder {folder} does not exist.", "Create it, or give -o a path in a folder that exists", "E0764")
             : null;
     }
 
     /// <summary>An output that would overwrite a source file or another output, or null (review code-quality-tools 3).</summary>
-    private static string? Clash(IEnumerable<string> sources, IReadOnlyList<string> outputs)
+    private static Message? Clash(IEnumerable<string> sources, IReadOnlyList<string> outputs)
     {
         var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         // Every file the compile read: the main file and the modules it imports (review R3, finding 1).
@@ -221,9 +222,9 @@ public static partial class Cli
         {
             string full = Path.GetFullPath(path);
             if (source.TryGetValue(full, out var file))
-                return $"{path} would overwrite the source file {file}. Give -o another name";
+                return new($"{path} would overwrite the source file {file}.", "Give -o another name", "E0765");
             if (!seen.TryAdd(full, path))
-                return $"Two outputs would be written to {path}. Give -o another name";
+                return new($"Two outputs would be written to {path}.", "Give -o another name", "E0766");
         }
         return null;
     }

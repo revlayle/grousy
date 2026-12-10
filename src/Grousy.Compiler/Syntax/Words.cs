@@ -10,6 +10,7 @@ namespace Grousy.Compiler.Syntax;
 public static class Word
 {
     public const string Memory = "memory", Cartridge = "cartridge", Encoding = "encoding", Default = "default",
+        Target = "target",
         Indexed = "indexed", Align = "align", Step = "step", Emit = "emit", Ptr = "ptr";
 
     /// <summary>The name that names nothing: <c>for _ in</c>, the <c>match</c> arm for every other value.</summary>

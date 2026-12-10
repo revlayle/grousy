@@ -1,19 +1,19 @@
-// Commodore 64 device I/O: disk drives and other serial devices through the KERNAL.
-//
-//     import io
-//     io.save(addr(NAME), len(NAME), 8, addr(scores), addr(scores) + 15)     // whole file
-//     io.load(addr(NAME), len(NAME), 8, addr(scores))
-//
-// Needs the KERNAL ROM switched in: none of this works after c64.kernal_off().
-//
-// Names are PETSCII strings, passed as a pointer and a length (`data NAME = "SCORES"`). A name for a
-// sequential file carries its type and mode: "SCORES,S,W" to write, "SCORES,S,R" to read.
-//
-// Errors. A function that returns a bool returns true on failure. That is the KERNAL's carry, which
-// catches problems the KERNAL itself sees (no such device, too many open files, a file that load()
-// cannot find). A disk drive reports its other errors only through the command channel: open() of a
-// missing file and save() to a full disk return false. A missing file shows at the first read (status
-// $42, no byte read) and as "62, FILE NOT FOUND" from drive_status(). Bits of status():
+//! Commodore 64 device I/O: disk drives and other serial devices through the KERNAL.
+//!
+//!     import io
+//!     io.save(addr(NAME), len(NAME), 8, addr(scores), addr(scores) + 15)     // whole file
+//!     io.load(addr(NAME), len(NAME), 8, addr(scores))
+//!
+//! Needs the KERNAL ROM switched in: none of this works after c64.kernal_off().
+//!
+//! Names are PETSCII strings, passed as a pointer and a length (`data NAME = "SCORES"`). A name for a
+//! sequential file carries its type and mode: "SCORES,S,W" to write, "SCORES,S,R" to read.
+//!
+//! Errors. A function that returns a bool returns true on failure. That is the KERNAL's carry, which
+//! catches problems the KERNAL itself sees (no such device, too many open files, a file that load()
+//! cannot find). A disk drive reports its other errors only through the command channel: open() of a
+//! missing file and save() to a full disk return false. A missing file shows at the first read (status
+//! $42, no byte read) and as "62, FILE NOT FOUND" from drive_status(). Bits of status():
 const ST_TIMEOUT = $03          // the device did not answer (bit 0 or 1); no byte was read
 const ST_EOF = $40              // end of file; the byte just read is the last one
 const ST_NO_DEVICE = $80        // device not present
@@ -21,39 +21,50 @@ const ST_NO_DEVICE = $80        // device not present
 // ---------- The KERNAL routines ----------
 // Calls go straight to the ROM (spec 6.6). The status of a call is read with readst().
 
+/// SETLFS: the logical file, device and channel (secondary address) of the next open or load.
 fn setlfs(lfn: u8 using A, device: u8 using X, channel: u8 using Y) @ $FFBA keeps A, X, Y
+/// SETNAM: the file name of the next open or load, n characters at name.
 fn setnam(n: u8 using A, name: ptr u8 using XY) @ $FFBD keeps A, X, Y
+/// OPEN: opens the logical file SETLFS and SETNAM named. True (the carry) when it failed.
 fn kernal_open() -> bool using carry @ $FFC0
+/// CLOSE: closes a logical file.
 fn close(lfn: u8 using A) @ $FFC3
+/// CHKIN: chrin() reads from this logical file. True (the carry) when it failed.
 fn chkin(lfn: u8 using X) -> bool using carry @ $FFC6
+/// CHKOUT: chrout() writes to this logical file. True (the carry) when it failed.
 fn chkout(lfn: u8 using X) -> bool using carry @ $FFC9
+/// CLRCHN: chrin() and chrout() use the keyboard and the screen again.
 fn clrchn() @ $FFCC
+/// CHRIN: reads a byte from the input channel.
 fn chrin() -> u8 using A @ $FFCF
+/// CHROUT: writes a byte to the output channel.
 fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y
+/// READST: the status of the last call (the ST_ bits above).
 fn readst() -> u8 using A @ $FFB7
 
-// LOAD with A = 0 (load, not verify). With secondary address 0 the file goes to the address in X, Y;
-// with 1, to the address stored in the file.
+/// LOAD with A = 0 (load, not verify). With secondary address 0 the file goes to the address in X, Y;
+/// with 1, to the address stored in the file.
 fn kernal_load(0 using A, address: ptr u8 using XY) -> bool using carry @ $FFD5
-fn kernal_load_own(0 using A) -> bool using carry @ $FFD5      // the same, address from the file (secondary address 1)
+/// LOAD to the address stored in the file (secondary address 1). True (the carry) when it failed.
+fn kernal_load_own(0 using A) -> bool using carry @ $FFD5
 
 // ---------- Whole files ----------
 
-// Load the file `name` from `device` (8 is the first disk drive) to `address`, ignoring the address
-// stored in the file. Returns true if the KERNAL reported a failure, e.g. no such file.
+/// Load the file `name` from `device` (8 is the first disk drive) to `address`, ignoring the address
+/// stored in the file. Returns true if the KERNAL reported a failure, e.g. no such file.
 fn load(name: ptr u8, n: u8, device: u8, address: ptr u8) -> bool {
     setnam(n, name)
     setlfs(1, device, 0)
     return kernal_load(address)
 }
 
-// The two bytes SAVE reads the first address from; it takes the zero-page address of the pointer.
+/// The two bytes SAVE reads the first address from; it takes the zero-page address of the pointer.
 private var save_from: u16 @ zp
 
-// Save the bytes from `first` to `last`, both included, as the file `name` on `device`. `last` must
-// be below $FFFF: the KERNAL ends at `last` + 1, and an end of $0000 saves nothing. To replace a file,
-// start the name with "@0:" (the drive's own convention). Returns true if the KERNAL reported a
-// failure; a full disk shows only in drive_status().
+/// Save the bytes from `first` to `last`, both included, as the file `name` on `device`. `last` must
+/// be below $FFFF: the KERNAL ends at `last` + 1, and an end of $0000 saves nothing. To replace a file,
+/// start the name with "@0:" (the drive's own convention). Returns true if the KERNAL reported a
+/// failure; a full disk shows only in drive_status().
 asm fn save(name: ptr u8, n: u8, device: u8, first: ptr u8, last: ptr u8) -> bool using carry {
     lda n
     ldx name
@@ -79,19 +90,19 @@ asm fn save(name: ptr u8, n: u8, device: u8, first: ptr u8, last: ptr u8) -> boo
 
 // ---------- Sequential files ----------
 
-// Open logical file `lfn` (1 to 255; at most 10 files are open at once) on `device`. `channel` is the
-// secondary address: for a disk file 2 to 14 (the mode comes from the name, "NAME,S,R"). Returns
-// true if the KERNAL reported a failure. A missing file is not one: it shows at the first read, and
-// in drive_status().
+/// Open logical file `lfn` (1 to 255; at most 10 files are open at once) on `device`. `channel` is the
+/// secondary address: for a disk file 2 to 14 (the mode comes from the name, "NAME,S,R"). Returns
+/// true if the KERNAL reported a failure. A missing file is not one: it shows at the first read, and
+/// in drive_status().
 fn open(lfn: u8, device: u8, channel: u8, name: ptr u8, n: u8) -> bool {
     setnam(n, name)
     setlfs(lfn, device, channel)
     return kernal_open()
 }
 
-// Read up to `max` bytes from the open file `lfn` into `dst`. Returns how many bytes were read. Stops
-// at the end of the file (status() & ST_EOF; that last byte counts) or on an error (ST_TIMEOUT, e.g. a
-// missing file; that byte does not count).
+/// Read up to `max` bytes from the open file `lfn` into `dst`. Returns how many bytes were read. Stops
+/// at the end of the file (status() & ST_EOF; that last byte counts) or on an error (ST_TIMEOUT, e.g. a
+/// missing file; that byte does not count).
 fn read(lfn: u8, dst: ptr u8, max: u8) -> u8 {
     var count: u8 = 0
     if chkin(lfn) { return 0 }
@@ -107,8 +118,8 @@ fn read(lfn: u8, dst: ptr u8, max: u8) -> u8 {
     return count
 }
 
-// Write n bytes from `src` to the open file `lfn`. Returns true on failure (the KERNAL's carry or
-// any bit of status()).
+/// Write n bytes from `src` to the open file `lfn`. Returns true on failure (the KERNAL's carry or
+/// any bit of status()).
 fn write(lfn: u8, src: ptr u8, n: u8) -> bool {
     if chkout(lfn) { return true }
     for i in 0..n using Y {
@@ -118,7 +129,7 @@ fn write(lfn: u8, src: ptr u8, n: u8) -> bool {
     return readst() != 0
 }
 
-// The status byte of the last file operation (ST_ bits above); 0 is success.
+/// The status byte of the last file operation (ST_ bits above); 0 is success.
 inline fn status() -> u8 {
     return readst()
 }
@@ -136,22 +147,22 @@ inline fn status() -> u8 {
 //     io.close(2)
 //     io.command_close()
 
-// Open the command channel of `device`. Returns true if the KERNAL reported a failure, e.g. when
-// logical file 15 is already open.
+/// Open the command channel of `device`. Returns true if the KERNAL reported a failure, e.g. when
+/// logical file 15 is already open.
 fn command_open(device: u8) -> bool {
     setnam(0, 0)
     setlfs(15, device, 15)
     return kernal_open()
 }
 
-// Close the command channel, and with it every file open on that drive.
+/// Close the command channel, and with it every file open on that drive.
 fn command_close() {
     close(15)
 }
 
-// Send a command to the drive through the open command channel: "S0:OLDFILE" (scratch),
-// "R0:NEW=OLD" (rename), "I0" (initialize). The carriage return is added. Returns true on failure;
-// read the drive's answer with drive_status().
+/// Send a command to the drive through the open command channel: "S0:OLDFILE" (scratch),
+/// "R0:NEW=OLD" (rename), "I0" (initialize). The carriage return is added. Returns true on failure;
+/// read the drive's answer with drive_status().
 fn command(cmd: ptr u8, n: u8) -> bool {
     if chkout(15) { return true }
     for i in 0..n using Y {
@@ -162,10 +173,10 @@ fn command(cmd: ptr u8, n: u8) -> bool {
     return readst() != 0
 }
 
-// Read the drive's status message ("00, OK,00,00") from the open command channel as PETSCII text
-// into `dst`, at most `max` characters, without the final carriage return. Returns the length, 0
-// if the channel is not open or the drive did not answer. A missing file shows here
-// ("62, FILE NOT FOUND,00,00").
+/// Read the drive's status message ("00, OK,00,00") from the open command channel as PETSCII text
+/// into `dst`, at most `max` characters, without the final carriage return. Returns the length, 0
+/// if the channel is not open or the drive did not answer. A missing file shows here
+/// ("62, FILE NOT FOUND,00,00").
 fn drive_status(dst: ptr u8, max: u8) -> u8 {
     var count: u8 = 0
     if chkin(15) { return 0 }
@@ -179,8 +190,8 @@ fn drive_status(dst: ptr u8, max: u8) -> u8 {
     return count
 }
 
-// One command when no file is open on the drive: opens the command channel, sends `cmd`, closes it
-// again (which closes every file open on that drive). Returns true on failure.
+/// One command when no file is open on the drive: opens the command channel, sends `cmd`, closes it
+/// again (which closes every file open on that drive). Returns true on failure.
 fn command_once(device: u8, cmd: ptr u8, n: u8) -> bool {
     if command_open(device) { return true }
     var failed = command(cmd, n)

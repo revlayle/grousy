@@ -44,15 +44,15 @@ public sealed partial class Parser
         SkipNewlines();
         while (!Accept(TokenKind.RBrace))
         {
-            if (At(TokenKind.Eof)) throw new CompileError(open.Pos, $"The struct literal '{name} {{' is not closed with '}}'. Add '}}' after its last field");
+            if (At(TokenKind.Eof)) throw new CompileError(open, $"The struct literal '{name} {{' is not closed with '}}'.", "Add '}' after its last field", "E0666");
             var field = Expect(TokenKind.Identifier, "field name");
             if (At(TokenKind.Colon))
-                throw new CompileError(Current.Pos,
-                    $"A struct literal gives a field its value with '=', since ':' means \"has type\". Write '{field.Text} = ...'");
+                throw new CompileError(Current,
+                    "A struct literal gives a field its value with '=', since ':' means \"has type\".", $"Write '{field.Text} = ...'", "E0667");
             Expect(TokenKind.Eq, $"'=' and the value of '{field.Text}'");
             fields.Add(new FieldValue(field.Pos, field.Text, ParseExpr()));
             if (!Accept(TokenKind.Comma) && !At(TokenKind.Newline) && !At(TokenKind.RBrace))
-                throw new CompileError(Current.Pos, $"Expected ',' or '}}' after the value of '{field.Text}', found {Describe(Current)}. Separate the fields with ',' or a line break");
+                throw new CompileError(Current, $"Expected ',' or '}}' after the value of '{field.Text}', found {Describe(Current)}.", "Separate the fields with ',' or a line break", "E0668");
             SkipNewlines();
         }
         return new StructLiteralExpr(pos, name, fields);
@@ -72,7 +72,7 @@ public sealed partial class Parser
             var right = ParseBitOr();
             if (Current.Kind is TokenKind.EqEq or TokenKind.NotEq or TokenKind.Less or TokenKind.LessEq
                 or TokenKind.Greater or TokenKind.GreaterEq)
-                throw new CompileError(Current.Pos, "Comparisons cannot be chained; use '&&'");
+                throw new CompileError(Current, "Comparisons cannot be chained;", "Use '&&'", "E0669");
             return Finish(new BinaryExpr(op.Pos, op.Kind, left, right), from);
         }
         return left;
@@ -165,7 +165,7 @@ public sealed partial class Parser
         bool inclusive;
         if (Accept(TokenKind.DotDotEq)) inclusive = true;
         else if (Accept(TokenKind.DotDot)) inclusive = false;
-        else throw new CompileError(Current.Pos, $"Expected '..' or '..=', found {Describe(Current)}. Write a range as first..last, or first..=last to include the last value");
+        else throw new CompileError(Current, $"Expected '..' or '..=', found {Describe(Current)}.", "Write a range as first..last, or first..=last to include the last value", "E0670");
         var to = ParseExpr();
         string range = TokenText(rangeStart, _pos);
         Expr? step = null;
@@ -175,9 +175,9 @@ public sealed partial class Parser
             step = ParseExpr();
         }
         if (At(TokenKind.For))
-            throw new CompileError(Current.Pos, "A list built with 'for' has one 'for'. Write a const fn with nested loops for more");
+            throw new CompileError(Current, "A list built with 'for' has one 'for'.", "Write a const fn with nested loops for more", "E0671");
         if (At(TokenKind.If))
-            throw new CompileError(Current.Pos, "A list built with 'for' has no filter. Write a const fn with a loop and an 'if' for that");
+            throw new CompileError(Current, "A list built with 'for' has no filter.", "Write a const fn with a loop and an 'if' for that", "E0672");
         Expect(TokenKind.RBracket, "']' after the range of the list");
         return new ListForExpr(pos, element, name.Text == Word.Discard ? null : name.Text, from, to, inclusive, step) { RangeText = range };
     }
@@ -241,15 +241,15 @@ public sealed partial class Parser
                             int countStart = _pos;
                             ParseExpr();
                             string count = TokenText(countStart, _pos);
-                            throw new CompileError(t.Pos, $"'[{value}; {count}]' is not an array in Grousy, where [T; n] is only an array type. Write repeat({value}, {count})");
+                            throw new CompileError(t, $"'[{value}; {count}]' is not an array in Grousy, where [T; n] is only an array type.", $"Write repeat({value}, {count})", "E0673");
                         }
                         elements.Add(element);
                         SkipNewlines();
                         if (!At(TokenKind.Comma) && !At(TokenKind.RBracket))
-                            throw new CompileError(Current.Pos, $"Expected ',' or ']' after this element, found {Describe(Current)}. "
-                                + (At(TokenKind.Eof) || At(TokenKind.RBrace) || At(TokenKind.RParen)
+                            throw new CompileError(Current, $"Expected ',' or ']' after this element, found {Describe(Current)}.",
+                                At(TokenKind.Eof) || At(TokenKind.RBrace) || At(TokenKind.RParen)
                                    || Lexer.IsKeyword(Current.Kind) && !At(TokenKind.True) && !At(TokenKind.False) ? "Write ']' to end the list"
-                                    : element is StructLiteralExpr ? "Write ',' after the '}'" : "Write ',' between the elements"));
+                                    : element is StructLiteralExpr ? "Write ',' after the '}'" : "Write ',' between the elements", "E0730");
                     } while (Accept(TokenKind.Comma));
                 }
                 Expect(TokenKind.RBracket, "']'");
@@ -289,16 +289,16 @@ public sealed partial class Parser
             case TokenKind.Star:
             {
                 string p = PeekAt(1).Kind == TokenKind.Identifier ? PeekAt(1).Text : "p";
-                throw new CompileError(t.Pos, $"Grousy has no '*' to read through a pointer. Write '{p}[0]' for the value {p} points to");
+                throw new CompileError(t, "Grousy has no '*' to read through a pointer.", $"Write '{p}[0]' for the value {p} points to", "E0674");
             }
             case TokenKind.Percent when PeekAt(1) is { Kind: TokenKind.Number } bits && bits.Pos.Column == t.Pos.Column + 1
                 && bits.Text.All(ch => ch is '0' or '1' or '_')
                 && !(PeekAt(2).Kind is TokenKind.Identifier or TokenKind.Number
                      && PeekAt(2).Pos.Line == bits.Pos.Line && PeekAt(2).Pos.Column == bits.Pos.Column + bits.Text.Length):
-                throw new CompileError(t.Pos, $"'%' does not start a binary number. Write binary numbers as 0b{PeekAt(1).Text}");
+                throw new CompileError(t, "'%' does not start a binary number.", $"Write binary numbers as 0b{PeekAt(1).Text}", "E0675");
             default:
                 if (LeadingOperator() is { } lead) throw lead;
-                throw new CompileError(t.Pos, $"Expected an expression, found {Describe(t)}");
+                throw new CompileError(t, $"Expected an expression, found {Describe(t)}", null, "E0676");
         }
     }
 }
