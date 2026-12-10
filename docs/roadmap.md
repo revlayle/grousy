@@ -1097,15 +1097,31 @@ Closed on 2026-12-10 (decision of that date): released as `v0.2.0`. The `v0.2.0`
 
 ### M28: Doc comments and a language server
 
-Decision 2026-11-12 (was M23); the first milestone after the first release (after the release follow-up, decision 2026-12-08), before the X16 and the C128 (decision 2026-11-13). Starts with a spec session that settles the design; its spec section is not written yet.
+Decision 2026-11-12 (was M23); the first milestone after the first release (after the release follow-up, decision 2026-12-08), before the X16 and the C128 (decision 2026-11-13). Designed on 2026-12-10 (spec 2, doc comments; spec 12, `default target`; spec 13, messages in parts, the language server, completion and the VS Code extension) and split into three milestones, each reviewed on its own.
 
-- `///` doc comments before declarations, kept by the compiler.
-- Each message made as its parts: the problem, the fix sentence and a code, with an end position, at every place that makes an error, in one pass; `FixVerbs` then checks the fix's first word instead of finding it (question 177, decision 2026-11-21). R8's whole-message tests guard it: the text a user sees does not change.
-- A Grousy language server (LSP): errors as you type (in the M19 JSON format, several per compile since M23), hover with the doc comment, type and cost (bytes, cycles where fixed), go to definition, e.g. showing that `set_irq` needs an `interrupt fn`.
+#### M28a: Messages in parts, doc comments and `default target`
 
-The doc comment rule is settled (question 176, decision 2026-12-02; spec 2): `///` directly before any declaration that introduces a name, struct fields included; `//!` for the module; `@param` and `@returns` in a function's comment, with their names checked; a `///` that documents nothing is a plain comment; bad tags are warnings. Hover shows a function's whole comment, signature help the current parameter's `@param`, and hover on a parameter its `@param`. The library's comments become `///` and `//!`, with `@param` where a parameter needs explaining. A draft from the spec session of 2026-11-12, to start from, for the rest: The server is `grousy lsp` (stdio, no new NuGet package) with a VS Code extension in `editors/vscode/` (colouring and a client); a module is compiled through a main file that imports it, or checked alone; hover shows signature, address, bytes and fixed cycles for functions, type and address for variables, values for constants, offsets for struct fields, from the last version that compiled when the text does not; go to definition for names, `module.name`, `import`, fields, asm `.label`s and `addr()` arguments.
+- **Messages in parts** (question 177, decision 2026-11-21): each message made as its parts, the problem, the fix sentence, a code (`E0042`, `W0003`) and a range with its end, at every place that makes one, in one pass; `FixVerbs` then checks the fix's first word instead of finding it. R8's whole-message tests guard it: the text a user sees does not change. `grousy --json` adds `endLine`, `endColumn` and `code` to each diagnostic; the guide lists the codes; the skill's `--json` example shows the new fields.
+- **Doc comments** (spec 2, question 176): `///` before any declaration that introduces a name, struct fields included, `//!` for the module, `@param` and `@returns` with their names checked, bad tags as warnings. The library's comments become `///` and `//!`, with `@param` where a parameter needs explaining. The compiler keeps them for the language server.
+- **`default target`** (spec 12): the line in the main file, `--target` overriding it, and its three errors.
 
-### NES `bcd` performance (small, after M28)
+Done when: every message has its parts and a code, and every error and warning test passes unchanged; `--json` gives the range and the code (tests, and the codes in the guide); doc comments are kept and their tags checked (tests for each warning); the library uses them; `default target` builds with and without `--target` (tests, and the examples that build for one machine use it where the developer agrees); benchmarks and `SkillTests`' numbers unchanged.
+
+#### M28b: The language server and the VS Code extension
+
+- **`grousy lsp`** (spec 13): JSON-RPC over stdio on `System.Text.Json`, no new NuGet package. Errors and warnings as you type (a whole compile about 300 ms after the last change), hover, go to definition, signature help and the document outline; the program a module belongs to and the target, as spec 13 says; answers from the last version that compiled when the text does not.
+- **The VS Code extension** in `editors/vscode/`: a TextMate grammar, a client on `vscode-languageclient` (npm; decision 2026-12-10), the settings `grousy.target` and `grousy.path`, and the status-bar menu of targets. The release workflow builds its `.vsix` and attaches it to the release; the README says how to install it. Not published to the Marketplace.
+- Tests: the server in C#, driven by JSON-RPC messages as an editor sends them (open, change, hover, definition, signature help, outline), on programs of one and several modules, a module no main file imports, a platform folder, and text that does not compile. The extension's own code is small enough to check by hand in VS Code (the review session does it once).
+
+Done when: the server's tests pass on all four platforms; in VS Code, Galaxy Stars' and smashy smashy's ports show errors as you type, hover with costs that match their `.lst`, and go to definition across modules and into `lib/`; the release workflow attaches the `.vsix`; the guide has a chapter section on the editor; benchmarks and `SkillTests` unchanged.
+
+#### M28c: Completion, the cheap version
+
+- **Completion** (spec 13): names in scope, `module.` and `struct.field` after a simple name, from the last version that compiled and the tokens before the cursor, with no parsing of the half-written statement. Each item shows its type or signature and its doc comment's first line.
+
+Done when: tests in C# for each case above, and for the cases that offer nothing (`enemies[i].`, inside `asm`); it answers within 100 ms on Galaxy Stars' largest module (measured in the commit message); the guide's editor section covers it.
+
+### NES `bcd` performance (small, after M28c)
 
 Decision 2026-12-07 (the developer's). `lib/nes/bcd.grousy` gives the same results as decimal mode, but an add of a 3-byte counter takes 267-303 cycles against the C64's 88, and `wide.dec32` 9,781-10,007 against 6,558-6,725 (guide 5.5). Every byte goes through a `jsr` to a shared step, which spends 12 cycles on the call and saves the carry with `php` / `plp`. Make the routines faster with the same results: inline the step in each routine's loop, keep the carry in the flag where the step allows it, and look at a table for the digit correction. Tests over every pair of byte values, and the existing tests against C# and the C64's decimal mode, on all four machines; the NES column of guide 5.5 is measured again.
 
@@ -1178,6 +1194,8 @@ Done when: the benchmarks and a sprite example build for the C128 and run in VIC
 ## Not scheduled
 
 Each has a reason to wait; the spec session schedules one when that reason changes.
+
+- **Smarter completion** (decision 2026-12-10): completion that understands the half-written statement: members after any expression (`enemies[i].`, `get_player().`), what fits the place (a type after `:`, a `bool` in a condition), names and mnemonics inside `asm { }`. It needs the parser to keep the statement under the cursor with a hole in it, and the checker to type a half-written function. A spec session designs it, once M28c has been used for a while.
 
 - **`c64.stable()` on an NTSC C64** (decision 2026-12-08, question 214): detect the line length (65 cycles, 64 on the oldest machines) at start-up and wait accordingly. Waits until a program needs NTSC; the C64 programs so far are timed for PAL.
 

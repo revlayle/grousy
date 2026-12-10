@@ -1323,6 +1323,8 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 
 **The build names its target** (decision 2026-11-12): `grousy --target c64 game.grousy`, and the same for `grousy run` and `grousy bench`. Once a second platform exists (M25) the switch is required; until then every build is for the C64. The target decides the platform's library modules (2.2) and the default encoding.
 
+**A main file may name its default target** (M28a; decision 2026-12-10): `default target nes`, at the top level of the main file, at most one such line. A build with no `--target` builds for it; `--target` overrides it with any platform, so the line does not limit which targets the program builds for. With neither, the build is an error, as before. `target` is a word only after `default`, so `var target: u8` stays a name. Errors: the line in a module ("Only the main file can name the default target. Move the line to the main file"), a second line, and an unknown platform name (the message lists the platforms). The language server reads it too (13).
+
 **C64 (first platform)**
 
 - CPU: `nmos6502`. Output: `.prg` with load address `$0801`.
@@ -1523,13 +1525,26 @@ source → lexer → parser → AST
   - a label file in the format of the platform's main emulator, which loads it: `.vs` for the C64, in VICE's format; `.lbl` for the Atari, a MADS label table, which Altirra loads by itself with the `.xex` of the same name; for the Apple II, AppleWin's symbol format (checked in AppleWin in M26),
   - a report: bytes and cycle estimates per function, zero-page map, overlay map, and the functions with memory reachable from two roots (8.1).
 
+- **Messages in parts** (M28a; decision 2026-12-10, question 177). Every message is made as its parts: the problem, the fix sentence, a code, and the range it covers (start and end). The text a user sees does not change. `grousy --json` adds three fields to each diagnostic, after the existing ones, which keep their names and meaning: `"endLine"` and `"endColumn"` (the end of the range, exclusive) and `"code"`, a stable name for the kind of message: `E` for errors and `W` for warnings, then a number (`"E0042"`). A code is never reused for another kind of message; the guide lists them. `Diagnostic.FixVerbs` checks the fix's first word instead of finding where the fix starts.
+- **The language server** (M28b; decision 2026-12-10). `grousy lsp` speaks the Language Server Protocol (JSON-RPC over stdio), written on `System.Text.Json` with no new NuGet package.
+  - **What it does:** errors and warnings as you type, from a whole compile about 300 ms after the last change, in the `--json` format's parts; hover; go to definition; signature help; the document outline (each file's declarations). Completion is M28c's (below). Not in M28: rename, find references, and completion that types a half-written expression.
+  - **Which program a file belongs to:** a main file (one with `main`, or with `export`s and no `main`, 12.3) compiles as itself. A module compiles through a main file in the workspace that imports it, directly or through other modules, the one opened most recently, or else the first found. A module that no main file imports is checked alone: names, types and errors, with no addresses or costs, and hover says so ("not part of a program").
+  - **Which target:** a file in a platform folder (2.2: `nes/`, `c64/`, ...) builds for that platform, since the folder decides which modules exist. Any other file builds for the target chosen in the editor's status-bar menu, which starts at its main file's `default target` (12); with no such line, the editor's setting `grousy.target`; otherwise the C64. So a shared module of a program for several machines shows the numbers of one target at a time; switching the menu shows another's. Hover with every target's numbers side by side would compile the program once per target on each change, and is not planned.
+  - **Hover:** a function shows its signature, its doc comment (2), its address, its bytes and its cycles where they are fixed; a variable its type and address (`zp` or not); a constant its value; a struct field its offset; a parameter its `@param`. Bytes, cycles and addresses are the listing's, so hover and the `.lst` never disagree. Where a function's use needs something of the code that names it (a handler passed to `set_irq` must be an `interrupt fn`), hover says so.
+  - **Signature help** shows the function's signature, with the current parameter and its `@param`.
+  - **Go to definition** works on names, `module.name`, `import` lines, struct fields, `asm` `.label`s and `addr()` arguments.
+  - **When the text does not compile,** the errors are shown at once; hover, signature help and go to definition answer from the last version of the program that compiled, where the name is still in it.
+- **Completion** (M28c; decision 2026-12-10): the list of names the editor offers while you type, each with its type or signature and the first line of its doc comment. It answers from the last version of the program that compiled and the few tokens before the cursor, without parsing the half-written statement: names in scope (the function's locals declared above the cursor, its parameters and `for` variables, globals, imported modules), a module's public names after `module.`, and a struct's fields after `name.` where `name` is a variable, parameter or constant of struct type. After any other expression (`enemies[i].`, `get_player().`) it offers nothing. Inside `asm { }` it offers nothing in M28c.
+- **The VS Code extension** (M28b; decision 2026-12-10) lives in `editors/vscode/`: a TextMate grammar for colouring, and a client that starts `grousy lsp`, built on Microsoft's `vscode-languageclient` npm package. The setting `grousy.target` chooses the target (above), and `grousy.path` the compiler (by default `grousy` on the `PATH`). It is not published to the Visual Studio Marketplace in M28: each release attaches the `.vsix`, installed with "Install from VSIX".
+
 ### 13.1 Project layout (C#)
 
 | Project | Contents |
 |---|---|
 | `Grousy.Cpu` | Instruction set table, encoder, 6502 emulator with cycle counting |
 | `Grousy.Compiler` | Front end, allocation, code generation, optimizer, layout, agent tools (`grousy --json`, `grousy run`, `grousy bench`) |
-| `Grousy.Cli` | Command-line tool: `grousy file.grousy` writes `.prg`, `.lst` and a VICE label file |
+| `Grousy.Cli` | Command-line tool: `grousy file.grousy` writes `.prg`, `.lst` and a VICE label file; `grousy lsp`, the language server |
+| `editors/vscode/` | The VS Code extension (TypeScript): colouring and the language server's client |
 | `Grousy.Cpu.Tests` | Encoder and emulator tests, including Klaus Dormann's functional test |
 
 ### 13.2 Testing approach
