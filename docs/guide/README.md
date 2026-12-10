@@ -45,7 +45,7 @@ Read chapters 1 to 3 in order, then the chapter for your machine; the others whe
 
 ## After the first release
 
-- **Doc comments (`///`) and a language server** (M28), which shows errors, types and costs in your editor.
+- **A language server and a VS Code extension** (M28b), which show errors as you type, hover with types, values and doc comments, and go to definitions; then completion (M28c). Costs stay in the listing after a build. Doc comments, `default target` and `grousy --check` are already in.
 - **Platform packages** (P1): each platform, the four built-in ones included, as a folder with a description file, startup code, `grousy run` stand-ins in 6502 code and its library, through a published interface, so other developers can add 6502 targets.
 - **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30; C64 programs already run in its C64 mode).
 - A faster `bcd` on the NES, with the same results.

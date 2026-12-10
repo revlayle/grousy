@@ -42,7 +42,13 @@ Each folder holds `grousy.exe` (Windows) or `grousy` (Linux, macOS), about 15 MB
 
 ## 1.2 Targets
 
-Every command names the machine it builds for, with `--target`:
+Every command names the machine it builds for, with `--target`, or the main file names it with a `default target` line at its top level:
+
+```
+default target nes
+```
+
+A build without `--target` then builds for the NES; `--target c64` still builds the same program for the C64, so the line names a default, not the only machine. Only the main file can have the line, and only one. With neither the line nor `--target`, the build is an error. `grousy bench` always needs `--target`, since its snippets have no main file. The targets:
 
 | Target | Machine | Program file | Labels | Overlays and binaries |
 |---|---|---|---|---|
@@ -91,7 +97,9 @@ The compiler makes no disk images: `apple2-disk.ps1` copies the ProDOS boot disk
 
 Errors look like `game.grousy:12:5: error: ...` and say how to fix the problem. One compile reports every error it finds, in file and line order (`--max-errors 5` stops after five); errors of the later stages, such as memory placement, come only once the others are fixed. `grousy --json --target c64 game.grousy` gives the same result as JSON, for editors and coding agents: each diagnostic has its file, line, column, message, the fix as `suggestion`, `calledFrom` for an error inside compile-time code, the end of its range as `endLine` and `endColumn`, and its `code`, a stable name for the kind of message (`E0042` for an error, `W0003` for a warning). Every code, with its message and fix, is listed in the skill's [`codes.md`](../../.claude/skills/grousy/codes.md).
 
-The compiler also warns about code that does nothing: an unused local, an unused private or main-file declaration, an unused import, a statement that is never reached (`game.grousy:9:5: warning: 'temp' is never used. ...`), and a `sed` in a NES build, whose CPU has no decimal mode. Code that runs is never warned about, however unusual. Warnings do not stop the build. To keep something unused on purpose, start its name with `_` (`fn _debug_dump()`); for a loop counter you do not read, write `for _ in ...`, which is never slower than a named counter. `--no-warnings` turns them off, `--warnings-as-errors` makes them errors (for CI); both work with `grousy run` too, and `--json` reports them with `"severity": "warning"`.
+The compiler also warns about code that does nothing: an unused local, an unused private or main-file declaration, an unused import, a statement that is never reached (`game.grousy:9:5: warning: 'temp' is never used. ...`), and a `sed` in a NES build, whose CPU has no decimal mode. Code that runs is never warned about, however unusual. Warnings do not stop the build. To keep something unused on purpose, start its name with `_` (`fn _debug_dump()`); for a loop counter you do not read, write `for _ in ...`, which is never slower than a named counter. `--no-warnings` turns them off, `--warnings-as-errors` makes them errors (for CI); both work with `grousy run` too, and `--json` reports them with `"severity": "warning"`. Doc comments are checked too ([2.1](02-language.md#21-source-text)): an unknown tag, or an `@param` naming no parameter, is a warning.
+
+`grousy --check --target c64 game.grousy` only checks the program: names, types, constants and warnings, the stages the editor runs. It writes no files and is faster than a build, so it suits a coding agent or a script that wants to know whether the code is right. It takes `--json`, `--max-errors` and the warning switches, and exits as a build would. It does not place anything in memory, so a program that passes can still fail to build when zero page or memory is full or an overlay is too big.
 
 ## 1.6 Where things are
 

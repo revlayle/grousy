@@ -5,6 +5,17 @@
 ## 2.1 Source text
 
 - Files are UTF-8 with the extension `.grousy`. Comments are `//` and `/* */`.
+- Doc comments are `///` lines directly before a declaration: a function, `const`, `var`, `data`, `struct`, a struct field, an `encoding`. `//!` lines before a file's first declaration (other than its `module` line and imports) describe the module. The text is Markdown, and the editor shows it when you hover over the name. In a function's comment, `@param name text` describes a parameter and `@returns text` the result; each tag starts a line and runs to the next tag. The compiler warns about a tag it does not know, an `@param` that names no parameter or names one twice, and `@returns` on a function that returns nothing. A `///` that documents nothing, or after code on its line, is a plain comment.
+
+```
+//! Text in memory. Texts are a pointer plus a length.
+
+/// Writes a number as decimal digits with leading zeros.
+/// The value must fit in that many digits.
+/// @param width the number of digits, 1 to 3
+fn dec8z(dst: ptr u8, value: u8, width: u8) { ... }
+```
+
 - A statement ends at a newline; `;` is optional. A newline inside `( )` or `[ ]` does not end a statement, so argument lists and tables can span lines. A line that ends with a binary operator continues on the next one, so split a long condition after `&&` or `||`, not before.
 - Indentation has no meaning. A block's `{` may go on the same line as its header or on the next line, so both brace styles work:
 
