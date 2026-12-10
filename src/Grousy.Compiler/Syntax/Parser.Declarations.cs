@@ -33,7 +33,7 @@ public sealed partial class Parser
         /// <summary>
         /// Files a declaration under its kind, with the <c>///</c> comment before it, and returns its name ("" for one without a name).
         /// </summary>
-        public string Add(Node declaration, string? doc = null)
+        public string Add(Node declaration, DocComment? doc = null)
         {
             All.Add(declaration);
             switch (declaration)
@@ -43,7 +43,7 @@ public sealed partial class Parser
                 case FnDecl { IsConst: true } d: ConstFns.Add(d); d.Doc = doc; return d.Name;
                 case FnDecl d: Functions.Add(d); d.Doc = doc; return d.Name;
                 case StructDecl d: Structs.Add(d); d.Doc = doc; return d.Name;
-                case EncodingDecl d: Encodings.Add(d); return d.Name;
+                case EncodingDecl d: Encodings.Add(d); d.Doc = doc; return d.Name;
                 case AssertDecl d: Asserts.Add(d); return "";
                 case ModuleHeader d: Header = d; return "";
                 case ImportDecl d: Imports.Add(d); return "";
@@ -56,9 +56,9 @@ public sealed partial class Parser
             }
         }
 
-        public ProgramSyntax Program(bool hasSyntaxErrors) => new(Consts, Globals, Functions)
+        public ProgramSyntax Program(bool hasSyntaxErrors, DocComment? moduleDoc) => new(Consts, Globals, Functions)
         {
-            Header = Header, Asserts = Asserts, Imports = Imports, Memory = Memory, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
+            Header = Header, ModuleDoc = moduleDoc, Asserts = Asserts, Imports = Imports, Memory = Memory, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
             PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, DefaultTargets = DefaultTargets, BrokenNames = BrokenNames,
             HasSyntaxErrors = hasSyntaxErrors, Declarations = All,
         };
@@ -135,7 +135,7 @@ public sealed partial class Parser
             });
             SkipTerminators();
         }
-        return file.Program(hasSyntaxErrors: _failures > 0);
+        return file.Program(hasSyntaxErrors: _failures > 0, _moduleDoc);
     }
 
     /// <summary><c>module name(P: type = default, ...)</c>, the first line of a module with parameters, up to the end of its line.</summary>
@@ -467,7 +467,7 @@ public sealed partial class Parser
             if (placed && AtWord(Word.Align) && PeekAt(1).Kind == TokenKind.LParen)
                 throw new CompileError(Current.Pos, "A struct field's '@' is its offset from the start of the struct, so it cannot be aligned. Write the offset, as in '@ 2'");
             Expr? offset = placed ? ParseExpr() : null;
-            fields.Add(new FieldSyntax(field.Pos, field.Text, type, offset));
+            fields.Add(new FieldSyntax(field.Pos, field.Text, type, offset) { Doc = field.Doc });
             if (Accept(TokenKind.Comma) || At(TokenKind.Newline) || At(TokenKind.RBrace)) continue;
             throw new CompileError(Current.Pos, $"Expected ',' or a line break after the field, found {Describe(Current)}. Separate the fields with ',' or a line break");
         }

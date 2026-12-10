@@ -51,7 +51,12 @@ public sealed partial class Parser
     private Stmt ParseStatement()
     {
         int from = _pos;
-        return Finish(ParseStatementBody(), from);
+        var doc = Current.Doc;
+        var statement = Finish(ParseStatementBody(), from);
+        // A local's doc comment (spec 2); before any other statement, a /// is a plain comment.
+        if (statement is VarDecl v) v.Doc = doc;
+        else if (statement is ConstDecl c) c.Doc = doc;
+        return statement;
     }
 
     private Stmt ParseStatementBody()

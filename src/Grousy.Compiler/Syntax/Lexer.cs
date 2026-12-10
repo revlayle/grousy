@@ -104,8 +104,8 @@ public enum TokenKind
 /// <param name="Encoding">The encoding prefix of a char or string literal (<c>screen"..."</c>), or null.</param>
 /// <param name="Start">Where the token starts in the source text, as an offset; with a prefix, at the prefix.</param>
 /// <param name="End">Where it ends: the offset after its last character (after the closing quote of a literal).</param>
-/// <param name="Doc">The <c>///</c> comment lines right before the token, joined with line breaks, or null (for doc comments, M28).</param>
-public readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, string? Doc = null)
+/// <param name="Doc">The <c>///</c> comment lines right before the token, with no blank line between, or null (spec 2).</param>
+public readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, DocComment? Doc = null)
 {
     public override string ToString() => Kind == TokenKind.Identifier || Kind == TokenKind.Number ? Text : Kind.ToString();
 }
@@ -166,7 +166,11 @@ public static class Lexer
     /// <param name="report">
     /// Takes each error, after which the rest of its line is skipped (spec 13). Null: the first error is thrown.
     /// </param>
-    public static List<Token> Tokenize(string source, string? file = null, Action<CompileError>? report = null)
+    public static List<Token> Tokenize(string source, string? file = null, Action<CompileError>? report = null) =>
+        Tokenize(source, file, report, out _);
+
+    /// <param name="moduleDoc">The <c>//!</c> lines before the first token, which document the module (spec 2), or null.</param>
+    public static List<Token> Tokenize(string source, string? file, Action<CompileError>? report, out DocComment? moduleDoc)
     {
         var tokens = new List<Token>();
         int i = 0, line = 1, lineStart = 0;
@@ -177,14 +181,15 @@ public static class Lexer
         // can span lines. A brace resets the count, so an unclosed bracket is reported near it.
         int nesting = 0;
 
-        // The /// lines read since the last token, for the next one.
-        string? doc = null;
+        // The /// lines read since the last token or blank line, for the next token; the //! lines before the first token.
+        var doc = new List<(string, SourcePos)>();
+        var moduleLines = new List<(string, SourcePos)>();
 
         // A token from start to end (end: after its last character).
         void Add(TokenKind kind, string text, long value, int start, int end, string? encoding = null)
         {
-            tokens.Add(new Token(kind, text, value, Pos(start), encoding, start, end, kind == TokenKind.Newline ? null : doc));
-            if (kind != TokenKind.Newline) doc = null;
+            tokens.Add(new Token(kind, text, value, Pos(start), encoding, start, end, kind == TokenKind.Newline || doc.Count == 0 ? null : new DocComment(doc)));
+            if (kind != TokenKind.Newline) doc = [];
             if (kind is TokenKind.LParen or TokenKind.LBracket) nesting++;
             else if (kind is TokenKind.RParen or TokenKind.RBracket) nesting = Math.Max(0, nesting - 1);
             else if (kind is TokenKind.LBrace or TokenKind.RBrace) nesting = 0;
@@ -245,6 +250,7 @@ public static class Lexer
         if (tokens.Count > 0 && EndsStatement(tokens[^1].Kind))
             Add(TokenKind.Newline, "\\n", 0, i, i);
         tokens.Add(new Token(TokenKind.Eof, "", 0, Pos(i), Start: i, End: i));
+        moduleDoc = moduleLines.Count == 0 ? null : new DocComment(moduleLines);
         return tokens;
 
         // Reads one token, or skips a line break, spaces or a comment.
@@ -254,6 +260,8 @@ public static class Lexer
 
             if (c == '\n')
             {
+                // A blank line: the /// lines before it document nothing (spec 2).
+                if (string.IsNullOrWhiteSpace(source[lineStart..i])) doc = [];
                 if (nesting == 0 && tokens.Count > 0 && EndsStatement(tokens[^1].Kind))
                     Add(TokenKind.Newline, "\\n", 0, i, i + 1);
                 i++;
@@ -267,12 +275,16 @@ public static class Lexer
             {
                 int start = i;
                 while (i < source.Length && source[i] != '\n') i++;
-                // A doc comment: /// but not ////. Its text, without one space after the slashes, goes to the next token.
-                if (string.CompareOrdinal(source, start, "///", 0, 3) == 0 && Peek(source, start + 3) != '/')
+                // A doc comment (spec 2): a line that starts with /// but not ////, for the next token; or with //! before
+                // the first token, for the module. Its text, without one space after the slashes, and where that starts.
+                bool lineStartsHere = string.IsNullOrWhiteSpace(source[lineStart..start]);
+                bool forNext = string.CompareOrdinal(source, start, "///", 0, 3) == 0 && Peek(source, start + 3) != '/';
+                bool forModule = tokens.Count == 0 && string.CompareOrdinal(source, start, "//!", 0, 3) == 0;
+                if (lineStartsHere && (forNext || forModule))
                 {
-                    var text = source[(start + 3)..i].TrimEnd('\r');
-                    if (text.StartsWith(' ')) text = text[1..];
-                    doc = doc is null ? text : doc + "\n" + text;
+                    int from = start + 3;
+                    if (Peek(source, from) == ' ') from++;
+                    (forNext ? doc : moduleLines).Add((source[from..i].TrimEnd('\r'), Pos(from)));
                 }
                 return;
             }

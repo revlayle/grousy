@@ -277,8 +277,8 @@ public sealed class VarDecl(SourcePos pos, string name, TypeSyntax? type, Placem
     public bool IsNoinit { get; set; }
     /// <summary>Declared <c>volatile var</c>: memory that something else changes (spec 4).</summary>
     public bool IsVolatile { get; set; }
-    /// <summary>The <c>///</c> comment before a top-level declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
     public VariableSymbol? Symbol { get; set; }
 }
 public sealed class AssignStmt(SourcePos pos, Expr target, TokenKind op, Expr value) : Stmt(pos)
@@ -510,8 +510,8 @@ public sealed class ConstDecl(SourcePos pos, string name, TypeSyntax? type, Expr
     public string Name { get; } = name;
     public TypeSyntax? TypeSyntax { get; } = type;
     public Expr Value { get; set; } = value;
-    /// <summary>The <c>///</c> comment before a top-level declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
 }
 
 public sealed class ParamSyntax(SourcePos pos, string name, TypeSyntax type, Register? usingRegister) : Node(pos)
@@ -544,8 +544,8 @@ public sealed class FnDecl(
     public Expr? Address { get; init; }
     /// <summary>Registers named after <c>keeps</c>, with their positions.</summary>
     public List<(Register Register, SourcePos Pos)> Keeps { get; init; } = [];
-    /// <summary>The <c>///</c> comment before the declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
     public FunctionSymbol? Symbol { get; set; }
 }
 
@@ -600,19 +600,23 @@ public sealed class FieldSyntax(SourcePos pos, string name, TypeSyntax type, Exp
     public string Name { get; } = name;
     public TypeSyntax Type { get; } = type;
     public Expr? Offset { get; } = offset;
+    /// <summary>The <c>///</c> comment before the field, or null (spec 2).</summary>
+    public DocComment? Doc { get; init; }
 }
 
 public sealed class StructDecl(SourcePos pos, string name, List<FieldSyntax> fields) : Node(pos)
 {
     public string Name { get; } = name;
     public List<FieldSyntax> Fields { get; } = fields;
-    /// <summary>The <c>///</c> comment before the declaration, or null.</summary>
-    public string? Doc { get; set; }
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
 }
 
 /// <summary><c>encoding name: base { 'c' = $NN, 'a'..='z' = $NN }</c> (spec 2.1).</summary>
 public sealed class EncodingDecl(SourcePos pos, string name, string? baseName, SourcePos basePos, List<EncodingEntry> entries) : Node(pos)
 {
+    /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
+    public DocComment? Doc { get; set; }
     public string Name { get; } = name;
     /// <summary>The encoding it starts from (<c>screen</c>, <c>font.tiles</c>), or null for none.</summary>
     public string? BaseName { get; } = baseName;
@@ -641,6 +645,8 @@ public sealed class DefaultTarget(SourcePos pos, string name, SourcePos namePos)
 public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals, List<FnDecl> functions)
 {
     public ModuleHeader? Header { get; init; }
+    /// <summary>The <c>//!</c> lines at the top of the file, which document the module (spec 2), or null.</summary>
+    public DocComment? ModuleDoc { get; init; }
     public List<AssertDecl> Asserts { get; init; } = [];
     public List<ImportDecl> Imports { get; init; } = [];
     /// <summary>The <c>memory { ... }</c> block (spec 8.4), or null.</summary>

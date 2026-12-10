@@ -15,9 +15,13 @@ public sealed partial class Parser
     /// <summary>Where errors go; null: the first error is thrown and parsing stops.</summary>
     private readonly ErrorList? _errors;
 
-    private Parser(List<Token> tokens, string source, ErrorList? errors)
+    /// <summary>The <c>//!</c> comment at the top of the file (spec 2), or null.</summary>
+    private readonly DocComment? _moduleDoc;
+
+    private Parser(List<Token> tokens, string source, ErrorList? errors, DocComment? moduleDoc = null)
     {
         _tokens = tokens;
+        _moduleDoc = moduleDoc;
         _source = source;
         _errors = errors;
         for (int i = 0; i < source.Length; i++)
@@ -29,8 +33,11 @@ public sealed partial class Parser
     /// Takes every error; after one, parsing goes on at the next statement or declaration (spec 13).
     /// Null: the first error is thrown.
     /// </param>
-    public static ProgramSyntax Parse(string source, string? file = null, ErrorList? errors = null) =>
-        new Parser(Lexer.Tokenize(source, file, errors is null ? null : errors.Add), source, errors).ParseProgram();
+    public static ProgramSyntax Parse(string source, string? file = null, ErrorList? errors = null)
+    {
+        var tokens = Lexer.Tokenize(source, file, errors is null ? null : errors.Add, out var moduleDoc);
+        return new Parser(tokens, source, errors, moduleDoc).ParseProgram();
+    }
 
     // ---------- Nesting ----------
 

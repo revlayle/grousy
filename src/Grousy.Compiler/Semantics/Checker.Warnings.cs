@@ -53,6 +53,7 @@ public sealed partial class Checker
             }
 
             if (!_platform.InstructionSet.DecimalMode) WarnSed(syntax, Warn);
+            WarnDocTags(syntax, Warn);
 
             // Unused declarations: private ones of a module, any of the main file.
             var declarations = syntax.Consts.Select(c => (c.Name, c.Pos, Fixed: false))
