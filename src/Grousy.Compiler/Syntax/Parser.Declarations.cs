@@ -102,6 +102,9 @@ public sealed partial class Parser
             });
             SkipTerminators();
         }
+        // The //! lines before the first declaration that is not the header or an import document the module (spec 2).
+        var moduleLines = _moduleLines.Where(l => l.Pos.Line < Current.Pos.Line).ToList();
+        var moduleDoc = moduleLines.Count == 0 ? null : new DocComment(moduleLines);
         // Constants may come before the memory block, so its ranges can use them (spec 8.4).
         while (At(TokenKind.Const))
         {
@@ -135,7 +138,7 @@ public sealed partial class Parser
             });
             SkipTerminators();
         }
-        return file.Program(hasSyntaxErrors: _failures > 0, _moduleDoc);
+        return file.Program(hasSyntaxErrors: _failures > 0, moduleDoc);
     }
 
     /// <summary><c>module name(P: type = default, ...)</c>, the first line of a module with parameters, up to the end of its line.</summary>

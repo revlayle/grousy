@@ -84,11 +84,22 @@ public sealed class DocCommentTests
             //!
             //! Uses voice 3.
             module sound(VOICE: u8 = 3)
-            //! not the module's
             const X = 1
+            //! not the module's
             """);
         Assert.Equal("Sound effects.\n\nUses voice 3.", program.ModuleDoc!.Text);
     }
+
+    [Fact]
+    public void Module_comments_may_follow_the_header_and_imports() =>
+        Assert.Equal("Sprites.\nOn the C64.", Parser.Parse("""
+            module sprites(COUNT: u8 = 8)
+            //! Sprites.
+            import mem
+            //! On the C64.
+            const X = 1
+            //! not the module's
+            """).ModuleDoc!.Text);
 
     [Fact]
     public void A_file_without_module_lines_has_no_module_comment() =>
@@ -217,4 +228,22 @@ public sealed class DocCommentTests
     [Fact]
     public void A_mid_line_at_sign_is_not_a_tag() =>
         Assert.Empty(Warnings("var out: u8\n/// Placed @ $C000, see @see\nfn main() { out = 1 }\n"));
+
+    // ---------- The library ----------
+
+    /// <summary>The standard library documents each module with <c>//!</c> and each public function with <c>///</c> (M28a).</summary>
+    [Fact]
+    public void The_library_uses_doc_comments()
+    {
+        var missing = new List<string>();
+        foreach (var path in Directory.GetFiles(GrousyCompiler.DefaultLibraryDirectory, "*.grousy", SearchOption.AllDirectories))
+        {
+            var program = Parser.Parse(File.ReadAllText(path), path);
+            string name = Path.GetRelativePath(GrousyCompiler.DefaultLibraryDirectory, path);
+            if (program.ModuleDoc is null) missing.Add($"{name}: the module");
+            foreach (var f in program.Functions.Concat(program.ConstFns).Where(f => f.Doc is null && !program.PrivateNames.Contains(f.Name)))
+                missing.Add($"{name}: {f.Name}");
+        }
+        Assert.True(missing.Count == 0, "No doc comment:\n" + string.Join("\n", missing));
+    }
 }

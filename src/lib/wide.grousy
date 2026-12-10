@@ -1,11 +1,11 @@
-// Numbers wider than 16 bits: unsigned 24-bit (U24) and 32-bit (U32), as structs of 16-bit halves,
-// little-endian, so `score.hi` is a plain u16 and `score.lo.hi` a single byte. Every function takes
-// pointers (structs are never passed), and the result goes into the first operand:
-//     wide.add32(addr(score), addr(bonus))
-// The loops are simple; converting to decimal costs thousands of cycles, so convert when the value
-// changes, or keep a score that is only displayed in a bcd counter.
-//
-// The work bytes are private, so use the routines from main only, or from one interrupt handler only.
+//! Numbers wider than 16 bits: unsigned 24-bit (U24) and 32-bit (U32), as structs of 16-bit halves,
+//! little-endian, so `score.hi` is a plain u16 and `score.lo.hi` a single byte. Every function takes
+//! pointers (structs are never passed), and the result goes into the first operand:
+//!     wide.add32(addr(score), addr(bonus))
+//! The loops are simple; converting to decimal costs thousands of cycles, so convert when the value
+//! changes, or keep a score that is only displayed in a bcd counter.
+//!
+//! The work bytes are private, so use the routines from main only, or from one interrupt handler only.
 import bcd
 import text
 import text_digits
@@ -13,7 +13,7 @@ import text_digits
 struct U32 { lo: u16, hi: u16 }
 struct U24 { lo: u16, hi: u8 }
 
-// The remainders of div24 and div32. Read them right after the call.
+/// The remainders of div24 and div32. Read them right after the call.
 var remainder24: U24
 var remainder32: U32
 
@@ -22,8 +22,8 @@ private var wr: [u8; 4]
 private var wp: [u8; 4]
 private var digits: [u8; 5]
 
-// The packed decimal digits in `digits`, written at dst from position `top` (0 = ones) down to 0.
-// With skip set, leading zeros are not written. Returns the number of digits written.
+/// The packed decimal digits in `digits`, written at dst from position `top` (0 = ones) down to 0.
+/// With skip set, leading zeros are not written. Returns the number of digits written.
 private fn put_digits(dst: ptr u8, top: u8, skip: bool) -> u8 {
     var count: u8 = 0
     for k in 0..=top {
@@ -38,7 +38,7 @@ private fn put_digits(dst: ptr u8, top: u8, skip: bool) -> u8 {
     return count
 }
 
-// Copy bytes 0 to last at p into wm, and clear digits.
+/// Copy bytes 0 to last at p into wm, and clear digits.
 private asm fn start_bcd(p: ptr u8, last: u8 using Y) {
 .copy:
     lda (p),y
@@ -55,13 +55,13 @@ private asm fn start_bcd(p: ptr u8, last: u8 using Y) {
 
 // ---- 24-bit ----
 
-// p = v.
+/// p = v.
 fn set24(p: ptr U24, v: u16) {
     p.lo = v
     p.hi = 0
 }
 
-// dst = src.
+/// dst = src.
 asm fn copy24(dst: ptr U24, src: ptr U24) {
     ldy #2
 .loop:
@@ -71,7 +71,7 @@ asm fn copy24(dst: ptr U24, src: ptr U24) {
     bpl .loop
 }
 
-// p += q.
+/// p += q.
 asm fn add24(p: ptr U24, q: ptr U24) {
     ldy #0
     ldx #3
@@ -85,7 +85,7 @@ asm fn add24(p: ptr U24, q: ptr U24) {
     bne .loop
 }
 
-// p -= q.
+/// p -= q.
 asm fn sub24(p: ptr U24, q: ptr U24) {
     ldy #0
     ldx #3
@@ -99,7 +99,7 @@ asm fn sub24(p: ptr U24, q: ptr U24) {
     bne .loop
 }
 
-// p += v.
+/// p += v.
 asm fn add24_u16(p: ptr U24, v: u16) {
     ldy #0
     clc
@@ -116,7 +116,7 @@ asm fn add24_u16(p: ptr U24, v: u16) {
     sta (p),y
 }
 
-// p -= v.
+/// p -= v.
 asm fn sub24_u16(p: ptr U24, v: u16) {
     ldy #0
     sec
@@ -133,7 +133,7 @@ asm fn sub24_u16(p: ptr U24, v: u16) {
     sta (p),y
 }
 
-// p += 1.
+/// p += 1.
 asm fn inc24(p: ptr U24) {
     ldy #0
 .loop:
@@ -148,7 +148,7 @@ asm fn inc24(p: ptr U24) {
 .done:
 }
 
-// True if p < q.
+/// True if p < q.
 asm fn less24(p: ptr U24, q: ptr U24) -> bool using carry {
     ldy #0
     ldx #3
@@ -161,7 +161,7 @@ asm fn less24(p: ptr U24, q: ptr U24) -> bool using carry {
     bne .loop
 }
 
-// True if p == q.
+/// True if p == q.
 asm fn equal24(p: ptr U24, q: ptr U24) -> bool using carry {
     ldy #2
 .loop:
@@ -176,7 +176,7 @@ asm fn equal24(p: ptr U24, q: ptr U24) -> bool using carry {
     clc
 }
 
-// True if p == 0.
+/// True if p == 0.
 asm fn is_zero24(p: ptr U24) -> bool using zero {
     ldy #0
     lda (p),y
@@ -186,7 +186,7 @@ asm fn is_zero24(p: ptr U24) -> bool using zero {
     ora (p),y
 }
 
-// p *= q, the low 24 bits of the product. Shift-and-add.
+/// p *= q, the low 24 bits of the product. Shift-and-add.
 asm fn mul24(p: ptr U24, q: ptr U24) {
     ldy #2
 .copy:
@@ -228,7 +228,7 @@ asm fn mul24(p: ptr U24, q: ptr U24) {
     bpl .out
 }
 
-// p = p / q, and p % q in remainder24. Shift-and-subtract. Division by zero gives no error.
+/// p = p / q, and p % q in remainder24. Shift-and-subtract. Division by zero gives no error.
 asm fn div24(p: ptr U24, q: ptr U24) {
     ldy #2
 .copy:
@@ -282,28 +282,28 @@ asm fn div24(p: ptr U24, q: ptr U24) {
     bpl .out
 }
 
-// Write the decimal digits of p at dst, without leading zeros. Returns the number of digits (1 to 8).
-// dst needs room for 8.
+/// Write the decimal digits of p at dst, without leading zeros. Returns the number of digits (1 to 8).
+/// dst needs room for 8.
 fn dec24(dst: ptr u8, p: ptr U24) -> u8 {
     to_bcd24(p)
     return put_digits(dst, 7, true)
 }
 
-// Write p as exactly `width` decimal digits at dst (width 1 to 8), with leading zeros.
-// The value must fit in that many digits; if it does not, the upper digits are lost.
+/// Write p as exactly `width` decimal digits at dst (width 1 to 8), with leading zeros.
+/// The value must fit in that many digits; if it does not, the upper digits are lost.
 fn dec24z(dst: ptr u8, p: ptr U24, width: u8) {
     to_bcd24(p)
     put_digits(dst, width - 1, false)
 }
 
-// Write p as 6 hex digits at dst.
+/// Write p as 6 hex digits at dst.
 fn hex24(dst: ptr u8, p: ptr U24) {
     text.hex8(dst, p.hi)
     text.hex16(dst + 2, p.lo)
 }
 
-// Convert p to packed decimal in the private bytes `digits`: shift the bits out of a copy, doubling
-// the decimal number and adding each bit.
+/// Convert p to packed decimal in the private bytes `digits`: shift the bits out of a copy, doubling
+/// the decimal number and adding each bit.
 private fn to_bcd24(p: ptr U24) {
     start_bcd(p as ptr u8, 2)
     for _ in 0..24 {
@@ -311,7 +311,7 @@ private fn to_bcd24(p: ptr U24) {
     }
 }
 
-// Shift the copy in wm left by one bit. Returns the bit shifted out of the top.
+/// Shift the copy in wm left by one bit. Returns the bit shifted out of the top.
 private inline asm fn shift24() -> u8 using A {
     asl wm
     rol wm+1
@@ -322,13 +322,13 @@ private inline asm fn shift24() -> u8 using A {
 
 // ---- 32-bit ----
 
-// p = v.
+/// p = v.
 fn set32(p: ptr U32, v: u16) {
     p.lo = v
     p.hi = 0
 }
 
-// dst = src.
+/// dst = src.
 asm fn copy32(dst: ptr U32, src: ptr U32) {
     ldy #3
 .loop:
@@ -338,7 +338,7 @@ asm fn copy32(dst: ptr U32, src: ptr U32) {
     bpl .loop
 }
 
-// p += q.
+/// p += q.
 asm fn add32(p: ptr U32, q: ptr U32) {
     ldy #0
     ldx #4
@@ -352,7 +352,7 @@ asm fn add32(p: ptr U32, q: ptr U32) {
     bne .loop
 }
 
-// p -= q.
+/// p -= q.
 asm fn sub32(p: ptr U32, q: ptr U32) {
     ldy #0
     ldx #4
@@ -366,7 +366,7 @@ asm fn sub32(p: ptr U32, q: ptr U32) {
     bne .loop
 }
 
-// p += v.
+/// p += v.
 asm fn add32_u16(p: ptr U32, v: u16) {
     ldy #0
     clc
@@ -387,7 +387,7 @@ asm fn add32_u16(p: ptr U32, v: u16) {
     sta (p),y
 }
 
-// p -= v.
+/// p -= v.
 asm fn sub32_u16(p: ptr U32, v: u16) {
     ldy #0
     sec
@@ -408,7 +408,7 @@ asm fn sub32_u16(p: ptr U32, v: u16) {
     sta (p),y
 }
 
-// p += 1.
+/// p += 1.
 asm fn inc32(p: ptr U32) {
     ldy #0
 .loop:
@@ -423,7 +423,7 @@ asm fn inc32(p: ptr U32) {
 .done:
 }
 
-// True if p < q.
+/// True if p < q.
 asm fn less32(p: ptr U32, q: ptr U32) -> bool using carry {
     ldy #0
     ldx #4
@@ -436,7 +436,7 @@ asm fn less32(p: ptr U32, q: ptr U32) -> bool using carry {
     bne .loop
 }
 
-// True if p == q.
+/// True if p == q.
 asm fn equal32(p: ptr U32, q: ptr U32) -> bool using carry {
     ldy #3
 .loop:
@@ -451,7 +451,7 @@ asm fn equal32(p: ptr U32, q: ptr U32) -> bool using carry {
     clc
 }
 
-// True if p == 0.
+/// True if p == 0.
 asm fn is_zero32(p: ptr U32) -> bool using zero {
     ldy #0
     lda (p),y
@@ -463,7 +463,7 @@ asm fn is_zero32(p: ptr U32) -> bool using zero {
     ora (p),y
 }
 
-// p *= q, the low 32 bits of the product. Shift-and-add.
+/// p *= q, the low 32 bits of the product. Shift-and-add.
 asm fn mul32(p: ptr U32, q: ptr U32) {
     ldy #3
 .copy:
@@ -510,7 +510,7 @@ asm fn mul32(p: ptr U32, q: ptr U32) {
     bpl .out
 }
 
-// p = p / q, and p % q in remainder32. Shift-and-subtract. Division by zero gives no error.
+/// p = p / q, and p % q in remainder32. Shift-and-subtract. Division by zero gives no error.
 asm fn div32(p: ptr U32, q: ptr U32) {
     ldy #3
 .copy:
@@ -571,28 +571,28 @@ asm fn div32(p: ptr U32, q: ptr U32) {
     bpl .out
 }
 
-// Write the decimal digits of p at dst, without leading zeros. Returns the number of digits (1 to 10).
-// dst needs room for 10.
+/// Write the decimal digits of p at dst, without leading zeros. Returns the number of digits (1 to 10).
+/// dst needs room for 10.
 fn dec32(dst: ptr u8, p: ptr U32) -> u8 {
     to_bcd32(p)
     return put_digits(dst, 9, true)
 }
 
-// Write p as exactly `width` decimal digits at dst (width 1 to 10), with leading zeros.
-// The value must fit in that many digits; if it does not, the upper digits are lost.
+/// Write p as exactly `width` decimal digits at dst (width 1 to 10), with leading zeros.
+/// The value must fit in that many digits; if it does not, the upper digits are lost.
 fn dec32z(dst: ptr u8, p: ptr U32, width: u8) {
     to_bcd32(p)
     put_digits(dst, width - 1, false)
 }
 
-// Write p as 8 hex digits at dst.
+/// Write p as 8 hex digits at dst.
 fn hex32(dst: ptr u8, p: ptr U32) {
     text.hex16(dst, p.hi)
     text.hex16(dst + 4, p.lo)
 }
 
-// Convert p to packed decimal in the private bytes `digits`: shift the bits out of a copy, doubling
-// the decimal number and adding each bit.
+/// Convert p to packed decimal in the private bytes `digits`: shift the bits out of a copy, doubling
+/// the decimal number and adding each bit.
 private fn to_bcd32(p: ptr U32) {
     start_bcd(p as ptr u8, 3)
     for _ in 0..32 {
@@ -600,7 +600,7 @@ private fn to_bcd32(p: ptr U32) {
     }
 }
 
-// Shift the copy in wm left by one bit. Returns the bit shifted out of the top.
+/// Shift the copy in wm left by one bit. Returns the bit shifted out of the top.
 private inline asm fn shift32() -> u8 using A {
     asl wm
     rol wm+1

@@ -1,26 +1,26 @@
-// NES: the PPU's and APU's registers, the sprite buffer and its DMA, the frame loop, PPU memory
-// and the controllers.
-//
-// The program owns the NMI vector: its handler calls vblank() first, then does its own vblank work,
-// with scroll() last; main waits for each frame with wait_frame():
-//
-//     interrupt fn frame() {
-//         nes.vblank()                 // sprites, frame count
-//         nes.scroll(x, 0)             // last in vblank
-//     }
-//     data nmi_vector: u16 @ $FFFA = addr(frame)
-//
-//     fn main() {
-//         nes.ppu.ctrl = nes.NMI_ON
-//         while true { nes.wait_frame(); update() }
-//     }
-//
-// PPU memory (ppu_copy, ppu_fill, set_palette) is written with rendering off, or in vblank, and
-// never while the handler can break the PPU address (see ppu_address).
+//! NES: the PPU's and APU's registers, the sprite buffer and its DMA, the frame loop, PPU memory
+//! and the controllers.
+//!
+//! The program owns the NMI vector: its handler calls vblank() first, then does its own vblank work,
+//! with scroll() last; main waits for each frame with wait_frame():
+//!
+//!     interrupt fn frame() {
+//!         nes.vblank()                 // sprites, frame count
+//!         nes.scroll(x, 0)             // last in vblank
+//!     }
+//!     data nmi_vector: u16 @ $FFFA = addr(frame)
+//!
+//!     fn main() {
+//!         nes.ppu.ctrl = nes.NMI_ON
+//!         while true { nes.wait_frame(); update() }
+//!     }
+//!
+//! PPU memory (ppu_copy, ppu_fill, set_palette) is written with rendering off, or in vblank, and
+//! never while the handler can break the PPU address (see ppu_address).
 
 // ---------- Hardware registers (volatile: every read and write happens) ----------
 
-// The PPU at $2000 (mirrored up to $3FFF).
+/// The PPU at $2000 (mirrored up to $3FFF).
 struct Ppu {
     ctrl: u8 @ 0                    // PPUCTRL: NMI_ON and the bits below
     mask: u8 @ 1                    // PPUMASK: what is drawn
@@ -33,7 +33,7 @@ struct Ppu {
 }
 var ppu: Ppu @ $2000
 
-// PPUCTRL
+/// PPUCTRL
 const NMI_ON = $80                  // an NMI at the start of each vblank
 const SPRITES_8X16 = $20
 const BG_TILES_1000 = $10           // background tiles from $1000
@@ -42,19 +42,19 @@ const INCREMENT_32 = $04            // ppu.value moves down a row (32) instead o
 const NAMETABLE_2400 = $01          // the nametable at scroll 0, 0: $2000 plus $400 for each of these
 const NAMETABLE_2800 = $02
 
-// PPUMASK
+/// PPUMASK
 const SHOW_SPRITES = $10
 const SHOW_BG = $08
 const SHOW_LEFT_SPRITES = $04       // also in the leftmost 8 pixels
 const SHOW_LEFT_BG = $02
 const GRAYSCALE = $01
 
-// PPUSTATUS
+/// PPUSTATUS
 const VBLANK = $80
 const SPRITE0_HIT = $40
 const OVERFLOW = $20
 
-// The APU at $4000.
+/// The APU at $4000.
 struct Apu {
     pulse1: [u8; 4] @ $00
     pulse2: [u8; 4] @ $04
@@ -71,7 +71,7 @@ var pad_port: [u8; 2] @ $4016       // controllers 1 and 2; a write to the first
 
 // ---------- Sprites ----------
 
-// One hardware sprite: y is the line above the sprite's top (239 and up hide it).
+/// One hardware sprite: y is the line above the sprite's top (239 and up hide it).
 struct Sprite {
     y: u8
     tile: u8
@@ -83,10 +83,10 @@ const FLIP_Y = $80
 const FLIP_X = $40
 const BEHIND_BG = $20
 
-// The sprite buffer: vblank() copies it to the PPU each frame. Page aligned, as DMA needs.
+/// The sprite buffer: vblank() copies it to the PPU each frame. Page aligned, as DMA needs.
 linear var oam: [Sprite; 64] @ align(256)
 
-// Hides all 64 sprites (y = $FF).
+/// Hides all 64 sprites (y = $FF).
 asm fn hide_sprites() {
     lda #$FF
     ldx #0
@@ -101,11 +101,11 @@ asm fn hide_sprites() {
 
 // ---------- The frame loop ----------
 
-// Frames counted by vblank().
+/// Frames counted by vblank().
 var frames: u8
 
-// The part of the program's NMI handler that comes first in vblank: sends the sprite buffer to the
-// PPU by DMA and counts the frame (spec 6.3).
+/// The part of the program's NMI handler that comes first in vblank: sends the sprite buffer to the
+/// PPU by DMA and counts the frame (spec 6.3).
 interrupt fn vblank() {
     asm {
         lda #0
@@ -116,7 +116,7 @@ interrupt fn vblank() {
     frames += 1
 }
 
-// Waits until vblank() has counted a new frame.
+/// Waits until vblank() has counted a new frame.
 fn wait_frame() {
     var f = frames
     while frames == f { }
@@ -124,19 +124,19 @@ fn wait_frame() {
 
 // ---------- PPU memory: with rendering off, or in vblank ----------
 
-// Sets the PPU address for the next ppu.value reads and writes. Reads PPUSTATUS first, which resets
-// the address latch. If the NMI comes between the two writes, a handler that reads PPUSTATUS too (as
-// scroll() does) breaks the address, also with rendering off. From main, set each address with the
-// NMI off, or well before the next NMI (the first one just after wait_frame(), which needs the NMI
-// on). ppu_copy(), ppu_fill() and set_palette() set one each, at their start. If the handler sets
-// the PPU address itself, keep the NMI off until main's reads or writes of ppu.value are done too.
+/// Sets the PPU address for the next ppu.value reads and writes. Reads PPUSTATUS first, which resets
+/// the address latch. If the NMI comes between the two writes, a handler that reads PPUSTATUS too (as
+/// scroll() does) breaks the address, also with rendering off. From main, set each address with the
+/// NMI off, or well before the next NMI (the first one just after wait_frame(), which needs the NMI
+/// on). ppu_copy(), ppu_fill() and set_palette() set one each, at their start. If the handler sets
+/// the PPU address itself, keep the NMI off until main's reads or writes of ppu.value are done too.
 asm fn ppu_address(at: u16 using XY) {
     bit $2002
     sty $2006
     stx $2006
 }
 
-// Copies n bytes from src to PPU memory at dest: tiles to CHR RAM, a nametable, a palette.
+/// Copies n bytes from src to PPU memory at dest: tiles to CHR RAM, a nametable, a palette.
 fn ppu_copy(src: ptr u8, dest: u16, n: u16) {
     ppu_address(dest)
     for _ in 0..n.hi {
@@ -150,7 +150,7 @@ fn ppu_copy(src: ptr u8, dest: u16, n: u16) {
     }
 }
 
-// Writes value to n bytes of PPU memory from dest.
+/// Writes value to n bytes of PPU memory from dest.
 fn ppu_fill(dest: u16, value: u8, n: u16) {
     ppu_address(dest)
     for _ in 0..n.hi {
@@ -163,12 +163,12 @@ fn ppu_fill(dest: u16, value: u8, n: u16) {
     }
 }
 
-// Sets the 32 palette bytes (4 background palettes, then 4 sprite palettes) from p.
+/// Sets the 32 palette bytes (4 background palettes, then 4 sprite palettes) from p.
 fn set_palette(p: ptr u8) {
     ppu_copy(p, $3F00, 32)
 }
 
-// Sets the scroll position. Writes to the PPU address change it, so this comes last in vblank.
+/// Sets the scroll position. Writes to the PPU address change it, so this comes last in vblank.
 fn scroll(x: u8, y: u8) {
     asm {
         bit $2002
@@ -177,12 +177,12 @@ fn scroll(x: u8, y: u8) {
     ppu.scroll = y
 }
 
-// Draws the background and the sprites, also in the leftmost 8 pixels.
+/// Draws the background and the sprites, also in the leftmost 8 pixels.
 fn render_on() {
     ppu.mask = SHOW_BG | SHOW_SPRITES | SHOW_LEFT_BG | SHOW_LEFT_SPRITES
 }
 
-// Stops drawing, so that PPU memory can be written outside vblank too (see ppu_address for the NMI).
+/// Stops drawing, so that PPU memory can be written outside vblank too (see ppu_address for the NMI).
 fn render_off() {
     ppu.mask = 0
 }
@@ -198,7 +198,7 @@ const BTN_DOWN = $04
 const BTN_LEFT = $02
 const BTN_RIGHT = $01
 
-// The buttons of pad 1 or 2 as bits, 1 for pressed: BTN_A ... BTN_RIGHT.
+/// The buttons of pad 1 or 2 as bits, 1 for pressed: BTN_A ... BTN_RIGHT.
 asm fn pad(n: u8 using X) -> u8 using A {
     var buttons: u8
     lda #1

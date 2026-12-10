@@ -1,7 +1,7 @@
-// Memory blocks: copy and fill. Whole pages first, then the rest.
+//! Memory blocks: copy and fill. Whole pages first, then the rest.
 
-// Copy count bytes from src to dst, first byte first. Overlapping blocks
-// work only when dst is below src.
+/// Copy count bytes from src to dst, first byte first. Overlapping blocks
+/// work only when dst is below src.
 fn copy(dst: ptr u8, src: ptr u8, count: u16) {
     for _ in 0..count.hi {
         for i in 0..=255 using Y {
@@ -15,7 +15,7 @@ fn copy(dst: ptr u8, src: ptr u8, count: u16) {
     }
 }
 
-// Set count bytes at dst to value.
+/// Set count bytes at dst to value.
 fn fill(dst: ptr u8, value: u8, count: u16) {
     for _ in 0..count.hi {
         for i in 0..=255 using Y {
@@ -28,8 +28,8 @@ fn fill(dst: ptr u8, value: u8, count: u16) {
     }
 }
 
-// Copy count bytes from src to dst, last byte first. Overlapping blocks
-// work when dst is above src (for dst below src use copy).
+/// Copy count bytes from src to dst, last byte first. Overlapping blocks
+/// work when dst is above src (for dst below src use copy).
 fn copy_back(dst: ptr u8, src: ptr u8, count: u16) {
     // Start at the whole pages' end: the loose bytes above them go first, then the pages from the top.
     var pages: u16 = (count.hi as u16) << 8
