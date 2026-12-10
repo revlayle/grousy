@@ -24,7 +24,13 @@ public class FixSentenceTests
         // Made before M28a without a fix sentence the old scan found; their text is kept as it was (M28a changes no text).
         ["{}() needs a number, not {}"] = "the function's name and the type found say what to pass",
         ["';' is not used in assembly: write one instruction per line, and comments with //"] = "its fix is after the ':', a form messages in parts do not join",
+        // A failed assert's text is the program's (Message.OfAssert finds a fix sentence in it, if it has one).
+        [$"{AssertText}"] = "the program's own assert text",
+        [$"{AssertText} (assert at {{}})"] = "the program's own assert text, with where the assert is",
     };
+
+    /// <summary>How the scan shows the text of a program's own assert (<c>Message.OfAssert(text, code)</c>).</summary>
+    private const string AssertText = "{the assert's text}";
 
     /// <summary>Codes written more than once, each for one kind of message made in two places.</summary>
     private static readonly Dictionary<string, string> SharedCodes = new()
@@ -78,6 +84,19 @@ public class FixSentenceTests
         // Both branches of a ?: are messages.
         Assert.Contains("Only the program's main file has 'fn main()'; '{}' is a module.", problems);
         Assert.Contains(all, m => m.Code == "W0001");
+        Assert.Contains(all, m => m.Code == "E0707" && m.Problems.SequenceEqual([AssertText]));
+    }
+
+    /// <summary>Every code written in the compiler's source is one the scan finds, so that none is missing from codes.md.</summary>
+    [Fact]
+    public void The_scan_finds_every_code_in_the_source()
+    {
+        var scanned = Messages().Select(m => m.Code).ToHashSet();
+        var missing = Directory.GetFiles(CompilerSource(), "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .SelectMany(path => CodeAhead.Matches(File.ReadAllText(path)).Select(c => c.Value.Trim('"')))
+            .Where(code => !scanned.Contains(code)).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(missing.Count == 0, "Codes in the source that the scan does not find:\n" + string.Join("\n", missing));
     }
 
     /// <summary>
@@ -92,7 +111,8 @@ public class FixSentenceTests
 
             Every error and warning has a code (`"code"` in `grousy --json`): `E` for errors, `W` for warnings. A code
             names one kind of message and is never used for another. `{}` stands for a value the message puts in: a
-            name, a type, a number. The fix, when the message has one, follows the problem.
+            name, a type, a number. `{the assert's text}` is the text a program's own `assert` gives. The fix, when the
+            message has one, follows the problem.
 
             | Code | Message |
             |---|---|
@@ -149,8 +169,16 @@ public class FixSentenceTests
                     if (t.Kind == ',' && depth == 0) args.Add([]);
                     else args[^1].Add(t);
                 }
-                if (args.Count < 3 || args[^1] is not [{ Kind: '"' } code] || !Code.IsMatch($"\"{code.Text}\"")) continue;
                 string place = $"{Path.GetRelativePath(root, path)}:{src[..m.Index].Count(c => c == '\n') + 1}";
+                if (m.Value == "OfAssert(" && args is [var text, [{ Kind: '"' } assertCode]] && Code.IsMatch($"\"{assertCode.Text}\""))
+                {
+                    // Message.OfAssert(text, code): the text is the program's; {} at its start stands for it.
+                    int a = 0;
+                    var texts = Expression(text, ref a).Select(t => t.StartsWith("{}") ? AssertText + t[2..] : t).Distinct().ToList();
+                    yield return new Made(place, texts, null, assertCode.Text);
+                    continue;
+                }
+                if (args.Count < 3 || args[^1] is not [{ Kind: '"' } code] || !Code.IsMatch($"\"{code.Text}\"")) continue;
                 int p = 0, f = 0;
                 var problems = Expression(args[^3], ref p).Distinct().ToList();
                 var fixes = string.Concat(args[^2].Select(t => t.Text)) == "null" ? null : Expression(args[^2], ref f).Distinct().ToList();
