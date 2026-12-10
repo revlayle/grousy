@@ -1109,15 +1109,15 @@ Done when: every message has its parts and a code, and every error and warning t
 
 #### M28b: The language server and the VS Code extension
 
-- **`grousy lsp`** (spec 13): JSON-RPC over stdio on `System.Text.Json`, no new NuGet package. Errors and warnings as you type (a whole compile about 300 ms after the last change), hover, go to definition, signature help and the document outline; the program a module belongs to and the target, as spec 13 says; answers from the last version that compiled when the text does not.
+- **`grousy lsp`** (spec 13): JSON-RPC over stdio on `System.Text.Json`, no new NuGet package. It checks and never compiles (lexer, parser, checker; no code generation): errors and warnings as you type (a check about 300 ms after the last change), hover, go to definition, signature help and the document outline; the program a module belongs to and the target, as spec 13 says; answers from the last version that checked when the text does not.
 - **The VS Code extension** in `editors/vscode/`: a TextMate grammar, a client on `vscode-languageclient` (npm; decision 2026-12-10), the settings `grousy.target` and `grousy.path`, and the status-bar menu of targets. The release workflow builds its `.vsix` and attaches it to the release; the README says how to install it. Not published to the Marketplace.
 - Tests: the server in C#, driven by JSON-RPC messages as an editor sends them (open, change, hover, definition, signature help, outline), on programs of one and several modules, a module no main file imports, a platform folder, and text that does not compile. The extension's own code is small enough to check by hand in VS Code (the review session does it once).
 
-Done when: the server's tests pass on all four platforms; in VS Code, Galaxy Stars' and smashy smashy's ports show errors as you type, hover with costs that match their `.lst`, and go to definition across modules and into `lib/`; the release workflow attaches the `.vsix`; the guide has a chapter section on the editor; benchmarks and `SkillTests` unchanged.
+Done when: the server's tests pass on all four platforms; in VS Code, Galaxy Stars' and smashy smashy's ports show errors as you type, hover with types, values and doc comments, and go to definition across modules and into `lib/`; the release workflow attaches the `.vsix`; the guide has a chapter section on the editor; benchmarks and `SkillTests` unchanged.
 
 #### M28c: Completion, the cheap version
 
-- **Completion** (spec 13): names in scope, `module.` and `struct.field` after a simple name, from the last version that compiled and the tokens before the cursor, with no parsing of the half-written statement. Each item shows its type or signature and its doc comment's first line.
+- **Completion** (spec 13): names in scope, `module.` and `struct.field` after a simple name, from the last version that checked and the tokens before the cursor, with no parsing of the half-written statement. Each item shows its type or signature and its doc comment's first line.
 
 Done when: tests in C# for each case above, and for the cases that offer nothing (`enemies[i].`, inside `asm`); it answers within 100 ms on Galaxy Stars' largest module (measured in the commit message); the guide's editor section covers it.
 
@@ -1194,6 +1194,8 @@ Done when: the benchmarks and a sprite example build for the C128 and run in VIC
 ## Not scheduled
 
 Each has a reason to wait; the spec session schedules one when that reason changes.
+
+- **Costs in hover** (decision 2026-12-10): addresses, bytes and cycles in the editor. M28's server only checks, so a build's costs stay in its listing. Looked at once M28's server works well: first measure how long a whole compile takes on the largest programs, then choose between compiling in the background when typing pauses and reading the last build's output. Not a reason to slow down errors as you type.
 
 - **Smarter completion** (decision 2026-12-10): completion that understands the half-written statement: members after any expression (`enemies[i].`, `get_player().`), what fits the place (a type after `:`, a `bool` in a condition), names and mnemonics inside `asm { }`. It needs the parser to keep the statement under the cursor with a hole in it, and the checker to type a half-written function. A spec session designs it, once M28c has been used for a while.
 
