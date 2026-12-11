@@ -247,35 +247,41 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
 
     // ---------- Hover, definition, signature help ----------
 
-    /// <summary>A navigator over the file's current text and the checked version of its program that answers (spec 13).</summary>
-    private Navigator? NavigatorFor(JsonObject p, out int line, out int column)
+    /// <summary>
+    /// The first answer from navigators over the file's current text and the checked versions of its program (spec 13):
+    /// the latest, then, when it found an error and has no answer, the last that found none ("where the name is
+    /// still in it"). The latest comes first, so its positions match the text and names added since are found.
+    /// </summary>
+    private T? Ask<T>(JsonObject p, Func<Navigator, int, int, T?> ask)
     {
-        line = (int)p["position"]!["line"]! + 1;
-        column = (int)p["position"]!["character"]! + 1;
+        int line = (int)p["position"]!["line"]! + 1;
+        int column = (int)p["position"]!["character"]! + 1;
         string path = PathOf(p);
-        if (_workspace.TextOf(path) is not { } text) return null;
+        if (_workspace.TextOf(path) is not { } text) return default;
         var (main, platform, synthetic) = _workspace.ProgramOf(path);
         var checks = _workspace.Checks(main, platform) ?? (_workspace.Check(main, platform, synthetic), null);
-        var check = checks.Latest.Result.Ok ? checks.Latest : checks.LastOk ?? checks.Latest;
-        return check.ModuleOf(path) is { Declared: true } module ? new Navigator(module, check.Result.Modules, text, path) : null;
+        foreach (var check in new[] { checks.Latest, checks.LastOk }.Distinct())
+            if (check?.ModuleOf(path) is { Declared: true } module && ask(new Navigator(module, check.Result.Modules, text, path), line, column) is { } answer)
+                return answer;
+        return default;
     }
 
     private JsonNode? Hover(JsonObject p)
     {
-        if (NavigatorFor(p, out int line, out int column)?.At(line, column) is not { } found) return null;
+        if (Ask(p, (n, line, column) => n.At(line, column)) is not { } found) return null;
         return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = found.Hover } };
     }
 
     private JsonNode? Definition(JsonObject p)
     {
-        if (NavigatorFor(p, out int line, out int column)?.At(line, column) is not { File: { } file, Start: { } start, End: { } end }) return null;
+        if (Ask(p, (n, line, column) => n.At(line, column)) is not { File: { } file, Start: { } start, End: { } end }) return null;
         string full = Workspace.Normalize(file);
         return new JsonObject { ["uri"] = _workspace.Open(full)?.Uri ?? Lsp.UriOf(full), ["range"] = Lsp.Range(start, end) };
     }
 
     private JsonNode? SignatureHelp(JsonObject p)
     {
-        if (NavigatorFor(p, out int line, out int column)?.Signature(line, column) is not var (signature, active)) return null;
+        if (Ask(p, (n, line, column) => n.Signature(line, column)) is not var (signature, active)) return null;
         var parameters = new JsonArray();
         foreach (var (start, end, doc) in signature.Parameters)
         {

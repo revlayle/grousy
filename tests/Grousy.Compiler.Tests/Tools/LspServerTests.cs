@@ -398,6 +398,19 @@ public sealed class LspServerTests : IDisposable
     }
 
     [Fact]
+    public void With_an_error_elsewhere_hover_and_definition_answer_from_the_latest_check_first()
+    {
+        string uri = Open("main.grousy", Counter);
+        Assert.Empty(Diagnostics(uri));
+        // Review M28b, finding 3: a line inserted above, a new function, and an error elsewhere.
+        string edited = "const BAD: u8 = 256\n" + Counter + "\n/// Brand new.\nfn brand_new() { }\n";
+        Change(uri, edited);
+        Assert.NotEmpty(Diagnostics(uri));
+        Assert.Contains("Brand new.", Hover(uri, edited, "brand_new"));
+        Assert.Equal(Range(edited, "add(n", 3).ToJsonString(), Definition(uri, edited, "add(3)")!["range"]!.ToJsonString());
+    }
+
+    [Fact]
     public void Text_that_never_checked_still_gets_its_errors_and_an_outline()
     {
         const string source = "fn main() {\n    var x: u8 = \n}\nfn helper() { }\n";
