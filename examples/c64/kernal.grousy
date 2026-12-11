@@ -1,5 +1,8 @@
 // Prints text through the C64 KERNAL. CHROUT is declared as a routine at a
 // fixed address; PLOT is called from an asm block in the middle of compiled code.
+
+default target c64
+
 const PLOT = $FFF0      // with carry set: read the cursor row into X, column into Y
 const CLEAR = $93       // PETSCII "clear screen"
 

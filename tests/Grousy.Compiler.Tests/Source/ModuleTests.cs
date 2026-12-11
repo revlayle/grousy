@@ -255,7 +255,7 @@ public sealed class ModuleTests : TempFolderTest
     [InlineData("import util\nfn main() { util. }", 2, 19, "Expected a name in module 'util' after '.', found '}'")]
     [InlineData("import util\nvar v: u8\nfn main() { v = clamp(1) }", 3, 17, "'clamp' is not a function. Check the spelling, or declare it")]
     [InlineData("import util\nfn main() { asm {\n jsr util.nope\n } }", 3, 6, "'util.nope' is not declared. Check the spelling, or declare it in util")]
-    [InlineData("import withmain\nfn main() { }", 1, 1, "Only the program's main file has 'fn main()'; 'withmain' is a module. Rename the function")]
+    [InlineData("import withmain\nfn main() { }", 1, 4, "Only the program's main file has 'fn main()'; 'withmain' is a module. Rename the function")]
     [InlineData("import util", 1, 1, "The program has no 'fn main()'. Add 'fn main() { }', or an 'export' line for a binary that another program calls")]
     // A missing import (review M4, finding 1).
     [InlineData("fn main() { text.put(1, 2, 3) }", 1, 13, "'text' is not declared. Add 'import text' at the top of the file to use the module text")]

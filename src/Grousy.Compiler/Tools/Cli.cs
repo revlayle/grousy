@@ -62,6 +62,7 @@ public static partial class Cli
               grousy {target} [options] <file.grousy>
               grousy run {target} [options] <file.grousy>
               grousy bench {target} [options] <file.grousy>... | {OptionNamed("--code").Synopsis}...
+              grousy lsp
               grousy --version
 
             grousy <file.grousy> compiles a Grousy program. Writes:
@@ -79,6 +80,10 @@ public static partial class Cli
             A program with 'export' lines and no main is a binary for another program to call;
             it also writes <name>_api.grousy, the module a Grousy program imports to call it. A program
             with main and 'export f, g @ address' writes <name>_api.grousy for its plug-ins.
+
+            grousy lsp is the language server: an editor starts it and talks to it over
+            standard input and output (the Language Server Protocol). It checks as you type,
+            as --check does, and answers hover, go to definition, signature help and the outline.
 
 
             """);

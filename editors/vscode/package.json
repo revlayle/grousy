@@ -1,0 +1,59 @@
+{
+  "name": "grousy",
+  "displayName": "Grousy",
+  "description": "Grousy, a language for the 6502: colouring, and errors, hover, go to definition, signature help and the outline from the grousy language server.",
+  "version": "0.2.0",
+  "publisher": "grousy",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/revlayle/grousy" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Programming Languages"],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "grousy",
+        "aliases": ["Grousy", "grousy"],
+        "extensions": [".grousy"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "grousy", "scopeName": "source.grousy", "path": "./syntaxes/grousy.tmLanguage.json" }
+    ],
+    "configuration": {
+      "title": "Grousy",
+      "properties": {
+        "grousy.target": {
+          "type": ["string", "null"],
+          "enum": ["c64", "atari", "apple2", "nes", null],
+          "default": null,
+          "description": "The target a program is checked for when its main file has no 'default target' line and the status-bar menu has not chosen one. Files in a platform folder (c64/, nes/, ...) are always checked for that platform."
+        },
+        "grousy.path": {
+          "type": "string",
+          "default": "grousy",
+          "description": "The grousy compiler: a path, or a command on the PATH. The extension runs it as 'grousy lsp'."
+        }
+      }
+    },
+    "commands": [
+      { "command": "grousy.chooseTarget", "title": "Grousy: Choose the target" },
+      { "command": "grousy.restartServer", "title": "Grousy: Restart the language server" }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "package": "tsc -p ./ && vsce package --out grousy.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.6.0"
+  }
+}

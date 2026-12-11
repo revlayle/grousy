@@ -16,6 +16,8 @@ import random
 import text
 import wide
 
+default target c64
+
 const SPRITE_BLOCK = 13                     // sprite data at 13 * 64 = $0340
 const SPRITE_POINTERS = c64.SCREEN + $03F8
 const ROW = 40

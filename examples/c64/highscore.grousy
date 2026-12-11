@@ -12,6 +12,8 @@
 import c64
 import io
 
+default target c64
+
 data SAVE_NAME = "@0:SCORES"        // "@0:" replaces an existing file
 data LOAD_NAME = "SCORES"
 data SCORE = "HIGH SCORE 12340"

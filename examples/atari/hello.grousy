@@ -6,6 +6,8 @@ import atari
 import text
 import math
 
+default target atari
+
 data HELLO = "Hello from Grousy!\n"
 data SQUARES = "Squares: "
 

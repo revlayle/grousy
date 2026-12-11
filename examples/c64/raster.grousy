@@ -24,6 +24,8 @@
 import c64
 import text
 
+default target c64
+
 const FIRST_LINE = 47               // the first band's interrupt; the band starts on 50
 
 var band: u8

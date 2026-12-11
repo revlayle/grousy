@@ -5,6 +5,8 @@ import math
 import mem
 import text
 
+default target c64
+
 const CLEAR = $93                       // PETSCII "clear screen"
 const ROW = c64.SCREEN + 40 * 10        // screen row 10
 const ROW_COLOR = c64.COLOR + 40 * 10

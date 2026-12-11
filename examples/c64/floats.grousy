@@ -5,6 +5,8 @@ import float
 import mem
 import text
 
+default target c64
+
 data title = screen"BALL THROWN UP AT 12.5 M/S"
 data heading = screen"  T (S)    Y (M)   V (M/S)"
 data third = screen"1 / 3 ="

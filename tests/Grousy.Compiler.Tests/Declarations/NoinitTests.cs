@@ -79,7 +79,7 @@ public class NoinitTests
 
     [Theory]
     [InlineData("noinit var x: u8 = 3\nfn main() { }", 1, 20, "'x' is noinit, so it cannot have an initial value. Leave out one or the other")]
-    [InlineData("noinit var x: u8 @ $C000\nfn main() { }", 1, 8, "'x' is at a fixed address, which is never zeroed; leave out 'noinit'")]
+    [InlineData("noinit var x: u8 @ $C000\nfn main() { }", 1, 12, "'x' is at a fixed address, which is never zeroed; leave out 'noinit'")]
     [InlineData("fn main() { noinit var x: u8 = 1 }", 1, 13, "'noinit' is for global variables; local variables are never zeroed. Remove 'noinit'")]
     [InlineData("noinit data t: [u8; 2] = [1, 2]\nfn main() { }", 1, 1, "'noinit' goes before 'var', e.g. 'noinit var buffer: [u8; 256]'; found 'data'. Write 'noinit var' or remove 'noinit'")]
     [InlineData("noinit linear data t: [u16; 2] = [1, 2]\nfn main() { }", 1, 1, "'noinit' is for variables; data is never zeroed. Remove 'noinit'")]

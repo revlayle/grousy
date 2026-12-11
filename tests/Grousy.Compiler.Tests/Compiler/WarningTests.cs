@@ -111,8 +111,8 @@ public sealed class WarningTests : TempFolderTest
     {
         Assert.Equal([
             "4: 'spare' is never used. Remove it, or start its name with '_' to keep it",
-            "11: 'y' is never used. Remove it, or start its name with '_' to keep it",
             "11: This statement is never reached, since the 'return' on line 10 ends the function. Remove it",
+            "11: 'y' is never used. Remove it, or start its name with '_' to keep it",
         ], Warnings("""
             var out: u8
             asm fn f(v: u8 using A) -> u8 {

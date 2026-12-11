@@ -13,6 +13,8 @@ const LIST = $3C00                  // the display list, 32 bytes, inside one 1 
 // The screen is not the compiler's to place variables in.
 memory { SCREEN..=SCREEN + 959 reserved }
 
+default target atari
+
 // DLIs at the end of rows 0 to 22: each sets the color of the row below it.
 data list: [u8; _] @ LIST = atari.display_list(atari.MODE_TEXT, 24, SCREEN, LIST, (1 << 23) - 1)
 

@@ -51,6 +51,8 @@ The [releases](https://github.com/revlayle/grousy/releases) have a download for 
 
 Each download also holds the Grousy skill in `skills/grousy/`: it teaches coding agents the language, what each construct costs and the compiler's tools, and its bytes and cycles are those of the compiler beside it. For Claude Code, copy the folder into `~/.claude/skills/` (or a project's `.claude/skills/`); any agent that reads skill folders (a folder with `SKILL.md`) can use it. Claude Code can also install it as a plugin, which follows the latest release, not `main`: `/plugin marketplace add revlayle/grousy`, then `/plugin install grousy@grousy`.
 
+Each release also has `grousy-<version>.vsix`, the VS Code extension: colouring, and from the language server (`grousy lsp`) errors as you type, hover, go to definition, signature help and the outline. In VS Code, run **Extensions: Install from VSIX...** and pick the file (or `code --install-extension grousy-<version>.vsix`); the extension runs `grousy` from the `PATH`, or the compiler the setting `grousy.path` names. The status bar shows the machine the file is checked for; click it to choose another. The extension is not on the Visual Studio Marketplace yet. See [editors/vscode](editors/vscode/README.md).
+
 To build from source, you need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```
@@ -113,7 +115,8 @@ Today the compiler has about 3,700 end-to-end tests and the CPU 36, including Kl
 ```
 src/Grousy.Cpu/        instruction set table, encoder, cycle-exact 6502 emulator
 src/Grousy.Compiler/   lexer, parser, checker, compile-time interpreter, code generator, optimizer, assembler
-src/Grousy.Cli/        the `grousy` command-line tool
+src/Grousy.Cli/        the `grousy` command-line tool, and `grousy lsp`, the language server
+editors/vscode/      the VS Code extension
 src/lib/             standard library (.grousy), platform modules in src/lib/<platform>/
 tests/               CPU tests, end-to-end compiler tests run in the emulator, benchmarks
 examples/            example programs, in examples/<platform>/

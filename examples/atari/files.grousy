@@ -26,6 +26,8 @@ memory {
     $6000..=$6FFF  overlay overlays
 }
 
+default target atari
+
 data NAME = "H:SCORES.DAT"
 data OVERLAY = "H:GREET.XEX"
 data SAVED = "Saved "

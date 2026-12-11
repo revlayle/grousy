@@ -24,6 +24,13 @@ public abstract class Node(SourcePos pos)
     public SourcePos? EndPos { get; set; }
 
     /// <summary>
+    /// The declared name, for a declaration whose node starts before it (<c>fn</c>, <c>var</c>, <c>data</c>, <c>const</c>,
+    /// <c>struct</c>, <c>encoding</c>): an error at the whole declaration covers the name (question 220), and the
+    /// language server finds the name there. Null for other nodes.
+    /// </summary>
+    public Token? NameToken { get; init; }
+
+    /// <summary>
     /// The nodes directly inside this one, in source order (review code-quality-semantics 14). Every
     /// type, expression, statement and assembly line must list them (the property is abstract there),
     /// so a walk over <see cref="Descendants"/> never skips a new child. Declarations list none.

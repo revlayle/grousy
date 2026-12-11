@@ -544,7 +544,7 @@ public class NesTests : TempFolderTest
 
     [Theory]
     [InlineData("fn main() { var x: u8 = font[1] }", "'font' is tile data in the chr area 'tiles', in the PPU's memory, which the CPU cannot read. Use addr(font) for its PPU address, or len(font)", 6, 25)]
-    [InlineData("var buffer: [u8; 4] @ tiles\nfn main() { }", "'buffer' is a variable, but the chr area 'tiles' is ROM the PPU reads, so it holds only tile data. Declare it with 'data'", 6, 1)]
+    [InlineData("var buffer: [u8; 4] @ tiles\nfn main() { }", "'buffer' is a variable, but the chr area 'tiles' is ROM the PPU reads, so it holds only tile data. Declare it with 'data'", 6, 5)]
     [InlineData("data big: [u8; 2] @ tiles + $1FFF = [1, 2]\nfn main() { }", "'big' (2 bytes) at offset $1FFF does not fit in 'tiles' ($0000-$1FFF, 8192 bytes). Use an offset up to $1FFE", 6, 29)]
     [InlineData("data a: [u8; 2] @ tiles + $FF2 = [1, 2]\nfn main() { }", "'a' at $0FF2-$0FF3 overlaps 'font' at $0FF0-$0FF3 in 'tiles'. Move one of them, with '@ tiles + offset'", 6, 1)]
     public void Chr_data_errors(string rest, string message, int line, int column)

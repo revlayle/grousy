@@ -36,6 +36,19 @@ public sealed class ExampleBuildTests
         }
     }
 
+    /// <summary>Question 221: each main file in <c>examples/c64/</c> and <c>examples/atari/</c> names its machine as the default target.</summary>
+    [Theory]
+    [InlineData("c64")]
+    [InlineData("atari")]
+    public void The_examples_of_one_machine_name_it_as_the_default_target(string platform)
+    {
+        string folder = Path.Combine(ValidationTests.FindRepositoryFolder("examples"), platform);
+        var mains = Directory.EnumerateFiles(folder, "*.grousy")
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"^\s*(fn\s+main\s*\(|export\b)", RegexOptions.Multiline)).ToList();
+        Assert.NotEmpty(mains);
+        Assert.Empty(mains.Where(f => GrousyCompiler.DefaultTargetName(File.ReadAllText(f)) != platform).Select(Path.GetFileName));
+    }
+
     [Fact]
     public void Every_example_builds_for_its_platforms()
     {

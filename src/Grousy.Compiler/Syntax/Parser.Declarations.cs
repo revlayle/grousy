@@ -471,7 +471,7 @@ public sealed partial class Parser
             throw new CompileError(Current, $"Expected ',' or a line break after the field, found {Describe(Current)}.", "Separate the fields with ',' or a line break", "E0645");
         }
         ExpectEndOfStatement();
-        return new StructDecl(start.Pos, name.Text, fields);
+        return new StructDecl(start.Pos, name.Text, fields) { NameToken = name };
     }
 
     /// <summary><c>encoding</c> is a word only at the start of a top-level declaration (spec 2.1), so it is still a usable name elsewhere.</summary>
@@ -524,7 +524,7 @@ public sealed partial class Parser
             throw new CompileError(Current, $"Expected ',' or a line break after the byte, found {Describe(Current)}.", "Separate the lines with ',' or a line break", "E0649");
         }
         ExpectEndOfStatement();
-        return new EncodingDecl(start.Pos, name.Text, baseName, basePos, entries);
+        return new EncodingDecl(start.Pos, name.Text, baseName, basePos, entries) { NameToken = name };
 
         Token EntryChar()
         {
@@ -574,7 +574,7 @@ public sealed partial class Parser
         Expect(TokenKind.Eq, "'='");
         var value = ParseExpr();
         ExpectEndOfStatement();
-        return new ConstDecl(start.Pos, name.Text, type, value);
+        return new ConstDecl(start.Pos, name.Text, type, value) { NameToken = name };
     }
 
     /// <param name="first">The declaration's first word, when a word such as <c>linear</c> comes before <c>var</c>.</param>
@@ -589,7 +589,7 @@ public sealed partial class Parser
 
         Expr? init = Accept(TokenKind.Eq) ? ParseExpr() : null;
         ExpectEndOfStatement();
-        return new VarDecl(start.Pos, name.Text, type, placement, init);
+        return new VarDecl(start.Pos, name.Text, type, placement, init) { NameToken = name };
     }
 
     /// <summary>The optional <c>@ zp</c>, <c>@ align(n)</c>, <c>@ address</c> or <c>@ region</c> after a variable's type.</summary>
@@ -637,7 +637,7 @@ public sealed partial class Parser
         Expect(TokenKind.Eq, "'=' and the data's value");
         var init = ParseExpr();
         ExpectEndOfStatement();
-        return new VarDecl(start.Pos, name.Text, type, placement, init) { IsData = true };
+        return new VarDecl(start.Pos, name.Text, type, placement, init) { IsData = true, NameToken = name };
     }
 
     /// <summary>True while the body of a <c>const fn</c> is parsed, where <c>emit { ... }</c> is a statement.</summary>
@@ -719,11 +719,12 @@ public sealed partial class Parser
             {
                 Address = address,
                 Keeps = keeps,
+                NameToken = name,
             };
         }
 
         var body = isAsm ? new BlockStmt(Current.Pos, [ParseAsmBody(isFn: true)]) : ParseBlock();
-        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps };
+        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, NameToken = name };
     }
 
     /// <summary><c>keeps A, X, Y</c>, or nothing.</summary>

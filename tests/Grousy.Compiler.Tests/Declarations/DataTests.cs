@@ -307,7 +307,7 @@ public class DataTests
     [Theory]
     [InlineData("data d: [u8; 2] = [1, 2]\nfn main() { d[0] = 5 }", 2, 14, "'d' is data, which is read-only. Declare it with 'var' to change it")]
     [InlineData("data d: [u16; 2] = [1, 2]\nfn main() { d[0].lo = 5 }", 2, 14, "'d' is data, which is read-only. Declare it with 'var' to change it")]
-    [InlineData("data d = 5\nfn main() { }", 1, 1, "Data must be an array, a string or a struct, unless it is placed with '@'. Use 'const' for a single value")]
+    [InlineData("data d = 5\nfn main() { }", 1, 6, "Data must be an array, a string or a struct, unless it is placed with '@'. Use 'const' for a single value")]
     [InlineData("data d: [u8; 2]\nfn main() { }", 1, 16, "Expected '=' and the data's value, found end of line")]
     [InlineData("fn main() { data d = \"A\" }", 1, 13, "'data' must be declared outside functions. Move it to the top level of the file")]
     [InlineData("data d = \"\"\nfn main() { }", 1, 10, "A string must have at least one character. Write at least one")]
@@ -321,7 +321,7 @@ public class DataTests
     [InlineData("var c: u8 = 'AB'\nfn main() { }", 1, 13, "A character literal holds exactly one character; use \"...\" for a string")]
     [InlineData("var c: u8 = ''\nfn main() { }", 1, 13, "A character literal holds exactly one character; use \"...\" for a string")]
     [InlineData("var c: u8 = 'A\nfn main() { }", 1, 13, "Character literal is not closed with '''. Add ''' after the character")]
-    [InlineData("data d = [1, 2, 3]\nfn main() { }", 1, 1, "Data arrays need a written type. Write data d: [u8; _] = [...], where '_' takes the length from the list")]
+    [InlineData("data d = [1, 2, 3]\nfn main() { }", 1, 6, "Data arrays need a written type. Write data d: [u8; _] = [...], where '_' takes the length from the list")]
     [InlineData("var c: u8\nfn main() { c = \"A\" }", 2, 17, "A string can only be the value of data or a global array. Declare it as data, e.g. 'data HI = \"HI\"', and pass addr(HI), len(HI)")]
     [InlineData("data d = include_bytes(5)\nfn main() { }", 1, 10, "include_bytes() takes a file name in quotes. Write include_bytes(\"file.bin\")")]
     [InlineData("var c: u8\nfn main() { c = include_bytes(\"x\")[0] }", 2, 17, "include_bytes() can only be the value of data or a global array. Declare data with it: data name = include_bytes(\"file.bin\")")]
@@ -464,7 +464,7 @@ public class DataTests
     [InlineData("var t: [u8; 9] = screen\"GALAXY 00\\0\"\nfn main() { }", 1, 18, "Expected 9 bytes, found 10. Change the length to 10, or write '_' to take it from the value")]
     [InlineData("data d: [u8; _] = []\nfn main() { }", 1, 9, "Array length must be 1 to 256, not 0. Use a length in that range")]
     [InlineData("var d: [u8; _] = [1, 2, 300]\nfn main() { }", 1, 25, "300 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
-    [InlineData("data d = [1, 2, 3]\nfn main() { }", 1, 1, "Data arrays need a written type. Write data d: [u8; _] = [...], where '_' takes the length from the list")]
+    [InlineData("data d = [1, 2, 3]\nfn main() { }", 1, 6, "Data arrays need a written type. Write data d: [u8; _] = [...], where '_' takes the length from the list")]
     public void Underscore_length_errors(string source, int line, int column, string expected)
     {
         Expect.Error(source, line, column, expected);

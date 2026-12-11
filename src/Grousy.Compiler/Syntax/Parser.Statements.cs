@@ -334,7 +334,7 @@ public sealed partial class Parser
     }
 
     private CompileError SemicolonInAsm() => new CompileError(Current,
-        "';' is not used in assembly: write one instruction per line, and comments with //", null, "E0703");
+        "';' is not used in assembly.", "Write one instruction per line, and comments with //", "E0703");
 
     private AsmInstruction ParseAsmInstruction(SourcePos pos, Mnemonic m)
     {

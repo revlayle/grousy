@@ -13,6 +13,8 @@ import mem
 import scroll
 import sprites(COUNT = 24, FLICKER = true, SCREEN = $8000, SCREEN2 = $8400)
 
+default target c64
+
 const MAP = $4000
 const MAP_W = 100
 const MAP_H = 60

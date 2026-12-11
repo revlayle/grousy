@@ -56,7 +56,7 @@ public sealed class WarningToolTests : TempFolderTest
         Assert.Equal(0, code);
         Assert.Equal([
             $"{path}:1:8: warning: 'text' is imported but not used. Remove the import",
-            $"{path}:2:13: warning: {UnusedMessage}",
+            $"{path}:2:17: warning: {UnusedMessage}",
             "2 warnings",
         ], Lines(error));
         Assert.Contains("Wrote ", output);
@@ -71,9 +71,9 @@ public sealed class WarningToolTests : TempFolderTest
         Assert.Equal(1, code);
         var lines = Lines(error);
         Assert.Equal(4, lines.Count);
-        Assert.Equal($"{path}:2:5: warning: {UnusedMessage}", lines[0]);
+        Assert.Equal($"{path}:2:9: warning: {UnusedMessage}", lines[0]);
         Assert.Contains(": error: ", lines[1]);
-        Assert.StartsWith($"{path}:7:1: warning: 'spare'", lines[2]);
+        Assert.StartsWith($"{path}:7:4: warning: 'spare'", lines[2]);
         Assert.Equal("1 error, 2 warnings", lines[3]);
     }
 
@@ -122,7 +122,7 @@ public sealed class WarningToolTests : TempFolderTest
         var path = Write(OneUnused);
         var (code, _, error) = Grousy("--warnings-as-errors", path);
         Assert.Equal(1, code);
-        Assert.Equal([$"{path}:3:5: error: {UnusedMessage}", "1 error"], Lines(error));
+        Assert.Equal([$"{path}:3:9: error: {UnusedMessage}", "1 error"], Lines(error));
         Assert.False(File.Exists(Path.ChangeExtension(path, ".prg")));
     }
 
@@ -144,7 +144,7 @@ public sealed class WarningToolTests : TempFolderTest
         var path = Write(OneUnused);
         var (code, output, error) = Grousy("run", path, "--dump", "out");
         Assert.Equal(0, code);
-        Assert.Equal([$"{path}:3:5: warning: {UnusedMessage}", "1 warning"], Lines(error));
+        Assert.Equal([$"{path}:3:9: warning: {UnusedMessage}", "1 warning"], Lines(error));
         Assert.Contains("out $0002 u8 = 7", output);
 
         (code, output, _) = Grousy("run", "--json", path);

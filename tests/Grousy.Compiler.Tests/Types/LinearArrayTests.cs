@@ -184,11 +184,11 @@ public class LinearArrayTests
     }
 
     [Theory]
-    [InlineData("linear var a: [u8; 4]\nfn main() { }", 1, 1, "'linear' is only for arrays of 16-bit values or structs: the elements of a [u8; 4] are one byte each, so they are already stored in order. Remove 'linear'")]
-    [InlineData("linear var a: [bool; 4]\nfn main() { }", 1, 1, "'linear' is only for arrays of 16-bit values or structs: the elements of a [bool; 4] are one byte each, so they are already stored in order. Remove 'linear'")]
-    [InlineData("linear data a: [u8; 2] = [1, 2]\nfn main() { }", 1, 1, "'linear' is only for arrays of 16-bit values or structs: the elements of a [u8; 2] are one byte each, so they are already stored in order. Remove 'linear'")]
-    [InlineData("linear var a: u16\nfn main() { }", 1, 1, "'linear' is for arrays of 16-bit values or structs, e.g. 'linear var pts: [u16; 32]' or 'linear var list: [Enemy; 8]'. Remove 'linear'")]
-    [InlineData("linear var a: [u16; 129]\nfn main() { }", 1, 1, "A linear array of 16-bit values has at most 128 elements, so that the doubled index fits in a register; 'a' has 129. Leave out 'linear' to store it split")]
+    [InlineData("linear var a: [u8; 4]\nfn main() { }", 1, 12, "'linear' is only for arrays of 16-bit values or structs: the elements of a [u8; 4] are one byte each, so they are already stored in order. Remove 'linear'")]
+    [InlineData("linear var a: [bool; 4]\nfn main() { }", 1, 12, "'linear' is only for arrays of 16-bit values or structs: the elements of a [bool; 4] are one byte each, so they are already stored in order. Remove 'linear'")]
+    [InlineData("linear data a: [u8; 2] = [1, 2]\nfn main() { }", 1, 13, "'linear' is only for arrays of 16-bit values or structs: the elements of a [u8; 2] are one byte each, so they are already stored in order. Remove 'linear'")]
+    [InlineData("linear var a: u16\nfn main() { }", 1, 12, "'linear' is for arrays of 16-bit values or structs, e.g. 'linear var pts: [u16; 32]' or 'linear var list: [Enemy; 8]'. Remove 'linear'")]
+    [InlineData("linear var a: [u16; 129]\nfn main() { }", 1, 12, "A linear array of 16-bit values has at most 128 elements, so that the doubled index fits in a register; 'a' has 129. Leave out 'linear' to store it split")]
     [InlineData("linear var a: [u16; 4]\nfn main() { a[4] = 1 }", 2, 15, "Index 4 is past the end of 'a' (length 4). Use an index below 4")]
     [InlineData("linear var a: [u16; 2] = [1]\nfn main() { }", 1, 26, "Expected 2 values, found 1. Change the length to 1, or write '_' to take it from the list")]
     [InlineData("fn main() { linear data a: [u16; 2] = [1, 2] }", 1, 20, "'data' must be declared outside functions. Move it to the top level of the file")]
