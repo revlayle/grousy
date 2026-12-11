@@ -8,7 +8,14 @@ public static class Lsp
 {
     public static JsonObject Position(SourcePos pos) => new() { ["line"] = Math.Max(0, pos.Line - 1), ["character"] = Math.Max(0, pos.Column - 1) };
     public static JsonObject Range(SourcePos start, SourcePos end) => new() { ["start"] = Position(start), ["end"] = Position(end) };
-    public static string PathOf(string uri) => Workspace.Normalize(new Uri(uri).LocalPath);
+    public static string PathOf(string uri)
+    {
+        // VS Code writes a drive's colon as %3A (file:///c%3A/dir), which LocalPath leaves as "/c:/dir".
+        string path = new Uri(uri).LocalPath;
+        if (OperatingSystem.IsWindows() && path.Length >= 3 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == ':')
+            path = path[1..];
+        return Workspace.Normalize(path);
+    }
     public static string UriOf(string path) => new Uri(path).AbsoluteUri;
 }
 

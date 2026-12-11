@@ -296,6 +296,19 @@ public sealed class LspServerTests : IDisposable
         """;
 
     [Fact]
+    public void A_uri_written_as_vs_code_writes_it_finds_the_files_imports()
+    {
+        // VS Code writes a drive's colon as %3A and the letter small: file:///c%3A/dir/main.grousy.
+        Write("sized.grousy", Sized);
+        string path = Write("main.grousy", "import sized(N = 3)\nvar s: u8\nfn main() { s = sized.SIZE }\n");
+        string uri = System.Text.RegularExpressions.Regex.Replace(Lsp.UriOf(path), "^file:///([A-Za-z]):",
+            m => "file:///" + char.ToLowerInvariant(m.Groups[1].Value[0]) + "%3A");
+        Notify("textDocument/didOpen", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri, ["languageId"] = "grousy", ["version"] = 1, ["text"] = File.ReadAllText(path) } });
+        Assert.Empty(Diagnostics(uri));
+        Assert.True(Workspace.SamePath(path, Lsp.PathOf(uri)));
+    }
+
+    [Fact]
     public void A_module_is_checked_through_the_main_file_that_imports_it()
     {
         Write("main.grousy", "import sized(N = 300)\nvar s: u8\nfn main() { s = sized.SIZE }\n");

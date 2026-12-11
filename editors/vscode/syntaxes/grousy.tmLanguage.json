@@ -33,14 +33,14 @@
       "patterns": [
         {
           "name": "string.quoted.double.grousy",
-          "begin": "\\b(?:([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?))?\"",
+          "begin": "(?:\\b([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?))?\"",
           "beginCaptures": { "1": { "name": "support.type.encoding.grousy" } },
           "end": "\"",
           "patterns": [{ "include": "#escapes" }]
         },
         {
           "name": "string.quoted.single.grousy",
-          "begin": "\\b(?:([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?))?'",
+          "begin": "(?:\\b([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?))?'",
           "beginCaptures": { "1": { "name": "support.type.encoding.grousy" } },
           "end": "'",
           "patterns": [{ "include": "#escapes" }]
