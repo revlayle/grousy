@@ -41,6 +41,22 @@ public class EditorTests
         Assert.Empty(keywords.Where(k => !System.Text.RegularExpressions.Regex.IsMatch(grammar, $@"[(|]{k}[|)]")));
     }
 
+    /// <summary>A string or character starts at its opening quote, with or without an encoding before it.</summary>
+    [Theory]
+    [InlineData("t[7] = '0' + x", 7, "")]
+    [InlineData("data T = \"hi\"", 9, "")]
+    [InlineData("c = screen'A'", 4, "screen")]
+    [InlineData("data T = hudfont.hud\"SCORE\"", 9, "hudfont.hud")]
+    public void The_grammar_starts_a_string_at_its_opening_quote(string line, int start, string encoding)
+    {
+        var grammar = JsonDocument.Parse(File.ReadAllText(Path.Combine(Extension, "syntaxes", "grousy.tmLanguage.json"))).RootElement;
+        var matches = grammar.GetProperty("repository").GetProperty("strings").GetProperty("patterns").EnumerateArray()
+            .Select(p => System.Text.RegularExpressions.Regex.Match(line, p.GetProperty("begin").GetString()!)).Where(m => m.Success);
+        var first = matches.MinBy(m => m.Index)!;
+        Assert.Equal(start, first.Index);
+        Assert.Equal(encoding, first.Groups[1].Value);
+    }
+
     [Fact]
     public void The_release_workflow_builds_the_vsix_and_attaches_it()
     {
