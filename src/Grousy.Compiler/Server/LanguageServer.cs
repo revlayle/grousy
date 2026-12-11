@@ -44,7 +44,19 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     {
         var rpc = new JsonRpc(input, output);
         var server = new LanguageServer(rpc.Write, libraryDirectory);
-        while (!server.Exited && rpc.Read() is { } message) server.Handle(message);
+        while (!server.Exited)
+        {
+            JsonObject? message;
+            try { message = rpc.Read(); }
+            catch (System.Text.Json.JsonException e)
+            {
+                // JSON-RPC's parse error, with no id since none could be read; the server reads the next message.
+                rpc.Write(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = null, ["error"] = new JsonObject { ["code"] = -32700, ["message"] = e.Message } });
+                continue;
+            }
+            if (message is null) break;
+            server.Handle(message);
+        }
         return 0;
     }
 

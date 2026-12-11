@@ -464,6 +464,31 @@ public sealed class LspServerTests : IDisposable
         Assert.Null(rpc.Read());
     }
 
+    [Fact]
+    public void A_message_that_is_not_json_gets_a_parse_error_and_the_server_goes_on()
+    {
+        using var input = new MemoryStream();
+        foreach (string body in new[] { "{not json", "[1]", Message("initialize", [], 1).ToJsonString(), Message("exit", []).ToJsonString() })
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(body);
+            input.Write(Encoding.ASCII.GetBytes($"Content-Length: {bytes.Length}\r\n\r\n"));
+            input.Write(bytes);
+        }
+        input.Position = 0;
+        using var output = new MemoryStream();
+        Assert.Equal(0, LanguageServer.Run(input, output, GrousyCompiler.DefaultLibraryDirectory));
+
+        output.Position = 0;
+        var rpc = new JsonRpc(output, Stream.Null);
+        for (int i = 0; i < 2; i++)
+        {
+            var error = rpc.Read()!;
+            Assert.Null(error["id"]);
+            Assert.Equal(-32700, (int)error["error"]!["code"]!);
+        }
+        Assert.Equal(1, (int)rpc.Read()!["id"]!);
+    }
+
     // ---------- The editor's side ----------
 
     private string Write(string name, string text)

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Grousy.Compiler.Server;
@@ -11,7 +12,7 @@ public sealed class JsonRpc(Stream input, Stream output)
 {
     private readonly object _writing = new();
 
-    /// <summary>The next message, or null at the end of the input.</summary>
+    /// <summary>The next message, or null at the end of the input. A body that is not a JSON object throws a <see cref="JsonException"/>.</summary>
     public JsonObject? Read()
     {
         int length = -1;
@@ -33,7 +34,7 @@ public sealed class JsonRpc(Stream input, Stream output)
             if (n == 0) return null;
             read += n;
         }
-        return JsonNode.Parse(body) as JsonObject;
+        return JsonNode.Parse(body) as JsonObject ?? throw new JsonException("The message is not a JSON object.");
     }
 
     /// <summary>Writes one message; safe to call from several threads.</summary>
