@@ -85,20 +85,25 @@ public sealed class Workspace(string libraryDirectory)
     /// <summary>
     /// The program <paramref name="path"/> belongs to (spec 13): itself when it is a main file; else a main file that
     /// imports it, the one opened most recently, or else the first found; else none, and it is checked alone.
-    /// A file in a platform folder is checked for that platform; any other for <see cref="TargetOf"/>.
+    /// A file in a platform folder is checked for that platform; any other for <see cref="TargetOf"/>. For a file in
+    /// a platform folder, the main files in that folder (the platform's program, spec 2.2) come before those in the
+    /// folder above. Candidates are checked in that order, and the first that imports the file is its program.
     /// </summary>
     public (string Main, Platform Platform, bool Synthetic) ProgramOf(string path)
     {
         string dir = System.IO.Path.GetDirectoryName(path)!;
         var folder = PlatformOfFolder(dir);
         if (IsMain(path)) return (path, folder ?? TargetOf(path), false);
-        var candidates = MainsNear(dir, folder is not null).Where(m => !SamePath(m, path)).ToList();
-        var owners = candidates.Select(m => (Main: m, Platform: folder ?? TargetOf(m)))
-            .Where(c => (Known(c.Main, c.Platform) ?? Check(c.Main, c.Platform)).ModuleOf(path) is not null).ToList();
-        if (owners.Count > 0)
+        var dirs = folder is not null ? new[] { dir, System.IO.Path.GetDirectoryName(dir)! } : [dir];
+        foreach (string d in dirs)
         {
-            var (main, platform) = owners.OrderByDescending(o => Open(o.Main)?.Opened ?? 0).First();
-            return (main, platform, false);
+            var candidates = MainsIn(d).Where(m => !SamePath(m, path))
+                .OrderByDescending(m => Open(m)?.Opened ?? 0).ThenBy(m => m, PathComparer);
+            foreach (string main in candidates)
+            {
+                var platform = folder ?? TargetOf(main);
+                if ((Known(main, platform) ?? Check(main, platform)).ModuleOf(path) is not null) return (main, platform, false);
+            }
         }
         return (path, folder ?? TargetOf(path), true);
     }
@@ -158,15 +163,11 @@ public sealed class Workspace(string libraryDirectory)
     }
 
     /// <summary>
-    /// Main files that could import a module in <paramref name="dir"/>: those beside it, and, for a platform folder,
-    /// those in the folder above (spec 2.2: a module is found beside the file that imports it, or in its platform's folder).
+    /// The main files in <paramref name="dir"/>, on disk or open, that could import a module beside them or, for a
+    /// platform folder below, in their platform's folder (spec 2.2).
     /// </summary>
-    private IEnumerable<string> MainsNear(string dir, bool platformFolder)
-    {
-        var dirs = platformFolder ? new[] { dir, System.IO.Path.GetDirectoryName(dir)! } : [dir];
-        return dirs.Where(Directory.Exists)
-            .SelectMany(d => Directory.EnumerateFiles(d, "*.grousy").Select(Normalize))
-            .Concat(_open.Keys.Where(p => dirs.Any(d => SamePath(System.IO.Path.GetDirectoryName(p)!, d))))
-            .Distinct(PathComparer).Order(PathComparer).Where(IsMain).ToList();
-    }
+    private IEnumerable<string> MainsIn(string dir) =>
+        (Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*.grousy").Select(Normalize) : [])
+            .Concat(_open.Keys.Where(p => SamePath(System.IO.Path.GetDirectoryName(p)!, dir)))
+            .Distinct(PathComparer).Where(IsMain).ToList();
 }

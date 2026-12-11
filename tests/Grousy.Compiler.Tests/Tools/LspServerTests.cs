@@ -334,6 +334,22 @@ public sealed class LspServerTests : IDisposable
     }
 
     [Fact]
+    public void A_file_in_a_platform_folder_belongs_to_the_platform_folders_main_file_before_one_above()
+    {
+        // The shared main file above has no cartridge, so it does not check for the NES (review M28b, finding 1).
+        Write("check_helper.grousy", "import helper\nfn main() { helper.go() }\n");
+        Write("main.grousy", "import helper\nfn main() { helper.go() }\n");
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes"));
+        Write(Path.Combine("nes", "main.grousy"), "import helper\nmemory {\n    cartridge nrom vertical\n}\nfn main() { helper.go() }\n");
+        string uri = Open(Path.Combine("nes", "helper.grousy"), "fn go() { }\n");
+        Assert.Empty(Diagnostics(uri));
+        var status = Status(uri);
+        Assert.Equal("nes", (string)status["target"]!);
+        Assert.EndsWith(Path.Combine("nes", "main.grousy"), (string)status["main"]!);
+        lock (_sent) Assert.DoesNotContain(_sent, m => (string?)m["method"] == "textDocument/publishDiagnostics" && m["params"]!["diagnostics"]!.AsArray().Count > 0);
+    }
+
+    [Fact]
     public void The_target_is_the_menus_choice_then_the_default_target_then_the_setting_then_the_c64()
     {
         string uri = Open("main.grousy", Counter);
