@@ -369,6 +369,20 @@ public sealed class LspServerTests : IDisposable
         Assert.Equal("atari", (string)Status(uri)["target"]!);
     }
 
+    [Fact]
+    public void Errors_for_one_target_are_cleared_when_another_is_chosen()
+    {
+        // Review M28b, finding 2: m.grousy is not open, and its error is the NES's only.
+        string m = Lsp.UriOf(Write("m.grousy", "data T = \"hi\"\n"));
+        string uri = Open("main.grousy", "import m\nmemory {\n    cartridge nrom vertical\n}\ndefault target nes\nfn main() { }\n");
+        _server.RunPendingChecks();
+        Assert.Contains("E0406", Published(m)[^1].Select(d => (string)d["code"]!));
+
+        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["target"] = "c64" });
+        Assert.Equal("c64", (string)Status(uri)["target"]!);
+        Assert.Empty(Published(m)[^1]);
+    }
+
     // ---------- Text that does not compile ----------
 
     [Fact]

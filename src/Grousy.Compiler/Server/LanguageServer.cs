@@ -24,11 +24,15 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     /// <summary>How long after the last change a check starts (spec 13: about 300 ms).</summary>
     public const int DefaultCheckDelay = 300;
 
+    private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
     private readonly object _gate = new();
     private readonly Workspace _workspace = new(libraryDirectory);
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-    /// <summary>For each program, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
-    private readonly Dictionary<string, HashSet<string>> _reported = [];
+    /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
+    private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
+    /// <summary>For each open file, the program and target it was last checked through (<see cref="Key"/>).</summary>
+    private readonly Dictionary<string, string> _programOf = new(Paths);
     private int _checkDelay = DefaultCheckDelay;
     private Timer? _timer;
 
@@ -74,16 +78,33 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         {
             var paths = _pending.ToList();
             _pending.Clear();
-            var done = new HashSet<string>();
+            var programs = new List<(string Main, Platform Platform, bool Synthetic)>();
+            var left = new List<string>();
             foreach (string path in paths)
             {
                 if (_workspace.Open(path) is null) continue;
                 try
                 {
-                    var (main, platform, synthetic) = _workspace.ProgramOf(path);
-                    if (done.Add(main + "|" + platform.Name)) Publish(_workspace.Check(main, platform, synthetic));
+                    var program = _workspace.ProgramOf(path);
+                    programs.Add(program);
+                    string key = Key(program.Main, program.Platform);
+                    if (_programOf.TryGetValue(path, out string? before) && !Paths.Equals(before, key)) left.Add(before);
+                    _programOf[path] = key;
                 }
                 catch (Exception e) { Log($"Internal error checking {path} ({e.GetType().Name}): {e.Message}"); }
+            }
+            // A program or target no open file is checked through any more (another target was chosen, or another
+            // main file took the file): its errors go, or they would stay until the server restarts.
+            foreach (string key in left.Where(k => !_programOf.Values.Contains(k, Paths)))
+                Clear(key);
+            var done = new HashSet<string>();
+            foreach (var (main, platform, synthetic) in programs)
+            {
+                try
+                {
+                    if (done.Add(Key(main, platform))) Publish(_workspace.Check(main, platform, synthetic));
+                }
+                catch (Exception e) { Log($"Internal error checking {main} ({e.GetType().Name}): {e.Message}"); }
             }
         }
     }
@@ -111,6 +132,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
             case "textDocument/didSave": Changed(PathOf(p)); return null;
             case "textDocument/didClose":
                 _workspace.Close(PathOf(p));
+                _programOf.Remove(PathOf(p));
                 send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
                 return null;
             case "workspace/didChangeConfiguration":
@@ -168,7 +190,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     /// <summary>Sends each file's errors and warnings from a check, and clears those of files that have none now.</summary>
     private void Publish(ProgramCheck check)
     {
-        string key = check.Main + "|" + check.Platform.Name;
+        string key = Key(check.Main, check.Platform);
         var byFile = new Dictionary<string, JsonArray>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (string file in check.Files.Where(f => _workspace.Open(f) is not null)) byFile[file] = [];
         foreach (var e in check.Result.All)
@@ -195,6 +217,16 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
                     ["main"] = check.Synthetic ? null : check.Main,
                 }));
         }
+    }
+
+    private static string Key(string main, Platform platform) => main + "|" + platform.Name;
+
+    /// <summary>Clears the errors and warnings a program last reported for a target.</summary>
+    private void Clear(string key)
+    {
+        if (!_reported.Remove(key, out var files)) return;
+        foreach (string file in files)
+            send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = new JsonArray() }));
     }
 
     /// <summary>An error or warning, in the <c>--json</c> format's parts (spec 13): the range, the text, the code and the fix.</summary>
