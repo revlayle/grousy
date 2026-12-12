@@ -1653,3 +1653,11 @@ Guide 1.5, 1.6 (new: the editor), 5.5 and the guide's index. The developer's, on
 - **229, as built:** (a) guide 5.5 has the NES's new figures, says the NES `bcd` goes through tables, and gives the tables' 355 bytes of ROM; (b) "every pair of byte values" means every pair of packed decimal bytes, since bytes with a digit above 9 are not counters; (c) the 355 bytes are paid once, by a program that uses `bcd`.
 - **The provisional choice "`import`, `private` and `volatile` are reserved words"** was settled on 2026-12-08 (spec 13, guide 13.2) and is not provisional. The coding session removes it from `docs/status.md`'s provisional choices, with questions 223-229, gap 35 and the answered questions 209-211.
 
+## 2026-12-12: top-level order is free
+
+Spec 2 (`//!`), 2.2, 8.4, 12; guide 13.3; roadmap "The library's doc comments, the rest". The developer's: nobody remembers a strict order of top-level items. Widens question 223's decision, made the same day.
+
+- **Imports, the `memory` block, the `default target` and `default encoding` lines and the declarations may come in any order** at a file's top level. Names were already usable above their declarations (spec 2.2, constants included), so the rules that imports come first and that only constants stand between the imports and the memory block bought a reader nothing the compiler needs; they only produced errors (E0620, E0622) for code that means the same in any order. Imports at the top, then the memory block, stays the convention of the examples, the library and the guide.
+- **The `module` header stays the file's first line.** It says what the file is, and its parameters are the constants the rest of the file is written against; one fixed place that is easy to remember.
+- **Still errors:** a second `memory` block, a `memory` block or `default` line in a module, two `default target` lines. E0620 is no longer made, and E0622 becomes only "a second memory block"; their codes are not reused.
+- **A module's `//!` comment** counts until the first declaration other than the `module` line, imports, the `memory` block and `default` lines, so it may still follow the imports.

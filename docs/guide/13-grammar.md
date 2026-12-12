@@ -66,10 +66,8 @@ The type names (`u8`, `i8`, `u16`, `i16`, `bool`, and `int`, `real`, `label` in 
 ## 13.3 Files and declarations
 
 ```
-File          = [ ModuleHeader END ] { Import END | Default END }
-                { ConstDecl | ConstFnDecl | Default END } (* constants a memory block may use (spec 8.4) *)
-                [ MemoryBlock END ]
-                { TopDecl }
+File          = [ ModuleHeader END ] { Import END | MemoryBlock END | TopDecl }
+                                                         (* any order; at most one memory block (spec 2.2, 8.4) *)
 
 ModuleHeader  = "module" IDENT "(" [ ModuleParam { "," ModuleParam } [ "," ] ] ")"   (* the file's first line (spec 2.2) *)
 ModuleParam   = IDENT ":" Type "=" Expr
