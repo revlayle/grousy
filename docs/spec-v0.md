@@ -939,9 +939,9 @@ Decimal output converts a copy to BCD (doubling with `bcd.double_add`) and costs
 | Function | Signature | Purpose |
 |---|---|---|
 | `clear` | `(p: ptr u8, n: u8)` | Set to 0 |
-| `add`, `sub` | `(p: ptr u8, q: ptr u8, n: u8 using X)` | `p = p + q`, `p = p - q` |
-| `add_byte`, `sub_byte` | `(p: ptr u8, n: u8 using X, v: u8 using A)` | Add or subtract `v`, two packed digits (`$25` is 25) |
-| `inc`, `dec` | `(p: ptr u8, n: u8 using X)` | Add or subtract 1 |
+| `add`, `sub` | `(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry` | `p = p + q`, `p = p - q`; true when it wrapped |
+| `add_byte`, `sub_byte` | `(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry` | Add or subtract `v`, two packed digits (`$25` is 25); true when it wrapped |
+| `inc`, `dec` | `(p: ptr u8, n: u8 using X) -> bool using carry` | Add or subtract 1; true when it wrapped |
 | `less` | `(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry` | `p < q` |
 | `equal` | `(p: ptr u8, q: ptr u8, n: u8 using Y) -> bool using carry` | `p == q` |
 | `is_zero` | `(p: ptr u8, n: u8 using Y) -> bool using zero` | `p == 0` |
@@ -949,7 +949,7 @@ Decimal output converts a copy to BCD (doubling with `bcd.double_add`) and costs
 | `text` | `(dst: ptr u8, p: ptr u8, n: u8) -> u8` | Without leading zeros; returns the number of digits. Needs room for `2n` at `dst` |
 | `double_add` | `(p: ptr u8, n: u8 using X, bit: u8 using A)` | `p = p + p + bit`, `bit` 0 or 1: one step of a binary to decimal conversion, as `wide` and `float` use it |
 
-Values wrap modulo 10^(2n). The routines use `sed` and always leave decimal mode off; interrupt handlers clear decimal mode (6.3).
+Values wrap modulo 10^(2n). The six functions that change a counter return true when it wrapped: an add that carried out of the top byte, a subtraction that borrowed (went below 0); a caller that does not need it ignores the result (decision 2026-12-12). The routines use `sed` and always leave decimal mode off; interrupt handlers clear decimal mode (6.3).
 
 **Decimal mode in the library** (decision 2026-12-01, question 206; milestone "Decimal arithmetic on the NES"): `bcd` is the only library module that uses decimal mode. `wide`'s decimal output and `float.dec` do their doubling through `bcd.double_add`. The NES's CPU has no decimal mode (12.1), so `lib/nes/bcd.grousy` replaces `bcd` there (2.2): the same functions with the same results, in binary with a correction for each digit, and slower (the guide gives the cycles for both). Every routine gives the same result on every target.
 
