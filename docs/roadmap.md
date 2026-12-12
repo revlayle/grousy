@@ -1136,6 +1136,15 @@ Decision 2026-12-08 (question 213). Galaxy Stars' shared `score.grousy` adds BCD
 
 Done when: one `score.grousy` for all four machines, using `bcd`; Galaxy Stars' known results unchanged on every machine; the new sizes and cycles in its README and `gaps.md`.
 
+### The library's doc comments, the rest (small, after M28c)
+
+Decision 2026-12-12 (the developer's). M28a gave every library module a `//!` comment and every public function a `///` comment, and `DocCommentTests.The_library_uses_doc_comments` checks those only. The library's other public names have none, so hover shows no text for them: about 150 top-level constants, variables, `data` tables and structs (most in `c64.grousy`, `atari.grousy` and `nes.grousy`, the rest in `sprites`, `scroll`, each platform's `io` and `text_digits`, `wide`, `float` and `math`), and the fields of the structs, the chip registers (`vic.border`) above all. Many have a plain trailing comment (`const SCREEN = $0400  // 40 x 25 screen codes`), which becomes a `///` line above the name.
+
+- To settle first (spec session): groups of related names, such as the 16 colour constants on each machine. Spec 2 says a doc comment documents the declaration directly after it, so either each name gets its own line, or one comment before a block of declarations with no blank line between covers the block (a spec change, which hover and the test then follow).
+- The test checks every public `const`, `var`, `data`, `struct`, struct field and `encoding` in `lib/`, as it checks functions.
+
+Done when: the extended test passes on every library module; hover shows the text for a constant, a variable and a register field on each of the four machines (`LspServerTests`); benchmarks and `SkillTests` unchanged.
+
 ### NuGet package (small, after the first release, when the developer wants it)
 
 Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org, installed with `dotnet tool install -g grousy`, besides the release's own download. The package carries the standard library (`lib/`) next to the tool, as the build output does. No author signing: nuget.org signs every package it accepts.
@@ -1197,6 +1206,15 @@ Done when: the benchmarks and a sprite example build for the C128 and run in VIC
 ## Not scheduled
 
 Each has a reason to wait; the spec session schedules one when that reason changes.
+
+- **More targets** (decision 2026-12-12, the developer's): after M30, each as a platform package (P1), each starting with a spec session that checks the machine against its references, in this order:
+  - **Commodore PET:** the C64's `.prg` with a BASIC line, a text screen only (no sprites, no sound chip); ROM versions 1, 2 and 4 differ in their KERNAL entry points. VICE's `xpet` runs it.
+  - **Atari 5200:** the 8-bit line's ANTIC, GTIA and POKEY at other addresses, a small BIOS instead of the OS, cartridges only, analog joysticks; it reuses most of the Atari package's chip modules (P1's "extends").
+  - **The Acorn line:** BBC Micro, Acorn Electron and Acorn Atom, then the BBC Master. The BBC Micro, Electron and Master share the MOS's calls (`OSWRCH`, `OSBYTE`, `OSWORD`), so one Acorn base with a package per machine; the Atom predates the MOS and has its own. The Master's 65SC12 is a CMOS part, so its instructions wait for M29's 65C02 work.
+  - **Oric-1:** a plain 6502, the ULA's screen, the AY sound chip, tape images.
+  - **Atari Lynx:** a 65SC02 (after M29), graphics through the Suzy blitter's sprite lists, its own file format.
+  - **Atari 2600:** the farthest out, attempted last. 128 bytes of RAM, 4 KB cartridges with bank switching beyond that, and no frame buffer: drawing races the beam in cycle-exact kernels, which 2600 developers write in assembly. Grousy's fixed addresses and shared memory suit the RAM; whether the kernels can be anything but `asm` blocks inside Grousy's frame logic is the analysis's question.
+  - The emulators are not settled: VICE has `xpet`; RetroArch (installed) has cores for the 5200 (`atari800`) and the 2600 (`stella`); the Acorn machines, the Oric and the Lynx need one each (the spec session that schedules them chooses, preferring ones with a scriptable, windowless test mode, as Mesen has).
 
 - **Costs in hover** (decision 2026-12-10): addresses, bytes and cycles in the editor. M28's server only checks, so a build's costs stay in its listing. Looked at once M28's server works well: first measure how long a whole compile takes on the largest programs, then choose between compiling in the background when typing pauses and reading the last build's output. Not a reason to slow down errors as you type.
 

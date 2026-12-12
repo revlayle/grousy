@@ -1626,3 +1626,10 @@ Spec 2 (`//!`), spec 13 (codes); roadmap M28b; guide 1. The developer's, on the 
 - **220: codes and ranges as built.** Codes are numbered by where the message was when converted, one per kind, never reused. An error at a whole declaration moves onto the declaration's name in M28b, where the editor underlines the range; until then it covers the first line.
 - **221: `default target` in the examples.** Every example in `examples/atari/` gets `default target atari`; every example in `examples/c64/` that uses C64 hardware gets `default target c64`; those that build everywhere stay without it. `grousy bench` keeps needing `--target`, since a snippet has no main file. Built at the start of M28b.
 - **222: doc comments as built.** A tag starts a line; a `///` after code on its line is a plain comment; the six warning texts stay. `//!` lines count until the first declaration other than the `module` line and imports, since the library's module comments often follow `import` lines; spec 2 now says so instead of "at the top of a file".
+
+## 2026-12-12: the library's other doc comments, and more targets
+
+Roadmap "The library's doc comments, the rest" and "Not scheduled". The developer's.
+
+- **Doc comments on every public library name**, not only functions: constants, variables, `data`, structs and their fields, so hover shows text for the chip registers and constants too. A small item after M28c. Whether one comment can cover a group of related names (the colours) is settled before it is built.
+- **More targets after M30**, each a platform package with a spec session first: the Commodore PET, the Atari 5200, the Acorn line (BBC Micro, Electron, Atom, then the BBC Master), the Oric-1, the Atari Lynx, and the Atari 2600 last. The PET is the closest to what exists; the Master and the Lynx need M29's 65C02 work; the 2600 is attempted last, since its games are written in assembly and its 128 bytes of RAM and beam-racing kernels need an analysis of what Grousy can do there.
