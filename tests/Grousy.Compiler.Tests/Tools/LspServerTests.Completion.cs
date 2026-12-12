@@ -171,6 +171,8 @@ public sealed partial class LspServerTests
     [InlineData("    lda #")]         // inside asm
     [InlineData("// a com")]          // in a comment
     [InlineData("\"some ")]           // in a string
+    [InlineData("\"ab")]              // at the end of a string not closed on its line
+    [InlineData("\"a")]               // inside a string not closed on its line
     [InlineData("var ")]              // where a new name is declared
     public void Completion_offers_nothing_where_no_name_fits(string upTo)
     {
@@ -184,6 +186,7 @@ public sealed partial class LspServerTests
                 }
                 // a comment
                 var s: [u8; 9] = "some text"
+                var u: [u8; 2] = "ab
                 enemies[0].
                 step(1).
                 pos.x.
@@ -192,6 +195,37 @@ public sealed partial class LspServerTests
         Change(uri, typed);
         Assert.Empty(Complete(uri, typed, upTo, upTo.Length));
         Assert.NotEmpty(Complete(uri, typed, "    enemies[0]", 4));
+    }
+
+    [Fact]
+    public void Completion_offers_fields_after_a_pointer_parameter_and_struct_data_and_nothing_in_an_asm_fn()
+    {
+        const string source = """
+            struct Point { x: u8, y: u8 }
+            data ORIGIN = Point { x = 1, y = 2 }
+            var total: u8
+
+            fn move(p: ptr Point) {
+                total = p.x
+                total = ORIGIN.y
+            }
+
+            asm fn fill(value: u8 using A) {
+                lda #1
+                rts
+            }
+
+            fn main() {
+                move(addr(ORIGIN))
+                fill(total)
+            }
+            """;
+        string uri = Open("main.grousy", source);
+        Assert.Empty(Diagnostics(uri));
+        Assert.Equal(["x", "y"], Labels(Complete(uri, source, "p.x", "p.".Length)));
+        Assert.Equal(["x", "y"], Labels(Complete(uri, source, "ORIGIN.y", "ORIGIN.".Length)));
+        Assert.Empty(Complete(uri, source, "lda #1", "lda #".Length));
+        Assert.Empty(Complete(uri, source, "    rts", 4));
     }
 
     private JsonArray Complete(string uri, string source, string at, int offset)

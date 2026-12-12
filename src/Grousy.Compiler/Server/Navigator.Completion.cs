@@ -117,6 +117,8 @@ public sealed partial class Navigator
     {
         int last = _tokens.FindLastIndex(t => t.Start < offset);
         if (last >= 0 && _tokens[last].Kind is TokenKind.String or TokenKind.Char && offset < _tokens[last].End) return true;
+        // A literal not closed on its line is an error token from the quote to the end of the line.
+        if (last >= 0 && _tokens[last] is { Kind: TokenKind.Error } error && text[error.Start] is '"' or '\'' && offset <= error.End) return true;
         // Between tokens there is only space and comments.
         int from = last >= 0 ? Math.Min(_tokens[last].End, offset) : 0;
         string gap = text[from..offset];
