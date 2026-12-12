@@ -138,7 +138,7 @@ fn galaxy_clear() {
     video.hud_invincible(0)
     video.message(10, 14, addr(clear_text), MSG_COLOR)
     video.message(12, 12, addr(bonus_text), MSG_COLOR)
-    video.message_hundreds(12, 23, score.bonus_mid, score.bonus_lo, MSG_COLOR)
+    video.message_hundreds(12, 23, score.bonus.mid, score.bonus.lo, MSG_COLOR)
     for _ in 0..CLEAR_FRAMES {
         video.wait_frame()
         input.read()

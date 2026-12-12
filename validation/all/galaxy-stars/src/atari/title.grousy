@@ -370,7 +370,7 @@ fn flash(c: u8) {
 
 fn show_high(row: u8) {
     video.message(row, 10, addr(high_text), 0)
-    video.message_score(row, 21, score.high_hi, score.high_mid, score.high_lo)
+    video.message_score(row, 21, score.high.hi, score.high.mid, score.high.lo)
 }
 
 fn game_over() {

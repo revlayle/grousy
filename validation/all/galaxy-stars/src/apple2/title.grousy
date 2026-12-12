@@ -299,7 +299,7 @@ fn is_free(r: u8, c: u8) -> bool {
 
 fn put_high() {
     video.message(HIGH_ROW, HIGH_COL, addr(high_score), video.MSG_COLOR)
-    video.message_score(HIGH_ROW, HIGH_COL + 11, score.high_hi, score.high_mid, score.high_lo)
+    video.message_score(HIGH_ROW, HIGH_COL + 11, score.high.hi, score.high.mid, score.high.lo)
 }
 
 fn put_cell(i: u8) {
@@ -470,7 +470,7 @@ fn game_over() {
     // to the title.
     video.message(10, 15, addr(game_over_text), video.MSG_COLOR)
     video.message(13, 10, addr(high_score), video.MSG_COLOR)
-    video.message_score(13, 21, score.high_hi, score.high_mid, score.high_lo)
+    video.message_score(13, 21, score.high.hi, score.high.mid, score.high.lo)
     for _ in 0..50 {
         video.wait_frame()
         input.read()
