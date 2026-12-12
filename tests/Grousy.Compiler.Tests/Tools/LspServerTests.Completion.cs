@@ -139,7 +139,8 @@ public sealed partial class LspServerTests
         string uri = Open("main.grousy", Game);
         Assert.Empty(Diagnostics(uri));
         // Half-written lines, before the check and after it found the error.
-        string typed = Game.Replace("    total = cursor.x\n", "    total = cursor.x\n    pos.\n    shapes.\n");
+        // No line end in the pattern: a raw string has the source file's line ends, \r\n on a CRLF checkout.
+        string typed = Game.Replace("    total = cursor.x", "    total = cursor.x\n    pos.\n    shapes.");
         Assert.NotEqual(Game, typed);
         Change(uri, typed);
         Assert.Equal(["x", "y"], Labels(Complete(uri, typed, "pos.\n", "pos.".Length)));
@@ -179,7 +180,7 @@ public sealed partial class LspServerTests
         Write("shapes.grousy", Shapes);
         string uri = Open("main.grousy", Game);
         Assert.Empty(Diagnostics(uri));
-        string typed = Game.Replace("fn main() {\n", """
+        string typed = Game.Replace("fn main() {", """
             fn main() {
                 asm {
                     lda #1
@@ -190,8 +191,8 @@ public sealed partial class LspServerTests
                 enemies[0].
                 step(1).
                 pos.x.
-
             """);
+        Assert.NotEqual(Game, typed);
         Change(uri, typed);
         Assert.Empty(Complete(uri, typed, upTo, upTo.Length));
         Assert.NotEmpty(Complete(uri, typed, "    enemies[0]", 4));
