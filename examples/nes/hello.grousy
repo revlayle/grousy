@@ -9,6 +9,8 @@ memory {
     $0000..=$1FFF chr tiles
 }
 
+default target nes
+
 // The game chooses which tile is which character (spec 2.1): the NES has no character set.
 encoding font { ' ' = 0, 'H' = 1, 'E' = 2, 'L' = 3, 'O' = 4, 'N' = 5, 'S' = 6, '!' = 7 }
 default encoding font
