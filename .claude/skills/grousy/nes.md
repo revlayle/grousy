@@ -53,7 +53,7 @@ buttons; a Lua script of your own can, with `emu.setInput` in an `inputPolled` c
   `asm` block. The library's `bcd` has a NES version with the same functions and results, without
   decimal mode, so `bcd`, `wide`'s decimal output and `float.dec` work as on the other machines,
   only slower, and its tables take 355 bytes of ROM. In cycles, NES (C64): a 3-byte `bcd.add`
-  175-179 (88), `bcd.inc` 45-132 (79), `wide.dec32` 8757-8958 (6558-6725), `float.dec` below 65536
+  176-180 (88), `bcd.inc` 45-130 (79), `wide.dec32` 8757-8958 (6558-6725), `float.dec` below 65536
   up to 9914 (8575). Section 11 keeps
   its score as one digit a byte, which needs neither.
 - **There is no encoding of its own.** Declare one, or give the tiles a known encoding's codes. With
