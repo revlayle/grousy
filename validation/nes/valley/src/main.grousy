@@ -17,6 +17,8 @@ memory {
     $8000..=$BFFF bank banks
 }
 
+default target nes
+
 const ART = 0
 const DAY = 1
 const NIGHT = 2

@@ -10,6 +10,8 @@ import mem
 import text
 import tables
 
+default target atari
+
 encoding antic { ' '..='_' = $00 }
 
 const HOLD = 255

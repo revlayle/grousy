@@ -27,6 +27,8 @@ memory {
     $6000..=$6FFF  overlay overlays
 }
 
+default target apple2
+
 data NAME = "SCORES"
 data OVERLAY = "GREET.BIN"
 data SAVED = "SAVED "

@@ -4,6 +4,20 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Task:** `default target` in every single-machine main file, so the language server opens each for its machine (a small task, no milestone; the developer asked for it: VS Code opened the NES examples as the C64, and their `nes` imports failed).
+- **Branch:** `default-target-everywhere`, from `main` at `cedcd1c`. Done; ready for `/review`.
+- **Done:**
+  1. **The line, in 10 main files:** `examples/nes/` `caves`, `hello`, `scroll` (`nes`); `examples/apple2/` `files`, `hello`, `hires` (`apple2`; `greet` is the overlay, built through `files`); `validation/nes/valley` (`nes`), `validation/apple2/picture` (`apple2`), `validation/atari/rainbow` (`atari`), `validation/c64/bars` (`c64`), each in `src/main.grousy`. `validation/all/` is unchanged: its `src/main.grousy` builds for several machines, and its platform folders fix the target. The line goes after the imports, or after the memory block where there is one (the memory block must come before other declarations, and `default target` counts as one, as in `examples/atari/dli.grousy`).
+  2. **Tests** (`ExampleBuildTests`): `The_examples_of_one_machine_name_it_as_the_default_target` covers `nes` and `apple2` too; new `The_validation_programs_of_one_machine_name_it_as_the_default_target` (c64, atari, nes, apple2) checks that each folder under `validation/<machine>/` has a `src/main.grousy` that names that machine.
+- **Tests:** `dotnet test`: 12,454 compiler tests passed (19 skipped) and 51 CPU tests. `BenchmarkTests` and `SkillTests` unchanged.
+- **Next step:** `/review default-target-everywhere`, then `/merge`.
+- **Methods over 100 lines:** none new.
+- **Open problems:** none blocking. Questions 223-229.
+
+### `LspServerTests` and line endings (merged into `main` at `cedcd1c`)
+
+As it was before the merge.
+
 - **Task:** make the `LspServerTests` completion tests independent of line endings (a small fix, no milestone).
 - **Branch:** `lsp-crlf`, from `main` at `0ea5623`. Done; ready for `/review`.
 - **Done:**

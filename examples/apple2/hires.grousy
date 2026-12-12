@@ -14,6 +14,8 @@ memory {
     $6000..=$BEFF program
 }
 
+default target apple2
+
 const LEFT = 20
 const RIGHT = 259
 const TOP = 8

@@ -36,10 +36,12 @@ public sealed class ExampleBuildTests
         }
     }
 
-    /// <summary>Question 221: each main file in <c>examples/c64/</c> and <c>examples/atari/</c> names its machine as the default target.</summary>
+    /// <summary>Question 221: each main file in <c>examples/&lt;machine&gt;/</c> names its machine as the default target.</summary>
     [Theory]
     [InlineData("c64")]
     [InlineData("atari")]
+    [InlineData("nes")]
+    [InlineData("apple2")]
     public void The_examples_of_one_machine_name_it_as_the_default_target(string platform)
     {
         string folder = Path.Combine(ValidationTests.FindRepositoryFolder("examples"), platform);
@@ -47,6 +49,24 @@ public sealed class ExampleBuildTests
             .Where(f => Regex.IsMatch(File.ReadAllText(f), @"^\s*(fn\s+main\s*\(|export\b)", RegexOptions.Multiline)).ToList();
         Assert.NotEmpty(mains);
         Assert.Empty(mains.Where(f => GrousyCompiler.DefaultTargetName(File.ReadAllText(f)) != platform).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    /// Each program under <c>validation/&lt;machine&gt;/</c> names its machine as the default target, so the language
+    /// server opens it for that machine. <c>validation/all/</c>'s programs build for several machines and do not.
+    /// </summary>
+    [Theory]
+    [InlineData("c64")]
+    [InlineData("atari")]
+    [InlineData("nes")]
+    [InlineData("apple2")]
+    public void The_validation_programs_of_one_machine_name_it_as_the_default_target(string platform)
+    {
+        string folder = Path.Combine(ValidationTests.FindRepositoryFolder("validation"), platform);
+        var mains = Directory.EnumerateDirectories(folder).Select(d => Path.Combine(d, "src", "main.grousy")).ToList();
+        Assert.NotEmpty(mains);
+        Assert.Empty(mains.Where(f => !File.Exists(f) || GrousyCompiler.DefaultTargetName(File.ReadAllText(f)) != platform)
+            .Select(f => Path.GetRelativePath(folder, f)));
     }
 
     [Fact]
