@@ -409,7 +409,6 @@ public class MemoryTests
     [InlineData("memory { $2000..=$2FFF region }\nfn main() { }", 1, 31, "Expected a name after 'region', found '}'")]
     [InlineData("memory { $2000..=$2FFF reserved", 1, 1, "The memory block is not closed with '}'. Add '}' after its last range")]
     [InlineData("memory { NOPE..=$2FFF reserved }\nfn main() { }", 1, 10, "'NOPE' is not declared. Check the spelling, or declare it")]
-    [InlineData("var x: u8\nmemory { $2000..=$2FFF reserved }\nfn main() { }", 2, 1, "The memory block goes after the imports and constants, before other declarations, and there is only one. Move it there, or join the two blocks")]
     [InlineData("var v: u8 @ nowhere\nfn main() { }", 1, 13, "'nowhere' is not declared. Check the spelling, or declare it")]
     public void Reports_errors(string source, int line, int column, string expected)
     {
@@ -426,7 +425,7 @@ public class MemoryTests
     [InlineData("memory { $100..=$1FF zeropage }\nfn main() { }", 1, 22, "A zeropage range must lie in $00-$FF; $0100-$01FF does not. Use addresses below $100")]
     [InlineData("memory { $2000..=$20FF region r\n$3000..=$30FF region r }\nfn main() { }", 2, 15, "The region 'r' is declared twice. Give each region its own name")]
     [InlineData("memory { $2000..=$10000 reserved }\nfn main() { }", 1, 25, "The range $2000..=$10000 is outside memory ($0000-$FFFF). Use addresses in that range")]
-    [InlineData("memory { $2000..=$2FFF reserved }\nmemory { $3000..=$3FFF reserved }\nfn main() { }", 2, 1, "The memory block goes after the imports and constants, before other declarations, and there is only one. Move it there, or join the two blocks")]
+    [InlineData("memory { $2000..=$2FFF reserved }\nmemory { $3000..=$3FFF reserved }\nfn main() { }", 2, 1, "A program has one memory block. Join the two blocks")]
     [InlineData("memory { $0900..=$9FFF program }\nfn main() { }", 2, 1, "A program with 'main' starts at $0801, where the C64 BASIC line goes, but its first program area begins at $0900. Start the first 'program' line of the memory block at $0801")]
     [InlineData("memory { $0800..=$08FF reserved }\nfn main() { }", 2, 1, "A program with 'main' starts at $0801, where the C64 BASIC line goes, but its first program area begins at $0900. Move the 'reserved' or 'region' range that covers it")]
     [InlineData("memory { $0800..=$9FFF reserved }\nfn main() { }", 1, 24, "No program area is left: the reserved and region ranges cover all of $0801-$9FFF. Leave room for the program")]

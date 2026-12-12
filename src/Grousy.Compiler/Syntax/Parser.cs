@@ -230,8 +230,29 @@ public sealed partial class Parser
         return name.Kind == TokenKind.Identifier ? (name.Text, name.Pos) : null;
     }
 
-    /// <summary>Modules imported by this file. <c>name.member</c> after one of them is a qualified name.</summary>
+    /// <summary>
+    /// Modules imported by this file, found before parsing since an import may follow the code that uses it (spec 2.2).
+    /// <c>name.member</c> after one of them is a qualified name.
+    /// </summary>
     private readonly HashSet<string> _modules = [];
+
+    /// <summary>The imports parsed so far, for the error on a module imported twice.</summary>
+    private readonly HashSet<string> _imported = [];
+
+    /// <summary>Fills <see cref="_modules"/> from the <c>import</c> lines at the top level, outside braces.</summary>
+    private void FindImports()
+    {
+        int depth = 0;
+        for (int i = 0; i + 1 < _tokens.Count; i++)
+        {
+            var t = _tokens[i];
+            if (t.Kind == TokenKind.LBrace) depth++;
+            else if (t.Kind == TokenKind.RBrace && depth > 0) depth--;
+            else if (t.Kind == TokenKind.Import && depth == 0 && _tokens[i + 1].Kind == TokenKind.Identifier
+                     && (i == 0 || _tokens[i - 1].Kind is TokenKind.Newline or TokenKind.Semicolon))
+                _modules.Add(_tokens[i + 1].Text);
+        }
+    }
 
     private Token Current => _tokens[_pos];
     private Token PeekAt(int offset) => _tokens[Math.Min(_pos + offset, _tokens.Count - 1)];
