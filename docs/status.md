@@ -4,6 +4,25 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **`bcd` returns the wrap** (roadmap; decision 2026-12-12).
+- **Branch:** `bcd-wrap`, from `main` at `3cf1f08`. All of the milestone's coding is done; ready for `/review`.
+- **Done:**
+  1. (`3f44aa5`) **The library:** `bcd.add`, `sub`, `add_byte`, `sub_byte`, `inc` and `dec` return `-> bool using carry`, true when the counter wrapped, in `lib/bcd.grousy` (decimal mode) and `lib/nes/bcd.grousy` (tables). The adds return the carry the last add leaves (no cost on either version). The C64's `sub`, `sub_byte` and `dec` and the NES's `sub` invert the 6502's carry after the loop with `rol a` / `eor #1` / `lsr a` (4 bytes, 6 cycles; A is free there). The NES's `sub_byte` and `dec` end with `clc` (no borrow, also the early exit) or `sec` (a borrow past the top byte) instead, since their loops leave C set either way.
+     - **Tests** (`BcdTests`, every target, against C#): the existing tests check the result after every call too (every pair of two-digit numbers, every pair with a carry in, edge values for 1-4 bytes, `add_byte`/`sub_byte` over every pair as the low byte of 2 bytes, `inc`/`dec` on every 2-byte value); new `Changing_functions_return_whether_the_counter_wrapped` (for 1-4 bytes: 0, 1, the largest value and the values next to it, 99 in the top byte, a carry or borrow through every byte, against addends 0, 1, 99, 100, the largest, and those that just reach or just pass the wrap) and `A_program_tests_whether_an_add_wrapped` (`if bcd.add(...)`, a `bool` variable, `!bcd.sub_byte(...)`).
+  2. **Measured** (guide 5.5's table, for the spec session; `BcdTests.Cycle_counts`, a 3-byte counter over the edge values, jsr and rts included). C64: `add` 88 (unchanged), `sub` 88 -> 94, `add_byte` 77 -> 76, `sub_byte` 82 -> 88, `inc` 79 (unchanged), `dec` 79 -> 85, `double_add` 106 (unchanged). NES: `add` 175-179 -> 176-180, `sub` 179-187 -> 187-194, `add_byte` 59-145 -> 60-146, `sub_byte` 61-146 -> 64-149, `inc` 45-132 -> 45-130, `dec` 45-127 -> 47-127. The changes of 1 or 2 cycles on code that did not change (C64 `add_byte`, NES `add`, `add_byte`, `inc`) are code placement: a branch in the test's build now crosses a page or no longer does. The C64's figures are the same on the Atari and the Apple II (the same module).
+  3. (`de8f970`, `b45a7ad`) **Galaxy Stars' score:** `add_once` is `if bcd.add(...) { points = 999999 }` and `raise_next` is `return bcd.add(...)`; `bcd.less` is no longer called. A score event (`score.add_once`): `grousy bench --fn add_once` on the same code in a small program, C64 207 -> 119, NES 294 -> 205; in the game's demo (harness, jsr and rts included) C64 213 -> 125, NES 299-300 -> 211-212. The roadmap's "231 and 319 today" were measured some other way that is not recorded, so before and after are both measured again here, the same way. Sizes: every build 54 bytes smaller (C64 18,643, Atari 22,481, Apple II 25,607, NES fixed bank 15,008). `compare.py --scenario game` (C64, 7 runs, 13,211 frames, through the wrapper in `f5641bf`'s message): every frame the same as Prog8, 4,697 -> 4,691 cycles per play frame. README and `gaps.md` ("`bcd` returns the wrap") have the figures.
+     - **Known results:** C64 and Atari unchanged. The NES's and the Apple II's demo starts later (first `player.update` at frame 2,093 instead of 2,091 on the NES, 2,430 instead of 2,426 on the Apple II), so `nes-frame-2700.txt` and `apple2-frame-3600.txt` were rewritten, as in the previous milestone: every distinct game state sampled at each `player.update` (score, time, galaxy, lives, stars left, player, the random generator, the next extra life) is the old build's, in the same order, on both machines (a throwaway harness test, not committed). With `GROUSY_REAL=1` all 80 Galaxy tests pass (VICE, Altirra, AppleWin, Mesen).
+  4. **Smashy smashy's score, looked at:** `add_points` compares after an add (`var old = points`, `bcd.add_byte`, `if points < old`), and `if bcd.add_byte(...)` would replace it, but it is left as it is: that change moves the Apple II's `input.read_stick` so that its loop's `bne` crosses a page (`$8924` to `$88F2`), the loop takes 35 cycles a pass instead of the 34 its `STICK_LOOP` assumes, and `Smashy_smashy_reads_the_joystick_on_both_sides_of_its_limits_on_the_apple2` and `..._uses_a_joystick_that_starts_near_its_centre_...` fail. The fragility is the game's own (any change before `read_stick` can move it); question 230. The other `bcd` calls in smashy smashy do not compare after the call (`lose_time` compares before its `sub_byte`).
+  5. **The skill:** `language.md` says that the six functions return the wrap; `costs.md` and `nes.md` have the NES `bcd.add` and `bcd.inc` figures above.
+- **Tests:** `dotnet test`: 12,482 compiler tests passed (19 skipped) and 51 CPU tests (`main`: 12,474; 8 new `BcdTests` cases). `BenchmarkTests` and `SkillTests` unchanged (no benchmark uses `bcd`; the skill's examples did not move).
+- **Next step:** `/review bcd-wrap`.
+- **Methods over 100 lines:** none new.
+- **Open problems:** none blocking. Question 230 (smashy smashy's `read_stick` and code placement) is not blocking.
+
+### Galaxy Stars' score on `bcd` (merged into `main` at `3cf1f08`)
+
+As it was before the merge.
+
 - **Milestone:** **Galaxy Stars' score on `bcd`** (roadmap; decision 2026-12-08, question 213).
 - **Branch:** `galaxy-score-bcd`, from `main` at `2b453a9`. All of the milestone's coding is done; reviewed ready (`docs/reviews/galaxy-score-bcd.md`), and its one suggestion is fixed (item 3).
 - **Done:**
@@ -1905,7 +1924,7 @@ Including `jsr` and `rts`; from the tests.
 | `wide.mul24` / `mul32` | 1212-2100 / 1998-3566 | edge values |
 | `wide.div24` / `div32` | 1958-2966 / 3183-4943 | edge values |
 | `wide.dec24` / `dec32` | 4293-4390 / 6558-6725 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5606-5727 / 8757-8958 (`nes-bcd`; was 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
-| `bcd.add` (3 bytes) | 88 | `sub`, `inc`, `add_byte` within 11 cycles of this (`BcdTests.Cycle_counts`). NES (`nes-bcd`): `add` 175-179, `sub` 179-187, `add_byte` 59-145, `sub_byte` 61-146, `inc` 45-132, `dec` 45-127 |
+| `bcd.add` (3 bytes) | 88 | `sub` 94, `add_byte` 76, `sub_byte` 88, `inc` 79, `dec` 85 (`bcd-wrap`: the subtractions invert the carry to return the wrap; `BcdTests.Cycle_counts`). NES (`bcd-wrap`): `add` 176-180, `sub` 187-194, `add_byte` 60-146, `sub_byte` 64-149, `inc` 45-130, `dec` 47-127 |
 | `bcd.text` (3 bytes) | 395-635 | |
 
 ### M24: float sizes and cycles
@@ -2020,7 +2039,7 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-None open.
+- **230 (not blocking; `bcd-wrap`).** Smashy smashy's Apple II joystick depends on code placement. `input.read_stick` times the paddles with a loop whose length, `STICK_LOOP = 34`, is taken "from the listing"; when a change earlier in the program moves the loop so that its `bne` crosses a page, a pass takes 35 cycles and the joystick tests fail (`Smashy_smashy_reads_the_joystick_on_both_sides_of_its_limits_on_the_apple2`, `..._uses_a_joystick_that_starts_near_its_centre_...`). `if bcd.add_byte(...)` in `score.add_points` (the roadmap's "smashy smashy's score is looked at the same way") does that, so it was not made. Should `read_stick` be made independent of its place (`align` is for variables and data only, so for example a timing loop that measures its own pass, or a check in a test that the loop does not cross a page, with the game moving code when it does), and `add_points` then use `add_byte`'s result? Provisional: both left as they are.
 
 Questions 223-229 were settled on 2026-12-12 (decisions.md, `5499a55`, `43adebc`, `2b453a9`): 223, default lines anywhere at the top level and top-level order free; 224-229 as built, with the guide's parts in guide 1.6 and 5.5. Gap 35 (Galaxy Stars' row palette DLI body) was settled on 2026-12-08: after the first release, kept in `gaps.md`. They are removed here.
 

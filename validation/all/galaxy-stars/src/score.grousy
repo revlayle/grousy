@@ -175,9 +175,8 @@ fn reached_next() -> bool {
 }
 
 fn raise_next() -> bool {
-    // next += EXTRA_LIFE_EVERY in BCD. Returns true when it overflowed 999999 (a sum that wrapped is below every).
-    bcd.add(addr(next) as ptr u8, addr(every) as ptr u8, 3)
-    return bcd.less(addr(next) as ptr u8, addr(every) as ptr u8, 3)
+    // next += EXTRA_LIFE_EVERY in BCD. Returns true when it overflowed 999999 (bcd.add returns the wrap).
+    return bcd.add(addr(next) as ptr u8, addr(every) as ptr u8, 3)
 }
 
 fn time_bonus() {
@@ -213,9 +212,8 @@ fn update_high() {
 }
 
 fn add_once() {
-    // points += addend in BCD, 3 bytes. Stops at 999999 (99,999,900 points): a sum that wrapped is below addend.
-    bcd.add(addr(points) as ptr u8, addr(addend) as ptr u8, 3)
-    if bcd.less(addr(points) as ptr u8, addr(addend) as ptr u8, 3) {
+    // points += addend in BCD, 3 bytes. Stops at 999999 (99,999,900 points): bcd.add returns the wrap.
+    if bcd.add(addr(points) as ptr u8, addr(addend) as ptr u8, 3) {
         points.hi = $99
         points.mid = $99
         points.lo = $99

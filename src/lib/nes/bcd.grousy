@@ -13,8 +13,8 @@ fn clear(p: ptr u8, n: u8) {
     }
 }
 
-/// p += q: n bytes each. A carry out of the top byte is lost (the counter wraps to 0).
-asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) {
+/// p += q: n bytes each. Returns true if the counter wrapped (the carry out of the top byte).
+asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
     clc
@@ -36,8 +36,8 @@ asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) {
     bne .loop
 }
 
-/// p -= q: n bytes each. Going below 0 wraps to 99...9.
-asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) {
+/// p -= q: n bytes each. Going below 0 wraps to 99...9 and returns true.
+asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
     sec
@@ -60,10 +60,13 @@ asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) {
     iny
     dec wn
     bne .loop
+    rol a               // the borrow: C clear -> true
+    eor #1
+    lsr a
 }
 
-/// p += v, where v is two digits in one byte ($25 adds 25).
-asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
+/// p += v, where v is two digits in one byte ($25 adds 25). Returns true if the counter wrapped.
+asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     stx wn
     tax
     lda BIN,x
@@ -82,7 +85,7 @@ asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
 .loop:
     iny                 // the carry: + 1 to the next byte
     dec wn
-    beq .done
+    beq .done           // past the top byte with the carry set: wrapped
     lda (p),y
     tax
     lda BIN,x
@@ -94,8 +97,8 @@ asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
 .done:
 }
 
-/// p -= v, where v is two digits in one byte.
-asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
+/// p -= v, where v is two digits in one byte. Returns true if it went below 0 (wrapped).
+asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     stx wn
     tax
     lda BIN,x
@@ -113,11 +116,11 @@ asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
     tax
     lda DEC+1,x
     sta (p),y
-    bcs .done           // no borrow: the bytes above stay as they are
+    bcs .none           // no borrow: the bytes above stay as they are
 .loop:
     iny                 // the borrow: - 1 from the next byte
     dec wn
-    beq .done
+    beq .wrapped        // past the top byte with a borrow
     lda (p),y
     tax
     lda BIN,x
@@ -126,11 +129,15 @@ asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
     sta (p),y
     cpx #0              // it borrows on from 0
     beq .loop
-.done:
+.none:
+    clc
+    rts
+.wrapped:
+    sec
 }
 
-/// p += 1.
-asm fn inc(p: ptr u8, n: u8 using X) {
+/// p += 1. Returns true if the counter wrapped (99...9 to 0).
+asm fn inc(p: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
 .loop:
@@ -140,7 +147,7 @@ asm fn inc(p: ptr u8, n: u8 using X) {
     tax
     lda DEC+2,x
     sta (p),y
-    cpx #99             // it carries on from 99
+    cpx #99             // it carries on from 99 (C set)
     bcc .done
     iny
     dec wn
@@ -148,8 +155,8 @@ asm fn inc(p: ptr u8, n: u8 using X) {
 .done:
 }
 
-/// p -= 1.
-asm fn dec(p: ptr u8, n: u8 using X) {
+/// p -= 1. Returns true if the counter wrapped (0 to 99...9).
+asm fn dec(p: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
 .loop:
@@ -159,12 +166,14 @@ asm fn dec(p: ptr u8, n: u8 using X) {
     tax
     lda DEC,x
     sta (p),y
-    cpx #0              // it borrows on from 0
-    bne .done
+    cpx #0              // it borrows on from 0 (C set)
+    bne .none
     iny
     dec wn
     bne .loop
-.done:
+    rts                 // past the top byte with a borrow: C set, wrapped
+.none:
+    clc
 }
 
 /// p = p + p + bit, where bit is 0 or 1: one step of a binary to decimal conversion (wide and float
