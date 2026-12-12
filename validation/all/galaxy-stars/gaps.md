@@ -1596,3 +1596,24 @@ adds against C# with the C64's `bcd` (decimal mode) and the NES's (tables).
   scripted game on a II+ goes by frames, so it played another game, whose frame 3,000 is a new game's first after a
   game over (the time still 60); its test now checks that the time ran at some frame of a game. With `GROUSY_REAL=1`
   the VICE, Altirra (PAL and NTSC), AppleWin and Mesen checks pass unchanged.
+
+## `bcd` returns the wrap (2026-12-12)
+
+Roadmap "`bcd` returns the wrap" (branch `bcd-wrap`, decision 2026-12-12). `bcd.add` returns true when the counter
+wrapped, so `add_once` (stops at 999999) and `raise_next` (true past 999999) test its result instead of calling
+`bcd.less` after it.
+
+- **A score event** (`score.add_once`): `grousy bench --fn add_once` on the same code in a small program, C64 207 ->
+  119 cycles, NES 294 -> 205; in the game's demo (the harness, jsr and rts included, 39 calls on the C64, 25 on the
+  NES), C64 213 -> 125, NES 299-300 -> 211-212. The section above gave 231 and 319 for the old code; how those were
+  measured is not recorded, so these before and after figures are both measured again in the same way. `add_type`
+  (with `check_extra`) in the demo: C64 326 -> 238, NES 411-412 -> 323-324.
+- **Sizes:** every build 54 bytes smaller: C64 18,697 -> 18,643, Atari 22,535 -> 22,481, Apple II 25,661 -> 25,607,
+  NES fixed bank 15,062 -> 15,008.
+- **`compare.py --scenario game`** (C64, 7 runs, 13,211 frames, through the same wrapper as above): every frame the
+  same as the Prog8 build; 4,697 -> 4,691 cycles per play frame on average. The worst frames with several kills shrank:
+  `hostiles.check_player` 2,130 -> 1,951, `hostiles.check_explosions` 4,004 -> 3,824.
+- **Known results:** the C64's and the Atari's are unchanged. The NES's and the Apple II's demo starts later (the first
+  `player.update` at frame 2,093 instead of 2,091 on the NES, 2,430 instead of 2,426 on the Apple II), so both were
+  rewritten; every distinct state of the game sampled at each `player.update` (score, time, galaxy, lives, stars left,
+  player, the random generator, the next extra life) is the old build's, in the same order (a throwaway harness test).

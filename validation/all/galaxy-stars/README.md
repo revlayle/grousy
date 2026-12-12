@@ -17,7 +17,7 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   no platform module and place nothing at a fixed address (`Galaxy_stars_shared_modules_name_no_machine`); what
   they need from a machine they name in the front end, listed below.
 - **Atari** (`src/atari/`; roadmap V1, Galaxy Stars on the Atari, Galaxy Stars' Atari colour, and its multicolour HUD
-  and fixes): `grousy --target atari src/main.grousy -o galaxy-stars.xex`, 22,535 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs
+  and fixes): `grousy --target atari src/main.grousy -o galaxy-stars.xex`, 22,481 bytes, for an 800 with 48 KB or an XL/XE, PAL or NTSC (the game runs
   at PAL's 50 ticks a second on both). BASIC must be off: the game uses the RAM under it (on an XL/XE, hold Option
   while booting; in Altirra, `/nobasic`). Controls: joystick 1, fire to boost (and to start a game from the title or a
   page), Esc pauses. The screen, HUD, messages, explosions, POKEY sound, the sprites (player-missile graphics reused
@@ -33,7 +33,7 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   150 s, late 12 to 143 times depending on the path the demo takes; 13 before), but on an 800XL NTSC it loses about
   2.5% of its ticks and was late 122 times (76 before). Front-end choices are in `gaps.md`, "The Atari front end".
 - **Apple II** (`src/apple2/`; roadmap V1, Galaxy Stars on the Apple II): `grousy --target apple2 src/apple2/main.grousy
-  -o galaxy.system`, its own main file (the memory block around both hi-res pages), 25,661 bytes, a ProDOS 8 system
+  -o galaxy.system`, its own main file (the memory block around both hi-res pages), 25,607 bytes, a ProDOS 8 system
   file for an Apple II with 64 KB: an enhanced IIe, or a II+ with a language card (`tests/tools/apple2-disk.ps1` puts
   it on a ProDOS boot disk). Controls: a joystick, or the arrow keys on a IIe or IIgs; fire is button 0 or 1, which
   are also the Open Apple and Solid Apple keys (Left and Right Alt in AppleWin), to boost or start; Esc pauses.
@@ -53,8 +53,9 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   `expected/nes-frame-2700.txt` (the demo, in the harness's emulator with `NesChips`). With `GROUSY_REAL=1`,
   `Galaxy_stars_shows_its_scoring_page_in_mesen` compares Mesen's frame 1,700 (SCORING) with
   `expected/mesen-scoring.png`. Front-end choices are in `gaps.md`, "The NES front end".
-- **Build:** `grousy --target c64 src/main.grousy -o galaxy-stars.prg`: 18,697 bytes, `$0801-$5109` (18,605 before
-  the score moved to the `bcd` library; 18,554 before the split, with the compiler of V1 fixes 4).
+- **Build:** `grousy --target c64 src/main.grousy -o galaxy-stars.prg`: 18,643 bytes, `$0801-$50D3` (18,697 before
+  `bcd.add` returned the wrap; 18,605 before the score moved to the `bcd` library; 18,554 before the split, with the
+  compiler of V1 fixes 4).
 - **Known result:** `expected/frame-3000.txt`, the screen (`$C000`), colour RAM and VIC registers after 3,000
   frames with no input (title, attract pages, then the demo playing), checked by
   `ValidationTests.Galaxy_stars_plays_its_demo` in the test harness's emulator with `C64Chips` (the raster line
@@ -69,6 +70,8 @@ validation program; roadmap V1, decision 2026-11-21). MIT license (`LICENSE`).
   split with the same compiler); `--scenario stars` (`src/check_stars.grousy`): all results the same.
   With the score on the `bcd` library (2026-12-12, `gaps.md` "Galaxy Stars' score on `bcd`"): every frame the same in
   all 7 runs, 4,697 cycles per play frame (4,727 before with the same compiler; code placement, not the score).
+  With `bcd.add`'s wrap instead of `bcd.less` (2026-12-12, `gaps.md` "`bcd` returns the wrap"): every frame the same in
+  all 7 runs, 4,691 cycles per play frame; a score event (`score.add_once`) 213 -> 125 cycles.
 
 ## The front end's interface
 
