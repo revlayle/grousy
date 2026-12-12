@@ -21,7 +21,7 @@ public static class Lsp
 
 /// <summary>
 /// <c>grousy lsp</c> (spec 13, M28b): errors and warnings as you type, from a check about 300 ms after the last
-/// change; hover; go to definition; signature help; the document outline. It runs the lexer, the parser and the
+/// change; hover; go to definition; signature help; the document outline; completion (M28c). It runs the lexer, the parser and the
 /// checker, never the build. Messages come in through <see cref="Handle"/>, one at a time; what the server sends
 /// goes to <paramref name="send"/>. Checks run on a timer, or, with a check delay below 0 (tests), only in
 /// <see cref="RunPendingChecks"/>.
@@ -167,6 +167,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
             case "textDocument/hover": return Hover(p);
             case "textDocument/definition": return Definition(p);
             case "textDocument/signatureHelp": return SignatureHelp(p);
+            case "textDocument/completion": return Completion(p);
             case "textDocument/documentSymbol":
                 string path = PathOf(p);
                 return _workspace.TextOf(path) is { } text ? Outline.Of(text, path) : new JsonArray();
@@ -189,6 +190,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
                 ["hoverProvider"] = true,
                 ["definitionProvider"] = true,
                 ["signatureHelpProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("(", ",") },
+                ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
                 ["documentSymbolProvider"] = true,
                 ["experimental"] = new JsonObject { ["targets"] = new JsonArray([.. Platform.All.Select(t => (JsonNode)t.Name)]) },
             },
@@ -311,6 +313,20 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         var info = new JsonObject { ["label"] = signature.Label, ["parameters"] = parameters };
         if (!string.IsNullOrEmpty(signature.Doc)) info["documentation"] = new JsonObject { ["kind"] = "markdown", ["value"] = signature.Doc };
         return new JsonObject { ["signatures"] = new JsonArray(info), ["activeSignature"] = 0, ["activeParameter"] = Math.Min(active, Math.Max(0, parameters.Count - 1)) };
+    }
+
+    /// <summary>The completion list (spec 13, M28c): an empty list where nothing fits.</summary>
+    private JsonNode Completion(JsonObject p)
+    {
+        var items = new JsonArray();
+        foreach (var entry in Ask(p, (n, line, column) => n.Complete(line, column)) ?? [])
+        {
+            var item = new JsonObject { ["label"] = entry.Label, ["kind"] = entry.Kind };
+            if (entry.Detail is not null) item["detail"] = entry.Detail;
+            if (entry.Doc is not null) item["documentation"] = new JsonObject { ["kind"] = "markdown", ["value"] = entry.Doc };
+            items.Add((JsonNode)item);
+        }
+        return items;
     }
 
     // ---------- Messages ----------

@@ -38,7 +38,7 @@ public class EditorTests
         JsonDocument.Parse(grammar);
         var keywords = Enum.GetValues<TokenKind>().Where(Lexer.IsKeyword).Select(k => k.ToString().ToLowerInvariant())
             .Concat(typeof(Word).GetFields().Where(f => f.IsLiteral && (string)f.GetRawConstantValue()! != Word.Discard).Select(f => (string)f.GetRawConstantValue()!));
-        Assert.Empty(keywords.Where(k => !System.Text.RegularExpressions.Regex.IsMatch(grammar, $@"[(|]{k}[|)]")));
+        Assert.DoesNotContain(keywords, k => !System.Text.RegularExpressions.Regex.IsMatch(grammar, $@"[(|]{k}[|)]"));
     }
 
     /// <summary>A string or character starts at its opening quote, with or without an encoding before it.</summary>

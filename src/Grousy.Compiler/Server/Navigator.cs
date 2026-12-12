@@ -5,7 +5,14 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Server;
 
 /// <summary>What a name in the source is: the hover's Markdown, and where it is declared (file, start, end).</summary>
-public sealed record Declared(string Hover, string? File, SourcePos? Start, SourcePos? End);
+public sealed record Declared(string Hover, string? File, SourcePos? Start, SourcePos? End)
+{
+    /// <summary>The doc comment's text, as hover shows it after the code; null when there is none.</summary>
+    public string? Doc { get; init; }
+
+    /// <summary>The code line hover starts with (a signature, a declaration), without its fence.</summary>
+    public string Code => Hover.Split('\n')[1];
+}
 
 /// <summary>A function's signature for signature help: its text, each parameter's place in it and <c>@param</c> text, and its doc.</summary>
 public sealed record SignatureInfo(string Label, IReadOnlyList<(int Start, int End, string? Doc)> Parameters, string? Doc);
@@ -15,7 +22,7 @@ public sealed record SignatureInfo(string Label, IReadOnlyList<(int Start, int E
 /// current text, and found in a checked version of its program, by name: the latest when it found no error, else the
 /// last that did, "where the name is still in it". So a file with an error still answers for what it had.
 /// </summary>
-public sealed class Navigator(Module module, IReadOnlyList<Module> modules, string text, string path)
+public sealed partial class Navigator(Module module, IReadOnlyList<Module> modules, string text, string path)
 {
     private readonly List<Token> _tokens = Lexer.Tokenize(text, path, report: _ => { });
 
@@ -227,7 +234,7 @@ public sealed class Navigator(Module module, IReadOnlyList<Module> modules, stri
     {
         var hover = new StringBuilder(Code($"import {m.Name}"));
         if (m.Syntax.ModuleDoc is { } doc) hover.Append("\n\n").Append(doc.Text.Trim());
-        return new Declared(hover.ToString(), m.Path, new SourcePos(1, 1), new SourcePos(1, 1));
+        return new Declared(hover.ToString(), m.Path, new SourcePos(1, 1), new SourcePos(1, 1)) { Doc = m.Syntax.ModuleDoc?.Text.Trim() };
     }
 
     private Declared? Describe(object found)
@@ -376,5 +383,5 @@ public sealed class Navigator(Module module, IReadOnlyList<Module> modules, stri
         Make(owner ?? module, code, doc, pos, pos with { Column = pos.Column + length });
 
     private static Declared Make(Module owner, string code, string? doc, SourcePos start, SourcePos end) =>
-        new(string.IsNullOrWhiteSpace(doc) ? code : code + "\n\n" + doc.Trim(), owner.Path ?? start.File, start, end);
+        new(string.IsNullOrWhiteSpace(doc) ? code : code + "\n\n" + doc.Trim(), owner.Path ?? start.File, start, end) { Doc = string.IsNullOrWhiteSpace(doc) ? null : doc.Trim() };
 }
