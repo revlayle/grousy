@@ -4,6 +4,19 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Task:** make the `LspServerTests` completion tests independent of line endings (a small fix, no milestone).
+- **Branch:** `lsp-crlf`, from `main` at `0ea5623`. Done; ready for `/review`.
+- **Done:**
+  1. **The fix:** two completion tests edited `Game` with `Replace` patterns that ended in `\n` (`"    total = cursor.x\n"`, `"fn main() {\n"`). A raw string literal takes the source file's line ends, so on a CRLF checkout (`core.autocrlf=true`) nothing was replaced and 8 tests failed (`Completion_answers_from_the_last_version_that_checked_while_the_text_does_not` and 7 of the 9 cases of `Completion_offers_nothing_where_no_name_fits`; the other 2 passed by chance). The patterns no longer end in a line end (each occurs once in `Game`), as `b21169a` did for `ImplementsTests`; the second test now asserts that the text changed, as the first did. The class's helpers (`Write`, `Open`, `Change`, `Place`) already normalize line ends.
+- **Tests:** checked by converting `LspServerTests.cs` and `LspServerTests.Completion.cs` to CRLF: 8 failed before, all 39 `LspServerTests` pass after, with LF and with CRLF. `dotnet test`: 12,448 compiler tests passed (19 skipped) and 51 CPU tests (as `main`). `BenchmarkTests` and `SkillTests` unchanged.
+- **Next step:** `/review lsp-crlf`, then `/merge`.
+- **Methods over 100 lines:** none new.
+- **Open problems:** none blocking. Questions 223-229.
+
+### NES `bcd` performance (merged into `main` at `0ea5623`)
+
+As it was before the merge.
+
 - **Milestone:** **NES `bcd` performance** (roadmap "NES `bcd` performance"; decision 2026-12-07).
 - **Branch:** `nes-bcd`, from `main` at `18ff491`. All of the milestone's coding is done; ready for `/review`.
 - **Done:**
