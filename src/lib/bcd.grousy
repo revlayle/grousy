@@ -15,8 +15,8 @@ fn clear(p: ptr u8, n: u8) {
     }
 }
 
-/// p += q: n bytes each. A carry out of the top byte is lost (the counter wraps to 0).
-asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) {
+/// p += q: n bytes each. Returns true if the counter wrapped (the carry out of the top byte).
+asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     ldy #0
     sed
     clc
@@ -30,8 +30,8 @@ asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) {
     cld
 }
 
-/// p -= q: n bytes each. Going below 0 wraps to 99...9.
-asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) {
+/// p -= q: n bytes each. Going below 0 wraps to 99...9 and returns true.
+asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     ldy #0
     sed
     sec
@@ -43,10 +43,13 @@ asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) {
     dex
     bne .loop
     cld
+    rol a               // the borrow: C clear -> true
+    eor #1
+    lsr a
 }
 
-/// p += v, where v is two digits in one byte ($25 adds 25).
-asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
+/// p += v, where v is two digits in one byte ($25 adds 25). Returns true if the counter wrapped.
+asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     ldy #0
     sed
     clc
@@ -66,8 +69,8 @@ asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
     cld
 }
 
-/// p -= v, where v is two digits in one byte.
-asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
+/// p -= v, where v is two digits in one byte. Returns true if it went below 0 (wrapped).
+asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     sta w0
     ldy #0
     sed
@@ -87,10 +90,13 @@ asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
     bne .loop
 .done:
     cld
+    rol a               // the borrow: C clear -> true
+    eor #1
+    lsr a
 }
 
-/// p += 1.
-asm fn inc(p: ptr u8, n: u8 using X) {
+/// p += 1. Returns true if the counter wrapped (99...9 to 0).
+asm fn inc(p: ptr u8, n: u8 using X) -> bool using carry {
     ldy #0
     sed
     sec                 // adding 0 and the carry
@@ -104,8 +110,8 @@ asm fn inc(p: ptr u8, n: u8 using X) {
     cld
 }
 
-/// p -= 1.
-asm fn dec(p: ptr u8, n: u8 using X) {
+/// p -= 1. Returns true if the counter wrapped (0 to 99...9).
+asm fn dec(p: ptr u8, n: u8 using X) -> bool using carry {
     ldy #0
     sed
     clc                 // subtracting 0 and the borrow
@@ -117,6 +123,9 @@ asm fn dec(p: ptr u8, n: u8 using X) {
     dex
     bne .loop
     cld
+    rol a               // the borrow: C clear -> true
+    eor #1
+    lsr a
 }
 
 /// p = p + p + bit, where bit is 0 or 1: one step of a binary to decimal conversion (wide and float

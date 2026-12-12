@@ -87,9 +87,11 @@ public class BcdTests
             {
                 TwoOperand(lib, "add", a, b, 1);
                 Assert.Equal((a + b) % 100, Load(lib, p, 1));
+                Assert.Equal(a + b >= 100, lib.Cpu.C);
                 Assert.Equal(b, Load(lib, q, 1));
                 TwoOperand(lib, "sub", a, b, 1);
                 Assert.Equal(((a - b) % 100 + 100) % 100, Load(lib, p, 1));
+                Assert.Equal(a < b, lib.Cpu.C);
             }
     }
 
@@ -108,8 +110,10 @@ public class BcdTests
             {
                 TwoOperand(lib, "add", a * 100 + 99, b * 100 + 1, 2);
                 Assert.Equal((a + b + 1) % 100 * 100, Load(lib, p, 2));
+                Assert.Equal(a + b + 1 >= 100, lib.Cpu.C);
                 TwoOperand(lib, "sub", a * 100, b * 100 + 1, 2);
                 Assert.Equal(((a - b - 1) % 100 + 100) % 100 * 100 + 99, Load(lib, p, 2));
+                Assert.Equal(a < b + 1, lib.Cpu.C);
             }
     }
 
@@ -126,8 +130,10 @@ public class BcdTests
                 {
                     TwoOperand(lib, "add", a, b, n);
                     Assert.Equal((a + b) % mod, Load(lib, lib.Scratch, n));
+                    Assert.Equal(a + b >= mod, lib.Cpu.C);
                     TwoOperand(lib, "sub", a, b, n);
                     Assert.Equal(((a - b) % mod + mod) % mod, Load(lib, lib.Scratch, n));
+                    Assert.Equal(a < b, lib.Cpu.C);
                 }
             }
     }
@@ -179,21 +185,25 @@ public class BcdTests
                         lib.Set16("bcd.add_byte.p", p);
                         lib.Call("bcd.add_byte", a: packed, x: n);
                         Assert.Equal((a + v) % mod, Load(lib, p, n));
+                        Assert.Equal(a + v >= mod, lib.Cpu.C);
                         Assert.False(lib.Cpu.D);
                         Store(lib, p, a, n);
                         lib.Set16("bcd.sub_byte.p", p);
                         lib.Call("bcd.sub_byte", a: packed, x: n);
                         Assert.Equal(((a - v) % mod + mod) % mod, Load(lib, p, n));
+                        Assert.Equal(a < v, lib.Cpu.C);
                         Assert.False(lib.Cpu.D);
                     }
                     Store(lib, p, a, n);
                     lib.Set16("bcd.inc.p", p);
                     lib.Call("bcd.inc", x: n);
                     Assert.Equal((a + 1) % mod, Load(lib, p, n));
+                    Assert.Equal(a + 1 == mod, lib.Cpu.C);
                     Store(lib, p, a, n);
                     lib.Set16("bcd.dec.p", p);
                     lib.Call("bcd.dec", x: n);
                     Assert.Equal(((a - 1) % mod + mod) % mod, Load(lib, p, n));
+                    Assert.Equal(a == 0, lib.Cpu.C);
                 }
             }
     }
@@ -217,10 +227,12 @@ public class BcdTests
                 lib.Set16("bcd.add_byte.p", p);
                 lib.Call("bcd.add_byte", a: packed, x: 2);
                 Assert.Equal((9900 + a + v) % 10000, Load(lib, p, 2));
+                Assert.Equal(a + v >= 100, lib.Cpu.C);
                 Store(lib, p, a, 2);
                 lib.Set16("bcd.sub_byte.p", p);
                 lib.Call("bcd.sub_byte", a: packed, x: 2);
                 Assert.Equal((a - v + 10000) % 10000, Load(lib, p, 2));
+                Assert.Equal(a < v, lib.Cpu.C);
             }
             for (int a = 0; a < 10000; a++)
             {
@@ -228,12 +240,98 @@ public class BcdTests
                 lib.Set16("bcd.inc.p", p);
                 lib.Call("bcd.inc", x: 2);
                 Assert.Equal((a + 1) % 10000, Load(lib, p, 2));
+                Assert.Equal(a == 9999, lib.Cpu.C);
                 Store(lib, p, a, 2);
                 lib.Set16("bcd.dec.p", p);
                 lib.Call("bcd.dec", x: 2);
                 Assert.Equal((a + 9999) % 10000, Load(lib, p, 2));
+                Assert.Equal(a == 0, lib.Cpu.C);
             }
         }
+    }
+
+    /// <summary>
+    /// The six functions that change a counter return true when it wrapped (spec 10.1, decision 2026-12-12): at the
+    /// values where it wraps and next to them, for 1-4 bytes, the carry or borrow running through every byte, and
+    /// 99 + 99 in the top byte.
+    /// </summary>
+    [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
+    public void Changing_functions_return_whether_the_counter_wrapped(string target)
+    {
+        var lib = Bcd(target);
+        int p = lib.Scratch;
+        lock (lib)
+            for (int n = 1; n <= 4; n++)
+            {
+                long mod = Pow10(2 * n), top = mod / 100;
+                long max = mod - 1;
+                foreach (long a in new[] { 0, 1, max - 1, max, max - 98, max - 99, 99 * top, top - 1, top }.Where(v => v >= 0 && v < mod).Distinct())
+                foreach (long b in new[] { 0, 1, 99, 100 % mod, max, max - a, max - a + 1, a, a + 1, 99 * top }.Where(v => v >= 0 && v < mod))
+                {
+                    TwoOperand(lib, "add", a, b, n);
+                    Assert.Equal((a + b) % mod, Load(lib, p, n));
+                    Assert.True(a + b >= mod == lib.Cpu.C, $"add {a} + {b}, {n} bytes");
+                    TwoOperand(lib, "sub", a, b, n);
+                    Assert.Equal(((a - b) % mod + mod) % mod, Load(lib, p, n));
+                    Assert.True(a < b == lib.Cpu.C, $"sub {a} - {b}, {n} bytes");
+                }
+                foreach (long a in new[] { 0, 1, 98, 99, 100, max - 1, max, max - 98, max - 99, max - 100, 99 * top, top - 1, top }.Where(v => v >= 0 && v < mod).Distinct())
+                {
+                    foreach (int v in new[] { 0, 1, 2, 98, 99 })
+                    {
+                        byte packed = (byte)(v / 10 << 4 | v % 10);
+                        Store(lib, p, a, n);
+                        lib.Set16("bcd.add_byte.p", p);
+                        lib.Call("bcd.add_byte", a: packed, x: n);
+                        Assert.Equal((a + v) % mod, Load(lib, p, n));
+                        Assert.True(a + v >= mod == lib.Cpu.C, $"add_byte {a} + {v}, {n} bytes");
+                        Store(lib, p, a, n);
+                        lib.Set16("bcd.sub_byte.p", p);
+                        lib.Call("bcd.sub_byte", a: packed, x: n);
+                        Assert.Equal(((a - v) % mod + mod) % mod, Load(lib, p, n));
+                        Assert.True(a < v == lib.Cpu.C, $"sub_byte {a} - {v}, {n} bytes");
+                    }
+                    Store(lib, p, a, n);
+                    lib.Set16("bcd.inc.p", p);
+                    lib.Call("bcd.inc", x: n);
+                    Assert.True(a == max == lib.Cpu.C, $"inc {a}, {n} bytes");
+                    Store(lib, p, a, n);
+                    lib.Set16("bcd.dec.p", p);
+                    lib.Call("bcd.dec", x: n);
+                    Assert.True(a == 0 == lib.Cpu.C, $"dec {a}, {n} bytes");
+                    Assert.False(lib.Cpu.D);
+                }
+            }
+    }
+
+    /// <summary>A program tests the result: an add that wraps and one that does not, through a bool and in an if.</summary>
+    [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
+    public void A_program_tests_whether_an_add_wrapped(string target)
+    {
+        var m = Run.Program("""
+            import bcd
+            var a: [u8; 3] = [$99, $99, $99]
+            var b: [u8; 3] = [$01, $00, $00]
+            var c: [u8; 2] = [$00, $00]
+            var w1: u8
+            var w2: u8
+            var w3: u8
+            var w4: u8
+            fn main() {
+                if bcd.add(addr(a), addr(b), 3) { w1 = 1 }
+                var x: bool = bcd.inc(addr(a), 3)
+                if !x { w2 = 1 }
+                if bcd.dec(addr(c), 2) { w3 = 1 }
+                if !bcd.sub_byte(addr(c), 2, $99) { w4 = 1 }
+            }
+            """, platform: Platform.ByName(target)!);
+        Assert.Equal(1, m.U8("w1"));
+        Assert.Equal(1, m.U8("w2"));
+        Assert.Equal(1, m.U8("w3"));
+        Assert.Equal(1, m.U8("w4"));
+        Assert.Equal(0x01, m.U8("a"));
+        Assert.Equal(0x00, m.U8("c"));
+        Assert.Equal(0x99, m.U8("c", 1));
     }
 
     [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
@@ -304,8 +402,8 @@ public class BcdTests
     /// in memory. A change in any of them fails here.
     /// </summary>
     [Theory]
-    [InlineData("c64", "add 88-88, sub 88-88, add_byte 77-77, sub_byte 82-82, inc 79-79, dec 79-79, double_add 106-106")]
-    [InlineData("nes", "add 175-179, sub 179-187, add_byte 59-145, sub_byte 61-146, inc 45-132, dec 45-127, double_add 147-153")]
+    [InlineData("c64", "add 88-88, sub 94-94, add_byte 76-76, sub_byte 88-88, inc 79-79, dec 85-85, double_add 106-106")]
+    [InlineData("nes", "add 176-180, sub 187-194, add_byte 60-146, sub_byte 64-149, inc 45-130, dec 47-127, double_add 147-153")]
     public void Cycle_counts(string target, string expected)
     {
         var lib = Bcd(target);
