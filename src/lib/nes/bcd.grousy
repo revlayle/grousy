@@ -1,6 +1,6 @@
 //! Packed decimal counters of 1 or more bytes (two digits per byte, low byte first), for scores.
 //! Replaces lib/bcd.grousy on the NES, whose CPU has no decimal mode: the same functions with the same
-//! results, in binary with a correction for each digit, and slower. They never use decimal mode.
+//! results, through tables to binary and back, and slower. They never use decimal mode.
 //!
 //! A counter is n bytes at a pointer; 3 bytes hold 000000 to 999999. Digits are written in the codes
 //! of the module text_digits.
@@ -15,130 +15,177 @@ fn clear(p: ptr u8, n: u8) {
 
 /// p += q: n bytes each. A carry out of the top byte is lost (the counter wraps to 0).
 asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) {
+    stx wn
     ldy #0
     clc
 .loop:
     lda (q),y
+    tax
+    lda BIN,x
     sta wb
     lda (p),y
-    jsr add_step
+    tax
+    lda BIN,x
+    adc wb              // 0-199 in binary
+    tax
+    cmp #100            // the carry out
+    lda DEC+1,x
     sta (p),y
     iny
-    dex
+    dec wn
     bne .loop
 }
 
 /// p -= q: n bytes each. Going below 0 wraps to 99...9.
 asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) {
+    stx wn
     ldy #0
     sec
 .loop:
     lda (q),y
+    tax
+    lda BIN,x
     sta wb
     lda (p),y
-    jsr sub_step
+    tax
+    lda BIN,x
+    sbc wb              // -100 to 99 in binary; C clear for a borrow
+    bcs .digits
+    adc #100            // back to 0-99 (the carry clear)
+    clc                 // the borrow out
+.digits:
+    tax
+    lda DEC+1,x
     sta (p),y
     iny
-    dex
+    dec wn
     bne .loop
 }
 
 /// p += v, where v is two digits in one byte ($25 adds 25).
 asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
+    stx wn
+    tax
+    lda BIN,x
     sta wb
     ldy #0
-    clc
-.loop:
     lda (p),y
-    jsr add_step
+    tax
+    lda BIN,x
+    clc
+    adc wb              // 0-198 in binary
+    tax
+    cmp #100            // the carry out
+    lda DEC+1,x
     sta (p),y
     bcc .done           // no carry: the bytes above stay as they are
-    lda #0
-    sta wb
-    iny
-    dex
-    bne .loop
+.loop:
+    iny                 // the carry: + 1 to the next byte
+    dec wn
+    beq .done
+    lda (p),y
+    tax
+    lda BIN,x
+    tax
+    lda DEC+2,x
+    sta (p),y
+    cpx #99             // it carries on from 99
+    bcs .loop
 .done:
 }
 
 /// p -= v, where v is two digits in one byte.
 asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) {
+    stx wn
+    tax
+    lda BIN,x
     sta wb
     ldy #0
-    sec
-.loop:
     lda (p),y
-    jsr sub_step
+    tax
+    lda BIN,x
+    sec
+    sbc wb              // -99 to 99 in binary; C clear for a borrow
+    bcs .digits
+    adc #100            // back to 0-99 (the carry clear)
+    clc                 // the borrow out
+.digits:
+    tax
+    lda DEC+1,x
     sta (p),y
     bcs .done           // no borrow: the bytes above stay as they are
-    lda #0
-    sta wb
-    iny
-    dex
-    bne .loop
+.loop:
+    iny                 // the borrow: - 1 from the next byte
+    dec wn
+    beq .done
+    lda (p),y
+    tax
+    lda BIN,x
+    tax
+    lda DEC,x
+    sta (p),y
+    cpx #0              // it borrows on from 0
+    beq .loop
 .done:
 }
 
 /// p += 1.
 asm fn inc(p: ptr u8, n: u8 using X) {
-    lda #0
-    sta wb
+    stx wn
     ldy #0
-    sec                 // adding 0 and the carry
 .loop:
     lda (p),y
-    jsr add_step
+    tax
+    lda BIN,x
+    tax
+    lda DEC+2,x
     sta (p),y
+    cpx #99             // it carries on from 99
     bcc .done
     iny
-    dex
+    dec wn
     bne .loop
 .done:
 }
 
 /// p -= 1.
 asm fn dec(p: ptr u8, n: u8 using X) {
-    lda #0
-    sta wb
+    stx wn
     ldy #0
-    clc                 // subtracting 0 and the borrow
 .loop:
     lda (p),y
-    jsr sub_step
+    tax
+    lda BIN,x
+    tax
+    lda DEC,x
     sta (p),y
-    bcs .done
+    cpx #0              // it borrows on from 0
+    bne .done
     iny
-    dex
+    dec wn
     bne .loop
 .done:
 }
 
 /// p = p + p + bit, where bit is 0 or 1: one step of a binary to decimal conversion (wide and float
 /// use it). The bit is the next one from the top of the binary number. Inline, since the conversions
-/// call it once per bit. Each digit of 5 or more gets 3 more before the shift, so that doubling it
-/// carries into the next digit, as in decimal.
+/// call it once per bit.
 inline fn double_add(p: ptr u8, n: u8 using X, bit: u8 using A) {
     asm {
         lsr a               // the bit into the carry
+        stx wn
         ldy #0
     .loop:
-        php                 // the carry into this byte
         lda (p),y
-        and #$0F
-        cmp #5
-        lda (p),y
-        bcc .low
-        adc #2              // + 3, with the carry set
-    .low:
-        cmp #$50
-        bcc .high
-        adc #$2F            // + $30, with the carry set
-    .high:
-        plp
-        rol a
+        tax
+        lda BIN,x
+        rol a               // 2 * the byte + the carry: 0-199 in binary
+        tax
+        cmp #100            // the carry out
+        lda DEC+1,x
         sta (p),y
         iny
-        dex
+        dec wn
         bne .loop
     }
 }
@@ -209,66 +256,12 @@ fn text(dst: ptr u8, p: ptr u8, n: u8) -> u8 {
     return total - skip
 }
 
+/// Each packed decimal byte ($00-$99) in binary (0-99).
+private data BIN: [u8; 154] = [(x >> 4) * 10 + (x & 15) for x in 0..154]
 
-/// A = A + wb + the carry, in packed decimal as adc in decimal mode gives it; the carry out in C.
-/// Keeps X and Y. The binary sum s is 100 or more in decimal from $9A, or when it carries; a digit
-/// of 10 or more (a binary carry out of the low digit, or a low digit above 9) gets 6 more, and a
-/// carry $60 more.
-private asm fn add_step() {
-    sta w1
-    adc wb
-    sta w2
-    bcs .carry
-    cmp #$9A
-.carry:
-    php                 // the carry out
-    eor w1
-    eor wb
-    and #$10            // a binary carry out of the low digit
-    bne .six
-    lda w2
-    and #$0F
-    cmp #$0A
-    bcc .high
-.six:
-    lda w2
-    clc
-    adc #6
-    sta w2
-.high:
-    plp
-    lda w2
-    bcc .done
-    adc #$5F            // + $60, with the carry set
-    sec
-.done:
-}
-
-/// A = A - wb - the borrow (C clear), in packed decimal as sbc in decimal mode gives it; C clear for a
-/// borrow out. Keeps X and Y. A digit that borrowed in binary gets 6 less; the borrow out is the
-/// binary one.
-private asm fn sub_step() {
-    sta w1
-    sbc wb
-    sta w2
-    php                 // the borrow out
-    eor w1
-    eor wb
-    and #$10            // a binary borrow out of the low digit
-    beq .high
-    lda w2
-    sec
-    sbc #6
-    sta w2
-.high:
-    plp
-    lda w2
-    bcs .done
-    sbc #$5F            // - $60, with the carry clear
-    clc
-.done:
-}
+/// DEC[k + 1] is k % 100 in packed decimal, for k from -1 to 199: DEC + 1 converts a sum, DEC + 2
+/// adds 1 and DEC subtracts 1.
+private data DEC: [u8; 201] = [(((k + 99) % 100 / 10) << 4) | ((k + 99) % 100 % 10) for k in 0..201]
 
 private var wb: u8
-private var w1: u8
-private var w2: u8
+private var wn: u8
