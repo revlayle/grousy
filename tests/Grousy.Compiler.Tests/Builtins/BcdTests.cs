@@ -198,6 +198,44 @@ public class BcdTests
             }
     }
 
+    /// <summary>
+    /// add_byte and sub_byte for every pair of two-digit numbers, as the low byte of a 2-byte counter whose upper
+    /// byte is 99 or 0, so a carry or borrow goes on through it and wraps; inc and dec on every 2-byte value.
+    /// </summary>
+    [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
+    public void Add_byte_sub_byte_inc_and_dec_for_every_pair(string target)
+    {
+        var lib = Bcd(target);
+        int p = lib.Scratch;
+        lock (lib)
+        {
+            for (int a = 0; a < 100; a++)
+            for (int v = 0; v < 100; v++)
+            {
+                byte packed = (byte)(v / 10 << 4 | v % 10);
+                Store(lib, p, 9900 + a, 2);
+                lib.Set16("bcd.add_byte.p", p);
+                lib.Call("bcd.add_byte", a: packed, x: 2);
+                Assert.Equal((9900 + a + v) % 10000, Load(lib, p, 2));
+                Store(lib, p, a, 2);
+                lib.Set16("bcd.sub_byte.p", p);
+                lib.Call("bcd.sub_byte", a: packed, x: 2);
+                Assert.Equal((a - v + 10000) % 10000, Load(lib, p, 2));
+            }
+            for (int a = 0; a < 10000; a++)
+            {
+                Store(lib, p, a, 2);
+                lib.Set16("bcd.inc.p", p);
+                lib.Call("bcd.inc", x: 2);
+                Assert.Equal((a + 1) % 10000, Load(lib, p, 2));
+                Store(lib, p, a, 2);
+                lib.Set16("bcd.dec.p", p);
+                lib.Call("bcd.dec", x: 2);
+                Assert.Equal((a + 9999) % 10000, Load(lib, p, 2));
+            }
+        }
+    }
+
     [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
     public void Double_add_doubles_and_adds_the_bit(string target)
     {
@@ -267,7 +305,7 @@ public class BcdTests
     /// </summary>
     [Theory]
     [InlineData("c64", "add 88-88, sub 88-88, add_byte 77-77, sub_byte 82-82, inc 79-79, dec 79-79, double_add 106-106")]
-    [InlineData("nes", "add 267-303, sub 228-264, add_byte 91-303, sub_byte 78-264, inc 93-290, dec 80-251, double_add 165-171")]
+    [InlineData("nes", "add 175-179, sub 179-187, add_byte 59-145, sub_byte 61-146, inc 45-132, dec 45-127, double_add 147-153")]
     public void Cycle_counts(string target, string expected)
     {
         var lib = Bcd(target);
