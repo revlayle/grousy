@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tests;
 /// imports, a platform folder, and text that does not compile.
 /// </summary>
 [Trait("EveryOs", "true")]
-public sealed class LspServerTests : IDisposable
+public sealed partial class LspServerTests : IDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("grousy-lsp-");
     private readonly List<JsonObject> _sent = [];
