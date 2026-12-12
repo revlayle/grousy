@@ -1562,3 +1562,37 @@ against C#. Smashy smashy uses the `bcd` library module, which
 has a NES version; moving the shared `score.grousy` to it would change the C64, Atari and Apple II builds (and
 `compare.py`'s numbers), which this batch must not. For the developer or a spec session: keep the copy, or move the
 shared module to `bcd` in a batch of its own.
+
+**Done** (decision 2026-12-08, question 213): the shared module moved to `bcd` in its own batch, "Galaxy Stars' score
+on `bcd`" below, and the NES's copy is gone.
+
+## Galaxy Stars' score on `bcd` (2026-12-12)
+
+Roadmap "Galaxy Stars' score on `bcd`" (branch `galaxy-score-bcd`). One `score.grousy` for all four machines: its three
+`asm` adds with `sed` (`add_once`, `add_acc`, `raise_next`) are `bcd.add`, and `bcd.less` finds a sum that wrapped (it
+is then below the value added), so `add_once` still stops at 999999 and `raise_next` returns true past it. The `bcd`
+library's counters are bytes in a row, low byte first, so the score, the next extra life, the high score and the
+bonus are structs (`Bcd3 { lo, mid, hi }`, `Bcd2 { lo, mid }`) instead of `_hi`/`_mid`/`_lo` variables; the front ends
+read `score.high.hi` and `score.bonus.mid`. The adds no longer turn interrupts off: `bcd` leaves decimal mode on
+between its `sed` and `cld`, which is safe because every interrupt handler starts with `cld` (spec 6.3) and the Atari
+DLI body's assembly does `cld` before its `adc`s, as in smashy smashy. `ValidationTests+GalaxyScore` checks the three
+adds against C# with the C64's `bcd` (decimal mode) and the NES's (tables).
+
+- **Sizes** (the compiler's report, before -> after): C64 18,605 -> 18,697 bytes; Atari 22,466 -> 22,535; Apple II
+  25,592 -> 25,661; NES fixed bank 14,705 -> 15,062 (the NES `bcd`'s tables are 355 bytes), bank 0 13,233 -> 13,239.
+- **A score event** (`add_type`'s add, measured with `grousy bench`): C64 66 -> 231 cycles (the `asm` add with the
+  score in zero page, against two library calls through pointers); NES 413 -> 319 (`digit_add` against the table
+  routines).
+- **`compare.py --scenario game`** (C64, 7 runs, 13,211 frames): every frame the same as the Prog8 build; 4,727 ->
+  4,697 cycles per play frame on average. The score's own share grew (`hostiles.update` 887 -> 893 on average,
+  `hostiles.check_player` 247 -> 253, its worst frame 1,796 -> 2,130 and `hostiles.check_explosions`' 3,733 -> 4,004:
+  frames with several kills), but code placement saved more (`stars.update` 1,312 -> 1,283, `explode.update` 298 ->
+  290). The script maps `score.points_hi`, `_mid`, `_lo` and `score.next_mid` onto `score.points` and `score.next`
+  (a wrapper around `load_labels`; `compare_game.py` itself is unchanged).
+- **Known results:** the C64's and the Atari's are unchanged. The NES's and the Apple II's demo moved: `score.init`'s
+  time at start-up moves the phase of the ticks, so the demo starts 2 frames sooner on the NES and 10 on the Apple II.
+  After the demo's set-up, every distinct state of the game (random numbers, player, camera, score) is the old build's,
+  in the same order, compared frame by frame with `main`'s build in the harness. Both were rewritten. The Apple II's
+  scripted game on a II+ goes by frames, so it played another game, whose frame 3,000 is a new game's first after a
+  game over (the time still 60); its test now checks that the time ran at some frame of a game. With `GROUSY_REAL=1`
+  the VICE, Altirra (PAL and NTSC), AppleWin and Mesen checks pass unchanged.
