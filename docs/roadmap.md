@@ -1140,7 +1140,7 @@ Done when: one `score.grousy` for all four machines, using `bcd`; Galaxy Stars' 
 
 Decision 2026-12-12 (the developer's). M28a gave every library module a `//!` comment and every public function a `///` comment, and `DocCommentTests.The_library_uses_doc_comments` checks those only. The library's other public names have none, so hover shows no text for them: about 150 top-level constants, variables, `data` tables and structs (most in `c64.grousy`, `atari.grousy` and `nes.grousy`, the rest in `sprites`, `scroll`, each platform's `io` and `text_digits`, `wide`, `float` and `math`), and the fields of the structs, the chip registers (`vic.border`) above all. Many have a plain trailing comment (`const SCREEN = $0400  // 40 x 25 screen codes`), which becomes a `///` line above the name.
 
-- To settle first (spec session): groups of related names, such as the 16 colour constants on each machine. Spec 2 says a doc comment documents the declaration directly after it, so either each name gets its own line, or one comment before a block of declarations with no blank line between covers the block (a spec change, which hover and the test then follow).
+- Groups of related names, such as the 16 colour constants on each machine, get a line each (decision 2026-12-12): spec 2's rule, that a doc comment documents the declaration directly after it, stays.
 - The test checks every public `const`, `var`, `data`, `struct`, struct field and `encoding` in `lib/`, as it checks functions.
 
 Done when: the extended test passes on every library module; hover shows the text for a constant, a variable and a register field on each of the four machines (`LspServerTests`); benchmarks and `SkillTests` unchanged.
