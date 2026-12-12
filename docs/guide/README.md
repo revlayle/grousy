@@ -22,7 +22,7 @@ Read chapters 1 to 3 in order, then the chapter for your machine; the others whe
 
 | Chapter | What it covers |
 |---|---|
-| [1. Getting started](01-getting-started.md) | Building, the targets, the files the compiler writes, running a program, errors and warnings |
+| [1. Getting started](01-getting-started.md) | Building, the targets, the files the compiler writes, running a program, errors and warnings, the editor |
 | [2. The language](02-language.md) | Types, operators, declarations, arrays, structs and their layouts, pointers, control flow, functions, flags, interrupts, inline assembly, modules, encodings |
 | [3. Memory](03-memory.md) | The memory map, the `memory` block, binaries without `main`, plug-ins, overlays and interfaces |
 | [4. Compile-time code](04-compile-time.md) | `const fn` for tables, and generators that write assembly |
@@ -45,9 +45,7 @@ Read chapters 1 to 3 in order, then the chapter for your machine; the others whe
 
 ## After the first release
 
-- **A language server and a VS Code extension** (M28b), which show errors as you type, hover with types, values and doc comments, and go to definitions; then completion (M28c). Costs stay in the listing after a build. Doc comments, `default target` and `grousy --check` are already in.
 - **Platform packages** (P1): each platform, the four built-in ones included, as a folder with a description file, startup code, `grousy run` stand-ins in 6502 code and its library, through a published interface, so other developers can add 6502 targets.
 - **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30; C64 programs already run in its C64 mode).
-- A faster `bcd` on the NES, with the same results.
 - Not scheduled yet: calls through function variables (`var handler: fn() targets [idle, walk]`), import paths with subfolders and aliases, the rest of MMC1 (CHR banks, mirroring changed at run time, saves), raw NES binaries (to include in another program's ROM, or for music files), cartridges and RAM banks for the C64 and the Atari, a generator that also returns a value (such as the cycles of the code it emitted).
 - Far off, after the compiler is complete: a standalone assembler extracted from Grousy, with its generators, memory block and listing.

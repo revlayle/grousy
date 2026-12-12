@@ -58,23 +58,24 @@ Decimal output converts to BCD and costs thousands of cycles: convert when the v
 
 ## 5.5 `bcd`
 
-Packed decimal counters of `n` bytes, two digits per byte, low byte first: `bcd.add_byte(addr(points), 3, $25)` adds 25 to a 6-digit counter, and `bcd.digits` writes all its digits. Values wrap at 10^(2n). On the C64, the Atari and the Apple II the routines use decimal mode and always leave it off. The NES's CPU has no decimal mode, so the NES has its own `bcd`, with the same functions and results, in binary with a correction for each digit. `wide`'s decimal output and `float.dec` double through `bcd.double_add`, so they work on all four machines too.
+Packed decimal counters of `n` bytes, two digits per byte, low byte first: `bcd.add_byte(addr(points), 3, $25)` adds 25 to a 6-digit counter, and `bcd.digits` writes all its digits. Values wrap at 10^(2n). On the C64, the Atari and the Apple II the routines use decimal mode and always leave it off. The NES's CPU has no decimal mode, so the NES has its own `bcd`, with the same functions and results, through tables: each byte goes from packed decimal to binary through one table, is added or subtracted in binary, and comes back through another. The two tables take 355 bytes of ROM, paid once by a NES program that uses `bcd` and not at all by one that does not. `wide`'s decimal output and `float.dec` double through `bcd.double_add`, so they work on all four machines too.
 
 Cycles with `jsr`/`rts`, best to worst over edge values, for a 3-byte counter:
 
 | Routine | C64 | NES |
 |---|---|---|
-| `bcd.add` | 88 | 267-303 |
-| `bcd.sub` | 88 | 228-264 |
-| `bcd.add_byte` | 77 | 91-303 |
-| `bcd.sub_byte` | 82 | 78-264 |
-| `bcd.inc` | 79 | 93-290 |
-| `bcd.dec` | 79 | 80-251 |
-| `wide.dec24` | 4,293-4,390 | 6,206-6,351 |
-| `wide.dec32` | 6,558-6,725 | 9,781-10,007 |
-| `float.dec`, values below 65536 | up to 8,575 | up to 10,532 |
+| `bcd.add` | 88 | 175-179 |
+| `bcd.sub` | 88 | 179-187 |
+| `bcd.add_byte` | 77 | 59-145 |
+| `bcd.sub_byte` | 82 | 61-146 |
+| `bcd.inc` | 79 | 45-132 |
+| `bcd.dec` | 79 | 45-127 |
+| `bcd.double_add` | 106 | 147-153 |
+| `wide.dec24` | 4,293-4,390 | 5,606-5,727 |
+| `wide.dec32` | 6,558-6,725 | 8,757-8,958 |
+| `float.dec`, values below 65536 | up to 8,575 | up to 9,914 |
 
-On the NES, keeping a score in `bcd` matters even more: an add is a few hundred cycles, a conversion thousands.
+On the NES, keeping a score in `bcd` matters even more: an add to a 3-byte counter is about twice the C64's cycles, a conversion thousands.
 
 ## 5.6 `float`
 
