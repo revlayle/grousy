@@ -105,7 +105,7 @@ fn main() {
 }
 ```
 
-- `import name` goes at the top of a file, before other declarations. It loads `name.grousy` from, in order: the compiler's `lib/<platform>/` folder (e.g. `lib/c64/`), the compiler's `lib/` folder (the standard library, 10.1), the importing file's own platform folder (below), then the folder of the importing file. The same mechanism splits your own program into files. A module name must match its file name exactly, including case.
+- `import name` goes at the top of a file, before other declarations (the `default target` and `default encoding` lines are not declarations and may stand among or above the imports, 12). It loads `name.grousy` from, in order: the compiler's `lib/<platform>/` folder (e.g. `lib/c64/`), the compiler's `lib/` folder (the standard library, 10.1), the importing file's own platform folder (below), then the folder of the importing file. The same mechanism splits your own program into files. A module name must match its file name exactly, including case.
 - Everything declared at the top level of a module is used with the module name: `text.put`, `c64.SCREEN`. `.` still means "member of", as for fields and `.lo`/`.hi`. Names in different modules never clash.
 - **`private`** before a declaration (`private var w0: u8`, `private data TABLE ...`, `private fn helper()`, `private const`, `private struct`) makes it usable only inside its own module, including from assembly. Without it, a top-level declaration is public.
 - A module is loaded once, however many files import it. Modules may import each other, in a ring too, and their declarations may use each other's names in any order, constants included (`const COLOR: u8 = video.MC` in a module that `video` imports through another). Only a real cycle, a constant whose value depends on itself, is an error.
@@ -673,7 +673,7 @@ The hardware stack is used only for return addresses, interrupt entry, and tempo
 
 ### 8.4 Memory layout
 
-The platform gives a default memory map (12.2). The main file may declare what it changes in one `memory` block, after its imports. Only `const` declarations may come between the imports and the block, so the constants its ranges use can stand above it (constants declared further down may be used too). Only the main file may have one, since it describes the whole program.
+The platform gives a default memory map (12.2). The main file may declare what it changes in one `memory` block, after its imports. Only `const` declarations and the `default target` and `default encoding` lines may come between the imports and the block, so the constants its ranges use can stand above it (constants declared further down may be used too). Only the main file may have one, since it describes the whole program.
 
 ```
 memory {
@@ -1323,7 +1323,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 
 **The build names its target** (decision 2026-11-12): `grousy --target c64 game.grousy`, and the same for `grousy run` and `grousy bench`. Once a second platform exists (M25) the switch is required; until then every build is for the C64. The target decides the platform's library modules (2.2) and the default encoding.
 
-**A main file may name its default target** (M28a; decision 2026-12-10): `default target nes`, at the top level of the main file, at most one such line. A build with no `--target` builds for it; `--target` overrides it with any platform, so the line does not limit which targets the program builds for. With neither, the build is an error, as before. `target` is a word only after `default`, so `var target: u8` stays a name. Errors: the line in a module ("Only the main file can name the default target. Move the line to the main file"), a second line, and an unknown platform name (the message lists the platforms). The language server reads it too (13).
+**A main file may name its default target** (M28a; decision 2026-12-10): `default target nes`, at the top level of the main file, at most one such line. It declares nothing, so it may stand anywhere at the top level: above or among the imports, before or after the `memory` block (8.4), or among the declarations; `default encoding` likewise (2.1; decision 2026-12-12, question 223). A build with no `--target` builds for it; `--target` overrides it with any platform, so the line does not limit which targets the program builds for. With neither, the build is an error, as before. `target` is a word only after `default`, so `var target: u8` stays a name. Errors: the line in a module ("Only the main file can name the default target. Move the line to the main file"), a second line, and an unknown platform name (the message lists the platforms). The language server reads it too (13).
 
 **C64 (first platform)**
 

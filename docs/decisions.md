@@ -1633,3 +1633,11 @@ Roadmap "The library's doc comments, the rest" and "Not scheduled". The develope
 
 - **Doc comments on every public library name**, not only functions: constants, variables, `data`, structs and their fields, so hover shows text for the chip registers and constants too. A small item after M28c. Related names (the colours) get a comment each; one comment does not cover a block, so spec 2's rule stays as it is.
 - **More targets after M30**, each a platform package with a spec session first: the Commodore PET, the Atari 5200, the Acorn line (BBC Micro, Electron, Atom, then the BBC Master), the Oric-1, the Atari Lynx, and the Atari 2600 last. The PET is the closest to what exists; the Master and the Lynx need M29's 65C02 work; the 2600 is attempted last, since its games are written in assembly and its 128 bytes of RAM and beam-racing kernels need an analysis of what Grousy can do there.
+
+## 2026-12-12: question 223, where `default target` goes
+
+Spec 2.2, 8.4, 12; roadmap "The library's doc comments, the rest". The developer's, on the spec session's recommendation.
+
+- **`default target` and `default encoding` may stand anywhere at the top level of the main file**: above or among the imports, before or after the `memory` block, or among the declarations. They declare nothing, so the ordering rules for imports and the memory block (which exist so that a reader finds the names a file uses, and the constants a block's ranges use, above them) gain nothing from placing them. Today the parser rejects `default target c64` between the imports and `memory { }` with E0622, which surprised the M28b examples. The rules stay otherwise: imports before declarations, and only constants (and now these two lines) between the imports and the block. E0622's text names the lines too, e.g. "The memory block goes after the imports, constants and `default` lines, before other declarations, and there is only one."
+- The examples need not move their lines; where they are now stays valid.
+

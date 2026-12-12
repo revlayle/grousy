@@ -66,8 +66,8 @@ The type names (`u8`, `i8`, `u16`, `i16`, `bool`, and `int`, `real`, `label` in 
 ## 13.3 Files and declarations
 
 ```
-File          = [ ModuleHeader END ] { Import END }
-                { ConstDecl | ConstFnDecl }               (* constants a memory block may use (spec 8.4) *)
+File          = [ ModuleHeader END ] { Import END | Default END }
+                { ConstDecl | ConstFnDecl | Default END } (* constants a memory block may use (spec 8.4) *)
                 [ MemoryBlock END ]
                 { TopDecl }
 
@@ -86,7 +86,9 @@ MemoryKind    = "program" | "zeropage" | "reserved" | "volatile"
 TopDecl       = [ "private" ] NamedDecl
               | "assert" Expr "," STRING END             (* 4.1 *)
               | "export" IDENT { "," IDENT } [ "@" Expr ] END   (* 12.3 *)
-              | "default" "encoding" EncodingName END    (* 2.1 *)
+              | Default END
+Default       = "default" "encoding" EncodingName        (* 2.1 *)
+              | "default" "target" IDENT                 (* main file only, at most one of each (spec 12) *)
 NamedDecl     = ConstDecl | ConstFnDecl | GlobalVar | DataDecl | StructDecl | FnDecl | EncodingDecl
 
 ConstDecl     = "const" IDENT [ ":" Type ] "=" Expr END
