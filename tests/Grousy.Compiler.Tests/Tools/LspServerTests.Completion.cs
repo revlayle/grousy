@@ -19,6 +19,7 @@ public sealed partial class LspServerTests
         /// How many moved.
         var moved: u8
         const STEP = 2
+        var origin: Point
         private var hidden: u8
 
         /// Moves the point right.
@@ -54,6 +55,7 @@ public sealed partial class LspServerTests
             pos.x = step(1)
             enemies[0].y = shapes.right(pos.y)
             total = cursor.x
+            total = shapes.origin.y
         }
         """;
 
@@ -105,7 +107,7 @@ public sealed partial class LspServerTests
         Write("shapes.grousy", Shapes);
         string uri = Open("main.grousy", Game);
         var items = Complete(uri, Game, "shapes.right", "shapes.".Length);
-        Assert.Equal(["Point", "STEP", "moved", "right"], Labels(items));
+        Assert.Equal(["Point", "STEP", "moved", "origin", "right"], Labels(items));
         Assert.Equal("fn right(p: u8) -> u8", (string)Item(items, "right")["detail"]!);
         Assert.Equal("Moves the point right.", (string)Item(items, "right")["documentation"]!["value"]!);
         Assert.Equal(22, (int)Item(items, "Point")["kind"]!);
@@ -117,7 +119,7 @@ public sealed partial class LspServerTests
     }
 
     [Fact]
-    public void Completion_offers_a_structs_fields_after_a_variable_or_a_pointer()
+    public void Completion_offers_a_structs_fields_after_a_variable_a_pointer_or_a_chain_of_names()
     {
         Write("shapes.grousy", Shapes);
         string uri = Open("main.grousy", Game);
@@ -126,6 +128,8 @@ public sealed partial class LspServerTests
         Assert.Equal(5, (int)Item(items, "x")["kind"]!);
         Assert.Equal("x: u8", (string)Item(items, "x")["detail"]!);
         Assert.Equal(["x", "y"], Labels(Complete(uri, Game, "cursor.x", "cursor.".Length)));
+        // A chain of names: a module's variable.
+        Assert.Equal(["x", "y"], Labels(Complete(uri, Game, "shapes.origin.y", "shapes.origin.".Length)));
     }
 
     [Fact]
@@ -136,6 +140,7 @@ public sealed partial class LspServerTests
         Assert.Empty(Diagnostics(uri));
         // Half-written lines, before the check and after it found the error.
         string typed = Game.Replace("    total = cursor.x\n", "    total = cursor.x\n    pos.\n    shapes.\n");
+        Assert.NotEqual(Game, typed);
         Change(uri, typed);
         Assert.Equal(["x", "y"], Labels(Complete(uri, typed, "pos.\n", "pos.".Length)));
         Assert.NotEmpty(Diagnostics(uri));
