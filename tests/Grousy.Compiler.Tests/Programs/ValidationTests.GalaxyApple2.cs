@@ -112,7 +112,7 @@ public partial class ValidationTests
 
         private static (string, IEnumerable<string>)[] GalaxyApple2State(Run r) =>
         [
-            ("state", [$"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
+            ("state", [$"score {r.U8("score.points", 2):X2}{r.U8("score.points", 1):X2}{r.U8("score.points"):X2}00, "
                 + $"time {r.U8("score.time"):X2}, galaxy {r.U8("score.galaxy")}, lives {r.U8("score.lives")}, "
                 + $"stars left {r.U8("stars.left")}, demo {r.U8("demo.on")}"]),
             ("sprites (shadows)", [string.Join(", ", Enumerable.Range(0, 8).Select(n => r.U8("sprites.on", n) == 0 ? $"{n}: off"
@@ -151,22 +151,25 @@ public partial class ValidationTests
                 // Step 2: fire on the title, then each direction of the joystick for 40 frames, without and with fire (a
                 // boost hurls hostiles off the playfield, so objects reach its edges); the emulator's index check fails the
                 // run on a bad index. The game is played (its galaxy is set and its time runs). Fire is held for 12 frames:
-                // while the logo builds, the title reads the controls only every 7 to 9 frames (gaps.md, "The ticks").
+                // while the logo builds, the title reads the controls only every 7 to 9 frames (gaps.md, "The ticks"). The
+                // script goes by frames, so a change in the code's timing plays another game: the time is checked to have run
+                // in a game at some frame, not at the last one, which may be a new game's first after a game over.
                 var result = CompileGalaxyStarsForTheApple2();
                 const int frames = 3000;
                 byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];        // up, right, down, left (the C64's bits)
                 byte Joystick(long f) => f < 100 ? (byte)0 : f < 112 ? (byte)16 : play[f / 40 % play.Length];
                 byte Axis(long f, int low, int high) => (byte)((Joystick(f) & low) != 0 ? 0 : (Joystick(f) & high) != 0 ? 255 : 128);
                 Apple2Chips? chips = null;
+                bool timeRan = false;
                 var r = Run.Of(result, maxCycles: (frames + 10) * (long)Apple2Chips.FrameCycles, setup: ram => Apple2Chips.Rom(ram, iie),
-                    standIns: true, until: _ => chips!.Frame >= frames,
+                    standIns: true, until: run => { timeRan |= run.U8("demo.on") == 0 && run.U8("score.time") is not (0x60 or 0); return chips!.Frame >= frames; },
                     bus: b => chips = new Apple2Chips(b, iie, _ => 0, f => (Joystick(f) & 16) != 0, f => (Axis(f, 4, 8), Axis(f, 1, 2))));
                 output.WriteLine(string.Join(" ", GalaxyApple2State(r)[0].Item2));
                 Assert.Empty(r.IndexErrors);
                 Assert.True(r.U8("input.has_stick") != 0);
                 Assert.Equal(0, r.U8("demo.on"));
                 Assert.InRange(r.U8("score.galaxy"), 1, 99);
-                Assert.NotEqual(0x60, r.U8("score.time"));
+                Assert.True(timeRan);
             }
 
             [Theory]

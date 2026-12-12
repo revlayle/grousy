@@ -146,7 +146,7 @@ fn run() -> bool {
         video.page_speck(speck_rows[stars.rand_below(4)], stars.rand_below(16) << 1, sp)
     }
     video.message(HIGH_ROW, HIGH_COL, addr(high_score), video.MSG_COLOR)
-    video.message_score(HIGH_ROW, HIGH_COL + 11, score.high_hi, score.high_mid, score.high_lo)
+    video.message_score(HIGH_ROW, HIGH_COL + 11, score.high.hi, score.high.mid, score.high.lo)
 
     // shuffle the landing order
     for i in 0..cells {
@@ -363,7 +363,7 @@ fn game_over() {
     // fire or Start after 1 s returns to the title.
     video.message(10, 15, addr(game_over_text), video.MSG_COLOR)
     video.message(13, 10, addr(high_score), video.MSG_COLOR)
-    video.message_score(13, 21, score.high_hi, score.high_mid, score.high_lo)
+    video.message_score(13, 21, score.high.hi, score.high.mid, score.high.lo)
     for _ in 0..50 {
         video.wait_frame()
         input.read()

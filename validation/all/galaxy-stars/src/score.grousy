@@ -1,7 +1,9 @@
 // Score, multiplier, lives and the galaxy timer (spec section 8 and 10). Port of ../src/score.p8.
 // Score events in play come from a table of every base value times x1-x9 (init()), so each is one BCD add. The
 // score digits are drawn once at the end of the frame when the score changed (flush()); the other HUD digits are
-// redrawn when their value changes (video.put_digit skips unchanged digits).
+// redrawn when their value changes (video.put_digit skips unchanged digits). The BCD adds use the bcd library, which
+// has its own version for the NES's CPU (no decimal mode).
+import bcd
 import sound
 import video
 
@@ -11,7 +13,7 @@ const MAX_LIVES: u8 = 9
 // every 50,000)
 const EXTRA_LIFE_FIRST: u16 = $1000
 const EXTRA_LIFE_EVERY: u16 = $3000
-const EVERY_LO: u8 = EXTRA_LIFE_EVERY & $FF     // its bytes, for the assembly
+const EVERY_LO: u8 = EXTRA_LIFE_EVERY & $FF     // its bytes
 const EVERY_MID: u8 = EXTRA_LIFE_EVERY >> 8
 const MAX_MULT: u8 = 9
 const GALAXY_TIME: u8 = $60         // BCD seconds
@@ -32,10 +34,11 @@ var table_lo: [u8; TYPES * MAX_MULT]
 var table_mid: [u8; TYPES * MAX_MULT]
 var dirty: bool                     // the score changed: flush() draws it
 
-// score in hundreds, 6 BCD digits (the HUD appends "00")
-var points_hi: u8
-var points_mid: u8
-var points_lo: u8
+// BCD counters in hundreds for the bcd library, low byte first
+struct Bcd3 { lo: u8, mid: u8, hi: u8 }
+struct Bcd2 { lo: u8, mid: u8 }
+
+var points: Bcd3                    // score in hundreds, 6 BCD digits (the HUD appends "00")
 var mult: u8
 var mult_timer: u8                  // frames left before the multiplier drops (mult > 1)
 var lives: u8
@@ -43,48 +46,43 @@ var galaxy: u8                      // 1-based
 var time: u8                        // BCD seconds left
 var time_frames: u8                 // frames left in the current second
 var chain: u8                       // hostile kills in the current chain
-// next extra life at this score (BCD hundreds); no_more_lives once it would pass 99,999,900
-var next_hi: u8
-var next_mid: u8
-var next_lo: u8
+var next: Bcd3                      // next extra life at this score; no_more_lives once it would pass 99,999,900
 var no_more_lives: bool
-// session high score (BCD hundreds)
-var high_hi: u8
-var high_mid: u8
-var high_lo: u8
-// last galaxy clear bonus (BCD hundreds, already times the multiplier)
-var bonus_mid: u8
-var bonus_lo: u8
+var high: Bcd3                      // session high score
+var bonus: Bcd2                     // last galaxy clear bonus (already times the multiplier)
 
-private var bcd_in: u8              // add_acc / add_once: the low byte to add
+private data every: Bcd3 = Bcd3 { lo = EVERY_LO, mid = EVERY_MID }
+private var addend: Bcd3            // add_once() and add_acc(): the value to add (hi stays 0)
 
 fn init() {
-    // Once at startup: the score table, by repeated BCD adds (bonus_lo/bonus_mid as the sum).
+    // Once at startup: the score table, by repeated BCD adds (bonus as the sum).
     var k: u8 = 0
     for t in 0..TYPES {
-        bonus_lo = 0
-        bonus_mid = 0
+        bonus.lo = 0
+        bonus.mid = 0
+        addend.lo = base_lo[t]
+        addend.mid = base_mid[t]
         for _ in 0..MAX_MULT {
-            add_acc(base_lo[t], base_mid[t])
-            table_lo[k] = bonus_lo
-            table_mid[k] = bonus_mid
+            add_acc()
+            table_lo[k] = bonus.lo
+            table_mid[k] = bonus.mid
             k += 1
         }
     }
 }
 
 fn new_game() {
-    points_hi = 0
-    points_mid = 0
-    points_lo = 0
+    points.hi = 0
+    points.mid = 0
+    points.lo = 0
     mult = 1
     mult_timer = 0
     chain = 0
     lives = START_LIVES
     galaxy = 1
-    next_hi = 0
-    next_mid = EXTRA_LIFE_FIRST >> 8
-    next_lo = EXTRA_LIFE_FIRST & $FF
+    next.hi = 0
+    next.mid = EXTRA_LIFE_FIRST >> 8
+    next.lo = EXTRA_LIFE_FIRST & $FF
     no_more_lives = false
     video.hud_score(0, 0, 0)
     video.hud_mult(mult)
@@ -123,7 +121,9 @@ fn supernova() {
 fn add_type(t: u8) {
     // A score event from the table: its base value times the multiplier, one BCD add.
     var k: u8 = type_start[t] + mult - 1
-    add_once(table_lo[k], table_mid[k])
+    addend.lo = table_lo[k]
+    addend.mid = table_mid[k]
+    add_once()
     dirty = true
     check_extra()
 }
@@ -131,8 +131,10 @@ fn add_type(t: u8) {
 fn add(bcd_lo: u8, bcd_mid: u8) {
     // Adds any BCD value in hundreds (bcd_mid:bcd_lo, up to 9999) times the multiplier, by repeated adds (the
     // time bonus; score events in play use add_type).
+    addend.lo = bcd_lo
+    addend.mid = bcd_mid
     for _ in 0..mult {
-        add_once(bcd_lo, bcd_mid)
+        add_once()
     }
     dirty = true
     check_extra()
@@ -142,7 +144,7 @@ fn flush() {
     // End of frame: the score digits, if the score changed.
     if dirty {
         dirty = false
-        video.hud_score(points_hi, points_mid, points_lo)
+        video.hud_score(points.hi, points.mid, points.lo)
     }
 }
 
@@ -155,7 +157,7 @@ fn check_extra() {
             video.hud_lives(lives)
             sound.play(sound.EXTRA_LIFE)
         }
-        if raise_next() != 0 {
+        if raise_next() {
             no_more_lives = true
         }
     }
@@ -163,99 +165,61 @@ fn check_extra() {
 
 fn reached_next() -> bool {
     // points >= next (BCD bytes compare like plain numbers)
-    if points_hi != next_hi {
-        return points_hi > next_hi
+    if points.hi != next.hi {
+        return points.hi > next.hi
     }
-    if points_mid != next_mid {
-        return points_mid > next_mid
+    if points.mid != next.mid {
+        return points.mid > next.mid
     }
-    return points_lo >= next_lo
+    return points.lo >= next.lo
 }
 
-asm fn raise_next() -> u8 {
-    // next += EXTRA_LIFE_EVERY in BCD. Returns 1 when it overflowed 999999.
-    php
-    sei
-    sed
-    clc
-    lda next_lo
-    adc #EVERY_LO
-    sta next_lo
-    lda next_mid
-    adc #EVERY_MID
-    sta next_mid
-    lda next_hi
-    adc #0
-    sta next_hi
-    lda #0
-    rol                     // the carry out (rol ignores decimal mode)
-    plp
+fn raise_next() -> bool {
+    // next += EXTRA_LIFE_EVERY in BCD. Returns true when it overflowed 999999 (a sum that wrapped is below every).
+    bcd.add(addr(next) as ptr u8, addr(every) as ptr u8, 3)
+    return bcd.less(addr(next) as ptr u8, addr(every) as ptr u8, 3)
 }
 
 fn time_bonus() {
     // Galaxy clear: 100 x seconds left, times the multiplier; then the multiplier resets to x1.
-    // The seconds (BCD) are the bonus in hundreds, added `mult` times into bonus_mid:bonus_lo.
-    bonus_lo = 0
-    bonus_mid = 0
+    // The seconds (BCD) are the bonus in hundreds, added `mult` times into bonus.
+    bonus.lo = 0
+    bonus.mid = 0
+    addend.lo = time
+    addend.mid = 0
     for _ in 0..mult {
-        add_acc(time, 0)
+        add_acc()
     }
     mult = 1
-    add(bonus_lo, bonus_mid)        // already multiplied: added once
+    add(bonus.lo, bonus.mid)        // already multiplied: added once
     flush()
     mult_timer = 0
     video.hud_mult(mult)
 }
 
-asm fn add_acc(bcd_lo: u8 using A, bcd_mid: u8 using Y) {
-    // bonus_mid:bonus_lo += bcd_mid:bcd_lo in BCD (time bonus and the score table).
-    sta bcd_in
-    php
-    sei
-    sed
-    clc
-    lda bonus_lo
-    adc bcd_in
-    sta bonus_lo
-    tya
-    adc bonus_mid
-    sta bonus_mid
-    plp
+fn add_acc() {
+    // bonus += addend in BCD, 2 bytes (time bonus and the score table).
+    bcd.add(addr(bonus) as ptr u8, addr(addend) as ptr u8, 2)
 }
 
 fn update_high() {
     // Game over: the session high score.
-    if points_hi > high_hi || (points_hi == high_hi && (points_mid > high_mid
-            || (points_mid == high_mid && points_lo > high_lo))) {
-        high_hi = points_hi
-        high_mid = points_mid
-        high_lo = points_lo
+    if points.hi > high.hi || (points.hi == high.hi && (points.mid > high.mid
+            || (points.mid == high.mid && points.lo > high.lo))) {
+        high.hi = points.hi
+        high.mid = points.mid
+        high.lo = points.lo
     }
 }
 
-asm fn add_once(bcd_lo: u8 using A, bcd_mid: u8 using Y) {
-    // 3-byte BCD add, interrupts off while decimal mode is on. Stops at 999999 (99,999,900 points).
-    sta bcd_in
-    php
-    sei
-    sed
-    clc
-    lda points_lo
-    adc bcd_in
-    sta points_lo
-    tya
-    adc points_mid
-    sta points_mid
-    lda points_hi
-    adc #0
-    sta points_hi
-    bcc .done
-    lda #$99
-    sta points_hi
-    sta points_mid
-    sta points_lo
-.done:
-    plp
+fn add_once() {
+    // points += addend in BCD, 3 bytes. Stops at 999999 (99,999,900 points): a sum that wrapped is below addend.
+    bcd.add(addr(points) as ptr u8, addr(addend) as ptr u8, 3)
+    if bcd.less(addr(points) as ptr u8, addr(addend) as ptr u8, 3) {
+        points.hi = $99
+        points.mid = $99
+        points.lo = $99
+    }
 }
 
 fn lose_life() {

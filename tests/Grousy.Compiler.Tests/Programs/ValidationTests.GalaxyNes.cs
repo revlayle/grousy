@@ -48,125 +48,6 @@ public partial class ValidationTests
             Assert.True(inside.Count == 0, string.Join("\n", inside));
         }
 
-        /// <summary>A .grousy file's lines without the blocks of the named functions (from their first line to the first
-        /// line that is a closing brace) and without the lines that contain one of the words.</summary>
-        private static List<string> LinesWithout(string path, string[] functions, string[] words) =>
-            File.ReadAllLines(path).Aggregate((Lines: new List<string>(), Skip: false), (s, line) =>
-            {
-                if (functions.Any(f => line.StartsWith($"fn {f}(") || line.StartsWith($"asm fn {f}("))) return (s.Lines, true);
-                if (s.Skip) return (s.Lines, line != "}");
-                if (line != "" && !words.Any(line.Contains)) s.Lines.Add(line);
-                return s;
-            }).Lines;
-
-        [Fact]
-        public void Galaxy_stars_score_on_the_nes_is_the_shared_one_but_its_bcd_adds()
-        {
-            // src/nes/score.grousy replaces the shared score.grousy on the NES, whose CPU has no decimal mode: the same file
-            // with its three BCD adds in plain Grousy, and the NES's comment at the top.
-            string src = Path.Combine(FindValidation("all", "galaxy-stars"), "src");
-            string[] adds = ["raise_next", "add_acc", "add_once", "digit_add"], words = ["bcd_in", "bcd_carry"];
-            var shared = LinesWithout(Path.Combine(src, "score.grousy"), adds, words);
-            var nes = LinesWithout(Path.Combine(src, "nes", "score.grousy"), adds, words);
-            Assert.Equal(shared, nes.SkipWhile(l => l.StartsWith("// The NES") || l.StartsWith("// with") || l.StartsWith("// Keep")));
-        }
-
-        /// <summary>A function of a .grousy file, from its first line to the first line that is a closing brace.</summary>
-        private static string FunctionText(string path, string name) =>
-            string.Join("\n", File.ReadAllLines(path).SkipWhile(l => !l.StartsWith($"fn {name}(")).TakeWhile(l => l != "}").Append("}"));
-
-        [Theory]
-        [InlineData(0x000000, 0x0001)]
-        [InlineData(0x000999, 0x1001)]
-        [InlineData(0x009999, 0x0001)]
-        [InlineData(0x123456, 0x8765)]
-        [InlineData(0x999950, 0x0050)]
-        [InlineData(0x999950, 0x9999)]
-        public void Galaxy_stars_adds_scores_in_bcd_on_the_nes(int points, int add)
-        {
-            // The NES's add_once (src/nes/score.grousy, with its digit_add): points += a 4-digit BCD value, stopping at
-            // 999999; checked against C#.
-            string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "score.grousy");
-            string source = $$"""
-                var points_hi: u8 = ${{points >> 16:X2}}
-                var points_mid: u8 = ${{(points >> 8) & 0xFF:X2}}
-                var points_lo: u8 = ${{points & 0xFF:X2}}
-                var bcd_carry: bool
-                {{FunctionText(path, "add_once")}}
-                {{FunctionText(path, "digit_add")}}
-                fn main() {
-                    add_once(${{add & 0xFF:X2}}, ${{add >> 8:X2}})
-                }
-                """;
-            var r = Run.Program(source);
-            static int Decimal(int bcd) => bcd == 0 ? 0 : Decimal(bcd >> 4) * 10 + (bcd & 15);
-            static int Bcd(int n) => n == 0 ? 0 : Bcd(n / 10) << 4 | n % 10;
-            int expected = Bcd(Math.Min(Decimal(points) + Decimal(add), 999999));
-            Assert.Equal(expected, r.U8("points_hi") << 16 | r.U8("points_mid") << 8 | r.U8("points_lo"));
-        }
-
-        private static int GalaxyDecimal(int bcd) => bcd == 0 ? 0 : GalaxyDecimal(bcd >> 4) * 10 + (bcd & 15);
-        private static int GalaxyBcd(int n) => n == 0 ? 0 : GalaxyBcd(n / 10) << 4 | n % 10;
-
-        [Theory]
-        [InlineData(0x001000)]
-        [InlineData(0x009000)]
-        [InlineData(0x096999)]
-        [InlineData(0x996999)]
-        [InlineData(0x997000)]
-        [InlineData(0x998123)]
-        public void Galaxy_stars_raises_the_next_extra_life_in_bcd_on_the_nes(int next)
-        {
-            // The NES's raise_next (src/nes/score.grousy): next += EXTRA_LIFE_EVERY in BCD, returning 1 when it passes
-            // 999999 (then no more extra lives); checked against C#.
-            string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "score.grousy");
-            var consts = File.ReadAllLines(path).Where(l => l.StartsWith("const EXTRA_LIFE_EVERY") || l.StartsWith("const EVERY_")).ToList();
-            int every = Convert.ToInt32(System.Text.RegularExpressions.Regex.Match(consts[0], @"\$([0-9A-F]+)").Groups[1].Value, 16);
-            string source = $$"""
-                {{string.Join("\n", consts)}}
-                var next_hi: u8 = ${{next >> 16:X2}}
-                var next_mid: u8 = ${{(next >> 8) & 0xFF:X2}}
-                var next_lo: u8 = ${{next & 0xFF:X2}}
-                var bcd_carry: bool
-                var over: u8
-                {{FunctionText(path, "raise_next")}}
-                {{FunctionText(path, "digit_add")}}
-                fn main() {
-                    over = raise_next()
-                }
-                """;
-            var r = Run.Program(source);
-            int sum = GalaxyDecimal(next) + GalaxyDecimal(every);
-            Assert.Equal(GalaxyBcd(sum % 1000000), r.U8("next_hi") << 16 | r.U8("next_mid") << 8 | r.U8("next_lo"));
-            Assert.Equal(sum >= 1000000 ? 1 : 0, r.U8("over"));
-        }
-
-        [Theory]
-        [InlineData(0x0000, 0x0001)]
-        [InlineData(0x0999, 0x0001)]
-        [InlineData(0x0060, 0x0060)]
-        [InlineData(0x1234, 0x8765)]
-        [InlineData(0x4321, 0x0959)]
-        [InlineData(0x9999, 0x0001)]
-        public void Galaxy_stars_adds_the_bonus_in_bcd_on_the_nes(int bonus, int add)
-        {
-            // The NES's add_acc (src/nes/score.grousy): bonus_mid:bonus_lo += a 4-digit BCD value (the time bonus and the
-            // score table), the carry out of 9999 dropped; checked against C#.
-            string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "score.grousy");
-            string source = $$"""
-                var bonus_mid: u8 = ${{bonus >> 8:X2}}
-                var bonus_lo: u8 = ${{bonus & 0xFF:X2}}
-                var bcd_carry: bool
-                {{FunctionText(path, "add_acc")}}
-                {{FunctionText(path, "digit_add")}}
-                fn main() {
-                    add_acc(${{add & 0xFF:X2}}, ${{add >> 8:X2}})
-                }
-                """;
-            var r = Run.Program(source);
-            Assert.Equal(GalaxyBcd((GalaxyDecimal(bonus) + GalaxyDecimal(add)) % 10000), r.U8("bonus_mid") << 8 | r.U8("bonus_lo"));
-        }
-
         [Theory]
         [InlineData("ntsc")]
         [InlineData("pal")]
@@ -562,7 +443,7 @@ public partial class ValidationTests
 
         private static (string, IEnumerable<string>)[] GalaxyNesState(Run r) =>
         [
-            ("state", [$"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
+            ("state", [$"score {r.U8("score.points", 2):X2}{r.U8("score.points", 1):X2}{r.U8("score.points"):X2}00, "
                 + $"time {r.U8("score.time"):X2}, galaxy {r.U8("score.galaxy")}, lives {r.U8("score.lives")}, "
                 + $"stars left {r.U8("stars.left")}, demo {r.U8("demo.on")}, camera {r.U8("sprites.camera")}"]),
             ("sprites (shadows)", [string.Join(", ", Enumerable.Range(0, 8).Select(n => r.U8("sprites.on", n) == 0 ? $"{n}: off"

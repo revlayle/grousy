@@ -188,7 +188,7 @@ public partial class ValidationTests
             AtariChips? chips = null;
             var r = Run.Of(result, maxCycles: (frames + 10) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
                 until: _ => chips!.Frames >= frames, bus: b => chips = new AtariChips(b, _ => 0));
-            string state = $"score {r.U8("score.points_hi"):X2}{r.U8("score.points_mid"):X2}{r.U8("score.points_lo"):X2}00, "
+            string state = $"score {r.U8("score.points", 2):X2}{r.U8("score.points", 1):X2}{r.U8("score.points"):X2}00, "
                 + $"time {r.U8("score.time"):X2}, galaxy {r.U8("score.galaxy")}, lives {r.U8("score.lives")}, "
                 + $"stars left {r.U8("stars.left")}, demo {r.U8("demo.on")}";
             string sprites = "shown " + Convert.ToString(r.U8("sprites.ena"), 2).PadLeft(8, '0') + "; "

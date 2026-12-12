@@ -159,7 +159,7 @@ fn run() -> bool {
     }
     video.message(HIGH_ROW, HIGH_COL, addr(high_score), TEXT_COLOR)
     var hs: ptr u8 = video.row_addr(HIGH_ROW) + (HIGH_COL + 11)
-    video.put_score(hs, score.high_hi, score.high_mid, score.high_lo)
+    video.put_score(hs, score.high.hi, score.high.mid, score.high.lo)
     mem.fill(hs + (video.COLOR_RAM - video.SCREEN), TEXT_COLOR, 8)
 
     // shuffle the landing order
@@ -386,7 +386,7 @@ fn game_over() {
     video.message(13, 10, addr(high_score), TEXT_COLOR)
     var hs: ptr u8 = video.row_addr(13) + 20
     hs[0] = video.CHAR_SPACE
-    video.put_score(hs + 1, score.high_hi, score.high_mid, score.high_lo)
+    video.put_score(hs + 1, score.high.hi, score.high.mid, score.high.lo)
     mem.fill(hs + (video.COLOR_RAM - video.SCREEN), TEXT_COLOR, 9)
     for _ in 0..50 {
         video.wait_frame()
