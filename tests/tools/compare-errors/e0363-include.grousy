@@ -1,0 +1,7 @@
+// E0363: the file is not there.
+data missing = include_bytes("no-such-file.bin")
+var out: u8 @ $C000
+
+fn main() {
+    out = missing[0]
+}

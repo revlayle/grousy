@@ -1,0 +1,9 @@
+// Type errors, an unknown name and an unused variable, reported together.
+var a: u8 = 300
+var b: i8
+
+fn main() {
+    var unused: u8 = 3
+    a = b
+    c = 1
+}

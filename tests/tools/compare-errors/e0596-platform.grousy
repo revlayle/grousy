@@ -1,0 +1,5 @@
+// E0596 on every target but the C64: sprites is a C64 library module.
+import sprites
+
+fn main() {
+}

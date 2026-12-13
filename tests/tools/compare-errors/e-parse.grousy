@@ -1,0 +1,4 @@
+// A parse error.
+fn main( {
+    poke(1024, 1
+}

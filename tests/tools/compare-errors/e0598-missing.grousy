@@ -1,0 +1,5 @@
+// E0598: no such module.
+import no_such_module
+
+fn main() {
+}

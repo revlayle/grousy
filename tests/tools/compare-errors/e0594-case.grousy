@@ -1,0 +1,8 @@
+// E0594: the module's file is named casemod.grousy.
+import CaseMod
+
+var out: u8 @ $C000
+
+fn main() {
+    out = CaseMod.SEVEN
+}

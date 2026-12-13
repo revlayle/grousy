@@ -1,0 +1,11 @@
+// Variables at fixed addresses, inside and outside the platform's volatile areas.
+var border: u8 @ $D020
+var mine: u8 @ $C000
+var low: u8 @ $00F0
+
+fn main() {
+    border = 1
+    mine = border
+    low = mine
+    mine = border
+}
