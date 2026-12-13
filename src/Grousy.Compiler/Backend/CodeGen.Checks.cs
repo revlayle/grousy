@@ -13,7 +13,7 @@ namespace Grousy.Compiler.Backend;
 /// read through the instruction table, so a disagreement fails the test suite instead of producing
 /// wrong code. Release builds leave the checks out.
 /// </summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>
     /// Fails if an instruction emitted from <paramref name="from"/> on (up to <paramref name="to"/>, when

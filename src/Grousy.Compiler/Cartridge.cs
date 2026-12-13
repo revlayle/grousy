@@ -76,4 +76,4 @@ public sealed class Board
 }
 
 /// <summary>The board a build is for and its options, from the <c>cartridge</c> line.</summary>
-public sealed record Cartridge(Board Board, bool VerticalMirroring);
+internal sealed record Cartridge(Board Board, bool VerticalMirroring);

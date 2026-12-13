@@ -4,14 +4,14 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Tools;
 
 /// <summary>A bus that raises IRQs itself (the tests' <c>C64Chips</c>): <see cref="StepLoop"/> asks it before each instruction.</summary>
-public interface IIrqSource
+internal interface IIrqSource
 {
     /// <summary>True while the IRQ line is held; the CPU takes it when interrupts are allowed.</summary>
     bool IrqPending();
 }
 
 /// <summary>A bus that raises NMIs itself (the tests' <c>AtariChips</c>, <c>NesChips</c>): <see cref="StepLoop"/> asks it before each instruction.</summary>
-public interface INmiSource
+internal interface INmiSource
 {
     /// <summary>True once for each NMI: the CPU takes it at once.</summary>
     bool NmiPending();

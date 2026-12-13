@@ -6,7 +6,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Tools;
 
 /// <summary>How <see cref="Runner.Run"/> runs a program.</summary>
-public sealed record RunOptions
+internal sealed record RunOptions
 {
     /// <summary>The run stops after this many cycles if main has not returned.</summary>
     public long MaxCycles { get; init; } = 20_000_000;
@@ -24,7 +24,7 @@ public sealed record RunOptions
 /// A byte to write before a run, as <c>--set $DC00=$FF</c> gives it: an address and a value, each
 /// decimal or starting with <c>$</c>. Used for inputs such as the joystick, which the emulator does not have.
 /// </summary>
-public sealed record MemorySet(int Address, byte Value)
+internal sealed record MemorySet(int Address, byte Value)
 {
     public static MemorySet Parse(string text)
     {
@@ -49,14 +49,14 @@ public sealed record MemorySet(int Address, byte Value)
 }
 
 /// <summary>Cycles spent inside one function, callees included, over a run.</summary>
-public sealed record FunctionTime(string Name, long Calls, long Cycles);
+internal sealed record FunctionTime(string Name, long Calls, long Cycles);
 
 /// <summary>
 /// The result of a run. <see cref="Cycles"/> counts from the program's first instruction; <see cref="MainCycles"/>
 /// from main's first instruction to its return (null if main never started). <see cref="IndexErrors"/>
 /// are the array indexes and <c>indexed match</c> values the emulator found outside their tables (M20).
 /// </summary>
-public sealed record RunResult(
+internal sealed record RunResult(
     bool Returned, string Stop, long Cycles, long? MainCycles, int Interrupts, Ram Ram, Cpu6502 Cpu,
     string Output, Profile Profile, IReadOnlyList<FunctionTime> Functions, IReadOnlyList<IndexError> IndexErrors)
 {
@@ -103,7 +103,7 @@ internal sealed class RunTimes(Profile profile, Runner.CallTimes calls, int main
 /// checked (<see cref="IndexChecker"/>); a match value outside its span stops the run, since its jump
 /// goes to an address no one chose.
 /// </summary>
-public static class Runner
+internal static class Runner
 {
     public static RunResult Run(CompileResult program, RunOptions? options = null)
     {

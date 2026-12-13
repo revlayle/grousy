@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Backend;
 /// <summary>
 /// Variables placed together: offsets from <see cref="Start"/>, which the assembler places (<see cref="Reserve"/>).
 /// </summary>
-public sealed class RamBlock
+internal sealed class RamBlock
 {
     /// <summary>Where the block starts, set by the assembler.</summary>
     public Label Start { get; } = new("bss");
@@ -61,7 +61,7 @@ public sealed class RamBlock
 }
 
 /// <summary>Where the variables go: those in RAM in <see cref="Blocks"/>, the others at their addresses.</summary>
-public sealed class RamPlan
+internal sealed class RamPlan
 {
     /// <summary>
     /// The variables in RAM: one block after the program, or on a cartridge one in each memory of
@@ -94,7 +94,7 @@ public sealed class RamPlan
 /// each function's frame is placed after the frames of everything that calls it, so frames
 /// overlap only between functions on different call paths.
 /// </summary>
-public static class Allocator
+internal static class Allocator
 {
     /// <param name="byPage">Place indexed arrays so their reads do not cross a page (<see cref="RamPlan.PageArrays"/>); else one after another.</param>
     /// <param name="indexed">For each variable, the offsets of the code's indexed operands into it.</param>

@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Declarations: names and scopes, constants, functions, global variables and their initial bytes, and types.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     // ---------- Declarations ----------
 

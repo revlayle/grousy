@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Syntax;
 /// before its turn may be checked again at its turn.
 /// </summary>
 /// <param name="max">Report only the first this many after sorting (<c>--max-errors</c>); null for no limit.</param>
-public sealed class ErrorList(int? max = null)
+internal sealed class ErrorList(int? max = null)
 {
     private readonly List<CompileError> _errors = [];
     private readonly HashSet<(SourcePos, string)> _seen = [];
@@ -45,4 +45,4 @@ public sealed class ErrorList(int? max = null)
 /// Stops checking a statement or declaration that uses a name whose declaration had an error (spec 13).
 /// That error was reported already, so this one is not.
 /// </summary>
-public sealed class FollowOnError : Exception;
+internal sealed class FollowOnError : Exception;

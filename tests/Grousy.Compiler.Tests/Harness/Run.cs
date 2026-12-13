@@ -10,7 +10,7 @@ namespace Grousy.Compiler.Tests;
 /// read a symbol's address before the run. The machine is <c>grousy run</c>'s (<see cref="Machine"/>): it loads the
 /// file, gives the bus and ticks its chips; its stand-ins for ROM routines are used when asked for.
 /// </summary>
-public sealed class Run
+internal sealed class Run
 {
     public CompileResult Result { get; }
     public Ram Ram { get; } = new();

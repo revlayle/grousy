@@ -11,13 +11,13 @@ namespace Grousy.Compiler.Tools;
 public static partial class Cli
 {
     /// <summary>The help, with each command's options from <see cref="Options"/>.</summary>
-    public static string Usage => Help();
+    internal static string Usage => Help();
 
     /// <summary>
     /// The version, as <c>grousy --version</c> prints it: the assembly's informational version (src/Directory.Build.props;
     /// the release workflow sets it from the tag).
     /// </summary>
-    public static string Version =>
+    internal static string Version =>
         typeof(Cli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
     /// <summary>Runs one <c>grousy</c> command; returns the process exit code.</summary>
@@ -189,7 +189,7 @@ public static partial class Cli
     }
 
     /// <summary>The exit code when the compiler or the emulator fails with an exception it did not expect.</summary>
-    public const int InternalError = 4;
+    internal const int InternalError = 4;
 
     /// <summary>Why a path cannot be read or written, for the exceptions a path can give; null for any other exception.</summary>
     private static string? FileProblem(Exception e) => e switch

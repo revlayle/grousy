@@ -6,7 +6,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>Dead stores and loads, stores moved out of loops, copies read from their source, jumps and unreachable code.</summary>
-public static partial class Optimizer
+internal static partial class Optimizer
 {
     // ---------- Dead stores ----------
 

@@ -6,7 +6,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>A 16-bit <c>&amp;</c> with a constant, and its test against 0, one byte at a time (V1 fixes 3; spec 11, <c>w &amp; K</c>).</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>The operand and the constant of <c>x &amp; K</c> or <c>K &amp; x</c> (16-bit), or null.</summary>
     private static (Expr X, long K)? MaskOf(Expr e) => e switch

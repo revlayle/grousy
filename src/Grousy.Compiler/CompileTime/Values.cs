@@ -5,10 +5,10 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.CompileTime;
 
 /// <summary>The kinds of compile-time values (spec 4.1). None of them exists at run time.</summary>
-public enum CtKind { Int, Real, Bool, Label, Array }
+internal enum CtKind { Int, Real, Bool, Label, Array }
 
 /// <summary>A compile-time type: <c>int</c>, <c>real</c>, <c>bool</c>, <c>label</c>, or an array of one of them.</summary>
-public sealed class CtType
+internal sealed class CtType
 {
     public static readonly CtType Int = new(CtKind.Int), Real = new(CtKind.Real), Bool = new(CtKind.Bool), Label = new(CtKind.Label);
 
@@ -24,21 +24,21 @@ public sealed class CtType
 }
 
 /// <summary>A value computed at compile time.</summary>
-public abstract class CtValue
+internal abstract class CtValue
 {
     public abstract CtType Type { get; }
     /// <summary>A copy that shares nothing that can change: arrays are values (spec 4.1).</summary>
     public virtual CtValue Copy() => this;
 }
 
-public sealed class CtInt(long value) : CtValue
+internal sealed class CtInt(long value) : CtValue
 {
     public long Value { get; } = value;
     public override CtType Type => CtType.Int;
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 }
 
-public sealed class CtReal(double value) : CtValue
+internal sealed class CtReal(double value) : CtValue
 {
     public double Value { get; } = value;
     public override CtType Type => CtType.Real;
@@ -50,7 +50,7 @@ public sealed class CtReal(double value) : CtValue
     }
 }
 
-public sealed class CtBool : CtValue
+internal sealed class CtBool : CtValue
 {
     public static readonly CtBool True = new(true), False = new(false);
     public bool Value { get; }
@@ -66,7 +66,7 @@ public sealed class CtBool : CtValue
 /// (<c>addr(name)</c>), placed by the compiler; or a <c>.label</c> of the asm block that calls the
 /// generator, written as an argument on the call line and placed by that block.
 /// </summary>
-public sealed class CtLabel(int id, SourcePos made) : CtValue
+internal sealed class CtLabel(int id, SourcePos made) : CtValue
 {
     /// <summary>For a label() value: its number, unique in the asm block. 0 for the other kinds.</summary>
     public int Id { get; } = id;
@@ -86,7 +86,7 @@ public sealed class CtLabel(int id, SourcePos made) : CtValue
 }
 
 /// <summary>An array of fixed length (spec 4.1): its elements all have <see cref="Element"/>'s type.</summary>
-public sealed class CtArray(CtValue[] items, CtType element) : CtValue
+internal sealed class CtArray(CtValue[] items, CtType element) : CtValue
 {
     public CtValue[] Items { get; } = items;
     public CtType Element { get; } = element;
@@ -96,7 +96,7 @@ public sealed class CtArray(CtValue[] items, CtType element) : CtValue
 }
 
 /// <summary>What the interpreter needs from the checker: the program's names, outside the const fn's own variables.</summary>
-public interface ICompileTimeHost
+internal interface ICompileTimeHost
 {
     /// <summary>
     /// The value of a top-level name in <paramref name="module"/> (null: where the evaluation started): a

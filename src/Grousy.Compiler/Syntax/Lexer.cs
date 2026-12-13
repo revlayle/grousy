@@ -59,14 +59,14 @@ public sealed class CompileError(SourcePos pos, Message message) : Exception($"{
     /// An error at <paramref name="node"/>: at a declaration's name when the node has one (question 220), else its range
     /// runs to the node's end when that is on the same line, or to the end of the node's first line (a block that spans lines).
     /// </summary>
-    public CompileError(Node node, string problem, string? fix, string code) : this(node, new Message(problem, fix, code)) { }
-    public CompileError(Node node, Message message) : this(node.NameToken?.Pos ?? node.Pos, message) =>
+    internal CompileError(Node node, string problem, string? fix, string code) : this(node, new Message(problem, fix, code)) { }
+    internal CompileError(Node node, Message message) : this(node.NameToken?.Pos ?? node.Pos, message) =>
         End = node.NameToken is { } name ? name.EndPos
             : OnLineOf(node.Pos, node.EndPos) ?? (node.EndPos?.Line > node.Pos.Line ? SourceTexts.LineEnd(node.Pos) : null) ?? End;
 
     /// <summary>An error at <paramref name="token"/>: its range is the token.</summary>
-    public CompileError(Token token, string problem, string? fix, string code) : this(token, new Message(problem, fix, code)) { }
-    public CompileError(Token token, Message message) : this(token.Pos, message) => End = token.EndPos;
+    internal CompileError(Token token, string problem, string? fix, string code) : this(token, new Message(problem, fix, code)) { }
+    internal CompileError(Token token, Message message) : this(token.Pos, message) => End = token.EndPos;
 
     /// <summary><paramref name="end"/> when it is after <paramref name="start"/> on its line, else null.</summary>
     internal static SourcePos? OnLineOf(SourcePos start, SourcePos? end) =>
@@ -135,18 +135,18 @@ public sealed class CompileError(SourcePos pos, Message message) : Exception($"{
 public abstract record ErrorReason;
 
 /// <summary>A name that is not declared.</summary>
-public sealed record NotDeclared(string Name) : ErrorReason;
+internal sealed record NotDeclared(string Name) : ErrorReason;
 
 /// <summary>A constant that does not fit in the type it is given.</summary>
-public sealed record DoesNotFit(long Value) : ErrorReason;
+internal sealed record DoesNotFit(long Value) : ErrorReason;
 
 /// <summary>No program area, or no RAM for the variables, has room for what the layout places: another layout may fit.</summary>
-public sealed record AreasFull : ErrorReason;
+internal sealed record AreasFull : ErrorReason;
 
 /// <summary>A fixed-address variable overlaps what the layout placed (the program, its variables, an overlay): another layout may not.</summary>
-public sealed record OverlapsPlaced : ErrorReason;
+internal sealed record OverlapsPlaced : ErrorReason;
 
-public enum TokenKind
+internal enum TokenKind
 {
     Identifier, Number, Newline, Eof,
     /// <summary>Where the lexer found an error and skipped the rest of the line (spec 13): no rule accepts it.</summary>
@@ -177,7 +177,7 @@ public enum TokenKind
 /// <param name="Start">Where the token starts in the source text, as an offset; with a prefix, at the prefix.</param>
 /// <param name="End">Where it ends: the offset after its last character (after the closing quote of a literal).</param>
 /// <param name="Doc">The <c>///</c> comment lines right before the token, with no blank line between, or null (spec 2).</param>
-public readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, DocComment? Doc = null)
+internal readonly record struct Token(TokenKind Kind, string Text, long Value, SourcePos Pos, string? Encoding = null, int Start = 0, int End = 0, DocComment? Doc = null)
 {
     public override string ToString() => Kind == TokenKind.Identifier || Kind == TokenKind.Number ? Text : Kind.ToString();
 
@@ -185,7 +185,7 @@ public readonly record struct Token(TokenKind Kind, string Text, long Value, Sou
     public SourcePos EndPos => Pos with { Column = Pos.Column + (End - Start) };
 }
 
-public static class Lexer
+internal static class Lexer
 {
     /// <summary>
     /// An escape such as <c>\$93</c> or <c>\0</c> stands for a byte that is not encoded. In the text

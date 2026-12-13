@@ -17,7 +17,7 @@ namespace Grousy.Compiler.Tools;
 /// <see cref="Buttons"/> gives them for a frame. Not modelled: rendering, sprite 0 hits, sprite overflow,
 /// sound, other timing within a frame.
 /// </summary>
-public sealed class NesBus : IBus
+internal sealed class NesBus : IBus
 {
     /// <summary>CPU cycles in one NTSC frame.</summary>
     public const int FrameCycles = 29_781;

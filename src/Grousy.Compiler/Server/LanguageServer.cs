@@ -4,7 +4,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Server;
 
 /// <summary>Positions, ranges and URIs as the Language Server Protocol writes them: lines and characters from 0.</summary>
-public static class Lsp
+internal static class Lsp
 {
     public static JsonObject Position(SourcePos pos) => new() { ["line"] = Math.Max(0, pos.Line - 1), ["character"] = Math.Max(0, pos.Column - 1) };
     public static JsonObject Range(SourcePos start, SourcePos end) => new() { ["start"] = Position(start), ["end"] = Position(end) };
@@ -26,15 +26,26 @@ public static class Lsp
 /// goes to <paramref name="send"/>. Checks run on a timer, or, with a check delay below 0 (tests), only in
 /// <see cref="RunPendingChecks"/>.
 /// </summary>
-public sealed class LanguageServer(Action<JsonObject> send, string libraryDirectory)
+public sealed class LanguageServer
 {
     /// <summary>How long after the last change a check starts (spec 13: about 300 ms).</summary>
-    public const int DefaultCheckDelay = 300;
+    internal const int DefaultCheckDelay = 300;
+
+    /// <param name="send">Takes each message the server sends.</param>
+    /// <param name="libraryDirectory">The standard library's folder.</param>
+    internal LanguageServer(Action<JsonObject> send, string libraryDirectory)
+    {
+        this.send = send;
+        _workspace = new(libraryDirectory);
+    }
+
+    /// <summary>Takes each message the server sends.</summary>
+    private readonly Action<JsonObject> send;
 
     private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly object _gate = new();
-    private readonly Workspace _workspace = new(libraryDirectory);
+    private readonly Workspace _workspace;
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
     private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
@@ -44,7 +55,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     private Timer? _timer;
 
     /// <summary><c>exit</c> came: the server stops reading.</summary>
-    public bool Exited { get; private set; }
+    internal bool Exited { get; private set; }
 
     /// <summary>Reads messages from <paramref name="rpc"/> until <c>exit</c> or the end of the input.</summary>
     public static int Run(Stream input, Stream output, string libraryDirectory)
@@ -67,7 +78,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         return 0;
     }
 
-    public void Handle(JsonObject message)
+    internal void Handle(JsonObject message)
     {
         lock (_gate)
         {
@@ -91,7 +102,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     }
 
     /// <summary>Runs the checks that changes asked for, now.</summary>
-    public void RunPendingChecks()
+    internal void RunPendingChecks()
     {
         lock (_gate)
         {

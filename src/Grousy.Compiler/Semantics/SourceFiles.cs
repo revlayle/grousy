@@ -6,7 +6,7 @@ namespace Grousy.Compiler.Semantics;
 /// for each compile or check and passes it to the loader and the checker.
 /// </summary>
 /// <param name="openFile">The text of a module open in an editor, by its full path; null for a file that is not open. Null: every file is read from disk.</param>
-public sealed class SourceFiles(Func<string, string?>? openFile = null)
+internal sealed class SourceFiles(Func<string, string?>? openFile = null)
 {
     /// <summary>Whether the module at <paramref name="path"/> is open in an editor.</summary>
     public bool IsOpen(string path) => openFile?.Invoke(Path.GetFullPath(path)) is not null;

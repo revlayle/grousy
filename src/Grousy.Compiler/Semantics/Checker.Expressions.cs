@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Expressions: operators, pointers, addresses and calls.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     // ---------- Expressions ----------
 

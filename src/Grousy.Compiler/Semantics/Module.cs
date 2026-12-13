@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>One source file: the program's main file, or a module loaded with <c>import</c>.</summary>
-public sealed class Module
+internal sealed class Module
 {
     /// <summary>The name used to import it; empty for the main file.</summary>
     public required string Name { get; init; }
@@ -41,7 +41,7 @@ public sealed class Module
 }
 
 /// <summary>Loads the main file and every module it imports, directly or through other modules.</summary>
-public static class ModuleLoader
+internal static class ModuleLoader
 {
     /// <returns>All files, each module before the files that import it; the main file is last.</returns>
     /// <param name="errors">Takes every error, and the loader goes on without a module it cannot load (spec 13). Null: the first error is thrown.</param>

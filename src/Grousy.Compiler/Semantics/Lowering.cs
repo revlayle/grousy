@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Replaces every checked expression that has a <see cref="Expr.Lowered"/> form with that form.</summary>
-public static class Lowering
+internal static class Lowering
 {
     public static void Apply(Stmt stmt)
     {

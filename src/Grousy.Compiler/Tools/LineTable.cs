@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Tools;
 /// the <c>.lines</c> file, and with the cycles measured in a run, the profile of <c>grousy run</c> and
 /// <c>grousy bench</c>.
 /// </summary>
-public static class LineTable
+internal static class LineTable
 {
     /// <summary>
     /// One source line, or one section's code with no source line (<see cref="Line"/> null, such as
@@ -18,7 +18,7 @@ public static class LineTable
     /// add to it. <see cref="Executed"/> is the cycles the line's instructions took in a run, and
     /// <see cref="Runs"/> how often its first instruction ran.
     /// </summary>
-    public sealed record Row(string File, int? Line, string Source, int Bytes, int Instructions, int Cycles, bool MoreCycles,
+    internal sealed record Row(string File, int? Line, string Source, int Bytes, int Instructions, int Cycles, bool MoreCycles,
         IReadOnlyList<AddressRange> Addresses, long? Executed = null, long? Runs = null);
 
     /// <param name="mainFile">The name shown for the main file's lines.</param>
@@ -84,7 +84,7 @@ public static class LineTable
 }
 
 /// <summary>How often the instruction at each place (<see cref="CodePlace"/>: an address, with its bank) ran, and the cycles it took, in a run of the emulator.</summary>
-public sealed class Profile
+internal sealed class Profile
 {
     private readonly Dictionary<int, long> _runs = [];
     private readonly Dictionary<int, long> _cycles = [];

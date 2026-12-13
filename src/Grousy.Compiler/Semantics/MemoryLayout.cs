@@ -15,7 +15,7 @@ public readonly record struct AddressRange(int First, int Last)
 /// What the program may use of the machine's memory: the platform's default map, changed by the main
 /// file's <c>memory</c> block (spec 8.4).
 /// </summary>
-public sealed class MemoryLayout
+internal sealed class MemoryLayout
 {
     /// <summary>Areas for code, data and variables, in the order the compiler fills them.</summary>
     public List<AddressRange> Program { get; private init; } = [];

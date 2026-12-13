@@ -9,7 +9,7 @@ namespace Grousy.Compiler.CompileTime;
 /// table's initial value or one generator call in assembly. A tree-walking interpreter, so that errors
 /// can name the position, the call chain and the step count.
 /// </summary>
-public sealed partial class Interpreter
+internal sealed partial class Interpreter
 {
     /// <summary>Statements run plus loop passes, for each top-level evaluation (spec 4.1).</summary>
     public const long StepLimit = 10_000_000;
@@ -890,7 +890,7 @@ public sealed partial class Interpreter
 }
 
 /// <summary>The compile-time types written in a const fn (spec 4.1).</summary>
-public static class Types
+internal static class Types
 {
     /// <summary>
     /// <c>int</c>, <c>real</c>, <c>bool</c>, <c>label</c> or an array of them. A runtime type is an error

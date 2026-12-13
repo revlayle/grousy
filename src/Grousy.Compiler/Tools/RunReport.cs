@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Tools;
 /// (<c>score</c>, <c>main.count</c>) or a name with a byte count (<c>table:4</c>). Addresses may be
 /// decimal or start with <c>$</c>.
 /// </summary>
-public sealed record MemoryDump(string What, int Address, int Size, VariableInfo? Variable)
+internal sealed record MemoryDump(string What, int Address, int Size, VariableInfo? Variable)
 {
     public static MemoryDump Parse(string text, CompileResult program)
     {
@@ -63,7 +63,7 @@ public sealed record MemoryDump(string What, int Address, int Size, VariableInfo
 }
 
 /// <summary>The text and JSON output of <c>grousy run</c>.</summary>
-public static class RunReport
+internal static class RunReport
 {
     public static string Text(RunResult run, IReadOnlyList<MemoryDump> dumps, bool screen, IReadOnlyList<LineTable.Row>? profile)
     {

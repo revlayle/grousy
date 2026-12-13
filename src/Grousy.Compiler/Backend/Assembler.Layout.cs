@@ -7,7 +7,7 @@ using Encoder = Grousy.Cpu.Encoder;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>One assembly (<see cref="Assembly"/>): layout, the variables' place, and encoding with the listing.</summary>
-public static partial class Assembler
+internal static partial class Assembler
 {
     /// <summary>
     /// One call of <see cref="Assemble"/>. The fields are what its steps share: the slots and sections, and

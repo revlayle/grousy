@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Syntax;
 /// parser compares a token with one only through <see cref="Is"/>, so renaming a word or adding one is a
 /// line here (review code-quality-syntax 21).
 /// </summary>
-public static class Word
+internal static class Word
 {
     public const string Memory = "memory", Cartridge = "cartridge", Encoding = "encoding", Default = "default",
         Target = "target",
@@ -21,9 +21,9 @@ public static class Word
 }
 
 /// <summary>The kinds of a memory block's lines (spec 8.1), written in lower case.</summary>
-public enum MemoryKind { Program, Zeropage, Reserved, Region, Volatile, Overlay, Bank, Chr }
+internal enum MemoryKind { Program, Zeropage, Reserved, Region, Volatile, Overlay, Bank, Chr }
 
-public static class MemoryKinds
+internal static class MemoryKinds
 {
     /// <summary>The kind as written in the memory block.</summary>
     public static string Word(this MemoryKind kind) => kind.ToString().ToLowerInvariant();
@@ -46,7 +46,7 @@ public static class MemoryKinds
     }
 }
 
-public static class Registers
+internal static class Registers
 {
     /// <summary>
     /// The register or flag <paramref name="text"/> names (spec 7): after <c>using</c> and <c>keeps</c>, A, X, Y,

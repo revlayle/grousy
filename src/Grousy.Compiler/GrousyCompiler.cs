@@ -85,12 +85,22 @@ public enum WarningMode { Report, Off, AsErrors }
 /// What the checks found (<see cref="GrousyCompiler.Check"/>), without building: the files as parsed and
 /// declared, also when they have errors, and every error and warning.
 /// </summary>
-/// <param name="Modules">The main file (last) and the modules it imports, with their syntax trees and scopes; empty if the main file could not be loaded.</param>
-/// <param name="Program">The checked program, or null when there are errors.</param>
-/// <param name="All">The errors and warnings, sorted by place (spec 13).</param>
-/// <param name="MoreNotReported"><c>--max-errors</c> stopped the checks: more errors were not reported.</param>
-public sealed record CheckResult(IReadOnlyList<Module> Modules, CheckedProgram? Program, IReadOnlyList<CompileError> All, bool MoreNotReported)
+public sealed record CheckResult
 {
+    internal CheckResult(IReadOnlyList<Module> modules, CheckedProgram? program, IReadOnlyList<CompileError> all, bool moreNotReported) =>
+        (Modules, Program, All, MoreNotReported) = (modules, program, all, moreNotReported);
+
+    /// <summary>
+    /// The main file (last) and the modules it imports, with their syntax trees and scopes; empty if the main file could not be loaded.
+    /// Internal, as the syntax tree is: for the language server (architecture review finding 12).
+    /// </summary>
+    internal IReadOnlyList<Module> Modules { get; }
+    /// <summary>The checked program, or null when there are errors. Internal, as the symbols are: for the language server.</summary>
+    internal CheckedProgram? Program { get; }
+    /// <summary>The errors and warnings, sorted by place (spec 13).</summary>
+    public IReadOnlyList<CompileError> All { get; }
+    /// <summary><c>--max-errors</c> stopped the checks: more errors were not reported.</summary>
+    public bool MoreNotReported { get; }
     public IReadOnlyList<CompileError> Errors => All.Where(e => !e.IsWarning).ToList();
     public IReadOnlyList<CompileError> Warnings => All.Where(e => e.IsWarning).ToList();
     /// <summary>The checks found no error. The build may still find one (allocation, code generation, layout): see <see cref="GrousyCompiler.Check"/>.</summary>

@@ -4,7 +4,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Syntax;
 
 /// <summary>Declarations: the program, memory blocks, structs, variables, constants, functions and types.</summary>
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     // ---------- Declarations ----------
 

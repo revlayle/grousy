@@ -3,7 +3,7 @@ using Grousy.Cpu;
 
 namespace Grousy.Compiler.Semantics;
 
-public sealed class CheckedProgram(
+internal sealed class CheckedProgram(
     List<Module> modules, List<VariableSymbol> globals, List<FunctionSymbol> functions, FunctionSymbol main)
 {
     /// <summary>The main file and the modules it imports.</summary>
@@ -33,7 +33,7 @@ public sealed class CheckedProgram(
 /// Resolves names, assigns types, folds constants and builds the call graph.
 /// Reports the first error as a <see cref="CompileError"/>.
 /// </summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>The built-in functions (spec 6.5, 6.6), which no declaration may be named: one list for every check (review code-quality-semantics 20).</summary>
     internal static readonly IReadOnlySet<string> BuiltinNames = new HashSet<string> { "addr", "len", "sizeof", "offset", "include_bytes" };

@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>Conditions and comparisons, compiled to jumps.</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     // ---------- Conditions ----------
 

@@ -3,9 +3,9 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary><see cref="IntLiteral"/> is a number literal that has not yet taken a type from its context.</summary>
-public enum TypeKind { Error, Void, U8, I8, U16, I16, Bool, Array, Ptr, Struct, IntLiteral }
+internal enum TypeKind { Error, Void, U8, I8, U16, I16, Bool, Array, Ptr, Struct, IntLiteral }
 
-public sealed class GrousyType
+internal sealed class GrousyType
 {
     public static readonly GrousyType Error = new(TypeKind.Error);
     public static readonly GrousyType Void = new(TypeKind.Void);
@@ -82,9 +82,9 @@ public sealed class GrousyType
 }
 
 /// <summary>A CPU register, register pair or flag named by <c>using</c>.</summary>
-public enum Register { A, X, Y, AX, AY, XY, Carry, Zero, Negative, Overflow }
+internal enum Register { A, X, Y, AX, AY, XY, Carry, Zero, Negative, Overflow }
 
-public static class RegisterExtensions
+internal static class RegisterExtensions
 {
     /// <summary>True if <paramref name="reg"/> is or contains <paramref name="part"/>: AX uses A and X.</summary>
     public static bool Uses(this Register reg, Register part) => reg switch
@@ -96,7 +96,7 @@ public static class RegisterExtensions
     };
 }
 
-public abstract class Symbol(string name, SourcePos pos)
+internal abstract class Symbol(string name, SourcePos pos)
 {
     public string Name { get; } = name;
     public SourcePos Pos { get; } = pos;
@@ -108,7 +108,7 @@ public abstract class Symbol(string name, SourcePos pos)
     public string? OverlayUnit => Module?.Unit;
 }
 
-public sealed class ConstSymbol(string name, SourcePos pos, GrousyType type, long value) : Symbol(name, pos)
+internal sealed class ConstSymbol(string name, SourcePos pos, GrousyType type, long value) : Symbol(name, pos)
 {
     public GrousyType Type { get; } = type;
     public long Value { get; } = value;
@@ -124,10 +124,10 @@ public sealed class ConstSymbol(string name, SourcePos pos, GrousyType type, lon
 /// A name whose declaration had an error, which was reported (spec 13). It accepts every use:
 /// looking it up stops the statement with no error of its own.
 /// </summary>
-public sealed class ErrorSymbol(string name, SourcePos pos) : Symbol(name, pos);
+internal sealed class ErrorSymbol(string name, SourcePos pos) : Symbol(name, pos);
 
 /// <summary>A <c>const fn</c> (spec 4.1): run by the compile-time interpreter, never compiled.</summary>
-public sealed class ConstFnSymbol(string name, SourcePos pos, FnDecl declaration) : Symbol(name, pos)
+internal sealed class ConstFnSymbol(string name, SourcePos pos, FnDecl declaration) : Symbol(name, pos)
 {
     public FnDecl Declaration { get; } = declaration;
     public List<(string Name, CompileTime.CtType Type)> Parameters { get; } = [];
@@ -138,9 +138,9 @@ public sealed class ConstFnSymbol(string name, SourcePos pos, FnDecl declaration
 }
 
 /// <summary>A field of a struct: its type and its offset from the start of the struct.</summary>
-public sealed record StructField(string Name, SourcePos Pos, GrousyType Type, int Offset);
+internal sealed record StructField(string Name, SourcePos Pos, GrousyType Type, int Offset);
 
-public sealed class StructSymbol(string name, SourcePos pos, StructDecl declaration) : Symbol(name, pos)
+internal sealed class StructSymbol(string name, SourcePos pos, StructDecl declaration) : Symbol(name, pos)
 {
     public StructDecl Declaration { get; } = declaration;
     /// <summary>Filled when the struct is laid out.</summary>
@@ -154,7 +154,7 @@ public sealed class StructSymbol(string name, SourcePos pos, StructDecl declarat
     public StructField? Field(string name) => Fields.FirstOrDefault(f => f.Name == name);
 }
 
-public enum PlaceKind
+internal enum PlaceKind
 {
     /// <summary>In a variable: <see cref="StructPlace.Base"/> + offset.</summary>
     Memory,
@@ -174,11 +174,11 @@ public enum PlaceKind
 }
 
 /// <summary>Where a struct (or an array field of one) is: <see cref="Offset"/> is the byte offset inside the record.</summary>
-public sealed record StructPlace(PlaceKind Kind, int Offset, VariableSymbol? Base = null, Syntax.Expr? Index = null, Syntax.Expr? Pointer = null);
+internal sealed record StructPlace(PlaceKind Kind, int Offset, VariableSymbol? Base = null, Syntax.Expr? Index = null, Syntax.Expr? Pointer = null);
 
-public enum VariableKind { Global, Local, Parameter, Temp }
+internal enum VariableKind { Global, Local, Parameter, Temp }
 
-public sealed class VariableSymbol(string name, SourcePos pos, GrousyType type, VariableKind kind, FunctionSymbol? owner)
+internal sealed class VariableSymbol(string name, SourcePos pos, GrousyType type, VariableKind kind, FunctionSymbol? owner)
     : Symbol(name, pos)
 {
     public GrousyType Type { get; } = type;
@@ -286,7 +286,7 @@ public sealed class VariableSymbol(string name, SourcePos pos, GrousyType type, 
     public override string ToString() => QualifiedName;
 }
 
-public sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, pos)
+internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, pos)
 {
     public List<VariableSymbol> Parameters { get; } = [];
     public GrousyType ReturnType { get; set; } = GrousyType.Void;
@@ -335,7 +335,7 @@ public sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, po
 }
 
 /// <summary>Which bytes of an address an initial value holds: both, or <c>.lo</c> / <c>.hi</c> alone.</summary>
-public enum AddressPart { Word, Low, High }
+internal enum AddressPart { Word, Low, High }
 
 /// <summary>
 /// An address in a global's initial value, filled in when the program is placed (spec 4): of a
@@ -343,7 +343,7 @@ public enum AddressPart { Word, Low, High }
 /// with a field's offset in <see cref="Offset"/>), plus <see cref="Offset"/>. <see cref="Index"/> is
 /// the first byte in <see cref="VariableSymbol.InitialBytes"/>, which is two bytes for a word, one for a half.
 /// </summary>
-public sealed record AddressFill(int Index, FunctionSymbol? Function, VariableSymbol? Variable, int Offset, AddressPart Part)
+internal sealed record AddressFill(int Index, FunctionSymbol? Function, VariableSymbol? Variable, int Offset, AddressPart Part)
 {
     public string Name => Function?.Name ?? Variable!.QualifiedName;
 }

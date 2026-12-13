@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Function bodies: statements, assignments, loops and match.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     // ---------- Function bodies ----------
 

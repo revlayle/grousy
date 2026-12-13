@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>Pointers, calls and assembly blocks.</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     // ---------- Pointers: p[i] with (zp),y ----------
 

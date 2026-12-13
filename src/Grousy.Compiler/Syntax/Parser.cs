@@ -3,7 +3,7 @@ using Grousy.Cpu;
 
 namespace Grousy.Compiler.Syntax;
 
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     private readonly List<Token> _tokens;
     private int _pos;

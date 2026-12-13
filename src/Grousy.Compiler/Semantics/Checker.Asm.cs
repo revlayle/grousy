@@ -5,7 +5,7 @@ using static Grousy.Cpu.AddressingMode;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Assembly blocks: operands, addressing modes, and what each block reads and changes.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     private void CheckAsm(AsmStmt block)
     {

@@ -34,7 +34,7 @@ public sealed record PlacedInstruction(int Address, int Size, string Text, int C
 /// A place in the program's code: an address, and for code in a bank (spec 8.5) the bank, since banks
 /// share their addresses. The emulator's index check, profile and function entries are keyed by place.
 /// </summary>
-public static class CodePlace
+internal static class CodePlace
 {
     /// <summary>The address, with the bank above its 16 bits; the address alone outside banks (<paramref name="bank"/> -1).</summary>
     public static int Of(int address, int bank) => bank < 0 ? address : (bank + 1) << 16 | address;
@@ -56,7 +56,7 @@ public static class CodePlace
 /// </summary>
 public sealed record CheckedIndex(int Base, bool UsesY, bool ZeroPage, int First, IndexCheck Check);
 
-public sealed class AssembledCode(
+internal sealed class AssembledCode(
     List<(int Address, byte[] Bytes)> segments, string listing, List<PlacedSection> sections, List<PlacedArea> areas, List<PlacedVariables> variables,
     Dictionary<string, List<(int Address, byte[] Bytes)>> overlays, List<PlacedInstruction> instructions)
 {
@@ -75,14 +75,14 @@ public sealed class AssembledCode(
 
 /// <summary>Where a block of variables (<see cref="Reserve"/>) was placed.</summary>
 /// <param name="After">Where its area's used bytes ended before it: the bytes from there to <paramref name="Range"/> are padding.</param>
-public sealed record PlacedVariables(Reserve Block, AddressRange Range, int After);
+internal sealed record PlacedVariables(Reserve Block, AddressRange Range, int After);
 
 /// <summary>
 /// The built-in assembler. Places sections in the program areas (a section never crosses from one
 /// area into another), picks zero-page addressing where possible, turns out-of-range branches into an
 /// inverted branch over a <c>jmp</c>, and encodes.
 /// </summary>
-public static partial class Assembler
+internal static partial class Assembler
 {
     /// <summary>
     /// Inside the layout: the variables were to start at a place in a page or at an alignment (<see cref="Reserve.Modulus"/>),

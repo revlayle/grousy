@@ -10,7 +10,7 @@ namespace Grousy.Compiler.Backend;
 /// Generates instructions for each function. Variables are referred to symbolically; their
 /// addresses are assigned afterwards by the <see cref="Allocator"/>.
 /// </summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>A two-byte location in memory: <see cref="Var"/> + <see cref="Offset"/>.</summary>
     private readonly record struct Loc(VariableSymbol Var, int Offset = 0)

@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Placement with '@' (spec 4): zero page, an alignment, an address, a region or chr area, with an offset.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     private void ApplyPlacement(VarDecl decl, VariableSymbol v, bool allowAddress)
     {

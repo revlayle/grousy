@@ -13,7 +13,7 @@ namespace Grousy.Compiler.Backend;
 /// cached. Labels in a function's code are only used inside it (assembly labels are local to their
 /// block), so the whole function can be analysed at once.
 /// </summary>
-public static partial class Optimizer
+internal static partial class Optimizer
 {
     /// <param name="instructions">The target CPU's instructions: a change uses only modes it has.</param>
     /// <param name="startsProgram">The function is main, entered once just after the startup code cleared memory.</param>

@@ -6,7 +6,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>Register contents (redundant loads and transfers), and bit test and shift.</summary>
-public static partial class Optimizer
+internal static partial class Optimizer
 {
     // ---------- Register contents ----------
 

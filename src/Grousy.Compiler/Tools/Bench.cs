@@ -6,7 +6,7 @@ namespace Grousy.Compiler.Tools;
 /// <summary>One way of writing the code: a source file, or a snippet put into <c>main</c> after shared declarations.</summary>
 /// <param name="DeclarationLines">For a snippet, the number of lines of each <c>--decl</c>, in order; null for a file.</param>
 /// <param name="SnippetLines">For a snippet, its number of lines.</param>
-public sealed record BenchVariant(string Name, string Source, string? Path, IReadOnlyList<int>? DeclarationLines = null, int SnippetLines = 0)
+internal sealed record BenchVariant(string Name, string Source, string? Path, IReadOnlyList<int>? DeclarationLines = null, int SnippetLines = 0)
 {
     /// <summary><c>--decl</c> lines, then <c>fn main() {</c>, the snippet and <c>}</c>.</summary>
     public static BenchVariant Snippet(string name, IReadOnlyList<string> declarations, string code)
@@ -42,7 +42,7 @@ public sealed record BenchVariant(string Name, string Source, string? Path, IRea
 /// program's own globals with the addresses the compiler chose. <see cref="IndexErrors"/> are the
 /// index check's errors (a snippet's lines are its own); a variant with any fails.
 /// </summary>
-public sealed record BenchResult(
+internal sealed record BenchResult(
     string Variant, Diagnostic? Error, string Function, int ProgramBytes, int FunctionBytes, long Calls, long Cycles,
     bool Returned, string Stop, IReadOnlyList<VariableInfo> Memory, IReadOnlyList<(string What, string Value)> Results,
     IReadOnlyList<IndexError> IndexErrors)
@@ -69,7 +69,7 @@ public sealed record BenchResult(
 }
 
 /// <summary><c>grousy bench</c>: compiles and runs each variant and compares bytes, cycles and memory.</summary>
-public static class Bench
+internal static class Bench
 {
     /// <param name="maxErrors">Stop compiling after this many errors (<c>--max-errors</c>); null for no limit.</param>
     /// <param name="platform">The target (<c>--target</c>); the C64 if null.</param>

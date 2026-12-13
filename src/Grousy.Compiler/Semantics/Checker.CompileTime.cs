@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Semantics;
 /// <c>const fn</c> and the rest of compile-time evaluation (spec 4.1): declaring const fns, running
 /// compile-time expressions in the interpreter, and turning their values into constants and table bytes.
 /// </summary>
-public sealed partial class Checker : ICompileTimeHost
+internal sealed partial class Checker : ICompileTimeHost
 {
     /// <summary>Values of compile-time expressions already evaluated, so a value is computed once.</summary>
     private readonly Dictionary<Expr, CtValue> _ctValues = [];

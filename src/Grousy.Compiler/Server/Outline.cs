@@ -4,7 +4,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Server;
 
 /// <summary>The document outline (spec 13, M28b): each declaration of a file, from its current text as far as it parses.</summary>
-public static class Outline
+internal static class Outline
 {
     // The Language Server Protocol's SymbolKind numbers.
     private const int Module = 2, Field = 8, Enum = 10, Function = 12, Variable = 13, Constant = 14, Struct = 23;

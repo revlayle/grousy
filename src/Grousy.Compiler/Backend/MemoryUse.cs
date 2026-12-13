@@ -3,7 +3,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>Where an instruction reads or writes memory.</summary>
-public enum MemoryTarget
+internal enum MemoryTarget
 {
     /// <summary>Nowhere: the mode names no memory (<c>asl a</c>, <c>lda #1</c>), or the instruction does not touch what it names (<c>jmp</c>, <c>jsr</c>).</summary>
     None,
@@ -30,7 +30,7 @@ public enum MemoryTarget
 /// The variable operand: the byte or array of <see cref="MemoryTarget.Byte"/> and <see cref="MemoryTarget.Element"/>,
 /// the pointer of <see cref="MemoryTarget.Pointer"/> (read whole with <c>(zp,x)</c>, else its two bytes).
 /// </param>
-public readonly record struct MemoryUse(bool Reads, bool Writes, MemoryTarget Target, VarOperand? Operand)
+internal readonly record struct MemoryUse(bool Reads, bool Writes, MemoryTarget Target, VarOperand? Operand)
 {
     public static MemoryUse Of(Instr i)
     {

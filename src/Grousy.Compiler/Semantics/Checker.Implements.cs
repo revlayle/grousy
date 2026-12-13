@@ -6,9 +6,9 @@ namespace Grousy.Compiler.Semantics;
 /// One entry of an overlay's interface table (<c>import level1 @ levels implements level_api</c>, spec 8.5):
 /// a <c>jmp</c> at <paramref name="Routine"/>'s address, in <paramref name="Module"/>'s file, to <paramref name="Function"/>.
 /// </summary>
-public sealed record Implementation(Module Module, Module Interface, string Name, FunctionSymbol Routine, FunctionSymbol Function);
+internal sealed record Implementation(Module Module, Module Interface, string Name, FunctionSymbol Routine, FunctionSymbol Function);
 
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>
     /// The <c>implements</c> lists of the imports (spec 8.5): for each interface, one function of the module

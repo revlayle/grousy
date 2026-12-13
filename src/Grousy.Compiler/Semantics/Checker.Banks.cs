@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Bank switching (spec 8.5, 12.2): the bank numbers of imports, and the board's own library module.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>The number in <c>import m @ area[n]</c>: a constant, one of the board's switchable banks.</summary>
     private int BankNumber(ImportDecl import)

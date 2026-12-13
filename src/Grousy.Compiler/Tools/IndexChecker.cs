@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Tools;
 /// One index outside its array, or <c>indexed match</c> value outside its span, seen in a run: the
 /// first time an instruction did it (<see cref="Cycle"/>), and how often it did (<see cref="Count"/>).
 /// </summary>
-public sealed record IndexError(string File, int? Line, string Source, string Message, long Cycle)
+internal sealed record IndexError(string File, int? Line, string Source, string Message, long Cycle)
 {
     public int Count { get; set; } = 1;
 
@@ -22,7 +22,7 @@ public sealed record IndexError(string File, int? Line, string Source, string Me
 /// asm blocks are not checked. Nothing is added to the program, so it runs the same either way.
 /// </summary>
 /// <param name="placeOf">The place (<see cref="CodePlace"/>) of the instruction at an address, with the bank selected now; null: the address.</param>
-public sealed class IndexChecker(CompileResult program, string mainFile, Func<int, int>? placeOf = null)
+internal sealed class IndexChecker(CompileResult program, string mainFile, Func<int, int>? placeOf = null)
 {
     private readonly Dictionary<int, PlacedInstruction> _checks =
         program.Instructions.Where(i => i.Index is not null).GroupBy(i => i.Place).ToDictionary(g => g.Key, g => g.First());

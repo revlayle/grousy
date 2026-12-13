@@ -4,7 +4,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Syntax;
 
 /// <summary>Expressions, by precedence.</summary>
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     // ---------- Expressions ----------
 

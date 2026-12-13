@@ -1,7 +1,7 @@
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>A function's parameters and return as written in a declaration: <c>n: u8 using A</c>, <c> -> bool using carry</c>.</summary>
-public static class Signature
+internal static class Signature
 {
     public static string Parameters(FunctionSymbol f, Func<GrousyType, string>? typeText = null) =>
         string.Join(", ", f.Parameters.Select(p => $"{p.Name}: {(typeText ?? Text)(p.Type)}" + (p.PassedIn is { } r ? $" using {RegisterText(r)}" : "")));
