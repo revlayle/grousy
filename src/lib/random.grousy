@@ -9,6 +9,7 @@ private var state8: u8 = 1
 private var state16: u16 = 1
 
 /// Set both generators from v. A state of 0 would stay 0, so 0 is replaced by 1.
+/// @param v the new state; any value, 0 included
 fn seed(v: u16) {
     state16 = v
     if v == 0 { state16 = 1 }
@@ -17,6 +18,7 @@ fn seed(v: u16) {
 }
 
 /// The next 8-bit value, 1 to 255. Xorshift with shifts 3, 5, 4: all 255 values come once before the sequence repeats.
+/// @returns 1 to 255, never 0
 asm fn next8() -> u8 {
     lda state8
     asl
@@ -40,6 +42,7 @@ asm fn next8() -> u8 {
 }
 
 /// The next 16-bit value, 1 to 65535. Xorshift with shifts 7, 9, 8: all 65535 values come once before the sequence repeats.
+/// @returns 1 to 65535, never 0
 asm fn next16() -> u16 {
     lda state16+1       // x ^= x << 7
     lsr
@@ -64,6 +67,8 @@ asm fn next16() -> u16 {
 
 /// A value from 0 to n - 1 (0 if n is 0): the high byte of next8() * n. The values are
 /// not exactly equally likely unless n divides 255.
+/// @param n how many values to choose from, 0 to 255
+/// @returns 0 to n - 1, or 0 when n is 0
 fn below(n: u8) -> u8 {
     var p: u16 = math.mul8(next8(), n)
     return p.hi
