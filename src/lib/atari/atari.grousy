@@ -6,137 +6,232 @@
 
 // ---------- OS routines (spec 6.6: called directly in ROM) ----------
 
-const CIOV = $E456              // central I/O
-const SETVBV = $E45C            // set a VBI vector or timer safely
-const XITVBV = $E462            // end of the deferred VBI: pulls Y, X, A, then rti
-const SYSVBV = $E45F            // the OS's frame work, from an immediate VBI handler
+/// The OS's central I/O routine (CIOV).
+const CIOV = $E456
+/// The OS routine that sets a VBI vector or timer safely (SETVBV).
+const SETVBV = $E45C
+/// The end of a deferred VBI handler, which jumps here: pulls Y, X and A, then rti (XITVBV).
+const XITVBV = $E462
+/// The OS's frame work, where an immediate VBI handler jumps when it is done (SYSVBV).
+const SYSVBV = $E45F
 
 // ---------- Hardware registers (volatile: every read and write happens) ----------
 
 /// GTIA at $D000, as written: player-missile graphics, colors, priority, console speaker.
 struct Gtia {
-    hposp: [u8; 4] @ $00            // horizontal position of players 0-3
-    hposm: [u8; 4] @ $04            // ... and of missiles 0-3
-    sizep: [u8; 4] @ $08            // width of players 0-3
+    /// The horizontal positions of players 0-3.
+    hposp: [u8; 4] @ $00
+    /// The horizontal positions of missiles 0-3.
+    hposm: [u8; 4] @ $04
+    /// The widths of players 0-3: 0 normal, 1 double, 3 four times.
+    sizep: [u8; 4] @ $08
+    /// The widths of the missiles, two bits each, missile 0 in bits 0-1.
     sizem: u8 @ $0C
-    grafp: [u8; 4] @ $0D            // player graphics, when not from DMA
+    /// The graphics of players 0-3, when not from DMA.
+    grafp: [u8; 4] @ $0D
+    /// The graphics of the missiles, two bits each, when not from DMA.
     grafm: u8 @ $11
-    colpm: [u8; 4] @ $12            // player and missile colors
-    colpf: [u8; 4] @ $16            // playfield colors 0-3
-    colbk: u8 @ $1A                 // background and border color
-    prior: u8 @ $1B                 // priority and GTIA modes
+    /// The colors of players and missiles 0-3.
+    colpm: [u8; 4] @ $12
+    /// Playfield colors 0-3.
+    colpf: [u8; 4] @ $16
+    /// The background and border color.
+    colbk: u8 @ $1A
+    /// The priority of players and playfield, the fifth player, and the GTIA modes.
+    prior: u8 @ $1B
+    /// Vertical delay: a bit for each player and missile, which then moves down one line.
     vdelay: u8 @ $1C
-    gractl: u8 @ $1D                // player-missile DMA to GTIA, trigger latches
-    hitclr: u8 @ $1E                // any write clears the collisions
-    consol: u8 @ $1F                // console speaker (bit 3)
+    /// Player-missile DMA to GTIA (bit 0 missiles, bit 1 players) and the trigger latches (bit 2).
+    gractl: u8 @ $1D
+    /// Any write clears the collisions.
+    hitclr: u8 @ $1E
+    /// The console speaker (bit 3).
+    consol: u8 @ $1F
 }
+/// GTIA's registers at $D000, as written: atari.gtia.colbk = $94.
 var gtia: Gtia @ $D000
 
 /// GTIA as read: collisions, triggers and console keys.
 struct GtiaIn {
-    mpf: [u8; 4] @ $00              // missile 0-3 to playfield collisions
-    ppf: [u8; 4] @ $04              // player 0-3 to playfield
-    mpl: [u8; 4] @ $08              // missile 0-3 to player
-    ppl: [u8; 4] @ $0C              // player 0-3 to player
-    trig: [u8; 4] @ $10             // joystick triggers: 0 = pressed
-    pal: u8 @ $14                   // bits 1-3: 0 on a PAL machine
-    consol: u8 @ $1F                // console keys, 0 = pressed: bit 0 Start, 1 Select, 2 Option
+    /// Collisions of missiles 0-3 with the playfield.
+    mpf: [u8; 4] @ $00
+    /// Collisions of players 0-3 with the playfield.
+    ppf: [u8; 4] @ $04
+    /// Collisions of missiles 0-3 with players.
+    mpl: [u8; 4] @ $08
+    /// Collisions of players 0-3 with other players.
+    ppl: [u8; 4] @ $0C
+    /// Joystick triggers: 0 = pressed.
+    trig: [u8; 4] @ $10
+    /// Bits 1-3 are 0 on a PAL machine.
+    pal: u8 @ $14
+    /// The console keys, 0 = pressed: bit 0 Start, bit 1 Select, bit 2 Option.
+    consol: u8 @ $1F
 }
+/// GTIA's registers at $D000, as read.
 var gtia_in: GtiaIn @ $D000
 
 /// POKEY at $D200, as written: four sound channels, timers, serial port, keyboard.
 struct Pokey {
-    audf1: u8 @ $00                 // channel 1 frequency divider
-    audc1: u8 @ $01                 // channel 1 distortion (bits 5-7), volume only (bit 4), volume (bits 0-3)
+    /// Channel 1's frequency divider.
+    audf1: u8 @ $00
+    /// Channel 1's distortion (bits 5-7), volume only (bit 4) and volume (bits 0-3).
+    audc1: u8 @ $01
+    /// Channel 2's frequency divider.
     audf2: u8 @ $02
+    /// Channel 2's distortion (bits 5-7), volume only (bit 4) and volume (bits 0-3).
     audc2: u8 @ $03
+    /// Channel 3's frequency divider.
     audf3: u8 @ $04
+    /// Channel 3's distortion (bits 5-7), volume only (bit 4) and volume (bits 0-3).
     audc3: u8 @ $05
+    /// Channel 4's frequency divider.
     audf4: u8 @ $06
+    /// Channel 4's distortion (bits 5-7), volume only (bit 4) and volume (bits 0-3).
     audc4: u8 @ $07
-    audctl: u8 @ $08                // clocks, filters and joined channels
-    stimer: u8 @ $09                // any write restarts the timers
-    skres: u8 @ $0A                 // any write clears the serial status
-    potgo: u8 @ $0B                 // starts the paddle scan
+    /// The channels' clocks, high-pass filters and joined channels.
+    audctl: u8 @ $08
+    /// Any write restarts the timers.
+    stimer: u8 @ $09
+    /// Any write clears the serial status.
+    skres: u8 @ $0A
+    /// Any write starts the paddle scan.
+    potgo: u8 @ $0B
+    /// The serial output byte.
     serout: u8 @ $0D
-    irqen: u8 @ $0E                 // interrupt enable; the OS keeps a copy in POKMSK ($10)
+    /// Interrupts on; the OS keeps a copy in POKMSK ($10).
+    irqen: u8 @ $0E
+    /// Serial port and keyboard control.
     skctl: u8 @ $0F
 }
+/// POKEY's registers at $D200, as written.
 var pokey: Pokey @ $D200
 
 /// POKEY as read.
 struct PokeyIn {
-    pot: [u8; 8] @ $00              // paddle positions
+    /// The paddle positions.
+    pot: [u8; 8] @ $00
+    /// The paddle scan's state, a bit for each paddle.
     allpot: u8 @ $08
-    kbcode: u8 @ $09                // the last key's code
-    random: u8 @ $0A                // a new random byte on each read
+    /// The last key's code.
+    kbcode: u8 @ $09
+    /// A new random byte on each read.
+    random: u8 @ $0A
+    /// The serial input byte.
     serin: u8 @ $0D
-    irqst: u8 @ $0E                 // interrupt status, 0 = pending
+    /// Interrupt status: 0 = pending.
+    irqst: u8 @ $0E
+    /// Serial port and keyboard status.
     skstat: u8 @ $0F
 }
+/// POKEY's registers at $D200, as read.
 var pokey_in: PokeyIn @ $D200
 
 /// PIA at $D300. Port A reads joysticks 0 and 1. Leave PORTB alone (see the top of this file).
 struct Pia {
+    /// Port A: joystick 0 (bits 0-3) and joystick 1 (bits 4-7), 0 = pressed.
     porta: u8 @ $00
+    /// Port B: on the XL/XE it switches memory, so leave it alone.
     portb: u8 @ $01
+    /// Port A's control.
     pactl: u8 @ $02
+    /// Port B's control.
     pbctl: u8 @ $03
 }
+/// The PIA's registers at $D300.
 var pia: Pia @ $D300
 
 /// ANTIC at $D400. Most programs write the OS's shadow registers instead (below), which the OS copies
 /// here every frame; write ANTIC directly from a DLI or with the OS's frame work turned off.
 struct Antic {
-    dmactl: u8 @ $00                // playfield width, DMA for the display list and player-missiles
-    chactl: u8 @ $01                // inverse and upside-down characters
-    dlist: u16 @ $02                // the display list's address
+    /// Playfield width, and DMA for the display list and player-missiles.
+    dmactl: u8 @ $00
+    /// Inverse and upside-down characters.
+    chactl: u8 @ $01
+    /// The display list's address.
+    dlist: u16 @ $02
+    /// Horizontal fine scroll, in color clocks (0-15).
     hscrol: u8 @ $04
+    /// Vertical fine scroll, in scan lines (0-15).
     vscrol: u8 @ $05
-    pmbase: u8 @ $07                // high byte of the player-missile memory
-    chbase: u8 @ $09                // high byte of the character set
-    wsync: u8 @ $0A                 // any write waits for the end of the current scan line
-    vcount: u8 @ $0B                // the scan line counter, divided by two (read)
+    /// The high byte of the player-missile memory.
+    pmbase: u8 @ $07
+    /// The high byte of the character set.
+    chbase: u8 @ $09
+    /// Any write waits for the end of the current scan line.
+    wsync: u8 @ $0A
+    /// The scan line counter, divided by two (read).
+    vcount: u8 @ $0B
+    /// The light pen's horizontal position.
     penh: u8 @ $0C
+    /// The light pen's vertical position.
     penv: u8 @ $0D
-    nmien: u8 @ $0E                 // bit 7 display-list interrupts, bit 6 the vertical blank
-    nmires: u8 @ $0F                // any write clears NMIST, which reads at the same address
+    /// NMIs on: bit 7 display-list interrupts, bit 6 the vertical blank.
+    nmien: u8 @ $0E
+    /// Any write clears NMIST, which reads at the same address.
+    nmires: u8 @ $0F
 }
+/// ANTIC's registers at $D400.
 var antic: Antic @ $D400
 
 // ---------- OS memory ----------
 
-/// Shadow registers: written by the program, copied to the chips by the OS every frame.
-var sdmctl: u8 @ $022F              // -> antic.dmactl; $22 is a normal playfield with the display list
-var sdlst: u16 @ $0230              // -> antic.dlist; use set_display_list to change it
-var gprior: u8 @ $026F              // -> gtia.prior
-var pcolr: [u8; 4] @ $02C0          // -> gtia.colpm
-var color: [u8; 5] @ $02C4          // -> gtia.colpf (0-3) and gtia.colbk (4)
-var chact: u8 @ $02F3               // -> antic.chactl
-var chbas: u8 @ $02F4               // -> antic.chbase
+// Shadow registers: written by the program, copied to the chips by the OS every frame.
+/// Shadow of antic.dmactl; $22 is a normal playfield with the display list.
+var sdmctl: u8 @ $022F
+/// Shadow of antic.dlist; use set_display_list to change it.
+var sdlst: u16 @ $0230
+/// Shadow of gtia.prior.
+var gprior: u8 @ $026F
+/// Shadows of gtia.colpm.
+var pcolr: [u8; 4] @ $02C0
+/// Shadows of gtia.colpf (0-3) and gtia.colbk (4).
+var color: [u8; 5] @ $02C4
+/// Shadow of antic.chactl.
+var chact: u8 @ $02F3
+/// Shadow of antic.chbase.
+var chbas: u8 @ $02F4
 
-/// Controllers and keyboard, read by the OS every frame.
+// Controllers and keyboard, read by the OS every frame.
+/// The paddle positions, read by the OS every frame.
 var paddl: [u8; 8] @ $0270
-var stick: [u8; 4] @ $0278          // joystick directions: bits 0-3 up, down, left, right, 0 = pressed; 15 = centered
+/// Joystick directions, read by the OS every frame: bits 0-3 up, down, left, right, 0 = pressed; 15 =
+/// centered.
+var stick: [u8; 4] @ $0278
+/// Paddle triggers, read by the OS every frame: 0 = pressed.
 var ptrig: [u8; 8] @ $027C
-var strig: [u8; 4] @ $0284          // joystick buttons: 0 = pressed
-var ch: u8 @ $02FC                  // the last key pressed, $FF for none; write $FF to take it
+/// Joystick buttons, read by the OS every frame: 0 = pressed.
+var strig: [u8; 4] @ $0284
+/// The last key pressed, $FF for none; write $FF to take it.
+var ch: u8 @ $02FC
 
-/// Vectors.
-var vdslst: u16 @ $0200             // the display-list interrupt handler; use set_dli
-var vvblki: u16 @ $0222             // the immediate VBI; use set_vbi_immediate
-var vvblkd: u16 @ $0224             // the deferred VBI; use set_vbi
-var dosvec: u16 @ $000A             // where exit() goes
+// Vectors.
+/// The display-list interrupt's vector; use set_dli.
+var vdslst: u16 @ $0200
+/// The immediate VBI's vector; use set_vbi_immediate.
+var vvblki: u16 @ $0222
+/// The deferred VBI's vector; use set_vbi.
+var vvblkd: u16 @ $0224
+/// Where exit() goes.
+var dosvec: u16 @ $000A
 
-/// Clock and screen.
-var rtclok: [u8; 3] @ $0012         // the frame counter, high byte first: rtclok[2] counts every frame
-var atract: u8 @ $004D              // attract mode counter: write 0 to keep the colors from cycling
-var savmsc: u16 @ $0058             // the text screen, where put() and print() write
-var lmargn: u8 @ $0052              // the screen editor's left margin (2 after startup)
-var rmargn: u8 @ $0053              // ... and right margin (39)
-var rowcrs: u8 @ $0054              // the cursor's row
-var colcrs: u16 @ $0055             // ... and column
-var crsinh: u8 @ $02F0              // 1 hides the cursor (from the next character printed)
+// Clock and screen.
+/// The frame counter, high byte first: rtclok[2] counts every frame.
+var rtclok: [u8; 3] @ $0012
+/// The attract mode counter: write 0 to keep the colors from cycling.
+var atract: u8 @ $004D
+/// The text screen's address, where put() and print() write.
+var savmsc: u16 @ $0058
+/// The screen editor's left margin (2 after startup).
+var lmargn: u8 @ $0052
+/// The screen editor's right margin (39 after startup).
+var rmargn: u8 @ $0053
+/// The cursor's row.
+var rowcrs: u8 @ $0054
+/// The cursor's column.
+var colcrs: u16 @ $0055
+/// 1 hides the cursor (from the next character printed).
+var crsinh: u8 @ $02F0
 
 /// I/O control block 0, the screen editor (E:), which the OS opens at startup.
 private var iccom: u8 @ $0342
@@ -296,20 +391,32 @@ private asm fn immediate_entry() {
 // A display list is data: ANTIC reads it every frame. Each byte is an instruction; a mode line may
 // add LMS (followed by the address of its screen memory) and DLI.
 
-const DL_BLANK1 = $00           // 1 blank line; DL_BLANK1 + (n - 1) * 16 for n lines, up to 8
-const DL_BLANK8 = $70           // 8 blank lines
-const DL_JMP = $01              // jump to the address that follows (to cross a 1 KB boundary)
-const DL_JVB = $41              // jump to the address that follows and wait for the vertical blank
-const DL_LMS = $40              // + mode: load the screen memory address that follows
-const DL_DLI = $80              // + instruction: a display-list interrupt at its last line
-const DL_VSCROLL = $20          // + mode: vertical fine scrolling
-const DL_HSCROLL = $10          // + mode: horizontal fine scrolling
+/// A display list instruction: 1 blank line; DL_BLANK1 + (n - 1) * 16 for n lines, up to 8.
+const DL_BLANK1 = $00
+/// A display list instruction: 8 blank lines.
+const DL_BLANK8 = $70
+/// A display list instruction: jump to the address that follows (to cross a 1 KB boundary).
+const DL_JMP = $01
+/// A display list instruction: jump to the address that follows and wait for the vertical blank.
+const DL_JVB = $41
+/// Added to a display list's mode: load the screen memory address that follows.
+const DL_LMS = $40
+/// Added to a display list instruction: a display-list interrupt at its last line.
+const DL_DLI = $80
+/// Added to a display list's mode: vertical fine scrolling.
+const DL_VSCROLL = $20
+/// Added to a display list's mode: horizontal fine scrolling.
+const DL_HSCROLL = $10
 
-/// ANTIC's modes (the OS's graphics mode in brackets).
-const MODE_TEXT = 2             // 40 columns of text, 8 lines a row (0)
-const MODE_TEXT_BIG = 6         // 20 columns of text in 4 colors (1)
-const MODE_TEXT_TALL = 7        // 20 columns, 16 lines a row (2)
-const MODE_PIXELS = $0F         // 320 pixels across, 1 line a row (8)
+// ANTIC's modes (the OS's graphics mode in brackets).
+/// ANTIC mode 2 (the OS's graphics mode 0): 40 columns of text, 8 lines a row.
+const MODE_TEXT = 2
+/// ANTIC mode 6 (the OS's graphics mode 1): 20 columns of text in 4 colors.
+const MODE_TEXT_BIG = 6
+/// ANTIC mode 7 (the OS's graphics mode 2): 20 columns of text, 16 lines a row.
+const MODE_TEXT_TALL = 7
+/// ANTIC mode 15 (the OS's graphics mode 8): 320 pixels across, 1 line a row.
+const MODE_PIXELS = $0F
 
 /// The bytes of screen memory one row of each ANTIC mode takes, at the normal playfield width.
 const fn row_bytes(mode: int) -> int {

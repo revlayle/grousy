@@ -10,11 +10,25 @@ import bcd
 import text
 import text_digits
 
-struct U32 { lo: u16, hi: u16 }
-struct U24 { lo: u16, hi: u8 }
+/// An unsigned 32-bit number: the low 16 bits in lo, the high 16 in hi.
+struct U32 {
+    /// Bits 0-15.
+    lo: u16
+    /// Bits 16-31.
+    hi: u16
+}
 
-/// The remainders of div24 and div32. Read them right after the call.
+/// An unsigned 24-bit number: the low 16 bits in lo, the high 8 in hi.
+struct U24 {
+    /// Bits 0-15.
+    lo: u16
+    /// Bits 16-23.
+    hi: u8
+}
+
+/// The remainder of the last div24. Read it right after the call.
 var remainder24: U24
+/// The remainder of the last div32. Read it right after the call.
 var remainder32: U32
 
 private var wm: [u8; 4]

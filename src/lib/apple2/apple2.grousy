@@ -28,7 +28,9 @@ fn wait(t: u8 using A) @ $FCA8
 
 // ---------- The MLI (ProDOS's machine language interface) ----------
 
+/// The MLI's QUIT command, for mli().
 const MLI_QUIT = $65
+/// The MLI's CLOSE command, for mli().
 const MLI_CLOSE = $CC
 
 /// Make an MLI call: `command` with its parameter list at `parameters`. Returns ProDOS's error code,
@@ -67,12 +69,17 @@ asm fn exit() {
 // $0400 + 128 * (r % 8) + 40 * (r / 8). The 8 bytes after every third row are the "screen holes",
 // which slot cards use. Normal text is the apple2 encoding; codes $00-$3F are inverse, $40-$7F flash.
 
+/// Text page 1's address. Its rows are not in order: TEXT_ROWS has each row's address.
 const TEXT = $0400
 
-var ch: u8 @ $0024                  // the cursor's column
-var cv: u8 @ $0025                  // the cursor's row
-var basl: u16 @ $0028               // the address of the cursor's row, which COUT writes through
-var invflg: u8 @ $0032              // the mask COUT applies to characters: $FF normal, $3F inverse, $7F flashing
+/// The cursor's column (CH).
+var ch: u8 @ $0024
+/// The cursor's row (CV).
+var cv: u8 @ $0025
+/// The address of the cursor's row, which COUT writes through (BASL).
+var basl: u16 @ $0028
+/// The mask COUT applies to characters: $FF normal, $3F inverse, $7F flashing (INVFLG).
+var invflg: u8 @ $0032
 
 /// The address of each row of text page 1.
 data TEXT_ROWS: [u16; 24] = [TEXT + 128 * (r % 8) + 40 * (r / 8) for r in 0..24]
@@ -151,7 +158,9 @@ fn show_hires() { sw_hires = 0 }
 // from the page's start. On a color screen a lone pixel is violet or green by its column; two side by
 // side are white.
 
+/// Hi-res page 1's address.
 const HIRES1 = $2000
+/// Hi-res page 2's address.
 const HIRES2 = $4000
 
 /// The high byte of the page that clear() and plot() draw on: $20 (page 1) or $40 (page 2).
@@ -200,7 +209,8 @@ fn plot(x: u16, y: u8) {
 
 // ---------- Keyboard and speaker ----------
 
-var kbd: u8 @ $C000                 // bit 7 set: a key is waiting; bits 0-6: its code
+/// The keyboard: bit 7 is set when a key is waiting, and bits 0-6 are its code.
+var kbd: u8 @ $C000
 private var kbdstrb: u8 @ $C010     // any access takes the key
 
 /// The waiting key's code with bit 7 set, and take it; 0 if no key is waiting.

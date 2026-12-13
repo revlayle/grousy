@@ -159,6 +159,32 @@ public sealed partial class LspServerTests : IDisposable
         Assert.Contains("import c64", Hover(uri, source, "c64\n"));
     }
 
+    /// <summary>
+    /// The library documents its constants, variables and register fields (decision 2026-12-12), so hover shows their
+    /// text on each machine. The Apple II has no register structs: its registers are variables (apple2.kbd).
+    /// </summary>
+    [Theory]
+    [InlineData("c64", "c64.vic.border = c64.BLACK", "BLACK", "Color 0, black.", "vic.", "The VIC-II's registers at $D000", "border", "The border color (0-15).")]
+    [InlineData("atari", "atari.gtia.colbk = atari.MODE_TEXT; atari.sdmctl = 0", "MODE_TEXT", "ANTIC mode 2", "sdmctl", "Shadow of antic.dmactl", "colbk", "The background and border color.")]
+    [InlineData("apple2", "apple2.invflg = apple2.kbd; var t: u16 = apple2.TEXT", "TEXT", "Text page 1's address.", "invflg", "The mask COUT applies", "kbd", "The keyboard: bit 7 is set")]
+    [InlineData("nes", "nes.ppu.mask = nes.BTN_A", "BTN_A", "Button A,", "ppu.", "The PPU's registers at $2000.", "mask", "PPUMASK: what is drawn")]
+    public void Hover_shows_the_librarys_text_for_constants_variables_and_registers_on_each_machine(
+        string platform, string statement, string constant, string constantDoc, string variable, string variableDoc, string register, string registerDoc)
+    {
+        string source = $$"""
+            default target {{platform}}
+            import {{platform}}
+
+            fn main() {
+                {{statement}}
+            }
+            """;
+        string uri = Open("main.grousy", source);
+        Assert.Contains(constantDoc, Hover(uri, source, constant));
+        Assert.Contains(variableDoc, Hover(uri, source, variable));
+        Assert.Contains(registerDoc, Hover(uri, source, register));
+    }
+
     // ---------- Go to definition ----------
 
     [Fact]

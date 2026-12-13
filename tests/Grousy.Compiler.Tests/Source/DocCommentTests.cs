@@ -101,6 +101,20 @@ public sealed class DocCommentTests
             //! not the module's
             """).ModuleDoc!.Text);
 
+    /// <summary>Top-level order is free (decision 2026-12-12): the module comment may follow the default lines and the memory block too.</summary>
+    [Fact]
+    public void Module_comments_may_follow_the_default_lines_and_the_memory_block() =>
+        Assert.Equal("The game.\nIts main file.", Parser.Parse("""
+            default target c64
+            //! The game.
+            memory { $C000..=$C0FF region buf }
+            import mem
+            default encoding screen
+            //! Its main file.
+            fn main() { }
+            //! not the module's
+            """).ModuleDoc!.Text);
+
     [Fact]
     public void A_file_without_module_lines_has_no_module_comment() =>
         Assert.Null(Parser.Parse("const X = 1\n//! late\n").ModuleDoc);
@@ -253,7 +267,10 @@ public sealed class DocCommentTests
 
     // ---------- The library ----------
 
-    /// <summary>The standard library documents each module with <c>//!</c> and each public function with <c>///</c> (M28a).</summary>
+    /// <summary>
+    /// The standard library documents each module with <c>//!</c>, and each public function (M28a), constant, variable,
+    /// <c>data</c> table, encoding, struct and struct field with <c>///</c> (decision 2026-12-12).
+    /// </summary>
     [Fact]
     public void The_library_uses_doc_comments()
     {
@@ -263,8 +280,21 @@ public sealed class DocCommentTests
             var program = Parser.Parse(File.ReadAllText(path), path);
             string name = Path.GetRelativePath(GrousyCompiler.DefaultLibraryDirectory, path);
             if (program.ModuleDoc is null) missing.Add($"{name}: the module");
-            foreach (var f in program.Functions.Concat(program.ConstFns).Where(f => f.Doc is null && !program.PrivateNames.Contains(f.Name)))
+            bool Public(string n) => !program.PrivateNames.Contains(n);
+            foreach (var f in program.Functions.Concat(program.ConstFns).Where(f => f.Doc is null && Public(f.Name)))
                 missing.Add($"{name}: {f.Name}");
+            foreach (var c in program.Consts.Where(c => c.Doc is null && Public(c.Name)))
+                missing.Add($"{name}: {c.Name}");
+            foreach (var v in program.Globals.Where(v => v.Doc is null && Public(v.Name)))
+                missing.Add($"{name}: {v.Name}");
+            foreach (var e in program.Encodings.Where(e => e.Doc is null && Public(e.Name)))
+                missing.Add($"{name}: {e.Name}");
+            foreach (var st in program.Structs.Where(st => Public(st.Name)))
+            {
+                if (st.Doc is null) missing.Add($"{name}: {st.Name}");
+                foreach (var field in st.Fields.Where(field => field.Doc is null))
+                    missing.Add($"{name}: {st.Name}.{field.Name}");
+            }
         }
         Assert.True(missing.Count == 0, "No doc comment:\n" + string.Join("\n", missing));
     }

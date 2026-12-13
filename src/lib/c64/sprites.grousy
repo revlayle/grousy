@@ -44,23 +44,31 @@ import c64
 
 assert COUNT >= 8 && COUNT <= 64, "sprites.COUNT must be 8 to 64"
 
-/// Flags of a virtual sprite.
+/// A flag of a virtual sprite: it is shown.
 const VISIBLE = 1
+/// A flag of a virtual sprite: it is a multicolor sprite.
 const MULTICOLOR = 2
+/// A flag of a virtual sprite: it is twice as wide.
 const EXPAND_X = 4
 
 /// The distance in lines two sprites on the same hardware sprite must keep: 21 lines of picture
 /// plus 9 for the raster code to write the next one, about 5 sprites' worth.
 const GAP = 30
+/// The raster line of the interrupt at the top of each frame, where the raster code starts.
 const TOP_LINE = 0
 
 // ---------- The virtual sprites (main writes these) ----------
 
-var xpos: [u16; COUNT]              // 0-511; 24 is the left edge of the 40-column screen
-var ypos: [u8; COUNT]               // 50 is the top edge of the screen
-var frame: [u8; COUNT]              // sprite pointer: data at frame * 64 in the VIC bank
+/// Each virtual sprite's x position, 0-511; 24 is the left edge of the 40-column screen.
+var xpos: [u16; COUNT]
+/// Each virtual sprite's y position; 50 is the top edge of the screen.
+var ypos: [u8; COUNT]
+/// Each virtual sprite's picture: its sprite pointer, so the data is at frame * 64 in the VIC bank.
+var frame: [u8; COUNT]
+/// Each virtual sprite's color.
 var color: [u8; COUNT]
-var flags: [u8; COUNT]              // VISIBLE, MULTICOLOR, EXPAND_X
+/// Each virtual sprite's flags: VISIBLE, MULTICOLOR, EXPAND_X.
+var flags: [u8; COUNT]
 
 /// Counts the frames: incremented at the top of each one by the raster code.
 var frames: u8

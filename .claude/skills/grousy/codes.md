@@ -625,9 +625,8 @@ message has one, follows the problem.
 | E0617 | Expected end of statement, found {}. Put each statement on its own line, or separate them with ';' |
 | E0618 | '{}' is imported twice. Remove one of the imports |
 | E0619 | 'private' goes before a declaration (const, var, data, struct or fn); found {}. Write it at the start of the declaration it hides |
-| E0620 | 'import' must be at the top of the file, before other declarations. Move it there |
 | E0621 | 'module' must be the first line of the file, before the imports. Move it there |
-| E0622 | The memory block goes after the imports and constants, before other declarations, and there is only one. Move it there, or join the two blocks |
+| E0622 | A program has one memory block. Join the two blocks |
 | E0623 | 'inline' goes before 'fn', e.g. 'inline fn wait_frame() { ... }'; found {}. Write 'inline fn' or remove 'inline' |
 | E0624 | An inline function needs a body; '@ $addr' declares a routine that is already there. Remove 'inline' or the address |
 | E0625 | An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy. Remove 'interrupt' |

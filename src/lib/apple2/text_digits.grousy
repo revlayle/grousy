@@ -2,7 +2,11 @@
 //! A-F ($C1-$C6), '-' ($AD) and '.' ($AE). COUT prints them, and in screen memory they are normal
 //! text. Replaces lib/text_digits.grousy on the Apple II.
 
+/// The digits 0-9 and A-F in the apple2 encoding: DIGITS[n] is the digit for n.
 data DIGITS = apple2"0123456789ABCDEF"
-const ZERO = $B0                // '0', DIGITS[0]
-const MINUS = $AD               // '-'
-const POINT = $AE               // '.'
+/// The code of '0', DIGITS[0].
+const ZERO = $B0
+/// The code of '-'.
+const MINUS = $AD
+/// The code of '.'.
+const POINT = $AE

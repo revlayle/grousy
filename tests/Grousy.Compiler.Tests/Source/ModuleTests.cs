@@ -228,6 +228,56 @@ public sealed class ModuleTests : TempFolderTest
         Assert.Equal(9, r.U8("v"));
     }
 
+    /// <summary>Top-level order is free (spec 2.2, decision 2026-12-12): imports may follow the declarations.</summary>
+    [Fact]
+    public void Imports_may_come_after_functions()
+    {
+        Write(Src, "util.grousy", Util);
+        Write(Src, "five.grousy", "const FIVE = 5");
+        var r = RunMain("""
+            var a: u8
+            fn main() { a = util.add(7, SIX) + five.FIVE }
+            import util
+            const SIX = 6
+            import five
+            """);
+        Assert.Equal(18, r.U8("a"));
+    }
+
+    /// <summary>The <c>default</c> lines may come first, before the imports, and the memory block last (decision 2026-12-12).</summary>
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void The_default_lines_may_come_first_and_the_memory_block_last()
+    {
+        Write(Src, "util.grousy", Util);
+        var r = RunMain("""
+            default target c64
+            default encoding screen
+            import util
+            var b: [u8; 4] @ buf
+            fn main() { b[1] = util.add(1, 2) }
+            const BASE = $C000
+            memory { BASE..=BASE + $FF region buf }
+            """);
+        Assert.Equal(0xC000, r.Address("b"));
+        Assert.Equal(3, r.Ram.Bytes[0xC001]);
+    }
+
+    /// <summary>A second memory block is still an error, wherever it stands (E0622).</summary>
+    [Fact]
+    public void A_second_memory_block_is_an_error() =>
+        Expect.Message(Assert.ThrowsAny<CompileError>(() => CompileMain("memory { $2000..=$2FFF reserved }\nfn main() { }\nmemory { $3000..=$3FFF reserved }")),
+            3, 1, "A program has one memory block. Join the two blocks");
+
+    /// <summary>The module header still has a fixed place, the file's first line (E0621).</summary>
+    [Fact]
+    public void A_module_header_after_a_declaration_is_an_error()
+    {
+        Write(Src, "late.grousy", "fn f() { }\nmodule late(N: u8 = 1)");
+        Expect.Message(Assert.ThrowsAny<CompileError>(() => CompileMain("import late\nfn main() { late.f() }")),
+            2, 1, "'module' must be the first line of the file, before the imports. Move it there");
+    }
+
     [Fact]
     public void Errors_in_a_module_name_its_file()
     {
@@ -240,7 +290,6 @@ public sealed class ModuleTests : TempFolderTest
 
     [Theory]
     [InlineData("import nothing\nfn main() { }", 1, 8, "Cannot find module 'nothing': there is no nothing.grousy in the library ({dir}lib) or in {dir}src. Check the spelling, or put nothing.grousy next to the importing file")]
-    [InlineData("var x: u8\nimport util\nfn main() { }", 2, 1, "'import' must be at the top of the file, before other declarations. Move it there")]
     [InlineData("import util\nimport util\nfn main() { }", 2, 8, "'util' is imported twice. Remove one of the imports")]
     [InlineData("import 5\nfn main() { }", 1, 8, "Expected a module name after 'import', found '5'")]
     [InlineData("import util\nfn main() { util = 1 }", 2, 13, "'util' is a module; use the names in it as util.name")]

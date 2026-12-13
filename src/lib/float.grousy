@@ -13,7 +13,12 @@
 import bcd
 import text_digits
 
-struct F32 { bytes: [u8; 4] }
+/// A floating-point number in 4 bytes, in the format at the top of this module.
+struct F32 {
+    /// Bytes 0-2: the mantissa, low byte first, with the sign in bit 7 of byte 2. Byte 3: the exponent plus
+    /// $80; $00 means the value is 0.
+    bytes: [u8; 4]
+}
 
 /// Set when a result was too large, a division was by zero, or a conversion to an integer was out of
 /// range. It stays set until the program clears it.

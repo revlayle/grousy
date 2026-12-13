@@ -1,7 +1,11 @@
 //! The codes the library writes numbers with, in ATASCII: 0-9 ($30-$39), the hex letters A-F
 //! ($41-$46), '-' and '.', as atari.print shows them. Replaces lib/text_digits.grousy on the Atari.
 
+/// The digits 0-9 and A-F in ATASCII: DIGITS[n] is the digit for n.
 data DIGITS = atascii"0123456789ABCDEF"
-const ZERO = $30                // '0', DIGITS[0]
-const MINUS = $2D               // '-'
-const POINT = $2E               // '.'
+/// The code of '0', DIGITS[0].
+const ZERO = $30
+/// The code of '-'.
+const MINUS = $2D
+/// The code of '.'.
+const POINT = $2E

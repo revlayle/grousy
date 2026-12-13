@@ -65,12 +65,13 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// A file: the module header, the imports, the constants, the memory block, then the other declarations (spec 2.2, 8.4).
+    /// A file: the module header, then the imports, the memory block, the default lines and the declarations in any order (spec 2.2, 8.4).
     /// After an error in a declaration, its name (if it got that far) is broken, and parsing goes on at the next one (spec 13).
     /// </summary>
     private ProgramSyntax ParseProgram()
     {
         var file = new FileDeclarations();
+        FindImports();
         void Recover(Action parse)
         {
             int from = _pos;
@@ -84,7 +85,7 @@ public sealed partial class Parser
         }
 
         SkipTerminators();
-        // The header and an import are kept when only their line's end is wrong.
+        // The header is kept when only its line's end is wrong.
         if (At(TokenKind.Module)) Recover(() =>
         {
             int from = _pos;
@@ -92,40 +93,14 @@ public sealed partial class Parser
             ExpectEndOfStatement();
         });
         SkipTerminators();
-        while (At(TokenKind.Import))
-        {
-            Recover(() =>
-            {
-                int from = _pos;
-                file.Add(Finish(ParseImport(), from));
-                ExpectEndOfStatement();
-            });
-            SkipTerminators();
-        }
-        // The //! lines before the first declaration that is not the header or an import document the module (spec 2).
-        var moduleLines = _moduleLines.Where(l => l.Pos.Line < Current.Pos.Line).ToList();
-        var moduleDoc = moduleLines.Count == 0 ? null : new DocComment(moduleLines);
-        // Constants may come before the memory block, so its ranges can use them (spec 8.4).
-        while (At(TokenKind.Const))
-        {
-            Recover(() =>
-            {
-                var (from, doc) = (_pos, Current.Doc);
-                file.Add(Finish<Node>(PeekAt(1).Kind == TokenKind.Fn ? ParseConstFnWhole() : ParseConst(), from), doc);
-            });
-            SkipTerminators();
-        }
-        if (IsMemoryBlock())
-        {
-            Recover(() =>
-            {
-                int from = _pos;
-                file.Add(Finish(ParseMemory(), from));
-            });
-            SkipTerminators();
-        }
+        DocComment? moduleDoc = null;
+        bool moduleDocRead = false;
         while (!At(TokenKind.Eof))
         {
+            // The //! lines before the first declaration other than the header, the imports, the memory block
+            // and the default lines document the module (spec 2).
+            if (!moduleDocRead && !(At(TokenKind.Import) || IsMemoryBlock() || IsDefaultTarget() || IsDefaultEncoding()))
+                (moduleDoc, moduleDocRead) = (ModuleDocBefore(Current), true);
             Recover(() =>
             {
                 var (from, doc) = (_pos, Current.Doc);
@@ -138,7 +113,14 @@ public sealed partial class Parser
             });
             SkipTerminators();
         }
+        if (!moduleDocRead) moduleDoc = ModuleDocBefore(Current);
         return file.Program(hasSyntaxErrors: _failures > 0, moduleDoc);
+    }
+
+    private DocComment? ModuleDocBefore(Token t)
+    {
+        var lines = _moduleLines.Where(l => l.Pos.Line < t.Pos.Line).ToList();
+        return lines.Count == 0 ? null : new DocComment(lines);
     }
 
     /// <summary><c>module name(P: type = default, ...)</c>, the first line of a module with parameters, up to the end of its line.</summary>
@@ -166,7 +148,7 @@ public sealed partial class Parser
     {
         Advance();
         var name = Expect(TokenKind.Identifier, "a module name after 'import'");
-        if (!_modules.Add(name.Text))
+        if (!_imported.Add(name.Text))
             throw new CompileError(name, $"'{name.Text}' is imported twice.", "Remove one of the imports", "E0618");
         var args = new List<ImportArg>();
         if (Accept(TokenKind.LParen))
@@ -236,7 +218,13 @@ public sealed partial class Parser
         switch (Current.Kind)
         {
             case TokenKind.Import:
-                throw new CompileError(Current, "'import' must be at the top of the file, before other declarations.", "Move it there", "E0620");
+            {
+                // Kept when only its line's end is wrong.
+                int from = _pos;
+                file.Add(Finish(ParseImport(), from));
+                ExpectEndOfStatement();
+                return null;
+            }
             case TokenKind.Module:
                 throw new CompileError(Current, "'module' must be the first line of the file, before the imports.", "Move it there", "E0621");
             case TokenKind.Assert:
@@ -252,7 +240,13 @@ public sealed partial class Parser
                 ParseExport(file);
                 return null;
             case TokenKind.Identifier when IsMemoryBlock():
-                throw new CompileError(Current, "The memory block goes after the imports and constants, before other declarations, and there is only one.", "Move it there, or join the two blocks", "E0622");
+            {
+                if (file.Memory is not null)
+                    throw new CompileError(Current, "A program has one memory block.", "Join the two blocks", "E0622");
+                int from = _pos;
+                file.Add(Finish(ParseMemory(), from));
+                return null;
+            }
             case TokenKind.Identifier when IsIndexedWord(): return ParseIndexedVar();
             case TokenKind.Identifier when IsEncodingWord(): return ParseEncoding();
             case TokenKind.Identifier when IsDefaultEncoding():
