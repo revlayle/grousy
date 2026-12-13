@@ -36,8 +36,8 @@ public sealed class MemoryLayout
     /// <summary>The overlay or bank area named <paramref name="name"/>, or null.</summary>
     public AddressRange? PlacedArea(string name) =>
         Overlays.TryGetValue(name, out var o) ? o : Banks.TryGetValue(name, out var b) ? b : null;
-    /// <summary>Volatile ranges added by the memory block, in addition to the platform's.</summary>
-    public List<AddressRange> Volatile { get; } = [];
+    /// <summary>Volatile ranges: the platform's (<see cref="Platform.VolatileAreas"/>), then those the memory block adds.</summary>
+    public List<AddressRange> Volatile { get; private init; } = [];
     /// <summary>
     /// The memories for the variables when code is in ROM, in the order they are filled: the platform's
     /// (<see cref="Platform.VariableRam"/>), then the board's (<see cref="Board.WorkRam"/>), each less the memory block's other areas and left out if nothing
@@ -55,6 +55,7 @@ public sealed class MemoryLayout
     /// <summary>The block has <c>program</c> lines, which replace the platform's program areas.</summary>
     public bool ProgramReplaced { get; private init; }
 
+    /// <summary>Whether any of <paramref name="first"/>..=<paramref name="last"/> is volatile, in the platform's areas or the memory block's.</summary>
     public bool IsVolatile(int first, int last) => Volatile.Any(a => first <= a.Last && last >= a.First);
 
     /// <summary>
@@ -66,6 +67,7 @@ public sealed class MemoryLayout
         Program = platform.CartridgeRequired ? [.. platform.Boards[0].CodeAreas] : [new AddressRange(platform.LoadAddress, platform.RamEnd)],
         VariableRam = platform.VariableRam is var (first, last) ? [[new AddressRange(first, last)]] : [],
         ZeroPage = PlatformZeroPage(platform),
+        Volatile = PlatformVolatile(platform),
     };
 
     /// <summary>The board and options of a <c>cartridge</c> line (spec 8.4, 12.2).</summary>
@@ -91,6 +93,8 @@ public sealed class MemoryLayout
     }
 
     private static List<AddressRange> PlatformZeroPage(Platform platform) => platform.ZeroPage.Select(z => new AddressRange(z.First, z.Last)).ToList();
+
+    private static List<AddressRange> PlatformVolatile(Platform platform) => platform.VolatileAreas.Select(v => new AddressRange(v.First, v.Last)).ToList();
 
     /// <summary>Applies the lines of the main file's memory block to the platform's map (spec 8.4).</summary>
     /// <param name="block">The block's position, for an error about the block as a whole.</param>
@@ -134,6 +138,7 @@ public sealed class MemoryLayout
             ZeroPage = areas.ZeroPage.Count > 0 ? areas.ZeroPage.OrderBy(z => z.First).ToList() : Subtract(PlatformZeroPage(platform), taken.Concat(areas.Program)),
             VariableRam = memories.Select(m => Subtract([m], taken)).Where(m => m.Count > 0).ToList(),
             Cartridge = cartridge,
+            Volatile = PlatformVolatile(platform),
         };
         if (memories.Count > 0 && layout.VariableRam.Count == 0)
             throw new CompileError(block, $"No RAM is left for variables: the block's ranges cover all of {List(memories)}.", "Leave room for the variables", "E0572");

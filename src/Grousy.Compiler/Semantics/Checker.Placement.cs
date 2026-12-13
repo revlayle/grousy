@@ -63,7 +63,7 @@ public sealed partial class Checker
                         v.RegionOffset = (int)offset;
                     }
                     // A region that touches volatile memory is volatile as a whole: its addresses are not known yet.
-                    v.InVolatileArea = !v.InChr && (_layout.IsVolatile(area.First, area.Last) || _platform.IsVolatile(area.First, area.Last));
+                    v.InVolatileArea = !v.InChr && _layout.IsVolatile(area.First, area.Last);
                     break;
                 }
                 CheckExpr(addr);
@@ -72,7 +72,7 @@ public sealed partial class Checker
                 if (a < 0 || a + v.Type.Size > 0x10000)
                     throw new CompileError(addr, $"Address ${a:X} is outside memory.", "Use an address up to $FFFF, less the variable's size", "E0511");
                 v.FixedAddress = (int)a;
-                v.InVolatileArea = _platform.IsVolatile((int)a, (int)a + v.Type.Size - 1);
+                v.InVolatileArea = _layout.IsVolatile((int)a, (int)a + v.Type.Size - 1);
                 break;
         }
     }
