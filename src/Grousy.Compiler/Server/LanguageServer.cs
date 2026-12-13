@@ -35,12 +35,12 @@ public sealed class LanguageServer
     /// <param name="libraryDirectory">The standard library's folder.</param>
     internal LanguageServer(Action<JsonObject> send, string libraryDirectory)
     {
-        this.send = send;
+        _send = send;
         _workspace = new(libraryDirectory);
     }
 
     /// <summary>Takes each message the server sends.</summary>
-    private readonly Action<JsonObject> send;
+    private readonly Action<JsonObject> _send;
 
     private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -163,7 +163,7 @@ public sealed class LanguageServer
             case "textDocument/didClose":
                 _workspace.Close(PathOf(p));
                 _programOf.Remove(PathOf(p));
-                send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
+                _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
                 return null;
             case "workspace/didChangeConfiguration":
                 _workspace.SettingTarget = (string?)p["settings"]?["grousy"]?["target"];
@@ -238,9 +238,9 @@ public sealed class LanguageServer
         foreach (var (file, diagnostics) in byFile)
         {
             string uri = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file);
-            send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = uri, ["diagnostics"] = diagnostics }));
+            _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = uri, ["diagnostics"] = diagnostics }));
             if (_workspace.Open(file) is not null)
-                send(Notification("grousy/status", new JsonObject
+                _send(Notification("grousy/status", new JsonObject
                 {
                     ["uri"] = uri,
                     ["target"] = check.Platform.Name,
@@ -258,7 +258,7 @@ public sealed class LanguageServer
     {
         if (!_reported.Remove(key, out var files)) return;
         foreach (string file in files)
-            send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = new JsonArray() }));
+            _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = new JsonArray() }));
     }
 
     /// <summary>An error or warning, in the <c>--json</c> format's parts (spec 13): the range, the text, the code and the fix.</summary>
@@ -349,11 +349,11 @@ public sealed class LanguageServer
         var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id };
         if (error is not null) message["error"] = error;
         else message["result"] = result;
-        send(message);
+        _send(message);
     }
 
     /// <summary>A message for the editor's output panel (window/logMessage, type 1: an error).</summary>
-    private void Log(string text) => send(Notification("window/logMessage", new JsonObject { ["type"] = 1, ["message"] = text }));
+    private void Log(string text) => _send(Notification("window/logMessage", new JsonObject { ["type"] = 1, ["message"] = text }));
 
     private static JsonObject Notification(string method, JsonObject p) => new() { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = p };
 }

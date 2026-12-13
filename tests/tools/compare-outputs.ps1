@@ -23,10 +23,15 @@ dotnet build "$repo/src/Grousy.Cli" -c Release -o $bin --nologo -v q | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 $grousy = Join-Path $bin 'grousy.exe'
 
-# The sources, copied so that nothing is written into the repository.
+# The sources, copied so that nothing is written into the repository. Only the files git tracks: a build file left in
+# the checkout (examples/c64/player.prg, which player_host.grousy includes) would make the outputs differ by checkout.
 $src = Join-Path $work 'src'
-Copy-Item -Recurse "$repo/examples" "$src/examples"
-Copy-Item -Recurse "$repo/validation" "$src/validation"
+git -C $repo ls-files -z examples validation | ForEach-Object { $_ -split "`0" } | Where-Object { $_ } | ForEach-Object {
+    $to = Join-Path $src $_
+    New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repo $_) $to
+}
+if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
 Copy-Item -Recurse "$PSScriptRoot/compare-errors" "$src/errors"
 
 $targets = 'c64', 'atari', 'apple2', 'nes'
