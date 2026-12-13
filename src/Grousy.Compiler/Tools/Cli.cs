@@ -177,7 +177,7 @@ public static partial class Cli
     /// </summary>
     private static string RunModelHelp()
     {
-        var machines = Platform.All.Where(p => p.NewMachine is not null).Select(p => Machine.For(p)).ToList();
+        var machines = Platform.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
         string text =
             "grousy run <file.grousy> compiles the program and runs it in the built-in emulator until main returns, then prints the cycles taken and the registers. " +
             $"Memory is plain RAM (no {string.Join("; no ", machines.Select(m => m.UnmodelledChips).OfType<string>())}); a few ROM routines have stand-ins, which take no cycles, and other ROM calls stop the run. " +

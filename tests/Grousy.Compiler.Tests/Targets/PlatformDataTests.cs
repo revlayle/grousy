@@ -16,7 +16,7 @@ public class PlatformDataTests
     {
         Name = name, Title = name.ToUpperInvariant(), Description = p.Description, Cpu = p.Cpu, LoadAddress = p.LoadAddress, Header = p.Header, HeaderName = p.HeaderName, ZeroPage = p.ZeroPage,
         RamEnd = p.RamEnd, VolatileAreas = p.VolatileAreas, DefaultEncoding = p.DefaultEncoding, Format = p.Format, Labels = p.Labels,
-        Rom = p.Rom, Boards = boards ?? p.Boards, CartridgeRequired = cartridgeRequired, VariableRam = p.VariableRam, NewMachine = machine ? p.NewMachine : null,
+        Rom = p.Rom, Boards = boards ?? p.Boards, CartridgeRequired = cartridgeRequired, VariableRam = p.VariableRam, MachineName = machine ? p.MachineName : null,
     };
 
     /// <summary>Boards do not make every program a cartridge: before R6 a platform with boards needed a 'cartridge' line.</summary>
