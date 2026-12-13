@@ -167,6 +167,41 @@ public class BcdTests
             }
     }
 
+    /// <summary>
+    /// The largest n each doc comment gives: `equal` and `is_zero` 129 (Y starts at 128 and the `bpl` loop still
+    /// reaches 0), `digits` 128 (the last pass writes dst[254] and dst[255]). Needs more than a page of scratch.
+    /// </summary>
+    [Fact, Trait("Platform", "c64")]
+    public void Largest_lengths()
+    {
+        var lib = Bcd("c64");
+        int p = lib.Scratch, q = p + 0x100, output = p + 0x200;
+        lock (lib)
+        {
+            foreach (int differs in new[] { -1, 0, 128 })
+            {
+                for (int i = 0; i < 129; i++) { lib.Ram.Bytes[p + i] = 0x00; lib.Ram.Bytes[q + i] = 0x00; }
+                if (differs >= 0) lib.Ram.Bytes[q + differs] = 0x01;
+                lib.Set16("bcd.equal.p", p); lib.Set16("bcd.equal.q", q);
+                lib.Call("bcd.equal", y: 129);
+                Assert.Equal(differs < 0, lib.Cpu.C);
+                lib.Set16("bcd.is_zero.p", q);
+                lib.Call("bcd.is_zero", y: 129);
+                Assert.Equal(differs < 0, lib.Cpu.Z);
+            }
+
+            for (int i = 0; i < 128; i++) lib.Ram.Bytes[p + i] = (byte)(i % 10 << 4 | (i + 1) % 10);
+            lib.Set16("bcd.digits.dst", output); lib.Set16("bcd.digits.p", p); lib.Set8("bcd.digits.n", 128);
+            lib.Call("bcd.digits");
+            for (int i = 0; i < 128; i++)
+            {
+                int b = 127 - i;
+                Assert.Equal(b % 10, lib.Ram.Bytes[output + 2 * i] - 0x30);
+                Assert.Equal((b + 1) % 10, lib.Ram.Bytes[output + 2 * i + 1] - 0x30);
+            }
+        }
+    }
+
     [Theory, MemberData(nameof(TestTarget.All), MemberType = typeof(TestTarget))]
     public void Add_byte_sub_byte_inc_and_dec(string target)
     {

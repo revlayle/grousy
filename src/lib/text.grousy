@@ -140,9 +140,9 @@ fn dec16s(dst: ptr u8, value: i16) -> u8 {
 
 /// Write value as exactly `width` decimal digits at dst, with leading zeros.
 /// The value must fit in that many digits; if it does not, the digits written are unspecified.
-/// @param width the number of digits, 1 to 5
 /// @param dst where the first digit goes
 /// @param value the number to write; it must fit in `width` digits
+/// @param width the number of digits, 1 to 5
 fn dec16z(dst: ptr u8, value: u16, width: u8) {
     for k in (5 - width)..4 {
         var power: u16 = POWERS[k]
@@ -159,9 +159,9 @@ fn dec16z(dst: ptr u8, value: u16, width: u8) {
 
 /// Write value as exactly `width` decimal digits at dst, with leading zeros.
 /// The value must fit in that many digits.
-/// @param width the number of digits, 1 to 3
 /// @param dst where the first digit goes
 /// @param value the number to write; it must fit in `width` digits
+/// @param width the number of digits, 1 to 3
 fn dec8z(dst: ptr u8, value: u8, width: u8) {
     dec16z(dst, value as u16, width)
 }

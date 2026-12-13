@@ -245,7 +245,7 @@ asm fn less(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
 /// True if the n bytes at p and q are the same.
 /// @param p the first counter
 /// @param q the second counter
-/// @param n the length of each in bytes, 1 to 128
+/// @param n the length of each in bytes, 1 to 129
 /// @returns true when every byte matches
 asm fn equal(p: ptr u8, q: ptr u8, n: u8 using Y) -> bool using carry {
     dey
@@ -263,7 +263,7 @@ asm fn equal(p: ptr u8, q: ptr u8, n: u8 using Y) -> bool using carry {
 
 /// True if all n bytes at p are 0.
 /// @param p the counter
-/// @param n its length in bytes, 1 to 128
+/// @param n its length in bytes, 1 to 129
 /// @returns true when every digit is 0
 asm fn is_zero(p: ptr u8, n: u8 using Y) -> bool using zero {
     lda #0
@@ -278,7 +278,7 @@ asm fn is_zero(p: ptr u8, n: u8 using Y) -> bool using zero {
 /// Write all 2 * n digits of the counter at dst, most significant first, with leading zeros.
 /// @param dst where the first (most significant) digit goes; needs room for 2 * n digits
 /// @param p the counter, unchanged
-/// @param n its length in bytes, 0 to 127
+/// @param n its length in bytes, 0 to 128
 fn digits(dst: ptr u8, p: ptr u8, n: u8) {
     var k: u8 = 0
     for i in 0..n {
@@ -289,8 +289,8 @@ fn digits(dst: ptr u8, p: ptr u8, n: u8) {
     }
 }
 
-/// Write the counter at dst without leading zeros (but at least one digit). dst needs room for 2 * n digits, since the digits are written first and then moved up.
-/// @param dst where the first digit goes; needs room for 2 * n digits
+/// Write the counter at dst without leading zeros (but at least one digit).
+/// @param dst where the first digit goes; needs room for 2 * n digits, since the digits are written first and then moved up
 /// @param p the counter, unchanged
 /// @param n its length in bytes, 1 to 127
 /// @returns the number of digits written, 1 to 2 * n

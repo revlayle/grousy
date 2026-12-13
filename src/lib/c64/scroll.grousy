@@ -133,7 +133,7 @@ fn set_map(m: ptr u8, w: u16) {
 }
 
 /// The colors of the map's cells, same layout as the map. Only with COLORS = true.
-/// @param m the color of the map's first cell; one byte per cell, as in the map
+/// @param m the colors, one byte per cell in the map's layout, from its first cell
 fn set_color_map(m: ptr u8) {
     cmap = m
 }
