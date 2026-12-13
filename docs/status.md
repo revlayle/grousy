@@ -4,6 +4,22 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **Timing loop page checks** (roadmap; decision 2026-12-12, question 230).
+- **Branch:** `timing-loop-pages`, from `main` at `1d9ad2f`. All of the item's coding and the review's suggestion are done; ready for `/review`.
+- **Done:**
+  1. **The check** (`ValidationTests.StickLoop.cs`, `CheckStickLoopStaysInAPage`): reads `input.read_stick`'s listing lines (`Listing.Lines`), takes each label's address from the instruction after it, finds the loop as the one branch back (it fails if there is not exactly one), and fails if any branch from the loop's start to that branch has a target on another page than the instruction after it. It checks every branch in the loop, not only those taken on each pass (smashy smashy's `bcs endif976`, `bne endif977` and the `bne` back), so it also catches the two `bcc`s taken once, at `n == STICK_LO` (provisional: stricter than needed, cheap to narrow). Message: "input.read_stick's loop has a branch that crosses a page ($8A04 bne input.read_stick.for975, ...), so a pass that takes it is one cycle longer than STICK_LOOP: move code so that the loop's branches stay in a page".
+  2. **The tests:** `SmashyApple2.Smashy_smashy_stick_loop_stays_in_a_page` and `GalaxyApple2.Galaxy_stars_stick_loop_stays_in_a_page`. Both pass on today's builds (`read_stick` at `$88F9` in smashy smashy, its loop `$8902`-`$8935`; at `$8D8B` in Galaxy Stars; each loop in one page).
+  3. **Seen failing, once, not committed:** with `nop`s added at the start of `input.init` (208 in smashy smashy, 80 in Galaxy Stars), which moves the loop across `$8A00` and `$8E00`, both fail with the message: smashy smashy's names `$89E7 bne ...endif977`, `$89F9 bcc ...endif979` and `$8A04 bne ...for975`, Galaxy Stars' `$8DF9 bne ...endif980` and `$8E16 bne ...for978`.
+  4. **Review follow-up** (`docs/reviews/timing-loop-pages.md`, verdict ready, its one suggestion): a branch in the loop whose target is not one of the function's labels (an offset such as `.loop+2`, or a label outside the function) now fails instead of going unchecked: "main's loop has a branch to a target outside its labels ($081E beq main.loop0+2), which the check cannot follow: branch to one of the function's labels, so that the check can see whether it crosses a page". `CheckStickLoopStaysInAPage` takes the function's name (default `input.read_stick`) so that the new test, `ValidationTests.A_loop_branch_the_page_check_cannot_follow_fails` (a small `asm` loop with `beq .loop+2`), can check `main`; it failed before the fix ("No exception was thrown": the branch was skipped).
+- **Tests:** `dotnet test`: 12,497 compiler tests passed (19 skipped) and 51 CPU tests (`main`: 12,494; the 3 new tests). No compiler, library or example code changed, so `BenchmarkTests` and `SkillTests` are unchanged.
+- **Next step:** `/review timing-loop-pages` (the follow-up: finding 1), then `/merge`.
+- **Methods over 100 lines:** none new.
+- **Open problems:** none.
+
+### The library's doc comments, parameters and results (merged into `main` at `81574bc`)
+
+As it was before the merge.
+
 - **Milestone:** **The library's doc comments, parameters and results** (roadmap; decision 2026-12-12, "every library function documents its parameters and its result").
 - **Branch:** `lib-doc-params`, from `main` at `fc05395` (`main` merged in at `3d94ae9`, the review). All of the item's coding and the review's suggestions are done; ready for `/review`.
 - **Done:**
