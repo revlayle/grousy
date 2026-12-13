@@ -116,7 +116,7 @@ public sealed class Workspace(string libraryDirectory)
     {
         if (_chosen.TryGetValue(main, out var chosen) && Platform.ByName(chosen) is { } c) return c;
         if (TextOf(main) is { } text && GrousyCompiler.DefaultTargetName(text) is { } name && Platform.ByName(name) is { } d) return d;
-        return SettingTarget is not null && Platform.ByName(SettingTarget) is { } s ? s : Platform.C64;
+        return SettingTarget is not null && Platform.ByName(SettingTarget) is { } s ? s : Platform.Default;
     }
 
     /// <summary>The latest check of the program, and the latest one that found no error.</summary>

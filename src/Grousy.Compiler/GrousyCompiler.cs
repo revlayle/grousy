@@ -135,7 +135,7 @@ public static partial class GrousyCompiler
         WarningMode warnings = WarningMode.Report, Func<string, string?>? openFile = null) =>
         OnLargeStack(() =>
         {
-            var checking = new Checking(platform ?? DefaultTarget(source) ?? Platform.C64, maxErrors, warnings);
+            var checking = new Checking(platform ?? DefaultTarget(source) ?? Platform.Default, maxErrors, warnings);
             try
             {
                 var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary: false, openFile);
@@ -199,7 +199,7 @@ public static partial class GrousyCompiler
     private static CompileResult CompileHere(string source, Platform? platform, string? sourcePath, string? libraryDirectory, int? maxErrors,
         WarningMode warnings, bool warnLibrary, bool optimize)
     {
-        platform ??= DefaultTarget(source) ?? Platform.C64;
+        platform ??= DefaultTarget(source) ?? Platform.Default;
         var checking = new Checking(platform, maxErrors, warnings);
         var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary, openFile: null);
         try
