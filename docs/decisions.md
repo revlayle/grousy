@@ -1687,3 +1687,9 @@ Roadmap "The library's doc comments, parameters and results". The developer's: a
 - **`DocCommentTests.The_library_uses_doc_comments` checks it**, as it checks the description, so a new library function cannot leave them out.
 - **Programs are not held to it:** spec 2's rule, "not every parameter needs one", stays for user code, and no warning is added for a missing tag.
 - **This replaces M28a's "`@param` where a parameter needs explaining" for the library.** That wording, with decision 2026-12-02's "an undocumented parameter is not [a warning]", meant for programs, let the library leave most parameters out, and M28a's test checked only that a function had a description. So that it does not happen again: the rule is a coding convention in `CLAUDE.md`; the roadmap item's test lists everything missing and is seen failing first, with its counts in `docs/status.md`; the review checks what the comments say against the code; and `/code` step 6 writes any test that checks a "done when" item first and sees it fail.
+
+## 2026-12-12: the VIC-20, first of the later targets
+
+Roadmap "Not scheduled", "More targets". The developer's, on the spec session's recommendation.
+
+- **The Commodore VIC-20 joins the targets after M30, first in the list**, before the PET: it is the nearest machine to the C64 (the same KERNAL calls and `.prg` with a BASIC line), so its platform package can extend the C64's as the C128's does, and it has the most users of the Commodore 8-bits after the C64. Like the others, it starts with a spec session that checks the machine against its references; that session settles how a build names the memory expansion, since the load address, the screen and the colour RAM move with it.
