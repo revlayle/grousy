@@ -77,6 +77,14 @@ public partial class ValidationTests
             Assert.Empty(CompileSmashyForTheApple2().Warnings);
         }
 
+        [Fact]
+        public void Smashy_smashy_stick_loop_stays_in_a_page()
+        {
+            // Decision 2026-12-12 (question 230): input.STICK_LOOP is read from the listing, so the loop's branches
+            // must not cross a page.
+            CheckStickLoopStaysInAPage(CompileSmashyForTheApple2());
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]

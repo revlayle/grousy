@@ -34,6 +34,14 @@ public partial class ValidationTests
             Assert.True(inside.Count == 0, string.Join("\n", inside));
         }
 
+        [Fact]
+        public void Galaxy_stars_stick_loop_stays_in_a_page()
+        {
+            // Decision 2026-12-12 (question 230): input.STICK_LOOP is read from the listing, so the loop's branches
+            // must not cross a page.
+            CheckStickLoopStaysInAPage(CompileGalaxyStarsForTheApple2());
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
