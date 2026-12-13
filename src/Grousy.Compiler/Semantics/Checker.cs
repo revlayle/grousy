@@ -66,10 +66,13 @@ public sealed partial class Checker
     private readonly InstructionSet _instructions;
 
     private MemoryLayout _layout;
+    /// <summary>Where <c>include_bytes</c> reads its files.</summary>
+    private readonly SourceFiles _files;
 
-    private Checker(Platform platform, ErrorList? errors)
+    private Checker(Platform platform, SourceFiles files, ErrorList? errors)
     {
         _platform = platform;
+        _files = files;
         _instructions = platform.InstructionSet;
         _errors = errors;
         _layout = MemoryLayout.Default(platform);
@@ -89,8 +92,9 @@ public sealed partial class Checker
     /// also when it throws an error. Null: none are worked out.
     /// </param>
     /// <param name="warnLibrary">Warn about library modules too, which programs never are (for the repository's test of its library).</param>
-    public static CheckedProgram Check(List<Module> modules, Platform platform, ErrorList? errors = null, List<CompileError>? warnings = null, bool warnLibrary = false) =>
-        new Checker(platform, errors) { _warnings = warnings, _warnLibrary = warnLibrary }.Run(modules);
+    /// <param name="files">Where <c>include_bytes</c> reads its files.</param>
+    public static CheckedProgram Check(List<Module> modules, Platform platform, SourceFiles files, ErrorList? errors = null, List<CompileError>? warnings = null, bool warnLibrary = false) =>
+        new Checker(platform, files, errors) { _warnings = warnings, _warnLibrary = warnLibrary }.Run(modules);
 
     private CheckedProgram Run(List<Module> modules)
     {

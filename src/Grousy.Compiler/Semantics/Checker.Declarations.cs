@@ -610,7 +610,7 @@ public sealed partial class Checker
         byte[] bytes;
         try
         {
-            bytes = File.ReadAllBytes(path);
+            bytes = _files.ReadBytes(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

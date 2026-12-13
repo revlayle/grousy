@@ -232,11 +232,12 @@ public static partial class GrousyCompiler
         /// <exception cref="CompileError">The first error, carrying all of them and the warnings.</exception>
         public CheckedProgram Run(string source, string? sourcePath, string? libraryDirectory, bool warnLibrary, Func<string, string?>? openFile)
         {
-            Modules = ModuleLoader.Load(source, sourcePath, platform, libraryDirectory ?? DefaultLibraryDirectory, _errors, openFile);
+            var files = new SourceFiles(openFile);
+            Modules = ModuleLoader.Load(source, sourcePath, platform, libraryDirectory ?? DefaultLibraryDirectory, files, _errors);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,
             // layout) is reported with them, sorted by place (spec 13).
-            try { program = Checker.Check(Modules, platform, _errors, _found, warnLibrary); }
+            try { program = Checker.Check(Modules, platform, files, _errors, _found, warnLibrary); }
             catch (CompileError e) when (HasWarnings)
             {
                 throw WithWarnings(e);
