@@ -83,17 +83,17 @@ x64sc -autostart examples/c64/hello.prg
 
 ## Status
 
-The latest release is `v0.3.0` (2026-12-10): the four platforms of the first release, doc comments, and a language server with a VS Code extension (milestones M1-M28b). Next (`docs/roadmap.md`): completion in the editor, faster `bcd` on the NES, platform packages that let others add 6502 targets, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
+The latest release is `v0.3.5` (2026-12-12): the four platforms of the first release, doc comments on the whole standard library, and a language server with completion and a VS Code extension (milestones M1-M28c). Next (`docs/roadmap.md`): platform packages that let others add 6502 targets, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
 
 ## How Grousy was made
 
-Grousy (called Tern until 2026-12-08) started on 2026-11-01 with a question: how close can a readable language get to hand-written 6502 assembly if it is designed around the processor instead of around C? The first commit holds the specification's first draft and the 6502 CPU library; the first working compiler followed the same day. The four platforms of the first release were done two weeks later, in about 800 commits, by the developer directing Claude as a coding agent; the first release, `v0.1.0`, was published on 2026-12-08, and `v0.3.0` two days later, about 1,570 commits in all.
+Grousy (called Tern until 2026-12-08) started on 2026-11-01 with a question: how close can a readable language get to hand-written 6502 assembly if it is designed around the processor instead of around C? The first commit holds the specification's first draft and the 6502 CPU library; the first working compiler followed the same day. The four platforms of the first release were done two weeks later, in about 800 commits, by the developer directing Claude as a coding agent; the first release, `v0.1.0`, was published on 2026-12-08, `v0.3.0` two days later, and `v0.3.5` on 2026-12-12, about 1,640 commits in all.
 
 **Agentic development.** Grousy was built with Claude, Anthropic's AI model, working in [Claude Code](https://claude.com/claude-code). The developer set the goals and the design rules, settled every language decision, chose what to build next, and tested the results on real emulators; Claude drafted the specification text, wrote the compiler, the tests, the library and the documentation, and reviewed each milestone. The work runs in four kinds of sessions, each starting with no memory of the others (`docs/workflow.md`):
 
-- A **spec session** discusses design with the developer. Each settled question goes into the specification and into `docs/decisions.md` with its date and reason: 197 dated entries so far.
+- A **spec session** discusses design with the developer. Each settled question goes into the specification and into `docs/decisions.md` with its date and reason: 204 dated entries so far.
 - A **coding session** builds one milestone on its own branch, with end-to-end tests that compile a program, run it in the built-in emulator and check memory. Questions it cannot settle go to the spec session through `docs/status.md`, with the choice it made in the meantime.
-- A **review session** checks the branch against the specification and the roadmap and writes its findings to `docs/reviews/` (129 reviews); the milestone is merged once they are fixed, suggestions included.
+- A **review session** checks the branch against the specification and the roadmap and writes its findings to `docs/reviews/` (142 reviews); the milestone is merged once they are fixed, suggestions included.
 - A **merge session** checks that the latest review says ready and that the whole suite passes, on the branch and again after the merge, and merges.
 
 Since 2026-11-29, `tools/cycle.ps1` runs the coding and review sessions in a loop with no one at the keyboard, each step a new session, until the branch is ready to merge or a question needs the developer.
@@ -116,8 +116,9 @@ The files are the project's memory: a session that starts fresh reads the spec, 
 
 - **The skill in the download** (`v0.2.0`, 2026-12-09): the Grousy skill for coding agents in each zip, and faster tests in the release workflow.
 - **Editor support** (M28a-M28b, `v0.3.0`): error codes and the range each message covers, doc comments, `default target`, `grousy --check`, then `grousy lsp`, a language server that checks as you type, with hover, go to definition, signature help and the outline, and a VS Code extension.
+- **Completion and a documented library** (M28c, `v0.3.5`, 2026-12-12): completion in the editor, a doc comment on every public name in the standard library with `@param` and `@returns` on every function, top-level items in any order, `bcd` functions that return whether the counter wrapped, and table-based `bcd` on the NES.
 
-Today the compiler has about 12,400 end-to-end tests and the CPU 51, including Klaus Dormann's 6502 functional test.
+Today the compiler has about 12,500 end-to-end tests and the CPU 51, including Klaus Dormann's 6502 functional test.
 
 ## Project layout
 
