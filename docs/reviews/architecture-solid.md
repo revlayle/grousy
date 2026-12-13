@@ -154,6 +154,16 @@ None. No behaviour found while reading looked wrong.
 
 `dotnet test` on `main` at `450840b`: Grousy.Compiler.Tests 12497 passed, 0 failed, 19 skipped (the emulator screenshot checks), 3 min 6 s. The review changed no code, so this is the baseline the cleanup starts from.
 
+## The developer's response (2026-12-13)
+
+The developer agreed with the review's recommendations for the three front-door findings, for the spec session to record:
+
+- **Finding 12** (types made internal): in the cleanup milestone, with findings 1-4, before the platform packages design.
+- **Finding 13** (one options record for `Compile` and `Check`): a milestone of its own after the cleanup and before P1, with the tests' calls changed mechanically and nothing else.
+- **Finding 14** (`CompileResult`'s run-only members): folded into P1, with finding 10.
+
+Proposed order: the cleanup (1-4, 12), then the front-door milestone (13), then the platform packages design (input: 5-11, 14), then P1. Findings 5-11 and 15 are not yet sorted.
+
 ## Done when
 
 - [x] `docs/reviews/architecture-solid.md` on `main` with the findings ranked, each with its recommendation (15 findings; "fine as it is" for each tier)
