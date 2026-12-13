@@ -170,7 +170,11 @@ A constant may also hold a real number (`const SCALE = 1.5`, `const K = PI / 128
 **Structs** describe a memory layout and are always used in place. They are never copied, passed or compared: pass a pointer or an index instead.
 
 ```
-struct Vic { sprite0_x: u8 @ $00, border: u8 @ $20, background: u8 @ $21 }
+struct Vic {
+    sprite0_x: u8 @ $00
+    border: u8 @ $20
+    background: u8 @ $21
+}
 var vic: Vic @ $D000               // a struct over hardware registers
 vic.border = 0                     // sta $D020
 

@@ -64,12 +64,12 @@ Cycles with `jsr`/`rts`, best to worst over edge values, for a 3-byte counter:
 
 | Routine | C64 | NES |
 |---|---|---|
-| `bcd.add` | 88 | 175-179 |
-| `bcd.sub` | 88 | 179-187 |
-| `bcd.add_byte` | 77 | 59-145 |
-| `bcd.sub_byte` | 82 | 61-146 |
-| `bcd.inc` | 79 | 45-132 |
-| `bcd.dec` | 79 | 45-127 |
+| `bcd.add` | 88 | 176-180 |
+| `bcd.sub` | 94 | 187-194 |
+| `bcd.add_byte` | 76 | 60-146 |
+| `bcd.sub_byte` | 88 | 64-149 |
+| `bcd.inc` | 79 | 45-130 |
+| `bcd.dec` | 85 | 47-127 |
 | `bcd.double_add` | 106 | 147-153 |
 | `wide.dec24` | 4,293-4,390 | 5,606-5,727 |
 | `wide.dec32` | 6,558-6,725 | 8,757-8,958 |
