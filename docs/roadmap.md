@@ -1157,7 +1157,16 @@ Decision 2026-12-12 (the developer's). M28a gave every library module a `//!` co
 
 Done when: programs with their top-level items in any order build as before (tests); the extended test passes on every library module; hover shows the text for a constant, a variable and a register field on each of the four machines (`LspServerTests`); benchmarks and `SkillTests` unchanged.
 
-### Timing loop page checks (small, after the library's doc comments)
+### The library's doc comments, parameters and results (small, after the library's doc comments the rest)
+
+Decision 2026-12-12 (the developer's). Every public function in `src/lib/` (every kind, `asm fn`s and ROM routines included) gets an `@param` for each named parameter, register parameters included, and `@returns` when it returns something; today 196 of 235 lack one (363 parameters, 112 results). The text says what the value means and its units or range where that helps (a count of bytes, a row 0-24, true on failure); the register is in the signature already. Wording follows the function's description; no change to the description itself unless it repeats what the tags now say.
+
+- **The test:** `DocCommentTests.The_library_uses_doc_comments` checks the tags on every public function, by reading the checker's parameters, so that a parameter with no name is skipped and a new function cannot leave them out.
+- **Hover:** `LspServerTests` shows a parameter's `@param` text for a register parameter of an `asm fn` and for a parameter of a plain `fn`, on each of the four machines.
+
+Done when: the extended test passes on every library module; the hover test passes; no doc comment warnings in a build of the library; benchmarks and `SkillTests` unchanged.
+
+### Timing loop page checks (small, after the library's parameters and results)
 
 Decision 2026-12-12 (question 230). Smashy smashy's and Galaxy Stars' Apple II `input.read_stick` assume a loop pass of `STICK_LOOP` cycles, taken from the listing, which holds only while the loop's taken branch does not cross a page. A test for each game (`ValidationTests`) builds the Apple II game, finds `read_stick`'s loop in the listing and fails, when its branch crosses a page, with a message naming the function and saying that the pass is then one cycle longer than `STICK_LOOP`. No language, library or code generator change; smashy smashy's `add_points` stays as it is.
 
