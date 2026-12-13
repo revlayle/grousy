@@ -1715,3 +1715,13 @@ Roadmap "Platform packages: design", "P1", "Cartridges 1" and "Cartridges 2". Th
 - **The platform packages design is next**, then P1, then the two cartridge milestones, then the 65C02 analysis. The developer counts the published interface as more important than cartridge images.
 - **Cartridges are built after P1, not between the design and P1** (the spec session's recommendation): they are then additions to the C64 and Atari packages through the published interface, the first test that a package can grow a feature without a compiler change, and nothing built for them is moved again. Rejected: cartridges in today's C# platform code before P1, sooner but moved into the packages afterwards.
 - **The design still covers them**: spec 12.2 settles both boards on paper, so the design session checks that a package can describe their ROM and bank areas, image formats, startup code and board-specific errors, as it must for the NES's boards.
+
+## 2026-12-13: a SOLID review of the C# solution, before the platform packages design
+
+Roadmap "Architecture review: SOLID". The developer's, with the brief worked out in the spec session.
+
+- **A review session reviews the C# solution against SOLID** and writes `docs/reviews/architecture-solid.md`, with findings ranked and a recommendation for each; no code changes in the review. Reason: the code is not bad, but a more SOLID structure should make it easier to change, and P1, the largest restructuring planned, is about exactly that for platforms.
+- **Before the platform packages design**, so that findings about platforms, output formats and machines feed the design, and the review does not read code P1 is about to rewrite. The rest becomes a cleanup milestone with the rules of the earlier class split (behaviour, tests, benchmarks and bytes unchanged).
+- **SOLID is a guide, not a rule:** applied where it makes the code easier to change and to read, never at the cost of speed or of more indirection for a reader. The roadmap item says what each principle means for a compiler (a long `switch` over syntax nodes is not a finding; a language feature touching parser, checker and code generator is normal).
+- **Dependency inversion without an IoC container** (the developer's): no container library and none written here, no service locator. Dependencies are passed explicitly and wired in one place, the driver, so a reader sees what is created and what uses it. No interface with one implementation unless a second is on the roadmap or a test needs a stand-in. Reason: containers and layers of interfaces tend to grow into indirection that makes one feature hard to follow.
+- **No change that slows the compiler or the emulator**; one that touches a hot path is measured before and after.

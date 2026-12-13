@@ -1183,7 +1183,30 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### Platform packages: design (spec session, next)
+### Architecture review: SOLID (review session, next, before the platform packages design)
+
+Decision 2026-12-13. No language change and no code change: a review session reads the C# solution (`Grousy.Cpu`, `Grousy.Compiler`, `Grousy.Cli`, the language server and the tools) on `main`, not a branch, and writes `docs/reviews/architecture-solid.md`. It follows this brief instead of its usual branch checks. It comes before the platform packages design because P1 is the largest restructuring on the roadmap, and its findings about platforms, output formats and machines feed that design.
+
+**SOLID as a guide, not a rule** (the developer's): a principle is applied where it makes the code easier to change and to read, never at the cost of speed or of a reader following one feature through more indirection. What each principle means here:
+
+- **Single responsibility:** a class has one reason to change. Partial files are not separate classes (`Checker` in 14 files is one class). A long `switch` over syntax nodes is not a finding; it is how compilers are written (`CLAUDE.md` allows it). A finding is a class that mixes unrelated jobs, e.g. code generation that also decides memory layout or formats the report.
+- **Open/closed:** adding a platform, output format, board, CPU variant or warning should not mean editing branches in several places. A finding is a test or `switch` on a platform, format or board outside one place. A new language feature touching the parser, checker and code generator is normal and not a finding.
+- **Liskov substitution:** a subtype keeps its base's promises. Mostly the AST, the symbols and `grousy run`'s machines: an override that throws "not supported", or callers that check the concrete type.
+- **Interface segregation:** a class does not depend on members it does not use, e.g. one large context passed everywhere, or a platform description every consumer sees whole.
+- **Dependency inversion:** the core (checker, allocator, code generator) does not depend on concrete outputs, machines, files or the console. A finding is a `new` of a concrete platform, output or machine class deep in the pipeline, or static state.
+
+**Limits on every finding:**
+
+- **No IoC container**, neither a library (no new NuGet dependency) nor one written here, and no service locator. Dependencies are passed explicitly, through constructors or parameters, and wired in one place (the driver, `GrousyCompiler`, and the CLI and language server that call it), so a reader sees in code what is created and what uses it.
+- **No interface with one implementation** unless a second is on the roadmap (platform packages, the 65C02, cartridges, a second emulator profile) or a test needs a stand-in today. No factories, wrappers or abstract base classes added only to satisfy a principle.
+- **No change that slows the compiler or the emulator:** a finding that touches the emulator's instruction loop, the allocator, the optimizer or the code generator's hot paths gives a measured time before and after (a full `dotnet test` and a build of the largest game), and is left if it costs any.
+- **Each finding** gives where it is, the principle, what changes, the benefit in concrete terms ("a new output format touches one class instead of four"), the cost (lines moved, risk, readability), and a recommendation: do it, fold it into P1, or leave it. Findings are ranked by benefit against lines moved. Things that are fine as they are may be said briefly, so the review is not only a list of changes.
+
+**After the review:** the spec session sorts the findings. Those about platforms, output formats, boards and machines go to the platform packages design; the rest become a cleanup milestone with the rules of "Cleanup: split the large classes": behaviour unchanged, the test count, `BenchmarkTests` and `SkillTests` unchanged, every example compiling to the same bytes, one finding a commit, on a branch while no other branch is open.
+
+Done when: `docs/reviews/architecture-solid.md` is on `main` with the findings ranked, each with its recommendation, and the spec session has sorted them.
+
+### Platform packages: design (spec session, after the architecture review)
 
 Decision 2026-11-21. A spec session settles a published interface for platforms, so that other developers can add 6502 targets without changing the compiler, and so that the four built-in platforms use it too. After R6 a platform is its description and its library, but the description, its output format and its `grousy run` machine are C# inside the compiler (`Platform.cs`, `Output/`, `Tools/*Machine.cs`, `NesBus.cs`), and `Platform.All` is fixed when the compiler is built. Notes from the spec session of 2026-11-21, a starting point, not decisions:
 
