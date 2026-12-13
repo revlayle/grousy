@@ -36,7 +36,7 @@ foreach ($game in $games.Keys | Sort-Object) {
 
 $grousy = Join-Path $bin 'grousy.exe'
 $main = "$repo/validation/all/galaxy-stars/src/main.grousy"
-& $grousy run --target c64 --cycles 1000000 $main $grousy run --target c64 --no-warnings --cycles 1000000 $main | Out-Null
+& $grousy run --target c64 --no-warnings --cycles 1000000 $main | Out-Null
 $rates = 1..5 | ForEach-Object {
     $w = [Diagnostics.Stopwatch]::StartNew()
     & $grousy run --target c64 --no-warnings --cycles $Cycles $main | Out-Null
