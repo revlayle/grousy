@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Tests;
 /// case. A file has a mark, starting at 0 when it is opened; the open files' count is not limited. Any other
 /// call stops the run. Not modelled: blocks, dates, access, a full disk.
 /// </summary>
-public sealed class ProDosFiles
+internal sealed class ProDosFiles
 {
     public sealed class File
     {

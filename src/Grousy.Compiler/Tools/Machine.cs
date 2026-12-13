@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Tools;
 /// What <c>grousy run</c> knows of one platform beyond the CPU (review code-quality-tools 1): memory as the
 /// machine starts, how a program file loads and the bus it runs on, what happens between instructions,
 /// stand-ins for a few ROM routines, and the text screen. Each platform names its machine
-/// (<see cref="Platform.NewMachine"/>); the runners (<see cref="Runner"/>, the tests' run) have no test
+/// (<see cref="Platform.MachineName"/>, in <see cref="For"/>'s table); the runners (<see cref="Runner"/>, the tests' run) have no test
 /// on the platform.
 /// </summary>
 internal abstract class Machine
@@ -16,8 +16,17 @@ internal abstract class Machine
     /// <summary>The platform's machine, for a run of <paramref name="program"/> (whose overlay files the machine's disk holds).</summary>
     /// <exception cref="RunError">The platform has no model in <c>grousy run</c>.</exception>
     public static Machine For(Platform platform, CompileResult? program = null) =>
-        platform.NewMachine?.Invoke(platform, program?.Overlays ?? [])
-        ?? throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
+        platform.MachineName is { } name && Machines.TryGetValue(name, out var make) ? make(platform, program?.Overlays ?? [])
+        : throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
+
+    /// <summary>The machines by name (<see cref="Platform.MachineName"/>), each made from the platform and the build's overlay files.</summary>
+    private static readonly Dictionary<string, Func<Platform, IReadOnlyList<OverlayFile>, Machine>> Machines = new()
+    {
+        ["c64"] = (_, overlays) => new C64Machine(new OverlayDisk(overlays, "")),
+        ["atari"] = (p, overlays) => new AtariMachine(new OverlayDisk(overlays, p.BinaryExtension)),
+        ["apple2"] = (p, overlays) => new Apple2Machine(new OverlayDisk(overlays, p.BinaryExtension)),
+        ["nes"] = (_, _) => new NesMachine(),
+    };
 
     /// <summary>
     /// A ROM routine with a stand-in (review code-quality-tools 6): its address, its name, what it

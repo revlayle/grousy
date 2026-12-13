@@ -70,10 +70,10 @@ public sealed class Platform
     /// <summary>The label file's format: the one the platform's main emulator loads (question 138).</summary>
     public required LabelFormat Labels { get; init; }
     /// <summary>
-    /// The machine <c>grousy run</c> models (<see cref="Tools.Machine"/>), given the platform and the build's
-    /// overlay files; null for a platform it has no model of, which <c>grousy run</c> then reports.
+    /// The name of the machine <c>grousy run</c> models for this platform, in <c>Tools.Machine.For</c>'s table; null for a
+    /// platform it has no model of, which <c>grousy run</c> then reports.
     /// </summary>
-    internal Func<Platform, IReadOnlyList<OverlayFile>, Tools.Machine>? NewMachine { get; init; }
+    internal string? MachineName { get; init; }
     /// <summary>ROM and I/O, where <c>grousy run</c> finds no program code: first and last address, inclusive.</summary>
     public required (int First, int Last)[] Rom { get; init; }
 
@@ -86,6 +86,9 @@ public sealed class Platform
 
     /// <summary>The platform named <paramref name="name"/>, or null.</summary>
     public static Platform? ByName(string name) => All.FirstOrDefault(p => p.Name == name);
+
+    /// <summary>The target of a program that names none, with no <c>--target</c> and no <c>default target</c> line: the C64 (spec 12).</summary>
+    public static Platform Default => C64;
 
     /// <summary>The platforms' names, for messages: "c64, atari, apple2 or nes".</summary>
     public static string Names => string.Join(", ", All.Take(All.Count - 1).Select(p => p.Name)) + " or " + All[^1].Name;
@@ -133,7 +136,7 @@ public sealed class Platform
         Format = OutputFormat.Prg,
         Labels = LabelFormat.Vice,
         // The KERNAL's file names have no extension: "LEVEL1" is level1.prg.
-        NewMachine = (_, overlays) => new Tools.C64Machine(new Tools.OverlayDisk(overlays, "")),
+        MachineName = "c64",
         Rom =
         [
             (0xA000, 0xBFFF),   // BASIC
@@ -166,7 +169,7 @@ public sealed class Platform
         DefaultEncoding = CharEncoding.Atascii,
         Format = OutputFormat.Xex,
         Labels = LabelFormat.Mads,
-        NewMachine = (p, overlays) => new Tools.AtariMachine(new Tools.OverlayDisk(overlays, p.BinaryExtension)),
+        MachineName = "atari",
         Rom =
         [
             (0xC000, 0xFFFF),   // OS ROM (from $C000 on the XL/XE), I/O at $D000-$D7FF
@@ -196,7 +199,7 @@ public sealed class Platform
         Format = OutputFormat.ProDosSystem,
         PrefixModule = "io",
         Labels = LabelFormat.AppleWin,
-        NewMachine = (p, overlays) => new Tools.Apple2Machine(new Tools.OverlayDisk(overlays, p.BinaryExtension)),
+        MachineName = "apple2",
         Rom =
         [
             (0xBF00, 0xBFFF),   // ProDOS's global page: the MLI's entry at $BF00
@@ -228,7 +231,7 @@ public sealed class Platform
         DefaultEncoding = null,
         Format = OutputFormat.Ines,
         Labels = LabelFormat.Mesen,
-        NewMachine = (_, _) => new Tools.NesMachine(),
+        MachineName = "nes",
         Rom = [],
         Boards = [Board.Nrom, Board.Uxrom, Board.Mmc1],
     };

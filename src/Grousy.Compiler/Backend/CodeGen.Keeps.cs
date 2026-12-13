@@ -12,7 +12,7 @@ namespace Grousy.Compiler.Backend;
 /// statement that needs the register, or calls a function that does not keep it, is an error at
 /// that statement. Nothing is saved and restored.
 /// </summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>Starts checking the registers <paramref name="f"/> keeps; returns how many, for <see cref="EndKeeping"/>.</summary>
     private int StartKeeping(FunctionSymbol f)

@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Server;
 /// An item of the completion list: the name, its kind as the Language Server Protocol numbers them, its type or
 /// signature, and the first line of its doc comment.
 /// </summary>
-public sealed record CompletionEntry(string Label, int Kind, string? Detail, string? Doc);
+internal sealed record CompletionEntry(string Label, int Kind, string? Detail, string? Doc);
 
 /// <summary>
 /// Completion, the cheap version (spec 13, M28c): from a checked version of the program and the tokens before the
@@ -15,7 +15,7 @@ public sealed record CompletionEntry(string Label, int Kind, string? Detail, str
 /// <c>module.</c>; a struct's fields after <c>name.</c>. Nothing after any other expression, inside <c>asm</c>, in a
 /// comment or a string, or where a new name is being declared.
 /// </summary>
-public sealed partial class Navigator
+internal sealed partial class Navigator
 {
     // The kinds of completion items (LSP CompletionItemKind).
     private const int FunctionKind = 3, FieldKind = 5, VariableKind = 6, ModuleKind = 9, ValueKind = 12, ConstantKind = 21, StructKind = 22;

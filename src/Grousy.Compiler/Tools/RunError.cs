@@ -7,14 +7,14 @@ namespace Grousy.Compiler.Tools;
 /// does not have. The command line reports its message as the user's problem; any other exception from a
 /// run is an internal error.
 /// </summary>
-public sealed class RunError(Message message) : Exception(message.Text)
+internal sealed class RunError(Message message) : Exception(message.Text)
 {
     /// <summary>The message in its parts.</summary>
     public Message Parts { get; } = message;
 }
 
 /// <summary>A bad value of an option (<c>--set</c>, <c>--dump</c>): the command line reports it as the user's problem.</summary>
-public sealed class OptionError(Message message) : FormatException(message.Text)
+internal sealed class OptionError(Message message) : FormatException(message.Text)
 {
     /// <summary>The message in its parts.</summary>
     public Message Parts { get; } = message;

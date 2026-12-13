@@ -1,13 +1,7 @@
+using Grousy.Compiler.Tools;
 using Grousy.Cpu;
 
 namespace Grousy.Compiler.Tests;
-
-/// <summary>A bus that raises IRQs itself: <see cref="Run"/> asks it before each instruction.</summary>
-public interface IIrqSource
-{
-    /// <summary>True while the IRQ line is held; the CPU takes it when interrupts are allowed.</summary>
-    bool IrqPending();
-}
 
 /// <summary>
 /// What a C64 game's run needs from the chips that <c>grousy run</c>'s machine leaves as plain RAM, on one clock, the

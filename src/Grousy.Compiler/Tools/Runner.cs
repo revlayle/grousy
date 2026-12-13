@@ -6,7 +6,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Tools;
 
 /// <summary>How <see cref="Runner.Run"/> runs a program.</summary>
-public sealed record RunOptions
+internal sealed record RunOptions
 {
     /// <summary>The run stops after this many cycles if main has not returned.</summary>
     public long MaxCycles { get; init; } = 20_000_000;
@@ -24,7 +24,7 @@ public sealed record RunOptions
 /// A byte to write before a run, as <c>--set $DC00=$FF</c> gives it: an address and a value, each
 /// decimal or starting with <c>$</c>. Used for inputs such as the joystick, which the emulator does not have.
 /// </summary>
-public sealed record MemorySet(int Address, byte Value)
+internal sealed record MemorySet(int Address, byte Value)
 {
     public static MemorySet Parse(string text)
     {
@@ -49,14 +49,14 @@ public sealed record MemorySet(int Address, byte Value)
 }
 
 /// <summary>Cycles spent inside one function, callees included, over a run.</summary>
-public sealed record FunctionTime(string Name, long Calls, long Cycles);
+internal sealed record FunctionTime(string Name, long Calls, long Cycles);
 
 /// <summary>
 /// The result of a run. <see cref="Cycles"/> counts from the program's first instruction; <see cref="MainCycles"/>
 /// from main's first instruction to its return (null if main never started). <see cref="IndexErrors"/>
 /// are the array indexes and <c>indexed match</c> values the emulator found outside their tables (M20).
 /// </summary>
-public sealed record RunResult(
+internal sealed record RunResult(
     bool Returned, string Stop, long Cycles, long? MainCycles, int Interrupts, Ram Ram, Cpu6502 Cpu,
     string Output, Profile Profile, IReadOnlyList<FunctionTime> Functions, IReadOnlyList<IndexError> IndexErrors)
 {
@@ -69,6 +69,29 @@ public sealed record RunResult(
 }
 
 
+/// <summary><c>grousy run</c>'s counts in a <see cref="StepLoop"/>: cycles by place, the functions' calls and times, and when main started.</summary>
+/// <param name="main">The address of main, or -1.</param>
+internal sealed class RunTimes(Profile profile, Runner.CallTimes calls, int main)
+{
+    public Profile Profile => profile;
+    public Runner.CallTimes Calls => calls;
+    /// <summary>The cycles when main's first instruction ran, or null if it never did.</summary>
+    public long? MainStart { get; private set; }
+
+    /// <summary>Before the instruction at <paramref name="pc"/>.</summary>
+    public void Before(int pc, long cycles)
+    {
+        if (pc == main && MainStart is null) MainStart = cycles;
+    }
+
+    /// <summary>An interrupt taken, in <paramref name="cycles"/>, into its handler at <paramref name="pc"/>.</summary>
+    public void Interrupted(long cycles, int pc)
+    {
+        profile.InterruptCycles += cycles;
+        calls.Entered(pc);
+    }
+}
+
 /// <summary>
 /// Runs a compiled program in the built-in emulator, from its start until main returns or a cycle
 /// limit: <c>grousy run</c> and <c>grousy bench</c>. Memory is plain RAM: the chips (the C64's VIC-II, SID
@@ -80,7 +103,7 @@ public sealed record RunResult(
 /// checked (<see cref="IndexChecker"/>); a match value outside its span stops the run, since its jump
 /// goes to an address no one chose.
 /// </summary>
-public static class Runner
+internal static class Runner
 {
     public static RunResult Run(CompileResult program, RunOptions? options = null)
     {
@@ -89,74 +112,36 @@ public static class Runner
             throw new RunError(new Message("A binary without main cannot be run on its own.", "Call it from a program that loads it, and run that program", "E0737"));
         var (machine, ram, cpu) = Start(program, options);
 
-        var inProgram = program.Sections.Select(s => (s.Address, End: s.Address + s.Size)).ToList();
-        bool InProgram(int pc) => inProgram.Any(s => pc >= s.Address && pc < s.End);
-        bool InRom(int pc) => program.Platform.Rom.Any(r => pc >= r.First && pc <= r.Last);
-        int main = program.Symbols.GetValueOrDefault("main", -1);
-
-        var profile = new Profile();
+        var times = new RunTimes(new Profile(), new CallTimes(program, cpu, machine.PlaceOf), program.Symbols.GetValueOrDefault("main", -1));
         var output = new StringBuilder();
-        var calls = new CallTimes(program, cpu, machine.PlaceOf);
-        long? mainStart = null;
-        long nextIrq = options.IrqEvery;
-        int interrupts = 0;
-        string stop;
-        bool returned = false;
         var checker = new IndexChecker(program, options.MainFile, machine.PlaceOf);
-
-        while (true)
+        var loop = new StepLoop(machine, cpu, ram, program.HaltAddress)
         {
-            if (cpu.PC == program.HaltAddress) { returned = true; stop = "main returned"; break; }
-            if (cpu.Cycles >= options.MaxCycles) { stop = $"stopped after {options.MaxCycles} cycles; main had not returned"; break; }
-            long beforeIrq = cpu.Cycles;
-            if (options.IrqEvery > 0 && cpu.Cycles >= nextIrq && cpu.Irq())
-            {
-                interrupts++;
-                profile.InterruptCycles += cpu.Cycles - beforeIrq;
-                nextIrq = cpu.Cycles + options.IrqEvery;
-                calls.Entered(cpu.PC);
-            }
-            int pc = cpu.PC;
-            if (InRom(pc) && !InProgram(pc))
-            {
-                if (machine.Has(pc))
-                {
-                    if (machine.Call(pc, cpu, ram, output) is { } why) { stop = why; break; }
-                    // Return as rts would.
-                    ushort low = ram.Bytes[0x100 + (byte)(cpu.SP + 1)], high = ram.Bytes[0x100 + (byte)(cpu.SP + 2)];
-                    cpu.SP += 2;
-                    cpu.PC = (ushort)((high << 8 | low) + 1);
-                    calls.Left();
-                    continue;
-                }
-                stop = $"reached ${pc:X4} in ROM, which the emulator does not have (stand-ins: {machine.StandIns})";
-                break;
-            }
-            byte opcode = machine.Peek(ram, pc);
-            if (opcode == 0x00 && !machine.RunsBrk)
-            {
-                stop = $"brk at ${pc:X4} (often a jump into empty memory)";
-                break;
-            }
-            if (pc == main && mainStart is null) mainStart = cpu.Cycles;
-            if (checker.Before(cpu)) { stop = "stopped at an 'indexed match' value outside its span (see the index check)"; break; }
-            long before = cpu.Cycles;
-            int place = machine.PlaceOf(pc);
-            try { cpu.Step(); }
-            catch (IllegalOpcodeException e) { stop = $"illegal opcode ${e.Opcode:X2} at ${e.Address:X4}"; break; }
-            // The instruction's cycles; an NMI the NES takes after it is counted apart.
-            profile.Add(place, cpu.Cycles - before);
-            long beforeNmi = cpu.Cycles;
-            bool interrupted = machine.AfterStep(cpu);
-            profile.InterruptCycles += cpu.Cycles - beforeNmi;
-            if (interrupted) { interrupts++; calls.Entered(cpu.PC); }
-            if (opcode is 0x20 or 0x00) calls.Entered(cpu.PC);   // jsr, or brk into the IRQ handler
-            calls.Left();
-        }
+            MaxCycles = options.MaxCycles,
+            IrqEvery = options.IrqEvery,
+            Rom = (program.Platform.Rom, program.Sections.Select(s => (s.Address, End: s.Address + s.Size)).ToArray()),
+            StopOnBadCode = true,
+            Checker = checker,
+            Times = times,
+            Output = output,
+        };
+        var stopped = loop.Run();
+        bool returned = stopped == StepStop.Halted;
+        string stop = stopped switch
+        {
+            StepStop.Halted => "main returned",
+            StepStop.Cycles => $"stopped after {options.MaxCycles} cycles; main had not returned",
+            StepStop.StandIn => loop.Why!,
+            StepStop.Rom => $"reached ${cpu.PC:X4} in ROM, which the emulator does not have (stand-ins: {machine.StandIns})",
+            StepStop.Brk => $"brk at ${cpu.PC:X4} (often a jump into empty memory)",
+            StepStop.Index => "stopped at an 'indexed match' value outside its span (see the index check)",
+            StepStop.Illegal => $"illegal opcode ${loop.Illegal!.Opcode:X2} at ${loop.Illegal.Address:X4}",
+            _ => throw new InvalidOperationException($"grousy run does not stop with {stopped}."),
+        };
 
         // Up to halt: main's rts included, the jmp halt after it not run.
-        long? mainCycles = cpu.Cycles - mainStart;
-        return new RunResult(returned, stop, cpu.Cycles, mainCycles, interrupts, ram, cpu, output.ToString(), profile, calls.Times(), checker.Errors)
+        long? mainCycles = cpu.Cycles - times.MainStart;
+        return new RunResult(returned, stop, cpu.Cycles, mainCycles, loop.Interrupts, ram, cpu, output.ToString(), times.Profile, times.Calls.Times(), checker.Errors)
         {
             Platform = program.Platform,
             Machine = machine,
@@ -178,7 +163,7 @@ public static class Runner
     }
 
     /// <summary>The calls of each function and the cycles spent in them, from where it is entered until its frame ends.</summary>
-    private sealed class CallTimes
+    internal sealed class CallTimes
     {
         private readonly Cpu6502 _cpu;
         private readonly Func<int, int> _placeOf;

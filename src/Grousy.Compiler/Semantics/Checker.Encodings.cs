@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>An encoding the program declares (spec 2.1), a literal prefix like a built-in one.</summary>
-public sealed class EncodingSymbol(string name, SourcePos pos, EncodingDecl declaration) : Symbol(name, pos)
+internal sealed class EncodingSymbol(string name, SourcePos pos, EncodingDecl declaration) : Symbol(name, pos)
 {
     public EncodingDecl Declaration { get; } = declaration;
     /// <summary>Set once its lines and base are checked.</summary>
@@ -16,7 +16,7 @@ public sealed class EncodingSymbol(string name, SourcePos pos, EncodingDecl decl
 }
 
 /// <summary>Encodings declared by the program and the program's default encoding (spec 2.1).</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>The main file, whose <c>default encoding</c> line sets the encoding of the program's unprefixed literals.</summary>
     private Module _mainModule = null!;

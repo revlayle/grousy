@@ -6,7 +6,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>An index worked out once and kept in its register across statements (spec 11, V1 fixes 4).</summary>
-public static partial class Optimizer
+internal static partial class Optimizer
 {
     /// <summary>
     /// <c>list[i].f = v</c> then <c>list[i].g = w</c>: the code that works out the index into X or Y

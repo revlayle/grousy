@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>A 16-bit store into an element, a struct field or a pointer's target, one byte at a time (spec 11).</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>
     /// <c>a[i] = (a[i] + 1) &amp; 511</c> and other 16-bit stores into an element or a pointer's target of a chain of

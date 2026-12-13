@@ -1,0 +1,2 @@
+// A module for e0594-case.grousy: its file name is lower case, the import is not.
+pub const SEVEN: u8 = 7

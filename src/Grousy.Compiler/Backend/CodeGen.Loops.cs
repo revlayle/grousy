@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>for loops.</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     // ---------- for loops ----------
 

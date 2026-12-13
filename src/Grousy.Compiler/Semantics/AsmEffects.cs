@@ -6,7 +6,7 @@ namespace Grousy.Compiler.Semantics;
 /// What an assembly block reads and changes: registers, flags and Grousy variables. Each set is the
 /// union over all instructions, whatever path is taken through the block.
 /// </summary>
-public sealed class AsmEffects
+internal sealed class AsmEffects
 {
     public CpuState Reads { get; set; }
     public CpuState Writes { get; set; }

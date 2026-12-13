@@ -66,7 +66,7 @@ public static partial class Cli
             "$C000-$C0FF or $C000:16; bench shows it after each run, to check the variants agree")
             { Many = true },
         new("--screen", "", Takes.Nothing, [Command.Run],
-            $"show the text screen ({string.Join("; ", Platform.All.Where(p => p.NewMachine is not null).Select(p => Machine.For(p).ScreenHelp))})"),
+            $"show the text screen ({string.Join("; ", Platform.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp))})"),
         new("--profile", "", Takes.Nothing, [Command.Run], "show the cycles of each function and each source line"),
         new("--code", "<stmts>", Takes.Text, [Command.Bench],
             "a variant: statements run as the body of main (';' or newlines between statements)") { Many = true },

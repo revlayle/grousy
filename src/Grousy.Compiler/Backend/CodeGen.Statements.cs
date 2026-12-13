@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>Statements and assignment.</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     // ---------- Statements ----------
 

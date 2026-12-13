@@ -5,7 +5,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Server;
 
 /// <summary>A file open in the editor: the text it has there, which the checks use in place of the file on disk.</summary>
-public sealed class Document(string uri, string path, string text, long opened)
+internal sealed class Document(string uri, string path, string text, long opened)
 {
     public string Uri { get; } = uri;
     public string Path { get; } = path;
@@ -19,7 +19,7 @@ public sealed class Document(string uri, string path, string text, long opened)
 /// found. <see cref="Synthetic"/> when a module that no main file imports is checked alone, through a main file
 /// the server makes up, which imports it and is never shown.
 /// </summary>
-public sealed class ProgramCheck(string main, bool synthetic, Platform platform, CheckResult result)
+internal sealed class ProgramCheck(string main, bool synthetic, Platform platform, CheckResult result)
 {
     public string Main { get; } = main;
     public bool Synthetic { get; } = synthetic;
@@ -40,7 +40,7 @@ public sealed class ProgramCheck(string main, bool synthetic, Platform platform,
 /// (spec 13: "Which program a file belongs to", "Which target"). The main files that can import a module are found
 /// beside it (and above a platform folder), as imports are, so the server needs no list of the workspace's folders.
 /// </summary>
-public sealed class Workspace(string libraryDirectory)
+internal sealed class Workspace(string libraryDirectory)
 {
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static readonly Regex MainLine = new(@"^\s*(fn\s+main\s*\(|export\b)", RegexOptions.Multiline);
@@ -116,7 +116,7 @@ public sealed class Workspace(string libraryDirectory)
     {
         if (_chosen.TryGetValue(main, out var chosen) && Platform.ByName(chosen) is { } c) return c;
         if (TextOf(main) is { } text && GrousyCompiler.DefaultTargetName(text) is { } name && Platform.ByName(name) is { } d) return d;
-        return SettingTarget is not null && Platform.ByName(SettingTarget) is { } s ? s : Platform.C64;
+        return SettingTarget is not null && Platform.ByName(SettingTarget) is { } s ? s : Platform.Default;
     }
 
     /// <summary>The latest check of the program, and the latest one that found no error.</summary>

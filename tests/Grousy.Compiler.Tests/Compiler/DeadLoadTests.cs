@@ -48,8 +48,8 @@ public class DeadLoadTests
     [InlineData(Register.X, "ldx #$00|rts")]
     [InlineData(Register.Carry, "rts")]
     [InlineData(null, "rts")]
-    public void Rts_reads_only_the_registers_it_returns(Register? returns, string expected) =>
-        Assert.Equal(expected, Optimize(returns, Imm(Ldx, 0), Imm(Lda, 5), new Instr(Rts)));
+    public void Rts_reads_only_the_registers_it_returns(object? returns, string expected) =>   // object: Register is internal (architecture finding 12)
+        Assert.Equal(expected, Optimize((Register?)returns, Imm(Ldx, 0), Imm(Lda, 5), new Instr(Rts)));
 
     [Fact]
     public void Fixed_address_and_volatile_loads_stay()

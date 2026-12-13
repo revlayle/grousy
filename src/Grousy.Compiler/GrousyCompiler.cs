@@ -85,12 +85,22 @@ public enum WarningMode { Report, Off, AsErrors }
 /// What the checks found (<see cref="GrousyCompiler.Check"/>), without building: the files as parsed and
 /// declared, also when they have errors, and every error and warning.
 /// </summary>
-/// <param name="Modules">The main file (last) and the modules it imports, with their syntax trees and scopes; empty if the main file could not be loaded.</param>
-/// <param name="Program">The checked program, or null when there are errors.</param>
-/// <param name="All">The errors and warnings, sorted by place (spec 13).</param>
-/// <param name="MoreNotReported"><c>--max-errors</c> stopped the checks: more errors were not reported.</param>
-public sealed record CheckResult(IReadOnlyList<Module> Modules, CheckedProgram? Program, IReadOnlyList<CompileError> All, bool MoreNotReported)
+public sealed record CheckResult
 {
+    internal CheckResult(IReadOnlyList<Module> modules, CheckedProgram? program, IReadOnlyList<CompileError> all, bool moreNotReported) =>
+        (Modules, Program, All, MoreNotReported) = (modules, program, all, moreNotReported);
+
+    /// <summary>
+    /// The main file (last) and the modules it imports, with their syntax trees and scopes; empty if the main file could not be loaded.
+    /// Internal, as the syntax tree is: for the language server (architecture review finding 12).
+    /// </summary>
+    internal IReadOnlyList<Module> Modules { get; }
+    /// <summary>The checked program, or null when there are errors. Internal, as the symbols are: for the language server.</summary>
+    internal CheckedProgram? Program { get; }
+    /// <summary>The errors and warnings, sorted by place (spec 13).</summary>
+    public IReadOnlyList<CompileError> All { get; }
+    /// <summary><c>--max-errors</c> stopped the checks: more errors were not reported.</summary>
+    public bool MoreNotReported { get; }
     public IReadOnlyList<CompileError> Errors => All.Where(e => !e.IsWarning).ToList();
     public IReadOnlyList<CompileError> Warnings => All.Where(e => e.IsWarning).ToList();
     /// <summary>The checks found no error. The build may still find one (allocation, code generation, layout): see <see cref="GrousyCompiler.Check"/>.</summary>
@@ -135,7 +145,7 @@ public static partial class GrousyCompiler
         WarningMode warnings = WarningMode.Report, Func<string, string?>? openFile = null) =>
         OnLargeStack(() =>
         {
-            var checking = new Checking(platform ?? DefaultTarget(source) ?? Platform.C64, maxErrors, warnings);
+            var checking = new Checking(platform ?? DefaultTarget(source) ?? Platform.Default, maxErrors, warnings);
             try
             {
                 var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary: false, openFile);
@@ -199,7 +209,7 @@ public static partial class GrousyCompiler
     private static CompileResult CompileHere(string source, Platform? platform, string? sourcePath, string? libraryDirectory, int? maxErrors,
         WarningMode warnings, bool warnLibrary, bool optimize)
     {
-        platform ??= DefaultTarget(source) ?? Platform.C64;
+        platform ??= DefaultTarget(source) ?? Platform.Default;
         var checking = new Checking(platform, maxErrors, warnings);
         var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary, openFile: null);
         try
@@ -232,11 +242,12 @@ public static partial class GrousyCompiler
         /// <exception cref="CompileError">The first error, carrying all of them and the warnings.</exception>
         public CheckedProgram Run(string source, string? sourcePath, string? libraryDirectory, bool warnLibrary, Func<string, string?>? openFile)
         {
-            Modules = ModuleLoader.Load(source, sourcePath, platform, libraryDirectory ?? DefaultLibraryDirectory, _errors, openFile);
+            var files = new SourceFiles(openFile);
+            Modules = ModuleLoader.Load(source, sourcePath, platform, libraryDirectory ?? DefaultLibraryDirectory, files, _errors);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,
             // layout) is reported with them, sorted by place (spec 13).
-            try { program = Checker.Check(Modules, platform, _errors, _found, warnLibrary); }
+            try { program = Checker.Check(Modules, platform, files, _errors, _found, warnLibrary); }
             catch (CompileError e) when (HasWarnings)
             {
                 throw WithWarnings(e);

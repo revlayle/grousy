@@ -6,7 +6,7 @@ namespace Grousy.Compiler.Tests;
 /// placed in its section (<see cref="CompileResult.Instructions"/>), inlined code included; the text is
 /// the listing's, such as <c>lda x</c> or <c>sta t,x</c>.
 /// </summary>
-public static class Listing
+internal static class Listing
 {
     /// <summary>The instructions of <paramref name="function"/>, in order. Fails if it has none.</summary>
     public static List<string> Instructions(CompileResult result, string function = "main")

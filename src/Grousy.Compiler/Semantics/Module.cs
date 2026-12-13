@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>One source file: the program's main file, or a module loaded with <c>import</c>.</summary>
-public sealed class Module
+internal sealed class Module
 {
     /// <summary>The name used to import it; empty for the main file.</summary>
     public required string Name { get; init; }
@@ -41,18 +41,13 @@ public sealed class Module
 }
 
 /// <summary>Loads the main file and every module it imports, directly or through other modules.</summary>
-public static class ModuleLoader
+internal static class ModuleLoader
 {
     /// <returns>All files, each module before the files that import it; the main file is last.</returns>
     /// <param name="errors">Takes every error, and the loader goes on without a module it cannot load (spec 13). Null: the first error is thrown.</param>
-    /// <param name="openFile">
-    /// The text of a module open in an editor, by its full path, which is used in place of the file on disk;
-    /// null for a file that is not open (a language server's unsaved buffers, M28). Null: every module is read from disk.
-    /// </param>
-    public static List<Module> Load(string source, string? sourcePath, Platform platform, string libraryDirectory, ErrorList? errors = null,
-        Func<string, string?>? openFile = null)
+    /// <param name="files">Where the modules are read from: the disk, or an editor's buffer for a module open in it.</param>
+    public static List<Module> Load(string source, string? sourcePath, Platform platform, string libraryDirectory, SourceFiles files, ErrorList? errors = null)
     {
-        var files = new SourceFiles(openFile);
         errors?.AddFile(sourcePath);
         var main = new Module
         {
@@ -153,7 +148,7 @@ public static class ModuleLoader
             // File names ignore case on Windows. The module name must match the file exactly, so that
             // a module is loaded once and the program also compiles where case matters.
             var dir = System.IO.Path.GetDirectoryName(path)!;
-            var actual = files.IsOpen(path) ? file : System.IO.Path.GetFileName(System.IO.Directory.GetFiles(dir, file).Single());
+            var actual = files.IsOpen(path) ? file : files.NameOnDisk(dir, file);
             if (actual != file)
                 throw new CompileError(import,
                     $"The module file is named {actual};", $"Write 'import {System.IO.Path.GetFileNameWithoutExtension(actual)}'", "E0594");
@@ -168,8 +163,8 @@ public static class ModuleLoader
             return full;
         }
 
-        if (System.IO.Directory.Exists(library))
-            foreach (var dir in System.IO.Directory.GetDirectories(library))
+        if (files.FolderExists(library))
+            foreach (var dir in files.Subfolders(library))
                 if (files.Exists(System.IO.Path.Combine(dir, file)))
                     throw new CompileError(import,
                         $"'{import.Name}' is a module for the {System.IO.Path.GetFileName(dir)} platform; this program is compiled for {platform.Name}.", $"Remove the import, or use a module for {platform.Name}", "E0596");
@@ -186,14 +181,6 @@ public static class ModuleLoader
     /// <summary>The platform a folder is named after (a platform folder, spec 2.2), or null.</summary>
     private static string? PlatformOfFolder(string folder) =>
         Platform.ByName(System.IO.Path.GetFileName(System.IO.Path.GetFullPath(folder).TrimEnd(System.IO.Path.DirectorySeparatorChar)))?.Name;
-
-    /// <summary>Module files: a file open in an editor, else the file on disk.</summary>
-    private sealed class SourceFiles(Func<string, string?>? openFile)
-    {
-        public bool IsOpen(string path) => openFile?.Invoke(System.IO.Path.GetFullPath(path)) is not null;
-        public bool Exists(string path) => IsOpen(path) || File.Exists(path);
-        public string Read(string path) => openFile?.Invoke(System.IO.Path.GetFullPath(path)) ?? File.ReadAllText(path);
-    }
 
     /// <summary>Whether a folder is the library or one of its platform folders.</summary>
     private static bool InLibrary(string folder, string library)

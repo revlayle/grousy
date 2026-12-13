@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Tools;
 /// from a fixed seed, and A, X, Y and the carry are not zero. A removed load or a variable the startup
 /// code forgot to clear then gives a wrong result instead of a lucky 0. The seed is fixed, so a failure repeats.
 /// </summary>
-public static class StartState
+internal static class StartState
 {
     private const int Seed = 6502;
 

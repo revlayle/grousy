@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Backend;
 /// <c>keeps</c> list of a binary's interface module (spec 12.3), so it errs towards "changed":
 /// an instruction or call the analysis does not understand changes all three.
 /// </summary>
-public sealed class RegisterUse(CodeGen gen, IEnumerable<FunctionSymbol> functions)
+internal sealed class RegisterUse(CodeGen gen, IEnumerable<FunctionSymbol> functions)
 {
     private const CpuState Registers = CpuState.A | CpuState.X | CpuState.Y;
     private readonly Dictionary<FunctionSymbol, CpuState> _known = [];

@@ -6,7 +6,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>16-bit shifts by a constant: by bytes, through the carry, of a widened byte, and as an operand (spec 11).</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>
     /// A 16-bit <c>v &lt;&lt; 7</c>, or an unsigned <c>v &gt;&gt; 7</c>, that is not a widened byte (which

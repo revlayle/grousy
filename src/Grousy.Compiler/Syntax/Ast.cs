@@ -4,12 +4,12 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Syntax;
 
 /// <summary>Where a node is in its file's source text: offsets, from its first character to after its last.</summary>
-public readonly record struct SourceSpan(int Start, int End)
+internal readonly record struct SourceSpan(int Start, int End)
 {
     public int Length => End - Start;
 }
 
-public abstract class Node(SourcePos pos)
+internal abstract class Node(SourcePos pos)
 {
     public SourcePos Pos { get; } = pos;
 
@@ -60,21 +60,21 @@ public abstract class Node(SourcePos pos)
 
 // ---------- Types ----------
 
-public abstract class TypeSyntax(SourcePos pos) : Node(pos)
+internal abstract class TypeSyntax(SourcePos pos) : Node(pos)
 {
     public abstract override IEnumerable<Node> Children { get; }
 }
-public sealed class NamedTypeSyntax(SourcePos pos, string name) : TypeSyntax(pos)
+internal sealed class NamedTypeSyntax(SourcePos pos, string name) : TypeSyntax(pos)
 {
     public override IEnumerable<Node> Children => [];
     public string Name { get; } = name;
 }
-public sealed class PointerTypeSyntax(SourcePos pos, TypeSyntax target) : TypeSyntax(pos)
+internal sealed class PointerTypeSyntax(SourcePos pos, TypeSyntax target) : TypeSyntax(pos)
 {
     public override IEnumerable<Node> Children => [Target];
     public TypeSyntax Target { get; } = target;
 }
-public sealed class ArrayTypeSyntax(SourcePos pos, TypeSyntax element, Expr? length) : TypeSyntax(pos)
+internal sealed class ArrayTypeSyntax(SourcePos pos, TypeSyntax element, Expr? length) : TypeSyntax(pos)
 {
     public override IEnumerable<Node> Children => Of(Element, Length);
     public TypeSyntax Element { get; } = element;
@@ -84,7 +84,7 @@ public sealed class ArrayTypeSyntax(SourcePos pos, TypeSyntax element, Expr? len
 
 // ---------- Expressions ----------
 
-public abstract class Expr(SourcePos pos) : Node(pos)
+internal abstract class Expr(SourcePos pos) : Node(pos)
 {
     public abstract override IEnumerable<Node> Children { get; }
 
@@ -111,13 +111,13 @@ public abstract class Expr(SourcePos pos) : Node(pos)
     public StructPlace? Place { get; set; }
 }
 
-public sealed class NumberExpr(SourcePos pos, long value) : Expr(pos)
+internal sealed class NumberExpr(SourcePos pos, long value) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     public long Value { get; } = value;
 }
 /// <summary>A real literal such as <c>1.5</c> (spec 4.1): only in compile-time code.</summary>
-public sealed class RealExpr(SourcePos pos, double value, string text) : Expr(pos)
+internal sealed class RealExpr(SourcePos pos, double value, string text) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     public double Value { get; } = value;
@@ -127,7 +127,7 @@ public sealed class RealExpr(SourcePos pos, double value, string text) : Expr(po
 /// <summary>
 /// A list built with <c>for</c> (spec 4.1): <c>[expr for i in from..to step k]</c>, computed at compile time.
 /// </summary>
-public sealed class ListForExpr(SourcePos pos, Expr element, string? variable, Expr from, Expr to, bool inclusive, Expr? step) : Expr(pos)
+internal sealed class ListForExpr(SourcePos pos, Expr element, string? variable, Expr from, Expr to, bool inclusive, Expr? step) : Expr(pos)
 {
     public override IEnumerable<Node> Children => Of(Element, From, To, Step);
     public Expr Element { get; } = element;
@@ -141,7 +141,7 @@ public sealed class ListForExpr(SourcePos pos, Expr element, string? variable, E
     public string RangeText { get; init; } = "";
 }
 /// <summary>A char literal such as <c>'A'</c> or <c>screen'A'</c>; the checker turns it into a number.</summary>
-public sealed class CharExpr(SourcePos pos, char value, string? encoding) : Expr(pos)
+internal sealed class CharExpr(SourcePos pos, char value, string? encoding) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     public char Value { get; } = value;
@@ -149,7 +149,7 @@ public sealed class CharExpr(SourcePos pos, char value, string? encoding) : Expr
     public string? Encoding { get; } = encoding;
 }
 /// <summary>A string literal: <c>"..."</c> in the target's default encoding, or <c>screen"..."</c> in a named one.</summary>
-public sealed class StringExpr(SourcePos pos, string text, string? encoding) : Expr(pos)
+internal sealed class StringExpr(SourcePos pos, string text, string? encoding) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     /// <summary>The characters after escapes; see <see cref="Lexer.RawByteBase"/>.</summary>
@@ -158,24 +158,24 @@ public sealed class StringExpr(SourcePos pos, string text, string? encoding) : E
     public string? Encoding { get; } = encoding;
 }
 /// <summary>One <c>field = value</c> of a struct literal.</summary>
-public sealed record FieldValue(SourcePos Pos, string Name, Expr Value);
+internal sealed record FieldValue(SourcePos Pos, string Name, Expr Value);
 
 /// <summary>
 /// A struct literal, <c>Point { x = 1, y = 2 }</c>: only an initial value of a global or data (spec 3.3).
 /// The checker turns it into bytes; it is never a runtime value.
 /// </summary>
-public sealed class StructLiteralExpr(SourcePos pos, string structName, List<FieldValue> fields) : Expr(pos)
+internal sealed class StructLiteralExpr(SourcePos pos, string structName, List<FieldValue> fields) : Expr(pos)
 {
     public override IEnumerable<Node> Children => Fields.Select(f => f.Value);
     public string StructName { get; } = structName;
     public List<FieldValue> Fields { get; } = fields;
 }
-public sealed class BoolExpr(SourcePos pos, bool value) : Expr(pos)
+internal sealed class BoolExpr(SourcePos pos, bool value) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     public bool Value { get; } = value;
 }
-public sealed class NameExpr(SourcePos pos, string name) : Expr(pos)
+internal sealed class NameExpr(SourcePos pos, string name) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     public string Name { get; } = name;
@@ -187,13 +187,13 @@ public sealed class NameExpr(SourcePos pos, string name) : Expr(pos)
     /// <summary>Set by the checker when the name is a variable (constants are folded instead).</summary>
     public VariableSymbol? Symbol { get; set; }
 }
-public sealed class UnaryExpr(SourcePos pos, TokenKind op, Expr operand) : Expr(pos)
+internal sealed class UnaryExpr(SourcePos pos, TokenKind op, Expr operand) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [Operand];
     public TokenKind Op { get; } = op;
     public Expr Operand { get; set; } = operand;
 }
-public sealed class BinaryExpr(SourcePos pos, TokenKind op, Expr left, Expr right) : Expr(pos)
+internal sealed class BinaryExpr(SourcePos pos, TokenKind op, Expr left, Expr right) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [Left, Right];
     public TokenKind Op { get; } = op;
@@ -206,7 +206,7 @@ public sealed class BinaryExpr(SourcePos pos, TokenKind op, Expr left, Expr righ
     /// </summary>
     public (string Array, int Elements)? ScalesIndexOf { get; init; }
 }
-public sealed class CallExpr(SourcePos pos, string name, List<Expr> args) : Expr(pos)
+internal sealed class CallExpr(SourcePos pos, string name, List<Expr> args) : Expr(pos)
 {
     public override IEnumerable<Node> Children => Args;
     public string Name { get; } = name;
@@ -217,7 +217,7 @@ public sealed class CallExpr(SourcePos pos, string name, List<Expr> args) : Expr
     /// <summary>Set by the checker for <c>addr(f)</c> of a function: a <c>u16</c> known when the program is placed.</summary>
     public FunctionSymbol? FunctionAddress { get; set; }
 }
-public sealed class IndexExpr(SourcePos pos, Expr target, Expr index) : Expr(pos)
+internal sealed class IndexExpr(SourcePos pos, Expr target, Expr index) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [Target, Index];
     public Expr Target { get; set; } = target;
@@ -233,18 +233,18 @@ public sealed class IndexExpr(SourcePos pos, Expr target, Expr index) : Expr(pos
     public int SecondByte { get; init; } = 1;
 }
 /// <summary>Member access. In v0 only <c>.lo</c> and <c>.hi</c> on 16-bit values.</summary>
-public sealed class MemberExpr(SourcePos pos, Expr target, string member) : Expr(pos)
+internal sealed class MemberExpr(SourcePos pos, Expr target, string member) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [Target];
     public Expr Target { get; set; } = target;
     public string Member { get; } = member;
 }
-public sealed class ArrayLiteralExpr(SourcePos pos, List<Expr> elements) : Expr(pos)
+internal sealed class ArrayLiteralExpr(SourcePos pos, List<Expr> elements) : Expr(pos)
 {
     public override IEnumerable<Node> Children => Elements;
     public List<Expr> Elements { get; } = elements;
 }
-public sealed class CastExpr(SourcePos pos, Expr operand, TypeSyntax target) : Expr(pos)
+internal sealed class CastExpr(SourcePos pos, Expr operand, TypeSyntax target) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [Operand, Target];
     public Expr Operand { get; set; } = operand;
@@ -253,15 +253,15 @@ public sealed class CastExpr(SourcePos pos, Expr operand, TypeSyntax target) : E
 
 // ---------- Statements ----------
 
-public abstract class Stmt(SourcePos pos) : Node(pos)
+internal abstract class Stmt(SourcePos pos) : Node(pos)
 {
     public abstract override IEnumerable<Node> Children { get; }
 }
 
-public enum PlacementKind { None, Address, ZeroPage, Align }
+internal enum PlacementKind { None, Address, ZeroPage, Align }
 
 /// <param name="address">The address or region for <see cref="PlacementKind.Address"/>; the alignment <c>n</c> for <see cref="PlacementKind.Align"/>.</param>
-public sealed class Placement(PlacementKind kind, Expr? address = null)
+internal sealed class Placement(PlacementKind kind, Expr? address = null)
 {
     public static readonly Placement None = new(PlacementKind.None);
     public PlacementKind Kind { get; } = kind;
@@ -270,7 +270,7 @@ public sealed class Placement(PlacementKind kind, Expr? address = null)
     public Expr? Alignment => Kind == PlacementKind.Align ? address : null;
 }
 
-public sealed class VarDecl(SourcePos pos, string name, TypeSyntax? type, Placement placement, Expr? init) : Stmt(pos)
+internal sealed class VarDecl(SourcePos pos, string name, TypeSyntax? type, Placement placement, Expr? init) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => Of(TypeSyntax, Placement.Address, Placement.Alignment, Init);
     public string Name { get; } = name;
@@ -291,7 +291,7 @@ public sealed class VarDecl(SourcePos pos, string name, TypeSyntax? type, Placem
     public DocComment? Doc { get; set; }
     public VariableSymbol? Symbol { get; set; }
 }
-public sealed class AssignStmt(SourcePos pos, Expr target, TokenKind op, Expr value) : Stmt(pos)
+internal sealed class AssignStmt(SourcePos pos, Expr target, TokenKind op, Expr value) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Target, Value];
     public Expr Target { get; set; } = target;
@@ -299,19 +299,19 @@ public sealed class AssignStmt(SourcePos pos, Expr target, TokenKind op, Expr va
     public TokenKind Op { get; } = op;
     public Expr Value { get; set; } = value;
 }
-public sealed class ExprStmt(SourcePos pos, Expr expr) : Stmt(pos)
+internal sealed class ExprStmt(SourcePos pos, Expr expr) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Expr];
     public Expr Expr { get; set; } = expr;
 }
-public sealed class BlockStmt(SourcePos pos, List<Stmt> statements) : Stmt(pos)
+internal sealed class BlockStmt(SourcePos pos, List<Stmt> statements) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => Statements;
     public List<Stmt> Statements { get; } = statements;
     /// <summary>The statements that may have code: all but local <c>const</c> declarations.</summary>
     public List<Stmt> Code => Statements.Where(s => s is not ConstDecl).ToList();
 }
-public sealed class IfStmt(SourcePos pos, Expr condition, BlockStmt then, Stmt? @else) : Stmt(pos)
+internal sealed class IfStmt(SourcePos pos, Expr condition, BlockStmt then, Stmt? @else) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => Of(Condition, Then, Else);
     public Expr Condition { get; set; } = condition;
@@ -319,13 +319,13 @@ public sealed class IfStmt(SourcePos pos, Expr condition, BlockStmt then, Stmt? 
     /// <summary>A <see cref="BlockStmt"/>, or an <see cref="IfStmt"/> for "else if".</summary>
     public Stmt? Else { get; } = @else;
 }
-public sealed class WhileStmt(SourcePos pos, Expr condition, BlockStmt body) : Stmt(pos)
+internal sealed class WhileStmt(SourcePos pos, Expr condition, BlockStmt body) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Condition, Body];
     public Expr Condition { get; set; } = condition;
     public BlockStmt Body { get; } = body;
 }
-public sealed class ForStmt(
+internal sealed class ForStmt(
     SourcePos pos, string? variable, Expr from, Expr to, bool inclusive, Expr? step, Register? usingRegister, BlockStmt body)
     : Stmt(pos)
 {
@@ -349,7 +349,7 @@ public sealed class ForStmt(
     /// <summary>True for a step that is a u8 expression; the loop counts up and <c>StepValue</c> is 1.</summary>
     public bool VariableStep { get; set; }
 }
-public sealed class BreakStmt(SourcePos pos) : Stmt(pos)
+internal sealed class BreakStmt(SourcePos pos) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [];
 }
@@ -358,14 +358,14 @@ public sealed class BreakStmt(SourcePos pos) : Stmt(pos)
 /// A statement with a syntax error, which was reported (spec 13). <see cref="Name"/> is the name it
 /// declares (<c>var x = )</c>), or null: the checker declares it so that its uses add no errors.
 /// </summary>
-public sealed class ErrorStmt(SourcePos pos, string? name) : Stmt(pos)
+internal sealed class ErrorStmt(SourcePos pos, string? name) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [];
     public string? Name { get; } = name;
 }
 
 /// <summary><c>match subject { 0 => a()  1, 2 => b()  3..=7 => { ... }  _ => c() }</c></summary>
-public sealed class MatchStmt(SourcePos pos, Expr subject, List<MatchArm> arms) : Stmt(pos)
+internal sealed class MatchStmt(SourcePos pos, Expr subject, List<MatchArm> arms) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Subject, .. Arms.SelectMany(a => a.Patterns.SelectMany(p => Of(p.Low, p.High)).Append(a.Body))];
     public Expr Subject { get; set; } = subject;
@@ -375,7 +375,7 @@ public sealed class MatchStmt(SourcePos pos, Expr subject, List<MatchArm> arms) 
 }
 
 /// <summary>One arm: its patterns (empty for <c>_</c>) and its body.</summary>
-public sealed class MatchArm(SourcePos pos, List<MatchPattern> patterns, BlockStmt body)
+internal sealed class MatchArm(SourcePos pos, List<MatchPattern> patterns, BlockStmt body)
 {
     public SourcePos Pos { get; } = pos;
     /// <summary>Empty for the default arm <c>_</c>.</summary>
@@ -385,7 +385,7 @@ public sealed class MatchArm(SourcePos pos, List<MatchPattern> patterns, BlockSt
 }
 
 /// <summary>A value <c>3</c>, or a range <c>3..=7</c> when <see cref="High"/> is set.</summary>
-public sealed class MatchPattern(SourcePos pos, Expr low, Expr? high)
+internal sealed class MatchPattern(SourcePos pos, Expr low, Expr? high)
 {
     public SourcePos Pos { get; } = pos;
     public Expr Low { get; } = low;
@@ -401,7 +401,7 @@ public sealed class MatchPattern(SourcePos pos, Expr low, Expr? high)
 // ---------- Assembly ----------
 
 /// <summary>An <c>asm { ... }</c> block, or the body of an <c>asm fn</c>.</summary>
-public sealed class AsmStmt(SourcePos pos, List<AsmLine> lines) : Stmt(pos)
+internal sealed class AsmStmt(SourcePos pos, List<AsmLine> lines) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [.. Locals, .. Lines];
     public List<AsmLine> Lines { get; } = lines;
@@ -413,7 +413,7 @@ public sealed class AsmStmt(SourcePos pos, List<AsmLine> lines) : Stmt(pos)
     public SourcePos? KeywordPos { get; set; }
 }
 
-public abstract class AsmLine(SourcePos pos) : Node(pos)
+internal abstract class AsmLine(SourcePos pos) : Node(pos)
 {
     public abstract override IEnumerable<Node> Children { get; }
 
@@ -422,14 +422,14 @@ public abstract class AsmLine(SourcePos pos) : Node(pos)
 }
 
 /// <summary>A local label such as <c>.loop:</c>. <see cref="Name"/> includes the dot.</summary>
-public sealed class AsmLabel(SourcePos pos, string name) : AsmLine(pos)
+internal sealed class AsmLabel(SourcePos pos, string name) : AsmLine(pos)
 {
     public override IEnumerable<Node> Children => [];
     public string Name { get; } = name;
 }
 
 /// <summary>How an operand is written, before the checker picks the addressing mode.</summary>
-public enum AsmForm
+internal enum AsmForm
 {
     /// <summary>No operand: <c>rts</c>, <c>asl</c>.</summary>
     None,
@@ -447,7 +447,7 @@ public enum AsmForm
     IndirectIndexed,
 }
 
-public sealed class AsmInstruction(SourcePos pos, Mnemonic mnemonic, AsmForm form, Expr? operand, Register? index)
+internal sealed class AsmInstruction(SourcePos pos, Mnemonic mnemonic, AsmForm form, Expr? operand, Register? index)
     : AsmLine(pos)
 {
     public override IEnumerable<Node> Children => Of(Operand);
@@ -464,14 +464,14 @@ public sealed class AsmInstruction(SourcePos pos, Mnemonic mnemonic, AsmForm for
 }
 
 /// <summary>A generator call on a line of its own in an asm block (spec 4.1); the checker replaces it with the instructions it emits.</summary>
-public sealed class AsmGeneratorCall(SourcePos pos, CallExpr call) : AsmLine(pos)
+internal sealed class AsmGeneratorCall(SourcePos pos, CallExpr call) : AsmLine(pos)
 {
     public override IEnumerable<Node> Children => [Call];
     public CallExpr Call { get; } = call;
 }
 
 /// <summary>A local label used as an operand: <c>bne .loop</c>.</summary>
-public sealed class AsmLabelExpr(SourcePos pos, string name) : Expr(pos)
+internal sealed class AsmLabelExpr(SourcePos pos, string name) : Expr(pos)
 {
     public override IEnumerable<Node> Children => [];
     /// <summary>Includes the dot.</summary>
@@ -483,29 +483,29 @@ public sealed class AsmLabelExpr(SourcePos pos, string name) : Expr(pos)
 /// label plus <see cref="Number"/> as an offset. <see cref="High"/> selects a byte of the address
 /// (<c>.lo</c> is false, <c>.hi</c> is true).
 /// </summary>
-public sealed record AsmValue(
+internal sealed record AsmValue(
     long Number, VariableSymbol? Variable = null, FunctionSymbol? Function = null, AsmLabel? Label = null, bool? High = null)
 {
     public bool IsNumber => Variable is null && Function is null && Label is null;
 }
-public sealed class ContinueStmt(SourcePos pos) : Stmt(pos)
+internal sealed class ContinueStmt(SourcePos pos) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [];
 }
 /// <summary><c>emit { ... }</c> in a <c>const fn</c> (spec 4.1): adds its instructions to the asm block that called the generator.</summary>
-public sealed class EmitStmt(SourcePos pos, AsmStmt fragment) : Stmt(pos)
+internal sealed class EmitStmt(SourcePos pos, AsmStmt fragment) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Fragment];
     public AsmStmt Fragment { get; } = fragment;
 }
 /// <summary><c>assert condition, "message"</c> in a <c>const fn</c> (spec 4.1): fails the compile when the condition is false.</summary>
-public sealed class AssertStmt(SourcePos pos, Expr condition, string message) : Stmt(pos)
+internal sealed class AssertStmt(SourcePos pos, Expr condition, string message) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Condition];
     public Expr Condition { get; } = condition;
     public string Message { get; } = message;
 }
-public sealed class ReturnStmt(SourcePos pos, Expr? value) : Stmt(pos)
+internal sealed class ReturnStmt(SourcePos pos, Expr? value) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => Of(Value);
     public Expr? Value { get; set; } = value;
@@ -514,7 +514,7 @@ public sealed class ReturnStmt(SourcePos pos, Expr? value) : Stmt(pos)
 // ---------- Declarations ----------
 
 /// <summary>A <c>const</c> declaration: at the top level, or a statement scoped to its block (spec 4).</summary>
-public sealed class ConstDecl(SourcePos pos, string name, TypeSyntax? type, Expr value) : Stmt(pos)
+internal sealed class ConstDecl(SourcePos pos, string name, TypeSyntax? type, Expr value) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => Of(TypeSyntax, Value);
     public string Name { get; } = name;
@@ -524,7 +524,7 @@ public sealed class ConstDecl(SourcePos pos, string name, TypeSyntax? type, Expr
     public DocComment? Doc { get; set; }
 }
 
-public sealed class ParamSyntax(SourcePos pos, string name, TypeSyntax type, Register? usingRegister) : Node(pos)
+internal sealed class ParamSyntax(SourcePos pos, string name, TypeSyntax type, Register? usingRegister) : Node(pos)
 {
     public string Name { get; } = name;
     public TypeSyntax Type { get; } = type;
@@ -533,7 +533,7 @@ public sealed class ParamSyntax(SourcePos pos, string name, TypeSyntax type, Reg
     public Expr? FixedValue { get; init; }
 }
 
-public sealed class FnDecl(
+internal sealed class FnDecl(
     SourcePos pos, string name, List<ParamSyntax> parameters, TypeSyntax? returnType, Register? returnUsing, BlockStmt body)
     : Node(pos)
 {
@@ -559,7 +559,7 @@ public sealed class FnDecl(
     public FunctionSymbol? Symbol { get; set; }
 }
 
-public sealed class ImportDecl(SourcePos pos, string name) : Node(pos)
+internal sealed class ImportDecl(SourcePos pos, string name) : Node(pos)
 {
     public string Name { get; } = name;
     /// <summary>Module parameters set by <c>import name(P = value)</c>.</summary>
@@ -576,14 +576,14 @@ public sealed class ImportDecl(SourcePos pos, string name) : Node(pos)
 }
 
 /// <summary>One <c>P = value</c> in an import.</summary>
-public sealed class ImportArg(SourcePos pos, string name, Expr value) : Node(pos)
+internal sealed class ImportArg(SourcePos pos, string name, Expr value) : Node(pos)
 {
     public string Name { get; } = name;
     public Expr Value { get; } = value;
 }
 
 /// <summary>A module parameter in the header: <c>COUNT: u8 = 32</c>.</summary>
-public sealed class ModuleParam(SourcePos pos, string name, TypeSyntax type, Expr defaultValue) : Node(pos)
+internal sealed class ModuleParam(SourcePos pos, string name, TypeSyntax type, Expr defaultValue) : Node(pos)
 {
     public string Name { get; } = name;
     public TypeSyntax Type { get; } = type;
@@ -591,21 +591,21 @@ public sealed class ModuleParam(SourcePos pos, string name, TypeSyntax type, Exp
 }
 
 /// <summary>The <c>module name(P: type = default, ...)</c> line at the top of a module.</summary>
-public sealed class ModuleHeader(SourcePos pos, string name, List<ModuleParam> parameters) : Node(pos)
+internal sealed class ModuleHeader(SourcePos pos, string name, List<ModuleParam> parameters) : Node(pos)
 {
     public string Name { get; } = name;
     public List<ModuleParam> Parameters { get; } = parameters;
 }
 
 /// <summary>A top-level <c>assert condition, "message"</c>, checked at compile time.</summary>
-public sealed class AssertDecl(SourcePos pos, Expr condition, string message) : Node(pos)
+internal sealed class AssertDecl(SourcePos pos, Expr condition, string message) : Node(pos)
 {
     public Expr Condition { get; } = condition;
     public string Message { get; } = message;
 }
 
 /// <summary>A struct field: <c>name: type</c>, optionally <c>@ offset</c>.</summary>
-public sealed class FieldSyntax(SourcePos pos, string name, TypeSyntax type, Expr? offset) : Node(pos)
+internal sealed class FieldSyntax(SourcePos pos, string name, TypeSyntax type, Expr? offset) : Node(pos)
 {
     public string Name { get; } = name;
     public TypeSyntax Type { get; } = type;
@@ -614,7 +614,7 @@ public sealed class FieldSyntax(SourcePos pos, string name, TypeSyntax type, Exp
     public DocComment? Doc { get; init; }
 }
 
-public sealed class StructDecl(SourcePos pos, string name, List<FieldSyntax> fields) : Node(pos)
+internal sealed class StructDecl(SourcePos pos, string name, List<FieldSyntax> fields) : Node(pos)
 {
     public string Name { get; } = name;
     public List<FieldSyntax> Fields { get; } = fields;
@@ -623,7 +623,7 @@ public sealed class StructDecl(SourcePos pos, string name, List<FieldSyntax> fie
 }
 
 /// <summary><c>encoding name: base { 'c' = $NN, 'a'..='z' = $NN }</c> (spec 2.1).</summary>
-public sealed class EncodingDecl(SourcePos pos, string name, string? baseName, SourcePos basePos, List<EncodingEntry> entries) : Node(pos)
+internal sealed class EncodingDecl(SourcePos pos, string name, string? baseName, SourcePos basePos, List<EncodingEntry> entries) : Node(pos)
 {
     /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
     public DocComment? Doc { get; set; }
@@ -635,24 +635,24 @@ public sealed class EncodingDecl(SourcePos pos, string name, string? baseName, S
 }
 
 /// <summary>One line of an encoding: <c>'c' = value</c>, or <c>'a'..='z' = value</c> with <paramref name="First"/> before <paramref name="Last"/>.</summary>
-public sealed record EncodingEntry(SourcePos Pos, char First, char Last, Expr Value);
+internal sealed record EncodingEntry(SourcePos Pos, char First, char Last, Expr Value);
 
 /// <summary><c>default encoding name</c> (spec 2.1), at the word <c>default</c>; the name at <see cref="NamePos"/>.</summary>
-public sealed class DefaultEncoding(SourcePos pos, string name, SourcePos namePos) : Node(pos)
+internal sealed class DefaultEncoding(SourcePos pos, string name, SourcePos namePos) : Node(pos)
 {
     public string Name { get; } = name;
     public SourcePos NamePos { get; } = namePos;
 }
 
 /// <summary><c>default target name</c> (spec 12), at the word <c>default</c>; the platform's name at <see cref="NamePos"/>.</summary>
-public sealed class DefaultTarget(SourcePos pos, string name, SourcePos namePos) : Node(pos)
+internal sealed class DefaultTarget(SourcePos pos, string name, SourcePos namePos) : Node(pos)
 {
     public string Name { get; } = name;
     public SourcePos NamePos { get; } = namePos;
 }
 
 /// <summary>One source file: a program's main file or a module.</summary>
-public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals, List<FnDecl> functions)
+internal sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals, List<FnDecl> functions)
 {
     public ModuleHeader? Header { get; init; }
     /// <summary>The <c>//!</c> lines at the top of the file, which document the module (spec 2), or null.</summary>
@@ -693,7 +693,7 @@ public sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> globals,
 }
 
 /// <summary>The <c>memory { ... }</c> block of the main file.</summary>
-public sealed class MemoryDecl(SourcePos pos, List<MemoryLine> lines) : Node(pos)
+internal sealed class MemoryDecl(SourcePos pos, List<MemoryLine> lines) : Node(pos)
 {
     public List<MemoryLine> Lines { get; } = lines;
     /// <summary>The <c>cartridge board option...</c> line, or null (spec 8.4).</summary>
@@ -701,10 +701,10 @@ public sealed class MemoryDecl(SourcePos pos, List<MemoryLine> lines) : Node(pos
 }
 
 /// <summary><c>cartridge board option...</c>: the build is a cartridge image for that board (spec 8.4, 12.2).</summary>
-public sealed record CartridgeLine(SourcePos Pos, string Board, SourcePos BoardPos, IReadOnlyList<(string Name, SourcePos Pos)> Options);
+internal sealed record CartridgeLine(SourcePos Pos, string Board, SourcePos BoardPos, IReadOnlyList<(string Name, SourcePos Pos)> Options);
 
 /// <summary>One line of the memory block: <c>first..=last kind [name]</c>.</summary>
-public sealed class MemoryLine(SourcePos pos, Expr first, Expr last, MemoryKind kind, string? name) : Node(pos)
+internal sealed class MemoryLine(SourcePos pos, Expr first, Expr last, MemoryKind kind, string? name) : Node(pos)
 {
     public Expr First { get; } = first;
     public Expr Last { get; } = last;
@@ -714,13 +714,13 @@ public sealed class MemoryLine(SourcePos pos, Expr first, Expr last, MemoryKind 
 }
 
 /// <summary>The <c>@ address</c> of an <c>export</c> line in a program with <c>main</c> (spec 12.3).</summary>
-public sealed class ExportTable(SourcePos pos, Expr address) : Node(pos)
+internal sealed class ExportTable(SourcePos pos, Expr address) : Node(pos)
 {
     public Expr Address { get; } = address;
 }
 
 /// <summary>A function named in an <c>export</c> line, or the interface module of <c>export level_api</c>.</summary>
-public sealed class ExportName(SourcePos pos, string name) : Node(pos)
+internal sealed class ExportName(SourcePos pos, string name) : Node(pos)
 {
     public string Name { get; } = name;
 }

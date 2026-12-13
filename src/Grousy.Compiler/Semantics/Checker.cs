@@ -3,7 +3,7 @@ using Grousy.Cpu;
 
 namespace Grousy.Compiler.Semantics;
 
-public sealed class CheckedProgram(
+internal sealed class CheckedProgram(
     List<Module> modules, List<VariableSymbol> globals, List<FunctionSymbol> functions, FunctionSymbol main)
 {
     /// <summary>The main file and the modules it imports.</summary>
@@ -33,7 +33,7 @@ public sealed class CheckedProgram(
 /// Resolves names, assigns types, folds constants and builds the call graph.
 /// Reports the first error as a <see cref="CompileError"/>.
 /// </summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>The built-in functions (spec 6.5, 6.6), which no declaration may be named: one list for every check (review code-quality-semantics 20).</summary>
     internal static readonly IReadOnlySet<string> BuiltinNames = new HashSet<string> { "addr", "len", "sizeof", "offset", "include_bytes" };
@@ -66,10 +66,13 @@ public sealed partial class Checker
     private readonly InstructionSet _instructions;
 
     private MemoryLayout _layout;
+    /// <summary>Where <c>include_bytes</c> reads its files.</summary>
+    private readonly SourceFiles _files;
 
-    private Checker(Platform platform, ErrorList? errors)
+    private Checker(Platform platform, SourceFiles files, ErrorList? errors)
     {
         _platform = platform;
+        _files = files;
         _instructions = platform.InstructionSet;
         _errors = errors;
         _layout = MemoryLayout.Default(platform);
@@ -89,8 +92,9 @@ public sealed partial class Checker
     /// also when it throws an error. Null: none are worked out.
     /// </param>
     /// <param name="warnLibrary">Warn about library modules too, which programs never are (for the repository's test of its library).</param>
-    public static CheckedProgram Check(List<Module> modules, Platform platform, ErrorList? errors = null, List<CompileError>? warnings = null, bool warnLibrary = false) =>
-        new Checker(platform, errors) { _warnings = warnings, _warnLibrary = warnLibrary }.Run(modules);
+    /// <param name="files">Where <c>include_bytes</c> reads its files.</param>
+    public static CheckedProgram Check(List<Module> modules, Platform platform, SourceFiles files, ErrorList? errors = null, List<CompileError>? warnings = null, bool warnLibrary = false) =>
+        new Checker(platform, files, errors) { _warnings = warnings, _warnLibrary = warnLibrary }.Run(modules);
 
     private CheckedProgram Run(List<Module> modules)
     {

@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>A 16-bit sum with a term whose high byte is known to be 0: the term's byte added with the carry into the high byte (spec 11).</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     /// <summary>The unsigned byte of a widened term (a <c>u8</c>, or a <c>u8</c> cast to 16 bits), or null.</summary>
     private static Expr? NarrowByte(Expr e) =>

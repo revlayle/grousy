@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Backend;
 /// routine at a fixed address with the registers the code leaves alone, and constants for the memory
 /// the binary uses, so that a Grousy host can reserve it.
 /// </summary>
-public static class BinaryInterface
+internal static class BinaryInterface
 {
     /// <param name="binaryFile">The file name of the binary, for the comment at the top.</param>
     /// <param name="entries">The jump table: <c>setup</c> first, then the exports, each with its address.</param>

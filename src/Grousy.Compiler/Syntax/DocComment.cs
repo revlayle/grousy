@@ -5,7 +5,7 @@ namespace Grousy.Compiler.Syntax;
 /// file. Its text is Markdown: the description, then any tags (<c>@param name text</c>, <c>@returns text</c>), each
 /// starting a line and running to the next tag or the end of the comment. Kept for the language server (M28).
 /// </summary>
-public sealed class DocComment
+internal sealed class DocComment
 {
     /// <param name="lines">Each line's text, without the slashes and one space after them, and where that text starts.</param>
     public DocComment(IReadOnlyList<(string Text, SourcePos Pos)> lines)
@@ -63,7 +63,7 @@ public sealed class DocComment
 }
 
 /// <summary>One tag of a <see cref="DocComment"/>: <c>@name</c> (without the '@') at <see cref="Pos"/>, the parameter an <c>@param</c> names, and its text.</summary>
-public sealed class DocTag(string name, string? argument, string text, SourcePos pos, SourcePos end)
+internal sealed class DocTag(string name, string? argument, string text, SourcePos pos, SourcePos end)
 {
     public string Name { get; } = name;
     /// <summary>For <c>@param</c>, the parameter's name; null when none is written.</summary>

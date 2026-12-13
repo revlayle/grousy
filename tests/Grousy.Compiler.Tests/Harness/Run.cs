@@ -10,7 +10,7 @@ namespace Grousy.Compiler.Tests;
 /// read a symbol's address before the run. The machine is <c>grousy run</c>'s (<see cref="Machine"/>): it loads the
 /// file, gives the bus and ticks its chips; its stand-ins for ROM routines are used when asked for.
 /// </summary>
-public sealed class Run
+internal sealed class Run
 {
     public CompileResult Result { get; }
     public Ram Ram { get; } = new();
@@ -20,7 +20,7 @@ public sealed class Run
     public System.Text.StringBuilder Output { get; } = new();
 
     /// <summary>The number of interrupts the CPU took: the IRQs of <c>irqEvery</c>, a chip bus's IRQs and NMIs, and the NES's NMIs.</summary>
-    public int Interrupts { get; }
+    public int Interrupts => _loop.Interrupts;
 
     /// <summary>On the NES: the PPU's memory, OAM, frames and banks (<see cref="Tools.NesBus"/>); null elsewhere.</summary>
     public Tools.NesBus? Nes => (_machine as NesMachine)?.Bus;
@@ -32,6 +32,8 @@ public sealed class Run
     public BusLog? Log { get; }
 
     private readonly Machine _machine;
+    /// <summary>The run's step loop, which counts the interrupts as it goes (a test's <c>until</c> reads them).</summary>
+    private readonly StepLoop _loop;
 
     /// <summary>How a run goes; see the parameters of <c>Program</c>.</summary>
     /// <param name="Source">The program's source, for the comparison with a plain build; null: no comparison.</param>
@@ -58,47 +60,26 @@ public sealed class Run
         // As after reset: no IRQ until the program enables it.
         Cpu = new Cpu6502(bus, Result.Platform.Cpu) { PC = (ushort)Result.Entry, SP = 0xFF, I = true };
         if (!s.ZeroStart) StartState.Set(Cpu);
-        long nextIrq = s.IrqEvery;
         var checker = new Tools.IndexChecker(Result, s.SourcePath is null ? "program.grousy" : Path.GetFileName(s.SourcePath), _machine.PlaceOf);
         IndexErrors = checker.Errors;
-        Action<Run>? trap = null;
-        while (Cpu.PC != Result.HaltAddress && s.Until?.Invoke(this) != true)
+        // grousy run's step loop; a test's traps come before the machine's stand-ins, and an indexed match value
+        // outside its span (the jump goes nowhere chosen) ends the run for the index check below.
+        var loop = _loop = new StepLoop(_machine, Cpu, Ram, Result.HaltAddress)
         {
-            // A chip's NMI (AtariChips' vertical blank and display-list interrupts), taken whatever I is.
-            if (nmiSource is not null && nmiSource.NmiPending())
-            {
-                Cpu.Nmi();
-                Interrupts++;
-            }
-            // A chip's IRQ (C64Chips' raster interrupt), held until the program acknowledges it.
-            if (irqSource is not null && irqSource.IrqPending() && Cpu.Irq()) Interrupts++;
-            if (s.IrqEvery > 0 && Cpu.Cycles >= nextIrq)
-            {
-                // The IRQ line stays raised until the CPU takes it, as a VIC-II raster interrupt does.
-                if (Cpu.Irq())
-                {
-                    Interrupts++;
-                    nextIrq = Cpu.Cycles + s.IrqEvery;
-                }
-            }
-            bool trapped = s.Traps is not null && s.Traps.TryGetValue(Cpu.PC, out trap);
-            if (trapped || standIns && _machine.Has(Cpu.PC))
-            {
-                // A stand-in for a ROM routine: do its work, then return as an rts would.
-                if (trapped) trap!(this);
-                else if (_machine.Call(Cpu.PC, Cpu, Ram, Output) is { } stop)
-                    throw new Xunit.Sdk.XunitException($"The run stopped: {stop}");
-                ushort low = Ram.Bytes[0x100 + (byte)(Cpu.SP + 1)], high = Ram.Bytes[0x100 + (byte)(Cpu.SP + 2)];
-                Cpu.SP += 2;
-                Cpu.PC = (ushort)((high << 8 | low) + 1);
-                continue;
-            }
-            if (checker.Before(Cpu)) break;   // an indexed match value outside its span: the jump goes nowhere chosen
-            Cpu.Step();
-            if (_machine.AfterStep(Cpu)) Interrupts++;   // the NES's NMI, counted as grousy run counts it
-            if (Cpu.Cycles > s.MaxCycles)
-                throw new Xunit.Sdk.XunitException($"Program did not finish within {s.MaxCycles} cycles (PC=${Cpu.PC:X4})\n{Result.Listing}");
-        }
+            LimitAfterStep = s.MaxCycles,
+            Until = s.Until is { } until ? () => until(this) : null,
+            IrqSource = irqSource,
+            NmiSource = nmiSource,
+            IrqEvery = s.IrqEvery,
+            Traps = s.Traps?.ToDictionary(t => t.Key, t => (Action)(() => t.Value(this))),
+            StandIns = standIns,
+            Checker = checker,
+            Output = Output,
+        };
+        var stopped = loop.Run();
+        if (stopped == StepStop.StandIn) throw new Xunit.Sdk.XunitException($"The run stopped: {loop.Why}");
+        if (stopped == StepStop.Cycles)
+            throw new Xunit.Sdk.XunitException($"Program did not finish within {s.MaxCycles} cycles (PC=${Cpu.PC:X4})\n{Result.Listing}");
         if (s.CheckIndexes && checker.Errors.Count > 0)
             throw new Xunit.Sdk.XunitException("The emulator's index check reported:\n" + string.Join("\n", checker.Errors));
         // A run whose inputs do not depend on the layout or on timing is repeated without the optimizer,

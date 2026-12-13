@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Server;
 /// JSON-RPC messages framed as the Language Server Protocol frames them: a <c>Content-Length</c> header, a blank
 /// line, then that many bytes of UTF-8 JSON (spec 13, M28b).
 /// </summary>
-public sealed class JsonRpc(Stream input, Stream output)
+internal sealed class JsonRpc(Stream input, Stream output)
 {
     private readonly object _writing = new();
 

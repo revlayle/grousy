@@ -4,7 +4,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Server;
 
 /// <summary>Positions, ranges and URIs as the Language Server Protocol writes them: lines and characters from 0.</summary>
-public static class Lsp
+internal static class Lsp
 {
     public static JsonObject Position(SourcePos pos) => new() { ["line"] = Math.Max(0, pos.Line - 1), ["character"] = Math.Max(0, pos.Column - 1) };
     public static JsonObject Range(SourcePos start, SourcePos end) => new() { ["start"] = Position(start), ["end"] = Position(end) };
@@ -26,15 +26,26 @@ public static class Lsp
 /// goes to <paramref name="send"/>. Checks run on a timer, or, with a check delay below 0 (tests), only in
 /// <see cref="RunPendingChecks"/>.
 /// </summary>
-public sealed class LanguageServer(Action<JsonObject> send, string libraryDirectory)
+public sealed class LanguageServer
 {
     /// <summary>How long after the last change a check starts (spec 13: about 300 ms).</summary>
-    public const int DefaultCheckDelay = 300;
+    internal const int DefaultCheckDelay = 300;
+
+    /// <param name="send">Takes each message the server sends.</param>
+    /// <param name="libraryDirectory">The standard library's folder.</param>
+    internal LanguageServer(Action<JsonObject> send, string libraryDirectory)
+    {
+        _send = send;
+        _workspace = new(libraryDirectory);
+    }
+
+    /// <summary>Takes each message the server sends.</summary>
+    private readonly Action<JsonObject> _send;
 
     private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly object _gate = new();
-    private readonly Workspace _workspace = new(libraryDirectory);
+    private readonly Workspace _workspace;
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
     private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
@@ -44,7 +55,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     private Timer? _timer;
 
     /// <summary><c>exit</c> came: the server stops reading.</summary>
-    public bool Exited { get; private set; }
+    internal bool Exited { get; private set; }
 
     /// <summary>Reads messages from <paramref name="rpc"/> until <c>exit</c> or the end of the input.</summary>
     public static int Run(Stream input, Stream output, string libraryDirectory)
@@ -67,7 +78,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         return 0;
     }
 
-    public void Handle(JsonObject message)
+    internal void Handle(JsonObject message)
     {
         lock (_gate)
         {
@@ -91,7 +102,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     }
 
     /// <summary>Runs the checks that changes asked for, now.</summary>
-    public void RunPendingChecks()
+    internal void RunPendingChecks()
     {
         lock (_gate)
         {
@@ -152,7 +163,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
             case "textDocument/didClose":
                 _workspace.Close(PathOf(p));
                 _programOf.Remove(PathOf(p));
-                send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
+                _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
                 return null;
             case "workspace/didChangeConfiguration":
                 _workspace.SettingTarget = (string?)p["settings"]?["grousy"]?["target"];
@@ -227,9 +238,9 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         foreach (var (file, diagnostics) in byFile)
         {
             string uri = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file);
-            send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = uri, ["diagnostics"] = diagnostics }));
+            _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = uri, ["diagnostics"] = diagnostics }));
             if (_workspace.Open(file) is not null)
-                send(Notification("grousy/status", new JsonObject
+                _send(Notification("grousy/status", new JsonObject
                 {
                     ["uri"] = uri,
                     ["target"] = check.Platform.Name,
@@ -247,7 +258,7 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
     {
         if (!_reported.Remove(key, out var files)) return;
         foreach (string file in files)
-            send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = new JsonArray() }));
+            _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = new JsonArray() }));
     }
 
     /// <summary>An error or warning, in the <c>--json</c> format's parts (spec 13): the range, the text, the code and the fix.</summary>
@@ -338,11 +349,11 @@ public sealed class LanguageServer(Action<JsonObject> send, string libraryDirect
         var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id };
         if (error is not null) message["error"] = error;
         else message["result"] = result;
-        send(message);
+        _send(message);
     }
 
     /// <summary>A message for the editor's output panel (window/logMessage, type 1: an error).</summary>
-    private void Log(string text) => send(Notification("window/logMessage", new JsonObject { ["type"] = 1, ["message"] = text }));
+    private void Log(string text) => _send(Notification("window/logMessage", new JsonObject { ["type"] = 1, ["message"] = text }));
 
     private static JsonObject Notification(string method, JsonObject p) => new() { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = p };
 }

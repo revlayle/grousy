@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Type rules, constant arithmetic and the call graph.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     // ---------- Type rules ----------
 

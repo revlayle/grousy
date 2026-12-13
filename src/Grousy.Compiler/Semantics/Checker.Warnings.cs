@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Semantics;
 /// Warnings for code that does nothing (spec 13): unused locals, declarations and imports, and
 /// statements that are never reached. Worked out only when the checks found no error.
 /// </summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>Top-level symbols named anywhere: in code (reachable or not), declarations, types or assembly operands.</summary>
     private readonly HashSet<Symbol> _named = [];
@@ -116,7 +116,7 @@ public sealed partial class Checker
     /// </summary>
     private sealed class LocalUses(Action<string>? outer)
     {
-        public sealed class Local(string name, SourcePos pos, bool isLoopVariable, bool warned)
+        internal sealed class Local(string name, SourcePos pos, bool isLoopVariable, bool warned)
         {
             public string Name { get; } = name;
             public SourcePos Pos { get; } = pos;

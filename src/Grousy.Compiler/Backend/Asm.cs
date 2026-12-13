@@ -5,7 +5,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>A code address, known after layout.</summary>
-public sealed class Label(string name)
+internal sealed class Label(string name)
 {
     public string Name { get; } = name;
     public int Address { get; set; } = -1;
@@ -13,16 +13,16 @@ public sealed class Label(string name)
 }
 
 /// <summary>An instruction operand. Variable addresses are known after allocation, labels after layout.</summary>
-public abstract record Operand;
+internal abstract record Operand;
 
 /// <summary><c>#value</c></summary>
-public sealed record Imm(int Value) : Operand
+internal sealed record Imm(int Value) : Operand
 {
     public override string ToString() => $"#${Value & 0xFF:X2}";
 }
 
 /// <summary><c>#label.lo</c> or <c>#label.hi</c>: a byte of a label's address plus <see cref="Offset"/>.</summary>
-public sealed record ImmLabelByte(Label Label, bool High, int Offset = 0) : Operand
+internal sealed record ImmLabelByte(Label Label, bool High, int Offset = 0) : Operand
 {
     public override string ToString() => $"#{OffsetText(Label.Name, Offset)}.{(High ? "hi" : "lo")}";
 
@@ -31,7 +31,7 @@ public sealed record ImmLabelByte(Label Label, bool High, int Offset = 0) : Oper
 }
 
 /// <summary><c>#addr.lo</c> or <c>#addr.hi</c>: a byte of a variable's address plus <see cref="Offset"/>.</summary>
-public sealed record ImmVarByte(VariableSymbol Variable, bool High, int Offset = 0) : Operand
+internal sealed record ImmVarByte(VariableSymbol Variable, bool High, int Offset = 0) : Operand
 {
     public override string ToString() => $"#{ImmLabelByte.OffsetText(Variable.QualifiedName, Offset)}.{(High ? "hi" : "lo")}";
 }
@@ -50,7 +50,7 @@ public sealed record IndexCheck(string Name, int Shift, int Length, int Elements
 }
 
 /// <summary>A byte of a variable: its address plus <see cref="Offset"/>.</summary>
-public sealed record VarOperand(VariableSymbol Variable, int Offset = 0) : Operand
+internal sealed record VarOperand(VariableSymbol Variable, int Offset = 0) : Operand
 {
     /// <summary>Set on an array index the emulator checks; not part of the operand's identity.</summary>
     public IndexCheck? Check { get; init; }
@@ -60,12 +60,12 @@ public sealed record VarOperand(VariableSymbol Variable, int Offset = 0) : Opera
 }
 
 /// <summary>A fixed numeric address.</summary>
-public sealed record AddrOperand(int Address) : Operand
+internal sealed record AddrOperand(int Address) : Operand
 {
     public override string ToString() => Address < 0x100 ? $"${Address:X2}" : $"${Address:X4}";
 }
 
-public sealed record LabelOperand(Label Label, int Offset = 0) : Operand
+internal sealed record LabelOperand(Label Label, int Offset = 0) : Operand
 {
     /// <summary>Set on a jump table read the emulator checks; not part of the operand's identity.</summary>
     public IndexCheck? Check { get; init; }
@@ -74,7 +74,7 @@ public sealed record LabelOperand(Label Label, int Offset = 0) : Operand
     public override string ToString() => Offset == 0 ? Label.Name : $"{Label.Name}{Offset:+0;-0}";
 }
 
-public abstract record AsmItem;
+internal abstract record AsmItem;
 
 /// <summary>
 /// An instruction. Use the absolute modes for memory operands; the assembler switches to
@@ -84,7 +84,7 @@ public abstract record AsmItem;
 /// Set for instructions written in an asm block. The assembler never replaces them (an out-of-range
 /// branch is an error at this position instead of a branch over a <c>jmp</c>).
 /// </param>
-public sealed record Instr(Mnemonic Mnemonic, AddressingMode Mode = AddressingMode.Implied, Operand? Operand = null, SourcePos? AsmPos = null) : AsmItem
+internal sealed record Instr(Mnemonic Mnemonic, AddressingMode Mode = AddressingMode.Implied, Operand? Operand = null, SourcePos? AsmPos = null) : AsmItem
 {
     /// <summary>Set on the shift that scales a linear array's index: A must be below the element count (M20). Not part of the identity.</summary>
     public IndexCheck? Check { get; init; }
@@ -94,21 +94,21 @@ public sealed record Instr(Mnemonic Mnemonic, AddressingMode Mode = AddressingMo
     public override int GetHashCode() => HashCode.Combine(Mnemonic, Mode, Operand, AsmPos);
 }
 
-public sealed record LabelDef(Label Label) : AsmItem;
+internal sealed record LabelDef(Label Label) : AsmItem;
 
-public sealed record DataBytes(byte[] Bytes) : AsmItem;
+internal sealed record DataBytes(byte[] Bytes) : AsmItem;
 
 /// <summary>One byte per label: the low or high byte of its address plus <see cref="Offset"/> (a jump table).</summary>
-public sealed record LabelTable(IReadOnlyList<Label> Labels, bool High, int Offset = 0) : AsmItem;
+internal sealed record LabelTable(IReadOnlyList<Label> Labels, bool High, int Offset = 0) : AsmItem;
 
 /// <summary>
 /// One byte of an address in an initial value (spec 4): the low or high byte of a label's or a
 /// variable's address plus <see cref="Offset"/>, filled in when the program is placed.
 /// </summary>
-public sealed record AddressByte(Label? Label, VariableSymbol? Variable, int Offset, bool High, string Name) : AsmItem;
+internal sealed record AddressByte(Label? Label, VariableSymbol? Variable, int Offset, bool High, string Name) : AsmItem;
 
 /// <summary>Bytes of <see cref="Fill"/> whose count depends on the address where they start, worked out during layout.</summary>
-public sealed record Padding(Func<int, int> SizeAt, string Reason) : AsmItem
+internal sealed record Padding(Func<int, int> SizeAt, string Reason) : AsmItem
 {
     public byte Fill { get; init; }
 }
@@ -116,9 +116,9 @@ public sealed record Padding(Func<int, int> SizeAt, string Reason) : AsmItem
 /// <summary>A source line, shown in the listing above the code it produced.</summary>
 /// <param name="File">The file name for lines from a module; null for the main file.</param>
 /// <param name="Via">For an emit line: the generator call that ran it, shown after the line.</param>
-public sealed record SourceLine(int Line, string Text, string? File = null, string? Via = null) : AsmItem;
+internal sealed record SourceLine(int Line, string Text, string? File = null, string? Via = null) : AsmItem;
 
-public sealed record Comment(string Text) : AsmItem;
+internal sealed record Comment(string Text) : AsmItem;
 
 /// <summary>
 /// Starts a section: the items up to the next <see cref="SectionStart"/> (or <see cref="Reserve"/>) are
@@ -129,11 +129,11 @@ public sealed record Comment(string Text) : AsmItem;
 /// <param name="Kind">What the section is, where the layout treats it apart (review code-quality-backend 13: not read from its name).</param>
 /// <param name="Title">The section in messages ("the BASIC line and startup code"); its name if null.</param>
 /// <param name="Module">The module the section belongs to, for the sizes of a bank that does not fit.</param>
-public sealed record SectionStart(string Name, int? FixedAddress = null, string? Overlay = null, SectionKind Kind = SectionKind.Plain,
+internal sealed record SectionStart(string Name, int? FixedAddress = null, string? Overlay = null, SectionKind Kind = SectionKind.Plain,
     string? Title = null, string? Module = null) : AsmItem;
 
 /// <summary>What a <see cref="SectionStart"/> is, where the layout treats it apart.</summary>
-public enum SectionKind
+internal enum SectionKind
 {
     Plain,
     /// <summary>The startup code or a binary's jump table: it must be at the start of the first program area.</summary>
@@ -151,7 +151,7 @@ public enum SectionKind
 /// <param name="Modulus">With <paramref name="Residue"/>: start the block at an address that is <c>Residue</c> more than a multiple of
 /// this, since its indexed arrays (M18 F12) and aligned variables (spec 4) are placed for that; 1 to start anywhere.</param>
 /// <param name="Reason">Why the block starts there, for the listing.</param>
-public sealed record Reserve(Label Label, int Size, IReadOnlyList<int> VectorOffsets, int Modulus = 1, int Residue = 0, string Reason = "") : AsmItem
+internal sealed record Reserve(Label Label, int Size, IReadOnlyList<int> VectorOffsets, int Modulus = 1, int Residue = 0, string Reason = "") : AsmItem
 {
     /// <summary>RAM for the block when code is in ROM (the NES): it goes there, in the first range with room. Empty: after the code.</summary>
     public IReadOnlyList<AddressRange> Ram { get; init; } = [];

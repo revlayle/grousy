@@ -3,7 +3,7 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Warnings for the tags of doc comments (spec 2): the tags a comment cannot have, and the names an <c>@param</c> gets wrong.</summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     /// <summary>The tags a doc comment knows (spec 2).</summary>
     private static readonly string[] DocTags = ["param", "returns"];

@@ -7,7 +7,7 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>8-bit expressions, with the result in A, and 16-bit expressions, with the result stored to memory.</summary>
-public sealed partial class CodeGen
+internal sealed partial class CodeGen
 {
     // ---------- 8-bit expressions: result in A ----------
 

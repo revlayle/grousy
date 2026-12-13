@@ -12,7 +12,7 @@ namespace Grousy.Compiler.Semantics;
 /// <item>a field through a pointer is <c>p[0]</c> with the field's offset added to Y.</item>
 /// </list>
 /// </summary>
-public sealed partial class Checker
+internal sealed partial class Checker
 {
     private readonly Dictionary<(VariableSymbol, int, string, int?), VariableSymbol> _views = new();
 
