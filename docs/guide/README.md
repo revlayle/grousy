@@ -45,7 +45,8 @@ Read chapters 1 to 3 in order, then the chapter for your machine; the others whe
 
 ## After the first release
 
+- **Cartridges for the C64 and the Atari**: plain 8 and 16 KB cartridges first (`cartridge standard`), then banked ones (`magicdesk` on the C64, `atarimax` on the Atari).
 - **Platform packages** (P1): each platform, the four built-in ones included, as a folder with a description file, startup code, `grousy run` stand-ins in 6502 code and its library, through a published interface, so other developers can add 6502 targets.
 - **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30; C64 programs already run in its C64 mode).
-- Not scheduled yet: calls through function variables (`var handler: fn() targets [idle, walk]`), import paths with subfolders and aliases, the rest of MMC1 (CHR banks, mirroring changed at run time, saves), raw NES binaries (to include in another program's ROM, or for music files), cartridges and RAM banks for the C64 and the Atari, a generator that also returns a value (such as the cycles of the code it emitted).
+- Not scheduled yet: calls through function variables (`var handler: fn() targets [idle, walk]`), import paths with subfolders and aliases, the rest of MMC1 (CHR banks, mirroring changed at run time, saves), raw NES binaries (to include in another program's ROM, or for music files), EasyFlash and saving to flash cartridges, RAM banks for the C64 and the Atari, a generator that also returns a value (such as the cycles of the code it emitted).
 - Far off, after the compiler is complete: a standalone assembler extracted from Grousy, with its generators, memory block and listing.
