@@ -125,18 +125,23 @@ private asm fn copy4(dst: ptr u8, src: ptr u8, groups: u8 using X) {
 // ---------- Setup ----------
 
 /// The map to scroll over: `width` screen codes per row, row after row.
+/// @param m the map's first cell, at the top left
+/// @param w the map's width in cells: the screen codes in a row
 fn set_map(m: ptr u8, w: u16) {
     map = m
     width = w
 }
 
 /// The colors of the map's cells, same layout as the map. Only with COLORS = true.
+/// @param m the color of the map's first cell; one byte per cell, as in the map
 fn set_color_map(m: ptr u8) {
     cmap = m
 }
 
 /// Shows the map from cell (x, y) at the top left, without a fine scroll offset. Draws the screen
 /// at once; with COLORS also the color RAM.
+/// @param x the map column shown at the screen's left edge
+/// @param y the map row shown at the screen's top
 fn draw(x: u16, y: u16) {
     cell_x = x
     cell_y = y
@@ -187,7 +192,9 @@ private fn commit() {
     }
 }
 
-/// Sets only the fine scroll (0-7 pixels), for a program that moves the screen contents itself.
+/// Sets only the fine scroll, for a program that moves the screen contents itself.
+/// @param x the horizontal fine scroll, 0 to 7 pixels
+/// @param y the vertical fine scroll, 0 to 7 pixels
 fn set_fine(x: u8, y: u8) {
     fine_x = x
     fine_y = y
@@ -228,7 +235,9 @@ fn start() {
 
 // ---------- Moving ----------
 
-/// Moves the camera by dx, dy pixels (each -1, 0 or 1). Call it once per frame at most.
+/// Moves the camera by dx, dy pixels. Call it once per frame at most.
+/// @param dx -1 moves the camera a pixel left, 1 a pixel right, 0 not at all
+/// @param dy -1 moves the camera a pixel up, 1 a pixel down, 0 not at all
 fn move(dx: i8, dy: i8) {
     var mx: i8 = dx
     var my: i8 = dy

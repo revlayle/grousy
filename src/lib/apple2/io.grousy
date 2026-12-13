@@ -91,8 +91,12 @@ private fn set_path(name: ptr u8, n: u8) {
 // ---------- Files ----------
 
 /// Open the file `name` (n characters) with `mode`, READ or WRITE. WRITE creates the file (a BIN file)
-/// when it is missing and empties it when it exists. Returns true on failure, e.g. no such file
-/// (ST_NOT_FOUND). After a failure the file may still be open: call close() before the next open().
+/// when it is missing and empties it when it exists. After a failure the file may still be open: call
+/// close() before the next open().
+/// @param name the file's ProDOS path, n characters
+/// @param n the path's length, at most 64; a longer path is cut to 64
+/// @param mode READ or WRITE
+/// @returns true on failure, e.g. no such file (ST_NOT_FOUND)
 fn open(name: ptr u8, n: u8, mode: u8) -> bool {
     set_path(name, n)
     return open_path(mode)
@@ -117,8 +121,9 @@ private fn open_path(mode: u8) -> bool {
     return false
 }
 
-/// Close the file. Returns true on failure: when writing, the last bytes reach the disk only now, so a
-/// full disk may show here. With no file open it does nothing.
+/// Close the file. When writing, the last bytes reach the disk only now. With no file open it does
+/// nothing.
+/// @returns true on failure; when writing, a full disk may show only here
 fn close() -> bool {
     if close_list.ref == 0 {
         err = ST_OK
@@ -131,8 +136,10 @@ fn close() -> bool {
     return false
 }
 
-/// Read up to `n` bytes from the open file into `dst`. Returns how many bytes were read: fewer than n
-/// at the end of the file (status() is then ST_EOF), 0 on any other error.
+/// Read up to `n` bytes from the open file into `dst`.
+/// @param dst where the bytes go
+/// @param n the most bytes to read
+/// @returns the number of bytes read: fewer than n at the end of the file (status() is then ST_EOF), 0 on any other error
 fn read(dst: ptr u8, n: u16) -> u16 {
     if n == 0 {
         return 0
@@ -148,7 +155,10 @@ fn read(dst: ptr u8, n: u16) -> u16 {
     return read_list.done
 }
 
-/// Write `n` bytes from `src` to the open file. Returns true on failure.
+/// Write `n` bytes from `src` to the open file.
+/// @param src the bytes
+/// @param n how many, 0 to 65535
+/// @returns true on failure
 fn write(src: ptr u8, n: u16) -> bool {
     if n == 0 {
         return false
@@ -158,15 +168,20 @@ fn write(src: ptr u8, n: u16) -> bool {
     return call(MLI_WRITE, addr(read_list) as u16)
 }
 
-/// The MLI's error code for the last call: 0 for success.
+/// The MLI's error code for the last call.
+/// @returns 0 for success, else ProDOS's error code (ST_ above)
 inline fn status() -> u8 {
     return err
 }
 
 // ---------- Whole files ----------
 
-/// Load the file `name` into `dst`, at most `max` bytes. A shorter file is not an error. Returns true
-/// on failure; status() then gives the first error.
+/// Load the file `name` into `dst`, at most `max` bytes. A shorter file is not an error.
+/// @param name the file's ProDOS path, n characters
+/// @param n the path's length, at most 64
+/// @param dst where the file's first byte goes
+/// @param max the most bytes to load
+/// @returns true on failure; status() then gives the first error
 fn load(name: ptr u8, n: u8, dst: ptr u8, max: u16) -> bool {
     if open(name, n, READ) {
         return close_after_error()
@@ -179,8 +194,12 @@ fn load(name: ptr u8, n: u8, dst: ptr u8, max: u16) -> bool {
 }
 
 /// Save `count` bytes from `src` as the file `name`, replacing a file of that name: a BIN file with
-/// `src` as its aux type, as BSAVE writes it, so that load_bin and BLOAD load it there. Returns true
-/// on failure; status() then gives the first error.
+/// `src` as its aux type, as BSAVE writes it, so that load_bin and BLOAD load it there.
+/// @param name the file's ProDOS path, n characters
+/// @param n the path's length, at most 64
+/// @param src the bytes, and the load address written in the file's aux type
+/// @param count how many, 0 to 65535
+/// @returns true on failure; status() then gives the first error
 fn save(name: ptr u8, n: u8, src: ptr u8, count: u16) -> bool {
     if open(name, n, WRITE) || write(src, count) {
         return close_after_error()
@@ -199,8 +218,10 @@ fn save(name: ptr u8, n: u8, src: ptr u8, count: u16) -> bool {
 }
 
 /// Load a BIN file at the address in its aux type, e.g. an overlay, which the compiler writes as a
-/// .bin that the disk holds with its load address there. Nothing is run. Returns true on failure: a
-/// missing file, a file that ends early, and one that is not BIN or has aux type 0 (status() $4A).
+/// .bin that the disk holds with its load address there. Nothing is run.
+/// @param name the file's ProDOS path, n characters
+/// @param n the path's length, at most 64
+/// @returns true on failure: a missing file, a file that ends early, and one that is not BIN or has aux type 0 (status() $4A)
 fn load_bin(name: ptr u8, n: u8) -> bool {
     set_path(name, n)
     info.count = 10

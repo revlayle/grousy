@@ -241,7 +241,9 @@ private var iclen: u16 @ $0348
 // ---------- Text on the screen ----------
 
 /// Print one ATASCII character at the cursor through the screen editor ('\n' ends the line, $7D
-/// clears the screen). CIO's put bytes on IOCB 0 with a length of 0, which prints the byte in A.
+/// clears the screen). CIO's put bytes on IOCB 0 with a length of 0, which prints the byte in A:
+/// it writes IOCB 0's command and length.
+/// @param c the ATASCII character, or a control code such as '\n' or $7D
 asm fn put(c: u8 using A) {
     ldx #$0B
     stx iccom
@@ -253,6 +255,8 @@ asm fn put(c: u8 using A) {
 
 /// Print n ATASCII characters through the screen editor (one CIO call). Nothing for n = 0: CIO would
 /// print the byte in A for a length of 0.
+/// @param text the ATASCII text
+/// @param n its length in characters, 0 to 255
 fn print(text: ptr u8, n: u8) {
     if n == 0 {
         return
@@ -263,8 +267,9 @@ fn print(text: ptr u8, n: u8) {
     ciov()
 }
 
-/// Move the cursor; the next character printed goes there. Rows are 0-23, columns 0-39 (the screen
-/// editor's left margin is 2).
+/// Move the cursor; the next character printed goes there.
+/// @param row the row to move to, 0 to 23
+/// @param col the column to move to, 0 to 39; the screen editor's left margin is 2
 fn cursor(row: u8, col: u8) {
     rowcrs = row
     colcrs = col
@@ -297,6 +302,7 @@ asm fn exit() {
 /// Install a display-list interrupt handler: atari.set_dli(addr(handler)). Turns DLIs off while VDSLST
 /// changes, then turns them on with the vertical blank ($C0 into NMIEN). The OS jumps through VDSLST
 /// with nothing pushed but the CPU's own, so the handler runs as an 'interrupt fn' expects.
+/// @param handler the address of an `interrupt fn`, written to VDSLST ($0200)
 asm fn set_dli(handler: u16 using XY) {
     lda #$40
     sta antic.nmien                 // vertical blank only
@@ -318,6 +324,7 @@ asm fn set_dli(handler: u16 using XY) {
 /// A vertical blank cannot be held off, so the vector goes back to the OS's XITVBV while the
 /// handler's address changes: a handler installed before never runs with half of the new address.
 /// (The handler then misses at most one frame.)
+/// @param handler the address of an `interrupt fn`; the deferred VBI vector (VVBLKD, through SETVBV) is pointed at a stub that jumps to it
 asm fn set_vbi(handler: u16 using XY) {
     txa
     pha
@@ -344,6 +351,7 @@ asm fn set_vbi(handler: u16 using XY) {
 /// keys do not repeat. A handler that continues into the OS's frame work (jmp SYSVBV)
 /// is written in assembly, with the OS's pushes still on the stack. While the address changes, the
 /// vector points to the OS's SYSVBV, as for set_vbi.
+/// @param handler the address of an `interrupt fn`; the immediate VBI vector (VVBLKI, through SETVBV) is pointed at a stub that jumps to it
 asm fn set_vbi_immediate(handler: u16 using XY) {
     txa
     pha
@@ -419,6 +427,8 @@ const MODE_TEXT_TALL = 7
 const MODE_PIXELS = $0F
 
 /// The bytes of screen memory one row of each ANTIC mode takes, at the normal playfield width.
+/// @param mode an ANTIC mode, 2 to 15: one of the MODE_ constants
+/// @returns 10, 20 or 40
 const fn row_bytes(mode: int) -> int {
     assert mode >= 2 && mode <= 15, "atari.row_bytes: an ANTIC mode is 2 to 15. Use one of the MODE_ constants"
     if mode == 8 || mode == 9 {
@@ -439,6 +449,12 @@ const fn row_bytes(mode: int) -> int {
 ///     data list: [u8; _] @ LIST = atari.display_list(atari.MODE_TEXT, 24, SCREEN, LIST, 0)
 ///
 /// The list may not cross a 1 KB boundary, nor the screen a 4 KB one (ANTIC's counters wrap there).
+/// @param mode the ANTIC mode of every row: one of the MODE_ constants
+/// @param rows the number of rows, 1 or more
+/// @param screen the address of the screen memory the first row loads; it may not cross a 4 KB boundary
+/// @param at the address the list is placed at, which its last instruction jumps back to
+/// @param dli a bit per row, bit 0 for the first, up to row 63: the rows that end with a display-list interrupt
+/// @returns the list's bytes, rows + 8 of them
 const fn display_list(mode: int, rows: int, screen: int, at: int, dli: int) -> [int; _] {
     assert rows >= 1, "atari.display_list: a display list has at least 1 row. Give rows from 1 up"
     var size = row_bytes(mode) * rows
@@ -472,6 +488,7 @@ const fn display_list(mode: int, rows: int, screen: int, at: int, dli: int) -> [
 
 /// Show the display list at `list` from the next frame. Turns the display off through SDMCTL while
 /// SDLST changes, so that the OS never copies half an address to ANTIC (at worst one frame is blank).
+/// @param list the address of the display list, written to SDLST ($0230)
 asm fn set_display_list(list: u16 using XY) {
     lda sdmctl
     pha

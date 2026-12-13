@@ -403,8 +403,8 @@ private fn put(e: u8 using Y) {
 }
 
 /// The raster code, a part of the program's handler. Each interrupt writes the sprites that are
-/// due and sets the raster line of the next interrupt. Returns true at the top of the frame, when
-/// the program may write the registers that must be set before the screen starts (6.3).
+/// due and sets the raster line of the next interrupt.
+/// @returns true at the top of the frame, when the program may write the registers that must be set before the screen starts (6.3)
 interrupt fn raster() -> bool using carry {
     c64.vic.irq_status = 1
     var top = false

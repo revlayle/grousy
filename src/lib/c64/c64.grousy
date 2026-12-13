@@ -41,18 +41,25 @@ const LIGHT_BLUE = 14
 const LIGHT_GREY = 15
 
 /// Print one PETSCII character at the cursor (CHROUT).
+/// @param ch the PETSCII character, or a control code such as 13 (return) or 147 (clear the screen)
 fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y
 
 /// Read a key from the keyboard buffer; 0 if there is none (GETIN).
+/// @returns the key's PETSCII code, or 0 when no key is waiting
 fn getin() -> u8 using A @ $FFE4
 
 /// Move the text cursor (PLOT with the carry clear).
+/// @param row the row to move to, 0 to 24
+/// @param col the column to move to, 0 to 39
 fn cursor(false using carry, row: u8 using X, col: u8 using Y) @ $FFF0
 
 /// The text cursor: the row in .lo, the column in .hi (PLOT with the carry set).
+/// @returns the cursor's row (0 to 24) in .lo and its column (0 to 39) in .hi
 fn get_cursor(true using carry) -> u16 using XY @ $FFF0
 
 /// Print n PETSCII characters through CHROUT.
+/// @param src the PETSCII text
+/// @param n its length in characters, 0 to 255
 fn print(src: ptr u8, n: u8) {
     for i in 0..n using Y {
         chrout(src[i])
@@ -294,6 +301,7 @@ asm fn cia_irqs_off() {
 /// Install an IRQ handler: c64.set_irq(addr(handler)). The handler must be an 'interrupt fn' (it
 /// ends with rti); addr() is a plain u16, so this is not checked. Needs kernal_off first.
 /// Interrupts are held off while the vector changes. The handler's address is kept for stable().
+/// @param handler the address of an `interrupt fn`, written to the IRQ vector at $FFFE
 asm fn set_irq(handler: u16 using XY) {
     php
     sei
@@ -410,6 +418,7 @@ private asm fn stable_second() {
 /// handler acknowledges its interrupt source; the KERNAL's CIA 1 timer interrupt is still on and
 /// reaches it too, so turn it off for a raster interrupt alone: c64.cia_irqs_off().
 /// Interrupts are held off while the vector changes.
+/// @param handler the address of an `interrupt fn`; the vector at $0314 is pointed at a stub that jumps to it
 asm fn set_kernal_irq(handler: u16 using XY) {
     php
     sei
@@ -438,6 +447,7 @@ private asm fn kernal_entry() {
 /// Install an NMI handler: c64.set_nmi(addr(handler)). The handler must be an 'interrupt fn'.
 /// Needs kernal_off first. An NMI cannot be held off, so install it before anything raises one
 /// (CIA 2, RESTORE).
+/// @param handler the address of an `interrupt fn`, written to the NMI vector at $FFFA
 asm fn set_nmi(handler: u16 using XY) {
     stx $FFFA
     sty $FFFB
