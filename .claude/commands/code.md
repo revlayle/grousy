@@ -10,7 +10,7 @@ You are the **coding session** for the Grousy compiler. You start with no memory
 3. Check you are in the coding worktree (`../6502-language-dev`), not the main checkout. If you are in the main checkout, stop and tell the user how to set up the worktree (see `docs/workflow.md`).
 4. Get onto the milestone branch: create it from the latest `main` (`git switch -c m<N>-<name> main`), or if it exists, switch to it and merge `main` into it.
 5. Run `dotnet test` to confirm a clean start.
-6. Write a short plan: the steps, and how each will be verified. Then implement in small steps. After each step: build, run the tests, commit.
+6. Write a short plan: the steps, and how each will be verified. Then implement in small steps. After each step: build, run the tests, commit. When a "done when" item is checked by a new or extended test, write the test first and see it fail on the code as it is, and give what it found in `docs/status.md` (a count, the first few failures): a test that never failed may check less than the item asks.
 7. Follow the design rules and coding conventions in `CLAUDE.md`. Edit only files the coding session owns (`src/`, `tests/`, `examples/`, `.claude/skills/`, `.claude-plugin/`, `docs/status.md`).
 8. If the spec is unclear or contradicts itself, add the question under "Questions for the spec session" in `docs/status.md` and decide whether it blocks. Do not edit the spec.
    - **Non-blocking:** a guess that is cheap to undo (a message's wording, a name inside one module). Make the smallest reasonable choice, mark it provisional, and carry on.

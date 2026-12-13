@@ -1157,14 +1157,16 @@ Decision 2026-12-12 (the developer's). M28a gave every library module a `//!` co
 
 Done when: programs with their top-level items in any order build as before (tests); the extended test passes on every library module; hover shows the text for a constant, a variable and a register field on each of the four machines (`LspServerTests`); benchmarks and `SkillTests` unchanged.
 
-### The library's doc comments, parameters and results (small, after the library's doc comments the rest)
+### The library's doc comments, parameters and results (small, after the library's doc comments, the rest)
 
 Decision 2026-12-12 (the developer's). Every public function in `src/lib/` (every kind, `asm fn`s and ROM routines included) gets an `@param` for each named parameter, register parameters included, and `@returns` when it returns something; today 196 of 235 lack one (363 parameters, 112 results). The text says what the value means and its units or range where that helps (a count of bytes, a row 0-24, true on failure); the register is in the signature already. Wording follows the function's description; no change to the description itself unless it repeats what the tags now say.
 
-- **The test:** `DocCommentTests.The_library_uses_doc_comments` checks the tags on every public function, by reading the checker's parameters, so that a parameter with no name is skipped and a new function cannot leave them out.
-- **Hover:** `LspServerTests` shows a parameter's `@param` text for a register parameter of an `asm fn` and for a parameter of a plain `fn`, on each of the four machines.
+- **What the comments say:** `CLAUDE.md`'s rule for library doc comments: a `bool` says what true means; an `asm fn` also says what it changes that its signature does not show (memory it writes, the decimal flag, interrupts, zero page it uses); no tag only repeats its parameter's name or register.
+- **The test, first:** `DocCommentTests.The_library_uses_doc_comments` checks the tags on every public function of every kind (`fn`, `inline fn`, `asm fn`, ROM routines declared with `@ $addr`, `part`, `const fn`, overlay interfaces), from the checker's symbols, over every module under `src/lib/` and its platform folders, built for each platform whose modules it reads; a parameter with no name is skipped. It fails with the whole list of what is missing (module, function, parameter or result), not the first one, and also on a tag with empty text or text that is only the parameter's name. Written and run before any comment is added: `docs/status.md` gives the counts it found (about 196 functions, 363 parameters and 112 results; a different count is explained) and then 0.
+- **Hover:** `LspServerTests` shows a parameter's `@param` text for a register parameter of an `asm fn` and for a parameter of a plain `fn`, and an `@returns`, on each of the four machines.
+- **The review** reads every changed comment against its function's body (an `asm` body above all: the registers and memory it reads and writes, what a `bool` result is true for) and lists each wrong or vague one as must-fix.
 
-Done when: the extended test passes on every library module; the hover test passes; no doc comment warnings in a build of the library; benchmarks and `SkillTests` unchanged.
+Done when: the test's counts before and after are in `docs/status.md`, and it passes on every library module; the hover test passes; no doc comment warnings in a build of the library; the review found no wrong or vague comment; benchmarks and `SkillTests` unchanged.
 
 ### Timing loop page checks (small, after the library's parameters and results)
 
