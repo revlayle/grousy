@@ -1707,3 +1707,11 @@ Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3, 14.1; roadmap "Cartridges 1"
 - **Image formats:** `.crt` (VICE's, read by the Ultimate cartridges and Kung Fu Flash) and `.car` (read by Altirra and the Atari flash cartridges). No raw ROM files for now (Not scheduled).
 - **A cartridge program needs `main`**, as on the NES: it starts at reset, so nothing would call a binary's exports. Overlays are an error in a cartridge build for now.
 - **The cartridge milestones come before the platform packages design**: they give that design two more output formats and boards to describe besides the NES's, and users of the two active targets get them at once.
+
+## 2026-12-13: platform packages first; cartridges after P1
+
+Roadmap "Platform packages: design", "P1", "Cartridges 1" and "Cartridges 2". The developer's. Changes the order in "cartridges for the C64 and the Atari", made the same day.
+
+- **The platform packages design is next**, then P1, then the two cartridge milestones, then the 65C02 analysis. The developer counts the published interface as more important than cartridge images.
+- **Cartridges are built after P1, not between the design and P1** (the spec session's recommendation): they are then additions to the C64 and Atari packages through the published interface, the first test that a package can grow a feature without a compiler change, and nothing built for them is moved again. Rejected: cartridges in today's C# platform code before P1, sooner but moved into the packages afterwards.
+- **The design still covers them**: spec 12.2 settles both boards on paper, so the design session checks that a package can describe their ROM and bank areas, image formats, startup code and board-specific errors, as it must for the NES's boards.
