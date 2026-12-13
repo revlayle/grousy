@@ -76,23 +76,15 @@ public sealed class Library
 
     private void RunToHalt(long maxCycles)
     {
-        long end = Cpu.Cycles + maxCycles;
-        while (Cpu.PC != Result.HaltAddress)
+        // grousy run's step loop, with the stand-ins where the startup code calls the ROM.
+        var loop = new StepLoop(_machine, Cpu, Ram, Result.HaltAddress)
         {
-            if (_machine.StartupCallsRom && _machine.Has(Cpu.PC))
-            {
-                // A stand-in for a ROM routine: do its work, then return as an rts would.
-                if (_machine.Call(Cpu.PC, Cpu, Ram, _output) is { } stop)
-                    throw new Xunit.Sdk.XunitException($"The run stopped: {stop}");
-                ushort low = Ram.Bytes[0x100 + (byte)(Cpu.SP + 1)], high = Ram.Bytes[0x100 + (byte)(Cpu.SP + 2)];
-                Cpu.SP += 2;
-                Cpu.PC = (ushort)((high << 8 | low) + 1);
-                continue;
-            }
-            Cpu.Step();
-            _machine.AfterStep(Cpu);
-            if (Cpu.Cycles > end)
-                throw new Xunit.Sdk.XunitException($"Did not return within {maxCycles} cycles (PC=${Cpu.PC:X4})");
-        }
+            LimitAfterStep = Cpu.Cycles + maxCycles,
+            StandIns = _machine.StartupCallsRom,
+            Output = _output,
+        };
+        var stopped = loop.Run();
+        if (stopped == StepStop.StandIn) throw new Xunit.Sdk.XunitException($"The run stopped: {loop.Why}");
+        if (stopped == StepStop.Cycles) throw new Xunit.Sdk.XunitException($"Did not return within {maxCycles} cycles (PC=${Cpu.PC:X4})");
     }
 }

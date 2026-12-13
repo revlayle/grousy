@@ -1,13 +1,7 @@
+using Grousy.Compiler.Tools;
 using Grousy.Cpu;
 
 namespace Grousy.Compiler.Tests;
-
-/// <summary>A bus that raises NMIs itself: <see cref="Run"/> asks it before each instruction.</summary>
-public interface INmiSource
-{
-    /// <summary>True once for each NMI: the CPU takes it at once.</summary>
-    bool NmiPending();
-}
 
 /// <summary>
 /// What an Atari game's run needs from the chips that <c>grousy run</c>'s machine leaves as plain RAM, on one clock, the
