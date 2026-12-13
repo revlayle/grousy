@@ -1,8 +1,9 @@
 //! Arithmetic that needs a loop or tables: multiply, divide, shifts by a variable count.
 //! The operators *, / and % work only on constants (spec 3.1).
 
-/// The remainders of div8 and div16. Read them right after the call.
+/// The remainder of the last div8. Read it right after the call.
 var remainder8: u8
+/// The remainder of the last div16. Read it right after the call.
 var remainder16: u16
 
 /// Work bytes for the routines below.

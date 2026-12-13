@@ -55,14 +55,18 @@ assert (SCREEN_A & $3FF) == 0 && (SCREEN_B & $3FF) == 0, "scroll.SCREEN_A and SC
 assert (SCREEN_A >> 14) == (SCREEN_B >> 14), "scroll.SCREEN_A and SCREEN_B must be in the same 16 KB VIC bank"
 assert SCREEN_A != SCREEN_B, "scroll.SCREEN_A and SCREEN_B must be different screens"
 
+/// The screen bits of vic.memory (bits 4-7) that show SCREEN_A.
 const SEL_A = (SCREEN_A & $3C00) >> 6
+/// The screen bits of vic.memory (bits 4-7) that show SCREEN_B.
 const SEL_B = (SCREEN_B & $3C00) >> 6
 
-/// The camera: the map cell shown at the top left, and how many pixels the picture is moved on from
-/// the cell's edge (0-7).
+/// The camera's map column: the cell shown at the top left.
 var cell_x: u16
+/// The camera's map row: the cell shown at the top left.
 var cell_y: u16
+/// How many pixels across the picture is moved on from the edge of cell_x's column (0-7).
 var fine_x: u8
+/// How many pixels down the picture is moved on from the edge of cell_y's row (0-7).
 var fine_y: u8
 
 /// Counts the frames: incremented by top().
@@ -89,10 +93,11 @@ private data SRC_OFF: [u16; 9] = [0, 0, 0, 0, 0, 1, 39, 40, 41]
 private data DST_OFF: [u16; 9] = [41, 40, 39, 1, 0, 0, 0, 0, 0]
 private data LEN: [u16; 9] = [959, 960, 961, 999, 1000, 999, 961, 960, 959]
 
-/// The hidden screen is prepared in COPY_STEPS chunks of CHUNK bytes and one step for the new column
-/// and row.
+/// The bytes one copy step of the hidden screen copies.
 const CHUNK = 64
+/// The copy steps that prepare the hidden screen, CHUNK bytes each.
 const COPY_STEPS = 16
+/// All the steps that prepare the hidden screen: the copy steps and one for the new column and row.
 const STEPS = 17
 /// The most steps one move() call does, so that a frame never takes much longer.
 const MAX_STEPS = 3

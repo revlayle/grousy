@@ -14,14 +14,20 @@
 //! Errors. A function that returns a bool returns true on failure. status() gives CIO's code for the
 //! last call: below 128 is success (usually ST_OK; the disk may give 3 when the byte just read is the
 //! last of the file), 128 and above an error (ST_ below).
+/// The I/O control block the module uses. The screen editor keeps IOCB 0.
 const IOCB = 1
 
-const READ = 4                  // modes for open()
-const WRITE = 8                 // a new file, or one that replaces the old one
+/// A mode for open(): read the file.
+const READ = 4
+/// A mode for open(): write a new file, or one that replaces the old one.
+const WRITE = 8
 
+/// status(): success.
 const ST_OK = 1
-const ST_EOF = $88              // end of file: a read got fewer bytes than asked, maybe none
-const ST_NOT_FOUND = $AA        // no such file
+/// status(): end of file; a read got fewer bytes than asked, maybe none.
+const ST_EOF = $88
+/// status(): no such file.
+const ST_NOT_FOUND = $AA
 
 /// IOCB 1, at $0340 + 16 * IOCB.
 private var iccom: u8 @ $0352

@@ -3,7 +3,11 @@
 //! platform folder replaces this module with its own codes (lib/atari/text_digits.grousy: ATASCII;
 //! lib/apple2/text_digits.grousy: apple2 codes).
 
+/// The digits 0-9 and A-F as screen codes: DIGITS[n] is the digit for n.
 data DIGITS = screen"0123456789ABCDEF"
-const ZERO = $30                // '0', DIGITS[0]
-const MINUS = $2D               // '-'
-const POINT = $2E               // '.'
+/// The code of '0', DIGITS[0].
+const ZERO = $30
+/// The code of '-'.
+const MINUS = $2D
+/// The code of '.'.
+const POINT = $2E

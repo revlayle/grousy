@@ -17,14 +17,20 @@
 //! for the last call, 0 for success (ST_ below).
 import apple2
 
-const READ = 1                  // modes for open()
-const WRITE = 2                 // a new file, or one that replaces the old one
+/// A mode for open(): read the file.
+const READ = 1
+/// A mode for open(): write a new file, or one that replaces the old one.
+const WRITE = 2
 
+/// status(): success.
 const ST_OK = 0
-const ST_EOF = $4C              // end of file: a read got fewer bytes than asked, maybe none
-const ST_NOT_FOUND = $46        // no such file
+/// status(): end of file; a read got fewer bytes than asked, maybe none.
+const ST_EOF = $4C
+/// status(): no such file.
+const ST_NOT_FOUND = $46
 
-const BIN = $06                 // the ProDOS file type that save() and WRITE create
+/// The ProDOS file type that save() and WRITE create (BIN).
+const BIN = $06
 
 private const MLI_CREATE = $C0
 private const MLI_SET_FILE_INFO = $C3

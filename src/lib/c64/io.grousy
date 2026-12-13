@@ -14,9 +14,12 @@
 //! cannot find). A disk drive reports its other errors only through the command channel: open() of a
 //! missing file and save() to a full disk return false. A missing file shows at the first read (status
 //! $42, no byte read) and as "62, FILE NOT FOUND" from drive_status(). Bits of status():
-const ST_TIMEOUT = $03          // the device did not answer (bit 0 or 1); no byte was read
-const ST_EOF = $40              // end of file; the byte just read is the last one
-const ST_NO_DEVICE = $80        // device not present
+/// Bits 0 and 1 of status(): the device did not answer; no byte was read.
+const ST_TIMEOUT = $03
+/// Bit 6 of status(): end of file; the byte just read is the last one.
+const ST_EOF = $40
+/// Bit 7 of status(): the device is not present.
+const ST_NO_DEVICE = $80
 
 // ---------- The KERNAL routines ----------
 // Calls go straight to the ROM (spec 6.6). The status of a call is read with readst().

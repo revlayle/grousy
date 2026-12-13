@@ -2,24 +2,42 @@
 //! KERNAL routines are called directly in ROM (spec 6.6), so a call costs one jsr.
 import io
 
-const SCREEN = $0400            // 40 x 25 screen codes
-const COLOR = $D800             // 40 x 25 color numbers
+/// The text screen: 40 x 25 screen codes, row by row.
+const SCREEN = $0400
+/// Color memory: the color (0-15) of each of the screen's 40 x 25 characters, row by row.
+const COLOR = $D800
 
+/// Color 0, black.
 const BLACK = 0
+/// Color 1, white.
 const WHITE = 1
+/// Color 2, red.
 const RED = 2
+/// Color 3, cyan.
 const CYAN = 3
+/// Color 4, purple.
 const PURPLE = 4
+/// Color 5, green.
 const GREEN = 5
+/// Color 6, blue.
 const BLUE = 6
+/// Color 7, yellow.
 const YELLOW = 7
+/// Color 8, orange.
 const ORANGE = 8
+/// Color 9, brown.
 const BROWN = 9
+/// Color 10, light red.
 const LIGHT_RED = 10
+/// Color 11, dark grey.
 const DARK_GREY = 11
+/// Color 12, grey.
 const GREY = 12
+/// Color 13, light green.
 const LIGHT_GREEN = 13
+/// Color 14, light blue.
 const LIGHT_BLUE = 14
+/// Color 15, light grey.
 const LIGHT_GREY = 15
 
 /// Print one PETSCII character at the cursor (CHROUT).
@@ -59,82 +77,175 @@ fn load(name: ptr u8, n: u8, device: u8) -> bool {
 
 /// VIC-II video chip at $D000.
 struct Vic {
-    sprite0_x: u8 @ $00, sprite0_y: u8, sprite1_x: u8, sprite1_y: u8
-    sprite2_x: u8, sprite2_y: u8, sprite3_x: u8, sprite3_y: u8
-    sprite4_x: u8, sprite4_y: u8, sprite5_x: u8, sprite5_y: u8
-    sprite6_x: u8, sprite6_y: u8, sprite7_x: u8, sprite7_y: u8
-    sprite_x_msb: u8 @ $10          // bit 8 of each sprite's x position
-    control1: u8 @ $11              // bit 7: bit 8 of the raster line; vertical scroll, screen on, bitmap
-    raster: u8 @ $12                // current raster line (read), raster interrupt line (write)
+    /// Sprite 0's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite0_x: u8 @ $00
+    /// Sprite 0's y position.
+    sprite0_y: u8
+    /// Sprite 1's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite1_x: u8
+    /// Sprite 1's y position.
+    sprite1_y: u8
+    /// Sprite 2's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite2_x: u8
+    /// Sprite 2's y position.
+    sprite2_y: u8
+    /// Sprite 3's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite3_x: u8
+    /// Sprite 3's y position.
+    sprite3_y: u8
+    /// Sprite 4's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite4_x: u8
+    /// Sprite 4's y position.
+    sprite4_y: u8
+    /// Sprite 5's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite5_x: u8
+    /// Sprite 5's y position.
+    sprite5_y: u8
+    /// Sprite 6's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite6_x: u8
+    /// Sprite 6's y position.
+    sprite6_y: u8
+    /// Sprite 7's x position, bits 0-7 (bit 8 is in sprite_x_msb).
+    sprite7_x: u8
+    /// Sprite 7's y position.
+    sprite7_y: u8
+    /// Bit 8 of each sprite's x position, sprite 0 in bit 0.
+    sprite_x_msb: u8 @ $10
+    /// Control 1: vertical scroll (bits 0-2), 25 rows (bit 3), screen on (bit 4), bitmap mode (bit 5),
+    /// extended color mode (bit 6), and bit 8 of the raster line (bit 7).
+    control1: u8 @ $11
+    /// The current raster line, bits 0-7 (read); the raster interrupt's line (write). Bit 8 is in control1.
+    raster: u8 @ $12
+    /// The light pen's x position, in steps of 2 pixels.
     light_pen_x: u8 @ $13
+    /// The light pen's y position, its raster line.
     light_pen_y: u8 @ $14
+    /// Sprites on: a bit for each sprite, sprite 0 in bit 0.
     sprite_enable: u8 @ $15
-    control2: u8 @ $16              // horizontal scroll, 38/40 columns, multicolor
+    /// Control 2: horizontal scroll (bits 0-2), 40 columns (bit 3; clear for 38), multicolor mode (bit 4).
+    control2: u8 @ $16
+    /// Sprites of double height: a bit for each sprite.
     sprite_expand_y: u8 @ $17
-    memory: u8 @ $18                // screen and character memory
+    /// Where the VIC-II reads in its 16 KB bank: the screen (bits 4-7, in 1 KB steps) and the character set
+    /// or bitmap (bits 1-3, in 2 KB steps).
+    memory: u8 @ $18
+    /// Interrupts that happened: raster (bit 0), sprite-background (bit 1), sprite-sprite (bit 2), light pen
+    /// (bit 3). Write 1 to a bit to acknowledge it.
     irq_status: u8 @ $19
+    /// Interrupts on, with the bits of irq_status: bit 0 for the raster interrupt.
     irq_enable: u8 @ $1A
+    /// Sprites behind the background: a bit for each sprite.
     sprite_priority: u8 @ $1B
+    /// Multicolor sprites: a bit for each sprite.
     sprite_multicolor: u8 @ $1C
+    /// Sprites of double width: a bit for each sprite.
     sprite_expand_x: u8 @ $1D
-    sprite_collision: u8 @ $1E      // sprite-sprite collisions
-    sprite_bg_collision: u8 @ $1F   // sprite-background collisions
+    /// Sprite-sprite collisions: a bit for each sprite that touched another. Reading clears it.
+    sprite_collision: u8 @ $1E
+    /// Sprite-background collisions: a bit for each sprite that touched the background. Reading clears it.
+    sprite_bg_collision: u8 @ $1F
+    /// The border color (0-15).
     border: u8 @ $20
+    /// The background color (0-15).
     background: u8 @ $21
+    /// Background color 1, for multicolor and extended color modes.
     background1: u8 @ $22
+    /// Background color 2, for multicolor and extended color modes.
     background2: u8 @ $23
+    /// Background color 3, for extended color mode.
     background3: u8 @ $24
-    sprite_mc0: u8 @ $25            // shared sprite multicolors
+    /// Sprite multicolor 0, shared by the multicolor sprites (bit pair 01).
+    sprite_mc0: u8 @ $25
+    /// Sprite multicolor 1, shared by the multicolor sprites (bit pair 11).
     sprite_mc1: u8 @ $26
+    /// Each sprite's own color.
     sprite_color: [u8; 8] @ $27
 }
+/// The VIC-II's registers at $D000: c64.vic.border = c64.BLACK.
 var vic: Vic @ $D000
 /// The sprite position registers as an array: x of sprite n at 2n, y at 2n + 1 (vic.sprite0_x ... vic.sprite7_y).
 var sprite_xy: [u8; 16] @ $D000
 
 /// One SID voice.
 struct Voice {
-    freq: u16                       // frequency
-    pulse: u16                      // pulse width (12 bits)
-    control: u8                     // waveform, gate, sync, ring
+    /// The frequency: a step is about 0.06 Hz.
+    freq: u16
+    /// The pulse waveform's width (12 bits).
+    pulse: u16
+    /// Waveform (bits 4-7: triangle, sawtooth, pulse, noise), test (bit 3), ring modulation (bit 2), sync
+    /// (bit 1), and the gate (bit 0): set, it starts the attack; cleared, the release.
+    control: u8
+    /// Attack (bits 4-7) and decay (bits 0-3).
     attack_decay: u8
+    /// Sustain level (bits 4-7) and release (bits 0-3).
     sustain_release: u8
 }
 
 /// SID sound chip at $D400. Most registers can only be written.
 struct Sid {
+    /// Voice 1.
     voice1: Voice @ $00
+    /// Voice 2.
     voice2: Voice @ $07
+    /// Voice 3, whose output can be read in osc3 and env3.
     voice3: Voice @ $0E
-    cutoff: u16 @ $15               // filter cutoff: bits 0-2 in the low byte, bits 3-10 in the high byte
-    resonance: u8 @ $17             // resonance and filter routing
-    volume: u8 @ $18                // volume (bits 0-3) and filter mode
+    /// The filter's cutoff frequency: bits 0-2 in the low byte, bits 3-10 in the high byte.
+    cutoff: u16 @ $15
+    /// Resonance (bits 4-7), and the voices that go through the filter (bit 0 voice 1, bit 1 voice 2, bit 2
+    /// voice 3, bit 3 the external input).
+    resonance: u8 @ $17
+    /// Volume (bits 0-3), the filter mode (bit 4 low pass, bit 5 band pass, bit 6 high pass), and voice 3 off
+    /// (bit 7).
+    volume: u8 @ $18
+    /// Paddle X of the selected control port (read).
     paddle_x: u8 @ $19
+    /// Paddle Y of the selected control port (read).
     paddle_y: u8 @ $1A
-    osc3: u8 @ $1B                  // voice 3 waveform output
-    env3: u8 @ $1C                  // voice 3 envelope output
+    /// Voice 3's waveform output, its top 8 bits (read): a random byte with the noise waveform.
+    osc3: u8 @ $1B
+    /// Voice 3's envelope output (read).
+    env3: u8 @ $1C
 }
+/// The SID sound chip's registers at $D400. Most can only be written.
 var sid: Sid @ $D400
 
 /// CIA chip: two ports, two timers, a time-of-day clock.
 struct Cia {
+    /// Port A. CIA 1: the keyboard's columns (write) and joystick 2 (read). CIA 2: the VIC-II's bank (bits
+    /// 0-1, inverted) and the serial bus.
     port_a: u8 @ $00
+    /// Port B. CIA 1: the keyboard's rows and joystick 1 (read). CIA 2: the user port.
     port_b: u8 @ $01
-    ddr_a: u8 @ $02                 // data direction of port A: 1 = output
+    /// Data direction of port A: a bit for each line, 1 = output.
+    ddr_a: u8 @ $02
+    /// Data direction of port B: a bit for each line, 1 = output.
     ddr_b: u8 @ $03
+    /// Timer A: reads give its count, writes set the value it starts from.
     timer_a: u16 @ $04
+    /// Timer B: reads give its count, writes set the value it starts from.
     timer_b: u16 @ $06
+    /// The time-of-day clock's tenths of a second.
     tod_tenths: u8 @ $08
+    /// The time-of-day clock's seconds, in BCD.
     tod_seconds: u8 @ $09
+    /// The time-of-day clock's minutes, in BCD.
     tod_minutes: u8 @ $0A
+    /// The time-of-day clock's hours, in BCD; bit 7 is PM.
     tod_hours: u8 @ $0B
+    /// The serial shift register.
     serial: u8 @ $0C
-    icr: u8 @ $0D                   // interrupt control and status
+    /// Interrupt control and status. A read gives the interrupts that happened and clears them; a write of
+    /// $7F turns them all off, and bit 7 with other bits turns those on.
+    icr: u8 @ $0D
+    /// Timer A's control: bit 0 starts it, bit 3 makes it stop after one count down.
     control_a: u8 @ $0E
+    /// Timer B's control: bit 0 starts it, bit 3 makes it stop after one count down.
     control_b: u8 @ $0F
 }
-var cia1: Cia @ $DC00               // keyboard, joysticks, timer interrupt
-var cia2: Cia @ $DD00               // serial bus, VIC bank, NMI
+/// CIA 1 at $DC00: the keyboard, the joysticks and the KERNAL's timer interrupt.
+var cia1: Cia @ $DC00
+/// CIA 2 at $DD00: the serial bus, the VIC-II's bank and NMIs.
+var cia2: Cia @ $DD00
 
 // ---------- Interrupts ----------
 //
