@@ -1157,6 +1157,12 @@ Decision 2026-12-12 (the developer's). M28a gave every library module a `//!` co
 
 Done when: programs with their top-level items in any order build as before (tests); the extended test passes on every library module; hover shows the text for a constant, a variable and a register field on each of the four machines (`LspServerTests`); benchmarks and `SkillTests` unchanged.
 
+### Timing loop page checks (small, after the library's doc comments)
+
+Decision 2026-12-12 (question 230). Smashy smashy's and Galaxy Stars' Apple II `input.read_stick` assume a loop pass of `STICK_LOOP` cycles, taken from the listing, which holds only while the loop's taken branch does not cross a page. A test for each game (`ValidationTests`) builds the Apple II game, finds `read_stick`'s loop in the listing and fails, when its branch crosses a page, with a message naming the function and saying that the pass is then one cycle longer than `STICK_LOOP`. No language, library or code generator change; smashy smashy's `add_points` stays as it is.
+
+Done when: both tests pass on today's builds, and fail with that message on a build where the loop is moved across a page (checked once, e.g. with padding before it, not committed); benchmarks and `SkillTests` unchanged.
+
 ### NuGet package (small, after the first release, when the developer wants it)
 
 Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org, installed with `dotnet tool install -g grousy`, besides the release's own download. The package carries the standard library (`lib/`) next to the tool, as the build output does. No author signing: nuget.org signs every package it accepts.
