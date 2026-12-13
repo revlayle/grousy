@@ -185,6 +185,38 @@ public sealed partial class LspServerTests : IDisposable
         Assert.Contains(registerDoc, Hover(uri, source, register));
     }
 
+    /// <summary>
+    /// Every library function documents its parameters and its result (decision 2026-12-12), so hover on a call shows
+    /// the <c>@param</c> of an <c>asm fn</c>'s register parameter and of a plain <c>fn</c>'s parameter, and an
+    /// <c>@returns</c>, on each machine.
+    /// </summary>
+    [Theory]
+    [InlineData("c64", "import c64", "c64.set_irq(0); c64.print(c64.SCREEN as ptr u8, 0); var k = c64.getin()",
+        "set_irq", "`handler` — the address of an `interrupt fn`", "print", "`n` — its length in characters", "getin", "the key's PETSCII code")]
+    [InlineData("atari", "import atari\nimport io", "atari.put(0); atari.cursor(0, 0); var f = io.close()",
+        "put", "`c` — the ATASCII character", "cursor", "`row` — the row to move to, 0 to 23", "close", "a full disk may show only here")]
+    [InlineData("apple2", "import apple2", "var e = apple2.mli(0, 0); apple2.plot(0, 0); var k = apple2.key()",
+        "mli", "`command` — the MLI command", "plot", "`x` — the pixel's column, 0 to 279", "key", "or 0 when no key is waiting")]
+    [InlineData("nes", "import nes", "var b = nes.pad(1); nes.ppu_fill($2000, 0, 960)",
+        "pad", "`n` — the pad: 1 or 2", "ppu_fill", "`value` — the byte written to each", "pad", "1 for pressed")]
+    public void Hover_on_a_library_call_shows_its_parameters_and_result_on_each_machine(
+        string platform, string imports, string statements, string asmFn, string registerParam, string plainFn, string param, string resultFn, string result)
+    {
+        string source = $$"""
+            default target {{platform}}
+            {{imports}}
+
+            fn main() {
+                {{statements}}
+            }
+            """;
+        string uri = Open("main.grousy", source);
+        Assert.Contains("*@param* " + registerParam, Hover(uri, source, asmFn + "("));
+        Assert.Contains("*@param* " + param, Hover(uri, source, plainFn + "("));
+        Assert.Contains("*@returns* — ", Hover(uri, source, resultFn + "("));
+        Assert.Contains(result, Hover(uri, source, resultFn + "("));
+    }
+
     // ---------- Go to definition ----------
 
     [Fact]

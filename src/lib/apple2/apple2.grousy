@@ -9,21 +9,25 @@
 
 /// Print one character at the cursor through the output hook (COUT). Text in the apple2 encoding:
 /// '\n' starts a new line; codes from $A0 are shown as INVFLG says (see inverse()).
+/// @param ch the character in the apple2 encoding; '\n' starts a new line
 fn put(ch: u8 using A) @ $FDED keeps A, Y
 
 /// Clear the text window and put the cursor at its top left (HOME).
 fn home() @ $FC58
 
 /// Print a byte as two hex digits (PRBYTE).
+/// @param b the byte to print
 fn put_hex(b: u8 using A) @ $FDDA
 
-/// Wait for a key, with a flashing cursor, and return its code with bit 7 set (RDKEY).
+/// Wait for a key, with a flashing cursor (RDKEY).
+/// @returns the key's code with bit 7 set
 fn read_key() -> u8 using A @ $FD0C
 
 /// Sound the bell (BELL).
 fn bell() @ $FF3A
 
-/// Wait about (26 + 27 t + 5 t * t) / 2 cycles, t = 0 meaning 256 (WAIT).
+/// Wait (WAIT).
+/// @param t the delay: about (26 + 27 t + 5 t * t) / 2 cycles; 0 means 256
 fn wait(t: u8 using A) @ $FCA8
 
 // ---------- The MLI (ProDOS's machine language interface) ----------
@@ -33,9 +37,11 @@ const MLI_QUIT = $65
 /// The MLI's CLOSE command, for mli().
 const MLI_CLOSE = $CC
 
-/// Make an MLI call: `command` with its parameter list at `parameters`. Returns ProDOS's error code,
-/// 0 for success. The MLI expects the command and the list's address in the 3 bytes after its jsr,
+/// Make an MLI call: `command` with its parameter list at `parameters`. The MLI expects the command and the list's address in the 3 bytes after its jsr,
 /// so this writes them there before the call.
+/// @param command the MLI command: MLI_QUIT, MLI_CLOSE or another of ProDOS's
+/// @param parameters the address of the command's parameter list
+/// @returns ProDOS's error code, 0 for success
 asm fn mli(command: u8 using A, parameters: u16 using XY) -> u8 using A {
     sta .call+3
     stx .call+4
@@ -85,13 +91,17 @@ var invflg: u8 @ $0032
 data TEXT_ROWS: [u16; 24] = [TEXT + 128 * (r % 8) + 40 * (r / 8) for r in 0..24]
 
 /// Print n characters through COUT.
+/// @param text the text in the apple2 encoding
+/// @param n its length in characters, 0 to 255
 fn print(text: ptr u8, n: u8) {
     for i in 0..n using Y {
         put(text[i])
     }
 }
 
-/// Move the cursor: the next character printed goes to row 0-23, column 0-39.
+/// Move the cursor: the next character printed goes there.
+/// @param row the row to move to, 0 to 23
+/// @param col the column to move to, 0 to 39
 fn cursor(row: u8, col: u8) {
     cv = row
     ch = col
@@ -192,7 +202,9 @@ asm fn clear() {
     bne .loop
 }
 
-/// Set the pixel at x (0-279), y (0-191) on the draw page.
+/// Set the pixel at x, y on the draw page.
+/// @param x the pixel's column, 0 to 279
+/// @param y the pixel's row, 0 to 191
 fn plot(x: u16, y: u8) {
     var i: u8 = x.lo
     var column: u8 = 0
@@ -213,7 +225,8 @@ fn plot(x: u16, y: u8) {
 var kbd: u8 @ $C000
 private var kbdstrb: u8 @ $C010     // any access takes the key
 
-/// The waiting key's code with bit 7 set, and take it; 0 if no key is waiting.
+/// Take the waiting key, if there is one.
+/// @returns the key's code with bit 7 set, or 0 when no key is waiting
 fn key() -> u8 {
     var k: u8 = kbd
     if k < $80 {
@@ -228,8 +241,9 @@ asm fn click() {
     bit $C030
 }
 
-/// A square wave of `count` clicks, `half` delay steps of 5 cycles apart (0 means 256): higher
-/// numbers give a lower note.
+/// A square wave of `count` clicks, `half` delay steps of 5 cycles apart.
+/// @param half the delay between clicks, 1 to 255 steps of 5 cycles, 0 meaning 256: higher numbers give a lower note
+/// @param count the number of clicks, 1 to 255, 0 meaning 256
 asm fn tone(half: u8 using A, count: u8 using X) {
     var h: u8
     sta h

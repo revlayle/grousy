@@ -5,7 +5,9 @@
 
 private data BANKS: [u8; 16] = [n for n in 0..16]
 
-/// Shows bank n (0-15) at $8000-$BFFF.
+/// Shows bank n at $8000-$BFFF. Writes the number to the latch through a byte of a private table
+/// that holds it, in ROM, which the write does not change.
+/// @param n the bank, 0 to 15
 asm fn select(n: u8 using A) {
     tax
     sta BANKS,x

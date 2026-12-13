@@ -7,13 +7,19 @@ import text_digits
 private data POWERS: [u16; 4] = [10000, 1000, 100, 10]
 
 /// Copy n bytes of text to dst, e.g. a screen"..." string to screen memory.
+/// @param dst where the first byte goes
+/// @param src the text
+/// @param n the length of the text in bytes, 0 to 255
 fn put(dst: ptr u8, src: ptr u8, n: u8) {
     for i in 0..n using Y {
         dst[i] = src[i]
     }
 }
 
-/// Write value in decimal at dst, without leading zeros. Returns the number of digits (1 to 3).
+/// Write value in decimal at dst, without leading zeros.
+/// @param dst where the first digit goes
+/// @param value the number to write, 0 to 255
+/// @returns the number of digits written, 1 to 3
 fn dec8(dst: ptr u8, value: u8) -> u8 {
     var n: u8 = 0
     if value >= 100 {
@@ -38,7 +44,10 @@ fn dec8(dst: ptr u8, value: u8) -> u8 {
     return n + 1
 }
 
-/// Write value in decimal at dst, without leading zeros. Returns the number of digits (1 to 5).
+/// Write value in decimal at dst, without leading zeros.
+/// @param dst where the first digit goes
+/// @param value the number to write, 0 to 65535
+/// @returns the number of digits written, 1 to 5
 fn dec16(dst: ptr u8, value: u16) -> u8 {
     var n: u8 = 0
     for k in 0..4 {
@@ -58,12 +67,16 @@ fn dec16(dst: ptr u8, value: u16) -> u8 {
 }
 
 /// Write value as 2 hex digits at dst.
+/// @param dst where the first of the 2 digits goes
+/// @param value the number to write
 fn hex8(dst: ptr u8, value: u8) {
     dst[0] = text_digits.DIGITS[value >> 4]
     dst[1] = text_digits.DIGITS[value & 15]
 }
 
 /// Write value as 4 hex digits at dst.
+/// @param dst where the first of the 4 digits goes
+/// @param value the number to write
 fn hex16(dst: ptr u8, value: u16) {
     dst[0] = text_digits.DIGITS[value.hi >> 4]
     dst[1] = text_digits.DIGITS[value.hi & 15]
@@ -72,6 +85,10 @@ fn hex16(dst: ptr u8, value: u16) {
 }
 
 /// True if the n bytes at a and b are the same.
+/// @param a the first text
+/// @param b the second text
+/// @param n the number of bytes to compare; 0 compares none
+/// @returns true when all n bytes match (always for n = 0)
 fn equal(a: ptr u8, b: ptr u8, n: u8) -> bool {
     for i in 0..n using Y {
         if a[i] != b[i] {
@@ -82,6 +99,10 @@ fn equal(a: ptr u8, b: ptr u8, n: u8) -> bool {
 }
 
 /// The index of the first ch in the n bytes at s, or $FF if there is none.
+/// @param s the text to search
+/// @param n the length of the text in bytes
+/// @param ch the byte to look for
+/// @returns the index of the first match, 0 to n - 1, or $FF when there is none
 fn find(s: ptr u8, n: u8, ch: u8) -> u8 {
     for i in 0..n using Y {
         if s[i] == ch {
@@ -92,7 +113,9 @@ fn find(s: ptr u8, n: u8, ch: u8) -> u8 {
 }
 
 /// Write value in decimal at dst, with a minus sign for a negative value, and no leading zeros.
-/// Returns the number of characters (1 to 4).
+/// @param dst where the first character goes
+/// @param value the number to write, -128 to 127
+/// @returns the number of characters written, the sign included, 1 to 4
 fn dec8s(dst: ptr u8, value: i8) -> u8 {
     if value < 0 {
         dst[0] = text_digits.MINUS
@@ -103,7 +126,9 @@ fn dec8s(dst: ptr u8, value: i8) -> u8 {
 }
 
 /// Write value in decimal at dst, with a minus sign for a negative value, and no leading zeros.
-/// Returns the number of characters (1 to 6).
+/// @param dst where the first character goes
+/// @param value the number to write, -32768 to 32767
+/// @returns the number of characters written, the sign included, 1 to 6
 fn dec16s(dst: ptr u8, value: i16) -> u8 {
     if value < 0 {
         dst[0] = text_digits.MINUS
@@ -115,6 +140,8 @@ fn dec16s(dst: ptr u8, value: i16) -> u8 {
 
 /// Write value as exactly `width` decimal digits at dst, with leading zeros.
 /// The value must fit in that many digits; if it does not, the digits written are unspecified.
+/// @param dst where the first digit goes
+/// @param value the number to write; it must fit in `width` digits
 /// @param width the number of digits, 1 to 5
 fn dec16z(dst: ptr u8, value: u16, width: u8) {
     for k in (5 - width)..4 {
@@ -132,6 +159,8 @@ fn dec16z(dst: ptr u8, value: u16, width: u8) {
 
 /// Write value as exactly `width` decimal digits at dst, with leading zeros.
 /// The value must fit in that many digits.
+/// @param dst where the first digit goes
+/// @param value the number to write; it must fit in `width` digits
 /// @param width the number of digits, 1 to 3
 fn dec8z(dst: ptr u8, value: u8, width: u8) {
     dec16z(dst, value as u16, width)

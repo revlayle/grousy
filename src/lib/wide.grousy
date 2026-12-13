@@ -70,12 +70,16 @@ private asm fn start_bcd(p: ptr u8, last: u8 using Y) {
 // ---- 24-bit ----
 
 /// p = v.
+/// @param p the number to set
+/// @param v the new value, 0 to 65535; the upper bits become 0
 fn set24(p: ptr U24, v: u16) {
     p.lo = v
     p.hi = 0
 }
 
 /// dst = src.
+/// @param dst the number that changes
+/// @param src the number copied, unchanged
 asm fn copy24(dst: ptr U24, src: ptr U24) {
     ldy #2
 .loop:
@@ -86,6 +90,8 @@ asm fn copy24(dst: ptr U24, src: ptr U24) {
 }
 
 /// p += q.
+/// @param p the number that changes; it wraps past 16777215
+/// @param q the number added, unchanged
 asm fn add24(p: ptr U24, q: ptr U24) {
     ldy #0
     ldx #3
@@ -100,6 +106,8 @@ asm fn add24(p: ptr U24, q: ptr U24) {
 }
 
 /// p -= q.
+/// @param p the number that changes; it wraps below 0
+/// @param q the number subtracted, unchanged
 asm fn sub24(p: ptr U24, q: ptr U24) {
     ldy #0
     ldx #3
@@ -114,6 +122,8 @@ asm fn sub24(p: ptr U24, q: ptr U24) {
 }
 
 /// p += v.
+/// @param p the number that changes; it wraps past 16777215
+/// @param v the value added, 0 to 65535
 asm fn add24_u16(p: ptr U24, v: u16) {
     ldy #0
     clc
@@ -131,6 +141,8 @@ asm fn add24_u16(p: ptr U24, v: u16) {
 }
 
 /// p -= v.
+/// @param p the number that changes; it wraps below 0
+/// @param v the value subtracted, 0 to 65535
 asm fn sub24_u16(p: ptr U24, v: u16) {
     ldy #0
     sec
@@ -148,6 +160,7 @@ asm fn sub24_u16(p: ptr U24, v: u16) {
 }
 
 /// p += 1.
+/// @param p the number that changes; 16777215 wraps to 0
 asm fn inc24(p: ptr U24) {
     ldy #0
 .loop:
@@ -163,6 +176,9 @@ asm fn inc24(p: ptr U24) {
 }
 
 /// True if p < q.
+/// @param p the first number
+/// @param q the second number
+/// @returns true when p is smaller than q, false when they are equal or p is larger
 asm fn less24(p: ptr U24, q: ptr U24) -> bool using carry {
     ldy #0
     ldx #3
@@ -176,6 +192,9 @@ asm fn less24(p: ptr U24, q: ptr U24) -> bool using carry {
 }
 
 /// True if p == q.
+/// @param p the first number
+/// @param q the second number
+/// @returns true when they are the same
 asm fn equal24(p: ptr U24, q: ptr U24) -> bool using carry {
     ldy #2
 .loop:
@@ -191,6 +210,8 @@ asm fn equal24(p: ptr U24, q: ptr U24) -> bool using carry {
 }
 
 /// True if p == 0.
+/// @param p the number
+/// @returns true when it is 0
 asm fn is_zero24(p: ptr U24) -> bool using zero {
     ldy #0
     lda (p),y
@@ -201,6 +222,8 @@ asm fn is_zero24(p: ptr U24) -> bool using zero {
 }
 
 /// p *= q, the low 24 bits of the product. Shift-and-add.
+/// @param p the first factor, which takes the product's low 24 bits
+/// @param q the second factor, unchanged; it may be p
 asm fn mul24(p: ptr U24, q: ptr U24) {
     ldy #2
 .copy:
@@ -243,6 +266,8 @@ asm fn mul24(p: ptr U24, q: ptr U24) {
 }
 
 /// p = p / q, and p % q in remainder24. Shift-and-subtract. Division by zero gives no error.
+/// @param p the dividend, which takes the quotient, rounded down
+/// @param q the divisor, not 0, unchanged
 asm fn div24(p: ptr U24, q: ptr U24) {
     ldy #2
 .copy:
@@ -296,21 +321,28 @@ asm fn div24(p: ptr U24, q: ptr U24) {
     bpl .out
 }
 
-/// Write the decimal digits of p at dst, without leading zeros. Returns the number of digits (1 to 8).
-/// dst needs room for 8.
+/// Write the decimal digits of p at dst, without leading zeros.
+/// @param dst where the first digit goes; needs room for 8
+/// @param p the number, unchanged
+/// @returns the number of digits written, 1 to 8
 fn dec24(dst: ptr u8, p: ptr U24) -> u8 {
     to_bcd24(p)
     return put_digits(dst, 7, true)
 }
 
-/// Write p as exactly `width` decimal digits at dst (width 1 to 8), with leading zeros.
+/// Write p as exactly `width` decimal digits at dst, with leading zeros.
 /// The value must fit in that many digits; if it does not, the upper digits are lost.
+/// @param dst where the first digit goes
+/// @param p the number, unchanged; it must fit in `width` digits
+/// @param width the number of digits, 1 to 8
 fn dec24z(dst: ptr u8, p: ptr U24, width: u8) {
     to_bcd24(p)
     put_digits(dst, width - 1, false)
 }
 
 /// Write p as 6 hex digits at dst.
+/// @param dst where the first of the 6 digits goes
+/// @param p the number, unchanged
 fn hex24(dst: ptr u8, p: ptr U24) {
     text.hex8(dst, p.hi)
     text.hex16(dst + 2, p.lo)
@@ -337,12 +369,16 @@ private inline asm fn shift24() -> u8 using A {
 // ---- 32-bit ----
 
 /// p = v.
+/// @param p the number to set
+/// @param v the new value, 0 to 65535; the upper bits become 0
 fn set32(p: ptr U32, v: u16) {
     p.lo = v
     p.hi = 0
 }
 
 /// dst = src.
+/// @param dst the number that changes
+/// @param src the number copied, unchanged
 asm fn copy32(dst: ptr U32, src: ptr U32) {
     ldy #3
 .loop:
@@ -353,6 +389,8 @@ asm fn copy32(dst: ptr U32, src: ptr U32) {
 }
 
 /// p += q.
+/// @param p the number that changes; it wraps past 4294967295
+/// @param q the number added, unchanged
 asm fn add32(p: ptr U32, q: ptr U32) {
     ldy #0
     ldx #4
@@ -367,6 +405,8 @@ asm fn add32(p: ptr U32, q: ptr U32) {
 }
 
 /// p -= q.
+/// @param p the number that changes; it wraps below 0
+/// @param q the number subtracted, unchanged
 asm fn sub32(p: ptr U32, q: ptr U32) {
     ldy #0
     ldx #4
@@ -381,6 +421,8 @@ asm fn sub32(p: ptr U32, q: ptr U32) {
 }
 
 /// p += v.
+/// @param p the number that changes; it wraps past 4294967295
+/// @param v the value added, 0 to 65535
 asm fn add32_u16(p: ptr U32, v: u16) {
     ldy #0
     clc
@@ -402,6 +444,8 @@ asm fn add32_u16(p: ptr U32, v: u16) {
 }
 
 /// p -= v.
+/// @param p the number that changes; it wraps below 0
+/// @param v the value subtracted, 0 to 65535
 asm fn sub32_u16(p: ptr U32, v: u16) {
     ldy #0
     sec
@@ -423,6 +467,7 @@ asm fn sub32_u16(p: ptr U32, v: u16) {
 }
 
 /// p += 1.
+/// @param p the number that changes; 4294967295 wraps to 0
 asm fn inc32(p: ptr U32) {
     ldy #0
 .loop:
@@ -438,6 +483,9 @@ asm fn inc32(p: ptr U32) {
 }
 
 /// True if p < q.
+/// @param p the first number
+/// @param q the second number
+/// @returns true when p is smaller than q, false when they are equal or p is larger
 asm fn less32(p: ptr U32, q: ptr U32) -> bool using carry {
     ldy #0
     ldx #4
@@ -451,6 +499,9 @@ asm fn less32(p: ptr U32, q: ptr U32) -> bool using carry {
 }
 
 /// True if p == q.
+/// @param p the first number
+/// @param q the second number
+/// @returns true when they are the same
 asm fn equal32(p: ptr U32, q: ptr U32) -> bool using carry {
     ldy #3
 .loop:
@@ -466,6 +517,8 @@ asm fn equal32(p: ptr U32, q: ptr U32) -> bool using carry {
 }
 
 /// True if p == 0.
+/// @param p the number
+/// @returns true when it is 0
 asm fn is_zero32(p: ptr U32) -> bool using zero {
     ldy #0
     lda (p),y
@@ -478,6 +531,8 @@ asm fn is_zero32(p: ptr U32) -> bool using zero {
 }
 
 /// p *= q, the low 32 bits of the product. Shift-and-add.
+/// @param p the first factor, which takes the product's low 32 bits
+/// @param q the second factor, unchanged; it may be p
 asm fn mul32(p: ptr U32, q: ptr U32) {
     ldy #3
 .copy:
@@ -525,6 +580,8 @@ asm fn mul32(p: ptr U32, q: ptr U32) {
 }
 
 /// p = p / q, and p % q in remainder32. Shift-and-subtract. Division by zero gives no error.
+/// @param p the dividend, which takes the quotient, rounded down
+/// @param q the divisor, not 0, unchanged
 asm fn div32(p: ptr U32, q: ptr U32) {
     ldy #3
 .copy:
@@ -585,21 +642,28 @@ asm fn div32(p: ptr U32, q: ptr U32) {
     bpl .out
 }
 
-/// Write the decimal digits of p at dst, without leading zeros. Returns the number of digits (1 to 10).
-/// dst needs room for 10.
+/// Write the decimal digits of p at dst, without leading zeros.
+/// @param dst where the first digit goes; needs room for 10
+/// @param p the number, unchanged
+/// @returns the number of digits written, 1 to 10
 fn dec32(dst: ptr u8, p: ptr U32) -> u8 {
     to_bcd32(p)
     return put_digits(dst, 9, true)
 }
 
-/// Write p as exactly `width` decimal digits at dst (width 1 to 10), with leading zeros.
+/// Write p as exactly `width` decimal digits at dst, with leading zeros.
 /// The value must fit in that many digits; if it does not, the upper digits are lost.
+/// @param dst where the first digit goes
+/// @param p the number, unchanged; it must fit in `width` digits
+/// @param width the number of digits, 1 to 10
 fn dec32z(dst: ptr u8, p: ptr U32, width: u8) {
     to_bcd32(p)
     put_digits(dst, width - 1, false)
 }
 
 /// Write p as 8 hex digits at dst.
+/// @param dst where the first of the 8 digits goes
+/// @param p the number, unchanged
 fn hex32(dst: ptr u8, p: ptr U32) {
     text.hex16(dst, p.hi)
     text.hex16(dst + 4, p.lo)

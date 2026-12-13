@@ -1,3 +1,4 @@
+using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler.Tests;
@@ -296,6 +297,49 @@ public sealed class DocCommentTests
                     missing.Add($"{name}: {st.Name}.{field.Name}");
             }
         }
-        Assert.True(missing.Count == 0, "No doc comment:\n" + string.Join("\n", missing));
+        var tags = MissingTags();
+        Assert.True(missing.Count == 0 && tags.Count == 0,
+            (missing.Count > 0 ? "No doc comment:\n" + string.Join("\n", missing) + "\n" : "") +
+            $"{tags.Count} tags missing or empty, in {tags.Select(t => t[..t.LastIndexOf(':')]).Distinct().Count()} functions:\n" + string.Join("\n", tags));
+    }
+
+    /// <summary>
+    /// Every public function of every library module (decision 2026-12-12), found in the checker's symbols of a
+    /// build for each platform whose modules it reads: an <c>@param</c> for each named parameter and <c>@returns</c>
+    /// when it returns something, with text that is not empty and not only the parameter's name.
+    /// </summary>
+    private static List<string> MissingTags()
+    {
+        var library = GrousyCompiler.DefaultLibraryDirectory;
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var platform in Platform.All)
+            foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(Path.Combine(library, platform.Name), "*.grousy")))
+            {
+                string moduleName = Path.GetFileNameWithoutExtension(file);
+                var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + moduleName) == true) ?? platform.Boards.FirstOrDefault();
+                string memory = board is not null ? $"memory {{\n    cartridge {board.Name} vertical\n}}\n" : "";
+                var result = GrousyCompiler.Check($"import {moduleName}\n{memory}fn main() {{ }}\n", platform);
+                Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
+                foreach (var module in result.Modules.Where(m => m.IsLibrary))
+                {
+                    string name = Path.GetRelativePath(library, module.Path!).Replace('\\', '/');
+                    foreach (var (fnName, symbol) in module.Scope)
+                    {
+                        if (module.Syntax.PrivateNames.Contains(fnName)) continue;
+                        var decl = symbol switch { FunctionSymbol f => f.Declaration, ConstFnSymbol c => c.Declaration, _ => null };
+                        if (decl is null) continue;
+                        foreach (var p in decl.Parameters.Where(p => p.FixedValue is null))
+                            if (!Says(decl.Doc?.Param(p.Name), p.Name)) found.Add($"{name}: {fnName}: @param {p.Name}");
+                        if (decl.ReturnType is not null && !Says(decl.Doc?.Returns, null)) found.Add($"{name}: {fnName}: @returns");
+                    }
+                }
+            }
+        return [.. found];
+
+        static bool Says(string? text, string? parameter)
+        {
+            string t = (text ?? "").Trim().TrimEnd('.').Trim();
+            return t.Length > 0 && (parameter is null || !t.Equals(parameter, StringComparison.OrdinalIgnoreCase) && !t.Equals(parameter.Replace('_', ' '), StringComparison.OrdinalIgnoreCase));
+        }
     }
 }

@@ -12,6 +12,9 @@ private var w1: u8
 private var w2: u8
 
 /// a * b. Shift-and-add: small, 151 to 183 cycles.
+/// @param a the first factor, 0 to 255
+/// @param b the second factor, 0 to 255
+/// @returns the whole product, 0 to 65025
 asm fn mul8(a: u8 using A, b: u8 using X) -> u16 {
     sta w0              // a
     stx w1              // b; its bits shift out as the product's low byte shifts in
@@ -34,6 +37,9 @@ asm fn mul8(a: u8 using A, b: u8 using X) -> u16 {
 /// a * b with quarter squares: a * b = f(a + b) - f(|a - b|), where f(x) = x * x / 4
 /// (rounded down; exact here, since a + b and a - b are both even or both odd).
 /// 65 to 73 cycles; adds 1 KB of tables.
+/// @param a the first factor, 0 to 255
+/// @param b the second factor, 0 to 255
+/// @returns the whole product, 0 to 65025
 asm fn mul8_fast(a: u8 using A, b: u8 using X) -> u16 {
     stx w0              // b
     sta w1              // a
@@ -69,6 +75,9 @@ asm fn mul8_fast(a: u8 using A, b: u8 using X) -> u16 {
 }
 
 /// m * n, the low 16 bits. Shift-and-add; stops when no bits of n are left.
+/// @param m the first factor
+/// @param n the second factor; the loop runs once per bit up to its highest 1
+/// @returns the product's low 16 bits: it wraps when the product passes 65535
 asm fn mul16(m: u16, n: u16) -> u16 {
     lda #0
     sta w0              // the product
@@ -97,6 +106,9 @@ asm fn mul16(m: u16, n: u16) -> u16 {
 }
 
 /// a / b, and a % b in remainder8. Shift-and-subtract. Division by zero gives no error.
+/// @param a the dividend, 0 to 255
+/// @param b the divisor, 1 to 255
+/// @returns the quotient, rounded down; $FF when b is 0 (remainder8 is then a)
 asm fn div8(a: u8 using A, b: u8 using X) -> u8 {
     stx w0              // b
     sta w1              // a; its bits shift out as the quotient's bits shift in
@@ -119,6 +131,9 @@ asm fn div8(a: u8 using A, b: u8 using X) -> u8 {
 }
 
 /// n / d, and n % d in remainder16. Shift-and-subtract. Division by zero gives no error.
+/// @param n the dividend, 0 to 65535
+/// @param d the divisor, 1 to 65535
+/// @returns the quotient, rounded down; $FFFF when d is 0 (remainder16 is then n)
 asm fn div16(n: u16, d: u16) -> u16 {
     lda #0
     sta remainder16
@@ -151,6 +166,9 @@ asm fn div16(n: u16, d: u16) -> u16 {
 }
 
 /// x << n, one shift per step.
+/// @param x the value to shift
+/// @param n how many places, 0 to 255; 8 or more gives 0
+/// @returns x shifted left, the bits above bit 7 lost
 asm fn shl8(x: u8 using A, n: u8 using X) -> u8 {
     cpx #0
     beq .done
@@ -162,6 +180,9 @@ asm fn shl8(x: u8 using A, n: u8 using X) -> u8 {
 }
 
 /// x >> n, one shift per step.
+/// @param x the value to shift
+/// @param n how many places, 0 to 255; 8 or more gives 0
+/// @returns x shifted right, with zeros shifted in at the top
 asm fn shr8(x: u8 using A, n: u8 using X) -> u8 {
     cpx #0
     beq .done
@@ -173,6 +194,9 @@ asm fn shr8(x: u8 using A, n: u8 using X) -> u8 {
 }
 
 /// x << n, one shift per step.
+/// @param x the value to shift
+/// @param n how many places, 0 to 255; 16 or more gives 0
+/// @returns x shifted left, the bits above bit 15 lost
 asm fn shl16(x: u16 using AX, n: u8 using Y) -> u16 {
     cpy #0
     beq .done
@@ -187,6 +211,9 @@ asm fn shl16(x: u16 using AX, n: u8 using Y) -> u16 {
 }
 
 /// x >> n, one shift per step.
+/// @param x the value to shift
+/// @param n how many places, 0 to 255; 16 or more gives 0
+/// @returns x shifted right, with zeros shifted in at the top
 asm fn shr16(x: u16 using AX, n: u8 using Y) -> u16 {
     cpy #0
     beq .done
@@ -282,6 +309,8 @@ private var w4: u8
 private var w5: u8
 
 /// |x|. -128 gives 128, which fits in a u8.
+/// @param x any value, -128 to 127
+/// @returns the size of x, 0 to 128
 asm fn abs8(x: i8 using A) -> u8 {
     cmp #$80
     bcc .done
@@ -292,6 +321,8 @@ asm fn abs8(x: i8 using A) -> u8 {
 }
 
 /// |x|. -32768 gives 32768, which fits in a u16.
+/// @param x any value, -32768 to 32767
+/// @returns the size of x, 0 to 32768
 asm fn abs16(x: i16 using AX) -> u16 {
     cpx #0
     bpl .done
@@ -308,6 +339,9 @@ asm fn abs16(x: i16 using AX) -> u16 {
 }
 
 /// a * b, signed. Multiplies the absolute values with mul8, then negates the product if the signs differ.
+/// @param a the first factor, -128 to 127
+/// @param b the second factor, -128 to 127
+/// @returns the whole product, -16256 to 16384
 asm fn muls8(a: i8 using A, b: i8 using X) -> i16 {
     sta w3
     txa
@@ -345,6 +379,9 @@ asm fn muls8(a: i8 using A, b: i8 using X) -> i16 {
 
 /// a / b rounded towards zero, and a % b in remainder8 (it has the sign of a, so a == (a / b) * b + remainder8).
 /// -128 / -1 gives -128. Division by zero gives no error.
+/// @param a the dividend, -128 to 127
+/// @param b the divisor, not 0
+/// @returns the quotient, rounded towards zero
 asm fn divs8(a: i8 using A, b: i8 using X) -> i8 {
     sta w3
     sta w5              // a, for the sign of the remainder
@@ -386,6 +423,9 @@ asm fn divs8(a: i8 using A, b: i8 using X) -> i8 {
 }
 
 /// The smaller of a and b (unsigned).
+/// @param a the first value
+/// @param b the second value
+/// @returns a or b, whichever is smaller
 inline asm fn min8(a: u8 using A, b: u8 using X) -> u8 {
     var tmp: u8
     stx tmp
@@ -396,6 +436,9 @@ inline asm fn min8(a: u8 using A, b: u8 using X) -> u8 {
 }
 
 /// The larger of a and b (unsigned).
+/// @param a the first value
+/// @param b the second value
+/// @returns a or b, whichever is larger
 inline asm fn max8(a: u8 using A, b: u8 using X) -> u8 {
     var tmp: u8
     stx tmp
@@ -406,6 +449,10 @@ inline asm fn max8(a: u8 using A, b: u8 using X) -> u8 {
 }
 
 /// x limited to lo..=hi (unsigned). lo must not be above hi.
+/// @param x the value to limit
+/// @param lo the smallest result
+/// @param hi the largest result, not below lo
+/// @returns lo when x is below lo, hi when x is above hi, else x
 inline asm fn clamp8(x: u8 using A, lo: u8 using X, hi: u8 using Y) -> u8 {
     var tmp: u8
     stx tmp
@@ -421,6 +468,9 @@ inline asm fn clamp8(x: u8 using A, lo: u8 using X, hi: u8 using Y) -> u8 {
 }
 
 /// The smaller of a and b (signed).
+/// @param a the first value
+/// @param b the second value
+/// @returns a or b, whichever is smaller
 inline asm fn mins8(a: i8 using A, b: i8 using X) -> i8 {
     var ta: u8
     var tb: u8
@@ -440,6 +490,9 @@ inline asm fn mins8(a: i8 using A, b: i8 using X) -> i8 {
 }
 
 /// The larger of a and b (signed).
+/// @param a the first value
+/// @param b the second value
+/// @returns a or b, whichever is larger
 inline asm fn maxs8(a: i8 using A, b: i8 using X) -> i8 {
     var ta: u8
     var tb: u8
@@ -459,6 +512,10 @@ inline asm fn maxs8(a: i8 using A, b: i8 using X) -> i8 {
 }
 
 /// x limited to lo..=hi (signed). lo must not be above hi.
+/// @param x the value to limit
+/// @param lo the smallest result
+/// @param hi the largest result, not below lo
+/// @returns lo when x is below lo, hi when x is above hi, else x
 inline asm fn clamps8(x: i8 using A, lo: i8 using X, hi: i8 using Y) -> i8 {
     var tx: u8
     var tlo: u8
@@ -489,13 +546,17 @@ inline asm fn clamps8(x: i8 using A, lo: i8 using X, hi: i8 using Y) -> i8 {
 .done:
 }
 
-/// sin(2 * pi * x / 256) * 127, rounded: -127 to 127. One table of 256 bytes, added when sin8 or cos8 is used.
+/// sin(2 * pi * x / 256) * 127, rounded. One table of 256 bytes, added when sin8 or cos8 is used.
+/// @param x the angle in 256ths of a circle: 64 is a quarter turn
+/// @returns -127 to 127
 inline asm fn sin8(x: u8 using A) -> i8 {
     tax
     lda SINE,x
 }
 
-/// cos(2 * pi * x / 256) * 127, rounded: -127 to 127. The same table, a quarter circle on.
+/// cos(2 * pi * x / 256) * 127, rounded. The same table, a quarter circle on.
+/// @param x the angle in 256ths of a circle: 64 is a quarter turn
+/// @returns -127 to 127
 inline asm fn cos8(x: u8 using A) -> i8 {
     clc
     adc #64

@@ -7,13 +7,17 @@
 //!     if cpu.carry() { done = true }
 
 /// The C flag.
+/// @returns true when the carry flag is set
 inline asm fn carry() -> bool using carry {}
 
 /// The Z flag: true when the last result was 0.
+/// @returns true when the zero flag is set
 inline asm fn zero() -> bool using zero {}
 
 /// The N flag: bit 7 of the last result.
+/// @returns true when the negative flag is set
 inline asm fn negative() -> bool using negative {}
 
 /// The V flag: a signed overflow of adc or sbc, or bit 6 of the byte that bit tested.
+/// @returns true when the overflow flag is set
 inline asm fn overflow() -> bool using overflow {}

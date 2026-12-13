@@ -52,6 +52,8 @@ private data BIT: [u8; 8] = [$01, $02, $04, $08, $10, $20, $40, $80]
 // ---- Constants ----
 
 /// The 4 bytes of x, rounded to nearest, halves away from zero. A value too large is an error.
+/// @param x the number, at most about 1.7e38 in size
+/// @returns the 4 bytes, low byte first, for an F32's `bytes`
 const fn of(x: real) -> [int; _] {
     if x == 0.0 { return [0, 0, 0, 0] }
     var sign = 0
@@ -82,6 +84,8 @@ const fn of(x: real) -> [int; _] {
 // ---- Simple operations ----
 
 /// dst = src.
+/// @param dst the number that changes
+/// @param src the number copied, unchanged
 asm fn copy(dst: ptr F32, src: ptr F32) {
     ldy #3
 .loop:
@@ -92,6 +96,7 @@ asm fn copy(dst: ptr F32, src: ptr F32) {
 }
 
 /// p = -p. 0 stays 0.
+/// @param p the number that changes
 asm fn neg(p: ptr F32) {
     ldy #3
     lda (p),y
@@ -104,6 +109,7 @@ asm fn neg(p: ptr F32) {
 }
 
 /// p = |p|.
+/// @param p the number that changes
 asm fn abs(p: ptr F32) {
     ldy #2
     lda (p),y
@@ -112,12 +118,17 @@ asm fn abs(p: ptr F32) {
 }
 
 /// True if p == 0.
+/// @param p the number
+/// @returns true when it is 0
 asm fn is_zero(p: ptr F32) -> bool using zero {
     ldy #3
     lda (p),y
 }
 
-/// -1 if p < q, 0 if p == q, 1 if p > q.
+/// Compare p with q.
+/// @param p the first number
+/// @param q the second number
+/// @returns -1 when p is smaller than q, 0 when they are equal, 1 when p is larger
 asm fn cmp(p: ptr F32, q: ptr F32) -> i8 {
     // The signs, 0 counting as positive.
     ldy #3
@@ -186,6 +197,8 @@ asm fn cmp(p: ptr F32, q: ptr F32) -> i8 {
 // ---- Arithmetic ----
 
 /// p += q.
+/// @param p the first operand, which takes the sum; a sum too large sets overflow
+/// @param q the second operand, unchanged
 asm fn add(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -200,6 +213,8 @@ asm fn add(p: ptr F32, q: ptr F32) {
 }
 
 /// p -= q.
+/// @param p the first operand, which takes the difference; a difference too large sets overflow
+/// @param q the operand subtracted, unchanged
 asm fn sub(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -217,6 +232,8 @@ asm fn sub(p: ptr F32, q: ptr F32) {
 }
 
 /// p *= q.
+/// @param p the first factor, which takes the product; a product too large sets overflow
+/// @param q the second factor, unchanged
 asm fn mul(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -236,6 +253,8 @@ asm fn mul(p: ptr F32, q: ptr F32) {
 }
 
 /// p /= q. Division by zero gives the largest value with the sign of p, and sets overflow.
+/// @param p the dividend, which takes the quotient; a quotient too large sets overflow
+/// @param q the divisor, unchanged; 0 sets overflow
 asm fn div(p: ptr F32, q: ptr F32) {
     lda p
     sta pa
@@ -546,6 +565,8 @@ private asm fn div_ab() {
 // ---- Integers ----
 
 /// p = v.
+/// @param p the number to set
+/// @param v the value, converted exactly
 asm fn from_u16(p: ptr F32, v: u16) {
     lda p
     sta pa
@@ -559,6 +580,8 @@ asm fn from_u16(p: ptr F32, v: u16) {
 }
 
 /// p = v.
+/// @param p the number to set
+/// @param v the value, converted exactly
 asm fn from_i16(p: ptr F32, v: i16) {
     lda p
     sta pa
@@ -583,6 +606,8 @@ asm fn from_i16(p: ptr F32, v: i16) {
 }
 
 /// p toward zero. Out of range gives 0 or 65535 and sets overflow.
+/// @param p the number, unchanged
+/// @returns its whole part, 0 to 65535; out of range sets overflow
 asm fn to_u16(p: ptr F32) -> u16 {
     lda p
     sta pa
@@ -593,6 +618,8 @@ asm fn to_u16(p: ptr F32) -> u16 {
 }
 
 /// p to nearest, halves away from zero. Out of range gives 0 or 65535 and sets overflow.
+/// @param p the number, unchanged
+/// @returns the nearest whole number, 0 to 65535; out of range sets overflow
 asm fn round_u16(p: ptr F32) -> u16 {
     lda p
     sta pa
@@ -603,6 +630,8 @@ asm fn round_u16(p: ptr F32) -> u16 {
 }
 
 /// p toward zero. Out of range gives -32768 or 32767 and sets overflow.
+/// @param p the number, unchanged
+/// @returns its whole part, -32768 to 32767; out of range sets overflow
 asm fn to_i16(p: ptr F32) -> i16 {
     lda p
     sta pa
@@ -613,6 +642,8 @@ asm fn to_i16(p: ptr F32) -> i16 {
 }
 
 /// p to nearest, halves away from zero. Out of range gives -32768 or 32767 and sets overflow.
+/// @param p the number, unchanged
+/// @returns the nearest whole number, -32768 to 32767; out of range sets overflow
 asm fn round_i16(p: ptr F32) -> i16 {
     lda p
     sta pa
@@ -789,6 +820,7 @@ private asm fn int_part(round: u8 using A) {
 }
 
 /// p toward zero, kept a float.
+/// @param p the number that changes: its fraction is dropped
 asm fn trunc(p: ptr F32) {
     lda p
     sta pa
@@ -808,6 +840,7 @@ asm fn trunc(p: ptr F32) {
 }
 
 /// p toward minus infinity, kept a float.
+/// @param p the number that changes: it becomes the whole number at or below it
 asm fn floor(p: ptr F32) {
     lda p
     sta pa
@@ -915,10 +948,13 @@ private asm fn chop() -> u8 {
 
 // ---- Text ----
 
-/// Write p at dst in decimal with `decimals` digits after the point (0 to 9; more is written as 9),
+/// Write p at dst in decimal with `decimals` digits after the point,
 /// rounded to nearest, halves away from zero, in the codes of text_digits: a '-' for a negative value that does
 /// not round to 0, the whole part without leading zeros (at least "0"), then '.' and the decimals.
-/// Returns the number of characters, at most 50 (39 digits for the largest values).
+/// @param dst where the first character goes; needs room for up to 50
+/// @param p the number, unchanged
+/// @param decimals how many digits after the point, 0 to 9; more is written as 9
+/// @returns the number of characters written, the sign and the point included, at most 50 (39 digits for the largest values)
 fn dec(dst: ptr u8, p: ptr F32, decimals: u8) -> u8 {
     var d: u8 = decimals
     if d > 9 { d = 9 }

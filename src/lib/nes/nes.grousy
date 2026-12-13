@@ -168,6 +168,7 @@ fn wait_frame() {
 /// NMI off, or well before the next NMI (the first one just after wait_frame(), which needs the NMI
 /// on). ppu_copy(), ppu_fill() and set_palette() set one each, at their start. If the handler sets
 /// the PPU address itself, keep the NMI off until main's reads or writes of ppu.value are done too.
+/// @param at the PPU address, $0000 to $3FFF: CHR $0000, the nametables $2000, the palettes $3F00
 asm fn ppu_address(at: u16 using XY) {
     bit $2002
     sty $2006
@@ -175,6 +176,9 @@ asm fn ppu_address(at: u16 using XY) {
 }
 
 /// Copies n bytes from src to PPU memory at dest: tiles to CHR RAM, a nametable, a palette.
+/// @param src the bytes
+/// @param dest the PPU address of the first byte
+/// @param n how many, 0 to 65535
 fn ppu_copy(src: ptr u8, dest: u16, n: u16) {
     ppu_address(dest)
     for _ in 0..n.hi {
@@ -189,6 +193,9 @@ fn ppu_copy(src: ptr u8, dest: u16, n: u16) {
 }
 
 /// Writes value to n bytes of PPU memory from dest.
+/// @param dest the PPU address of the first byte
+/// @param value the byte written to each
+/// @param n how many, 0 to 65535
 fn ppu_fill(dest: u16, value: u8, n: u16) {
     ppu_address(dest)
     for _ in 0..n.hi {
@@ -202,11 +209,14 @@ fn ppu_fill(dest: u16, value: u8, n: u16) {
 }
 
 /// Sets the 32 palette bytes (4 background palettes, then 4 sprite palettes) from p.
+/// @param p the 32 palette bytes, each a color $00 to $3F
 fn set_palette(p: ptr u8) {
     ppu_copy(p, $3F00, 32)
 }
 
 /// Sets the scroll position. Writes to the PPU address change it, so this comes last in vblank.
+/// @param x the horizontal scroll, 0 to 255 pixels
+/// @param y the vertical scroll, 0 to 239 pixels
 fn scroll(x: u8, y: u8) {
     asm {
         bit $2002
@@ -244,7 +254,9 @@ const BTN_LEFT = $02
 /// Right on the pad, a bit of its buttons.
 const BTN_RIGHT = $01
 
-/// The buttons of pad 1 or 2 as bits, 1 for pressed: BTN_A ... BTN_RIGHT.
+/// Read a pad's buttons. Strobes both pads through $4016.
+/// @param n the pad: 1 or 2
+/// @returns a bit per button, 1 for pressed: BTN_A ... BTN_RIGHT
 asm fn pad(n: u8 using X) -> u8 using A {
     var buttons: u8
     lda #1

@@ -7,13 +7,19 @@
 import text_digits
 
 /// Set the n bytes at p to 0.
+/// @param p the counter
+/// @param n its length in bytes, 0 to 255
 fn clear(p: ptr u8, n: u8) {
     for i in 0..n using Y {
         p[i] = 0
     }
 }
 
-/// p += q: n bytes each. Returns true if the counter wrapped (the carry out of the top byte).
+/// p += q: n bytes each.
+/// @param p the counter that changes
+/// @param q the counter added to it, unchanged
+/// @param n the length of each in bytes, 1 to 255
+/// @returns true when the counter wrapped: the sum passed 99...9
 asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
@@ -36,7 +42,11 @@ asm fn add(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     bne .loop
 }
 
-/// p -= q: n bytes each. Going below 0 wraps to 99...9 and returns true.
+/// p -= q: n bytes each. Going below 0 wraps to 99...9.
+/// @param p the counter that changes
+/// @param q the counter subtracted from it, unchanged
+/// @param n the length of each in bytes, 1 to 255
+/// @returns true when the counter wrapped: q was larger than p
 asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
@@ -65,7 +75,11 @@ asm fn sub(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     lsr a
 }
 
-/// p += v, where v is two digits in one byte ($25 adds 25). Returns true if the counter wrapped.
+/// p += v, where v is two digits in one byte ($25 adds 25).
+/// @param p the counter that changes
+/// @param n its length in bytes, 1 to 255
+/// @param v 2 digits, $00 to $99, added to the lowest byte
+/// @returns true when the counter wrapped: the sum passed 99...9
 asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     stx wn
     tax
@@ -97,7 +111,11 @@ asm fn add_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
 .done:
 }
 
-/// p -= v, where v is two digits in one byte. Returns true if it went below 0 (wrapped).
+/// p -= v, where v is two digits in one byte. Going below 0 wraps to 99...9.
+/// @param p the counter that changes
+/// @param n its length in bytes, 1 to 255
+/// @param v 2 digits, $00 to $99, subtracted from the lowest byte
+/// @returns true when the counter wrapped: v was larger than the counter
 asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     stx wn
     tax
@@ -136,7 +154,10 @@ asm fn sub_byte(p: ptr u8, n: u8 using X, v: u8 using A) -> bool using carry {
     sec
 }
 
-/// p += 1. Returns true if the counter wrapped (99...9 to 0).
+/// p += 1: 99...9 wraps to 0.
+/// @param p the counter that changes
+/// @param n its length in bytes, 1 to 255
+/// @returns true when the counter wrapped from 99...9 to 0
 asm fn inc(p: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
@@ -155,7 +176,10 @@ asm fn inc(p: ptr u8, n: u8 using X) -> bool using carry {
 .done:
 }
 
-/// p -= 1. Returns true if the counter wrapped (0 to 99...9).
+/// p -= 1: 0 wraps to 99...9.
+/// @param p the counter that changes
+/// @param n its length in bytes, 1 to 255
+/// @returns true when the counter wrapped from 0 to 99...9
 asm fn dec(p: ptr u8, n: u8 using X) -> bool using carry {
     stx wn
     ldy #0
@@ -179,6 +203,9 @@ asm fn dec(p: ptr u8, n: u8 using X) -> bool using carry {
 /// p = p + p + bit, where bit is 0 or 1: one step of a binary to decimal conversion (wide and float
 /// use it). The bit is the next one from the top of the binary number. Inline, since the conversions
 /// call it once per bit.
+/// @param p the counter that changes
+/// @param n its length in bytes, 1 to 255
+/// @param bit the next binary bit, 0 or 1
 inline fn double_add(p: ptr u8, n: u8 using X, bit: u8 using A) {
     asm {
         lsr a               // the bit into the carry
@@ -200,6 +227,10 @@ inline fn double_add(p: ptr u8, n: u8 using X, bit: u8 using A) {
 }
 
 /// True if p < q (n bytes each). Packed decimal compares like binary, so no decimal mode is needed.
+/// @param p the first counter
+/// @param q the second counter
+/// @param n the length of each in bytes, 1 to 255
+/// @returns true when p is smaller than q, false when they are equal or p is larger
 asm fn less(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
     ldy #0
     clc
@@ -212,6 +243,10 @@ asm fn less(p: ptr u8, q: ptr u8, n: u8 using X) -> bool using carry {
 }
 
 /// True if the n bytes at p and q are the same.
+/// @param p the first counter
+/// @param q the second counter
+/// @param n the length of each in bytes, 1 to 129
+/// @returns true when every byte matches
 asm fn equal(p: ptr u8, q: ptr u8, n: u8 using Y) -> bool using carry {
     dey
 .loop:
@@ -227,6 +262,9 @@ asm fn equal(p: ptr u8, q: ptr u8, n: u8 using Y) -> bool using carry {
 }
 
 /// True if all n bytes at p are 0.
+/// @param p the counter
+/// @param n its length in bytes, 1 to 129
+/// @returns true when every digit is 0
 asm fn is_zero(p: ptr u8, n: u8 using Y) -> bool using zero {
     lda #0
     dey
@@ -238,6 +276,9 @@ asm fn is_zero(p: ptr u8, n: u8 using Y) -> bool using zero {
 }
 
 /// Write all 2 * n digits of the counter at dst, most significant first, with leading zeros.
+/// @param dst where the first (most significant) digit goes; needs room for 2 * n digits
+/// @param p the counter, unchanged
+/// @param n its length in bytes, 0 to 128
 fn digits(dst: ptr u8, p: ptr u8, n: u8) {
     var k: u8 = 0
     for i in 0..n {
@@ -248,8 +289,11 @@ fn digits(dst: ptr u8, p: ptr u8, n: u8) {
     }
 }
 
-/// Write the counter at dst without leading zeros (but at least one digit). Returns the number of
-/// digits. dst needs room for 2 * n digits, since the digits are written first and then moved up.
+/// Write the counter at dst without leading zeros (but at least one digit).
+/// @param dst where the first digit goes; needs room for 2 * n digits, since the digits are written first and then moved up
+/// @param p the counter, unchanged
+/// @param n its length in bytes, 1 to 127
+/// @returns the number of digits written, 1 to 2 * n
 fn text(dst: ptr u8, p: ptr u8, n: u8) -> u8 {
     digits(dst, p, n)
     var total: u8 = n << 1
