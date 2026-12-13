@@ -4,6 +4,23 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **The library's doc comments, the rest** (roadmap; decisions 2026-12-12: "the library's other doc comments", "question 223" and "top-level order is free").
+- **Branch:** `lib-doc-comments`, from `main` at `15bbc14`. All of the item's coding is done; ready for `/review`.
+- **Done:**
+  1. (`e309951`) **Top-level order is free** (spec 2.2): `Parser.ParseProgram` reads the module header first, then imports, the memory block, the `default` lines and declarations in one loop, in any order (`ParseDeclaration` parses an `import` and the memory block where it finds them). E0620 is no longer made; E0622 is only a second memory block: "A program has one memory block. Join the two blocks" (the code is kept, with the new text; no code reused). A module header after anything else is still E0621. Since `name.member` is a qualified name only after an imported module, the parser now finds the file's `import` lines before parsing (`Parser.FindImports`: an `import` at the start of a line outside braces), so code above an import reads `five.FIVE` as the module's name; the "imported twice" check uses its own set (`_imported`). A module's `//!` comment counts until the first declaration other than the header, the imports, the memory block and `default` lines (`ModuleDocBefore`). `codes.md` rewritten (`GROUSY_UPDATE_SKILL=1`, E0620 gone, E0622's text).
+     - **Tests:** `ModuleTests`: `Imports_may_come_after_functions` (two imports after `main` and a constant), `The_default_lines_may_come_first_and_the_memory_block_last` (c64: `default target` and `default encoding` first, a region declared last with a constant declared after the block), `A_second_memory_block_is_an_error` (after a function), `A_module_header_after_a_declaration_is_an_error`; `DocCommentTests.Module_comments_may_follow_the_default_lines_and_the_memory_block`. The E0620 row of `ModuleTests` and the "var before the memory block" row of `MemoryTests` are removed (both valid now); the second-block row has the new text.
+  2. (`2c16d7d`) **Every public library name has a `///` comment:** constants, variables, `data`, structs and their fields, in `c64` (colours, `Vic`, `Voice`, `Sid`, `Cia`), `atari` (`Gtia`, `GtiaIn`, `Pokey`, `PokeyIn`, `Pia`, `Antic`, the OS's shadows, vectors, display list constants and modes), `nes` (`Ppu`, `Apu`, `Sprite`, the PPUCTRL/PPUMASK/PPUSTATUS bits, buttons), `apple2` (the cursor's zero-page variables, pages, `kbd`), each platform's `io` and `text_digits`, `sprites`, `scroll`, `math`, `wide`, `float`. Trailing comments became `///` lines above their names. Related names get a comment each: `Vic`'s 16 sprite position fields are now one a line, as are the fields of the one-line structs `U32`, `U24` and `F32`. A `///` that described a group (the Atari shadows, the camera in `scroll`, the remainders) became a plain `//` heading, or went where each name's own comment says the same.
+     - **Tests:** `DocCommentTests.The_library_uses_doc_comments` checks every public `const`, `var`, `data`, `encoding`, `struct` and field, as it checks functions; `LspServerTests.Hover_shows_the_librarys_text_for_constants_variables_and_registers_on_each_machine` (c64, atari, apple2, nes: a constant, a variable and a register field; the Apple II has no register structs, so its register there is the variable `apple2.kbd`).
+- **Tests:** `dotnet test`: 12,489 compiler tests passed (19 skipped) and 51 CPU tests (`main`: 12,482). `BenchmarkTests` and `SkillTests` unchanged.
+- **Next step:** `/review lib-doc-comments`.
+- **For the spec session (not questions):** guide 5 quotes `struct U32 { lo: u16, hi: u16 }`, `struct U24 { ... }` and `struct F32 { bytes: [u8; 4] }` on one line, and guide 2 a one-line `Vic`; the library now writes them a field a line, with the same meaning. E0621's text still says "before the imports", which stays true (the header is the first line).
+- **Methods over 100 lines:** none new.
+- **Open problems:** none blocking. Question 230 (from `bcd-wrap`) is still open, not blocking.
+
+### `bcd` returns the wrap (merged into `main` at `15bbc14`)
+
+As it was before the merge.
+
 - **Milestone:** **`bcd` returns the wrap** (roadmap; decision 2026-12-12).
 - **Branch:** `bcd-wrap`, from `main` at `3cf1f08`. All of the milestone's coding is done; ready for `/review`.
 - **Done:**
