@@ -14,7 +14,7 @@ public class AtariRunTests
         """;
 
     private static RunResult RunAtari(string source, RunOptions? options = null) =>
-        Runner.Run(GrousyCompiler.Compile(source, Platform.Atari), options);
+        Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Atari }), options);
 
     [Fact]
     public void Put_bytes_on_the_screen_editor_prints_a_buffer_or_the_byte_in_a()
@@ -180,7 +180,7 @@ public class AtariRunTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "data MARK: [u8; 3] = [7, 8, 9]\nfn first() -> u8 using A { return MARK[0] }");
             var path = Path.Combine(dir.FullName, "main.grousy");
-            var program = GrousyCompiler.Compile(main, Platform.Atari, sourcePath: path);
+            var program = GrousyCompiler.Compile(main, new() { Platform = Platform.Atari, SourcePath = path });
             return (program, Runner.Run(program));
         }
         finally { dir.Delete(recursive: true); }

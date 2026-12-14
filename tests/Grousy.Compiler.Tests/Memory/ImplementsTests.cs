@@ -76,10 +76,10 @@ public class ImplementsTests
         With(files ?? Files(), path => Run.Program(main, 5_000_000, sourcePath: path, traps: Loader, irqEvery: irqEvery));
 
     private static CompileResult Build(string main, IReadOnlyDictionary<string, string>? files = null) =>
-        With(files ?? Files(), path => GrousyCompiler.Compile(main, sourcePath: path));
+        With(files ?? Files(), path => GrousyCompiler.Compile(main, new() { SourcePath = path }));
 
     private static string Message(string main, IReadOnlyDictionary<string, string>? files = null) =>
-        With(files ?? Files(), path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, sourcePath: path)).Description);
+        With(files ?? Files(), path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path })).Description);
 
     private static int Word(byte[] image, int offset) => image[offset] | image[offset + 1] << 8;
 
@@ -405,7 +405,7 @@ public class ImplementsTests
         var e = With(Files(api: ApiWithHeader,
                 level1: "import level_api\nvar count: u8\ndata header: [u8; 2] @ $6006 = [0, 41]\nfn init(n: u8 using A) {\n " + use + "\n}\nfn update() -> u8 using A { return count }",
                 level2: Level2 + "\ndata header: [u8; 2] @ $6006 = [0, 42]"),
-            path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(Header + "\nfn main() { load(1); level_api.init(1) }", sourcePath: path)));
+            path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(Header + "\nfn main() { load(1); level_api.init(1) }", new() { SourcePath = path })));
         Assert.Equal("'level_api.header' is this module's data 'header'. Use 'header'", e.Description);
         Assert.EndsWith("level1.grousy", e.Pos.File);
         Assert.Equal(5 + use[..use.IndexOf("level_api.header")].Count(c => c == '\n'), e.Pos.Line);   // at the name
@@ -483,7 +483,7 @@ public class ImplementsTests
     public void The_stages_example_runs_each_stage_through_the_interface_in_grousy_run()
     {
         var path = AsmTests.FindExample("stages.grousy");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         var run = Tools.Runner.Run(program);
         Assert.True(run.Returned);
         var screen = run.Ram.Bytes;
@@ -541,7 +541,7 @@ public class ImplementsTests
     public void An_interface_placed_in_the_same_overlay_area_is_an_error()
     {
         var e = With(Files(), path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-            Header.Replace("import level_api", "import level_api @ levels") + "\nfn main() { }", sourcePath: path)));
+            Header.Replace("import level_api", "import level_api @ levels") + "\nfn main() { }", new() { SourcePath = path })));
         Assert.Equal("'level_api' is placed in the overlay area 'levels'; an interface must be resident. Remove '@ levels' from its import", e.Description);
         Assert.Equal((2, 35), (e.Pos.Line, e.Pos.Column));
     }

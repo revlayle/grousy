@@ -36,7 +36,7 @@ public class BinaryTests
 
         public Binary(string source, string? sourcePath = null)
         {
-            Result = GrousyCompiler.Compile(source, sourcePath: sourcePath);
+            Result = GrousyCompiler.Compile(source, new() { SourcePath = sourcePath });
             StartState.Fill(Ram);
             Ram.Load((ushort)Result.LoadAddress, Result.Image);
             Cpu = new Cpu6502(Ram, Result.Platform.Cpu) { SP = 0xFF };
@@ -294,7 +294,7 @@ public class BinaryTests
         try
         {
             string player = Path.Combine(dir.FullName, "player.grousy");
-            var binary = GrousyCompiler.Compile(binarySource, sourcePath: player);
+            var binary = GrousyCompiler.Compile(binarySource, new() { SourcePath = player });
             File.WriteAllText(Path.Combine(dir.FullName, binary.ApiModuleName + ".grousy"), binary.ApiModule);
             return work(Path.Combine(dir.FullName, "host.grousy"), binary);
         }
@@ -405,11 +405,11 @@ public class BinaryTests
         {
             foreach (var name in new[] { "player.grousy", "player_host.grousy" })
                 File.Copy(AsmTests.FindExample(name), Path.Combine(dir.FullName, name));
-            var player = GrousyCompiler.Compile(File.ReadAllText(Path.Combine(dir.FullName, "player.grousy")), sourcePath: Path.Combine(dir.FullName, "player.grousy"));
+            var player = GrousyCompiler.Compile(File.ReadAllText(Path.Combine(dir.FullName, "player.grousy")), new() { SourcePath = Path.Combine(dir.FullName, "player.grousy") });
             File.WriteAllBytes(Path.Combine(dir.FullName, "player.prg"), player.File);
             File.WriteAllText(Path.Combine(dir.FullName, player.ApiModuleName + ".grousy"), player.ApiModule);
             string hostPath = Path.Combine(dir.FullName, "player_host.grousy");
-            var host = GrousyCompiler.Compile(File.ReadAllText(hostPath), sourcePath: hostPath);
+            var host = GrousyCompiler.Compile(File.ReadAllText(hostPath), new() { SourcePath = hostPath });
 
             Assert.Equal(0xC000, player.LoadAddress);
             Assert.Equal(new[] { "setup", "init", "play" }, player.Entries.Select(e => e.Name));
@@ -435,7 +435,7 @@ public class BinaryTests
     public void The_sprite_data_example_loads_its_shape_at_the_fixed_address()
     {
         var path = AsmTests.FindExample("sprite_data.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         var ram = Emulate(result, 200_000, irqEvery: 0);
         Assert.Equal(0x0801, result.LoadAddress);
         Assert.Equal(0x203F - 0x0801, result.Image.Length);
@@ -466,7 +466,7 @@ public class BinaryTests
     {
         // The NES has no binaries (spec 12.3; its own errors are in NesTests), so these use the C64 there.
         var platform = TestTarget.Default.CartridgeRequired ? Platform.C64 : TestTarget.Default;
-        Expect.Error(() => GrousyCompiler.Compile(source, platform), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = platform }), line, column, expected);
     }
 
     /// <summary>The rows of <see cref="Reports_errors"/> that name a C64 fact (an address, the C64's areas or encoding), so they fail on the other targets (review R8, finding 2).</summary>
@@ -485,7 +485,7 @@ public class BinaryTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "m.grousy"), "fn f() { }\nexport f\n");
             var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-                "import m\nfn main() { }", sourcePath: Path.Combine(dir.FullName, "main.grousy")));
+                "import m\nfn main() { }", new() { SourcePath = Path.Combine(dir.FullName, "main.grousy") }));
             Expect.Message(e, 2, 8, "Only the program's main file may export functions; 'm' is a module. Move the 'export' line to the main file");
         }
         finally { dir.Delete(recursive: true); }

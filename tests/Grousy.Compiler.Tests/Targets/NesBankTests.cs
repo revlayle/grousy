@@ -42,7 +42,7 @@ public class NesBankTests : TempFolderTest
     private CompileError Error(string main, string level1 = Level1, string level2 = Level2)
     {
         var path = Write(main, level1, level2);
-        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, Platform.Nes, sourcePath: path));
+        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { Platform = Platform.Nes, SourcePath = path }));
     }
 
     private const string TwoBanks = """
@@ -86,7 +86,7 @@ public class NesBankTests : TempFolderTest
     public void The_image_has_the_banks_in_order_and_the_fixed_bank_last()
     {
         var path = Write(TwoBanks);
-        var r = GrousyCompiler.Compile(TwoBanks, Platform.Nes, sourcePath: path);
+        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Platform.Nes, SourcePath = path });
         // Banks 0 and 1 and the fixed bank: 3, rounded up to 4 (64 KB, UNROM).
         Assert.Equal(4, r.File[4]);
         Assert.Equal(0, r.File[5]);             // CHR RAM
@@ -117,7 +117,7 @@ public class NesBankTests : TempFolderTest
     public void The_startup_selects_bank_0_by_writing_0_over_a_0()
     {
         var path = Write(TwoBanks);
-        var r = GrousyCompiler.Compile(TwoBanks, Platform.Nes, sourcePath: path);
+        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Platform.Nes, SourcePath = path });
         var listing = Listing.Text(r, Listing.Startup);
         int select = listing.IndexOf("stx bank_zero", StringComparison.Ordinal);
         Assert.True(select > 0 && select < listing.IndexOf("vblank1:", StringComparison.Ordinal));
@@ -155,7 +155,7 @@ public class NesBankTests : TempFolderTest
     {
         // music is only placed by the main file; level2 uses it.
         var path = Write(TwoBanks);
-        var r = GrousyCompiler.Compile(TwoBanks, Platform.Nes, sourcePath: path);
+        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Platform.Nes, SourcePath = path });
         Assert.Empty(r.Warnings);
     }
 
@@ -249,7 +249,7 @@ public class NesBankTests : TempFolderTest
     [InlineData("cartridge uxrom vertical\n    $8000..=$9FFF bank levels", "The board 'uxrom' switches banks at $8000-$BFFF, not at $8000-$9FFF. Write '$8000..=$BFFF bank levels'")]
     public void Bank_area_errors(string lines, string message)
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile($"memory {{\n    {lines}\n}}\nfn main() {{ }}", Platform.Nes));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile($"memory {{\n    {lines}\n}}\nfn main() {{ }}", new() { Platform = Platform.Nes }));
         Assert.Equal(message, e.Description);
     }
 
@@ -266,14 +266,14 @@ public class NesBankTests : TempFolderTest
     public void An_overlay_area_takes_no_bank_number()
     {
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-            "import level1 @ lv[0]\nmemory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay lv\n}\nfn main() { }", Platform.C64, sourcePath: Write("")));
+            "import level1 @ lv[0]\nmemory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay lv\n}\nfn main() { }", new() { Platform = Platform.C64, SourcePath = Write("") }));
         Assert.Equal("'lv' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]'", e.Description);
     }
 
     [Fact]
     public void The_uxrom_module_on_another_board_is_an_error()
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import uxrom\nmemory {\n    cartridge nrom vertical\n}\nfn main() { uxrom.select(1) }", Platform.Nes));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import uxrom\nmemory {\n    cartridge nrom vertical\n}\nfn main() { uxrom.select(1) }", new() { Platform = Platform.Nes }));
         Assert.Equal("'uxrom' selects banks on the board 'uxrom', but the memory block names 'nrom'. Remove the import, or write 'cartridge uxrom ...' in the memory block", e.Description);
         Assert.Equal((1, 8), (e.Pos.Line, e.Pos.Column));
     }
@@ -295,6 +295,6 @@ public class NesBankTests : TempFolderTest
     [InlineData("memory {\n    cartridge nrom vertical\n    $0000..=$1FFF chr tiles\n}\ndata one: u8 @ tiles = 1\nvar n: u8\nfn main() { n = len(one) }", 7, 17, "len() needs an array. Use sizeof() for the size of a type")]
     public void Reports_memory_block_errors_no_other_test_reached(string source, int line, int column, string expected)
     {
-        Expect.Error(() => GrousyCompiler.Compile(source, Platform.ByName("nes")), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = Platform.ByName("nes") }), line, column, expected);
     }
 }

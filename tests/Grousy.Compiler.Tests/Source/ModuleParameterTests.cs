@@ -21,7 +21,7 @@ public sealed class ModuleParameterTests : TempFolderTest
         Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib);
 
     private CompileResult CompileMain(string source) =>
-        GrousyCompiler.Compile(source, null, Path.Combine(Src, "main.grousy"), Lib);
+        GrousyCompiler.Compile(source, new() { SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
 
     private CompileError Fail(string source) => Assert.Throws<CompileError>(() => CompileMain(source));
 

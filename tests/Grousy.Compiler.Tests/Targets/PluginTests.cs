@@ -61,7 +61,7 @@ public sealed class PluginTests : TempFolderTest
     {
         Write("level_api.grousy", api ?? LevelApi);
         Write("level1.grousy", level);
-        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(level, sourcePath: PathOf("level1.grousy")));
+        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(level, new() { SourcePath = PathOf("level1.grousy") }));
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public sealed class PluginTests : TempFolderTest
         Write("level_api.grousy", LevelApi);
         foreach (var platform in Platform.All.Where(p => !p.CartridgeRequired))
         {
-            var e = Expect.Error(() => GrousyCompiler.Compile("import level_api\nfn main() { }\nfn go() { }\n" + export, platform, sourcePath: PathOf("host.grousy")),
+            var e = Expect.Error(() => GrousyCompiler.Compile("import level_api\nfn main() { }\nfn go() { }\n" + export, new() { Platform = platform, SourcePath = PathOf("host.grousy") }),
                 4, 8, ModuleWithMain + fix);
             Assert.Single(e.All);
             Assert.Equal(fix, Grousy.Compiler.Tools.Diagnostic.From(e, "host.grousy").Suggestion);
@@ -271,9 +271,9 @@ public sealed class PluginTests : TempFolderTest
     {
         foreach (var name in new[] { "level_api.grousy", "game.grousy", "forest.grousy", "cave.grousy" })
             File.Copy(AsmTests.FindExample("plugins/" + name), PathOf(name));
-        var game = GrousyCompiler.Compile(File.ReadAllText(PathOf("game.grousy")), sourcePath: PathOf("game.grousy"));
+        var game = GrousyCompiler.Compile(File.ReadAllText(PathOf("game.grousy")), new() { SourcePath = PathOf("game.grousy") });
         Write("game_api.grousy", game.ApiModule!);
-        CompileResult Level(string name) => GrousyCompiler.Compile(File.ReadAllText(PathOf(name + ".grousy")), sourcePath: PathOf(name + ".grousy"));
+        CompileResult Level(string name) => GrousyCompiler.Compile(File.ReadAllText(PathOf(name + ".grousy")), new() { SourcePath = PathOf(name + ".grousy") });
         var levels = new Dictionary<string, CompileResult> { ["FOREST"] = Level("forest"), ["CAVE"] = Level("cave") };
 
         // Written in different orders, the levels have the same table, in the slot the game reserves.
@@ -379,7 +379,7 @@ public sealed class PluginTests : TempFolderTest
     [Fact]
     public void The_entries_are_compiled_though_main_does_not_call_them_and_their_frames_overlap_no_other()
     {
-        var r = GrousyCompiler.Compile(Host, sourcePath: PathOf("host.grousy"));
+        var r = GrousyCompiler.Compile(Host, new() { SourcePath = PathOf("host.grousy") });
         // Plug-ins may call an entry while main is in any function (spec 6.5).
         Assert.NotEqual(r.Symbols["add_score.twice"], r.Symbols["helper.mine"]);
     }
@@ -387,7 +387,7 @@ public sealed class PluginTests : TempFolderTest
     [Fact]
     public void The_program_writes_an_interface_module_for_plug_ins()
     {
-        var r = GrousyCompiler.Compile(Host, sourcePath: PathOf("host.grousy"));
+        var r = GrousyCompiler.Compile(Host, new() { SourcePath = PathOf("host.grousy") });
         Assert.Equal("host_api", r.ApiModuleName);
         Assert.Contains("// The export table of host.prg", r.ApiModule);
         Assert.Contains("fn add_score(n: u8 using A) @ $0900 keeps X, Y", r.ApiModule);
@@ -415,6 +415,6 @@ public sealed class PluginTests : TempFolderTest
     public void Reports_errors_in_a_program_export(string replace, string with, int line, int column, string expected)
     {
         Assert.Contains(replace, Host);
-        Expect.Error(() => GrousyCompiler.Compile(Host.Replace(replace, with), sourcePath: PathOf("host.grousy")), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile(Host.Replace(replace, with), new() { SourcePath = PathOf("host.grousy") }), line, column, expected);
     }
 }

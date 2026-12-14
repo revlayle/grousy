@@ -55,7 +55,7 @@ public partial class ValidationTests
             // route tables of each. Every machine is compared with one file.
             string dir = FindExample("smashy-smashy");
             string source = SmashyLevels.Replace("const SEEDS", $"{SmashyMemory(machine)}\nconst SEEDS");
-            var result = GrousyCompiler.Compile(source, Platform.ByName(machine)!, sourcePath: Path.Combine(dir, "src", "levels.grousy"));
+            var result = GrousyCompiler.Compile(source, new() { Platform = Platform.ByName(machine)!, SourcePath = Path.Combine(dir, "src", "levels.grousy") });
             int done = result.Symbols["done"];
             var parts = new List<(string, IEnumerable<string>)>();
             var r = Run.Of(result, maxCycles: 200_000_000, until: run =>

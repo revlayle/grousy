@@ -17,7 +17,7 @@ public sealed class SeveralErrorsTests : TempFolderTest
     {
         foreach (var (name, text) in modules) File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), text);
         var e = Assert.Throws<CompileError>(() =>
-            GrousyCompiler.Compile(source, sourcePath: Path.Combine(_dir.FullName, "main.grousy"), maxErrors: maxErrors));
+            GrousyCompiler.Compile(source, new() { SourcePath = Path.Combine(_dir.FullName, "main.grousy"), MaxErrors = maxErrors }));
         Assert.Same(e, e.All[0]);
         return e.All.Select(x => (x.Pos.File is { } f && Path.GetFileName(f) != "main.grousy" ? Path.GetFileName(f) + ":" : "") + $"{x.Pos.Line}: {x.Parts.Shown.TrimEnd('.')}").ToList();
     }
@@ -102,7 +102,7 @@ public sealed class SeveralErrorsTests : TempFolderTest
             fn f(p: Nope) { }
             fn main() { g = )
             }
-            """, maxErrors: 2));
+            """, new() { MaxErrors = 2 }));
         Assert.Equal([1, 2], e.All.Select(x => x.Pos.Line));
         Assert.True(e.MoreNotReported);
         Assert.Equal(["3: Unknown type 'Unknwn'", "4: Unknown type 'Nope'"], OutOfOrderErrors(maxErrors: 2));
@@ -474,12 +474,12 @@ public sealed class SeveralErrorsTests : TempFolderTest
     [Fact]
     public void Max_errors_stops_after_n_and_says_more_were_not_reported()
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(ManyErrors(25), maxErrors: 5));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(ManyErrors(25), new() { MaxErrors = 5 }));
         Assert.Equal(5, e.All.Count);
         Assert.True(e.MoreNotReported);
 
         // Exactly n errors: nothing more to say.
-        e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(ManyErrors(5), maxErrors: 5));
+        e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(ManyErrors(5), new() { MaxErrors = 5 }));
         Assert.Equal(5, e.All.Count);
         Assert.False(e.MoreNotReported);
     }

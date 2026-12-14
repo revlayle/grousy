@@ -15,7 +15,7 @@ public sealed class WarningTests : TempFolderTest
     private CompileResult Compile(string source, WarningMode mode = WarningMode.Report, params (string Name, string Text)[] modules)
     {
         foreach (var (name, text) in modules) File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), text);
-        return GrousyCompiler.Compile(source, sourcePath: MainPath, warnings: mode);
+        return GrousyCompiler.Compile(source, new() { SourcePath = MainPath, Warnings = mode });
     }
 
     private static string Line(CompileError w) =>
@@ -288,8 +288,8 @@ public sealed class WarningTests : TempFolderTest
             """;
         File.WriteAllText(Path.Combine(lib.FullName, "util.grousy"), module);
         const string program = "import util\nfn main() { util.go() }\n";
-        Assert.Empty(GrousyCompiler.Compile(program, sourcePath: MainPath, libraryDirectory: lib.FullName).Warnings);
-        Assert.Equal(2, GrousyCompiler.Compile(program, sourcePath: MainPath, libraryDirectory: lib.FullName, warnLibrary: true).Warnings.Count);
+        Assert.Empty(GrousyCompiler.Compile(program, new() { SourcePath = MainPath, LibraryDirectory = lib.FullName }).Warnings);
+        Assert.Equal(2, GrousyCompiler.Compile(program, new() { SourcePath = MainPath, LibraryDirectory = lib.FullName, WarnLibrary = true }).Warnings.Count);
         Assert.Equal(2, Warnings(program, ("util", module)).Count);
     }
 
@@ -577,7 +577,7 @@ public sealed class WarningTests : TempFolderTest
             }
             fn side() { n = 3 }
             """;
-        var check = GrousyCompiler.Check(source, sourcePath: MainPath);
+        var check = GrousyCompiler.Check(source, new() { SourcePath = MainPath });
         Assert.Empty(check.All);
         var fns = check.Modules[0].Syntax.Functions.Concat(check.Modules[0].Syntax.ConstFns);
         var used = fns.SelectMany(f => f.Body.Descendants()).OfType<Stmt>().Select(s => s.GetType()).ToHashSet();
@@ -618,7 +618,7 @@ public sealed class WarningTests : TempFolderTest
     public void Sed_on_the_nes_is_warned_at_each_sed_and_cld_is_not()
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "tools.grousy"), SedModule);
-        var result = GrousyCompiler.Compile(TestTarget.Adapt(SedSource, Platform.Nes), Platform.Nes, sourcePath: MainPath);
+        var result = GrousyCompiler.Compile(TestTarget.Adapt(SedSource, Platform.Nes), new() { Platform = Platform.Nes, SourcePath = MainPath });
         const string Text = "'sed' does nothing on the NES, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic";
         // The generator's emit line once, though its sed is also in main's block; the module's with its file name.
         Assert.Equal([$"3: {Text}", $"6: {Text}", $"11: {Text}", $"14: {Text}", $"tools.grousy:2: {Text}"], result.Warnings.Select(Line));
@@ -633,7 +633,7 @@ public sealed class WarningTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "tools.grousy"), SedModule);
         var platform = Platform.ByName(target)!;
-        Assert.Empty(GrousyCompiler.Compile(TestTarget.Adapt(SedSource, platform), platform, sourcePath: MainPath).Warnings);
+        Assert.Empty(GrousyCompiler.Compile(TestTarget.Adapt(SedSource, platform), new() { Platform = platform, SourcePath = MainPath }).Warnings);
     }
 
     [Fact]
@@ -653,7 +653,7 @@ public sealed class WarningTests : TempFolderTest
                 n = wide.dec32(addr(text), addr(big))
                 n = float.dec(addr(text), addr(f), 2)
             }
-            """, Platform.Nes), Platform.Nes, warnLibrary: true);
+            """, Platform.Nes), new() { Platform = Platform.Nes, WarnLibrary = true });
         Assert.Empty(result.Warnings);
         Assert.DoesNotMatch(@"\$[0-9A-F]{4}  F8 ", result.Listing);   // no sed instruction
     }
@@ -808,7 +808,7 @@ public sealed class RepositoryWarningTests
                 foreach (var path in programs.ToList())
                 {
                     CompileResult result;
-                    try { result = GrousyCompiler.Compile(File.ReadAllText(path), platform, sourcePath: path); }
+                    try { result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = platform, SourcePath = path }); }
                     catch (CompileError e) when (e.Description.StartsWith("Cannot") && pass < 2) { continue; }
                     programs.Remove(path);
                     compiled++;
@@ -836,7 +836,7 @@ public sealed class RepositoryWarningTests
                 // A board's own module (uxrom) is built for that board.
                 var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + name) == true) ?? platform.Boards.FirstOrDefault();
                 string memory = board is not null ? $"memory {{\n    cartridge {board.Name} vertical\n}}\n" : "";
-                var result = GrousyCompiler.Compile($"import {name}\n{memory}fn main() {{ }}\n", platform, warnLibrary: true);
+                var result = GrousyCompiler.Compile($"import {name}\n{memory}fn main() {{ }}\n", new() { Platform = platform, WarnLibrary = true });
                 warnings.AddRange(result.Warnings.Where(w => w.Pos.File is not null).Select(Line));
             }
         Assert.True(warnings.Count == 0, string.Join("\n", warnings.Distinct()));

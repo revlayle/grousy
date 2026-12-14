@@ -73,7 +73,7 @@ public class OverlayTests
         With(modules ?? Modules, path => Run.Program(main, maxCycles, sourcePath: path, traps: Loader));
 
     private static string Message(string main, IReadOnlyDictionary<string, string>? modules = null) =>
-        With(modules ?? Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, sourcePath: path)).Description);
+        With(modules ?? Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path })).Description);
 
     // ---------- Loading and running ----------
 
@@ -852,7 +852,7 @@ public class OverlayTests
                 $6000..=$6007  overlay levels
             }
             fn main() { level1.run() }
-            """, sourcePath: path)));
+            """, new() { SourcePath = path })));
         Assert.Equal(2, e.Pos.Line);
         Expect.Message(e, 2, 8, "The overlay 'level1' needs 15 bytes but its area $6000-$6007 has 8. Make the area larger, or split the module");
     }
@@ -1020,7 +1020,7 @@ public class OverlayTests
         };
         string main = Header.Replace("$6000..=$6FFF  overlay levels", "$6000..=$6FFF  overlay levels\n    $7000..=$70FF  region tables") +
             "\nvar got: u8\nfn main() {\n load(1)\n got = level1.peek()\n}\n";
-        var result = With(modules, path => GrousyCompiler.Compile(main, sourcePath: path));
+        var result = With(modules, path => GrousyCompiler.Compile(main, new() { SourcePath = path }));
         Assert.Equal(0x7000, result.Symbols["level2.SHARED"]);
         var level1 = result.Overlays.Single(o => o.Name == "level1");
         int other = result.Symbols["level1.other"] - level1.LoadAddress;

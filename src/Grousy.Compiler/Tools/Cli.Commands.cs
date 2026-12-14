@@ -159,7 +159,7 @@ public static partial class Cli
         private int CheckFile(string input, Platform? platform, bool json, int maxErrors, WarningMode warnings)
         {
             if (ReadSource(input, json) is not { } source) return 1;
-            var result = GrousyCompiler.Check(source, platform, sourcePath: input, maxErrors: maxErrors > 0 ? maxErrors : null, warnings: warnings);
+            var result = GrousyCompiler.Check(source, new() { Platform = platform, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = warnings });
             if (json) output.WriteLine(Diagnostic.ToJson(result.Ok, [], null, result.Diagnostics(input)));
             else if (result.All.Count > 0) Print(result.All, result.MoreNotReported, input, maxErrors);
             return result.Ok ? 0 : 1;
@@ -192,7 +192,7 @@ public static partial class Cli
             if (ReadSource(input, json) is not { } source) return null;
             try
             {
-                var result = GrousyCompiler.Compile(source, platform, sourcePath: input, maxErrors: maxErrors > 0 ? maxErrors : null, warnings: warnings);
+                var result = GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = warnings });
                 // In JSON the warnings are in the result's diagnostics.
                 if (!json && result.Warnings.Count > 0) Print(result.Warnings, false, input, maxErrors);
                 return result;

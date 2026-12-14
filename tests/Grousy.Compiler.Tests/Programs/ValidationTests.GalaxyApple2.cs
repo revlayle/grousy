@@ -14,7 +14,7 @@ public partial class ValidationTests
         {
             // Its own main file, which has the memory block (src/apple2/main.grousy).
             string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "apple2", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), Platform.Apple2, sourcePath: path);
+            return GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path });
         }
 
         [Fact]

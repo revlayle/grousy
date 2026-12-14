@@ -162,7 +162,7 @@ public class RunToolTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "data MARK: [u8; 3] = [7, 8, 9]\nfn first() -> u8 using A { return MARK[0] }");
             var path = Path.Combine(dir.FullName, "main.grousy");
-            var program = GrousyCompiler.Compile(main, sourcePath: path);
+            var program = GrousyCompiler.Compile(main, new() { SourcePath = path });
             return (program, Runner.Run(program));
         }
         finally { dir.Delete(recursive: true); }

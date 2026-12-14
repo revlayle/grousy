@@ -21,7 +21,7 @@ public class NesMmc1Tests : TempFolderTest
         return path;
     }
 
-    private static CompileResult Compile(string source, string? path = null) => GrousyCompiler.Compile(source, Platform.Nes, sourcePath: path);
+    private static CompileResult Compile(string source, string? path = null) => GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, SourcePath = path });
 
     private static Run RunNes(string source, string? path = null) => Run.Program(source, platform: Platform.Nes, sourcePath: path);
 
@@ -264,7 +264,7 @@ public class NesMmc1Tests : TempFolderTest
     {
         // The done-when example of MMC1: code in two banks, and 3,840 bytes of variables past $0800.
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Nes, sourcePath: path);
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
         Assert.InRange(program.Symbols["cavegen.make"], 0x8000, 0xBFEF);
         Assert.InRange(program.Symbols["cavedraw.draw"], 0x8000, 0xBFEF);
         int cells = program.Symbols["cavemap.cells"];

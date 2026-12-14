@@ -145,7 +145,7 @@ public class LineTableTests
         try
         {
             File.WriteAllText(Path.Combine(dir.FullName, "util.grousy"), "var n: u8\nfn bump() {\n    n += 3\n}\n");
-            var result = GrousyCompiler.Compile("import util\nfn main() {\n    util.bump()\n}\n", sourcePath: Path.Combine(dir.FullName, "main.grousy"));
+            var result = GrousyCompiler.Compile("import util\nfn main() {\n    util.bump()\n}\n", new() { SourcePath = Path.Combine(dir.FullName, "main.grousy") });
             var rows = LineTable.Rows(result, "main.grousy");
             Assert.Contains(rows, r => r.File == "util.grousy" && r.Line == 3 && r.Source == "n += 3");
             Assert.Contains(rows, r => r.File == "main.grousy" && r.Line == 3 && r.Source == "util.bump()");

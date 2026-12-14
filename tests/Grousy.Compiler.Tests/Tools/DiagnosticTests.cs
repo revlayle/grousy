@@ -250,7 +250,7 @@ public class DiagnosticTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "tables.grousy"), "const fn f() -> int {\n    return 1 / 0\n}\n");
             string main = Path.Combine(dir.FullName, "main.grousy");
-            var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import tables\nconst K = tables.f()\nfn main() { }", sourcePath: main));
+            var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import tables\nconst K = tables.f()\nfn main() { }", new() { SourcePath = main }));
             var json = Json(Diagnostic.From(e, main));
             Assert.EndsWith("tables.grousy", json.GetProperty("file").GetString());
             Assert.Equal(main, json.GetProperty("calledFrom").GetProperty("file").GetString());

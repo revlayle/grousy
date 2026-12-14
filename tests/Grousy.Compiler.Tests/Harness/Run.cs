@@ -113,7 +113,7 @@ internal sealed class Run
     public static CompileResult Compile(string source, string? sourcePath = null, string? libraryDirectory = null, Platform? platform = null, bool optimize = true)
     {
         platform ??= TestTarget.Default;
-        return GrousyCompiler.Compile(TestTarget.Adapt(source, platform), platform, sourcePath: sourcePath, libraryDirectory: libraryDirectory, optimize: optimize);
+        return GrousyCompiler.Compile(TestTarget.Adapt(source, platform), new() { Platform = platform, SourcePath = sourcePath, LibraryDirectory = libraryDirectory, Optimize = optimize });
     }
 
     /// <param name="setup">Prepares memory after loading the program, e.g. with stand-ins for ROM routines.</param>

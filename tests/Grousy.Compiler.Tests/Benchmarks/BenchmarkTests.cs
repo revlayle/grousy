@@ -205,7 +205,7 @@ public class BenchmarkTests
     {
         string dir = Directory_;
         var path = Path.Combine(dir, "sieve.grousy");
-        var main = Listing.Annotated(GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path));
+        var main = Listing.Annotated(GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path }));
         int start = main.FindIndex(l => l.StartsWith("main.for"));
         int end = main.FindIndex(start, l => l.StartsWith("main.fend"));
         var grousy = main[start..end].Where(l => !l.EndsWith(':') && !l.StartsWith(';')).Select(l => l.Split(' ')[0]).ToList();

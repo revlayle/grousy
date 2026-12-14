@@ -231,7 +231,7 @@ public class AlignTests
             fn main() { r = level1.run() }
             """;
         var result = With(new Dictionary<string, string> { ["main"] = main, ["level1"] = level },
-            path => GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path));
+            path => GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path }));
         var overlay = result.Overlays.Single();
         int tiles = result.Symbols["level1.TILES"], map = result.Symbols["level1.map"];
         Assert.Equal(0, tiles % 64);

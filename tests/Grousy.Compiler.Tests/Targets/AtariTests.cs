@@ -6,7 +6,7 @@ namespace Grousy.Compiler.Tests;
 /// <summary>The Atari platform (spec 12.2, M25): memory map, encoding, volatile areas and the .xex file.</summary>
 public class AtariTests
 {
-    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, Platform.Atari);
+    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Platform.Atari });
 
     /// <summary>A .xex file's load segments: first address and bytes.</summary>
     internal static List<(int First, byte[] Bytes)> Segments(byte[] xex)
@@ -122,7 +122,7 @@ public class AtariTests
             var count: u8
             fn add(n: u8 using A) { count += n }
             export add
-            """, Platform.Atari, sourcePath: "counter.grousy");
+            """, new() { Platform = Platform.Atari, SourcePath = "counter.grousy" });
         var segments = Segments(r.File);
         Assert.Single(segments);
         Assert.Equal(0x9000, segments[0].First);
@@ -138,7 +138,7 @@ public class AtariTests
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "var hits: u8\nfn start() { hits = 1 }\n");
             var main = Path.Combine(dir.FullName, "main.grousy");
             File.WriteAllText(main, "import level1 @ lv\nmemory { $6000..=$6FFF overlay lv }\nfn main() { level1.start() }\n");
-            var r = GrousyCompiler.Compile(File.ReadAllText(main), Platform.Atari, sourcePath: main);
+            var r = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Atari, SourcePath = main });
             var overlay = Assert.Single(r.Overlays);
             var segments = Segments(overlay.File);
             var segment = Assert.Single(segments);
@@ -224,7 +224,7 @@ public class AtariTests
             // MADS's label table, which Altirra reads (question 136); VICE's format loads with no labels.
             var labels = File.ReadAllLines(Path.ChangeExtension(path, ".lbl"));
             Assert.Equal(["mads label table, written by Grousy", "Label table:"], labels[..2]);
-            var main = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari).Symbols["main"];
+            var main = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari }).Symbols["main"];
             Assert.Contains($"00\t{main:X4}\tmain", labels);
             Assert.All(labels[2..], l => Assert.Matches(@"^00\t[0-9A-F]{4}\t[a-z_.0-9]+$", l));
             Assert.True(File.Exists(Path.ChangeExtension(path, ".lst")));
@@ -239,6 +239,6 @@ public class AtariTests
     [InlineData("var w: [u8; 126] @ zp\nvar t: [u8; 2] @ zp\nfn main() { w[0] = 1; asm { jmp (t+1) } }", 2, 1, "'t' is used as jmp (t+1) and was placed so that the vector starts at $FF, where the 6502 reads it wrongly. Place it at a fixed address whose low byte is not $FF")]
     public void Reports_errors_no_other_test_reached(string source, int line, int column, string expected)
     {
-        Expect.Error(() => GrousyCompiler.Compile(source, Platform.ByName("atari")), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = Platform.ByName("atari") }), line, column, expected);
     }
 }

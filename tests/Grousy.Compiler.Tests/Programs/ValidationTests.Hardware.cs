@@ -16,7 +16,7 @@ public partial class ValidationTests
         private static CompileResult CompileHardware(string platform, string program, string main = "main.grousy")
         {
             string path = Path.Combine(FindValidation(platform, program), "src", main);
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.ByName(platform == "all" ? "c64" : platform)!, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.ByName(platform == "all" ? "c64" : platform)!, SourcePath = path });
             Assert.Empty(result.Warnings);
             return result;
         }
@@ -113,7 +113,7 @@ public partial class ValidationTests
             foreach (var (name, text, cycles) in new[] { ("plain", source, 6_000_000L), ("plain2", source, 6_777_777L), ("midline", midline, 6_000_000L), ("midline2", midline, 6_777_777L) })
             {
                 string prg = Path.Combine(work, name + ".prg"), shot = Path.Combine(work, name + ".png");
-                File.WriteAllBytes(prg, GrousyCompiler.Compile(text, sourcePath: path).File);
+                File.WriteAllBytes(prg, GrousyCompiler.Compile(text, new() { SourcePath = path }).File);
                 RunVice(prg, cycles, shot);
                 var (width, height, pixels) = Png.Read(shot);
                 var changes = new List<int>();     // the x of each change in each line of the text area
@@ -153,7 +153,7 @@ public partial class ValidationTests
             string path = AsmTests.FindExample("raster.grousy");
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string prg = Path.Combine(work, "raster.prg");
-            File.WriteAllBytes(prg, GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path).File);
+            File.WriteAllBytes(prg, GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path }).File);
             foreach (long cycles in new[] { 6_000_000L, 6_777_777L })
             {
                 string shot = Path.Combine(work, $"raster-{cycles}.png");

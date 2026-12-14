@@ -100,7 +100,7 @@ public sealed class ExampleBuildTests
                 {
                     try
                     {
-                        var result = GrousyCompiler.Compile(File.ReadAllText(file), platform, sourcePath: file);
+                        var result = GrousyCompiler.Compile(File.ReadAllText(file), new() { Platform = platform, SourcePath = file });
                         string dir = Path.GetDirectoryName(file)!;
                         string extension = result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension;
                         File.WriteAllBytes(Path.ChangeExtension(file, extension), result.File);

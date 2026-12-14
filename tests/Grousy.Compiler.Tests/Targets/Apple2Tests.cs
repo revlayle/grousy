@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Tests;
 /// <summary>The Apple II platform (spec 12.2, M26): memory map, encoding, volatile areas, the system file and its startup code.</summary>
 public class Apple2Tests
 {
-    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, Platform.Apple2);
+    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2 });
 
     private static Run RunApple2(string source) => Run.Program(source, platform: Platform.Apple2);
 
@@ -365,7 +365,7 @@ public class Apple2Tests
             // AppleWin's symbol tables: "ADDRESS NAME", ';' for comments (question 138).
             var labels = File.ReadAllLines(Path.ChangeExtension(path, ".sym"));
             Assert.StartsWith(";", labels[0]);
-            var main = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Apple2).Symbols["main"];
+            var main = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2 }).Symbols["main"];
             Assert.Contains($"{main:X4} main", labels);
             Assert.All(labels[1..], l => Assert.Matches(@"^[0-9A-F]{4} [a-z_.0-9]+$", l));
             Assert.True(File.Exists(Path.ChangeExtension(path, ".lst")));
@@ -382,7 +382,7 @@ public class Apple2Tests
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "var hits: u8\nfn start() { hits = 1 }\n");
             var main = Path.Combine(dir.FullName, "main.grousy");
             File.WriteAllText(main, "import level1 @ lv\nmemory { $6000..=$6FFF overlay lv }\nfn main() { level1.start() }\n");
-            var r = GrousyCompiler.Compile(File.ReadAllText(main), Platform.Apple2, sourcePath: main);
+            var r = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Apple2, SourcePath = main });
             var overlay = Assert.Single(r.Overlays);
             Assert.Equal(overlay.Image, overlay.File);
             Assert.Contains("level1.bin:", r.Report);
@@ -392,7 +392,7 @@ public class Apple2Tests
                 var count: u8
                 fn add(n: u8 using A) { count += n }
                 export add
-                """, Platform.Apple2, sourcePath: Path.Combine(dir.FullName, "counter.grousy"));
+                """, new() { Platform = Platform.Apple2, SourcePath = Path.Combine(dir.FullName, "counter.grousy") });
             Assert.Equal(binary.Image, binary.File);
             Assert.Equal(0x9000, binary.LoadAddress);
             Assert.Contains("counter.bin", binary.ApiModule);

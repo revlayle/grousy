@@ -52,6 +52,6 @@ public sealed class TargetTests : TempFolderTest
     [Fact]
     public void The_compile_result_names_its_platform()
     {
-        Assert.Same(Platform.C64, GrousyCompiler.Compile("fn main() { }", Platform.C64).Platform);
+        Assert.Same(Platform.C64, GrousyCompiler.Compile("fn main() { }", new() { Platform = Platform.C64 }).Platform);
     }
 }

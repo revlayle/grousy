@@ -263,7 +263,7 @@ public class GalaxyStarsGapTests
 
             // Gap 23: importing the main file is an error that says what to do.
             File.WriteAllText(Path.Combine(dir.FullName, "demo.grousy"), "import main\nfn steer() { main.check_player() }");
-            var e = Assert.Throws<Grousy.Compiler.Syntax.CompileError>(() => GrousyCompiler.Compile("import demo\n" + RingMain, null, Path.Combine(dir.FullName, "main.grousy")));
+            var e = Assert.Throws<Grousy.Compiler.Syntax.CompileError>(() => GrousyCompiler.Compile("import demo\n" + RingMain, new() { SourcePath = Path.Combine(dir.FullName, "main.grousy") }));
             Assert.Equal("'main' is the program's main file, which cannot be imported. Move what demo needs from it into a module that both import", e.Description);
         }
         finally { dir.Delete(recursive: true); }

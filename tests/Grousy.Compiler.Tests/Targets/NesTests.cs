@@ -11,7 +11,7 @@ public class NesTests : TempFolderTest
 {
     private const string Nrom = "memory {\n    cartridge nrom vertical\n}\n";
 
-    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, Platform.Nes);
+    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Platform.Nes });
 
     private static Run RunNes(string source, Func<long, int, byte>? buttons = null) => Run.Program(source, platform: Platform.Nes, buttons: buttons);
 
@@ -312,11 +312,11 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Other_targets_have_no_cartridges_yet()
     {
-        var c64 = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    cartridge nrom vertical\n}\nfn main() { }", Platform.C64));
+        var c64 = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    cartridge nrom vertical\n}\nfn main() { }", new() { Platform = Platform.C64 }));
         Assert.Equal("'cartridge' is not supported yet for the C64. Remove the 'cartridge' line", c64.Description);
-        var apple = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    cartridge nrom vertical\n}\nfn main() { }", Platform.Apple2));
+        var apple = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    cartridge nrom vertical\n}\nfn main() { }", new() { Platform = Platform.Apple2 }));
         Assert.Equal("The Apple II has no cartridges. Remove the 'cartridge' line", apple.Description);
-        var chr = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    $0000..=$1FFF chr tiles\n}\nfn main() { }", Platform.C64));
+        var chr = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    $0000..=$1FFF chr tiles\n}\nfn main() { }", new() { Platform = Platform.C64 }));
         Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the line", chr.Description);
     }
 
@@ -356,13 +356,13 @@ public class NesTests : TempFolderTest
         string start = $"import level_api\nmemory {{\n    cartridge {board} vertical\n}}\n";
         const string functions = "\nvar n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\n";
 
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(start + export + functions, Platform.Nes, sourcePath: path));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(start + export + functions, new() { Platform = Platform.Nes, SourcePath = path }));
         Expect.Message(e, 5, 8, NoBinary + fix);
         Assert.Single(e.All);
         Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
 
         // Following the fix gives a program that builds.
-        GrousyCompiler.Compile(start + followed + functions + "fn main() { }\n", Platform.Nes, sourcePath: path);
+        GrousyCompiler.Compile(start + followed + functions + "fn main() { }\n", new() { Platform = Platform.Nes, SourcePath = path });
     }
 
     [Fact]
@@ -437,13 +437,13 @@ public class NesTests : TempFolderTest
         string Program(string line) => $"import level_api\nmemory {{\n    cartridge {board} vertical\n}}\n{line}\n" +
             "var n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\nfn main() { }\n";
 
-        var e = Expect.Error(() => GrousyCompiler.Compile(Program(export), Platform.Nes, sourcePath: path), 5, 8, problem + fix);
+        var e = Expect.Error(() => GrousyCompiler.Compile(Program(export), new() { Platform = Platform.Nes, SourcePath = path }), 5, 8, problem + fix);
         Assert.Single(e.All);
         Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
 
         // Following a fix gives a program that builds.
         foreach (var followed in new[] { "export f @ $E000", "export f, g @ $E000", "" })
-            GrousyCompiler.Compile(Program(followed), Platform.Nes, sourcePath: path);
+            GrousyCompiler.Compile(Program(followed), new() { Platform = Platform.Nes, SourcePath = path });
     }
 
     // ---------- Vectors and data ----------
