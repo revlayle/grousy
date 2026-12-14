@@ -7,9 +7,10 @@ namespace Grousy.Compiler.Tests;
 /// <summary>The Apple II platform (spec 12.2, M26): memory map, encoding, volatile areas, the system file and its startup code.</summary>
 public class Apple2Tests
 {
-    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2 });
+    private static CompileResult Compile(string source, string? build = null) =>
+        GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2, Build = TestTarget.Build(source, Platform.Apple2, build) });
 
-    private static Run RunApple2(string source) => Run.Program(source, platform: Platform.Apple2);
+    private static Run RunApple2(string source, string? build = null) => Run.Program(source, platform: Platform.Apple2, build: build);
 
     [Fact]
     public void The_memory_map_is_the_specs()
@@ -187,12 +188,10 @@ public class Apple2Tests
         Assert.Equal(isVolatile ? 1 : 0, r.Log!.Reads(address));
     }
 
-    /// <summary>Areas below and above the hi-res pages, the first with the startup code, and data in both.</summary>
+    /// <summary>Areas below and above the hi-res pages, the first with the startup code, and data in both: <see cref="Split"/> with <see cref="SplitBuild"/>.</summary>
+    private const string SplitBuild = """{ "memory": { "program": [ "$0800..=$08FF", "$6000..=$BEFF" ] } }""";
+
     private const string Split = """
-        memory {
-            $0800..=$08FF program
-            $6000..=$BEFF program
-        }
         data A: [u8; 200] = repeat(7, 200)
         data B: [u8; 200] = repeat(9, 200)
         data C: [u8; 200] = repeat(11, 200)
@@ -209,7 +208,7 @@ public class Apple2Tests
     [Fact]
     public void Areas_elsewhere_are_copied_into_place_from_the_file()
     {
-        var r = RunApple2(Split);
+        var r = RunApple2(Split, SplitBuild);
         Assert.Equal(200 * 27, r.U16("sum"));
         Assert.Equal(11, r.U8("last"));
         // The file: the area with the startup code, then the other, with no gap; it starts at $2000.
@@ -231,15 +230,17 @@ public class Apple2Tests
         var tables = string.Concat(Enumerable.Range(0, 10).Select(k => $"data T{k}: [u8; 200] = [{string.Join(", ", Enumerable.Range(0, 200).Select(i => (i * 7 + k) & 0xFF))}]\n"));
         var sums = string.Concat(Enumerable.Range(0, 10).Select(k => $"        sum += T{k}[i] as u16\n"));
         var r = RunApple2($$"""
-            memory {
-                $0800..=$08FF program
-                $2400..=$BEFF program
-            }
             {{tables}}
             var sum: u16
             fn main() {
                 for i in 0..200 {
             {{sums}}
+                }
+            }
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$0800..=$08FF", "$2400..=$BEFF" ]
                 }
             }
             """);
@@ -255,11 +256,10 @@ public class Apple2Tests
     public void Fixed_data_in_a_gap_is_copied_and_the_first_area_stays_in_place()
     {
         var r = RunApple2("""
-            memory { $9000..=$90FF reserved }
             data table: [u8; 3] @ $9000 = [$11, $22, $33]
             var n: u8
             fn main() { n = table[2] }
-            """);
+            """, build: """{ "memory": { "reserved": [ "$9000..=$90FF" ] } }""");
         Assert.Equal(0x33, r.U8("n"));
         Assert.Equal(0x2000, r.Result.Segments[0].Address);
         Assert.Equal(r.Result.Segments[0].Bytes.Length + 3, r.Result.File.Length);
@@ -273,15 +273,17 @@ public class Apple2Tests
     {
         // Review M26, suggestion 5: 256 bytes copied up to $9000 and 512 copied down to $0800.
         var r = RunApple2($$"""
-            memory {
-                $0800..=$09FF reserved
-                $9000..=$90FF reserved
-            }
             data low: [u8; 256] @ $0800 = [{{string.Join(", ", Enumerable.Range(0, 256).Select(i => (i * 3) & 0xFF))}}]
             data low2: [u8; 256] @ $0900 = [{{string.Join(", ", Enumerable.Range(0, 256).Select(i => (i * 5 + 1) & 0xFF))}}]
             data high: [u8; 256] @ $9000 = [{{string.Join(", ", Enumerable.Range(0, 256).Select(i => (i * 7 + 2) & 0xFF))}}]
             var n: u8
             fn main() { n = low[1] + low2[1] + high[1] }
+            """, build: """
+            {
+                "memory": {
+                    "reserved": [ "$0800..=$09FF", "$9000..=$90FF" ]
+                }
+            }
             """);
         Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)(i * 3)), r.Ram.Bytes[0x0800..0x0900]);
         Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)(i * 5 + 1)), r.Ram.Bytes[0x0900..0x0A00]);
@@ -297,15 +299,17 @@ public class Apple2Tests
     public void An_area_over_the_running_copier_is_an_error()
     {
         var e = Assert.Throws<CompileError>(() => Compile("""
-            memory {
-                $0800..=$08FF program
-                $2000..=$BEFF program
-            }
             data A: [u8; 200] = repeat(7, 200)
             var n: u8
             fn main() { n = A[5] }
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$0800..=$08FF", "$2000..=$BEFF" ]
+                }
+            }
             """));
-        Expect.Message(e, 1, 1, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$203B in the system file. Start the first program area at $2000, or leave $2000-$203B out of the program areas");
+        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$203B in the system file. Start the first program area at $2000, or leave $2000-$203B out of the program areas");
     }
 
     [Fact]
@@ -316,19 +320,20 @@ public class Apple2Tests
         var tables = string.Concat(Enumerable.Range(0, 100).Select(k => $"data T{k}: [u8; 256] = repeat({k}, 256)\n"));
         var uses = string.Concat(Enumerable.Range(0, 100).Select(k => $"    n += T{k}[1]\n"));
         var e = Assert.Throws<CompileError>(() => Compile($$"""
-            memory {
-                $8000..=$BEFF program
-                $2400..=$7FFF program
-            }
             {{tables}}
             var n: u8
             fn main() {
             {{uses}}
             }
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$8000..=$BEFF", "$2400..=$7FFF" ]
+                }
+            }
             """));
-        Expect.Message(e, 1, 1, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEE0 first). Start the first program area at $2000, or place the areas further from $2000-$85E0");
-        // The memory block placed the areas, so the error points at it (review M26, suggestion 6).
-        Assert.Equal(1, e.Pos.Line);
+        // The build's memory map placed the areas, so the error points at it (review M26, suggestion 6).
+        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEE0 first). Start the first program area at $2000, or place the areas further from $2000-$85E0");
     }
 
     [Fact]
@@ -337,14 +342,16 @@ public class Apple2Tests
         var tables = string.Concat(Enumerable.Range(0, 160).Select(k => $"data T{k}: [u8; 256] = repeat({k}, 256)\n"));
         var uses = string.Concat(Enumerable.Range(0, 160).Select(k => $"    n += T{k}[1]\n"));
         var e = Assert.Throws<CompileError>(() => Compile($$"""
-            memory {
-                $0800..=$1FFF program
-                $2000..=$BEFF program
-            }
             {{tables}}
             var n: u8
             fn main() {
             {{uses}}
+            }
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$0800..=$1FFF", "$2000..=$BEFF" ]
+                }
             }
             """));
         Assert.Matches(@"^The system file is \d+ bytes, but ProDOS loads it at \$2000 and it may reach only \$BEFF \(40704 bytes\)\. Make the program smaller", e.Description);
@@ -381,18 +388,21 @@ public class Apple2Tests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "var hits: u8\nfn start() { hits = 1 }\n");
             var main = Path.Combine(dir.FullName, "main.grousy");
-            File.WriteAllText(main, "import level1 @ lv\nmemory { $6000..=$6FFF overlay lv }\nfn main() { level1.start() }\n");
-            var r = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Apple2, SourcePath = main });
+            File.WriteAllText(main, "import level1 @ lv\nfn main() { level1.start() }\n");
+            var r = GrousyCompiler.Compile(File.ReadAllText(main), new()
+            {
+                Platform = Platform.Apple2, SourcePath = main,
+                Build = TestTarget.Build("", Platform.Apple2, """{ "memory": { "overlays": { "lv": "$6000..=$6FFF" } } }""", main),
+            });
             var overlay = Assert.Single(r.Overlays);
             Assert.Equal(overlay.Image, overlay.File);
             Assert.Contains("level1.bin:", r.Report);
 
             var binary = GrousyCompiler.Compile("""
-                memory { $9000..=$90FF program }
                 var count: u8
                 fn add(n: u8 using A) { count += n }
                 export add
-                """, new() { Platform = Platform.Apple2, SourcePath = Path.Combine(dir.FullName, "counter.grousy") });
+                """, new() { Platform = Platform.Apple2, SourcePath = Path.Combine(dir.FullName, "counter.grousy"), Build = TestTarget.Build("", Platform.Apple2, """{ "memory": { "program": [ "$9000..=$90FF" ] } }""") });
             Assert.Equal(binary.Image, binary.File);
             Assert.Equal(0x9000, binary.LoadAddress);
             Assert.Contains("counter.bin", binary.ApiModule);

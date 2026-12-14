@@ -7,11 +7,13 @@ namespace Grousy.Compiler.Tests;
 /// <summary>Binaries without main (spec 12.3): the jump table, setup, one root, and the interface module.</summary>
 public class BinaryTests
 {
+    /// <summary>The build of <see cref="Counter"/>: a page at $C000 and four bytes of zero page.</summary>
+    private const string CounterBuild = """{ "memory": { "program": [ "$C000..=$C0FF" ], "zeropage": [ "$80..=$83" ] } }""";
+
+    /// <summary>The build of the small binaries: a page at $C000.</summary>
+    private const string Page = """{ "memory": { "program": [ "$C000..=$C0FF" ] } }""";
+
     private const string Counter = """
-        memory {
-            $C000..=$C0FF  program
-            $80..=$83      zeropage
-        }
         var count: u8
         var total: u16
         fn init() { count = 0 }
@@ -34,9 +36,9 @@ public class BinaryTests
         public Ram Ram { get; } = new();
         public Cpu6502 Cpu { get; }
 
-        public Binary(string source, string? sourcePath = null)
+        public Binary(string source, string? sourcePath = null, string? build = null)
         {
-            Result = GrousyCompiler.Compile(source, new() { SourcePath = sourcePath });
+            Result = GrousyCompiler.Compile(source, new() { SourcePath = sourcePath, Build = TestTarget.Build(source, Platform.C64, build, sourcePath) });
             StartState.Fill(Ram);
             Ram.Load((ushort)Result.LoadAddress, Result.Image);
             Cpu = new Cpu6502(Ram, Result.Platform.Cpu) { SP = 0xFF };
@@ -66,7 +68,7 @@ public class BinaryTests
     [Fact]
     public void A_binary_starts_with_a_jump_table_and_has_no_BASIC_line()
     {
-        var b = new Binary(Counter);
+        var b = new Binary(Counter, build: CounterBuild);
         Assert.Equal(0xC000, b.Result.LoadAddress);
         Assert.Equal(0xC000, b.Result.Entry);
         Assert.Equal(new[] { ("setup", 0xC000), ("init", 0xC003), ("add", 0xC006), ("add_total", 0xC009) }, b.Result.Entries);
@@ -80,7 +82,7 @@ public class BinaryTests
     [Fact]
     public void Entries_are_called_one_by_one_after_setup()
     {
-        var b = new Binary(Counter);
+        var b = new Binary(Counter, build: CounterBuild);
         b.Ram.Bytes[0x80] = 0xEE;                    // leftovers: setup zeroes the variables
         b.Ram.Bytes[0x81] = 0xEE;
         b.Ram.Bytes[0x82] = 0xEE;
@@ -100,7 +102,7 @@ public class BinaryTests
     [Fact]
     public void The_order_of_the_export_line_is_the_order_of_the_jump_table()
     {
-        var b = new Binary(Counter.Replace("export init, add, add_total", "export add_total, init, add"));
+        var b = new Binary(Counter.Replace("export init, add, add_total", "export add_total, init, add"), build: CounterBuild);
         Assert.Equal(new[] { "setup", "add_total", "init", "add" }, b.Result.Entries.Select(e => e.Name));
         Assert.Equal(0xC006, b.Entry("init"));
     }
@@ -122,11 +124,10 @@ public class BinaryTests
     public void The_entries_share_memory_as_one_root()
     {
         var b = new Binary("""
-            memory { $C000..=$C0FF program }
             fn first(n: u8 using A) -> u8 using A { var t: u8 = n; t += 1; return t }
             fn second(n: u8 using A) -> u8 using A { var u: u8 = n; u += 2; return u }
             export first, second
-            """);
+            """, build: Page);
         Assert.Equal(b.Result.Symbols["first.t"], b.Result.Symbols["second.u"]);
         b.Call("setup");
         b.Call("first", a: 1);
@@ -139,12 +140,11 @@ public class BinaryTests
     public void Exported_functions_may_call_each_other()
     {
         var b = new Binary("""
-            memory { $C000..=$C0FF program }
             var n: u8
             fn twice() { bump(); bump() }
             fn bump() { n += 1 }
             export twice, bump
-            """);
+            """, build: Page);
         b.Call("setup");
         b.Call("twice");
         b.Call("bump");
@@ -155,12 +155,11 @@ public class BinaryTests
     public void Variables_with_initial_values_come_with_the_file()
     {
         var b = new Binary("""
-            memory { $C000..=$C0FF program }
             var base: u16 = 1000
             data names: [u8; 3] = [7, 8, 9]
             fn get() -> u16 using AX { return base + names[2] }
             export get
-            """);
+            """, build: Page);
         b.Call("setup");
         b.Call("get");
         Assert.Equal(1009, b.Cpu.A | (b.Cpu.X << 8));
@@ -171,7 +170,7 @@ public class BinaryTests
     [Fact]
     public void The_interface_module_declares_each_entry_with_its_keeps_and_the_memory_used()
     {
-        var b = new Binary(Counter);
+        var b = new Binary(Counter, build: CounterBuild);
         var api = b.Result.ApiModule!;
         Assert.Equal("api", b.Result.ApiModuleName![^3..]);
         Assert.Contains("const CODE_FIRST = $C000", api);
@@ -188,7 +187,6 @@ public class BinaryTests
     public void Keeps_comes_from_the_code_including_what_it_calls()
     {
         var b = new Binary("""
-            memory { $C000..=$C0FF program }
             var n: u8
             fn uses_x() { for i in 0..4 using X { n += 1 } }
             fn calls_x() { uses_x() }
@@ -196,7 +194,7 @@ public class BinaryTests
             fn nothing() { n = 1 }
             fn value() -> u8 using A { return n }
             export uses_x, calls_x, uses_y, nothing, value
-            """);
+            """, build: Page);
         string api = b.Result.ApiModule!;
         // n is held in the other index register for the loop (iny, inx), which does not touch A.
         Assert.Matches(@"fn uses_x\(\) @ \$C003 keeps A\r?\n", api);
@@ -213,7 +211,6 @@ public class BinaryTests
     public void Registers_listed_after_keeps_come_back_unchanged(int program)
     {
         string source = program == 0 ? Counter : """
-            memory { $C000..=$C0FF program }
             var n: u8
             var big: [u8; 8]
             fn uses_x() { for i in 0..4 using X { n += 1 } }
@@ -224,7 +221,7 @@ public class BinaryTests
             fn fill(v: u8 using A) { for i in 0..8 { big[i] = v } }
             export uses_x, calls_x, uses_y, nothing, value, fill
             """;
-        var b = new Binary(source);
+        var b = new Binary(source, build: program == 0 ? CounterBuild : Page);
         b.Call("setup");
         int checkedEntries = 0;
         foreach (var line in b.Result.ApiModule!.Split('\n').Where(l => l.StartsWith("fn ")))
@@ -246,13 +243,16 @@ public class BinaryTests
     public void A_region_used_by_the_binary_gets_constants()
     {
         var b = new Binary("""
-            memory {
-                $C000..=$C0FF  program
-                $C800..=$C8FF  region work
-            }
             var buf: [u8; 16] @ work
             fn clear() { buf[0] = 0 }
             export clear
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$C000..=$C0FF" ],
+                    "regions": { "work": "$C800..=$C8FF" }
+                }
+            }
             """);
         Assert.Contains("const WORK_FIRST = $C800", b.Result.ApiModule);
         Assert.Contains("const WORK_LAST = $C80F", b.Result.ApiModule);
@@ -262,12 +262,6 @@ public class BinaryTests
     public void The_interface_module_lists_each_zero_page_range_the_binary_uses_and_its_fixed_and_reserved_memory()
     {
         var b = new Binary("""
-            memory {
-                $C000..=$C0FF  program
-                $02..=$03      zeropage
-                $FB..=$FE      zeropage
-                $C800..=$C8FF  reserved
-            }
             var p1: ptr u8 @ zp
             var p2: ptr u8 @ zp
             var p3: ptr u8 @ zp
@@ -275,6 +269,14 @@ public class BinaryTests
             var vic: u8 @ $D020
             fn f() { p1[0] = 1; p2[0] = 2; p3[0] = 3; t = 1; vic = 2 }
             export f
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$C000..=$C0FF" ],
+                    "zeropage": [ "$02..=$03", "$FB..=$FE" ],
+                    "reserved": [ "$C800..=$C8FF" ]
+                }
+            }
             """);
         string api = b.Result.ApiModule!;
         Assert.Contains("const ZP_FIRST = $02", api);
@@ -288,13 +290,13 @@ public class BinaryTests
 
     // ---------- A Grousy host ----------
 
-    private static T WithHost<T>(string binarySource, Func<string, CompileResult, T> work)
+    private static T WithHost<T>(string binarySource, string build, Func<string, CompileResult, T> work)
     {
         var dir = Directory.CreateTempSubdirectory("grousy");
         try
         {
             string player = Path.Combine(dir.FullName, "player.grousy");
-            var binary = GrousyCompiler.Compile(binarySource, new() { SourcePath = player });
+            var binary = GrousyCompiler.Compile(binarySource, new() { SourcePath = player, Build = TestTarget.Build(binarySource, Platform.C64, build, player) });
             File.WriteAllText(Path.Combine(dir.FullName, binary.ApiModuleName + ".grousy"), binary.ApiModule);
             return work(Path.Combine(dir.FullName, "host.grousy"), binary);
         }
@@ -305,7 +307,7 @@ public class BinaryTests
     [Fact]
     public void A_Grousy_host_imports_the_interface_module_and_reserves_the_binarys_memory()
     {
-        var run = WithHost(Counter, (hostPath, binary) => Run.Program("""
+        var run = WithHost(Counter, CounterBuild, (hostPath, binary) => Run.Program("""
             import player_api
             var r1: u8
             var r2: u8
@@ -345,12 +347,11 @@ public class BinaryTests
     public void A_host_calls_the_binary_from_its_raster_handler()
     {
         var run = WithHost("""
-            memory { $C000..=$C0FF program }
             var ticks: u8
             fn init() { ticks = 0 }
             fn play() { ticks += 1 }
             export init, play
-            """, (hostPath, binary) => Run.Program("""
+            """, Page, (hostPath, binary) => Run.Program("""
             import player_api
             var frames: u8
             interrupt fn handler() {
@@ -463,20 +464,20 @@ public class BinaryTests
     [InlineData("fn f() { }\nexport", 2, 7, "Expected a function name after 'export', found end of file")]
     [InlineData("fn f() { }", 1, 1, "The program has no 'fn main()'. Add 'fn main() { }', or an 'export' line for a binary that another program calls")]
     [InlineData("fn f() { f() }\nexport f", 1, 1, "Recursion is not allowed: f -> f. Use a loop instead, with an array as the stack if needed")]
-    public void Reports_errors(string source, int line, int column, string expected)
+    public void Reports_errors(string source, int line, int column, string expected, string? build = null)
     {
         // The NES has no binaries (spec 12.3; its own errors are in NesTests), so these use the C64 there.
         var platform = TestTarget.Default.CartridgeRequired ? Platform.C64 : TestTarget.Default;
-        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = platform }), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = platform, Build = TestTarget.Build(source, platform, build) }), line, column, expected);
     }
 
     /// <summary>The rows of <see cref="Reports_errors"/> that name a C64 fact (an address, the C64's areas or encoding), so they fail on the other targets (review R8, finding 2).</summary>
     [Trait("Platform", "c64")]
     [Theory]
-    [InlineData("memory { $C000..=$C003 program\n$C100..=$C1FF program }\nexport play\nfn play() { }", 1, 1, "The jump table (6 bytes) must be at the start of the first program area, but it does not fit in $C000-$C003. Make the first area larger")]
-    [InlineData("memory { $C000..=$CFFF program }\nexport play\ndata first: [u8; 3] @ $C000 = [1, 2, 3]\nfn play() { }", 1, 1, "'first' at $C000-$C002 overlaps the jump table at $C000-$C005, which must be at the start of the first program area. Move the data, or start the program area lower")]
-    public void Reports_errors_with_c64_facts(string source, int line, int column, string expected) =>
-        Reports_errors(source, line, column, expected);
+    [InlineData("export play\nfn play() { }", 1, 1, "The jump table (6 bytes) must be at the start of the first program area, but it does not fit in $C000-$C003. Make the first area larger", """{ "memory": { "program": [ "$C000..=$C003", "$C100..=$C1FF" ] } }""")]
+    [InlineData("export play\ndata first: [u8; 3] @ $C000 = [1, 2, 3]\nfn play() { }", 1, 1, "'first' at $C000-$C002 overlaps the jump table at $C000-$C005, which must be at the start of the first program area. Move the data, or start the program area lower", """{ "memory": { "program": [ "$C000..=$CFFF" ] } }""")]
+    public void Reports_errors_with_c64_facts(string source, int line, int column, string expected, string? build = null) =>
+        Reports_errors(source, line, column, expected, build);
 
     [Fact]
     public void A_module_cannot_export()
