@@ -13,11 +13,15 @@ public sealed class SeveralErrorsTests : TempFolderTest
 {
 
     /// <summary>Every error of the compile as "line: message", without the fix sentence (with the file name when it is not main.grousy).</summary>
-    private List<string> Errors(string source, int? maxErrors = null, params (string Name, string Text)[] modules)
+    private List<string> Errors(string source, int? maxErrors = null, params (string Name, string Text)[] modules) => ErrorsAs(null, source, maxErrors, modules);
+
+    /// <summary>The errors of <paramref name="source"/> built as <paramref name="build"/> on the C64.</summary>
+    private List<string> ErrorsAs(string? build, string source, int? maxErrors = null, params (string Name, string Text)[] modules)
     {
         foreach (var (name, text) in modules) File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), text);
+        string path = Path.Combine(_dir.FullName, "main.grousy");
         var e = Assert.Throws<CompileError>(() =>
-            GrousyCompiler.Compile(source, new() { SourcePath = Path.Combine(_dir.FullName, "main.grousy"), MaxErrors = maxErrors }));
+            GrousyCompiler.Compile(source, new() { SourcePath = path, MaxErrors = maxErrors, Build = TestTarget.Build(source, Platform.C64, build, path) }));
         Assert.Same(e, e.All[0]);
         return e.All.Select(x => (x.Pos.File is { } f && Path.GetFileName(f) != "main.grousy" ? Path.GetFileName(f) + ":" : "") + $"{x.Pos.Line}: {x.Parts.Shown.TrimEnd('.')}").ToList();
     }
@@ -453,12 +457,11 @@ public sealed class SeveralErrorsTests : TempFolderTest
     [Fact]
     public void A_memory_block_with_an_error_gives_no_errors_for_its_regions()
     {
-        var errors = Errors("""
-            memory { $C000..=$C000 + SZ region buffers }
+        var errors = ErrorsAs("""{ "memory": { "regions": { "buffers": "$C000..=$C000 + SZ" } } }""", """
             var buf: [u8; 16] @ buffers
             fn main() { buf[0] = 1 }
             """);
-        Assert.Equal(["1: 'SZ' is not declared"], errors);
+        Assert.Equal(["grousy.json:1: 'SZ' is not declared"], errors);
     }
 
     private static string ManyErrors(int count) =>

@@ -148,12 +148,9 @@ public sealed class EncodingTests : TempFolderTest
     [Fact]
     public void A_byte_may_be_a_constant_and_a_constant_may_use_the_encoding()
     {
-        var r = Program("""
+        var r = Run.Program("""
             const LETTERS: u8 = $40
             const HEART = tiles'♥'
-            memory {
-                $0801..=$9FFF program
-            }
             encoding tiles { 'A'..='Z' = LETTERS, '♥' = LETTERS - 1 }
             var out: [u8; 3]
             fn main() {
@@ -161,7 +158,7 @@ public sealed class EncodingTests : TempFolderTest
                 out[1] = tiles'C'
                 out[2] = tiles'Z'
             }
-            """);
+            """, sourcePath: MainPath, build: """{ "memory": { "program": [ "$0801..=$9FFF" ] } }""");
         Assert.Equal([0x3F, 0x42, 0x40 + 25], Bytes(r, "out", 3));
     }
 

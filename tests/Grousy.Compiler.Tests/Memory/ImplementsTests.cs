@@ -36,10 +36,6 @@ public class ImplementsTests
         import level_api
         import level1 @ levels implements level_api
         import level2 @ levels implements level_api
-        memory {
-            $0801..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         fn load(n: u8 using A) @ $C000 keeps X, Y
         """;
 
@@ -72,14 +68,22 @@ public class ImplementsTests
         },
     };
 
+    /// <summary>The build of the tests' programs: the program below $6000, the overlay area 'levels' above.</summary>
+    private const string Areas = """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""";
+
     private static Run Compile(string main, IReadOnlyDictionary<string, string>? files = null, long irqEvery = 0) =>
-        With(files ?? Files(), path => Run.Program(main, 5_000_000, sourcePath: path, traps: Loader, irqEvery: irqEvery));
+        With(files ?? Files(), path => Run.Program(main, 5_000_000, sourcePath: path, traps: Loader, irqEvery: irqEvery, build: Areas));
+
+    /// <summary>Compiles for the C64 as <paramref name="build"/>.</summary>
+    private static CompileResult CompileAt(string path, string main, string? build = Areas) =>
+        GrousyCompiler.Compile(main, new() { SourcePath = path, Build = TestTarget.Build(main, Platform.C64, build, path) });
 
     private static CompileResult Build(string main, IReadOnlyDictionary<string, string>? files = null) =>
-        With(files ?? Files(), path => GrousyCompiler.Compile(main, new() { SourcePath = path }));
+        With(files ?? Files(), path => CompileAt(path, main));
 
-    private static string Message(string main, IReadOnlyDictionary<string, string>? files = null) =>
-        With(files ?? Files(), path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path })).Description);
+    /// <param name="build">The build's description; null for none, the C64's own map.</param>
+    private static string Message(string main, IReadOnlyDictionary<string, string>? files = null, string? build = Areas) =>
+        With(files ?? Files(), path => Assert.Throws<CompileError>(() => CompileAt(path, main, build)).Description);
 
     private static int Word(byte[] image, int offset) => image[offset] | image[offset + 1] << 8;
 
@@ -405,7 +409,7 @@ public class ImplementsTests
         var e = With(Files(api: ApiWithHeader,
                 level1: "import level_api\nvar count: u8\ndata header: [u8; 2] @ $6006 = [0, 41]\nfn init(n: u8 using A) {\n " + use + "\n}\nfn update() -> u8 using A { return count }",
                 level2: Level2 + "\ndata header: [u8; 2] @ $6006 = [0, 42]"),
-            path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(Header + "\nfn main() { load(1); level_api.init(1) }", new() { SourcePath = path })));
+            path => Assert.Throws<CompileError>(() => CompileAt(path, Header + "\nfn main() { load(1); level_api.init(1) }")));
         Assert.Equal("'level_api.header' is this module's data 'header'. Use 'header'", e.Description);
         Assert.EndsWith("level1.grousy", e.Pos.File);
         Assert.Equal(5 + use[..use.IndexOf("level_api.header")].Count(c => c == '\n'), e.Pos.Line);   // at the name
@@ -445,10 +449,6 @@ public class ImplementsTests
             import music_api
             import level1 @ levels implements level_api, music_api
             import level2 @ levels implements level_api
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$6FFF  overlay levels
-            }
             fn load(n: u8 using A) @ $C000 keeps X, Y
             var a: u8
             var b: u8
@@ -514,7 +514,7 @@ public class ImplementsTests
                 import level_api
                 import level1 implements level_api
                 fn main() { }
-                """));
+                """, build: null));
     }
 
     [Fact]
@@ -527,7 +527,7 @@ public class ImplementsTests
             """, Files(more: ("other", """
             import level1 implements level_api
             fn f() { }
-            """))));
+            """)), build: null));
     }
 
     [Fact]
@@ -540,8 +540,8 @@ public class ImplementsTests
     [Fact]
     public void An_interface_placed_in_the_same_overlay_area_is_an_error()
     {
-        var e = With(Files(), path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-            Header.Replace("import level_api", "import level_api @ levels") + "\nfn main() { }", new() { SourcePath = path })));
+        var e = With(Files(), path => Assert.Throws<CompileError>(() => CompileAt(path,
+            Header.Replace("import level_api", "import level_api @ levels") + "\nfn main() { }")));
         Assert.Equal("'level_api' is placed in the overlay area 'levels'; an interface must be resident. Remove '@ levels' from its import", e.Description);
         Assert.Equal((2, 35), (e.Pos.Line, e.Pos.Column));
     }
@@ -550,8 +550,8 @@ public class ImplementsTests
     public void An_interface_placed_in_another_overlay_area_is_an_error()
     {
         Assert.Equal("'level_api' is placed in the overlay area 'extra'; an interface must be resident. Remove '@ extra' from its import",
-            Message(Header.Replace("import level_api", "import level_api @ extra")
-                .Replace("overlay levels", "overlay levels\n    $7000..=$70FF  overlay extra") + "\nfn main() { }"));
+            Message(Header.Replace("import level_api", "import level_api @ extra") + "\nfn main() { }",
+                build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF", "extra": "$7000..=$70FF" } } }"""));
     }
 
     [Fact]

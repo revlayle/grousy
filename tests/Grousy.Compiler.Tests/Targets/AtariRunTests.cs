@@ -13,8 +13,8 @@ public class AtariRunTests
         fn ciov(ch: u8 using A, 0 using X) @ $E456
         """;
 
-    private static RunResult RunAtari(string source, RunOptions? options = null) =>
-        Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Atari }), options);
+    private static RunResult RunAtari(string source, RunOptions? options = null, string? build = null) =>
+        Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Atari, Build = TestTarget.Build(source, Platform.Atari, build) }), options);
 
     [Fact]
     public void Put_bytes_on_the_screen_editor_prints_a_buffer_or_the_byte_in_a()
@@ -134,10 +134,9 @@ public class AtariRunTests
     public void Ram_up_to_bfff_is_not_rom()
     {
         var run = RunAtari("""
-            memory { $A000..=$AFFF program }
             var n: u8
             fn main() { n = 3 }
-            """);
+            """, build: """{ "memory": { "program": [ "$A000..=$AFFF" ] } }""");
         Assert.True(run.Returned, run.Stop);
     }
 
@@ -172,7 +171,7 @@ public class AtariRunTests
 
     // ---------- Files: the build's overlays (M25 follow-up) ----------
 
-    /// <summary>A program with one overlay, level1, at $6000, built in a temporary folder and run.</summary>
+    /// <summary>A program with one overlay, level1, at $6000, built in a temporary folder with <see cref="OverlayBuild"/> and run.</summary>
     private static (CompileResult Program, RunResult Run) RunWithOverlay(string main)
     {
         var dir = Directory.CreateTempSubdirectory("grousy");
@@ -180,19 +179,17 @@ public class AtariRunTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "data MARK: [u8; 3] = [7, 8, 9]\nfn first() -> u8 using A { return MARK[0] }");
             var path = Path.Combine(dir.FullName, "main.grousy");
-            var program = GrousyCompiler.Compile(main, new() { Platform = Platform.Atari, SourcePath = path });
+            var program = GrousyCompiler.Compile(main, new() { Platform = Platform.Atari, SourcePath = path, Build = TestTarget.Build(main, Platform.Atari, OverlayBuild, path) });
             return (program, Runner.Run(program));
         }
         finally { dir.Delete(recursive: true); }
     }
 
+    private const string OverlayBuild = """{ "memory": { "program": [ "$2000..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""";
+
     private const string OverlayHeader = """
         import io
         import level1 @ levels
-        memory {
-            $2000..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         var failed: bool = true
         var st: u8
         """;

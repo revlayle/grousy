@@ -27,13 +27,12 @@ public sealed class PluginTests : TempFolderTest
         volatile var header: LevelHeader @ $600C
         """.ReplaceLineEndings("\n");
 
+    /// <summary>The build of <see cref="Level"/>: the slot the interface names, and four bytes of zero page.</summary>
+    private const string LevelBuild = """{ "memory": { "program": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ], "zeropage": [ "$FB..=$FE" ] } }""";
+
     /// <summary>A level: its functions in another order than the interface's.</summary>
     private static readonly string Level = """
         import level_api
-        memory {
-            level_api.SLOT_FIRST..=level_api.SLOT_LAST  program
-            $FB..=$FE                                   zeropage
-        }
         export level_api
 
         data header: level_api.LevelHeader @ $600C = level_api.LevelHeader { width = 40, height = 12, start_x = 3 }
@@ -50,18 +49,19 @@ public sealed class PluginTests : TempFolderTest
         }
         """.ReplaceLineEndings("\n");
 
-    private BinaryTests.Binary Build(string level, string? api = null)
+    private BinaryTests.Binary Build(string level, string? api = null, string build = LevelBuild)
     {
         Write("level_api.grousy", api ?? LevelApi);
         Write("level1.grousy", level);
-        return new BinaryTests.Binary(level, PathOf("level1.grousy"));
+        return new BinaryTests.Binary(level, PathOf("level1.grousy"), build);
     }
 
-    private CompileError Error(string level, string? api = null)
+    private CompileError Error(string level, string? api = null, string build = LevelBuild)
     {
         Write("level_api.grousy", api ?? LevelApi);
         Write("level1.grousy", level);
-        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(level, new() { SourcePath = PathOf("level1.grousy") }));
+        string path = PathOf("level1.grousy");
+        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(level, new() { SourcePath = path, Build = TestTarget.Build(level, Platform.C64, build, path) }));
     }
 
     [Fact]
@@ -130,48 +130,48 @@ public sealed class PluginTests : TempFolderTest
     }
 
     [Theory]
-    [InlineData("fn leave() { n = 0 }\n", "", 6, 8, "'level_api.leave' has no function in this binary. Write 'fn leave()' in the main file")]
+    [InlineData("fn leave() { n = 0 }\n", "", 2, 8, "'level_api.leave' has no function in this binary. Write 'fn leave()' in the main file")]
     [InlineData("fn enter(level: u8 using A) -> u8 using A {", "fn enter(level: u8 using X) -> u8 using A {",
-        16, 1, "'enter' does not match 'level_api.enter': it is 'fn enter(level: u8 using X) -> u8 using A', the interface says 'fn enter(level: u8 using A) -> u8 using A'. Change the function to match")]
-    [InlineData("fn enter(level: u8 using A) -> u8 using A {", "fn enter(level: i8 using A) -> u8 using A {", 16, 1, "'enter' does not match 'level_api.enter': it is 'fn enter(level: i8 using A) -> u8 using A', the interface says 'fn enter(level: u8 using A) -> u8 using A'. Change the function to match")]
-    [InlineData("fn update(t: u8 using X) -> bool using carry {", "fn update(t: u8 using X) -> bool using zero {", 12, 1, "'update' does not match 'level_api.update': it is 'fn update(t: u8 using X) -> bool using zero', the interface says 'fn update(t: u8 using X) -> bool using carry'. Change the function to match")]
-    [InlineData("fn update(t: u8 using X) -> bool using carry {\n    n += t\n    return n >= 10", "fn update(t: u8 using X) {\n    n += t", 12, 1, "'update' does not match 'level_api.update': it is 'fn update(t: u8 using X)', the interface says 'fn update(t: u8 using X) -> bool using carry'. Change the function to match")]
-    [InlineData("fn leave() { n = 0 }", "fn leave(k: u8 using Y) { n = k }", 11, 1, "'leave' does not match 'level_api.leave': it is 'fn leave(k: u8 using Y)', the interface says 'fn leave()'. Change the function to match")]
-    [InlineData("fn leave() { n = 0 }", "inline fn leave() { n = 0 }", 11, 8, "'leave' is inline: it has no code of its own to put in the jump table. Remove 'inline'")]
-    [InlineData("fn leave() { n = 0 }", "interrupt fn leave() { n = 0 }", 11, 11, "'leave' is an interrupt handler, which the CPU calls through a vector; it cannot be an entry of the jump table. Export a plain function that does the work")]
-    [InlineData("fn leave() { n = 0 }", "var leave: u8", 6, 8, "'level_api.leave' has no function in this binary. Write 'fn leave()' in the main file")]
+        12, 1, "'enter' does not match 'level_api.enter': it is 'fn enter(level: u8 using X) -> u8 using A', the interface says 'fn enter(level: u8 using A) -> u8 using A'. Change the function to match")]
+    [InlineData("fn enter(level: u8 using A) -> u8 using A {", "fn enter(level: i8 using A) -> u8 using A {", 12, 1, "'enter' does not match 'level_api.enter': it is 'fn enter(level: i8 using A) -> u8 using A', the interface says 'fn enter(level: u8 using A) -> u8 using A'. Change the function to match")]
+    [InlineData("fn update(t: u8 using X) -> bool using carry {", "fn update(t: u8 using X) -> bool using zero {", 8, 1, "'update' does not match 'level_api.update': it is 'fn update(t: u8 using X) -> bool using zero', the interface says 'fn update(t: u8 using X) -> bool using carry'. Change the function to match")]
+    [InlineData("fn update(t: u8 using X) -> bool using carry {\n    n += t\n    return n >= 10", "fn update(t: u8 using X) {\n    n += t", 8, 1, "'update' does not match 'level_api.update': it is 'fn update(t: u8 using X)', the interface says 'fn update(t: u8 using X) -> bool using carry'. Change the function to match")]
+    [InlineData("fn leave() { n = 0 }", "fn leave(k: u8 using Y) { n = k }", 7, 1, "'leave' does not match 'level_api.leave': it is 'fn leave(k: u8 using Y)', the interface says 'fn leave()'. Change the function to match")]
+    [InlineData("fn leave() { n = 0 }", "inline fn leave() { n = 0 }", 7, 8, "'leave' is inline: it has no code of its own to put in the jump table. Remove 'inline'")]
+    [InlineData("fn leave() { n = 0 }", "interrupt fn leave() { n = 0 }", 7, 11, "'leave' is an interrupt handler, which the CPU calls through a vector; it cannot be an entry of the jump table. Export a plain function that does the work")]
+    [InlineData("fn leave() { n = 0 }", "var leave: u8", 2, 8, "'level_api.leave' has no function in this binary. Write 'fn leave()' in the main file")]
     // A routine at a fixed address has no body here, as for an overlay (review code-quality-semantics 20: one matching for both).
-    [InlineData("fn leave() { n = 0 }", "fn leave() @ $C000", 6, 8, "'level_api.leave' has no function in this binary. Write 'fn leave()' in the main file")]
-    [InlineData("fn leave() { n = 0 }", "fn leave() { n = 0 }\nfn setup() { }", 12, 1, "'setup' is the name of the binary's startup entry (entry 0 of the jump table). Rename the function")]
+    [InlineData("fn leave() { n = 0 }", "fn leave() @ $C000", 2, 8, "'level_api.leave' has no function in this binary. Write 'fn leave()' in the main file")]
+    [InlineData("fn leave() { n = 0 }", "fn leave() { n = 0 }\nfn setup() { }", 8, 1, "'setup' is the name of the binary's startup entry (entry 0 of the jump table). Rename the function")]
     [InlineData("data header: level_api.LevelHeader @ $600C = level_api.LevelHeader { width = 40, height = 12, start_x = 3 }\n", "",
-        6, 8, "'level_api.header' is data every binary of level_api provides. Declare 'data header: level_api.LevelHeader @ $600C = ...' in the main file")]
+        2, 8, "'level_api.header' is data every binary of level_api provides. Declare 'data header: level_api.LevelHeader @ $600C = ...' in the main file")]
     [InlineData("data header: level_api.LevelHeader @ $600C", "data header: level_api.LevelHeader @ $6010",
-        8, 1, "'header' does not match 'level_api.header'. Declare it as 'data header: level_api.LevelHeader @ $600C = ...'")]
+        4, 1, "'header' does not match 'level_api.header'. Declare it as 'data header: level_api.LevelHeader @ $600C = ...'")]
     [InlineData("data header: level_api.LevelHeader @ $600C = level_api.LevelHeader { width = 40, height = 12, start_x = 3 }", "data header: [u8; 3] @ $600C = [40, 12, 3]",
-        8, 1, "'header' does not match 'level_api.header'. Declare it as 'data header: level_api.LevelHeader @ $600C = ...'")]
+        4, 1, "'header' does not match 'level_api.header'. Declare it as 'data header: level_api.LevelHeader @ $600C = ...'")]
     [InlineData("data header: level_api.LevelHeader @ $600C = level_api.LevelHeader { width = 40, height = 12, start_x = 3 }", "var header: level_api.LevelHeader @ $600C",
-        8, 1, "'header' does not match 'level_api.header'. Declare it as 'data header: level_api.LevelHeader @ $600C = ...'")]
-    [InlineData("export level_api", "export level_api, leave", 6, 19, "'export level_api' takes the entries and their addresses from level_api, so the export line names nothing else. Declare a routine for 'leave' in level_api instead")]
-    [InlineData("export level_api", "export leave, level_api", 6, 8, "'export level_api' takes the entries and their addresses from level_api, so the export line names nothing else. Declare a routine for 'leave' in level_api instead")]
-    [InlineData("export level_api", "export level_api, level_api", 6, 19, "'export level_api' takes the entries and their addresses from level_api, so the export line names nothing else. Remove the second 'level_api'")]
-    [InlineData("level_api.SLOT_FIRST..=", "$5000..=", 6, 8, "'level_api.setup' is at $6000, but setup is entry 0 of the jump table, at the start of the binary's first program area ($5000). Move setup to $5000 in level_api, or start the first program area at $6000")]
-    [InlineData("fn leave() { n = 0 }", "fn leave() { n = 0\n    for i in 0..3 using X { n += 1 } }", 11, 1, "'leave' changes X, which 'level_api.leave' promises to keep. Change the function so that it leaves X alone, or remove X from the routine's 'keeps' list")]
+        4, 1, "'header' does not match 'level_api.header'. Declare it as 'data header: level_api.LevelHeader @ $600C = ...'")]
+    [InlineData("export level_api", "export level_api, leave", 2, 19, "'export level_api' takes the entries and their addresses from level_api, so the export line names nothing else. Declare a routine for 'leave' in level_api instead")]
+    [InlineData("export level_api", "export leave, level_api", 2, 8, "'export level_api' takes the entries and their addresses from level_api, so the export line names nothing else. Declare a routine for 'leave' in level_api instead")]
+    [InlineData("export level_api", "export level_api, level_api", 2, 19, "'export level_api' takes the entries and their addresses from level_api, so the export line names nothing else. Remove the second 'level_api'")]
+    [InlineData("level_api.SLOT_FIRST..=", "$5000..=", 2, 8, "'level_api.setup' is at $6000, but setup is entry 0 of the jump table, at the start of the binary's first program area ($5000). Move setup to $5000 in level_api, or start the first program area at $6000")]
+    [InlineData("fn leave() { n = 0 }", "fn leave() { n = 0\n    for i in 0..3 using X { n += 1 } }", 7, 1, "'leave' changes X, which 'level_api.leave' promises to keep. Change the function so that it leaves X alone, or remove X from the routine's 'keeps' list")]
     public void Reports_errors_in_the_binary(string replace, string with, int line, int column, string expected)
     {
-        Assert.Contains(replace, Level);
-        var e = Error(Level.Replace(replace, with));
+        Assert.Contains(replace, Level + LevelBuild);
+        var e = Error(Level.Replace(replace, with), build: LevelBuild.Replace(replace, with));
         Expect.Message(e, line, column, expected);
     }
 
     [Theory]
-    [InlineData("fn setup() @ $6000\n", "", 6, 8, "level_api has no 'setup' routine. The host calls setup first, at entry 0 of the jump table. Declare 'fn setup() @ $6000' in level_api")]
-    [InlineData("fn setup() @ $6000", "fn setup() @ $6100", 6, 8, "'level_api.setup' is at $6100, but setup is entry 0 of the jump table, at the start of the binary's first program area ($6000). Move setup to $6000 in level_api, or start the first program area at $6100")]
+    [InlineData("fn setup() @ $6000\n", "", 2, 8, "level_api has no 'setup' routine. The host calls setup first, at entry 0 of the jump table. Declare 'fn setup() @ $6000' in level_api")]
+    [InlineData("fn setup() @ $6000", "fn setup() @ $6100", 2, 8, "'level_api.setup' is at $6100, but setup is entry 0 of the jump table, at the start of the binary's first program area ($6000). Move setup to $6000 in level_api, or start the first program area at $6100")]
     [InlineData("fn setup() @ $6000", "fn setup(n: u8 using A) @ $6000", 8, 1, "'level_api.setup' must take nothing and return nothing: it is the binary's startup code. Remove its parameters and return value")]
     [InlineData("@ $6006\n", "@ $6004\n", 10, 1, "'level_api.update' at $6004 overlaps the entry before it: each entry of the jump table is a 3-byte jmp, from $6000. Move it to $6006 or later")]
     [InlineData("fn leave() @ $6009 keeps X, Y", "fn leave(true using carry) @ $6009", 11, 1, "'level_api.leave' has fixed inputs, which a function of the binary cannot receive. Declare them as parameters in registers")]
     [InlineData("fn leave() @ $6009", "fn leave() @ $7000",
         11, 1, "'level_api.leave' at $7000 is outside the binary's first program area $6000-$6FFF, where the jump table is. Move it in level_api to the table, after the entry before it")]
-    [InlineData("fn setup() @ $6000", "fn setup() @ $6000 keeps A", 6, 8, "'level_api.setup' promises to keep A, but the binary's startup code changes it. Remove A from its 'keeps' list")]
+    [InlineData("fn setup() @ $6000", "fn setup() @ $6000 keeps A", 2, 8, "'level_api.setup' promises to keep A, but the binary's startup code changes it. Remove A from its 'keeps' list")]
     public void Reports_errors_in_the_interface(string replace, string with, int line, int column, string expected)
     {
         Assert.Contains(replace, LevelApi);
@@ -220,7 +220,7 @@ public sealed class PluginTests : TempFolderTest
     public void Another_fixed_variable_over_the_binarys_data_keeps_the_general_error()
     {
         var e = Error(Level.Replace("var n: u8", "var n: u8\nvar over: u8 @ $600D\nfn touch() { over = 1 }").Replace("fn leave() { n = 0 }", "fn leave() { touch() }"));
-        Expect.Message(e, 10, 1, "'over' at $600D overlaps the data 'header' at $600C-$600E. Move one of them");
+        Expect.Message(e, 6, 1, "'over' at $600D overlaps the data 'header' at $600C-$600E. Move one of them");
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public sealed class PluginTests : TempFolderTest
     [Fact]
     public void Removing_main_from_a_program_that_exports_only_a_module_gives_a_binary()
     {
-        Expect.Message(Error(Level + "\nfn main() { }\n"), 6, 8, ModuleWithMain + OwnFunctions + ", or remove 'main'");
+        Expect.Message(Error(Level + "\nfn main() { }\n"), 2, 8, ModuleWithMain + OwnFunctions + ", or remove 'main'");
         Build(Level);
     }
 
@@ -352,9 +352,8 @@ public sealed class PluginTests : TempFolderTest
     public void An_export_table_may_be_in_a_reserved_area()
     {
         // Review M21, suggestion 5 (question 91a). The program file covers the gap up to the table.
-        var source = "memory {\n    $0801..=$9FFF program\n    $C000..=$C0FF reserved\n}\n"
-            + Host.Replace("$0900", "$C000").Replace("$0903", "$C003");
-        var run = Run.Program(source, sourcePath: PathOf("host.grousy"));
+        var source = Host.Replace("$0900", "$C000").Replace("$0903", "$C003");
+        var run = Run.Program(source, sourcePath: PathOf("host.grousy"), build: """{ "memory": { "program": [ "$0801..=$9FFF" ], "reserved": [ "$C000..=$C0FF" ] } }""");
         Assert.Equal(new[] { ("add_score", 0xC000), ("beep", 0xC003) }, run.Result.Entries);
         Assert.Equal(6, run.U8("score"));
         Assert.Equal(2, run.U8("calls"));

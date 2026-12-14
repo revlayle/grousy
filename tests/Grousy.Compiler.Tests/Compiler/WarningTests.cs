@@ -12,18 +12,24 @@ public sealed class WarningTests : TempFolderTest
 
     private string MainPath => Path.Combine(_dir.FullName, "main.grousy");
 
-    private CompileResult Compile(string source, WarningMode mode = WarningMode.Report, params (string Name, string Text)[] modules)
+    private CompileResult Compile(string source, WarningMode mode = WarningMode.Report, params (string Name, string Text)[] modules) =>
+        CompileAs(null, source, mode, modules);
+
+    /// <summary>Compiles for the C64 as <paramref name="build"/> (null: the source alone).</summary>
+    private CompileResult CompileAs(string? build, string source, WarningMode mode, params (string Name, string Text)[] modules)
     {
         foreach (var (name, text) in modules) File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), text);
-        return GrousyCompiler.Compile(source, new() { SourcePath = MainPath, Warnings = mode });
+        return GrousyCompiler.Compile(source, new() { SourcePath = MainPath, Warnings = mode, Build = TestTarget.Build(source, Platform.C64, build, MainPath) });
     }
 
     private static string Line(CompileError w) =>
         (w.Pos.File is { } f && Path.GetFileName(f) != "main.grousy" ? Path.GetFileName(f) + ":" : "") + $"{w.Pos.Line}: {w.Description}";
 
     /// <summary>Every warning as "line: text" (with the file name when it is not main.grousy).</summary>
-    private List<string> Warnings(string source, params (string Name, string Text)[] modules) =>
-        Compile(source, WarningMode.Report, modules).Warnings.Select(Line).ToList();
+    private List<string> Warnings(string source, params (string Name, string Text)[] modules) => WarningsAs(null, source, modules);
+
+    private List<string> WarningsAs(string? build, string source, params (string Name, string Text)[] modules) =>
+        CompileAs(build, source, WarningMode.Report, modules).Warnings.Select(Line).ToList();
 
     // ---------- Unused locals ----------
 
@@ -304,15 +310,14 @@ public sealed class WarningTests : TempFolderTest
             """));
     }
 
-    /// <summary>A C64 program with an overlay area, <paramref name="imports"/> and a <c>main</c> that does <paramref name="body"/>.</summary>
+    /// <summary>A C64 program with <paramref name="imports"/> and a <c>main</c> that does <paramref name="body"/>, built with <see cref="Overlays"/>.</summary>
     private static string WithOverlays(string imports, string body = "") => $$"""
         {{imports}}
-        memory {
-            $0801..=$5FFF program
-            $6000..=$6FFF overlay levels
-        }
         fn main() { {{body}} }
         """;
+
+    /// <summary>The build of <see cref="WithOverlays"/>: an overlay area.</summary>
+    private const string Overlays = """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""";
 
     // Removing the import would make the module resident (question 198, spec 8.5). Banks: NesBankTests.
     [Trait("Platform", "c64")]
@@ -322,15 +327,15 @@ public sealed class WarningTests : TempFolderTest
         // Only another module uses the overlay.
         var source = WithOverlays("import game\nimport level1 @ levels", "game.run()");
         (string, string)[] modules = [("game", "import level1\nfn run() { level1.go() }"), ("level1", "var n: u8\nfn go() { n += 1 }")];
-        var r = Compile(source, WarningMode.Report, modules);
+        var r = CompileAs(Overlays, source, WarningMode.Report, modules);
         Assert.Empty(r.Warnings);
         Assert.Equal(["level1"], r.Overlays.Select(o => o.Name));
 
         // Nothing uses it.
-        Assert.Empty(Warnings(WithOverlays("import level1 @ levels"), ("level1", "fn go() { }")));
+        Assert.Empty(WarningsAs(Overlays, WithOverlays("import level1 @ levels"), ("level1", "fn go() { }")));
 
         // It implements an interface.
-        Assert.Empty(Warnings(WithOverlays("import level_api\nimport level1 @ levels implements level_api", "level_api.go()"),
+        Assert.Empty(WarningsAs(Overlays, WithOverlays("import level_api\nimport level1 @ levels implements level_api", "level_api.go()"),
             ("level_api", "fn go() @ $6000"), ("level1", "fn go() { }")));
     }
 
@@ -339,10 +344,10 @@ public sealed class WarningTests : TempFolderTest
     public void An_unused_import_next_to_one_that_places_a_module_is_still_warned()
     {
         Assert.Equal(["2: 'text' is imported but not used. Remove the import"],
-            Warnings(WithOverlays("import level1 @ levels\nimport text"), ("level1", "fn go() { }")));
+            WarningsAs(Overlays, WithOverlays("import level1 @ levels\nimport text"), ("level1", "fn go() { }")));
         // Only the import that places the module is left out, not another module's import of it.
         Assert.Equal(["game.grousy:1: 'level1' is imported but not used. Remove the import"],
-            Warnings(WithOverlays("import game\nimport level1 @ levels", "game.run()"),
+            WarningsAs(Overlays, WithOverlays("import game\nimport level1 @ levels", "game.run()"),
                 ("game", "import level1\nfn run() { }"), ("level1", "fn go() { }")));
     }
 
@@ -731,19 +736,16 @@ public sealed class WarningTests : TempFolderTest
     public void Warnings_come_with_an_allocation_error()
     {
         // Two bytes of zero page for four: the allocator's error, after the checks.
-        var e = Assert.Throws<CompileError>(() => Compile("""
-            memory {
-                $80..=$81 zeropage
-            }
+        var e = Assert.Throws<CompileError>(() => CompileAs("""{ "memory": { "zeropage": [ "$80..=$81" ] } }""", """
             var a: u16 @ zp
             var b: u16 @ zp
             fn main() {
                 var unused: u8 = 1
                 a = b
             }
-            """));
+            """, WarningMode.Report));
         Assert.Equal([false, true], e.WithWarnings.Select(x => x.IsWarning).ToList());
-        Assert.Equal(7, e.WithWarnings[1].Pos.Line);
+        Assert.Equal(4, e.WithWarnings[1].Pos.Line);
     }
 
     [Fact]
@@ -835,8 +837,8 @@ public sealed class RepositoryWarningTests
                 // A NES program names its board (spec 8.4).
                 // A board's own module (uxrom) is built for that board.
                 var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + name) == true) ?? platform.Boards.FirstOrDefault();
-                string memory = board is not null ? $"memory {{\n    cartridge {board.Name} vertical\n}}\n" : "";
-                var result = GrousyCompiler.Compile($"import {name}\n{memory}fn main() {{ }}\n", new() { Platform = platform, WarnLibrary = true });
+                string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
+                var result = GrousyCompiler.Compile($"import {name}\nfn main() {{ }}\n", new() { Platform = platform, WarnLibrary = true, Build = TestTarget.Build("", platform, build) });
                 warnings.AddRange(result.Warnings.Where(w => w.Pos.File is not null).Select(Line));
             }
         Assert.True(warnings.Count == 0, string.Join("\n", warnings.Distinct()));

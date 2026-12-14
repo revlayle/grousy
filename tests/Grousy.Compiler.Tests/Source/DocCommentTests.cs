@@ -317,8 +317,8 @@ public sealed class DocCommentTests
             {
                 string moduleName = Path.GetFileNameWithoutExtension(file);
                 var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + moduleName) == true) ?? platform.Boards.FirstOrDefault();
-                string memory = board is not null ? $"memory {{\n    cartridge {board.Name} vertical\n}}\n" : "";
-                var result = GrousyCompiler.Check($"import {moduleName}\n{memory}fn main() {{ }}\n", new() { Platform = platform });
+                string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
+                var result = GrousyCompiler.Check($"import {moduleName}\nfn main() {{ }}\n", new() { Platform = platform, Build = TestTarget.Build("", platform, build) });
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
                 foreach (var module in result.Modules.Where(m => m.IsLibrary))
                 {

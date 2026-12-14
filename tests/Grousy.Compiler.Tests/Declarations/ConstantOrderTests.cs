@@ -155,17 +155,18 @@ public sealed class ConstantOrderTests : TempFolderTest
     public void A_memory_block_that_needs_itself_is_an_error()
     {
         // Second review, suggestion 2: A needs map, map's region needs the block, the block needs SZ = len(buf), buf's region the block.
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("""
+        const string source = """
             const A = len(map)
-            memory { $C000..=$C000 + SZ region buffers }
             var map: [u8; 16] @ buffers
             var buf: [u8; 16] @ buffers
             const SZ = len(buf)
             var r: u8
             fn main() { r = A }
-            """));
+            """;
+        var build = TestTarget.Build(source, Platform.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C000 + SZ" } } }""");
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = build }));
         Assert.Equal("The memory block depends on itself: a constant it uses needs a variable placed in one of its regions. Give that constant a value that does not use the variable", e.Description);
-        Assert.Equal(2, e.Pos.Line);
+        Assert.Equal(1, e.Pos.Line);
     }
 
     [Theory]
