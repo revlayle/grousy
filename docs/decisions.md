@@ -1762,3 +1762,16 @@ Roadmap "Not scheduled", "More targets". The developer's.
 
 - **The KIM-1 after the PET**, before the Atari 5200. Reason: the developer wants it; a plain NMOS 6502 with no screen, it needs nothing new from the compiler, and it sits next to the other early Commodore/MOS machine.
 - **The Neo6502 at the end, after the Lynx and before the Atari 2600.** Reason: the developer's order; its WDC 65C02 puts it after M29 in any case. The order is now: VIC-20, F256, PET, KIM-1, Atari 5200, the Acorn line, Oric-1, Lynx, Neo6502, Atari 2600.
+
+## 2026-12-14: platform packages: the description and `grousy run`
+
+Roadmap "Platform packages: design", questions 1 (the description) and 2 (`grousy run`'s machines). The spec session's recommendations, agreed by the developer, who wants targets added easily, by the project or anyone else; C# extensions are acceptable where needed, but needing none is better.
+
+- **Three tiers: data, then Grousy, then a C# plug-in only where needed, and only in `grousy run`.** Reason: a description is static data; startup code and stand-ins are code the compiler already runs; only devices that act between instructions (the NES PPU, raster counters, timers) need code beside the CPU. Keeping plug-ins out of the checks, the build and the language server means a package's C# never runs while someone edits or compiles, and a package without one still builds.
+- **The description is JSON (`platform.json`), not Grousy syntax.** The session first recommended a `platform` declaration with a `memory` block; the developer asked why static metadata should be language. Reason: it has no expressions or names to resolve; JSON needs no spec syntax, tools read it, and a schema gives editors completion. Comments are allowed, because the volatile lists are mostly explanation. Behaviour lives in Grousy files the JSON names.
+- **Variants inside one description**, rather than a package per variant. Reason: the PET's ROM versions, the VIC-20's expansions, PAL and NTSC, and the Apple II models differ in a few facts each; one file shows them side by side, and `extends` stays simple.
+- **`extends` inherits the library only.** Reason: the C128 overrides almost every fact of the C64; inherited facts would be invisible to a reader.
+- **Formats are shared or shipped by a package**; how they are written is still open.
+- **Stand-ins become a fake ROM in Grousy or `asm`, with fixed host calls, and its cycles are not counted.** Reason: a package author writes the stand-ins without C#; the C# stand-ins take no cycles today, so counting the fake ROM's would change every run that prints, and its cycles would not be the real ROM's anyway. A run's cycles are the program's, the ROM excluded; the spec says so when P1 builds it.
+- **The tests' chip fakes are devices, not data.** `C64Chips`, `FakeVic`, `AtariChips`, `Apple2Chips` and `NesChips` model raster lines and interrupts, cycle stealing, `WSYNC`, display-list interrupts, the vertical blank and paddle timers: declared as data they would need a device language that grows with each chip. Moving them into plug-ins is possible later, not part of P1.
+- **Bank registers as data in two forms** (a write selects the value, an access selects by address), the rest in the plug-in. Reason: UxROM, Magic Desk and AtariMax are covered; MMC1's shift register is code.
