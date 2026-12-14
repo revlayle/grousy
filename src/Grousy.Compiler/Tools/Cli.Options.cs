@@ -42,7 +42,7 @@ public static partial class Cli
         new("--target", "<machine>", Takes.Text, EveryCommand,
             // From each platform's description, so a new one is in the help with no edit here (review R8, finding 4).
             "the machine to build for: " + Joined(Platform.All.Select(p => $"{p.Name} ({p.Description})"))
-            + ". Without it, the main file's 'default target' line names it (grousy bench needs --target)"),
+            + ". Without it, the build in the project file, or the main file's 'default target' line, names it (grousy bench needs --target)"),
         new("-o", "<output>", Takes.Text, [Command.Compile],
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
         new("--json", "", Takes.Nothing, EveryCommand,
@@ -140,7 +140,8 @@ public static partial class Cli
             {
                 // Bench compares any number of files; the other commands take one.
                 if (a.StartsWith('-')) problem = new($"Unknown option {a}.", "Check the spelling", "E0753");
-                else if (command != Command.Bench && read.Files.Any()) problem = new($"{a} is a second source file, and {NameOf(command)} takes one.", "Remove it", "E0754");
+                // A project file takes build names after it (spec 12.4).
+                else if (command != Command.Bench && read.Files.Any() && !IsProjectPath(read.Files.First())) problem = new($"{a} is a second source file, and {NameOf(command)} takes one.", "Remove it", "E0754");
                 else read.Items.Add((null, a));
             }
             else if (!option.Commands.Contains(command))

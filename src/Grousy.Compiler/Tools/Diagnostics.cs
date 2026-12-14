@@ -83,5 +83,9 @@ public sealed record Diagnostic(string File, int Line, int Column, Severity Seve
     /// diagnostics (an empty list when the program compiled).
     /// </summary>
     public static string ToJson(bool ok, IReadOnlyList<string> files, string? report, IReadOnlyList<Diagnostic> diagnostics) =>
-        JsonOutput.Write(new CompileOutput(ok, files, report?.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray() ?? [], diagnostics));
+        JsonOutput.Write(Output(ok, files, report, diagnostics));
+
+    /// <summary>The record <see cref="ToJson"/> writes, for a project's list of results (spec 12.4).</summary>
+    internal static CompileOutput Output(bool ok, IReadOnlyList<string> files, string? report, IReadOnlyList<Diagnostic> diagnostics) =>
+        new(ok, files, report?.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray() ?? [], diagnostics);
 }

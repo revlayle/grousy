@@ -27,12 +27,22 @@ internal static class JsonOutput
 
 /// <summary>The serializers of the outputs, made at build time (no reflection, so trimming keeps them).</summary>
 [JsonSerializable(typeof(CompileOutput))]
+[JsonSerializable(typeof(ProjectOutput))]
 [JsonSerializable(typeof(RunOutput))]
 [JsonSerializable(typeof(BenchOutput))]
 internal sealed partial class JsonOutputContext : JsonSerializerContext;
 
 /// <summary><c>grousy --json</c>, and a command-line problem or failed compile of any command: <c>ok</c>, the files written, the report's lines and the diagnostics.</summary>
 internal sealed record CompileOutput(bool Ok, IReadOnlyList<string> Files, IReadOnlyList<string> Report, IReadOnlyList<Diagnostic> Diagnostics);
+
+/// <summary>
+/// <c>grousy grousy.json --json</c> (spec 12.4): <c>ok</c> when every build compiled, the builds' results in the order built,
+/// and the project's own diagnostics (errors in the project file, a build that is not in it), with no build then.
+/// </summary>
+internal sealed record ProjectOutput(bool Ok, IReadOnlyList<BuildOutput> Builds, IReadOnlyList<Diagnostic> Diagnostics);
+
+/// <summary>One build's result in <see cref="ProjectOutput"/>: its name and description, then the fields of <see cref="CompileOutput"/>.</summary>
+internal sealed record BuildOutput(string Build, string? Description, bool Ok, IReadOnlyList<string> Files, IReadOnlyList<string> Report, IReadOnlyList<Diagnostic> Diagnostics);
 
 /// <summary><c>grousy run --json</c> after a run.</summary>
 internal sealed record RunOutput(bool Ok, bool Returned, string Stop, long Cycles, long? MainCycles, int Interrupts, long InterruptCycles,

@@ -1,3 +1,4 @@
+using Grousy.Compiler.Projects;
 using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler.Tools;
@@ -8,24 +9,43 @@ public static partial class Cli
     /// The three commands, writing to one output and one error stream. <paramref name="jsonOut"/> is whether
     /// <c>--json</c> was given anywhere, so that a command-line problem is JSON too (review code-quality-tools 13).
     /// </summary>
-    private sealed class Commands(TextWriter output, TextWriter error, bool jsonOut)
+    private sealed partial class Commands(TextWriter output, TextWriter error, bool jsonOut)
     {
         // ---------- grousy <file.grousy> ----------
 
         public int Compile(string[] arguments)
         {
             if (Read(Command.Compile, arguments, out var bad) is not { } args) return Usage1(bad!.Value);
-            bool json = args.Has("--json");
-            string? input = args.Files.FirstOrDefault(), outputPath = args.Value("-o");
+            string? input = args.Files.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(input)) return Usage1(new("No source file given.", "Name a .grousy file", "E0768"));
             if (args.WarningProblem is { } both) return Usage1(both);
-            if (!Target(args, input, out var target, out var noTarget)) return Usage1(noTarget);
-            if (args.Has("--check")) return CheckFile(input, target, json, MaxErrors(args), args.Warnings);
+            if (args.Has("--check"))
+                return OneBuild(args, ref input, out var checking) is { } notChecked ? notChecked : CheckFile(args, input, checking);
+            if (IsProjectPath(input)) return CompileProject(args, input);
+            if (FindBuild(args, input, out var found) is { } failed) return failed;
+            Platform? target = found?.Build.Platform;
+            if (found is null && !Target(args, input, out target, out var noTarget)) return Usage1(noTarget);
+            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o")));
+        }
+
+        /// <summary>
+        /// One compile: its target (null for the main file's <c>default target</c>), the project's build or null, the
+        /// warnings, and the program file's path (<c>-o</c>) or null for the build's or the source's name.
+        /// </summary>
+        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output);
+
+        /// <summary>Compiles <paramref name="input"/> and writes its files; the result, in JSON, goes to <see cref="Json"/>.</summary>
+        private int CompileBuild(Arguments args, string input, BuildHow how)
+        {
+            bool json = args.Has("--json");
+            string? outputPath = how.Output;
             if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, input, badOutput);
-            var result = CompileFile(input, target, json, MaxErrors(args), args.Warnings);
+            var result = CompileFile(input, how, json, MaxErrors(args));
             if (result is null) return 1;
             var platform = result.Platform;
-            outputPath ??= Path.ChangeExtension(input, result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension);
+            string extension = result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension;
+            // A build's files are in its main file's folder, named after its "output" or the main file (spec 12.4).
+            outputPath ??= how.Build?.Output is { } name ? Path.Join(Path.GetDirectoryName(input), name + extension) : Path.ChangeExtension(input, extension);
 
             // Every path first, so that no output overwrites the source or another output (review code-quality-tools 3).
             var program = new List<(string Path, Action<string> Write)>
@@ -55,7 +75,7 @@ public static partial class Cli
 
             if (json)
             {
-                output.WriteLine(Diagnostic.ToJson(true, writes.Select(w => w.Path).ToList(), result.Report, Warnings(result, input)));
+                Json(true, writes.Select(w => w.Path).ToList(), result.Report, Warnings(result, input));
                 return 0;
             }
             foreach (var (path, _) in extra) output.WriteLine($"Wrote {path}");
@@ -73,9 +93,9 @@ public static partial class Cli
             string? input = args.Files.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(input)) return Usage1(new("No source file given.", "Name a .grousy file", "E0768"));
             if (args.WarningProblem is { } both) return Usage1(both);
-            if (!Target(args, input, out var target, out var noTarget)) return Usage1(noTarget);
+            if (OneBuild(args, ref input, out var how) is { } failed) return failed;
 
-            var program = CompileFile(input, target, json, MaxErrors(args), args.Warnings);
+            var program = CompileFile(input, how, json, MaxErrors(args));
             if (program is null) return 1;
             List<MemoryDump> dumps;
             try { dumps = args.All("--dump").Select(d => MemoryDump.Parse(d, program)).ToList(); }
@@ -156,11 +176,13 @@ public static partial class Cli
         /// <summary>
         /// <c>grousy --check</c> (spec 13): the checks of a build, with its messages and exit code, and no files written.
         /// </summary>
-        private int CheckFile(string input, Platform? platform, bool json, int maxErrors, WarningMode warnings)
+        private int CheckFile(Arguments args, string input, BuildHow how)
         {
+            bool json = args.Has("--json");
+            int maxErrors = MaxErrors(args);
             if (ReadSource(input, json) is not { } source) return 1;
-            var result = GrousyCompiler.Check(source, new() { Platform = platform, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = warnings });
-            if (json) output.WriteLine(Diagnostic.ToJson(result.Ok, [], null, result.Diagnostics(input)));
+            var result = GrousyCompiler.Check(source, Options(input, how, maxErrors));
+            if (json) Json(result.Ok, [], null, result.Diagnostics(input));
             else if (result.All.Count > 0) Print(result.All, result.MoreNotReported, input, maxErrors);
             return result.Ok ? 0 : 1;
         }
@@ -187,12 +209,15 @@ public static partial class Cli
             error.WriteLine(Diagnostic.Count(list.Count(x => !x.IsWarning), more, maxErrors, list.Count(x => x.IsWarning)));
         }
 
-        private CompileResult? CompileFile(string input, Platform? platform, bool json, int maxErrors, WarningMode warnings)
+        private static CompileOptions Options(string input, BuildHow how, int maxErrors) =>
+            new() { Platform = how.Target, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
+
+        private CompileResult? CompileFile(string input, BuildHow how, bool json, int maxErrors)
         {
             if (ReadSource(input, json) is not { } source) return null;
             try
             {
-                var result = GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = warnings });
+                var result = GrousyCompiler.Compile(source, Options(input, how, maxErrors));
                 // In JSON the warnings are in the result's diagnostics.
                 if (!json && result.Warnings.Count > 0) Print(result.Warnings, false, input, maxErrors);
                 return result;
@@ -200,7 +225,7 @@ public static partial class Cli
             catch (CompileError e)
             {
                 // Every error found, with any warnings, sorted by place (spec 13); the text ends with their numbers.
-                if (json) output.WriteLine(Diagnostic.ToJson(false, [], null, Diagnostic.All(e, input)));
+                if (json) Json(false, [], null, Diagnostic.All(e, input));
                 else Print(e.WithWarnings, e.MoreNotReported, input, maxErrors);
                 return null;
             }
@@ -211,7 +236,7 @@ public static partial class Cli
         /// <summary>Reports a problem of the tool with <paramref name="file"/> (a path, a run), which is at no place in the source.</summary>
         private int Fail(bool json, string file, Message message)
         {
-            if (json) output.WriteLine(Diagnostic.ToJson(false, [], null, [Diagnostic.Error(file, message)]));
+            if (json) Json(false, [], null, [Diagnostic.Error(file, message)]);
             else error.WriteLine(message.Text);
             return 1;
         }

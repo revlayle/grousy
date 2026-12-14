@@ -815,6 +815,13 @@ message has one, follows the problem.
 | E0808 | {} is {}, and it must be a string. Write it in quotes |
 | E0809 | The builds '{}' and '{}' would write the same files ({}.lst and the others). Give one of them an "output" name |
 | E0810 | The main file has a memory block, and its build in the project file gives the memory map. Remove the memory block, and give its ranges in the build's "memory" |
+| E0811 | -o names one program's file, and a project names its builds' files. Give the build an "output" in the project file |
+| E0813 | The project has no build '{}'. Use one of: {} |
+| E0814 | The project has no build{} for the {}. Use one of: {} |
+| E0815 | grousy run builds one program, and more than one build is named. Name one build after the project file |
+| E0816 | The project has {} builds and no 'default'. Name one after the project file: {} |
+| E0817 | {} is the main file of {} in {}, and none is for the {}. Use one of: {}, or add a build for the {} |
+| E0818 | {} is the main file of {} builds in {}: {}. Name one: grousy {} <build> |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
