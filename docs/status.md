@@ -14,7 +14,7 @@ Owned by the coding session. Updated at the end of every coding session.
 - **Tests:** `dotnet test`: 12,497 compiler tests passed (19 skipped) and 51 CPU tests, as on `main`. `BenchmarkTests` and `SkillTests` unchanged; the trimmed published build's test (`GROUSY_PUBLISHED=1`) passes. No new test: the milestone's "done when" is checked by the unchanged suite, the comparison and the review of the diff, and a test of the signature would be a test of the C# compiler.
 - **Next step:** `/review front-door`, then `/merge`; then the roadmap's "Platform packages: design" (spec session).
 - **Methods over 100 lines:** none new.
-- **Open problems:** none. Question 231 (the public surface's extras) is still open and not blocking; `CompileOptions` is one more public type, which the decision's "the types their public members name" covers.
+- **Open problems:** none. `CompileOptions` is one more public type: the front door's own parameter, which decision 2026-12-13 (question 231, "the types their public members name") covers.
 
 ### Cleanup: architecture findings (merged into `main` at `8a75545`)
 
