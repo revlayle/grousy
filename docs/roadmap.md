@@ -1255,7 +1255,7 @@ Decision 2026-12-13 (architecture review finding 13). No language change. `Grous
 
 Done when: `Compile` and `Check` take the record and no other optional parameter; rule 1's comparison shows identical outputs; the test count, every assertion, `BenchmarkTests` and `SkillTests` are unchanged; and a review confirms the diff is the signature change and its call sites only.
 
-### Platform packages: design (spec session, after the front-door milestone)
+### Platform packages: design (spec session, after the front-door milestone; its open items settled while Project files is built, before P1)
 
 Decision 2026-11-21. A spec session settles a published interface for platforms, so that other developers can add 6502 targets without changing the compiler, and so that the four built-in platforms use it too. After R6 a platform is its description and its library, but the description, its output format and its `grousy run` machine are C# inside the compiler (`Platform.cs`, `Output/`, `Tools/*Machine.cs`, `NesBus.cs`), and `Platform.All` is fixed when the compiler is built. Notes from the spec session of 2026-11-21, a starting point, not decisions:
 
@@ -1282,9 +1282,9 @@ Decision 2026-11-21. A spec session settles a published interface for platforms,
 - **A project file** (decision 2026-12-14, "Project files"; spec 12.4): `grousy.json` holds a program's builds, each a target, a variant, a main file, its `memory` map and `cartridge`, an output name, warnings and a description; `grousy grousy.json` builds them all. The `memory` block and `default target` leave the language. Built in the milestone "Project files", before P1.
 - **Still open:** the host calls' numbers and registers; startup code that depends on the program's imports (the Apple II's prefix code); the cartridges' boards; emulator profiles; the research questions.
 
-### Project files (after the platform packages design, before P1)
+### Project files (next, after the front-door milestone; before P1)
 
-Decision 2026-12-14, "Project files". Spec 2.2, 8.4, 8.5, 12.2, 12.3, 12.4, 13 (the language server's target). The build's description moves out of the source into `grousy.json`.
+Decision 2026-12-14, "Project files"; it starts before the platform packages design's open items are settled (decision 2026-12-14, "Project files before the rest of the platform packages design"). Spec 2.2, 8.4, 8.5, 12.2, 12.3, 12.4, 13 (the language server's target). The build's description moves out of the source into `grousy.json`.
 
 - **The project file** as spec 12.4 gives it: `$schema` with its version, `description`, `default`, `warnings`, and `builds` (`target`, `main`, `variant` once a platform has variants, `memory`, `cartridge`, `output`, `warnings`, `description`); comments allowed, read with `System.Text.Json` (no new NuGet package); unknown fields are errors. The JSON schema is published in the repository (where it is served from is the developer's choice; the compiler never fetches it).
 - **The `memory` object** (8.4), its ranges' constant expressions resolved at the main file's top level, errors at their place in the project file. Its reader is the one P1's `platform.json` uses.
