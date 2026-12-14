@@ -216,7 +216,10 @@ public sealed class CliTests : TempFolderTest
     {
         // The overlay 'level' is written as level.prg next to the output.
         Write("level.grousy", "var n: u8\nfn show() { n = 1 }\n");
-        string main = Write("main.grousy", "import level @ levels\nmemory {\n    $0801..=$5FFF  program\n    $6000..=$6FFF  overlay levels\n}\nfn main() { level.show() }\n");
+        string main = Write("main.grousy", "import level @ levels\nfn main() { level.show() }\n");
+        Write("grousy.json", """
+            { "builds": { "c64": { "target": "c64", "main": "main.grousy", "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } } } }
+            """);
         string o = Path.Combine(_dir.FullName, "level.prg");
         var (code, _, error) = Grousy("--target", "c64", main, "-o", o);
         Assert.Equal(1, code);

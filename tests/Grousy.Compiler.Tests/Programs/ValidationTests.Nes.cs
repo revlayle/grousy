@@ -561,8 +561,6 @@ public partial class ValidationTests
                 import bcd
                 import score
 
-                {{SmashyMemory(machine)}}
-
                 data starts: [u16; _] = [{{string.Join(", ", starts.Select(s => "$" + s))}}]
                 var v: u8
                 var i: u8
@@ -597,7 +595,9 @@ public partial class ValidationTests
                     }
                 }
                 """;
-            var result = GrousyCompiler.Compile(source, new() { Platform = Platform.ByName(machine)!, SourcePath = Path.Combine(dir, "src", "decimals.grousy") });
+            string path = Path.Combine(dir, "src", "decimals.grousy");
+            var platform = Platform.ByName(machine)!;
+            var result = GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = path, Build = TestTarget.Build("", platform, SmashyBuild(machine), path) });
             int doneAt = result.Symbols["done"], calls = 0;
             var wrong = new List<string>();
             Run.Of(result, maxCycles: 20_000_000, until: run =>

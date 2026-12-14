@@ -162,7 +162,11 @@ public class RunToolTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "data MARK: [u8; 3] = [7, 8, 9]\nfn first() -> u8 using A { return MARK[0] }");
             var path = Path.Combine(dir.FullName, "main.grousy");
-            var program = GrousyCompiler.Compile(main, new() { SourcePath = path });
+            var program = GrousyCompiler.Compile(main, new()
+            {
+                SourcePath = path,
+                Build = TestTarget.Build(main, Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""", path),
+            });
             return (program, Runner.Run(program));
         }
         finally { dir.Delete(recursive: true); }
@@ -172,10 +176,6 @@ public class RunToolTests
         import c64
         import io
         import level1 @ levels
-        memory {
-            $0801..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         """;
 
     [Fact]

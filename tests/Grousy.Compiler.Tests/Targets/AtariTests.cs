@@ -117,11 +117,10 @@ public class AtariTests
     public void A_binary_has_no_run_address_and_its_interface_names_the_xex()
     {
         var r = GrousyCompiler.Compile("""
-            memory { $9000..=$90FF program }
             var count: u8
             fn add(n: u8 using A) { count += n }
             export add
-            """, new() { Platform = Platform.Atari, SourcePath = "counter.grousy" });
+            """, new() { Platform = Platform.Atari, SourcePath = "counter.grousy", Build = TestTarget.Build("", Platform.Atari, """{ "memory": { "program": [ "$9000..=$90FF" ] } }""") });
         var segments = Segments(r.File);
         Assert.Single(segments);
         Assert.Equal(0x9000, segments[0].First);
@@ -136,8 +135,12 @@ public class AtariTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "level1.grousy"), "var hits: u8\nfn start() { hits = 1 }\n");
             var main = Path.Combine(dir.FullName, "main.grousy");
-            File.WriteAllText(main, "import level1 @ lv\nmemory { $6000..=$6FFF overlay lv }\nfn main() { level1.start() }\n");
-            var r = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Atari, SourcePath = main });
+            File.WriteAllText(main, "import level1 @ lv\nfn main() { level1.start() }\n");
+            var r = GrousyCompiler.Compile(File.ReadAllText(main), new()
+            {
+                Platform = Platform.Atari, SourcePath = main,
+                Build = TestTarget.Build("", Platform.Atari, """{ "memory": { "overlays": { "lv": "$6000..=$6FFF" } } }""", main),
+            });
             var overlay = Assert.Single(r.Overlays);
             var segments = Segments(overlay.File);
             var segment = Assert.Single(segments);
