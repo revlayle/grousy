@@ -1749,3 +1749,9 @@ From the architecture cleanup (finding 12) and its provisional choices; the spec
 - **Four types public beyond the list:** `Severity` and `Diagnostic.Location` (`Diagnostic`'s data), `CheckedIndex` (`PlacedInstruction`'s, named by `CompileResult.Instructions`) and `IndexCheck` (`CheckedIndex`'s). Reason: public records name them as their own data, and they are small data types; making `CompileResult.Instructions` internal instead would change code for no gain a user sees today. Revisited if a NuGet package publishes the library.
 - **Members of the listed types internal:** `CompileError`'s constructors that take a `Node` or a `Token`, `CheckResult.Modules` and `CheckResult.Program`, `Cli.Usage`, `Cli.Version`, `Cli.InternalError`, and every `LanguageServer` member but `Run`. Reason: the decision's intent is a small front door; following "the types their public members name" through these would make the syntax tree and the symbols public.
 - **`Platform.MachineName`** names the platform's `grousy run` machine in `Machine.For`'s table, rather than the table using `Platform.Name`, as built: the tests' copied platforms take another name and keep the machine. The platform packages design (finding 8) may move it again.
+
+## 2026-12-14: the Foenix F256 among the later targets
+
+Roadmap "Not scheduled", "More targets". The developer's.
+
+- **The Foenix F256 is added to the targets after M30, second, after the VIC-20 and before the PET.** It was only on the platform packages design's research list. Reason: the developer wants it. It needs the 65C02 (its CPU is a WDC 65C02), so it cannot come before M29, and it cannot be P1's sample package for the same reason. Its MMU's 8 KB pages are RAM banks, which spec 14.1 leaves to the sessions of the machines that have them; the F256's spec session settles them with the X16's and C128's in view.
