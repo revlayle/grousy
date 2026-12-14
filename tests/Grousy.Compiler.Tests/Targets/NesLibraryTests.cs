@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Tests;
 /// </summary>
 public class NesLibraryTests
 {
-    private const string Head = "import nes\nmemory {\n    cartridge nrom vertical\n}\n";
+    private const string Head = "import nes\n";
 
     private static Run RunNes(string source, Func<long, int, byte>? buttons = null) =>
         Run.Program(Head + source, platform: Platform.Nes, buttons: buttons);
@@ -142,6 +142,9 @@ public class NesLibraryTests
         try
         {
             var path = Path.Combine(dir.FullName, "hi.grousy");
+            File.WriteAllText(Path.Combine(dir.FullName, "grousy.json"), """
+                { "builds": { "hi": { "target": "nes", "main": "hi.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+                """);
             File.WriteAllText(path, Head + """
                 encoding tiles { 'A'..='Z' = 1, '0'..='9' = 30, ' ' = 0 }
                 default encoding tiles
