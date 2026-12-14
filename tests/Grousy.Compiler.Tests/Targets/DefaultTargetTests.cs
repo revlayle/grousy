@@ -66,7 +66,7 @@ public sealed class DefaultTargetTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "parts.grousy"), "default target atari\nconst N = 1\n");
         string main = Path.Combine(_dir.FullName, "main.grousy");
-        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("import parts\n" + Body, new() { Platform = TestTarget.Default, SourcePath = main }));
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("import parts\n" + Body, new() { Platform = TestTarget.Default, SourcePath = main, Build = TestTarget.Build(Body, TestTarget.Default, null, main) }));
         Expect.Message(e, 1, 1, "Only the main file can name the default target. Move the line to the main file");
         Assert.EndsWith("parts.grousy", e.Pos.File);
     }

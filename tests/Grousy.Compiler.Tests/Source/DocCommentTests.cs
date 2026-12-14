@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tests;
 public sealed class DocCommentTests
 {
     private static List<string> Warnings(string source) =>
-        GrousyCompiler.Check(source, new() { Platform = TestTarget.Default }).Warnings.Select(w => $"{w.Pos.Line}:{w.Pos.Column}: {w.Description}").ToList();
+        GrousyCompiler.Check(source, new() { Platform = TestTarget.Default, Build = TestTarget.Build(source, TestTarget.Default) }).Warnings.Select(w => $"{w.Pos.Line}:{w.Pos.Column}: {w.Description}").ToList();
 
     // ---------- What is kept ----------
 
@@ -263,7 +263,7 @@ public sealed class DocCommentTests
                 fn main() {
                     add(1, C)
                 }
-                """, new() { Platform = TestTarget.Default }).Warnings
+                """, new() { Platform = TestTarget.Default, Build = TestTarget.Build("", TestTarget.Default) }).Warnings
                 .Select(w => $"{w.Pos.Line}:{w.Pos.Column}-{w.End?.Line}:{w.End?.Column} {w.Parts.Code}").ToList());
 
     // ---------- The library ----------
