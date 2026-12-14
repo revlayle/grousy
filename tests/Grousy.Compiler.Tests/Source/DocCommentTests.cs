@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tests;
 public sealed class DocCommentTests
 {
     private static List<string> Warnings(string source) =>
-        GrousyCompiler.Check(source, TestTarget.Default).Warnings.Select(w => $"{w.Pos.Line}:{w.Pos.Column}: {w.Description}").ToList();
+        GrousyCompiler.Check(source, new() { Platform = TestTarget.Default }).Warnings.Select(w => $"{w.Pos.Line}:{w.Pos.Column}: {w.Description}").ToList();
 
     // ---------- What is kept ----------
 
@@ -263,7 +263,7 @@ public sealed class DocCommentTests
                 fn main() {
                     add(1, C)
                 }
-                """, TestTarget.Default).Warnings
+                """, new() { Platform = TestTarget.Default }).Warnings
                 .Select(w => $"{w.Pos.Line}:{w.Pos.Column}-{w.End?.Line}:{w.End?.Column} {w.Parts.Code}").ToList());
 
     // ---------- The library ----------
@@ -318,7 +318,7 @@ public sealed class DocCommentTests
                 string moduleName = Path.GetFileNameWithoutExtension(file);
                 var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + moduleName) == true) ?? platform.Boards.FirstOrDefault();
                 string memory = board is not null ? $"memory {{\n    cartridge {board.Name} vertical\n}}\n" : "";
-                var result = GrousyCompiler.Check($"import {moduleName}\n{memory}fn main() {{ }}\n", platform);
+                var result = GrousyCompiler.Check($"import {moduleName}\n{memory}fn main() {{ }}\n", new() { Platform = platform });
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
                 foreach (var module in result.Modules.Where(m => m.IsLibrary))
                 {

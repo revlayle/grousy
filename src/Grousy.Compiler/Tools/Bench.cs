@@ -80,7 +80,7 @@ internal static class Bench
         try
         {
             // No warnings: compared snippets often leave values unused on purpose (spec 13).
-            program = GrousyCompiler.Compile(variant.Source, platform, sourcePath: variant.Path, maxErrors: maxErrors, warnings: WarningMode.Off);
+            program = GrousyCompiler.Compile(variant.Source, new() { Platform = platform, SourcePath = variant.Path, MaxErrors = maxErrors, Warnings = WarningMode.Off });
         }
         catch (CompileError e)
         {

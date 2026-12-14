@@ -63,7 +63,7 @@ public class ComparisonTests
     internal static (int Bytes, long Cycles) MeasureGrousy(string path, Action<Results> check)
     {
         var name = Path.GetFileName(path);
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         var ram = new Ram();
         ram.Load((ushort)result.LoadAddress, result.Image);
         var cpu = new Cpu6502(ram, result.Platform.Cpu) { PC = (ushort)result.Entry, SP = 0xFF, I = true };
@@ -83,7 +83,7 @@ public class ComparisonTests
     /// </summary>
     internal static string Profile(string path)
     {
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         var ram = new Ram();
         ram.Load((ushort)result.LoadAddress, result.Image);
         var cpu = new Cpu6502(ram, result.Platform.Cpu) { PC = (ushort)result.Entry, SP = 0xFF, I = true };

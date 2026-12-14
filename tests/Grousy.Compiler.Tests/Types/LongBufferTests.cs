@@ -83,7 +83,7 @@ public class LongBufferTests
             File.WriteAllBytes(Path.Combine(dir.FullName, "big.bin"), new byte[600]);
             var path = Path.Combine(dir.FullName, "main.grousy");
             var message = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-                "data tbl: [u8; 600] = include_bytes(\"big.bin\")\nvar x: u8\nfn main() { x = tbl[3] }", sourcePath: path)).Description;
+                "data tbl: [u8; 600] = include_bytes(\"big.bin\")\nvar x: u8\nfn main() { x = tbl[3] }", new() { SourcePath = path })).Description;
             Assert.Contains("'tbl' has 600 elements, too many for a u8 index", message);
         }
         finally { dir.Delete(recursive: true); }

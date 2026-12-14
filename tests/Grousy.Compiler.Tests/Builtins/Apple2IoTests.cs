@@ -485,7 +485,7 @@ public class Apple2IoTests
     [Fact]
     public void The_buffer_is_page_aligned_in_the_report()
     {
-        var result = GrousyCompiler.Compile("import io\ndata NAME = \"SCORES\"\nvar failed: bool\nfn main() { failed = io.open(addr(NAME), len(NAME), io.READ) }", Platform.Apple2);
+        var result = GrousyCompiler.Compile("import io\ndata NAME = \"SCORES\"\nvar failed: bool\nfn main() { failed = io.open(addr(NAME), len(NAME), io.READ) }", new() { Platform = Platform.Apple2 });
         int buffer = result.Symbols["io.buffer"];
         Assert.Equal(0, buffer % 256);
         Assert.Contains($"Aligned io.buffer: ${buffer:X4} (@ align(256)), ", result.Report);
@@ -554,7 +554,7 @@ public class Apple2IoTests
     [Fact]
     public void A_program_without_io_has_no_prefix_code()
     {
-        var result = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", Platform.Apple2);
+        var result = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", new() { Platform = Platform.Apple2 });
         Assert.DoesNotContain("prefix", Listing.Text(result, Listing.Startup));
         Assert.DoesNotContain("prefix", Listing.Outside(result));
         // The MLI is called only by the quit routine: CLOSE and QUIT.
@@ -566,8 +566,8 @@ public class Apple2IoTests
     [Fact]
     public void A_program_with_io_has_the_prefix_code_and_the_report_counts_it_under_io()
     {
-        var without = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", Platform.Apple2);
-        var with = GrousyCompiler.Compile("import io\nvar x: u8\nfn main() { x = 1; if io.close() { x = 2 } }", Platform.Apple2);
+        var without = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", new() { Platform = Platform.Apple2 });
+        var with = GrousyCompiler.Compile("import io\nvar x: u8\nfn main() { x = 1; if io.close() { x = 2 } }", new() { Platform = Platform.Apple2 });
         var listing = Listing.Lines(with, Listing.Startup).ToArray();
         // GET_PREFIX ($C7) and SET_PREFIX ($C6), each after a jsr $BF00.
         int get = Array.FindIndex(listing, l => l.Contains("an empty prefix becomes the program's folder"));
@@ -600,7 +600,7 @@ public class Apple2IoTests
     public void Files_example_saves_loads_back_and_loads_its_overlay()
     {
         string path = AsmTests.FindExample("files.grousy", "apple2");
-        var compiled = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Apple2, sourcePath: path);
+        var compiled = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path });
         var greet = compiled.Overlays.Single();
         Assert.Equal("greet", greet.Name);
         Assert.Equal(0x6000, greet.LoadAddress);
@@ -643,7 +643,7 @@ public class Apple2IoTests
                 }
                 """);
             string main = Path.Combine(dir.FullName, "main.grousy");
-            var compiled = GrousyCompiler.Compile(File.ReadAllText(main), Platform.Apple2, sourcePath: main);
+            var compiled = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Apple2, SourcePath = main });
             var run = Runner.Run(compiled);
             Assert.True(run.Returned, run.Stop);
             int results = compiled.Symbols["results"];
@@ -684,7 +684,7 @@ public class Apple2IoTests
                 }
                 """);
             string main = Path.Combine(dir.FullName, "main.grousy");
-            var compiled = GrousyCompiler.Compile(File.ReadAllText(main), Platform.Apple2, sourcePath: main);
+            var compiled = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Apple2, SourcePath = main });
             var run = Runner.Run(compiled);
             Assert.True(run.Returned, run.Stop);
             int results = compiled.Symbols["results"];

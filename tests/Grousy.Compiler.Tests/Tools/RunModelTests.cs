@@ -57,7 +57,7 @@ public class RunModelTests
     public void A_platform_with_no_machine_is_an_error_not_a_run_as_a_c64()
     {
         var other = PlatformDataTests.Like(Platform.C64, "c128", machine: false);
-        var program = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", other);
+        var program = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", new() { Platform = other });
         var e = Assert.Throws<RunError>(() => Runner.Run(program));
         Assert.Equal("grousy run has no model of the C128. Use an emulator to run the program", e.Message);
     }
@@ -66,7 +66,7 @@ public class RunModelTests
     [Fact]
     public void The_screen_is_the_machine_that_ran()
     {
-        var run = Runner.Run(GrousyCompiler.Compile(Nrom + "encoding tiles { 'A' = 1 }\ndefault encoding tiles\nfn main() {\n    nes.ppu_fill($2000, 'A', 1)\n}", Platform.Nes));
+        var run = Runner.Run(GrousyCompiler.Compile(Nrom + "encoding tiles { 'A' = 1 }\ndefault encoding tiles\nfn main() {\n    nes.ppu_fill($2000, 'A', 1)\n}", new() { Platform = Platform.Nes }));
         Assert.Equal("A", Runner.ScreenText(run)[0]);
         Assert.Equal((0x2000, 32, 30), Runner.Screen(run));
     }
@@ -147,9 +147,9 @@ public class RunModelTests
                     sta late
                 }
             }
-            """, Platform.Nes));
+            """, new() { Platform = Platform.Nes }));
         Assert.True(r.Returned);
-        var program = GrousyCompiler.Compile(Nrom + "var early: u8\nvar late: u8\nvar stale: u8\nfn main() { }", Platform.Nes);
+        var program = GrousyCompiler.Compile(Nrom + "var early: u8\nvar late: u8\nvar stale: u8\nfn main() { }", new() { Platform = Platform.Nes });
         Assert.Equal([0, 0, 0], new[] { "early", "stale", "late" }.Select(n => r.Ram.Bytes[program.Symbols[n]]));
     }
 
@@ -209,7 +209,7 @@ public class RunModelTests
                 }
                 out = 1
             }
-            """, Platform.Nes);
+            """, new() { Platform = Platform.Nes });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal((2, 1), (run.Ram.Bytes[program.Symbols["breaks"]], run.Ram.Bytes[program.Symbols["out"]]));
@@ -221,7 +221,7 @@ public class RunModelTests
     public void Brk_without_a_handler_stops_the_run(string target)
     {
         string memory = target == "nes" ? Nrom : "";
-        var program = GrousyCompiler.Compile(memory + "var out: u8\nfn main() {\n    asm { brk }\n    out = 1\n}", Platform.ByName(target));
+        var program = GrousyCompiler.Compile(memory + "var out: u8\nfn main() {\n    asm { brk }\n    out = 1\n}", new() { Platform = Platform.ByName(target) });
         var run = Runner.Run(program);
         Assert.False(run.Returned);
         Assert.StartsWith("brk at $", run.Stop);
@@ -310,7 +310,7 @@ public class RunModelTests
                     level.show()
                 }
                 """);
-            var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(main), sourcePath: main));
+            var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(main), new() { SourcePath = main }));
             Assert.False(run.Returned);
             Assert.StartsWith("LOAD of 'LEVEL' at $FFFE goes past $FFFF", run.Stop);
         }
@@ -328,7 +328,7 @@ public class RunModelTests
                 atari.savmsc = $FF00
                 for _ in 0..30 { atari.put($41); atari.put($9B) }
             }
-            """, Platform.Atari);
+            """, new() { Platform = Platform.Atari });
         var run = Runner.Run(program);
         Assert.False(string.IsNullOrEmpty(run.Stop));
     }
@@ -349,7 +349,7 @@ public class RunModelTests
                 atari.put($1D)
                 after_down = row
             }
-            """, Platform.Atari);
+            """, new() { Platform = Platform.Atari });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal([0, 23, 0], new[] { "at_top", "after_up", "after_down" }.Select(n => run.Ram.Bytes[program.Symbols[n]]));
@@ -385,7 +385,7 @@ public class RunModelTests
                     if never == 1 { x = big.first() }
                 }
                 """);
-            var program = GrousyCompiler.Compile(File.ReadAllText(main), Platform.Apple2, sourcePath: main);
+            var program = GrousyCompiler.Compile(File.ReadAllText(main), new() { Platform = Platform.Apple2, SourcePath = main });
             var run = Runner.Run(program);
             Assert.True(run.Returned, run.Stop);
             int list = program.Symbols["list"];
@@ -436,7 +436,7 @@ public class RunModelTests
                 }
                 while frames < 3 { }
             }
-            """, Platform.Nes);
+            """, new() { Platform = Platform.Nes });
         var run = Runner.Run(program);
         Assert.True(run.Returned);
         Assert.Equal(7L * run.Interrupts, run.Profile.InterruptCycles);
@@ -468,7 +468,7 @@ public class RunModelTests
     public void Input_reads_idle(string target, int address, int idle)
     {
         var platform = Platform.ByName(target)!;
-        var program = GrousyCompiler.Compile($"var input: u8 @ ${address:X4}\nvar seen: u8\nfn main() {{ seen = input }}", platform);
+        var program = GrousyCompiler.Compile($"var input: u8 @ ${address:X4}\nvar seen: u8\nfn main() {{ seen = input }}", new() { Platform = platform });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(idle, run.Ram.Bytes[program.Symbols["seen"]]);
@@ -477,7 +477,7 @@ public class RunModelTests
     [Fact]
     public void The_nes_controllers_read_no_button()
     {
-        var program = GrousyCompiler.Compile(Nrom + "var one: u8\nvar two: u8\nfn main() {\n    one = nes.pad(0)\n    two = nes.pad(1)\n}", Platform.Nes);
+        var program = GrousyCompiler.Compile(Nrom + "var one: u8\nvar two: u8\nfn main() {\n    one = nes.pad(0)\n    two = nes.pad(1)\n}", new() { Platform = Platform.Nes });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(0, run.Ram.Bytes[program.Symbols["one"]]);

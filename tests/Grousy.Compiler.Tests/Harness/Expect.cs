@@ -15,7 +15,7 @@ public static class Expect
     public static CompileError Error(string source, int line, int column, string message)
     {
         string adapted = TestTarget.Adapt(source, TestTarget.Default, out var moved);
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(adapted, TestTarget.Default));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(adapted, new() { Platform = TestTarget.Default }));
         // Places on the line whose columns moved, in the position and in the text ("declared at 1:37"), as in the source.
         int Column(int l, int c) => l == moved.Line && c > moved.Columns ? c - moved.Columns : c;
         string text = moved.Line == 0 ? e.Description : System.Text.RegularExpressions.Regex.Replace(e.Description,

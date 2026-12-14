@@ -23,7 +23,7 @@ public sealed class DefaultTargetTests : TempFolderTest
     [Fact]
     public void A_given_target_overrides_the_default_target()
     {
-        var result = GrousyCompiler.Compile("default target atari\n" + Body, Platform.Apple2);
+        var result = GrousyCompiler.Compile("default target atari\n" + Body, new() { Platform = Platform.Apple2 });
         Assert.Same(Platform.Apple2, result.Platform);
     }
 
@@ -66,7 +66,7 @@ public sealed class DefaultTargetTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "parts.grousy"), "default target atari\nconst N = 1\n");
         string main = Path.Combine(_dir.FullName, "main.grousy");
-        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("import parts\n" + Body, TestTarget.Default, main));
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("import parts\n" + Body, new() { Platform = TestTarget.Default, SourcePath = main }));
         Expect.Message(e, 1, 1, "Only the main file can name the default target. Move the line to the main file");
         Assert.EndsWith("parts.grousy", e.Pos.File);
     }

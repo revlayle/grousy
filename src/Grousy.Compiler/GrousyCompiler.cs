@@ -82,6 +82,34 @@ public sealed class CompileResult
 public enum WarningMode { Report, Off, AsErrors }
 
 /// <summary>
+/// How <see cref="GrousyCompiler.Compile"/> and <see cref="GrousyCompiler.Check"/> run: the target, the paths, the limits,
+/// the warnings, the optimizer and the files. Every member has a default, so <c>new()</c> is a compile of source given
+/// without a path, for the main file's <c>default target</c>, with the standard library.
+/// </summary>
+public sealed record CompileOptions
+{
+    /// <summary>The target; null for the main file's <c>default target</c> (spec 12), or the C64 when it has none.</summary>
+    public Platform? Platform { get; init; }
+    /// <summary>The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</summary>
+    public string? SourcePath { get; init; }
+    /// <summary>Where <c>import</c> looks first; <see cref="GrousyCompiler.DefaultLibraryDirectory"/> if null.</summary>
+    public string? LibraryDirectory { get; init; }
+    /// <summary>Report only the first this many errors (<c>--max-errors</c>); null for no limit.</summary>
+    public int? MaxErrors { get; init; }
+    /// <summary>Report warnings (spec 13), leave them out (<c>--no-warnings</c>), or report each as an error (<c>--warnings-as-errors</c>).</summary>
+    public WarningMode Warnings { get; init; } = WarningMode.Report;
+    /// <summary>Warn about library modules too, which programs never are (for the repository's test of its library).</summary>
+    public bool WarnLibrary { get; init; }
+    /// <summary>Run the optimizer over each function (<see cref="GrousyCompiler.Compile"/> only). Off only in tests, which compare a program's results both ways.</summary>
+    public bool Optimize { get; init; } = true;
+    /// <summary>
+    /// The text of a module open in an editor, by its full path, used in place of the file on disk; null for a file that
+    /// is not open (a language server's unsaved text, M28). The main file's text is the source itself.
+    /// </summary>
+    public Func<string, string?>? OpenFile { get; init; }
+}
+
+/// <summary>
 /// What the checks found (<see cref="GrousyCompiler.Check"/>), without building: the files as parsed and
 /// declared, also when they have errors, and every error and warning.
 /// </summary>
@@ -115,20 +143,13 @@ public static partial class GrousyCompiler
     /// <summary>The standard library: the <c>lib</c> folder next to the compiler.</summary>
     public static string DefaultLibraryDirectory => Path.Combine(AppContext.BaseDirectory, "lib");
 
-    /// <param name="platform">The target; null for the main file's <c>default target</c> (spec 12), or the C64 when it has none.</param>
-    /// <param name="sourcePath">The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</param>
-    /// <param name="libraryDirectory">Where <c>import</c> looks first; <see cref="DefaultLibraryDirectory"/> if null.</param>
-    /// <param name="maxErrors">Report only the first this many errors (<c>--max-errors</c>); null for no limit.</param>
     /// <exception cref="CompileError">
     /// The first error. Errors found by the parser and the checks are all reported (spec 13): <see cref="CompileError.All"/>
     /// has them sorted by place. Allocation, code generation and layout run only without them, and report one error.
     /// </exception>
-    /// <param name="warnings">Report warnings (spec 13), leave them out (<c>--no-warnings</c>), or report each as an error (<c>--warnings-as-errors</c>).</param>
-    /// <param name="warnLibrary">Warn about library modules too, which programs never are (for the repository's test of its library).</param>
-    /// <param name="optimize">Run the optimizer over each function. Off only in tests, which compare a program's results both ways.</param>
-    public static CompileResult Compile(string source, Platform? platform = null, string? sourcePath = null, string? libraryDirectory = null, int? maxErrors = null,
-        WarningMode warnings = WarningMode.Report, bool warnLibrary = false, bool optimize = true) =>
-        OnLargeStack(() => CompileHere(source, platform, sourcePath, libraryDirectory, maxErrors, warnings, warnLibrary, optimize));
+    /// <param name="options">The target, the paths, the limits and the warnings (<see cref="CompileOptions"/>); null for the defaults.</param>
+    public static CompileResult Compile(string source, CompileOptions? options = null) =>
+        OnLargeStack(() => CompileHere(source, options ?? new()));
 
     /// <summary>
     /// Parses and checks a program without building it, and never throws a <see cref="CompileError"/>:
@@ -137,18 +158,15 @@ public static partial class GrousyCompiler
     /// only allocation, code generation and layout find (zero page full, an area too small, a fixed address
     /// over the program) come from <see cref="Compile"/> only.
     /// </summary>
-    /// <param name="openFile">
-    /// The text of a module open in an editor, by its full path, used in place of the file on disk; null
-    /// for a file that is not open. The main file's text is <paramref name="source"/>.
-    /// </param>
-    public static CheckResult Check(string source, Platform? platform = null, string? sourcePath = null, string? libraryDirectory = null, int? maxErrors = null,
-        WarningMode warnings = WarningMode.Report, Func<string, string?>? openFile = null) =>
+    /// <param name="options">The target, the paths, the limits and the warnings (<see cref="CompileOptions"/>); null for the defaults.</param>
+    public static CheckResult Check(string source, CompileOptions? options = null) =>
         OnLargeStack(() =>
         {
-            var checking = new Checking(platform ?? DefaultTarget(source) ?? Platform.Default, maxErrors, warnings);
+            options ??= new();
+            var checking = new Checking(options.Platform ?? DefaultTarget(source) ?? Platform.Default, options);
             try
             {
-                var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary: false, openFile);
+                var program = checking.Run(source);
                 return new CheckResult(checking.Modules, program, checking.Warnings, false);
             }
             catch (CompileError e)
@@ -206,15 +224,14 @@ public static partial class GrousyCompiler
         return result;
     }
 
-    private static CompileResult CompileHere(string source, Platform? platform, string? sourcePath, string? libraryDirectory, int? maxErrors,
-        WarningMode warnings, bool warnLibrary, bool optimize)
+    private static CompileResult CompileHere(string source, CompileOptions options)
     {
-        platform ??= DefaultTarget(source) ?? Platform.Default;
-        var checking = new Checking(platform, maxErrors, warnings);
-        var program = checking.Run(source, sourcePath, libraryDirectory, warnLibrary, openFile: null);
+        var platform = options.Platform ?? DefaultTarget(source) ?? Platform.Default;
+        var checking = new Checking(platform, options);
+        var program = checking.Run(source);
         try
         {
-            var result = Build(program, platform, sourcePath, optimize);
+            var result = Build(program, platform, options.SourcePath, options.Optimize);
             result.Warnings = checking.Warnings;
             return result;
         }
@@ -228,10 +245,10 @@ public static partial class GrousyCompiler
     /// The first half of a compile, shared by <see cref="Compile"/> and <see cref="Check"/>: loading, parsing
     /// and the checks, with every error and warning they find (spec 13).
     /// </summary>
-    private sealed class Checking(Platform platform, int? maxErrors, WarningMode warnings)
+    private sealed class Checking(Platform platform, CompileOptions options)
     {
-        private readonly ErrorList _errors = new(maxErrors);
-        private readonly List<CompileError>? _found = warnings == WarningMode.Off ? null : [];
+        private readonly ErrorList _errors = new(options.MaxErrors);
+        private readonly List<CompileError>? _found = options.Warnings == WarningMode.Off ? null : [];
 
         /// <summary>The files loaded, as far as they were (see <see cref="CheckResult.Modules"/>).</summary>
         public List<Module> Modules { get; private set; } = [];
@@ -240,19 +257,19 @@ public static partial class GrousyCompiler
         public IReadOnlyList<CompileError> Warnings => _found is null ? [] : _errors.Sort(_found);
 
         /// <exception cref="CompileError">The first error, carrying all of them and the warnings.</exception>
-        public CheckedProgram Run(string source, string? sourcePath, string? libraryDirectory, bool warnLibrary, Func<string, string?>? openFile)
+        public CheckedProgram Run(string source)
         {
-            var files = new SourceFiles(openFile);
-            Modules = ModuleLoader.Load(source, sourcePath, platform, libraryDirectory ?? DefaultLibraryDirectory, files, _errors);
+            var files = new SourceFiles(options.OpenFile);
+            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,
             // layout) is reported with them, sorted by place (spec 13).
-            try { program = Checker.Check(Modules, platform, files, _errors, _found, warnLibrary); }
+            try { program = Checker.Check(Modules, platform, files, _errors, _found, options.WarnLibrary); }
             catch (CompileError e) when (HasWarnings)
             {
                 throw WithWarnings(e);
             }
-            if (warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
+            if (options.Warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
             return program;
         }
 
@@ -262,7 +279,7 @@ public static partial class GrousyCompiler
         /// </summary>
         public CompileError WithWarnings(CompileError e)
         {
-            if (warnings == WarningMode.AsErrors) ThrowWarningsAsErrors();
+            if (options.Warnings == WarningMode.AsErrors) ThrowWarningsAsErrors();
             return e.Carrying(e.All.Skip(1).ToList(), e.MoreNotReported, copy => _errors.Sort(copy.All.Concat(_found!)));
         }
 

@@ -461,7 +461,7 @@ public class MemoryTests
         {
             string main = Path.Combine(dir.FullName, "main.grousy");
             File.WriteAllText(Path.Combine(dir.FullName, "m.grousy"), "memory { $2000..=$2FFF reserved }\n");
-            Expect.Error(() => GrousyCompiler.Compile("import m\nfn main() { }", sourcePath: main), 1, 1, "Only the program's main file may have a memory block, since it describes the whole program; 'm' is a module. Move the block to the main file");
+            Expect.Error(() => GrousyCompiler.Compile("import m\nfn main() { }", new() { SourcePath = main }), 1, 1, "Only the program's main file may have a memory block, since it describes the whole program; 'm' is a module. Move the block to the main file");
         }
         finally { dir.Delete(recursive: true); }
     }
@@ -516,7 +516,7 @@ public class MemoryTests
         {
             File.WriteAllText(Path.Combine(dir.FullName, "m.grousy"), module + "\n");
             var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-                "import m\nmemory { $C000..=$C0FF region buffers }\nfn main() { m.touch() }", sourcePath: Path.Combine(dir.FullName, "main.grousy")));
+                "import m\nmemory { $C000..=$C0FF region buffers }\nfn main() { m.touch() }", new() { SourcePath = Path.Combine(dir.FullName, "main.grousy") }));
             Assert.StartsWith("'buffers' is a region of the main file and a ", e.Description);
             Assert.Contains(expected + ", so '@ buffers' would be ambiguous. Rename the ", e.Description);
             Assert.EndsWith("m.grousy", e.Pos.File);

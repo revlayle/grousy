@@ -38,7 +38,7 @@ public partial class ValidationTests
             // Frames are counted by the raster interrupt, from when the game enables it.
             string dir = FindValidation("all", "galaxy-stars");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.C64, SourcePath = path });
             const int frames = 3000;
             var r = Run.Of(result, maxCycles: 70_000_000, setup: Kernal, standIns: true,
                 until: run => run.Interrupts >= frames, bus: b => new C64Chips(b, _ => 0));
@@ -78,7 +78,7 @@ public partial class ValidationTests
             // 60 million cycles: about 3050 frames, in the demo, as the emulator's run above.
             string dir = FindValidation("all", "galaxy-stars");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.C64, SourcePath = path });
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string prg = Path.Combine(work, "galaxy-stars.prg"), shot = Path.Combine(work, "vice.png");
             File.WriteAllBytes(prg, result.File);
@@ -281,7 +281,7 @@ public partial class ValidationTests
             // script, the enemies and their AI, all in the emulator with a raster line and the joystick (C64Chips).
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.C64, SourcePath = path });
             const int frames = 2500;     // in the second game's play (the first ended with 500 points)
             var r = Run.Of(result, maxCycles: 70_000_000, setup: Kernal, standIns: true,
                 until: run => run.Interrupts >= frames, bus: b => new C64Chips(b, SmashyJoystick));
@@ -302,7 +302,7 @@ public partial class ValidationTests
             // need the raster split to hi-res below row 15).
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.C64, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.C64, SourcePath = path });
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string prg = Path.Combine(work, "smashy-smashy.prg"), shot = Path.Combine(work, "vice.png");
             File.WriteAllBytes(prg, result.File);
@@ -323,7 +323,7 @@ public partial class ValidationTests
             // run is this harness's known result, not a real Atari's frame for frame (question 189: each machine its own).
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path });
             const int frames = 2500;
             AtariChips? chips = null;
             var r = Run.Of(result, maxCycles: (frames + 10) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
@@ -350,7 +350,7 @@ public partial class ValidationTests
             // captures the screen.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path });
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string xex = Path.Combine(work, "smashy-smashy.xex"), shot = Path.Combine(work, "altirra.png");
             File.WriteAllBytes(xex, result.File);
@@ -374,7 +374,7 @@ public partial class ValidationTests
             // player-missile memory on show is empty and no slot has an object.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path });
             AtariChips? chips = null;
             int titleFrames = -1;
             bool played = false;        // a game was under way (not the title, well after the startup cleared memory)
@@ -401,7 +401,7 @@ public partial class ValidationTests
             // the game goes on (the DLI ignores a DLI with no group) and the stack stays shallow.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path });
             AtariChips? chips = null;
             int dl = result.Symbols["video.dlist"];
             int lowestStack = 0xFF, lastFrame = -1;
@@ -431,7 +431,7 @@ public partial class ValidationTests
             // PLAY), then 60 frames into READY?: on show, the player only.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path });
             AtariChips? chips = null;
             int fireAt = -1;
             var r = Run.Of(result, maxCycles: 900 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
@@ -455,7 +455,7 @@ public partial class ValidationTests
             // 2 KB (review finding 4). Played in Altirra.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Atari, sourcePath: path);
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path });
             Assert.Empty(result.Warnings);
             int screen = result.Symbols["video.screen"], charset = result.Symbols["video.charset"], dlist = result.Symbols["video.dlist"];
             int pm = result.Symbols["sprites.pm"];   // two copies of single-line player-missile memory, each on 2 KB (PMBASE)

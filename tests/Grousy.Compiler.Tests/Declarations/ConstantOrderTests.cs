@@ -16,7 +16,7 @@ public sealed class ConstantOrderTests : TempFolderTest
     private Run RunMain(string source) => Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"));
 
     private CompileError Fail(string source) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, null, Path.Combine(Src, "main.grousy")));
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { SourcePath = Path.Combine(Src, "main.grousy") }));
 
     [Fact]
     public void A_constant_may_use_one_declared_below_it()
@@ -206,7 +206,7 @@ public sealed class ConstantOrderTests : TempFolderTest
     [Fact]
     public void The_suggestion_for_a_cycle_is_the_fix()
     {
-        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("const A: u8 = A\nfn main() { }", Platform.C64));
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("const A: u8 = A\nfn main() { }", new() { Platform = Platform.C64 }));
         Assert.Equal("Give one of them a value that does not use the others", e.Parts.Fix);
     }
 }

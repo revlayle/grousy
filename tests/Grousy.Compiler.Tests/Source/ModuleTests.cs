@@ -27,7 +27,7 @@ public sealed class ModuleTests : TempFolderTest
         Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib);
 
     private CompileResult CompileMain(string source, Platform? platform = null) =>
-        GrousyCompiler.Compile(source, platform, Path.Combine(Src, "main.grousy"), Lib);
+        GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
 
     private const string Util = """
         const LIMIT = 200
@@ -578,7 +578,7 @@ public sealed class ModuleTests : TempFolderTest
                 x = digits.N
                 text.hex8(addr(h), x)
             }
-            """, Platform.ByName(target), Path.Combine(Src, "main.grousy"));
+            """, new() { Platform = Platform.ByName(target), SourcePath = Path.Combine(Src, "main.grousy") });
         Assert.Contains("text_digits.DIGITS", r.Symbols.Keys);
     }
 }

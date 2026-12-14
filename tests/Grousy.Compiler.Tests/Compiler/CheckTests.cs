@@ -65,16 +65,16 @@ public sealed class CheckTests : TempFolderTest
         Assert.Empty(result.Errors);
         Assert.Equal(["2:9: 'temp' is never used. Remove it, or start its name with '_' to keep it"], result.Warnings.Select(Line));
 
-        var strict = GrousyCompiler.Check("fn main() {\n    var temp: u8 = 3\n}\n", warnings: WarningMode.AsErrors);
+        var strict = GrousyCompiler.Check("fn main() {\n    var temp: u8 = 3\n}\n", new() { Warnings = WarningMode.AsErrors });
         Assert.False(strict.Ok);
         Assert.Single(strict.Errors);
-        Assert.Empty(GrousyCompiler.Check("fn main() {\n    var temp: u8 = 3\n}\n", warnings: WarningMode.Off).All);
+        Assert.Empty(GrousyCompiler.Check("fn main() {\n    var temp: u8 = 3\n}\n", new() { Warnings = WarningMode.Off }).All);
     }
 
     [Fact]
     public void Max_errors_is_kept()
     {
-        var result = GrousyCompiler.Check("fn main() {\n    a = 1\n    b = 2\n    c = 3\n}\n", maxErrors: 2);
+        var result = GrousyCompiler.Check("fn main() {\n    a = 1\n    b = 2\n    c = 3\n}\n", new() { MaxErrors = 2 });
         Assert.Equal(2, result.Errors.Count);
         Assert.True(result.MoreNotReported);
     }
@@ -101,7 +101,7 @@ public sealed class CheckTests : TempFolderTest
         const string open = "fn size() -> u8 { return 2 }\nfn broken() { nothing = 1 }\n";
         string? OpenFile(string path) => string.Equals(path, modulePath, StringComparison.OrdinalIgnoreCase) ? open : null;
 
-        var result = GrousyCompiler.Check("import shapes\nvar border: u8 @ $D020\nfn main() { border = shapes.size() }\n", sourcePath: MainPath, openFile: OpenFile);
+        var result = GrousyCompiler.Check("import shapes\nvar border: u8 @ $D020\nfn main() { border = shapes.size() }\n", new() { SourcePath = MainPath, OpenFile = OpenFile });
         var error = Assert.Single(result.Errors);
         Assert.Equal(modulePath, error.Pos.File, ignoreCase: true);
         Assert.Equal(2, error.Pos.Line);
@@ -113,7 +113,7 @@ public sealed class CheckTests : TempFolderTest
     {
         var modulePath = Path.Combine(_dir.FullName, "fresh.grousy");
         string? OpenFile(string path) => string.Equals(path, modulePath, StringComparison.OrdinalIgnoreCase) ? "fn one() -> u8 { return 1 }\n" : null;
-        var result = GrousyCompiler.Check("import fresh\nvar border: u8 @ $D020\nfn main() { border = fresh.one() }\n", sourcePath: MainPath, openFile: OpenFile);
+        var result = GrousyCompiler.Check("import fresh\nvar border: u8 @ $D020\nfn main() { border = fresh.one() }\n", new() { SourcePath = MainPath, OpenFile = OpenFile });
         Assert.True(result.Ok, string.Join("\n", result.All.Select(Line)));
     }
 

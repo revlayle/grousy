@@ -139,7 +139,7 @@ internal sealed class Workspace(string libraryDirectory)
             sourcePath = main;
             source = TextOf(main) ?? "";
         }
-        var result = GrousyCompiler.Check(source, platform, sourcePath, LibraryFor(main), openFile: p => Open(Normalize(p))?.Text);
+        var result = GrousyCompiler.Check(source, new() { Platform = platform, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main), OpenFile = p => Open(Normalize(p))?.Text });
         var check = new ProgramCheck(synthetic ? main : sourcePath, synthetic, platform, result);
         string key = Key(main, platform);
         var last = _checks.TryGetValue(key, out var before) ? before.LastOk : null;

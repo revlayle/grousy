@@ -14,7 +14,7 @@ public class Apple2RunTests
         var invflg: u8 @ $32
         """;
 
-    private static RunResult RunApple2(string source) => Runner.Run(GrousyCompiler.Compile(source, Platform.Apple2));
+    private static RunResult RunApple2(string source) => Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2 }));
 
     [Fact]
     public void Cout_prints_at_the_cursor_and_the_screen_rows_are_in_the_apple_iis_order()

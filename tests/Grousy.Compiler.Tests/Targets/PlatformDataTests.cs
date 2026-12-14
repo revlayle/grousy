@@ -33,7 +33,7 @@ public class PlatformDataTests
     public void Data_is_read_only_without_a_cartridge_on_a_platform_with_boards()
     {
         var withBoards = Like(Platform.C64, "c64crt", [Board.Nrom]);
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("data d: [u8; 2] = [1, 2]\nfn main() { asm {\n inc d\n } }", withBoards));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("data d: [u8; 2] = [1, 2]\nfn main() { asm {\n inc d\n } }", new() { Platform = withBoards }));
         Assert.Equal("'d' is data, which is read-only. Declare it with 'var' to change it", e.Description);
     }
 
@@ -47,14 +47,14 @@ public class PlatformDataTests
     public void Data_over_the_startup_code_names_what_is_there(string target, int line, int column, string expected)
     {
         var platform = Platform.ByName(target)!;
-        Expect.Error(() => GrousyCompiler.Compile($"data first: [u8; 3] @ ${platform.LoadAddress:X4} = [1, 2, 3]\nfn main() {{ }}", platform), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile($"data first: [u8; 3] @ ${platform.LoadAddress:X4} = [1, 2, 3]\nfn main() {{ }}", new() { Platform = platform }), line, column, expected);
     }
 
     /// <summary>The cartridge rule is the platform's, whatever its name.</summary>
     [Fact]
     public void A_platform_that_requires_a_cartridge_says_so_by_its_title()
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn main() { }", Like(Platform.Nes, "famicom", cartridgeRequired: true)));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn main() { }", new() { Platform = Like(Platform.Nes, "famicom", cartridgeRequired: true) }));
         Expect.Message(e, 1, 1, "A FAMICOM program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
     }
 }

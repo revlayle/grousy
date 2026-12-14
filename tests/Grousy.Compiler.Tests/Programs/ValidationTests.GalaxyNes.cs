@@ -15,7 +15,7 @@ public partial class ValidationTests
         {
             // Its own main file, which has the memory block (src/nes/main.grousy).
             string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), Platform.ByName("nes")!, sourcePath: path);
+            return GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.ByName("nes")!, SourcePath = path });
         });
 
         /// <summary>Runs Galaxy Stars on the NES with the buttons of pad 1 in each frame, until it returns true or for the number of frames.</summary>

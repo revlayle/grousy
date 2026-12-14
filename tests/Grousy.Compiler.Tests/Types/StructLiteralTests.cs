@@ -202,7 +202,7 @@ public class StructLiteralTests
                 """;
             var path = Path.Combine(dir.FullName, "main.grousy");
             File.WriteAllText(path, main);
-            var result = GrousyCompiler.Compile(main, sourcePath: path);
+            var result = GrousyCompiler.Compile(main, new() { SourcePath = path });
             var file = result.Overlays.Single(o => o.Name == "level1");
             Assert.Equal(0x6000, file.LoadAddress);
             int name = result.Symbols["level1.NAME"];

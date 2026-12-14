@@ -19,7 +19,7 @@ public sealed class ConstFnTests : TempFolderTest
 
     private static CompileError Error(string source) => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source));
 
-    private CompileError ErrorInMain(string source) => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, sourcePath: MainPath));
+    private CompileError ErrorInMain(string source) => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { SourcePath = MainPath }));
 
     /// <summary>C#'s rounding for round(): halves away from zero.</summary>
     private static long Round(double x) => (long)Math.Round(x, MidpointRounding.AwayFromZero);

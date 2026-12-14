@@ -171,7 +171,7 @@ public class NesLibraryTests
     public void The_hello_example_writes_its_text_in_the_nametable()
     {
         var path = AsmTests.FindExample("hello.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Nes, sourcePath: path);
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal("           HELLO NES!", Runner.ScreenText(run)[14]);
@@ -185,7 +185,7 @@ public class NesLibraryTests
     {
         // The done-when example of M27: checked in Mesen too.
         var path = AsmTests.FindExample("scroll.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), Platform.Nes, sourcePath: path);
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
         Assert.Equal(4, program.File[4]);
         Assert.InRange(program.Symbols["art.load"], 0x8000, 0xBFFF);
         Assert.InRange(program.Symbols["motion.update"], 0x8000, 0xBFFF);

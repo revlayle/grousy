@@ -27,13 +27,13 @@ public sealed class EncodingTests : TempFolderTest
     private CompileError Error(string source, params (string Name, string Text)[] modules)
     {
         Write(modules);
-        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, sourcePath: MainPath));
+        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { SourcePath = MainPath }));
     }
 
     private List<string> Warnings(string source, params (string Name, string Text)[] modules)
     {
         Write(modules);
-        return GrousyCompiler.Compile(source, sourcePath: MainPath).Warnings
+        return GrousyCompiler.Compile(source, new() { SourcePath = MainPath }).Warnings
             .Select(w => (Path.GetFileName(w.Pos.File) is "main.grousy" or null ? "" : Path.GetFileName(w.Pos.File) + ":") + $"{w.Pos.Line}: {w.Description}")
             .ToList();
     }
@@ -311,7 +311,7 @@ public sealed class EncodingTests : TempFolderTest
     public void The_statusline_example_writes_its_text_in_its_own_character_set()
     {
         var path = AsmTests.FindExample("statusline.grousy");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         Assert.Empty(program.Warnings);
         // main ends in an endless loop, as on a C64 with its own font.
         var ram = Tools.Runner.Run(program, new Tools.RunOptions { MaxCycles = 300_000 }).Ram.Bytes;

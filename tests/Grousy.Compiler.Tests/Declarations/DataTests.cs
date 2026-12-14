@@ -368,7 +368,7 @@ public class DataTests
         {
             File.WriteAllBytes(Path.Combine(dir.FullName, "empty.bin"), []);
             var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-                "data d = include_bytes(\"empty.bin\")\nfn main() { }", sourcePath: Path.Combine(dir.FullName, "x.grousy")));
+                "data d = include_bytes(\"empty.bin\")\nfn main() { }", new() { SourcePath = Path.Combine(dir.FullName, "x.grousy") }));
             Expect.Message(e, 1, 24, "'empty.bin' is empty. Use a file with at least one byte");
         }
         finally

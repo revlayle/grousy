@@ -76,7 +76,7 @@ public partial class ValidationTests
                     bne .loop
                 }
             }
-            """, null);
+            """);
         var e = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => CheckStickLoopStaysInAPage(result, "main"));
         Assert.Contains("main's loop has a branch to a target outside its labels ($", e.Message);
         Assert.Contains("which the check cannot follow", e.Message);

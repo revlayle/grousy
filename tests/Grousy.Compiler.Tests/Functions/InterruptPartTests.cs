@@ -20,7 +20,7 @@ public sealed class InterruptPartTests : TempFolderTest
         Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, irqEvery: irqEvery);
 
     private CompileError Fail(string source) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, null, Path.Combine(Src, "main.grousy"), Lib));
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib }));
 
     private const string Install = """
         asm {

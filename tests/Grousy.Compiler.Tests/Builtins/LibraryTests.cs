@@ -560,7 +560,7 @@ public class C64LibraryTests
     {
         // Checked in VICE (the commands are in its header): the split runs and the drive's status is printed.
         var path = AsmTests.FindExample("kernal_irq.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         var main = Listing.Instructions(result);
         Assert.Contains("jsr c64.set_kernal_irq", main);
         Assert.Contains("jsr io.drive_status", main);
@@ -625,7 +625,7 @@ public class C64LibraryTests
         // c64.stable(), so every band's color is written on cycle 62 of the line before its first (lines 50 + 24k), in
         // the horizontal blank: after that line's last visible pixel and before the band's first.
         var path = AsmTests.FindExample("raster.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), sourcePath: path);
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
         C64Chips? chips = null;
         var r = Run.Of(result, maxCycles: 7 * (long)C64Chips.FrameCycles, until: run => run.Cpu.Cycles > 6 * (long)C64Chips.FrameCycles,
             bus: b => chips = new C64Chips(b, _ => 0, exact: true));

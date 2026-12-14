@@ -32,7 +32,7 @@ public sealed class PlatformFolderTests : TempFolderTest
         Run.Program(MainText(platform, imports, rest), sourcePath: Path.Combine(Game, relative), libraryDirectory: Lib, platform: platform);
 
     private CompileError Fails(Platform platform, string relative, string imports, string rest) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(MainText(platform, imports, rest), platform, Path.Combine(Game, relative), Lib));
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(MainText(platform, imports, rest), new() { Platform = platform, SourcePath = Path.Combine(Game, relative), LibraryDirectory = Lib }));
 
     /// <summary>The shared modules and two platform folders of spec 2.2's example.</summary>
     private void WriteGame()
