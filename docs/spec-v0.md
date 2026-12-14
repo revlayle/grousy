@@ -28,7 +28,7 @@ Grousy is a programming language for 6502-family processors. It aims to be easy 
 
 - UTF-8 files with the extension `.grousy`.
 - Comments: `// to end of line` and `/* block */`.
-- Doc comments (M28; decision 2026-12-02, question 176; until M28 the compiler keeps `///` before top-level functions, variables, constants and structs and treats the rest as plain comments). `///` lines document the declaration directly after them: no blank line between, though plain `//` lines may be. Any declaration that introduces a name takes one: `const`, `var` and `data` (top-level and local), every kind of `fn`, `struct`, each struct field, and `encoding`. `//!` lines before the file's first declaration other than its `module` line, imports, `memory` block and `default` lines document the module (decision 2026-12-10, question 222: the library's module comments often follow `import` lines). The text is Markdown. In a function's comment, the text before the first tag is its description, then `@param <name> text` for each parameter it documents and `@returns text`; a tag's text runs to the next tag or the end of the comment. Not every parameter needs one. A `///` that documents nothing (before a statement or a blank line, at the end of a block) is a plain comment. Warnings (13): a tag outside a function's comment, an unknown tag, an `@param` that names no parameter or names one twice, and `@returns` on a function that returns nothing. Parameters, `for` variables and asm `.label`s take no doc comment of their own.
+- Doc comments (M28; decision 2026-12-02, question 176; until M28 the compiler keeps `///` before top-level functions, variables, constants and structs and treats the rest as plain comments). `///` lines document the declaration directly after them: no blank line between, though plain `//` lines may be. Any declaration that introduces a name takes one: `const`, `var` and `data` (top-level and local), every kind of `fn`, `struct`, each struct field, and `encoding`. `//!` lines before the file's first declaration other than its `module` line, imports and `default encoding` line document the module (decision 2026-12-10, question 222: the library's module comments often follow `import` lines). The text is Markdown. In a function's comment, the text before the first tag is its description, then `@param <name> text` for each parameter it documents and `@returns text`; a tag's text runs to the next tag or the end of the comment. Not every parameter needs one. A `///` that documents nothing (before a statement or a blank line, at the end of a block) is a plain comment. Warnings (13): a tag outside a function's comment, an unknown tag, an `@param` that names no parameter or names one twice, and `@returns` on a function that returns nothing. Parameters, `for` variables and asm `.label`s take no doc comment of their own.
 - Statements end at a newline or `;`. A `;` is optional at the end of a line, so `x = 1;` and `x = 1` are the same, and an empty statement (`;;`) is ignored. A newline inside `( )` or `[ ]` does not end a statement, so argument lists and tables can span lines; there, elements are separated by `,` only. A `{` or `}` ends that rule: inside braces a newline separates again, which is why struct fields, in a declaration (3.3) or a literal, may be separated by `,` or a newline.
 - A line that ends with a binary operator (`&&`, `||`, `+`, `==`, ...) continues on the next line, since nothing can end there: a long condition is split after `&&`. A line cannot start with a binary operator; that is an error that says to move the operator to the end of the line before. Reason: `-` and `+` are also unary, so `-1 => ...` on the next line of a `match` is a new arm, not a continuation.
 - Where a block must follow (after the header of `fn`, `asm fn`, `interrupt fn`, `if`, `else`, `while`, `for`, `match`, `struct`, `asm`, `memory`), newlines before the `{` are skipped, so a brace may go on its own line (C# style). An `else` may also start the line after the `}`.
@@ -105,7 +105,7 @@ fn main() {
 }
 ```
 
-- **Top-level order is free** (decision 2026-12-12): `import` lines, the `memory` block (8.4), the `default target` and `default encoding` lines and the declarations may come in any order, and names may be used above their declarations. Only a `module` header (below) has a fixed place, the file's first line. Imports at the top is the convention the examples and the library follow.
+- **Top-level order is free** (decision 2026-12-12): `import` lines, the `default encoding` line and the declarations may come in any order, and names may be used above their declarations. Only a `module` header (below) has a fixed place, the file's first line. Imports at the top is the convention the examples and the library follow.
 - `import name` loads a module. It looks for `name.grousy` in, in order: the compiler's `lib/<platform>/` folder (e.g. `lib/c64/`), the compiler's `lib/` folder (the standard library, 10.1), the importing file's own platform folder (below), then the folder of the importing file. The same mechanism splits your own program into files. A module name must match its file name exactly, including case.
 - Everything declared at the top level of a module is used with the module name: `text.put`, `c64.SCREEN`. `.` still means "member of", as for fields and `.lo`/`.hi`. Names in different modules never clash.
 - **`private`** before a declaration (`private var w0: u8`, `private data TABLE ...`, `private fn helper()`, `private const`, `private struct`) makes it usable only inside its own module, including from assembly. Without it, a top-level declaration is public.
@@ -134,7 +134,7 @@ fn main() {
   ```
   - When building for target T, `import video` in a file of `game/` looks for `game/T/video.grousy` before `game/video.grousy`, so `grousy --target nes game/main.grousy` builds with `nes/video.grousy`. A module in both places is allowed: the platform folder's version replaces the shared one on that target, as a library platform folder can replace a general module.
   - **A file in a platform folder imports as if it were in the folder above.** `nes/video.grousy` finds `nes/tiles.grousy` through the platform step and the shared `score.grousy` through the plain one; there is no `nes/nes/`. The same holds for a main file in a platform folder (`grousy --target nes game/nes/main.grousy`).
-  - **Targets with different memory layouts have a main file each** (decision 2026-11-30). Only the main file may have a `memory` block (8.4) and place modules in overlays or banks (8.5), and it cannot be imported. So the program goes in a shared module, and a small main file for each layout calls it: `main.grousy` for the targets that use the default layout, and one in the platform folder of each other target, which the build command names.
+  - **Targets that place modules differently have a main file each** (decisions 2026-11-30, 2026-12-14). Only the main file may place modules in overlays or banks (8.5), and it cannot be imported. So the program goes in a shared module, and a small main file for each placement calls it: `main.grousy` for the targets that place nothing, and one in the platform folder of each other target, which its build in the project file names (12.4). Targets that differ only in their memory maps share a main file, since the map is the build's (8.4).
   - **Another platform's folder is never searched.** When only `game/atari/video.grousy` exists in a NES build, the import is an error naming the platform: "'video' is a module for the atari platform (game/atari/video.grousy); this program is compiled for nes. Add nes/video.grousy, or remove the import". A main file in another platform's folder is an error too.
   - Shared code that imports a library platform module (`import c64`) fails on the other targets with the existing error (above), so the compiler keeps machine code out of shared modules on every target but its own. A function the shared code calls and a platform folder's module lacks is the ordinary "not declared" error, in a build for that target: build every target the program supports.
   - The module's name is its file name, wherever it was found (`video.draw_tile`), so labels, listings, `.lines`, `--json` and the language server name it as any other module; messages give the file's path.
@@ -674,55 +674,56 @@ The hardware stack is used only for return addresses, interrupt entry, and tempo
 
 ### 8.4 Memory layout
 
-The platform gives a default memory map (12.2). The main file may declare what it changes in one `memory` block, anywhere at its top level (2.2); by convention it follows the imports and the constants its ranges use, though its ranges may use constants declared anywhere. Only the main file may have one, since it describes the whole program.
+The platform gives a default memory map (12.2). A build declares what it changes in its `memory` object, in the project file (12.4; decision 2026-12-14, "Project files"). The map describes the whole program, so it belongs to the build, not to a source file: two builds of one main file may have different maps.
 
-```
-memory {
-    $0801..=$1FFF  program
-    $2000..=$3FFF  reserved              // VIC bank 0: sprites, character set
-    $4000..=$9FFF  program
-    $C000..=$CFFF  region buffers
-    $D000..=$DFFF  volatile
-    $FB..=$FE      zeropage
+```jsonc
+"memory": {
+  "program":  [ "$0801..=$1FFF", "$4000..=$9FFF" ],
+  "reserved": [ "$2000..=$3FFF" ],                  // VIC bank 0: sprites, character set
+  "regions":  { "buffers": "$C000..=$CFFF" },
+  "volatile": [ "$D000..=$DFFF" ],
+  "zeropage": [ "$FB..=$FE" ]
 }
 ```
 
-Each line is an inclusive range of constant expressions (constants from imported modules may be used) and a kind:
+Each field is a kind. The kinds without a name hold a list of ranges; the kinds that `@ name` points at hold an object from each name to its range. Every field is optional:
 
-| Kind | Meaning |
+| Field | Meaning |
 |---|---|
 | `program` | Code, `data` and variables |
 | `zeropage` | Zero-page bytes the compiler may allocate (8.2) |
 | `reserved` | The compiler places nothing here, except what the program puts there with `@` |
-| `region name` | Placed only on request: `var map: [u8; 2048] @ buffers`, also for `data`. `@` stays a location |
+| `regions` | Placed only on request: `var map: [u8; 2048] @ buffers`, also for `data`. `@` stays a location |
 | `volatile` | Volatile memory (4), in addition to the platform's volatile areas |
-| `overlay name` | An overlay area (8.5) |
-| `bank name` | A bank area: a window in which one of several banks of a cartridge's ROM is visible at a time (8.5, 14.1) |
-| `chr name` | NES only: CHR ROM, the tile memory the PPU reads; its range is in the PPU's addresses, not the CPU's (12.2) |
+| `overlays` | Overlay areas (8.5) |
+| `banks` | Bank areas: windows in each of which one of several banks of a cartridge's ROM is visible at a time (8.5, 14.1) |
+| `chr` | NES only: CHR ROM, the tile memory the PPU reads; its range is in the PPU's addresses, not the CPU's (12.2) |
 
-Each line is a range, a kind, and a name when the kind takes one (the kinds that `@ name` points at). A kind may be platform-specific, like `chr`; the board (below) lists which it accepts, and another target's kind is an error.
+A platform's own map (`platform.json`, roadmap "Platform packages") uses the same fields, and two more that only a platform may use: `rom`, ROM as the machine starts, and `ram`, the NES's variable RAM. In a build they are errors, as `chr` is off the NES. A kind may be platform-specific, like `chr`; the board (below) lists which it accepts, and another target's kind is an error.
 
-- **Cartridge images.** A line `cartridge board option...`, before the ranges and at most once, means the build is a cartridge image for that board instead of the platform's disk file. The board name and its options are platform-specific: 12.2 lists, for each platform, the boards it supports, the options each takes, the output format, the startup code, the board's fixed and bank areas, and the library module that selects banks. On the NES the line is required, since every NES program is a cartridge (`cartridge uxrom vertical`); elsewhere it is optional. A board or option the target does not have is an error that lists the target's boards or the board's options. Settled 2026-11-14 for every platform; built for the NES in M27. The C64's and the Atari's boards are settled 2026-12-13 (12.2) and built in the roadmap's "Cartridges 1" and "Cartridges 2".
-- **Replacing or adding.** If the block has any `program` line, the `program` lines replace the platform's program and variable areas; the same for `zeropage` lines and the platform's free zero page. The other kinds add to the platform's map and take their range out of any program area and out of the free zero page. A block with only `reserved` lines keeps the platform's areas.
+- **A range** is a string, `"start..=end"`, inclusive. In a build, `start` and `end` are constant expressions read as at the top level of the build's main file: literals, the main file's constants, and the constants of modules the program imports as `module.NAME` (`"player_api.CODE_FIRST - 2..=player_api.CODE_LAST"`, 12.3). An error in a range is reported at its place in the project file. In `platform.json` a range is two `$` hex literals.
+- **Cartridge images.** A build's `cartridge` field, `{ "board": "uxrom", "options": ["vertical"] }`, means the build is a cartridge image for that board instead of the platform's disk file. The board name and its options are platform-specific: 12.2 lists, for each platform, the boards it supports, the options each takes, the output format, the startup code, the board's fixed and bank areas, and the library module that selects banks. On the NES the field is required, since every NES program is a cartridge; elsewhere it is optional. A board or option the target does not have is an error that lists the target's boards or the board's options. Settled 2026-11-14 for every platform; built for the NES in M27. The C64's and the Atari's boards are settled 2026-12-13 (12.2) and built in the roadmap's "Cartridges 1" and "Cartridges 2".
+- **Replacing or adding.** If the build has any `program` range, the `program` ranges replace the platform's program and variable areas; the same for `zeropage` ranges and the platform's free zero page. The other kinds add to the platform's map and take their range out of any program area and out of the free zero page. A map with only `reserved` ranges keeps the platform's areas.
 - **Functions are placed whole.** A function never crosses from one area into another; the compiler never inserts a `jmp` to continue it elsewhere. Code that does not fit gives an error that lists the areas and what is in them.
 - Ranges may not overlap, except that a `volatile` range may lie in any other kind.
-- **Several `program` areas:** code and initialized `data` fill the areas in order; the variables, as one block, go in the first area that has room after its code (on the NES's `mmc1` board, one block in each of its two memories, 12.2). `@ region` places a variable elsewhere.
-- **Zero page** is allocated in order through the `zeropage` ranges: a `memory` block's ranges in address order, a platform's own ranges in the order its description in 12.2 lists them (the Apple II fills `$50–$FF` first). A variable the program requires in zero page that would cross the gap between two ranges is an error; one the compiler chose for zero page goes to RAM instead, and a required one that does not fit moves the compiler's choices placed before it to RAM, so the error comes only when the required variables themselves reach the gap (decision 2026-11-13, question 140).
-- A region name may not be the name of a constant or other symbol of the main file; that is an error, so `@ name` has one meaning. Regions are declared only in the main file, with the block; a declaration in any imported module may be placed in one by name (`noinit var buf: [u8; 16] @ buffers`, `data font @ tiles` in a font module). A region name that a module uses after `@` may not also be the name of a symbol of that module; that is an error too.
-- `memory`, the kinds above, `cartridge` and the boards' names and options are words only inside the block, not reserved words.
+- **Several `program` areas:** code and initialized `data` fill the areas in the list's order; the variables, as one block, go in the first area that has room after its code (on the NES's `mmc1` board, one block in each of its two memories, 12.2). `@ region` places a variable elsewhere.
+- **Zero page** is allocated in order through the `zeropage` ranges: a build's ranges in address order, a platform's own ranges in the order its description in 12.2 lists them (the Apple II fills `$50–$FF` first). A variable the program requires in zero page that would cross the gap between two ranges is an error; one the compiler chose for zero page goes to RAM instead, and a required one that does not fit moves the compiler's choices placed before it to RAM, so the error comes only when the required variables themselves reach the gap (decision 2026-11-13, question 140).
+- A region, overlay, bank or chr name may not be the name of a constant or other symbol of the main file; that is an error, so `@ name` has one meaning. Names are unique across the four kinds. A declaration in any module may be placed in a region by name (`noinit var buf: [u8; 16] @ buffers`, `data font @ tiles` in a font module). A region name that a module uses after `@` may not also be the name of a symbol of that module; that is an error too.
 - A program with `main` starts at the platform's code start (C64: `$0801`, with the BASIC line), so its first `program` area must begin there.
 
 **`data` at a fixed address**: `data sprite @ $2000 = [...]` places the bytes there, in a `program` or `reserved` area (the usual case: VIC graphics in a reserved range), or, for a module placed in an overlay area, in that area (8.5). The program file covers every byte from its lowest to its highest used address, so a gap between areas is filled with zeros and makes the file longer; the report shows the file size.
 
 ### 8.5 Overlays
 
-An overlay is a set of modules that is loaded into an overlay area when the program needs it, e.g. one level of a game from disk. Overlays in the same area replace each other. The main file places a module with `@` on its import:
+An overlay is a set of modules that is loaded into an overlay area when the program needs it, e.g. one level of a game from disk. Overlays in the same area replace each other. The build declares the area (8.4) and the main file places a module with `@` on its import:
 
-```
-memory {
-    $0801..=$5FFF  program
-    $6000..=$7FFF  overlay levels
+```jsonc
+"memory": {
+  "program":  [ "$0801..=$5FFF" ],
+  "overlays": { "levels": "$6000..=$7FFF" }
 }
+```
+```
 import level1 @ levels
 import level2 @ levels
 ```
@@ -775,12 +776,12 @@ import level2 @ levels
   - Several modules in one area may implement the same interface: their tables are at the same addresses, which is allowed since they are never loaded together. In a bank area they must be in different banks: two in one bank would put two tables on the same bytes, an error that names both and says to put them in different banks. A module may implement several interfaces, `implements a, b`, if their routines do not overlap.
   - Errors: `implements` on a module not placed in an overlay or bank (a resident program uses `export ... @ address`, 12.3); an interface routine or `volatile` variable outside the module's area; tables of two interfaces overlapping; an interface module with no routines at a fixed address ("'c64' has no routines at a fixed address to implement"); an interface module placed in an overlay or bank area, reported at the name after `implements` ("'api' is placed in the overlay area 'lv'; an interface must be resident. Remove '@ lv' from its import").
   - `implements` is a reserved word.
-- **Bank switching** (14.1) uses the same model, with a bank area switched in by the cartridge's board (the mapper) instead of loaded from disk: modules are placed on their import, a call into a bank is a plain `jsr`, the program selects the bank through the platform library, and `implements` works the same way. Syntax (decision 2026-11-14):
+- **Bank switching** (14.1) uses the same model, with a bank area switched in by the cartridge's board (the mapper) instead of loaded from disk: modules are placed on their import, a call into a bank is a plain `jsr`, the program selects the bank through the platform library, and `implements` works the same way. Syntax (decision 2026-11-14; the build's part in its project file since 2026-12-14):
+  ```jsonc
+  "cartridge": { "board": "uxrom", "options": [ "vertical" ] },
+  "memory":    { "banks": { "levels": "$8000..=$BFFF" } }
   ```
-  memory {
-      cartridge uxrom vertical
-      $8000..=$BFFF  bank levels
-  }
+  ```
   import uxrom
   import level1 @ levels[0]
   import level2 @ levels[1]
@@ -792,7 +793,7 @@ import level2 @ levels
   - Modules with the same number share the bank. The compiler chooses their order inside it; the report lists them by import. They are visible together, so they may call each other and use each other's `data`; calls and data uses between different banks of one area are errors, as between overlays of one area.
   - An import that places a module in a bank is never warned as unused (13): it is how a module that only other modules of the bank use gets into the bank (`import music @ levels[1]`, used by `level2`). The same holds for an import that places a module in an overlay (decision 2026-11-30).
   - A placed module's global variables go in RAM, as for any module; a ROM bank cannot hold them. They have initial values set by the startup code, as resident globals do, since a bank is never loaded.
-  - The number of banks follows from the highest number used and the board's fixed banks, rounded up to what the board allows; unused banks are filled with `$FF`. Errors: a number outside the board's range; the number of a fixed bank; a bank whose modules do not fit (listing the modules and their sizes); a `bank` line on a board that has no bank area at those addresses.
+  - The number of banks follows from the highest number used and the board's fixed banks, rounded up to what the board allows; unused banks are filled with `$FF`. Errors: a number outside the board's range; the number of a fixed bank; a bank whose modules do not fit (listing the modules and their sizes); a `banks` area on a board that has no bank area at those addresses.
   - The bank number is on the import only. There is no `@ area[n]` on single functions or `data` (decision 2026-11-12): a binary file goes in a bank through a module that holds its `data` line (`data song = include_bytes("song.bin")`).
   - Selecting a bank is a function of the board's library module (`uxrom`, in `lib/nes/`, 2.2), one module per board, since boards switch banks differently and each routine shows its own cost (rule 1).
 
@@ -1322,9 +1323,7 @@ These are the intended translations. The optimizer may produce something shorter
 
 A platform description gives: CPU variant, free zero-page ranges, RAM ranges for variables, volatile areas (4), code start address, output file format, startup code, and the default character encoding (2.1), if it has one.
 
-**The build names its target** (decision 2026-11-12): `grousy --target c64 game.grousy`, and the same for `grousy run` and `grousy bench`. Once a second platform exists (M25) the switch is required; until then every build is for the C64. The target decides the platform's library modules (2.2) and the default encoding.
-
-**A main file may name its default target** (M28a; decision 2026-12-10): `default target nes`, anywhere at the top level of the main file (2.2), at most one such line. A build with no `--target` builds for it; `--target` overrides it with any platform, so the line does not limit which targets the program builds for. With neither, the build is an error, as before. `target` is a word only after `default`, so `var target: u8` stays a name. Errors: the line in a module ("Only the main file can name the default target. Move the line to the main file"), a second line, and an unknown platform name (the message lists the platforms). The language server reads it too (13).
+**The build names its target** (decisions 2026-11-12, 2026-12-14): in the project file (12.4), or with `--target` for a file that no build of a project names (`grousy --target c64 game.grousy`), and the same for `grousy run`; `grousy bench` takes `--target`. The target decides the platform's library modules (2.2) and the default encoding. The `default target` line (M28a; decision 2026-12-10) is replaced by the project file's `default` and its builds' targets, and goes with the `memory` block (12.4).
 
 **C64 (first platform)**
 
@@ -1347,7 +1346,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
   | `$028D–$028E` | shift/Commodore/Ctrl key flags |
   | `$D000–$DFFF` | VIC, SID, color RAM, CIAs, cartridge I/O |
 - Default encoding: `petscii` (2.1).
-- **Cartridges** (decision 2026-12-13; roadmap "Cartridges 1" and "Cartridges 2"). A `cartridge` line (8.4) builds a `.crt` image (VICE's format: a 64-byte header with the hardware type and the EXROM and GAME lines, then one CHIP packet per ROM bank) instead of the `.prg`. The boards are the ones new software is published on:
+- **Cartridges** (decision 2026-12-13; roadmap "Cartridges 1" and "Cartridges 2"). A build's `cartridge` (8.4) builds a `.crt` image (VICE's format: a 64-byte header with the hardware type and the EXROM and GAME lines, then one CHIP packet per ROM bank) instead of the `.prg`. The boards are the ones new software is published on:
 
   | Board | ROM | Resident program | Selecting a bank | `.crt` type |
   |---|---|---|---|---|
@@ -1365,7 +1364,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 **Atari 8-bit (M25)**
 
 - CPU: `nmos6502`. Output: `.xex`, a series of load segments, one per used area, so gaps between areas are not padded as in a `.prg`; a last segment sets the run address (`RUNAD`, `$02E0`) to the startup code.
-- Code start: `$2000`, above DOS 2.5 and most other DOSes. Variables: RAM after the program up to `$BC1F`, below the display list and screen the OS sets up for its 40-column text screen (`RAMTOP` `$C0`). A program with its own display list and screen elsewhere takes that space back in its `memory` block.
+- Code start: `$2000`, above DOS 2.5 and most other DOSes. Variables: RAM after the program up to `$BC1F`, below the display list and screen the OS sets up for its 40-column text screen (`RAMTOP` `$C0`). A program with its own display list and screen elsewhere takes that space back in its build's map.
 - Free zero page: `$80–$FF`. BASIC is out, and the OS's floating-point routines (`$D4–$FF`) are never called: Grousy's floats are a library (10.1).
 - Startup: zero globals, copy initialized data, call `main`. When `main` returns, the program stops in an endless loop, as on the C64; `atari.exit()` returns to DOS.
 - Default encoding: `atascii`; `atari_screen` gives the screen's internal codes (2.1).
@@ -1387,9 +1386,9 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 
   The rest of the OS's zero page (`$00–$7F`) and page 3 (I/O control blocks) are ordinary memory: the OS changes them only inside a call, and a call to a routine at a fixed address makes the optimizer forget what it holds (4).
 - **Interrupts need no language change** (6.3). A display-list interrupt is a plain `interrupt fn`: the OS's NMI code jumps through `VDSLST` with only the CPU's push. `atari.set_dli(handler)` writes `VDSLST` while DLIs are off, then sets `NMIEN` to `$C0`. For the vertical blank the OS pushes A, X and Y before jumping through its vector, so, as with the C64's `set_kernal_irq`, a library stub pulls them and jumps to the `interrupt fn`, whose `rti` then does what `jmp XITVBV` would. `atari.set_vbi(handler)` sets the deferred vector (`VVBLKD`) through `SETVBV`, after the OS's frame work (shadow registers, clock, attract); `atari.set_vbi_immediate(handler)` sets the immediate vector (`VVBLKI`), and the OS's frame work then does not run, so shadow registers are no longer copied to the chips. An immediate handler that continues into the OS (`jmp SYSVBV`) is written in assembly.
-- Machines with 16 KB (an unexpanded 400, the 600XL) are reached through the `memory` block (8.4), e.g. `$2000..=$3BFF program`; there is no separate target.
+- Machines with 16 KB (an unexpanded 400, the 600XL) are reached through the build's map (8.4), e.g. `"program": [ "$2000..=$3BFF" ]`; there is no separate target.
 - Not in M25: the 130XE's extra 64 KB (four 16 KB banks at `$4000–$7FFF`, selected through PORTB), which follows the bank model of 14.1 (roadmap, Not scheduled).
-- **Cartridges** (decision 2026-12-13; roadmap "Cartridges 1" and "Cartridges 2"). A `cartridge` line (8.4) builds a `.car` image (a 16-byte header: `CART`, the type and the checksum of the data, as 32-bit big-endian numbers; then the ROM, banks in order) instead of the `.xex`. A left cartridge, on every model:
+- **Cartridges** (decision 2026-12-13; roadmap "Cartridges 1" and "Cartridges 2"). A build's `cartridge` (8.4) builds a `.car` image (a 16-byte header: `CART`, the type and the checksum of the data, as 32-bit big-endian numbers; then the ROM, banks in order) instead of the `.xex`. A left cartridge, on every model:
 
   | Board | ROM | Resident program | Selecting a bank | `.car` type |
   |---|---|---|---|---|
@@ -1407,8 +1406,8 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 **Apple II (M26)** (decision 2026-11-13)
 
 - One target, `--target apple2`, for every Apple II with 64 KB under ProDOS 8: a II+ with a language card, the IIe, IIc and IIgs. CPU: `nmos6502`; the 65C02 of the enhanced IIe and the IIc runs it.
-- Output: a ProDOS system file (`.system`; type `$FF`, loaded and started at `$2000`). It holds one block: the program's areas in order, with no gaps. When the `memory` block places areas elsewhere (`$0800–$1FFF`, or above the hi-res pages), the startup code first copies each area from the file to its place, as it copies initialized data, so the file is not padded over the hi-res pages. The compiler gives an error when the loaded block would go past `$BEFF`.
-- Code start: `$2000`. Variables: RAM after the program up to `$BEFF`; page `$BF` is ProDOS's global page. The default layout covers hi-res page 1 (`$2000–$3FFF`), so a program that uses hi-res graphics writes a `memory` block (the guide shows one).
+- Output: a ProDOS system file (`.system`; type `$FF`, loaded and started at `$2000`). It holds one block: the program's areas in order, with no gaps. When the build's map places areas elsewhere (`$0800–$1FFF`, or above the hi-res pages), the startup code first copies each area from the file to its place, as it copies initialized data, so the file is not padded over the hi-res pages. The compiler gives an error when the loaded block would go past `$BEFF`.
+- Code start: `$2000`. Variables: RAM after the program up to `$BEFF`; page `$BF` is ProDOS's global page. The default layout covers hi-res page 1 (`$2000–$3FFF`), so a program that uses hi-res graphics gives its build a map (the guide shows one).
 - Free zero page: `$50–$FF`, then `$00–$1F`, filled in that order (8.4), so a program meets the gap only after 176 bytes. The program never returns to BASIC, so Applesoft's bytes are free. Not free: `$20–$39` (the monitor's text window, cursor and I/O hooks, used by COUT), `$3A–$3F` (ProDOS's disk drivers, not restored), `$40–$4E` (the MLI, restored after each call) and `$4E–$4F` (KEYIN's random seed). AppleWin showed `$00–$1F` kept through COUT, HOME, scrolling and MLI calls on the IIe and the II+.
 - The file starts with the run of bytes that holds the start address (ProDOS starts at the file's first byte; a run that holds it further in is split there), then the other runs by address. The startup code's copying loops cost 16 bytes per moved run, 2 for Y, 16 for each loop a count needs (whole pages, the rest) and 3 for a jmp; nothing in the default layout. A copy that would overwrite the copying code, or a run not yet copied, is an error. If the copies have not settled after 4 assemblies (the code's size changes the counts), both loops are emitted with a run-time test of each count.
 - Startup: move the areas into place (this runs from the file at `$2000`, before anything else is in place); set up 40-column text, page 1, full window, with the ROM's input and output hooks (when CSWH, `$37`, is `$C3`, the 80-column firmware is on and `$95` is printed through COUT first, which turns it off); point the reset vector (`$3F2`, with its power-up byte) at a routine that closes files and quits; then zero globals, copy initialized data and call `main`. When `main` returns, the program stops in an endless loop, as on the other targets; `apple2.exit()` closes all files, invalidates the power-up byte and makes the MLI's QUIT call. The startup code leaves ProDOS's system bit map as it is, and so does `io` (10.1). When the program imports `io`, the startup code also sets the prefix to the program's folder, from the path at `$0280`, if the launcher left it empty, so `io`'s partial names find files next to the program; the report counts these bytes under `io` (decision 2026-11-13, question 150). ProDOS's boot and Bitsy Bye set the prefix themselves, so the code acts only under a launcher that leaves it empty. A program without `io` gets no such code; one that calls `apple2.mli` with partial names handles an empty prefix itself.
@@ -1422,7 +1421,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 
 **NES (M27)** (decisions 2026-11-14)
 
-- CPU: `ricoh2a03`. Every NES program is a cartridge image, so its `memory` block names the board (8.4).
+- CPU: `ricoh2a03`. Every NES program is a cartridge image, so its build names the board (8.4).
 - **Memory map** (decision 2026-11-14):
 
   | Area | Range | Notes |
@@ -1436,7 +1435,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
   ROM holds no variables: a global with an initial value keeps the value in ROM, and the startup code copies it to RAM, as initialized data is copied on the other targets.
 - **Startup** (the reset vector, the compiler's): `sei`, `cld`, stack pointer `$FF`, PPU NMI and rendering off (`$2000` and `$2001`: after a reset, unlike a power-on, rendering may be on and the RAM clearing would show), APU frame IRQ and DMC IRQ off; on `uxrom`, select bank 0 (`mmc1`'s setup is below); wait for two vblanks (the PPU ignores writes for about two frames after power-on), clearing RAM `$0000–$07FF` between them; copy initial values; call `main`. When `main` returns, the program stops in an endless loop; the NMI handler keeps running. `data` at `$FFFC` is an error that says the startup owns reset and the program starts in `main`. A NES program without `main` is an error (12.3).
 - **Output:** a `.nes` file: a 16-byte iNES 1.0 header (mapper number, PRG size in 16 KB units, CHR size in 8 KB units, 0 for CHR RAM, the mirroring bit), then PRG ROM (banks in order, the fixed bank last), then CHR ROM. One build, one file; banks make no files of their own. Unused PRG bytes are `$FF`, the value of erased ROM: unused banks, and gaps inside NROM's ROM and inside banks (the zeros of 8.4 are for program files that are loaded). On `mmc1` the last 16 bytes of every bank, unused banks included, are the compiler's (below).
-- **`memory` lines:** `reserved` and `region` lines take their range out of ROM or RAM as on other targets. A `program` line is an error: the board gives the code areas (ROM) and the variables are in RAM, so the line would have no meaning (decision 2026-11-14).
+- **The build's map:** `reserved` and `regions` ranges take their range out of ROM or RAM as on other targets. A `program` range is an error: the board gives the code areas (ROM) and the variables are in RAM, so the line would have no meaning (decision 2026-11-14).
 - Default encoding: none (2.1); a NES program declares one.
 - **`lib/nes`** (decision 2026-11-14): the `nes`, `uxrom` and `mmc1` modules (10.1): register structs for the PPU and APU with bit constants, OAM DMA and the controller ports, a sprite buffer `@ align(256)`, the frame loop through the `nes.vblank()` part (6.3) the program calls from its own NMI handler, PPU memory writes (also to load CHR RAM on `uxrom` and `mmc1`), and the controllers. Not in M27: sound, text helpers, and the DMC's interference with controller reads.
 - **`grousy run`** models PPU memory, not pixels: writes through `$2006`/`$2007` go to a 16 KB PPU memory and OAM DMA to a 256-byte OAM, which tests check and `grousy run` dumps (a nametable as text, as the C64 screen). `$2002`'s vblank flag is set at the start of each frame and cleared by a read or at the end of vblank, 2,273 cycles later, as on the NES; with bit 7 of `$2000` set an NMI fires every 29,781 cycles (one NTSC frame), and setting that bit while the flag is set raises an NMI at once. `$2006` takes the high byte, then the low byte, and changes the address on the second write. A `brk` runs the program's IRQ handler when the program sets the IRQ vector, and otherwise stops the run (on the C64, Atari and Apple II, run without their ROMs, `brk` always stops it). The controllers read as no buttons, or as a test scripts them per frame. Writes to the UxROM latch switch the bank seen at `$8000`. For MMC1 the shift register, the PRG modes, the mirroring and the RAM with its enable bits are modelled. Not modelled: CHR banks, rendering, sprite 0 hits, sprite overflow, sound, other timing within a frame; graphics are checked in Mesen.
@@ -1452,26 +1451,26 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
   - **UxROM's size follows from the highest bank number used**, with the fixed bank, rounded up to a power of two: up to 8 banks (128 KB, UNROM) or 16 (256 KB, UOROM). More than 16 is an error.
   - **UxROM's bus conflicts:** the board's latch sees the ROM's byte at the written address as well as the CPU's, so `uxrom.select(n)` writes `n` into a 16-byte table of the values 0-15 in the fixed bank.
   - **The mirroring option is required on every board.** On `nrom` and `uxrom` the board's wiring fixes the mirroring; on `mmc1` the startup sets it.
-  - **`mmc1`** (decisions 2026-11-22, 2026-11-30) is for a program whose variables do not fit in the NES's 2 KB. It has UxROM's layout and `memory` lines, and its size follows from the highest bank used, with the fixed bank, at most 16 banks (256 KB). There is no battery. The output is iNES 1.0, mapper 1. Not planned yet: CHR banks, mirroring set at run time, saves.
+  - **`mmc1`** (decisions 2026-11-22, 2026-11-30) is for a program whose variables do not fit in the NES's 2 KB. It has UxROM's layout and map, and its size follows from the highest bank used, with the fixed bank, at most 16 banks (256 KB). There is no battery. The output is iNES 1.0, mapper 1. Not planned yet: CHR banks, mirroring set at run time, saves.
     - **Variables in two memories.** Both memories cost the same cycles. Outside zero page, if all the variables fit in `$0200–$07FF`, they go there. Otherwise all the functions' frames go there as one unit, or in `$6000–$7FFF` if that unit does not fit; then each global, in order, goes in `$0200–$07FF` if it still fits, and in `$6000–$7FFF` if not. No variable is split, and each memory takes one block, in its first part with room. "Fits" counts alignment and the placing of arrays so that reads through an index register do not cross a page, so such arrays may use `$6000–$7FFF` although they would fit in `$0200–$07FF` one after another. If the layout with that placing does not fit in the two memories, or meets a fixed-address variable, it is made again without the placing, for all variables. Taking the globals in order can fail where another split would fit; a fixed address or a `region` (8.4) puts a variable where the program wants it.
-    - **The end of every bank.** MMC1's state at power-on is not known, so any bank may be at `$C000` at reset. The last 16 bytes of every bank, unused banks included, are the compiler's: a 10-byte stub (`$FFF0–$FFF9` in the fixed bank: `sei`, `ldx #$FF`, `stx $8000`, a `jmp` to the startup code, and an `rti`), then the three vectors. Reset points to the stub in every bank. The program's NMI and IRQ vectors are in the fixed bank only; in the others both point to the stub's `rti`. So a module may use `$8000–$BFEF` (16,368 bytes) of its bank. The `bank` line is still `$8000..=$BFFF`, the board's window; the report, and errors about a module's place or size, give the smaller area. `data` on the stub is an error that names it.
+    - **The end of every bank.** MMC1's state at power-on is not known, so any bank may be at `$C000` at reset. The last 16 bytes of every bank, unused banks included, are the compiler's: a 10-byte stub (`$FFF0–$FFF9` in the fixed bank: `sei`, `ldx #$FF`, `stx $8000`, a `jmp` to the startup code, and an `rti`), then the three vectors. Reset points to the stub in every bank. The program's NMI and IRQ vectors are in the fixed bank only; in the others both point to the stub's `rti`. So a module may use `$8000–$BFEF` (16,368 bytes) of its bank. The `banks` range is still `$8000..=$BFFF`, the board's window; the report, and errors about a module's place or size, give the smaller area. `data` on the stub is an error that names it.
     - **Startup.** The stub's write resets the shift register and fixes the last bank at `$C000`. The startup code then sets PRG mode 3 (the last bank fixed), 8 KB CHR, the mirroring, CHR bank 0, and PRG bank 0 with the RAM on. The rest is the NES startup above, which also clears `$6000–$7FFF`.
     - **Selecting a bank** is `mmc1.select(n)`, five writes to the shift register. An interrupt that selects a bank between the writes would break the switch, so a handler that reaches `select` is an error, "Select banks in main only". The handlers are 8.1's interrupt roots (also an `interrupt fn` of the main file that nothing installs) and an `asm fn` that a vector names. The calls followed include those through inline functions, parts (6.3), interfaces (8.5), and `jsr` and `jmp` in assembly. The error is at the handler's declaration and names the calls (`frame -> tick -> mmc1.select`). For a vector that names `mmc1.select` itself, it is at the vector's `data` line and names the vector (decision 2026-12-01; roadmap "NES messages"): "The vector 'irq_vector' names 'mmc1.select', and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only". **The check does not follow calls through an address** (6.5): keeping `select` out of such calls in a handler is the program's responsibility.
-- **Tile data (CHR)** (decision 2026-11-14). On `nrom`, the program declares the CHR ROM in its `memory` block, with a name of its choice, and places `data` there:
+- **Tile data (CHR)** (decision 2026-11-14). On `nrom`, the build declares the CHR ROM in its map, with a name of its choice, and the program places `data` there:
+  ```jsonc
+  "cartridge": { "board": "nrom", "options": [ "vertical" ] },
+  "memory":    { "chr": { "tiles": "$0000..=$1FFF" } }
   ```
-  memory {
-      cartridge nrom vertical
-      $0000..=$1FFF  chr tiles
-  }
+  ```
   data bg   @ tiles         = include_bytes("bg.chr")    // in order, from the start
   data font @ tiles + $1000 = include_bytes("font.chr")  // 4 KB after the start
   ```
-  - The range is in the PPU's addresses, so it does not take CPU memory. `nrom` allows `$0000..=$1FFF` or part of it; at most one `chr` line. The bytes go in the image's CHR ROM; bytes no `data` covers are zero. Without a `chr` line the CHR ROM is all zeros.
+  - The range is in the PPU's addresses, so it does not take CPU memory. `nrom` allows `$0000..=$1FFF` or part of it; at most one `chr` area. The bytes go in the image's CHR ROM; bytes no `data` covers are zero. Without a `chr` area the CHR ROM is all zeros.
   - `@ name` places `data` in order from the area's start, `@ name + offset` at that offset from it, as in any region (4). With the range starting at `$0000`, the offset is also the PPU address.
   - Any `data` initializer works: lists, `[expr for i in range]`, `const fn` results, `include_bytes`. A tile is 16 bytes (bitplane 0, then bitplane 1).
   - Only `data` may be placed there: no code, no `var`. The CPU cannot read it, so code may use only `addr(x)` (its PPU address, a `u16`) and `len(x)`; `x[i]` or a pointer to it is an error.
   - Errors: data past the area, overlapping data, an address outside the area.
-  - On `uxrom` and `mmc1` the tiles are in CHR RAM, empty at power-on: they are ordinary `data` in PRG ROM, which the program copies to the PPU (a library routine, 10.1). A `chr` line is an error there that says so.
+  - On `uxrom` and `mmc1` the tiles are in CHR RAM, empty at power-on: they are ordinary `data` in PRG ROM, which the program copies to the PPU (a library routine, 10.1). A `chr` area is an error there that says so.
 - **Interrupt vectors** (decision 2026-11-14). The 6502 takes the NMI, reset and IRQ handlers' addresses from `$FFFA`, `$FFFC` and `$FFFE`. On the NES these are the cartridge's own ROM (on `uxrom` and `mmc1`, its fixed bank), so the program sets them when the image is built, with `data`; there is no run-time installation:
   ```
   interrupt fn frame() { ... }
@@ -1496,11 +1495,11 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 
 A main file with no `fn main()` and an `export` line builds a binary that another program loads and calls, such as a music player or a disk loader. It may be called by a Grousy program or by code written any other way.
 
+```jsonc
+"player": { "target": "c64", "main": "player.grousy",
+            "memory": { "program": [ "$C000..=$CFFF" ], "zeropage": [ "$FB..=$FE" ] } }
 ```
-memory {
-    $C000..=$CFFF  program
-    $FB..=$FE      zeropage
-}
+```
 export init, play, stop
 ```
 
@@ -1508,16 +1507,57 @@ export init, play, stop
 - **Exported functions** are functions of the main file with register parameters only (as for `addr(f)`, 6.5), since the caller cannot write their frames. Return values follow 6.1.
 - **One root.** `setup` and the exports count as one root (8.1): their frames may share memory, and they may share private variables. The host must call one entry at a time, never an entry from an interrupt while another entry is running. The compiler cannot check this; the developer guide documents it. An `interrupt fn` in the binary is a separate root as usual.
 - **Output:** a `.prg` loading at the start of the first `program` area, with no BASIC line.
-- **Interface module.** The compiler also writes `name_api.grousy` (for `player.grousy`, `player_api.grousy`). It declares each entry as a routine at a fixed address (6.6) with a `keeps` list taken from the code, and constants for every range the binary uses: `CODE_FIRST`/`CODE_LAST` (the whole program file, gaps included), `VARS_FIRST`/`VARS_LAST`, `<REGION>_FIRST`/`_LAST`, and `ZP_FIRST`/`ZP_LAST` (one range from the lowest to the highest zero-page byte used). Ranges inside the file's span are not repeated. `setup` cannot be an export's name. A Grousy host imports it and names those constants in its own `memory` block as `reserved` ranges, and leaves the binary's zero-page bytes out of its `zeropage` lines.
+- **Interface module.** The compiler also writes `name_api.grousy` (for `player.grousy`, `player_api.grousy`). It declares each entry as a routine at a fixed address (6.6) with a `keeps` list taken from the code, and constants for every range the binary uses: `CODE_FIRST`/`CODE_LAST` (the whole program file, gaps included), `VARS_FIRST`/`VARS_LAST`, `<REGION>_FIRST`/`_LAST`, and `ZP_FIRST`/`ZP_LAST` (one range from the lowest to the highest zero-page byte used). Ranges inside the file's span are not repeated. `setup` cannot be an export's name. A Grousy host imports it and names those constants in its build's map as `reserved` ranges (8.4), and leaves the binary's zero-page bytes out of its `zeropage` ranges. The binary and its host are usually two builds of one project (12.4).
 - **Not on the NES** (decision 2026-11-30). These binaries are for targets that load separately built files from disk or tape. A NES program is one cartridge image that starts in `main`, with nothing to load a binary from, so a main file with `export` and no `main` is an error on every board, at the `export` line. The error says to add `main`, and what else the `export` line needs (decision 2026-12-01): for functions without an address, remove the line or give its table an address; for functions with one, nothing else; for a module, remove the line, since a program with `main` cannot export a module. With neither `main` nor `export`, the error on the NES suggests only `main`. `export f, g @ addr` in a program with `main` (below) is allowed on the NES, with the address in ROM; without an address, the error for functions suggests one in ROM or removing the line, never removing `main` (decision 2026-12-01; roadmap "NES messages"). Raw NES binaries, to include when another ROM is built, may come later (roadmap, Not scheduled). The Famicom Disk System, which loads files, would be a target of its own.
-- **Not in C64 and Atari cartridge builds** (decision 2026-12-13): a cartridge starts at reset, as a NES program does, so a main file with a `cartridge` line and no `main` is an error, with the NES's messages.
+- **Not in C64 and Atari cartridge builds** (decision 2026-12-13): a cartridge starts at reset, as a NES program does, so a build with a `cartridge` whose main file has no `main` is an error, with the NES's messages.
 - `export` is a reserved word.
 
-**Plug-ins against a fixed interface.** Use: a game that loads any number of levels with the same entries, including levels built later or outside Grousy (an add-on disk). The interface is an ordinary hand-written module of routines at fixed addresses (6.6), `volatile` fixed-address variables for data every level provides (`volatile var header: LevelHeader @ $6009`; loading a level changes them) and constants for the slot's memory; each level is a binary (above) whose `memory` block uses those constants, and the game reserves the slot, loads a file, calls `setup`, then the entries.
+**Plug-ins against a fixed interface.** Use: a game that loads any number of levels with the same entries, including levels built later or outside Grousy (an add-on disk). The interface is an ordinary hand-written module of routines at fixed addresses (6.6), `volatile` fixed-address variables for data every level provides (`volatile var header: LevelHeader @ $6009`; loading a level changes them) and constants for the slot's memory; each level is a binary (above) whose build's map uses those constants, and the game reserves the slot, loads a file, calls `setup`, then the entries.
 
-- **`export` naming a module** (`export level_api`) exports one function per routine in that module, matched by name and placed at the routine's address, instead of in the order of the line. Errors: a routine with no function; different register parameters or return; a function that changes a register the routine's `keeps` promises; a `volatile` variable of the module with no `data` of the same name, type and address in the binary (a plain fixed variable is the host's and needs none); no routine `setup`, or `setup` with parameters, a return, or not at entry 0; routines less than 3 bytes apart (a `jmp`); a routine with a fixed input (6.6), which a function cannot receive. Gaps between routines are allowed and filled with zeros (`brk`), so a host that calls one stops at once. The module's other declarations (constants, structs, functions with a body, variables without a fixed address) are not checked. The binary's memory is limited by its own `memory` block, not checked against the interface.
+- **`export` naming a module** (`export level_api`) exports one function per routine in that module, matched by name and placed at the routine's address, instead of in the order of the line. Errors: a routine with no function; different register parameters or return; a function that changes a register the routine's `keeps` promises; a `volatile` variable of the module with no `data` of the same name, type and address in the binary (a plain fixed variable is the host's and needs none); no routine `setup`, or `setup` with parameters, a return, or not at entry 0; routines less than 3 bytes apart (a `jmp`); a routine with a fixed input (6.6), which a function cannot receive. Gaps between routines are allowed and filled with zeros (`brk`), so a host that calls one stops at once. The module's other declarations (constants, structs, functions with a body, variables without a fixed address) are not checked. The binary's memory is limited by its own build's map, not checked against the interface.
 - **The binary names its own `data`**, not the interface's variable at the same address: `level_api.header` in a level that defines `data header` is an error, "'level_api.header' is this binary's data 'header'. Use 'header'", so the bytes have one name.
 - **`export` in a program with `main`**, with the table's address given: `export play_sound, spawn @ $0900`. The table holds one `jmp` per function in the order listed (no `setup` entry), and lies in a `program` or `reserved` area, like fixed `data` (8.4). Several `export` lines make one table in the order of the lines; exactly one of them gives the address. `setup` may be an export's name here; `main` may not. The compiler writes `name_api.grousy` for plug-in authors, with the entries and their `keeps` but no memory constants: the plug-in's memory is its slot, set by the interface module, not the program's ranges. The table stays valid across versions of the program while its address and order stay the same; new entries go at the end. The entries are called from the plug-in, so they count as an unknown root, as functions whose address is taken (6.5).
+
+### 12.4 Project files
+
+Decision 2026-12-14, "Project files"; built in the roadmap's milestone "Project files". Until it is built, a program writes its map in a `memory` block in the main file and its target in a `default target` line, as the guide describes; that milestone removes both from the language.
+
+A **project file**, `grousy.json`, says what is built from a program: its builds, each a target, a main file, and the build's memory map and cartridge. The source says what the program is; the project says what is built from it. One project holds every target of a program, so one command builds them all.
+
+```jsonc
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "Galaxy Stars, for the C64, Atari, Apple II and NES",
+  "default": "c64",
+  "builds": {
+    "c64":    { "target": "c64",    "main": "src/main.grousy" },
+    "atari":  { "target": "atari",  "main": "src/main.grousy" },
+    "apple2": { "target": "apple2", "main": "src/apple2/main.grousy",
+                "memory": { "reserved": [ "$2000..=$3FFF" ] } },     // hi-res page 1
+    "nes":    { "target": "nes",    "main": "src/nes/main.grousy",
+                "description": "UxROM cartridge, levels in banks",
+                "cartridge": { "board": "uxrom", "options": [ "vertical" ] },
+                "memory": { "banks": { "levels": "$8000..=$BFFF" } } }
+  }
+}
+```
+
+- **The file** is JSON with `//` and `/* */` comments allowed. A field the format does not have is an error that names it, so a misspelt field is not ignored.
+- **`$schema`**: the address of the published schema, which editors read for completion and checks. Its name ends in the format's version (`project-1.json`). The compiler reads only that number and never fetches the address: a version it does not know is an error that names both versions; a file without `$schema` is read as the current version. (The address above stands for wherever the schema is published.)
+- **`description`**, optional, on the project and on each build: one line, printed when a build starts (`nes: UxROM cartridge, levels in banks`), so the output of several builds reads under named headings, and given with each build's result in `--json`.
+- **`default`**, optional: the build used where one build is needed and none is named (`grousy run`, the language server's first target). Without it, a project with one build uses that one.
+- **`warnings`**, optional, on the project and on each build (the build's wins): `"report"` (the default), `"off"` or `"errors"`, as `--no-warnings` and `--warnings-as-errors` (13), which override it.
+- **`builds`**: an object from each build's name (letters, digits, `-` and `_`) to the build:
+  - `target`, required: a platform's name.
+  - `main`, required: the main file, relative to the project file's folder.
+  - `variant`, optional: one of the platform's variants (roadmap "Platform packages"); without it, the platform as described. A variant is named only in a project file.
+  - `memory`, optional: the build's map (8.4).
+  - `cartridge`, optional (required on the NES): `{ "board": ..., "options": [...] }` (8.4).
+  - `output`, optional: the name of the build's files, without an extension; by default the main file's. Files are written in the main file's folder. Two builds that would write the same file are an error that says to give one an `output`, as for a C64 program's `.prg` and its cartridge, which share a main file and the `.lst`.
+- **Building a project:** `grousy grousy.json` builds every build, in the file's order; `grousy grousy.json nes c64` builds the ones named; `--target t` builds the ones for target `t`. Each build is compiled on its own, with its own errors and report, under its heading; the exit code is an error when any build failed. `--json` gives a list of results, one per build, each with the build's name and description.
+- **Building a file:** `grousy file.grousy` looks for `grousy.json` in the file's folder, then in each folder above it, and stops at the first. If one of its builds has this file as its main file, that build is built; when several do, `--target` chooses among them, and otherwise the error lists them and says to name one (`grousy grousy.json <build>`). Otherwise, or with no project file, the file builds with its platform's map and needs `--target`; without it the build is an error. So a single-file program needs no project file.
+- `grousy run` and `grousy --check` take a project file and at most one build name (the default without one), or a file as above. `grousy bench` compiles snippets and reads no project.
+- **Errors in the project file** (a value of the wrong type, an unknown target, variant, board or option, a range that does not parse, a main file that does not exist) give the project file's path, line and column, in the format of the program's errors, `--json` included. A range's names are resolved with the program (8.4), so those errors come with the program's.
 
 ## 13. Compiler design
 
@@ -1561,7 +1601,7 @@ source → lexer → parser → AST
   - **What it does:** errors and warnings as you type, from a check about 300 ms after the last change, in the `--json` format's parts; hover; go to definition; signature help; the document outline (each file's declarations). Completion is M28c's (below). Not in M28: rename, find references, and completion that types a half-written expression.
   - **It checks, and never compiles:** it runs the lexer, the parser and the checker (names, types, constant folding, the call graph, warnings), never allocation, code generation, the optimizer or layout. Errors those stages find (zero page or memory full, an overlay too big) appear only when the program is built with `grousy`. Costs are not shown in the editor: they are in the listing after a build, as before ("Costs in hover" is for later, roadmap).
   - **Which program a file belongs to:** a main file (one with `main`, or with `export`s and no `main`, 12.3) is checked as itself. A module is checked through a main file in the workspace that imports it, directly or through other modules, the one opened most recently, or else the first found. A module that no main file imports is checked alone, with the module parameters' defaults.
-  - **Which target:** a file in a platform folder (2.2: `nes/`, `c64/`, ...) is checked for that platform, since the folder decides which modules exist. Any other file is checked for the target chosen in the editor's status-bar menu, which starts at its main file's `default target` (12); with no such line, the editor's setting `grousy.target`; otherwise the C64. So a shared module of a program for several machines shows one target's errors and values at a time; switching the menu shows another's. Checking every target at once, with each one's errors side by side, is not planned.
+  - **Which target:** a file in a platform folder (2.2: `nes/`, `c64/`, ...) is checked for that platform, since the folder decides which modules exist. Any other file is checked for the build chosen in the editor's status-bar menu, which lists the builds of the nearest project file (12.4) whose main file is the file or imports it, and starts at the project's default build, or the only one; with no such build, the editor's setting `grousy.target`; otherwise the C64. The build also gives the check its map, so region names resolve (8.4). So a shared module of a program for several machines shows one target's errors and values at a time; switching the menu shows another's. Checking every target at once, with each one's errors side by side, is not planned.
   - **Hover:** a function shows its signature, its doc comment (2) and its modifiers; a variable its type, and its address when the source fixes it (`@ $C000`), or its place when the source names one (`@ zp`, a region); a constant its value; a struct field its type and offset; a parameter its type and `@param`. Where a function's use needs something of the code that names it (a handler passed to `set_irq` must be an `interrupt fn`), hover says so.
   - **Signature help** shows the function's signature, with the current parameter and its `@param`.
   - **Go to definition** works on names, `module.name`, `import` lines, struct fields, `asm` `.label`s and `addr()` arguments.
@@ -1588,7 +1628,7 @@ source → lexer → parser → AST
 
 Each item is decided when the feature it belongs to is built.
 
-1. **Bank switching** (NES mappers, C64 cartridges, X16 and C128 RAM banks). Direction settled 2026-11-12: banks follow the overlay model (8.5). A module is placed in a bank on its import; there is no `@ bank(n)` on single functions or `data`. A call into a bank is a plain `jsr`; the program selects the bank first through the board's library module (e.g. `uxrom.select(3)`), and the compiler does not check which bank is selected. The compiler generates no stubs that switch banks around a call. Calls and data uses between two banks of the same area are errors. Calls chosen at run time go through an interface (`implements`, 8.5). A ROM bank's global variables go in resident RAM. The syntax is settled (2026-11-14): a `cartridge` line naming the board, `bank` areas in the `memory` block, and `import m @ area[n]` (8.4, 8.5); C64 and Atari cartridges reuse it (boards settled 2026-12-13, 12.2: `standard`, `magicdesk`, `atarimax`). The NES boards (`nrom`, `uxrom`, `mmc1`) and the iNES layout are settled (12.2, 2026-11-14, 2026-11-22 and 2026-11-30); RAM banks are left to the X16, C128 and 130XE sessions. Possible later: `grousy run` reports a `jsr` into a bank area whose selected bank does not hold the called function.
+1. **Bank switching** (NES mappers, C64 cartridges, X16 and C128 RAM banks). Direction settled 2026-11-12: banks follow the overlay model (8.5). A module is placed in a bank on its import; there is no `@ bank(n)` on single functions or `data`. A call into a bank is a plain `jsr`; the program selects the bank first through the board's library module (e.g. `uxrom.select(3)`), and the compiler does not check which bank is selected. The compiler generates no stubs that switch banks around a call. Calls and data uses between two banks of the same area are errors. Calls chosen at run time go through an interface (`implements`, 8.5). A ROM bank's global variables go in resident RAM. The syntax is settled (2026-11-14; the build's part moved to the project file on 2026-12-14, 12.4): the build's `cartridge` naming the board, `banks` areas in its map, and `import m @ area[n]` (8.4, 8.5); C64 and Atari cartridges reuse it (boards settled 2026-12-13, 12.2: `standard`, `magicdesk`, `atarimax`). The NES boards (`nrom`, `uxrom`, `mmc1`) and the iNES layout are settled (12.2, 2026-11-14, 2026-11-22 and 2026-11-30); RAM banks are left to the X16, C128 and 130XE sessions. Possible later: `grousy run` reports a `jsr` into a bank area whose selected bank does not hold the called function.
 2. **Functions called from both main and interrupts.** Settled 2026-11-12: allowed, with one frame shared by both roots (8.1); the compiler makes no copy per root and gives no error. Keeping an interrupt from running the function while main is inside it is the program's responsibility; the developer guide explains the risk and the ways to avoid it.
 3. **`pha`/`pla` for temporaries.** Settled 2026-11-12: an optimization, not a language rule. `pha`/`pla` is 2 bytes and 7 cycles, against 4 and 6 for a zero-page temporary and 6 and 8 for an absolute one. The optimizer may keep a temporary on the stack when it is saved from A and restored into A, with no `jsr` and no `asm` block between, and the temporary would otherwise be outside zero page; a zero-page temporary stays, being 1 cycle faster. A temporary used as an operand (`adc tmp`) cannot move to the stack. A stack temporary belongs to its call, so an interrupt cannot overwrite it (8.1). Built only if counting the pattern in the benchmarks and examples shows it is worth it.
 4. **Checks in debug builds.** Settled 2026-11-07: there is no check in the program. In test runs the built-in emulator reports a variable array index outside its array, with the source line, as a debugging aid (3.2); the program behaves the same with or without it. The run goes on after a bad index, so one run reports every bad access (counted per instruction). An `indexed match` value outside its span (5.2) is reported too and stops the run, since its jump lands on whatever bytes follow the tables. Arithmetic is not checked: it wraps by definition (3.1), and wrapping is often intended.
