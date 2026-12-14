@@ -24,7 +24,8 @@ foreach ($game in $games.Keys | Sort-Object) {
         $main = if (Test-Path "$($games[$game])/$target/main.grousy") { "$($games[$game])/$target/main.grousy" } else { "$($games[$game])/main.grousy" }
         $source = [IO.File]::ReadAllText($main)
         $platform = [Grousy.Compiler.Platform]::ByName($target)
-        $compile = { [void][Grousy.Compiler.GrousyCompiler]::Compile($source, $platform, $main, $lib, $null, 'Report', $false, $true) }
+        $options = [Grousy.Compiler.CompileOptions]@{ Platform = $platform; SourcePath = $main; LibraryDirectory = $lib }
+        $compile = { [void][Grousy.Compiler.GrousyCompiler]::Compile($source, $options) }
         1..3 | ForEach-Object { & $compile }
         $times = 1..$Runs | ForEach-Object { $w = [Diagnostics.Stopwatch]::StartNew(); & $compile; $w.Elapsed.TotalMilliseconds }
         $median = Get-Median $times
