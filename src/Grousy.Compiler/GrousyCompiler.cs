@@ -107,6 +107,14 @@ public sealed record CompileOptions
     /// is not open (a language server's unsaved text, M28). The main file's text is the source itself.
     /// </summary>
     public Func<string, string?>? OpenFile { get; init; }
+    /// <summary>
+    /// The project's build this compile is (spec 12.4): its target, used when <see cref="Platform"/> is null, and its map and
+    /// cartridge, which take the place of a <c>memory</c> block. Null for a source built with its platform's map.
+    /// </summary>
+    internal Projects.ProjectBuild? Build { get; init; }
+
+    /// <summary>The target: <see cref="Platform"/>, the build's, the main file's <c>default target</c>, or the C64.</summary>
+    internal Platform TargetFor(string source) => Platform ?? Build?.Platform ?? GrousyCompiler.DefaultTargetOf(source) ?? Compiler.Platform.Default;
 }
 
 /// <summary>
@@ -163,7 +171,7 @@ public static partial class GrousyCompiler
         OnLargeStack(() =>
         {
             options ??= new();
-            var checking = new Checking(options.Platform ?? DefaultTarget(source) ?? Platform.Default, options);
+            var checking = new Checking(options.TargetFor(source), options);
             try
             {
                 var program = checking.Run(source);
@@ -195,7 +203,7 @@ public static partial class GrousyCompiler
     }
 
     /// <summary>The platform the main file's <c>default target</c> line names, or null.</summary>
-    private static Platform? DefaultTarget(string source) => DefaultTargetName(source) is { } name ? Platform.ByName(name) : null;
+    internal static Platform? DefaultTargetOf(string source) => DefaultTargetName(source) is { } name ? Platform.ByName(name) : null;
 
     /// <summary>
     /// The stack a compile runs on. The passes walk the syntax tree by recursion, up to
@@ -226,7 +234,7 @@ public static partial class GrousyCompiler
 
     private static CompileResult CompileHere(string source, CompileOptions options)
     {
-        var platform = options.Platform ?? DefaultTarget(source) ?? Platform.Default;
+        var platform = options.TargetFor(source);
         var checking = new Checking(platform, options);
         var program = checking.Run(source);
         try
@@ -261,6 +269,7 @@ public static partial class GrousyCompiler
         {
             var files = new SourceFiles(options.OpenFile);
             Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors);
+            if (options.Build?.Memory is { } map && Modules.Count > 0) UseBuildMap(Modules[^1].Syntax, map);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,
             // layout) is reported with them, sorted by place (spec 13).
@@ -271,6 +280,17 @@ public static partial class GrousyCompiler
             }
             if (options.Warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
             return program;
+        }
+
+        /// <summary>
+        /// The build's map and cartridge take the place of the main file's <c>memory</c> block (spec 8.4, 12.4); a main
+        /// file that has one as well is an error, since the map would be given twice.
+        /// </summary>
+        private void UseBuildMap(ProgramSyntax main, MemoryDecl map)
+        {
+            if (main.Memory is { } block)
+                _errors.Add(new CompileError(block, "The main file has a memory block, and its build in the project file gives the memory map.", "Remove the memory block, and give its ranges in the build's \"memory\"", "E0810"));
+            else main.Memory = Projects.MemoryMap.ForProgram(map, main.Imports.Select(i => i.Name));
         }
 
         /// <summary>

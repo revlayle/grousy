@@ -774,6 +774,47 @@ message has one, follows the problem.
 | E0767 | Cannot write {}: {} |
 | E0768 | No source file given. Name a .grousy file |
 | E0769 | No variant given. Name .grousy files, or give --code |
+| E0770 | The project file is empty. Write an object with 'builds' |
+| E0771 | The project file goes on after its object. Remove what follows the closing '}' |
+| E0772 | The project file is not valid JSON: {}. Check the JSON at this place: a missing comma, colon, quote or bracket |
+| E0773 | The field '{}' is given twice in this object. Remove one of them |
+| E0774 | The range is empty. Write first..=last, as in "$C000..=$CFFF" |
+| E0775 | A memory range includes its last address, so it is written with '..='. Write first..=last |
+| E0776 | The range goes on after its last address, at {}. Remove what follows the last address |
+| E0777 | 'memory' is {}, and it must be an object from each kind of memory to its ranges. Write it as { "program": [ "$0801..=$9FFF" ] } |
+| E0778 | '{}' is a kind only a platform's own map has. Use {} |
+| E0779 | The memory map has no kind '{}'. Use {} |
+| E0780 | '{}' is {}, and it must be an object from each name to its range. Write it as { "name": "$C000..=$CFFF" } |
+| E0781 | '{}' is not a name a program can write after '@'. Use letters, digits and '_', starting with a letter or '_' |
+| E0782 | '{}' is {}, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ] |
+| E0783 | A range is a string, "first..=last", and this is {}. Write it in quotes, as in "$C000..=$CFFF" |
+| E0784 | The project file holds {}, and it must hold an object. Write an object with 'builds' |
+| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'warnings' or 'builds' |
+| E0786 | The project file has no 'builds'. Add 'builds', an object from each build's name to its target and main file |
+| E0787 | 'default' names the build '{}', which the project does not have. Use one of: {} |
+| E0788 | The '$schema' address does not end in the format's version, as in 'project-{}.json'. Write the address of the project format's schema, which ends in 'project-{}.json' |
+| E0789 | The project file is version {} of the format, and this compiler reads version {}. Use a compiler that reads version {}, or write the file in version {} |
+| E0790 | 'builds' is {}, and it must be an object from each build's name to the build. Write it as { "c64": { "target": "c64", "main": "main.grousy" } } |
+| E0791 | 'builds' is empty. Add a build, as in "c64": { "target": "c64", "main": "main.grousy" } |
+| E0792 | '{}' is not a build name. Use letters, digits, '-' and '_' |
+| E0793 | The build '{}' is {}, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" } |
+| E0794 | Unknown target '{}'. Use {} |
+| E0795 | A build has no field '{}'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description' |
+| E0796 | The build '{}' has no 'target'. Add "target": one of {} |
+| E0797 | The build '{}' has no 'main'. Add "main": the program's main file, relative to the project file |
+| E0798 | A {} program is a cartridge image, so the build names its board. Add "cartridge": { "board": "{}", "options": [ "vertical" ] } (boards: {}; mirroring: vertical or horizontal) |
+| E0799 | The main file '{}' does not exist ({}). Give the main file's path relative to the project file's folder |
+| E0800 | Unknown variant '{}': no target has variants yet. Remove 'variant' |
+| E0801 | 'output' is the name of the build's files, without a folder or an extension, and '{}' is not. Write a name such as "game_cart" |
+| E0802 | 'cartridge' is {}, and it must be an object. Write it as { "board": "uxrom", "options": [ "vertical" ] } |
+| E0803 | 'options' is {}, and it must be a list of the board's options. Write it as [ "vertical" ] |
+| E0804 | 'cartridge' has no field '{}'. Use 'board' or 'options' |
+| E0805 | 'cartridge' has no 'board'. Add "board": the name of the cartridge's board |
+| E0806 | 'warnings' is '{}'. Use "report", "off" or "errors" |
+| E0807 | '{}' is one line, and this one has a line break. Write it on one line |
+| E0808 | {} is {}, and it must be a string. Write it in quotes |
+| E0809 | The builds '{}' and '{}' would write the same files ({}.lst and the others). Give one of them an "output" name |
+| E0810 | The main file has a memory block, and its build in the project file gives the memory map. Remove the memory block, and give its ranges in the build's "memory" |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

@@ -659,8 +659,8 @@ internal sealed class ProgramSyntax(List<ConstDecl> consts, List<VarDecl> global
     public DocComment? ModuleDoc { get; init; }
     public List<AssertDecl> Asserts { get; init; } = [];
     public List<ImportDecl> Imports { get; init; } = [];
-    /// <summary>The <c>memory { ... }</c> block (spec 8.4), or null.</summary>
-    public MemoryDecl? Memory { get; init; }
+    /// <summary>The <c>memory { ... }</c> block (spec 8.4), or the build's map from the project file (12.4), or null.</summary>
+    public MemoryDecl? Memory { get; set; }
     /// <summary>Functions named by <c>export</c> lines, in order (spec 12.3).</summary>
     public List<ExportName> Exports { get; init; } = [];
     /// <summary>The address of a program's export table (<c>export f, g @ $0900</c>), or null.</summary>
@@ -711,6 +711,8 @@ internal sealed class MemoryLine(SourcePos pos, Expr first, Expr last, MemoryKin
     public MemoryKind Kind { get; } = kind;
     /// <summary>The name after <c>region</c>, <c>overlay</c>, <c>bank</c> or <c>chr</c>.</summary>
     public string? Name { get; } = name;
+    /// <summary>For a range of a project file's map (spec 12.4): its text and where that starts, to read it again with the main file's modules.</summary>
+    public (string Text, SourcePos At)? Range { get; init; }
 }
 
 /// <summary>The <c>@ address</c> of an <c>export</c> line in a program with <c>main</c> (spec 12.3).</summary>

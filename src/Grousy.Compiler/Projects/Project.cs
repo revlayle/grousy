@@ -1,0 +1,299 @@
+using System.Text.RegularExpressions;
+using Grousy.Compiler.Syntax;
+
+namespace Grousy.Compiler.Projects;
+
+/// <summary>One build of a project (spec 12.4): a target, a main file, and the build's map and cartridge.</summary>
+internal sealed record ProjectBuild
+{
+    public required string Name { get; init; }
+    /// <summary>Where the build's name is in the project file.</summary>
+    public required SourcePos Pos { get; init; }
+    public required Platform Platform { get; init; }
+    /// <summary>The main file's full path.</summary>
+    public required string Main { get; init; }
+    /// <summary>The build's map and cartridge, at their places in the project file; null when it gives neither.</summary>
+    public MemoryDecl? Memory { get; init; }
+    /// <summary>The name of the build's files without an extension; null for the main file's.</summary>
+    public string? Output { get; init; }
+    /// <summary>The build's own <c>warnings</c>, or null for the project's.</summary>
+    public WarningMode? Warnings { get; init; }
+    public string? Description { get; init; }
+
+    /// <summary>The build's files without their extension: in the main file's folder, named <see cref="Output"/> or after the main file.</summary>
+    public string OutputBase => Path.Combine(Path.GetDirectoryName(Main)!, Output ?? Path.GetFileNameWithoutExtension(Main));
+}
+
+/// <summary>A project file, <c>grousy.json</c> (spec 12.4): what is built from a program.</summary>
+internal sealed partial class Project
+{
+    /// <summary>The project file's name.</summary>
+    public const string FileName = "grousy.json";
+    /// <summary>The format's version, which <c>$schema</c>'s address ends in (<c>project-1.json</c>).</summary>
+    public const int Version = 1;
+
+    /// <summary>The project file's full path.</summary>
+    public required string Path { get; init; }
+    public string? Description { get; init; }
+    public WarningMode? Warnings { get; init; }
+    public required IReadOnlyList<ProjectBuild> Builds { get; init; }
+    /// <summary>The build used where one is needed and none is named: <c>default</c>, or the only build; null otherwise.</summary>
+    public ProjectBuild? Default { get; init; }
+
+    /// <summary>The warnings of <paramref name="build"/>: its own, or the project's, or <see cref="WarningMode.Report"/>.</summary>
+    public WarningMode WarningsOf(ProjectBuild build) => build.Warnings ?? Warnings ?? WarningMode.Report;
+
+    /// <summary>The builds whose main file is <paramref name="mainFile"/>, in the file's order.</summary>
+    public List<ProjectBuild> BuildsOf(string mainFile)
+    {
+        string full = System.IO.Path.GetFullPath(mainFile);
+        return Builds.Where(b => string.Equals(b.Main, full, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    /// <summary>
+    /// The project file nearest to <paramref name="sourceFile"/>: <c>grousy.json</c> in its folder, then in each folder
+    /// above it, the first found (spec 12.4); null when there is none.
+    /// </summary>
+    public static string? Find(string sourceFile)
+    {
+        for (var dir = new DirectoryInfo(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(sourceFile))!); dir is not null; dir = dir.Parent)
+        {
+            string path = System.IO.Path.Combine(dir.FullName, FileName);
+            if (File.Exists(path)) return path;
+        }
+        return null;
+    }
+
+    /// <summary>Reads the project file at <paramref name="path"/>.</summary>
+    /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
+    public static Project Read(string path) => Parse(File.ReadAllText(path), System.IO.Path.GetFullPath(path));
+
+    /// <summary>Reads <paramref name="text"/> as the project file at <paramref name="path"/>; main files are relative to its folder.</summary>
+    /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
+    public static Project Parse(string text, string path)
+    {
+        var root = JsonTree.Read(text, path);
+        var errors = new ErrorList();
+        var reader = new Reader(path, errors);
+        var project = reader.ReadProject(root);
+        errors.ThrowIfAny();
+        return project!;
+    }
+
+    [GeneratedRegex(@"project-(\d+)\.json$")]
+    private static partial Regex SchemaVersion();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]+$")]
+    private static partial Regex BuildName();
+
+    /// <summary>Reads the fields; each error goes to the list, and reading goes on with the next field.</summary>
+    private sealed class Reader(string path, ErrorList errors)
+    {
+        private readonly string _folder = System.IO.Path.GetDirectoryName(path)!;
+
+        public Project? ReadProject(JsonValue root)
+        {
+            if (root.Kind != JsonKind.Object)
+            {
+                errors.Add(new CompileError(root.Pos, $"The project file holds {root.Describe}, and it must hold an object.", "Write an object with 'builds'", "E0784"));
+                return null;
+            }
+            string? description = null, defaultName = null;
+            SourcePos defaultPos = root.Pos;
+            WarningMode? warnings = null;
+            var builds = new List<ProjectBuild>();
+            bool hasBuilds = false;
+            foreach (var (field, namePos, value) in root.Fields)
+            {
+                try
+                {
+                    switch (field)
+                    {
+                        case "$schema": CheckSchema(value); break;
+                        case "description": description = OneLine(field, value); break;
+                        case "default": defaultName = String(field, value); defaultPos = value.Pos; break;
+                        case "warnings": warnings = Warnings(value); break;
+                        case "builds": hasBuilds = true; ReadBuilds(value, builds); break;
+                        default:
+                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'warnings' or 'builds'", "E0785");
+                    }
+                }
+                catch (CompileError e) { errors.Add(e); }
+            }
+            if (!hasBuilds)
+                errors.Add(new CompileError(root.Pos, "The project file has no 'builds'.", "Add 'builds', an object from each build's name to its target and main file", "E0786"));
+            CheckOutputs(builds);
+            ProjectBuild? defaultBuild = builds.Count == 1 ? builds[0] : null;
+            if (defaultName is not null)
+            {
+                defaultBuild = builds.FirstOrDefault(b => b.Name == defaultName);
+                if (defaultBuild is null && errors.Count == 0)
+                    errors.Add(new CompileError(defaultPos, $"'default' names the build '{defaultName}', which the project does not have.", $"Use one of: {string.Join(", ", builds.Select(b => b.Name))}", "E0787"));
+            }
+            return new Project { Path = path, Description = description, Warnings = warnings, Builds = builds, Default = defaultBuild };
+        }
+
+        private static void CheckSchema(JsonValue value)
+        {
+            string address = String("$schema", value);
+            var match = SchemaVersion().Match(address);
+            if (!match.Success)
+                throw new CompileError(value.Pos, $"The '$schema' address does not end in the format's version, as in 'project-{Version}.json'.", $"Write the address of the project format's schema, which ends in 'project-{Version}.json'", "E0788");
+            if (match.Groups[1].Value != Version.ToString())
+                throw new CompileError(value.Pos, $"The project file is version {match.Groups[1].Value} of the format, and this compiler reads version {Version}.", $"Use a compiler that reads version {match.Groups[1].Value}, or write the file in version {Version}", "E0789");
+        }
+
+        private void ReadBuilds(JsonValue value, List<ProjectBuild> builds)
+        {
+            if (value.Kind != JsonKind.Object)
+                throw new CompileError(value.Pos, $"'builds' is {value.Describe}, and it must be an object from each build's name to the build.", "Write it as { \"c64\": { \"target\": \"c64\", \"main\": \"main.grousy\" } }", "E0790");
+            if (value.Fields.Count == 0)
+                throw new CompileError(value.Pos, "'builds' is empty.", "Add a build, as in \"c64\": { \"target\": \"c64\", \"main\": \"main.grousy\" }", "E0791");
+            foreach (var (name, namePos, build) in value.Fields)
+            {
+                try
+                {
+                    if (!BuildName().IsMatch(name))
+                        throw new CompileError(namePos, $"'{name}' is not a build name.", "Use letters, digits, '-' and '_'", "E0792");
+                    if (ReadBuild(name, namePos, build) is { } read) builds.Add(read);
+                }
+                catch (CompileError e) { errors.Add(e); }
+            }
+        }
+
+        /// <summary>One build, or null when a field has an error (reported).</summary>
+        private ProjectBuild? ReadBuild(string name, SourcePos namePos, JsonValue build)
+        {
+            if (build.Kind != JsonKind.Object)
+                throw new CompileError(build.Pos, $"The build '{name}' is {build.Describe}, and it must be an object.", "Write it as { \"target\": \"c64\", \"main\": \"main.grousy\" }", "E0793");
+            int before = errors.Count;
+            Platform? platform = null;
+            string? main = null, output = null, description = null;
+            WarningMode? warnings = null;
+            JsonValue? memory = null, cartridge = null;
+            foreach (var (field, fieldPos, value) in build.Fields)
+            {
+                try
+                {
+                    switch (field)
+                    {
+                        case "target":
+                            string target = String(field, value);
+                            platform = Platform.ByName(target)
+                                ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {Platform.Names}", "E0794");
+                            break;
+                        case "main": main = MainFile(value); break;
+                        case "variant": Variant(value); break;
+                        case "memory": memory = value; break;
+                        case "cartridge": cartridge = value; break;
+                        case "output": output = Output(value); break;
+                        case "warnings": warnings = Warnings(value); break;
+                        case "description": description = OneLine(field, value); break;
+                        default:
+                            throw new CompileError(fieldPos, $"A build has no field '{field}'.", "Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description'", "E0795");
+                    }
+                }
+                catch (CompileError e) { errors.Add(e); }
+            }
+            if (platform is null && !build.Fields.Any(f => f.Name == "target"))
+                errors.Add(new CompileError(namePos, $"The build '{name}' has no 'target'.", $"Add \"target\": one of {Platform.Names}", "E0796"));
+            if (main is null && !build.Fields.Any(f => f.Name == "main"))
+                errors.Add(new CompileError(namePos, $"The build '{name}' has no 'main'.", "Add \"main\": the program's main file, relative to the project file", "E0797"));
+            if (platform is null) return null;
+            var lines = memory is null ? [] : MemoryMap.Read(memory, errors);
+            var cartridgeLine = cartridge is null ? null : Cartridge(cartridge);
+            if (cartridgeLine is null && cartridge is null && platform.CartridgeRequired)
+                errors.Add(new CompileError(namePos,
+                    $"A {platform.Title} program is a cartridge image, so the build names its board.",
+                    $"Add \"cartridge\": {{ \"board\": \"{platform.Boards[0].Name}\", \"options\": [ \"vertical\" ] }} (boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}; mirroring: vertical or horizontal)", "E0798"));
+            if (errors.Count > before || main is null) return null;
+            return new ProjectBuild
+            {
+                Name = name, Pos = namePos, Platform = platform, Main = main, Output = output, Warnings = warnings, Description = description,
+                Memory = memory is null && cartridgeLine is null ? null
+                    : new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = cartridgeLine },
+            };
+        }
+
+        private string MainFile(JsonValue value)
+        {
+            string main = String("main", value);
+            string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(_folder, main));
+            if (!File.Exists(full))
+                throw new CompileError(value.Pos, $"The main file '{main}' does not exist ({full}).", "Give the main file's path relative to the project file's folder", "E0799");
+            return full;
+        }
+
+        /// <summary>No platform has variants until P1 (decision 2026-12-14): every variant is unknown.</summary>
+        private static void Variant(JsonValue value)
+        {
+            string variant = String("variant", value);
+            throw new CompileError(value.Pos, $"Unknown variant '{variant}': no target has variants yet.", "Remove 'variant'", "E0800");
+        }
+
+        private static string Output(JsonValue value)
+        {
+            string output = String("output", value);
+            if (output.Length == 0 || output.IndexOfAny(['/', '\\', ':']) >= 0 || output.Contains('.'))
+                throw new CompileError(value.Pos, $"'output' is the name of the build's files, without a folder or an extension, and '{output}' is not.", "Write a name such as \"game_cart\"", "E0801");
+            return output;
+        }
+
+        /// <summary><c>{ "board": ..., "options": [...] }</c> (spec 8.4); the board and its options are checked with the map.</summary>
+        private static CartridgeLine Cartridge(JsonValue value)
+        {
+            if (value.Kind != JsonKind.Object)
+                throw new CompileError(value.Pos, $"'cartridge' is {value.Describe}, and it must be an object.", "Write it as { \"board\": \"uxrom\", \"options\": [ \"vertical\" ] }", "E0802");
+            string? board = null;
+            SourcePos boardPos = value.Pos;
+            var options = new List<(string, SourcePos)>();
+            foreach (var (field, fieldPos, item) in value.Fields)
+            {
+                switch (field)
+                {
+                    case "board": board = String(field, item); boardPos = item.Pos; break;
+                    case "options":
+                        if (item.Kind != JsonKind.Array)
+                            throw new CompileError(item.Pos, $"'options' is {item.Describe}, and it must be a list of the board's options.", "Write it as [ \"vertical\" ]", "E0803");
+                        foreach (var option in item.Items) options.Add((String("an option", option), option.Pos));
+                        break;
+                    default:
+                        throw new CompileError(fieldPos, $"'cartridge' has no field '{field}'.", "Use 'board' or 'options'", "E0804");
+                }
+            }
+            if (board is null)
+                throw new CompileError(value.Pos, "'cartridge' has no 'board'.", "Add \"board\": the name of the cartridge's board", "E0805");
+            return new CartridgeLine(value.Pos, board, boardPos, options);
+        }
+
+        private static WarningMode Warnings(JsonValue value) => String("warnings", value) switch
+        {
+            "report" => WarningMode.Report,
+            "off" => WarningMode.Off,
+            "errors" => WarningMode.AsErrors,
+            var other => throw new CompileError(value.Pos, $"'warnings' is '{other}'.", "Use \"report\", \"off\" or \"errors\"", "E0806"),
+        };
+
+        private static string OneLine(string field, JsonValue value)
+        {
+            string text = String(field, value);
+            if (text.Contains('\n'))
+                throw new CompileError(value.Pos, $"'{field}' is one line, and this one has a line break.", "Write it on one line", "E0807");
+            return text;
+        }
+
+        private static string String(string field, JsonValue value) =>
+            value.Kind == JsonKind.String ? value.Text
+            : throw new CompileError(value.Pos, $"{(field.StartsWith("an ") ? field : $"'{field}'")} is {value.Describe}, and it must be a string.", "Write it in quotes", "E0808");
+
+        /// <summary>Two builds may not write the same files (spec 12.4): the second is an error.</summary>
+        private void CheckOutputs(List<ProjectBuild> builds)
+        {
+            for (int i = 1; i < builds.Count; i++)
+                if (builds.Take(i).FirstOrDefault(b => string.Equals(b.OutputBase, builds[i].OutputBase, StringComparison.OrdinalIgnoreCase)) is { } other)
+                    errors.Add(new CompileError(builds[i].Pos,
+                        $"The builds '{other.Name}' and '{builds[i].Name}' would write the same files ({System.IO.Path.GetFileName(builds[i].OutputBase)}.lst and the others).",
+                        $"Give one of them an \"output\" name", "E0809"));
+        }
+    }
+}
