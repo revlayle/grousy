@@ -1755,3 +1755,10 @@ From the architecture cleanup (finding 12) and its provisional choices; the spec
 Roadmap "Not scheduled", "More targets". The developer's.
 
 - **The Foenix F256 is added to the targets after M30, second, after the VIC-20 and before the PET.** It was only on the platform packages design's research list. Reason: the developer wants it. It needs the 65C02 (its CPU is a WDC 65C02), so it cannot come before M29, and it cannot be P1's sample package for the same reason. Its MMU's 8 KB pages are RAM banks, which spec 14.1 leaves to the sessions of the machines that have them; the F256's spec session settles them with the X16's and C128's in view.
+
+## 2026-12-14: the KIM-1 and the Neo6502 among the later targets
+
+Roadmap "Not scheduled", "More targets". The developer's.
+
+- **The KIM-1 after the PET**, before the Atari 5200. Reason: the developer wants it; a plain NMOS 6502 with no screen, it needs nothing new from the compiler, and it sits next to the other early Commodore/MOS machine.
+- **The Neo6502 at the end, after the Lynx and before the Atari 2600.** Reason: the developer's order; its WDC 65C02 puts it after M29 in any case. The order is now: VIC-20, F256, PET, KIM-1, Atari 5200, the Acorn line, Oric-1, Lynx, Neo6502, Atari 2600.
