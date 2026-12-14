@@ -128,11 +128,10 @@ public sealed class ConstantOrderTests : TempFolderTest
     {
         // Review M20 follow-up 3, finding 2: the memory block is evaluated when the constant needs it.
         var r = Run.Program($$"""
-            memory { $C000..=$CFFF region buffers }
             {{declarations}}
             var r: u16
             fn main() { r = N }
-            """);
+            """, build: """{ "memory": { "regions": { "buffers": "$C000..=$CFFF" } } }""");
         Assert.Equal(2048, r.U16("r"));
         Assert.InRange(r.Address("map"), 0xC000, 0xC800);
     }
@@ -145,11 +144,10 @@ public sealed class ConstantOrderTests : TempFolderTest
         var r = Run.Program("""
             const SCREEN = $0400
             const SZ = len(buf)
-            memory { $C000..=$C000 + SZ reserved }
             var buf: [u8; 16] @ SCREEN
             var r: u8
             fn main() { r = SZ }
-            """);
+            """, build: """{ "memory": { "reserved": [ "$C000..=$C000 + SZ" ] } }""");
         Assert.Equal(16, r.U8("r"));
     }
 

@@ -122,7 +122,6 @@ public class PagePlacementTests
     {
         // 600 bytes of arrays fit one after another, but not with their tables placed in pages.
         var r = Run.Program("""
-            memory { $0801..=$0AFF program }
             var a: [u8; 200]
             var b: [u8; 200]
             var c: [u8; 200]
@@ -133,7 +132,7 @@ public class PagePlacementTests
                     c[i] = b[i] + 1
                 }
             }
-            """);
+            """, build: """{ "memory": { "program": [ "$0801..=$0AFF" ] } }""");
         for (int i = 0; i < 200; i += 37) Assert.Equal((i + 2) & 0xFF, r.U8("c", i));
         Assert.DoesNotContain("placed so that", r.Result.Report);
         Assert.Equal(r.Address("a") + 200, r.Address("b"));

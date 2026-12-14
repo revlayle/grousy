@@ -80,10 +80,9 @@ public class AtariTests
     public void The_first_program_area_may_start_anywhere()
     {
         var r = Run.Program("""
-            memory { $3000..=$7FFF program }
             var n: u8
             fn main() { n = 9 }
-            """, platform: Platform.Atari);
+            """, platform: Platform.Atari, build: """{ "memory": { "program": [ "$3000..=$7FFF" ] } }""");
         Assert.Equal(9, r.U8("n"));
         Assert.Equal(0x3000, r.Result.Entry);
         Assert.Equal([0x00, 0x30], Segments(r.Result.File)[^1].Bytes);

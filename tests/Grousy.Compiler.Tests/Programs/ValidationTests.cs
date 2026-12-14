@@ -135,7 +135,6 @@ public partial class ValidationTests
                 import atari
                 const SCREEN = $4000
                 const LIST = $3C00
-                memory { SCREEN..=SCREEN + 959 reserved }
                 data list: [u8; _] @ LIST = atari.display_list(atari.MODE_TEXT, 24, SCREEN, LIST, 1 | (1 << 5))
                 var seen: [u8; 8]
                 var n: u8
@@ -155,7 +154,7 @@ public partial class ValidationTests
                     atari.set_dli(addr(dli))
                     while frames < 3 { }
                 }
-                """, platform: Platform.Atari);
+                """, platform: Platform.Atari, build: """{ "memory": { "reserved": [ "SCREEN..=SCREEN + 959" ] } }""");
             AtariChips? chips = null;
             var r = Run.Of(result, maxCycles: 4 * AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
                 bus: b => chips = new AtariChips(b, _ => 0));
@@ -183,7 +182,6 @@ public partial class ValidationTests
                 import atari
                 const SCREEN = $4000
                 const LIST = $3C00
-                memory { SCREEN..=SCREEN + 159 reserved }
                 data list: [u8; _] @ LIST = [$70, $70, $70, $E4, $00, $40, $A4, $A4, $84, $41, $00, $3C]
                 var seen: [u8; 8]
                 var n: u8
@@ -204,7 +202,7 @@ public partial class ValidationTests
                     atari.set_dli(addr(dli))
                     while frames < 2 { }
                 }
-                """, platform: Platform.Atari);
+                """, platform: Platform.Atari, build: """{ "memory": { "reserved": [ "SCREEN..=SCREEN + 159" ] } }""");
             var r = Run.Of(result, maxCycles: 3 * AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
                 bus: b => new AtariChips(b, _ => 0));
             Assert.Equal(8, r.U8("n"));

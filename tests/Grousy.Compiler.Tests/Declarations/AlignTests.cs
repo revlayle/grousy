@@ -151,13 +151,12 @@ public class AlignTests
         // In RAM, copied from ROM by the startup code (spec 12.2); the report counted its padding only in
         // the zeroed, noinit and frame blocks, and crashed (R8, the suite on every platform).
         var r = Run.Program("""
-            memory { cartridge nrom vertical }
             var before: [u8; 3]
             var level: [u8; 3] @ align(256) = [1, 2, 3]
             var next: [u8; 2] @ align(256) = [4, 5]
             var x: u8
             fn main() { before[0] = 1; level[1] += 5; x = level[1] + next[1] }
-            """, platform: Platform.Nes);
+            """, platform: Platform.Nes, build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] } }""");
         int at = r.Address("level"), second = r.Address("next");
         Assert.Equal(0, at % 256);
         Assert.Equal(0, second % 256);
@@ -188,14 +187,16 @@ public class AlignTests
     public void Aligned_data_in_a_program_area_of_the_memory_block()
     {
         var r = Run.Program("""
-            memory {
-                $0801..=$0FFF program
-                $4000..=$4FFF program
-            }
             data CHARS: [u8; 2000] @ align(2048) = [7 for i in 0..2000]
             var x: u8
             var p: ptr u8
             fn main() { p = addr(CHARS); x = p[0] }
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$0801..=$0FFF", "$4000..=$4FFF" ]
+                }
+            }
             """);
         Assert.Equal(0x4000, r.Address("CHARS"));
         Assert.Equal(7, r.U8("x"));

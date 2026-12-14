@@ -307,10 +307,6 @@ public class BinaryTests
     {
         var run = WithHost(Counter, (hostPath, binary) => Run.Program("""
             import player_api
-            memory {
-                player_api.CODE_FIRST..=player_api.CODE_LAST  reserved
-                player_api.ZP_FIRST..=player_api.ZP_LAST      reserved
-            }
             var r1: u8
             var r2: u8
             var r3: u16
@@ -327,7 +323,13 @@ public class BinaryTests
                 r3 = player_api.add_total(200)
                 r3 = player_api.add_total(100)
             }
-            """, sourcePath: hostPath, setup: ram => ram.Load((ushort)binary.LoadAddress, binary.Image)));
+            """, sourcePath: hostPath, setup: ram => ram.Load((ushort)binary.LoadAddress, binary.Image), build: """
+            {
+                "memory": {
+                    "reserved": [ "player_api.CODE_FIRST..=player_api.CODE_LAST", "player_api.ZP_FIRST..=player_api.ZP_LAST" ]
+                }
+            }
+            """));
         Assert.Equal(5, run.U8("r1"));
         Assert.Equal(11, run.U8("r2"));
         Assert.Equal(300, run.U16("r3"));
@@ -350,7 +352,6 @@ public class BinaryTests
             export init, play
             """, (hostPath, binary) => Run.Program("""
             import player_api
-            memory { player_api.CODE_FIRST..=player_api.CODE_LAST reserved }
             var frames: u8
             interrupt fn handler() {
                 player_api.play()
@@ -368,7 +369,7 @@ public class BinaryTests
                 }
                 while frames < 5 { }
             }
-            """, sourcePath: hostPath, irqEvery: 3000, setup: ram => ram.Load((ushort)binary.LoadAddress, binary.Image)));
+            """, sourcePath: hostPath, irqEvery: 3000, setup: ram => ram.Load((ushort)binary.LoadAddress, binary.Image), build: """{ "memory": { "reserved": [ "player_api.CODE_FIRST..=player_api.CODE_LAST" ] } }"""));
         Assert.True(run.U8("frames") >= 5);
     }
 
