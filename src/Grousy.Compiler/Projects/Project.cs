@@ -80,6 +80,42 @@ internal sealed partial class Project
         return project!;
     }
 
+    /// <summary>
+    /// A build of a source given without a project (the test harness; spec 12.4's build without its <c>target</c> and
+    /// <c>main</c>): <paramref name="json"/> is a build's object with only <c>memory</c> and <c>cartridge</c>, read as the
+    /// file <paramref name="path"/>, for <paramref name="platform"/>.
+    /// </summary>
+    /// <exception cref="CompileError">Every error in the text, sorted by place.</exception>
+    public static ProjectBuild ForSource(Platform platform, string json, string mainFile, string path = FileName)
+    {
+        var root = JsonTree.Read(json, path);
+        var errors = new ErrorList();
+        MemoryDecl? map = null;
+        if (root.Kind != JsonKind.Object)
+            errors.Add(new CompileError(root.Pos, $"The build is {root.Describe}, and it must be an object.", "Write it as { \"memory\": { ... } }", "E0819"));
+        else
+        {
+            JsonValue? memory = null, cartridge = null;
+            CartridgeLine? line = null;
+            foreach (var (field, pos, value) in root.Fields)
+            {
+                if (field == "memory") memory = value;
+                else if (field == "cartridge")
+                {
+                    cartridge = value;
+                    try { line = Reader.Cartridge(value); }
+                    catch (CompileError e) { errors.Add(e); }
+                }
+                else errors.Add(new CompileError(pos, $"A build given with its source has no field '{field}'.", "Use 'memory' or 'cartridge'", "E0820"));
+            }
+            var lines = memory is null ? [] : MemoryMap.Read(memory, errors);
+            if (memory is not null || cartridge is not null)
+                map = new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = line };
+        }
+        errors.ThrowIfAny();
+        return new ProjectBuild { Name = "test", Pos = root.Pos, Platform = platform, Main = mainFile, Memory = map };
+    }
+
     [GeneratedRegex(@"project-(\d+)\.json$")]
     private static partial Regex SchemaVersion();
 
@@ -240,7 +276,7 @@ internal sealed partial class Project
         }
 
         /// <summary><c>{ "board": ..., "options": [...] }</c> (spec 8.4); the board and its options are checked with the map.</summary>
-        private static CartridgeLine Cartridge(JsonValue value)
+        public static CartridgeLine Cartridge(JsonValue value)
         {
             if (value.Kind != JsonKind.Object)
                 throw new CompileError(value.Pos, $"'cartridge' is {value.Describe}, and it must be an object.", "Write it as { \"board\": \"uxrom\", \"options\": [ \"vertical\" ] }", "E0802");

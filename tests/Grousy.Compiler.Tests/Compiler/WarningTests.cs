@@ -618,7 +618,7 @@ public sealed class WarningTests : TempFolderTest
     public void Sed_on_the_nes_is_warned_at_each_sed_and_cld_is_not()
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "tools.grousy"), SedModule);
-        var result = GrousyCompiler.Compile(TestTarget.Adapt(SedSource, Platform.Nes), new() { Platform = Platform.Nes, SourcePath = MainPath });
+        var result = GrousyCompiler.Compile(SedSource, new() { Platform = Platform.Nes, SourcePath = MainPath, Build = TestTarget.Build(SedSource, Platform.Nes) });
         const string Text = "'sed' does nothing on the NES, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic";
         // The generator's emit line once, though its sed is also in main's block; the module's with its file name.
         Assert.Equal([$"3: {Text}", $"6: {Text}", $"11: {Text}", $"14: {Text}", $"tools.grousy:2: {Text}"], result.Warnings.Select(Line));
@@ -633,13 +633,13 @@ public sealed class WarningTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "tools.grousy"), SedModule);
         var platform = Platform.ByName(target)!;
-        Assert.Empty(GrousyCompiler.Compile(TestTarget.Adapt(SedSource, platform), new() { Platform = platform, SourcePath = MainPath }).Warnings);
+        Assert.Empty(GrousyCompiler.Compile(SedSource, new() { Platform = platform, SourcePath = MainPath, Build = TestTarget.Build(SedSource, platform) }).Warnings);
     }
 
     [Fact]
     public void The_nes_bcd_library_and_its_users_build_without_the_sed_warning()
     {
-        var result = GrousyCompiler.Compile(TestTarget.Adapt("""
+        var result = GrousyCompiler.Compile("""
             import bcd
             import wide
             import float
@@ -653,7 +653,7 @@ public sealed class WarningTests : TempFolderTest
                 n = wide.dec32(addr(text), addr(big))
                 n = float.dec(addr(text), addr(f), 2)
             }
-            """, Platform.Nes), new() { Platform = Platform.Nes, WarnLibrary = true });
+            """, new() { Platform = Platform.Nes, WarnLibrary = true, Build = TestTarget.Build("", Platform.Nes) });
         Assert.Empty(result.Warnings);
         Assert.DoesNotMatch(@"\$[0-9A-F]{4}  F8 ", result.Listing);   // no sed instruction
     }

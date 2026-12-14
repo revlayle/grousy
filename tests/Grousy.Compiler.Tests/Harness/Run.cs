@@ -39,7 +39,7 @@ internal sealed class Run
     /// <param name="Source">The program's source, for the comparison with a plain build; null: no comparison.</param>
     private sealed record Settings(string? Source, long MaxCycles, string? SourcePath, Action<Ram>? Setup, string? LibraryDirectory, long IrqEvery,
         IReadOnlyDictionary<int, Action<Run>>? Traps, bool CheckIndexes, Func<long, int, byte>? Buttons, bool ZeroStart,
-        Func<CompileResult, IEnumerable<int>>? Watch, bool ComparePlain, bool StandIns, Func<Run, bool>? Until = null, Func<IBus, IBus>? Bus = null);
+        Func<CompileResult, IEnumerable<int>>? Watch, bool ComparePlain, bool StandIns, Func<Run, bool>? Until = null, Func<IBus, IBus>? Bus = null, string? Build = null);
 
     private Run(CompileResult result, Settings s)
     {
@@ -87,7 +87,7 @@ internal sealed class Run
         // Addresses and noinit memory differ with the layout, so programs that hold them are left out.
         if (s is { ComparePlain: true, Source: { } source, Setup: null, Traps: null, StandIns: false, IrqEvery: 0, Buttons: null }
             && !source.Contains("addr(") && !source.Contains("noinit"))
-            CompareWithPlain(new Run(Compile(source, s.SourcePath, s.LibraryDirectory, Result.Platform, optimize: false),
+            CompareWithPlain(new Run(Compile(source, s.SourcePath, s.LibraryDirectory, Result.Platform, optimize: false, build: s.Build),
                 s with { MaxCycles = s.MaxCycles * 4, ComparePlain = false, Watch = null }));
     }
 
@@ -110,10 +110,11 @@ internal sealed class Run
 
     /// <summary>Compiles a program for a run with <see cref="Of"/>, as its target needs it (<see cref="TestTarget.Adapt"/>).</summary>
     /// <param name="platform">The target; <see cref="TestTarget.Default"/> if null.</param>
-    public static CompileResult Compile(string source, string? sourcePath = null, string? libraryDirectory = null, Platform? platform = null, bool optimize = true)
+    /// <param name="build">The build's description, a build's object with its <c>memory</c> and <c>cartridge</c> (<see cref="TestTarget.Build"/>).</param>
+    public static CompileResult Compile(string source, string? sourcePath = null, string? libraryDirectory = null, Platform? platform = null, bool optimize = true, string? build = null)
     {
         platform ??= TestTarget.Default;
-        return GrousyCompiler.Compile(TestTarget.Adapt(source, platform), new() { Platform = platform, SourcePath = sourcePath, LibraryDirectory = libraryDirectory, Optimize = optimize });
+        return GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = sourcePath, LibraryDirectory = libraryDirectory, Optimize = optimize, Build = TestTarget.Build(source, platform, build, sourcePath) });
     }
 
     /// <param name="setup">Prepares memory after loading the program, e.g. with stand-ins for ROM routines.</param>
@@ -124,6 +125,7 @@ internal sealed class Run
     /// <param name="zeroStart">Starts with zero memory and zero registers instead of the <see cref="StartState"/>.</param>
     /// <param name="watch">The addresses whose reads and writes the CPU makes are logged in <see cref="Log"/>, given the compiled program.</param>
     /// <param name="standIns">Runs with grousy run's stand-ins for the platform's ROM routines (<see cref="Machine"/>), after any <paramref name="traps"/>.</param>
+    /// <param name="build">The build's description (<see cref="Compile"/>).</param>
     /// <param name="comparePlain">
     /// Runs the program a second time compiled without the optimizer and fails if a global ends with another value.
     /// Only for runs with no setup, traps, IRQs or buttons, whose inputs may depend on the layout or the timing.
@@ -131,9 +133,9 @@ internal sealed class Run
     public static Run Program(string source, long maxCycles = 5_000_000, string? sourcePath = null, Action<Ram>? setup = null,
         string? libraryDirectory = null, long irqEvery = 0, IReadOnlyDictionary<int, Action<Run>>? traps = null, bool checkIndexes = true,
         Platform? platform = null, Func<long, int, byte>? buttons = null, bool zeroStart = false,
-        Func<CompileResult, IEnumerable<int>>? watch = null, bool comparePlain = true, bool standIns = false) =>
-        new(Compile(source, sourcePath, libraryDirectory, platform),
-            new Settings(source, maxCycles, sourcePath, setup, libraryDirectory, irqEvery, traps, checkIndexes, buttons, zeroStart, watch, comparePlain, standIns));
+        Func<CompileResult, IEnumerable<int>>? watch = null, bool comparePlain = true, bool standIns = false, string? build = null) =>
+        new(Compile(source, sourcePath, libraryDirectory, platform, build: build),
+            new Settings(source, maxCycles, sourcePath, setup, libraryDirectory, irqEvery, traps, checkIndexes, buttons, zeroStart, watch, comparePlain, standIns, Build: build));
 
     /// <summary>Runs a program compiled with <see cref="Compile"/>, as <c>Program</c> does, without the comparison with a plain build.</summary>
     /// <param name="until">Stops the run before the next instruction when it returns true, for a program whose main never returns (a game).</param>

@@ -187,6 +187,42 @@ public sealed class ProjectCliTests : TempFolderTest
         Assert.Equal(0, Grousy(project, "--no-warnings").Code);
     }
 
+    /// <summary>
+    /// A binary without main and its host as two builds of one project (spec 12.3): the player is built first and
+    /// writes player_api.grousy, whose constants the host's map then uses.
+    /// </summary>
+    [Fact]
+    public void A_binary_and_its_host_are_two_builds_of_one_project()
+    {
+        Write("player.grousy", "export init, play\nvar tick: u8\nfn init() { tick = 0 }\nfn play() { tick += 1 }\n");
+        Write("host.grousy", """
+            import player_api
+            data player @ player_api.CODE_FIRST - 2 = include_bytes("player.prg")
+            var out: u8
+            fn main() {
+                player_api.setup()
+                player_api.init()
+                player_api.play()
+                out = 1
+            }
+            """);
+        string project = Write("grousy.json", """
+            {
+              "builds": {
+                "player": { "target": "c64", "main": "player.grousy", "memory": { "program": [ "$C000..=$CFFF" ] } },
+                "host":   { "target": "c64", "main": "host.grousy",
+                            "memory": { "reserved": [ "player_api.CODE_FIRST - 2..=player_api.CODE_LAST" ] } }
+              }
+            }
+            """);
+        var (code, _, error) = Grousy(project);
+        Assert.Equal((0, ""), (code, error));
+        Assert.True(File.Exists(In("player_api.grousy")));
+        var (ran, output, _) = Grousy("run", project, "host", "--dump", "out");
+        Assert.Equal(0, ran);
+        Assert.Contains("out", output);
+    }
+
     // ---------- grousy file.grousy ----------
 
     [Fact]
