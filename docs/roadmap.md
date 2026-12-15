@@ -1282,7 +1282,7 @@ Decision 2026-11-21. A spec session settles a published interface for platforms,
 - **A project file** (decision 2026-12-14, "Project files"; spec 12.4): `grousy.json` holds a program's builds, each a target, a variant, a main file, its `memory` map and `cartridge`, an output name, warnings and a description; `grousy grousy.json` builds them all. The `memory` block and `default target` leave the language. Built in the milestone "Project files", before P1.
 - **Still open:** the host calls' numbers and registers; startup code that depends on the program's imports (the Apple II's prefix code); the cartridges' boards; emulator profiles; the research questions.
 
-### Project files (next, after the front-door milestone; before P1)
+### Project files (done; after the front-door milestone, before P1)
 
 Decision 2026-12-14, "Project files"; it starts before the platform packages design's open items are settled (decision 2026-12-14, "Project files before the rest of the platform packages design"). Spec 2.2, 8.4, 8.5, 12.2, 12.3, 12.4, 13 (the language server's target). The build's description moves out of the source into `grousy.json`.
 
@@ -1296,6 +1296,17 @@ Decision 2026-12-14, "Project files"; it starts before the platform packages des
 - **The guide and the skill** show project files where they showed `memory` blocks and `default target`.
 
 Done when: the `memory` block and `default target` are gone from the parser and the guide; every program builds from its project file with the same bytes as before (rule 1's comparison, through the projects); the suite passes on all four platforms; `BenchmarkTests` and `SkillTests` are unchanged except where they show a `memory` block, rewritten as a project.
+
+### Build folders and project defaults (small, next, after Project files; before P1)
+
+Decision 2026-12-15, "project files: a folder per build, and defaults for the builds". Spec 12.3 (the interface module), 12.4.
+
+- **Build folders:** each build writes its files into `build/<build name>/` in the project file's folder; the folder is created when missing. The error for two builds writing the same files goes; a new error for two builds writing the same interface module (`name_api.grousy`, still written next to the main file). A file built without a project writes next to itself, as before. `--json`'s `files` and the CLI's output name the new paths.
+- **Defaults:** `target`, `main`, `output` and `warnings` at the top of the project, overridden by a build's own; a build with no `target` or `main` after that is an error at the build that says to give one there or at the top. The schema (`schema/project-1.json`) gains the top-level fields. The language server's hover on a build shows its values with the defaults applied, and a file that is a build's main file through the default is found as one (CLI, `grousy bench`, language server).
+- **Programs:** the examples' and validation programs' project files use the defaults where they repeat (`main` and `output` in the games, `target` in single-machine example folders), and drop `"output": "main-<target>"` for a project-level name (`"output": "smashy"`, `"output": "galaxy"`). One line, `build/`, in `.gitignore`; the READMEs, `compare-outputs.ps1` and the tests that read output paths follow.
+- **The skill** shows the defaults where its project files repeat a field, and the build folder where it names an output file.
+
+Done when: every program builds from its project file with the same bytes as before (rule 1's comparison, outputs compared by build rather than by path); each new error has a test; the suite passes on all four platforms; `BenchmarkTests` unchanged; `SkillTests` unchanged except where the skill shows a project file or an output path.
 
 ### P1: Platform packages
 

@@ -1507,7 +1507,7 @@ export init, play, stop
 - **Exported functions** are functions of the main file with register parameters only (as for `addr(f)`, 6.5), since the caller cannot write their frames. Return values follow 6.1.
 - **One root.** `setup` and the exports count as one root (8.1): their frames may share memory, and they may share private variables. The host must call one entry at a time, never an entry from an interrupt while another entry is running. The compiler cannot check this; the developer guide documents it. An `interrupt fn` in the binary is a separate root as usual.
 - **Output:** a `.prg` loading at the start of the first `program` area, with no BASIC line.
-- **Interface module.** The compiler also writes `name_api.grousy` (for `player.grousy`, `player_api.grousy`). It declares each entry as a routine at a fixed address (6.6) with a `keeps` list taken from the code, and constants for every range the binary uses: `CODE_FIRST`/`CODE_LAST` (the whole program file, gaps included), `VARS_FIRST`/`VARS_LAST`, `<REGION>_FIRST`/`_LAST`, and `ZP_FIRST`/`ZP_LAST` (one range from the lowest to the highest zero-page byte used). Ranges inside the file's span are not repeated. `setup` cannot be an export's name. A Grousy host imports it and names those constants in its build's map as `reserved` ranges (8.4), and leaves the binary's zero-page bytes out of its `zeropage` ranges. The binary and its host are usually two builds of one project (12.4).
+- **Interface module.** The compiler also writes `name_api.grousy` next to the main file (for `player.grousy`, `player_api.grousy`), even when the build's other files go to its build folder (12.4). It declares each entry as a routine at a fixed address (6.6) with a `keeps` list taken from the code, and constants for every range the binary uses: `CODE_FIRST`/`CODE_LAST` (the whole program file, gaps included), `VARS_FIRST`/`VARS_LAST`, `<REGION>_FIRST`/`_LAST`, and `ZP_FIRST`/`ZP_LAST` (one range from the lowest to the highest zero-page byte used). Ranges inside the file's span are not repeated. `setup` cannot be an export's name. A Grousy host imports it and names those constants in its build's map as `reserved` ranges (8.4), and leaves the binary's zero-page bytes out of its `zeropage` ranges. The binary and its host are usually two builds of one project (12.4).
 - **Not on the NES** (decision 2026-11-30). These binaries are for targets that load separately built files from disk or tape. A NES program is one cartridge image that starts in `main`, with nothing to load a binary from, so a main file with `export` and no `main` is an error on every board, at the `export` line. The error says to add `main`, and what else the `export` line needs (decision 2026-12-01): for functions without an address, remove the line or give its table an address; for functions with one, nothing else; for a module, remove the line, since a program with `main` cannot export a module. With neither `main` nor `export`, the error on the NES suggests only `main`. `export f, g @ addr` in a program with `main` (below) is allowed on the NES, with the address in ROM; without an address, the error for functions suggests one in ROM or removing the line, never removing `main` (decision 2026-12-01; roadmap "NES messages"). Raw NES binaries, to include when another ROM is built, may come later (roadmap, Not scheduled). The Famicom Disk System, which loads files, would be a target of its own.
 - **Not in C64 and Atari cartridge builds** (decision 2026-12-13): a cartridge starts at reset, as a NES program does, so a build with a `cartridge` whose main file has no `main` is an error, with the NES's messages.
 - `export` is a reserved word.
@@ -1528,10 +1528,12 @@ A **project file**, `grousy.json`, says what is built from a program: its builds
 {
   "$schema": "https://grousy.dev/schema/project-1.json",
   "description": "Galaxy Stars, for the C64, Atari, Apple II and NES",
+  "main": "src/main.grousy",
+  "output": "galaxy",
   "default": "c64",
   "builds": {
-    "c64":    { "target": "c64",    "main": "src/main.grousy" },
-    "atari":  { "target": "atari",  "main": "src/main.grousy" },
+    "c64":    { "target": "c64" },
+    "atari":  { "target": "atari" },
     "apple2": { "target": "apple2", "main": "src/apple2/main.grousy",
                 "memory": { "reserved": [ "$2000..=$3FFF" ] } },     // hi-res page 1
     "nes":    { "target": "nes",    "main": "src/nes/main.grousy",
@@ -1542,20 +1544,24 @@ A **project file**, `grousy.json`, says what is built from a program: its builds
 }
 ```
 
+This project writes `build/c64/galaxy.prg`, `build/atari/galaxy.xex`, `build/apple2/galaxy.system` and `build/nes/galaxy.nes`, each with its listing and label file beside it.
+
 - **The file** is JSON with `//` and `/* */` comments allowed. A field the format does not have is an error that names it, so a misspelt field is not ignored.
 - **`$schema`**: the address of the published schema, which editors read for completion and checks. Its name ends in the format's version (`project-1.json`). The compiler reads only that number and never fetches the address: a version it does not know is an error that names both versions; a file without `$schema` is read as the current version. (The address above stands for wherever the schema is published.)
 - **`description`**, optional, on the project and on each build: one line, printed when a build starts (`nes: UxROM cartridge, levels in banks`), so the output of several builds reads under named headings, and given with each build's result in `--json`.
 - **`default`**, optional: the build used where one build is needed and none is named (`grousy run`, the language server's first target). Without it, a project with one build uses that one.
-- **`warnings`**, optional, on the project and on each build (the build's wins): `"report"` (the default), `"off"` or `"errors"`, as `--no-warnings` and `--warnings-as-errors` (13), which override it.
+- **`warnings`**, optional, on the project and on each build: `"report"` (the default), `"off"` or `"errors"`, as `--no-warnings` and `--warnings-as-errors` (13), which override it.
+- **Defaults for the builds** (decision 2026-12-15): `target`, `main`, `output` and `warnings` may be given at the top of the file, where each is the default for every build; a build that gives the field overrides it, so a build lists only what differs. `memory` and `cartridge` are given per build only: a build's map is never merged with another. Each field means the same at both levels.
 - **`builds`**: an object from each build's name (letters, digits, `-` and `_`) to the build:
-  - `target`, required: a platform's name.
-  - `main`, required: the main file, relative to the project file's folder.
+  - `target`, required, here or at the top: a platform's name.
+  - `main`, required, here or at the top: the main file, relative to the project file's folder.
   - `variant`, optional: one of the platform's variants (roadmap "Platform packages"); without it, the platform as described. A variant is named only in a project file.
   - `memory`, optional: the build's map (8.4).
   - `cartridge`, optional (required on the NES): `{ "board": ..., "options": [...] }` (8.4).
-  - `output`, optional: the name of the build's files, without an extension; by default the main file's. Files are written in the main file's folder. Two builds that would write the same file are an error that says to give one an `output`, as for a C64 program's `.prg` and its cartridge, which share a main file and the `.lst`.
+  - `output`, optional, here or at the top: the name of the build's files, without an extension or folder; by default the main file's.
+- **Where a build's files go** (decision 2026-12-15): each build writes its files (the program or image, its overlays and binaries, the listing, the label file, the line table) into its own folder, `build/<build name>/` in the project file's folder, so two builds never write the same file and the sources' folders hold only sources. The folder's name is fixed. An interface module (`player_api.grousy`, 12.3) is source that other builds import, so it is written next to its main file, as before; two builds that would write the same interface module (one binary built for two targets) are an error that says to give the binary a main file per target. A file built without a project writes its files next to it, as before.
 - **Building a project:** `grousy grousy.json` builds every build, in the file's order; `grousy grousy.json nes c64` builds the ones named; `--target t` builds the ones for target `t`. Each build is compiled on its own, with its own errors and report, under its heading; the exit code is an error when any build failed. `--json` gives a list of results, one per build, each with the build's name and description.
-- **Building a file:** `grousy file.grousy` looks for `grousy.json` in the file's folder, then in each folder above it, and stops at the first. If one of its builds has this file as its main file, that build is built; when several do, `--target` chooses among them, and otherwise the error lists them and says to name one (`grousy grousy.json <build>`). Otherwise, or with no project file, the file builds with its platform's map and needs `--target`; without it the build is an error. So a single-file program needs no project file.
+- **Building a file:** `grousy file.grousy` looks for `grousy.json` in the file's folder, then in each folder above it, and stops at the first. If one of its builds has this file as its main file (its own `main` or the top's), that build is built; when several do, `--target` chooses among them, and otherwise the error lists them and says to name one (`grousy grousy.json <build>`). Otherwise, or with no project file, the file builds with its platform's map and needs `--target`; without it the build is an error. So a single-file program needs no project file.
 - `grousy run` and `grousy --check` take a project file and at most one build name (the default without one), or a file as above. `grousy bench` compiles snippets and reads no project.
 - **Errors in the project file** (a value of the wrong type, an unknown target, variant, board or option, a range that does not parse, a main file that does not exist) give the project file's path, line and column, in the format of the program's errors, `--json` included. A range's names are resolved with the program (8.4), so those errors come with the program's.
 
