@@ -4,6 +4,27 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **The schema's conditional rules** (roadmap; decision 2026-12-15, "the schema states the format's rules", question 234 (f); spec 12.4's `$schema`).
+- **Branch:** `schema-rules`, from `main` at `0ad37ac`. Both steps done; ready for `/review schema-rules`.
+- **Plan** (each step: build, `dotnet test`, commit):
+  1. **Done** (`3b37d64`). The conditional rules the roadmap names, the other rules of the reader, and the cartridge's shape; `ProjectSchemaTests` checks each against the compiler; a JSON Schema validator in the tests.
+  2. **Done** (`60e52b4`). The rules on a board's areas (found while listing what the schema could still state).
+- **Done:**
+  1. **`schema/project-1.json`** states, with `if`/`then` (draft 2020-12): a build's `target` and `main` are required unless the top gives them (root `allOf`, `if` the top lacks the field, `then` every build requires it); a build whose target, its own or the top's, is `nes` requires `cartridge` (`$defs/nesBuild`), and any other has no `cartridge`, `banks` or `chr` (`$defs/otherBuild`, with `false` schemas), the build's own target checked in `$defs/build`'s `allOf` and an inherited one in the root's. The other rules the schema could state and did not: `builds` not empty (`minProperties`, E0791); `variant` always an error (`"not": {}`, E0800); the cartridge (`$defs/cartridge`) requires `board` (E0805) from `nrom`, `uxrom`, `mmc1` (E0564) and `options` with exactly one of `vertical`/`horizontal` (E0727, E0565, E0566); `banks` only with a board with banks (not `nrom`, E0573), `chr` only with CHR ROM (only `nrom`, E0577), at most one of each (`maxProperties`, E0575, E0579).
+  2. **The compiler's one-line check** (E0807, `Project.Reader.OneLine`) rejects a lone `\r` too, as the schema's pattern `^[^\n\r]*$` already did; the test found the disagreement.
+  3. **`ProjectSchemaTests`** (now a `TempFolderTest`): `The_schema_and_the_compiler_agree_on_each_rule`, 36 projects, 8 accepted and 28 rejected; for each it reads the project and compiles every build (some rules are checked at the compile), asserts the compiler's first error code (or none), and that the schema accepts or rejects it. `The_schemas_boards_and_options_are_the_platforms` ties the schema's lists to `Platform.Nes.Boards`, `Board.Mirroring`, the boards with banks and with CHR ROM, and the NES as the one platform with cartridges. `The_schema_accepts_the_repositorys_project_files` validates every `grousy.json` in `examples/` and `validation/` (16 files).
+  4. **`tests/.../Harness/JsonSchema.cs`:** a validator for the keywords the schema uses (`type`, `enum`, `const`, `pattern` with ECMA-262's `$`, `required`, `properties`, `additionalProperties`, `propertyNames`, `items`, `min`/`maxItems`, `min`/`maxProperties`, `allOf`, `not`, `if`/`then`/`else`, `#/$defs/` references, boolean schemas); any other keyword throws, so the schema cannot use one the tests skip. No NuGet package.
+- **Tests first, seen failing:** the new tests on `main`'s schema: 21 of 35 failed (20 rule cases the schema accepted, among them the build without `target` and no top target, E0796; the top `target` `nes` and a build without a cartridge, E0798; a cartridge on the C64, then E0563; plus `The_schemas_boards_and_options_are_the_platforms`), and the compiler disagreed on two (a cartridge on the C64 and Atari is E0563, "not supported yet", not E0562, so the expected codes were corrected; a `\r` in a description was accepted, so the compiler was fixed). Step 2's four cases (E0573, E0575, E0577, E0579) failed on step 1's schema. Each rejected case's schema error was read once to see it is the intended rule (`/builds/a: required cartridge`, `/builds/a/memory/banks: false`, ...).
+- **Rules the schema cannot state**, left to the compiler: build names that differ only in case (E0825), a `default` naming no build (E0787), a main file that exists (E0799), anything in a range string (an expression: the bank window E0574, CHR in the pattern tables E0578, overlaps, the program area), region names that clash with the program's (E0268), two builds writing one interface module (E0824).
+- **Tests:** `dotnet test`: 12,627 compiler tests passed (19 skipped; 12,589 on `main`) and 51 CPU tests. `BenchmarkTests` and `SkillTests` unchanged (no code shape or skill change).
+- **Methods over 100 lines:** none (`JsonSchema.Check` about 65).
+- **Next step:** `/review schema-rules`, then `/merge`. Then the roadmap's "The emulators skill".
+- **Open problems:** none blocking. Question 235 lists the provisional choices.
+
+### Build folders and project defaults (merged into `main` at `2da7fbe`)
+
+As it was before the merge.
+
 - **Milestone:** **Build folders and project defaults** (roadmap; decision 2026-12-15, "project files: a folder per build, and defaults for the builds"; spec 12.3's interface module, 12.4).
 - **Branch:** `build-folders`, from `main` at `2abe51e` (`main` merged in at the review, `a9af080`). Reviewed ready (`docs/reviews/build-folders.md`); its one suggestion is done (step 3). Ready for `/review build-folders` of the suggestion, then `/merge`.
 - **Plan** (each step: build, `dotnet test`, commit):
@@ -2186,14 +2207,14 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-**234. Build folders and project defaults: choices the spec leaves open** (milestone "Build folders and project defaults"; not blocking, each cheap to undo):
-- (a) **`.gitignore`:** the roadmap asks for one line, `build/`; `.gitignore` is the spec session's file (`docs/workflow.md`), so it is not added here. Until it is, a build in the repository leaves `build/` folders untracked (`examples/*/build/`, `validation/*/*/build/`), and the old per-file lines (`examples/c64/*.prg`, ...) still cover files built without a project.
-- (b) **E0824's place and text:** at the build being compiled, in the project file, naming the first two builds of that main file in the file's order; found after the compile (only the compile knows the main file exports), before any file is written. Fix: "Give the binary a main file for each target".
-- (c) **Paths in the CLI's output:** a build's folder is shown relative to the current folder when the source's path was relative (`build\c64\game.prg` on Windows), absolute otherwise, as main files were. `SkillTests` shows `Wrote` paths with `/`.
-- (d) **Hover on a build** shows `target`, `main`, `files` (the program file's path) and `warnings`, not where each value came from (the build or the top), and reads the project as saved on disk. The VS Code extension now sends `grousy.json` to the server (`editors/` is not in the workflow's table; earlier coding sessions edited it).
-- (e) **Galaxy Stars' `check_player` and `check_stars`** give their own `output`, so they do not take the top's `"galaxy"`.
-- (f) **The schema** drops `required: [target, main]` on a build, since a JSON Schema cannot say "in the build or at the top"; the compiler checks it.
-- (g) **E0825, build names that differ only in case** (the review's suggestion): each build has a folder `build/<name>/`, and on Windows and macOS `c64` and `C64` are one folder, so one build's files would silently overwrite the other's (the removed E0809 caught this by comparing outputs ignoring case). The reader reports it at the second name: "The builds 'c64' and 'C64' differ only in case, and would share one folder on Windows and macOS. Rename one of them". The decision says build names are unique; this makes them unique ignoring case on every OS, so that a project builds the same everywhere. Provisional: an error, not a rule about the folder's name.
+**235. The schema's conditional rules: choices the spec leaves open** (milestone "The schema's conditional rules"; not blocking, each cheap to undo):
+- (a) **A cartridge on the C64 or Atari** is rejected by the schema, as the compiler does today (E0563, "not supported yet"); when their cartridges are built, the schema's `otherBuild` rule changes with them.
+- (b) **The board lists are written into the schema** (`nrom`, `uxrom`, `mmc1`; banks on `uxrom` and `mmc1`, CHR ROM on `nrom`), and `ProjectSchemaTests` ties them to `Platform.Nes.Boards`. P1's platform packages describe boards per platform; the schema would then need to be written from them, or name boards per target in more `if`/`then`s.
+- (c) **The rules on a board's areas** (E0573, E0575, E0577, E0579) are checked by the compiler when a build compiles, not when the project is read; the schema states them too, since the decision asks for every rule JSON Schema can express. Rules inside a range string (E0574, E0578) it cannot state.
+- (d) **`variant`** stays a named property whose schema is `"not": {}`, so an editor offers it and marks it wrong (the compiler's E0800 says no target has variants yet), rather than being left out as an unknown field.
+- (e) **E0807 rejects a lone `\r`** as a line break, as the schema did; the message is unchanged.
+
+Question 234 was settled on 2026-12-15 (decisions.md, `0ad37ac`): (a)-(e) and (g) as built, (f) built in the milestone "The schema's conditional rules". It is removed here.
 
 Questions 231-233 were settled on 2026-12-13 and 2026-12-15 (decisions.md): 231 and 233 as built; 232 as built except (l), which the build folders replace (this milestone).
 
