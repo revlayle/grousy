@@ -1923,3 +1923,15 @@ Question 235, from the milestone "The schema's conditional rules" (merged, `5239
 - **Platform facts appear as `examples` hints**, which JSON Schema validators ignore and editors offer in completion: `target`, `board` and `options` each have one flat list across every platform the repository has, so a hint may not fit the build's target (a NES board offered on the C64). Reason: the developer's; completion is worth having even when a suggestion can be wrong, and a hint never breaks a file, so adding a platform or board only adds a word to a list. Per-target hints would need `if`/`then` again.
 - **235 (a), (b), (d)** are replaced by the above. **(c)**: the rules on a board's areas move to the compiler only. **(e)** as built.
 - Built in the small milestone "The schema's format and hints", before the emulators skill.
+
+## 2026-12-15: installing platform packages
+
+The platform packages design's open item "how the CLI, `--json`, the help, the skill and the guide find and list installed packages" (roadmap "Platform packages: design"). Spec 12.4 (`platforms`), 13 ("Platform packages"). Built in P1.
+
+- **`grousy platform install`, `uninstall` and `list`**. Reason: the developer's; a package someone downloads needs a place to go and a way out, without the user learning the folder layout. `list --json` serves agents.
+- **Install checks the package first** (`platform.json`, the interface version, the `extends` parent, the library), so a broken package fails at install rather than at someone's first build. A DLL gives a notice, not a prompt or a flag: the design already calls a package's DLL trusted code, and agents and scripts install without questions.
+- **Three places: built-in next to the compiler, installed in .NET's local application data folder (Windows, macOS and Linux each their usual place), project folders named in `grousy.json`.** No download from the network; install takes a local folder or zip.
+- **Built-in names are reserved and built-ins cannot be uninstalled.** Reason: otherwise one project builds differently on two machines; a changed C64 is a package of its own name that `extends` `c64`. **Installing over an installed name replaces it**, printing both versions: this is how a package is updated. Hence **`platform.json` gets `version`**, the package's own, apart from the interface version. **Uninstall refuses while another installed package extends the one named.**
+- **Project packages (`platforms` in `grousy.json`)** win over installed ones of the same name. Reason: a package can be developed without reinstalling after each edit, and a project can carry its package in its repository and build anywhere with no install.
+- **`GROUSY_HOME`** moves the user folder: the tests install into a temporary one, and packages can live on a shared drive.
+- **No signing for now** (roadmap "Not scheduled"). Reason: there is no channel that distributes packages yet, so there is nothing to sign against; install's checks catch broken packages, not malicious ones, and the guide says a DLL is trusted code.
