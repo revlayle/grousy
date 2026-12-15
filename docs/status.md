@@ -5,18 +5,20 @@ Owned by the coding session. Updated at the end of every coding session.
 ## Current
 
 - **Milestone:** **The schema's format and hints** (roadmap; decision 2026-12-15, "the schema states the format, platforms give hints", question 235; spec 12.4's `$schema`).
-- **Branch:** `schema-hints`, from `main` at `3621ce0`. Ready for `/review schema-hints`.
+- **Branch:** `schema-hints`, from `main` at `3621ce0` (`main` merged in for the review file). Reviewed ready (`docs/reviews/schema-hints.md`); its one suggestion is done (step 2). Ready for `/review schema-hints` of the suggestion, then `/merge`.
 - **Plan** (each step: build, `dotnet test`, commit):
   1. **Done** (`e496245`). Tests first (format cases, platform cases, hints, no platform names in the validation), then the schema.
+  2. **Done.** Review suggestion 1: the search for platform names looks inside fields named like annotations.
 - **Done:**
   1. **`schema/project-1.json`** validates no platform fact. `$defs/target` is a string with the name pattern `^[a-z][a-z0-9_-]*$` (provisional, question 236 (a)); the root's NES `if`/`then`s, `$defs/nesBuild` and `$defs/otherBuild`, and the build's `allOf` (NES cartridge, the board area rules) are gone; `board` is a string, `options` an array of strings with no count; the cartridge requires only `board` (question 236 (b)); `banks` and `chr` lose `maxProperties`; `variant` is a string. Kept: fields, types, patterns, unknown fields, `builds` not empty, `target` and `main` required unless the top gives them (the root's two `if`/`then`s). Descriptions say what the compiler checks.
   2. **Hints:** `examples` on `target` (`c64`, `atari`, `apple2`, `nes`), `board` (`nrom`, `uxrom`, `mmc1`) and `options`' items (`vertical`, `horizontal`).
   3. **`ProjectSchemaTests`:** `The_schema_and_the_compiler_agree_on_each_rule_of_the_format` (22 projects, 4 accepted, 18 rejected; new: a target `C64` and `nes ` (E0794), a cartridge's `options` not a list (E0803) or with a number (E0808), an unknown cartridge field (E0804), a `variant` that is a number (E0808)). `The_schema_accepts_what_breaks_a_platforms_rule_and_the_compiler_rejects_it` (19 projects: an unknown target `vic20`, the NES cartridge rules, banks and CHR off the NES, the board's areas, an unknown board or option, no or two mirrorings, `variant`). `The_schemas_hints_list_every_target_board_and_option` ties the `examples` to `Platform.All`, its boards and `Board.Mirroring`. `The_schemas_validation_names_no_target_board_or_option` walks the schema, skipping `description`, `title` and `examples`, and finds no string that is a target, board or option name. `The_schemas_boards_and_options_are_the_platforms` is replaced by these two.
   4. **`Harness/JsonSchema.cs`:** `examples` is an annotation; `minItems`, `maxItems` and `maxProperties`, which the schema no longer uses, are gone (an unknown keyword still throws).
+  5. **Review suggestion 1** (`docs/reviews/schema-hints.md`): `ProjectSchemaTests.Walk` skipped every key named `description`, `title` or `examples`, so it never looked inside the `description` field's schema. It now skips them only where they are keywords: the keys of `properties`, `$defs` and `patternProperties` are names and are all walked. New test `The_search_for_names_looks_inside_fields_named_like_annotations` plants `enum: ["nes"]` in the `description` field and a `title` field with `const: "c64"`; it failed before the fix (`Walk` found neither).
 - **Tests first, seen failing:** on `main`'s schema, 21 of 46 `ProjectSchemaTests` failed: all 19 platform cases (the schema rejected them, e.g. `vic20` by the target `enum`, a C64 cartridge by `otherBuild`) and both hint tests. The format cases passed already.
-- **Tests:** `dotnet test`: 12,633 compiler tests passed (19 skipped; 12,629 on `main`) and 51 CPU tests. `BenchmarkTests` and `SkillTests` unchanged.
+- **Tests:** `dotnet test`: 12,634 compiler tests passed (19 skipped; 12,633 before step 2, 12,629 on `main`) and 51 CPU tests. `BenchmarkTests` and `SkillTests` unchanged.
 - **Methods over 100 lines:** none.
-- **Next step:** `/review schema-hints`, then `/merge`. Then the roadmap's "The emulators skill".
+- **Next step:** `/review schema-hints` (the follow-up: suggestion 1, item 5), then `/merge`. Then the roadmap's "The emulators skill".
 - **Open problems:** none blocking. Question 236 lists the provisional choices.
 
 ### The schema's conditional rules (merged into `main` at `5239cd7`)

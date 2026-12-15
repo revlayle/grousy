@@ -192,14 +192,27 @@ public sealed class ProjectSchemaTests : TempFolderTest
         Assert.Null(Schema()["$defs"]!["otherBuild"]);
     }
 
-    /// <summary>Adds to <paramref name="found"/> each string in <paramref name="node"/> that is in <paramref name="facts"/>, skipping annotations.</summary>
-    private static void Walk(JsonNode? node, string at, HashSet<string> facts, List<string> found)
+    [Fact]
+    public void The_search_for_names_looks_inside_fields_named_like_annotations()
+    {
+        var schema = Schema();
+        schema["properties"]!["description"]!["enum"] = new JsonArray("nes");
+        schema["properties"]!["title"] = new JsonObject { ["const"] = "c64" };
+        var found = new List<string>();
+        Walk(schema, "", new HashSet<string> { "nes", "c64" }, found);
+        Assert.Equal(["/properties/description/enum/0: nes", "/properties/title/const: c64"], found);
+    }
+
+    /// <summary>Adds to <paramref name="found"/> each string in <paramref name="node"/> that is in <paramref name="facts"/>, skipping annotations.
+    /// <paramref name="names"/> is true for the children of <c>properties</c>, <c>$defs</c> and <c>patternProperties</c>, whose keys are names, not keywords.</summary>
+    private static void Walk(JsonNode? node, string at, HashSet<string> facts, List<string> found, bool names = false)
     {
         switch (node)
         {
             case JsonObject o:
                 foreach (var (key, value) in o)
-                    if (key is not ("description" or "title" or "examples")) Walk(value, $"{at}/{key}", facts, found);
+                    if (names || key is not ("description" or "title" or "examples"))
+                        Walk(value, $"{at}/{key}", facts, found, !names && key is "properties" or "$defs" or "patternProperties");
                 break;
             case JsonArray a:
                 for (int i = 0; i < a.Count; i++) Walk(a[i], $"{at}/{i}", facts, found);
