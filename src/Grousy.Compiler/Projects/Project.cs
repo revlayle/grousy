@@ -207,12 +207,16 @@ internal sealed partial class Project
                 throw new CompileError(value.Pos, $"'builds' is {value.Describe}, and it must be an object from each build's name to the build.", "Write it as { \"c64\": { \"target\": \"c64\", \"main\": \"main.grousy\" } }", "E0790");
             if (value.Fields.Count == 0)
                 throw new CompileError(value.Pos, "'builds' is empty.", "Add a build, as in \"c64\": { \"target\": \"c64\", \"main\": \"main.grousy\" }", "E0791");
+            var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (name, namePos, build) in value.Fields)
             {
                 try
                 {
                     if (!BuildName().IsMatch(name))
                         throw new CompileError(namePos, $"'{name}' is not a build name.", "Use letters, digits, '-' and '_'", "E0792");
+                    // Each build has a folder named after it, and Windows and macOS do not tell case apart in folder names.
+                    if (!seen.TryAdd(name, name))
+                        throw new CompileError(namePos, $"The builds '{seen[name]}' and '{name}' differ only in case, and would share one folder on Windows and macOS.", "Rename one of them", "E0825");
                     if (ReadBuild(name, namePos, build) is { } read) builds.Add(read);
                 }
                 catch (CompileError e) { errors.Add(e); }

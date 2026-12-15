@@ -243,6 +243,11 @@ public sealed class ProjectFileTests : TempFolderTest
         Error("""{ "builds": { "c 64": { "target": "c64", "main": "main.grousy" } } }""", 1, 15, "'c 64' is not a build name. Use letters, digits, '-' and '_'");
 
     [Fact]
+    public void Build_names_that_differ_only_in_case_are_an_error() =>
+        Error("""{ "builds": { "c64": { "target": "c64", "main": "main.grousy" }, "C64": { "target": "c64", "main": "main.grousy" } } }""", 1, 66,
+            "The builds 'c64' and 'C64' differ only in case, and would share one folder on Windows and macOS. Rename one of them");
+
+    [Fact]
     public void A_default_that_names_no_build_is_an_error() =>
         Error("""{ "default": "c46", "builds": { "c64": { "target": "c64", "main": "main.grousy" } } }""", 1, 14,
             "'default' names the build 'c46', which the project does not have. Use one of: c64");

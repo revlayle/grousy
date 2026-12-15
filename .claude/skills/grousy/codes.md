@@ -816,6 +816,7 @@ message has one, follows the problem.
 | E0822 | The target is given in the project file now, not with 'default target'. {} |
 | E0823 | The project file has a comma after its last field or item, and JSON allows none there. Remove the comma |
 | E0824 | The builds '{}' and '{}' would write the same interface module, {}.grousy, next to their main file {}. Give the binary a main file for each target |
+| E0825 | The builds '{}' and '{}' differ only in case, and would share one folder on Windows and macOS. Rename one of them |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
