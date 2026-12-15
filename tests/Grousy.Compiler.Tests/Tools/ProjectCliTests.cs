@@ -282,6 +282,25 @@ public sealed class ProjectCliTests : TempFolderTest
         Assert.StartsWith($"{In("grousy.json")}:1:13: error: 'builds' is a number", error);
     }
 
+    [Fact]
+    public void A_project_file_found_from_a_relative_path_is_named_relative_to_the_current_folder()
+    {
+        Write("grousy.json", "{ \"builds\": 1 }");
+        string main = Path.GetRelativePath(Environment.CurrentDirectory, Write(Path.Combine("src", "main.grousy")));
+        var (code, _, error) = Grousy(main, "--target", "c64");
+        Assert.Equal(1, code);
+        Assert.StartsWith($"{Path.GetRelativePath(Environment.CurrentDirectory, In("grousy.json"))}:1:13: error: 'builds' is a number", error);
+    }
+
+    [Fact]
+    public void A_project_file_given_as_a_relative_path_keeps_it_in_its_errors()
+    {
+        string project = Path.GetRelativePath(Environment.CurrentDirectory, Write("grousy.json", "{ \"builds\": 1 }"));
+        var (code, _, error) = Grousy(project);
+        Assert.Equal(1, code);
+        Assert.StartsWith($"{project}:1:13: error: 'builds' is a number", error);
+    }
+
     // ---------- grousy run and --check ----------
 
     [Fact]

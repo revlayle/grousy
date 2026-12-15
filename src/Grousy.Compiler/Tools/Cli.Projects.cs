@@ -126,10 +126,8 @@ public static partial class Cli
             found = null;
             bool json = args.Has("--json");
             if (!File.Exists(input) || Project.Find(input) is not { } full) return null;
-            // The project's path as the source file's is given: relative when that is.
-            string folder = Path.GetDirectoryName(input) ?? "";
-            string up = Path.GetRelativePath(Path.GetFullPath(folder.Length > 0 ? folder : "."), Path.GetDirectoryName(full)!);
-            string path = Path.IsPathRooted(input) ? full : Path.Join(folder, up == "." ? "" : up, Project.FileName);
+            // The project's path as the source file's is given: relative to the current folder when that is.
+            string path = Path.IsPathRooted(input) ? full : Path.GetRelativePath(Environment.CurrentDirectory, full);
             if (ReadProject(path, json, MaxErrors(args)) is not { } project) return 1;
             var builds = project.BuildsOf(input);
             if (builds.Count == 0) return null;

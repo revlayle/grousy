@@ -72,6 +72,21 @@ public sealed class MovedToProjectTests : TempFolderTest
     }
 
     [Fact]
+    public void The_blocks_area_names_are_not_reported_again_where_they_are_used()
+    {
+        const string source = "memory {\n    $C000..=$C0FF region bufs\n    $A000..=$BFFF overlay extra\n}\nvar a: u8 @ bufs\nvar b: u8 @ bufs + 1\n";
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile(source + Body, new() { Platform = TestTarget.Default }));
+        Assert.Equal(["E0821"], e.All.Select(x => x.Parts.Code));
+    }
+
+    [Fact]
+    public void A_name_the_block_does_not_declare_is_still_reported()
+    {
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("memory { $C000..=$C0FF region bufs }\nvar a: u8 @ buf\n" + Body, new() { Platform = TestTarget.Default }));
+        Assert.Equal(["E0821", "E0305"], e.All.Select(x => x.Parts.Code));
+    }
+
+    [Fact]
     public void A_memory_block_in_a_module_is_the_same_error()
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "m.grousy"), "memory { $2000..=$2FFF reserved }\n");

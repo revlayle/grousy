@@ -10,8 +10,12 @@ namespace Grousy.Compiler.Syntax;
 /// </summary>
 internal sealed partial class Parser
 {
-    /// <summary>Reads a memory block to its closing '}' and gives the error that says to move it to the project file.</summary>
-    private CompileError MovedMemoryBlock()
+    /// <summary>
+    /// Reads a memory block to its closing '}' and gives the error that says to move it to the project file. The names
+    /// its lines declare (regions, overlays, ...) become broken names of <paramref name="file"/>, so that each
+    /// <c>@ name</c> adds no error of its own (spec 13).
+    /// </summary>
+    private CompileError MovedMemoryBlock(FileDeclarations file)
     {
         var start = Advance();
         SkipBreaksBeforeBrace();
@@ -40,6 +44,8 @@ internal sealed partial class Parser
 
         void EndLine()
         {
+            if (line.Count >= 2 && KindOf(line[^2]) is { } kind && kind.HasName() && line[^1].Kind == TokenKind.Identifier)
+                file.BrokenNames.Add((line[^1].Text, line[^1].Pos));
             if (line.Count > 0) lines.Add(line);
             line = [];
         }

@@ -235,7 +235,7 @@ internal sealed partial class Parser
             case TokenKind.Export:
                 ParseExport(file);
                 return null;
-            case TokenKind.Identifier when IsMemoryBlock(): throw MovedMemoryBlock();
+            case TokenKind.Identifier when IsMemoryBlock(): throw MovedMemoryBlock(file);
             case TokenKind.Identifier when IsIndexedWord(): return ParseIndexedVar();
             case TokenKind.Identifier when IsEncodingWord(): return ParseEncoding();
             case TokenKind.Identifier when IsDefaultEncoding():

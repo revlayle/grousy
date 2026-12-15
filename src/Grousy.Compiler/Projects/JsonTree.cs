@@ -70,6 +70,14 @@ internal static class JsonTree
         {
             // System.Text.Json counts lines and bytes from 0.
             var pos = new SourcePos((int)(e.LineNumber ?? 0) + 1, (int)(e.BytePositionInLine ?? 0) + 1, path);
+            // The reader's text for a trailing comma ends with advice to change its options, which the user cannot do.
+            // It gives the closing bracket's place; the error is at the comma before it.
+            if (e.Message.Contains("trailing comma", StringComparison.Ordinal))
+            {
+                int comma = lineStarts[pos.Line - 1] + pos.Column - 2;
+                while (comma > 0 && char.IsWhiteSpace((char)bytes[comma])) comma--;
+                throw new CompileError(comma >= 0 && bytes[comma] == ',' ? At(comma) : pos, "The project file has a comma after its last field or item, and JSON allows none there.", "Remove the comma", "E0823");
+            }
             throw new CompileError(pos, $"The project file is not valid JSON: {Reason(e.Message)}.", "Check the JSON at this place: a missing comma, colon, quote or bracket", "E0772");
         }
     }

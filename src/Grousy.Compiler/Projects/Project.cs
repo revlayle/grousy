@@ -64,15 +64,18 @@ internal sealed partial class Project
         return null;
     }
 
-    /// <summary>Reads the project file at <paramref name="path"/>.</summary>
+    /// <summary>Reads the project file at <paramref name="path"/>; its errors give the path as it is given.</summary>
     /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
-    public static Project Read(string path) => Parse(File.ReadAllText(path), System.IO.Path.GetFullPath(path));
+    public static Project Read(string path) => Parse(File.ReadAllText(path), System.IO.Path.GetFullPath(path), path);
 
-    /// <summary>Reads <paramref name="text"/> as the project file at <paramref name="path"/>; main files are relative to its folder.</summary>
+    /// <summary>
+    /// Reads <paramref name="text"/> as the project file at <paramref name="path"/>; main files are relative to its folder.
+    /// Its errors name the file as <paramref name="shown"/>, or as <paramref name="path"/> without it.
+    /// </summary>
     /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
-    public static Project Parse(string text, string path)
+    public static Project Parse(string text, string path, string? shown = null)
     {
-        var root = JsonTree.Read(text, path);
+        var root = JsonTree.Read(text, shown ?? path);
         var errors = new ErrorList();
         var reader = new Reader(path, errors);
         var project = reader.ReadProject(root);

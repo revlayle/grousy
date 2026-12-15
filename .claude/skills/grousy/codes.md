@@ -815,6 +815,7 @@ message has one, follows the problem.
 | E0820 | A build given with its source has no field '{}'. Use 'memory' or 'cartridge' |
 | E0821 | The memory map is given in the project file now, not in a memory block. {} |
 | E0822 | The target is given in the project file now, not with 'default target'. {} |
+| E0823 | The project file has a comma after its last field or item, and JSON allows none there. Remove the comma |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
