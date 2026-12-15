@@ -1551,11 +1551,11 @@ This project writes `build/c64/galaxy.prg`, `build/atari/galaxy.xex`, `build/app
 - **`description`**, optional, on the project and on each build: one line, printed when a build starts (`nes: UxROM cartridge, levels in banks`), so the output of several builds reads under named headings, and given with each build's result in `--json`.
 - **`default`**, optional: the build used where one build is needed and none is named (`grousy run`, the language server's first target). Without it, a project with one build uses that one.
 - **`warnings`**, optional, on the project and on each build: `"report"` (the default), `"off"` or `"errors"`, as `--no-warnings` and `--warnings-as-errors` (13), which override it.
-- **Defaults for the builds** (decision 2026-12-15): `target`, `main`, `output` and `warnings` may be given at the top of the file, where each is the default for every build; a build that gives the field overrides it, so a build lists only what differs. `memory` and `cartridge` are given per build only: a build's map is never merged with another. Each field means the same at both levels.
+- **Defaults for the builds** (decision 2026-12-15): `target`, `main`, `variants`, `output` and `warnings` may be given at the top of the file, where each is the default for every build; a build that gives the field overrides it, so a build lists only what differs. `memory` and `cartridge` are given per build only: a build's map is never merged with another. Each field means the same at both levels.
 - **`builds`**: an object from each build's name (letters, digits, `-` and `_`) to the build:
   - `target`, required, here or at the top: a platform's name.
   - `main`, required, here or at the top: the main file, relative to the project file's folder.
-  - `variant`, optional: one of the platform's variants (roadmap "Platform packages"); without it, the platform as described. A variant is named only in a project file.
+  - `variants`, optional, here or at the top: a list of the platform's variants, at most one from each of its groups (`[ "8k", "ntsc" ]`; decision 2026-12-15, "platform variants"); a group the list does not name gets its first variant, the platform as described. A variant is named only in a project file. A variant may set module parameters of the platform's library modules (`c64.LINE_CYCLES`), which the program reads as constants and cannot set in its own imports. (Not the CPU variant of 12.1, which the platform gives.)
   - `memory`, optional: the build's map (8.4).
   - `cartridge`, optional (required on the NES): `{ "board": ..., "options": [...] }` (8.4).
   - `output`, optional, here or at the top: the name of the build's files, without an extension or folder; by default the main file's.
