@@ -14,31 +14,31 @@ change, or on a real NES.
 Only the compiler is needed: the art is in `data/` in the form the build reads. From this folder:
 
 ```
-grousy grousy.json                                            # all four builds (src/main-c64.prg, ...)
-grousy --target c64 src/main.grousy -o smashy-smashy.prg      # 21,006 bytes
-grousy --target atari src/main.grousy -o smashy-smashy.xex    # 22,095 bytes
-grousy --target apple2 src/apple2/main.grousy -o smashy-smashy.system   # 22,263 bytes, and attract.bin
+grousy grousy.json                  # all four builds (build/c64/smashy.prg, ...)
+grousy grousy.json c64              # build/c64/smashy.prg, 21,006 bytes
+grousy grousy.json atari            # build/atari/smashy.xex, 22,095 bytes
+grousy grousy.json apple2           # build/apple2/smashy.system, 22,263 bytes, and build/apple2/attract.bin
 ```
 
 In the Grousy repository, without an installed `grousy`, use `dotnet run --project ../../src/Grousy.Cli --` in its place.
-Next to the program the compiler writes the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
+Each build writes its files into its own folder, `build/<build>/`: the program, the listing (`.lst`), the line table (`.lines`) and the labels (`.vs` for
 VICE, `.lbl` for Altirra, `.sym` for AppleWin). The Apple II has its own main file, and its build in `grousy.json` has the memory map
 that keeps the program off the hi-res pages and has an overlay area in page 2: the same build writes the overlay,
 `attract.bin` (2,038 bytes: the title and the pages). The NES has its own main file too, for its board (MMC1, with 8 KB of RAM):
 
 ```
-grousy --target nes src/nes/main.grousy -o smashy-smashy.nes   # 32,784 bytes: 32 KB and the header
+grousy grousy.json nes              # build/nes/smashy.nes, 32,784 bytes: 32 KB and the header
 ```
 
 ## Run
 
-- **C64:** in VICE, `x64sc -autostart smashy-smashy.prg`. A joystick in port 2.
-- **Atari:** in Altirra, `Altirra64 smashy-smashy.xex`, on an 800 with 48 KB or an XL/XE, PAL or NTSC (NTSC runs
+- **C64:** in VICE, `x64sc -autostart build/c64/smashy.prg`. A joystick in port 2.
+- **Atari:** in Altirra, `Altirra64 build/atari/smashy.xex`, on an 800 with 48 KB or an XL/XE, PAL or NTSC (NTSC runs
   the game at PAL's 50 ticks a second). A joystick in port 1. BASIC must be off: the game uses the RAM under
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
-- **NES:** in Mesen, `Mesen smashy-smashy.nes`, at 60 or 50 Hz. Controller 1.
+- **NES:** in Mesen, `Mesen build/nes/smashy.nes`, at 60 or 50 Hz. Controller 1.
 - **Apple II:** put the `.system` file and the overlay on a ProDOS disk (in the Grousy repository, in
-  PowerShell, ``pwsh tests/tools/apple2-disk.ps1 smashy-smashy.system smashy.po attract.bin@`$4000``) and boot it, on
+  PowerShell, ``pwsh tests/tools/apple2-disk.ps1 build/apple2/smashy.system smashy.po build/apple2/attract.bin@`$4000``) and boot it, on
   a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game.
   - **Controls:** a joystick (a II+ needs one), or on a IIe the arrow keys, with Open Apple or Solid Apple as fire.
     Those are joystick buttons 0 and 1; in AppleWin they are Left Alt and Right Alt. With an arrow kept down, a

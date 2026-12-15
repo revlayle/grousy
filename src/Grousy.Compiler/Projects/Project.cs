@@ -20,8 +20,11 @@ internal sealed record ProjectBuild
     public WarningMode? Warnings { get; init; }
     public string? Description { get; init; }
 
-    /// <summary>The build's files without their extension: in the main file's folder, named <see cref="Output"/> or after the main file.</summary>
-    public string OutputBase => Path.Combine(Path.GetDirectoryName(Main)!, Output ?? Path.GetFileNameWithoutExtension(Main));
+    /// <summary>The build's folder's full path, <c>build/&lt;name&gt;</c> in the project file's folder (spec 12.4).</summary>
+    public required string Folder { get; init; }
+
+    /// <summary>The build's files without their extension: in <see cref="Folder"/>, named <see cref="Output"/> or after the main file.</summary>
+    public string OutputBase => Path.Combine(Folder, Output ?? Path.GetFileNameWithoutExtension(Main));
 }
 
 /// <summary>A project file, <c>grousy.json</c> (spec 12.4): what is built from a program.</summary>
@@ -29,6 +32,8 @@ internal sealed partial class Project
 {
     /// <summary>The project file's name.</summary>
     public const string FileName = "grousy.json";
+    /// <summary>The folder in the project file's folder that holds a folder per build (spec 12.4).</summary>
+    public const string BuildFolder = "build";
     /// <summary>The format's version, which <c>$schema</c>'s address ends in (<c>project-1.json</c>).</summary>
     public const int Version = 1;
 
@@ -116,7 +121,8 @@ internal sealed partial class Project
                 map = new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = line };
         }
         errors.ThrowIfAny();
-        return new ProjectBuild { Name = "test", Pos = root.Pos, Platform = platform, Main = mainFile, Memory = map };
+        return new ProjectBuild { Name = "test", Pos = root.Pos, Platform = platform, Main = mainFile, Memory = map,
+            Folder = System.IO.Path.GetDirectoryName(mainFile) ?? "" };
     }
 
     [GeneratedRegex(@"project-(\d+)\.json$")]
@@ -129,6 +135,11 @@ internal sealed partial class Project
     private sealed class Reader(string path, ErrorList errors)
     {
         private readonly string _folder = System.IO.Path.GetDirectoryName(path)!;
+        /// <summary>The defaults for the builds at the top of the file (decision 2026-12-15), read before the builds.</summary>
+        private Platform? _target;
+        private string? _main, _output;
+        /// <summary>The defaults the top gives, with or without an error: a build without its own then has no error of its own.</summary>
+        private readonly HashSet<string> _topFields = [];
 
         public Project? ReadProject(JsonValue root)
         {
@@ -141,7 +152,7 @@ internal sealed partial class Project
             SourcePos defaultPos = root.Pos;
             WarningMode? warnings = null;
             var builds = new List<ProjectBuild>();
-            bool hasBuilds = false;
+            JsonValue? buildsValue = null;
             foreach (var (field, namePos, value) in root.Fields)
             {
                 try
@@ -152,16 +163,24 @@ internal sealed partial class Project
                         case "description": description = OneLine(field, value); break;
                         case "default": defaultName = String(field, value); defaultPos = value.Pos; break;
                         case "warnings": warnings = Warnings(value); break;
-                        case "builds": hasBuilds = true; ReadBuilds(value, builds); break;
+                        case "target": _topFields.Add(field); _target = Target(value); break;
+                        case "main": _topFields.Add(field); _main = MainFile(value); break;
+                        case "output": _output = Output(value); break;
+                        case "builds": buildsValue = value; break;
                         default:
-                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'warnings' or 'builds'", "E0785");
+                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds'", "E0785");
                     }
                 }
                 catch (CompileError e) { errors.Add(e); }
             }
-            if (!hasBuilds)
+            // The builds after the defaults, wherever the file gives them.
+            if (buildsValue is null)
                 errors.Add(new CompileError(root.Pos, "The project file has no 'builds'.", "Add 'builds', an object from each build's name to its target and main file", "E0786"));
-            CheckOutputs(builds);
+            else
+            {
+                try { ReadBuilds(buildsValue, builds); }
+                catch (CompileError e) { errors.Add(e); }
+            }
             ProjectBuild? defaultBuild = builds.Count == 1 ? builds[0] : null;
             if (defaultName is not null)
             {
@@ -188,12 +207,16 @@ internal sealed partial class Project
                 throw new CompileError(value.Pos, $"'builds' is {value.Describe}, and it must be an object from each build's name to the build.", "Write it as { \"c64\": { \"target\": \"c64\", \"main\": \"main.grousy\" } }", "E0790");
             if (value.Fields.Count == 0)
                 throw new CompileError(value.Pos, "'builds' is empty.", "Add a build, as in \"c64\": { \"target\": \"c64\", \"main\": \"main.grousy\" }", "E0791");
+            var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (name, namePos, build) in value.Fields)
             {
                 try
                 {
                     if (!BuildName().IsMatch(name))
                         throw new CompileError(namePos, $"'{name}' is not a build name.", "Use letters, digits, '-' and '_'", "E0792");
+                    // Each build has a folder named after it, and Windows and macOS do not tell case apart in folder names.
+                    if (!seen.TryAdd(name, name))
+                        throw new CompileError(namePos, $"The builds '{seen[name]}' and '{name}' differ only in case, and would share one folder on Windows and macOS.", "Rename one of them", "E0825");
                     if (ReadBuild(name, namePos, build) is { } read) builds.Add(read);
                 }
                 catch (CompileError e) { errors.Add(e); }
@@ -216,11 +239,7 @@ internal sealed partial class Project
                 {
                     switch (field)
                     {
-                        case "target":
-                            string target = String(field, value);
-                            platform = Platform.ByName(target)
-                                ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {Platform.Names}", "E0794");
-                            break;
+                        case "target": platform = Target(value); break;
                         case "main": main = MainFile(value); break;
                         case "variant": Variant(value); break;
                         case "memory": memory = value; break;
@@ -234,10 +253,15 @@ internal sealed partial class Project
                 }
                 catch (CompileError e) { errors.Add(e); }
             }
-            if (platform is null && !build.Fields.Any(f => f.Name == "target"))
-                errors.Add(new CompileError(namePos, $"The build '{name}' has no 'target'.", $"Add \"target\": one of {Platform.Names}", "E0796"));
-            if (main is null && !build.Fields.Any(f => f.Name == "main"))
-                errors.Add(new CompileError(namePos, $"The build '{name}' has no 'main'.", "Add \"main\": the program's main file, relative to the project file", "E0797"));
+            if (!build.Fields.Any(f => f.Name == "target")) platform = _target;
+            if (!build.Fields.Any(f => f.Name == "main")) main = _main;
+            if (!build.Fields.Any(f => f.Name == "output")) output = _output;
+            if (platform is null && !build.Fields.Any(f => f.Name == "target") && !_topFields.Contains("target"))
+                errors.Add(new CompileError(namePos, $"The build '{name}' has no 'target', and the project gives none at the top.",
+                    $"Add \"target\" to the build or to the top of the project: one of {Platform.Names}", "E0796"));
+            if (main is null && !build.Fields.Any(f => f.Name == "main") && !_topFields.Contains("main"))
+                errors.Add(new CompileError(namePos, $"The build '{name}' has no 'main', and the project gives none at the top.",
+                    "Add \"main\" to the build or to the top of the project: the program's main file, relative to the project file", "E0797"));
             if (platform is null) return null;
             var lines = memory is null ? [] : MemoryMap.Read(memory, errors);
             var cartridgeLine = cartridge is null ? null : Cartridge(cartridge);
@@ -249,9 +273,16 @@ internal sealed partial class Project
             return new ProjectBuild
             {
                 Name = name, Pos = namePos, Platform = platform, Main = main, Output = output, Warnings = warnings, Description = description,
+                Folder = System.IO.Path.Combine(_folder, BuildFolder, name),
                 Memory = memory is null && cartridgeLine is null ? null
                     : new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = cartridgeLine },
             };
+        }
+
+        private static Platform Target(JsonValue value)
+        {
+            string target = String("target", value);
+            return Platform.ByName(target) ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {Platform.Names}", "E0794");
         }
 
         private string MainFile(JsonValue value)
@@ -324,15 +355,5 @@ internal sealed partial class Project
         private static string String(string field, JsonValue value) =>
             value.Kind == JsonKind.String ? value.Text
             : throw new CompileError(value.Pos, $"{(field.StartsWith("an ") ? field : $"'{field}'")} is {value.Describe}, and it must be a string.", "Write it in quotes", "E0808");
-
-        /// <summary>Two builds may not write the same files (spec 12.4): the second is an error.</summary>
-        private void CheckOutputs(List<ProjectBuild> builds)
-        {
-            for (int i = 1; i < builds.Count; i++)
-                if (builds.Take(i).FirstOrDefault(b => string.Equals(b.OutputBase, builds[i].OutputBase, StringComparison.OrdinalIgnoreCase)) is { } other)
-                    errors.Add(new CompileError(builds[i].Pos,
-                        $"The builds '{other.Name}' and '{builds[i].Name}' would write the same files ({System.IO.Path.GetFileName(builds[i].OutputBase)}.lst and the others).",
-                        $"Give one of them an \"output\" name", "E0809"));
-        }
     }
 }

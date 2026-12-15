@@ -983,7 +983,7 @@ level1.started $4004 u8 = 1 ($01)
 ```
 
 - **On the disk,** the overlay is a BIN file with its load address: `pwsh tests/tools/apple2-disk.ps1
-  game.system game.po 'level1.bin@$4000'` (in single quotes: `$4000` is a variable in PowerShell).
+  build/game/game.system game.po 'build/game/level1.bin@$4000'` (in single quotes: `$4000` is a variable in PowerShell).
 - **Hi-res page 2 can be the overlay area,** as here, while the program shows page 1, lo-res or text.
   Drawing on page 2 destroys the overlay, so load it again before the next call into it. Its global
   variables are in its file, so each load sets them to their initial values. Keep what must survive in
@@ -1147,7 +1147,7 @@ fn main() {
 
 ```console
 $ grousy --target apple2 game.grousy
-Wrote game.system
+Wrote build/game/game.system
 Code and data: $0800-$0F02 (1795 bytes)
 System file: 1795 bytes, loaded at $2000-$2702; the startup code copies 1 area into place: $2000 to $0800, 1795 bytes
 Variables after the program: 6 bytes, up to $1005, from $1000, placed so that indexed reads do not cross a page: drawn $1000, drawn_x $1002, drawn_y $1004

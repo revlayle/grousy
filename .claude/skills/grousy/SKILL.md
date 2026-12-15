@@ -38,8 +38,8 @@ user where the compiler is. The standard library is in `lib/` next to it.
 
 | Command | What it does |
 |---|---|
-| `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report |
-| `grousy grousy.json [build...]` | build the builds of a project file (all, or those named, or with `--target` those for that machine); `grousy game.grousy` builds the build of the nearest `grousy.json` whose main file it is, and `grousy run`, `--check` and `grousy bench` use it too. A build is `"name": { "target": "c64", "main": "game.grousy" }`, with `"memory"`, `"cartridge"` (the NES's board) and `"output"` when needed |
+| `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report; a file with no project writes them next to it, a project's build into `build/<build name>/` beside `grousy.json` |
+| `grousy grousy.json [build...]` | build the builds of a project file (all, or those named, or with `--target` those for that machine); `grousy game.grousy` builds the build of the nearest `grousy.json` whose main file it is, and `grousy run`, `--check` and `grousy bench` use it too. A build is `"name": { "target": "c64", "main": "game.grousy" }`, with `"memory"`, `"cartridge"` (the NES's board) and `"output"` (the files' name) when needed; `"target"`, `"main"`, `"output"` and `"warnings"` at the top of the file are defaults for every build, so `{ "main": "src/main.grousy", "output": "game", "builds": { "c64": { "target": "c64" }, "atari": { "target": "atari" } } }` writes `build/c64/game.prg` and `build/atari/game.xex` |
 | `grousy --json --target c64 game.grousy` | the same, with the result and every error and warning as JSON: `file`, `line`, `column`, `severity`, `message`, `suggestion` |
 | `grousy --check --target c64 game.grousy` | check only: the errors and warnings of the checks (names, types, constants, calls), with `--json` too, and no files written; faster than a build, but errors only a build finds (memory full, an overlay too big) are not reported |
 | `grousy run --target c64 game.grousy` | compile and run in the built-in emulator until `main` returns; `--dump name` shows a variable, `--screen` the screen as text, `--profile` the cycles of each function and source line; `--set '$DC00=$7B'` writes a byte before the run |
@@ -81,14 +81,14 @@ page is `$50-$FF`, then `$00-$1F`. `grousy run` has stand-ins for COUT (`apple2.
 build's own overlay files (`io.load_bin` of `"LEVEL1.BIN"` reads `level1.bin`; a name ProDOS cannot
 store fails with `$40`, a missing one with `$46`); an MLI call that writes (`io.save`) stops the run.
 `--screen` shows text page 1 at `$0400` in the Apple II's row order. Hi-res, sound and files show in
-AppleWin: put the file on a ProDOS boot disk with `pwsh tests/tools/apple2-disk.ps1 game.system
-game.po` (overlays after it as `level1.bin@$6000`, the overlay area's first address, so the disk
+AppleWin: put the file on a ProDOS boot disk with `pwsh tests/tools/apple2-disk.ps1 build/game/game.system
+game.po` (a build's files are in `build/<build name>/`; overlays after it as `level1.bin@$6000`, the overlay area's first address, so the disk
 gives each its load address as aux type) and boot `game.po`; in its debugger, `symuser load "..\path\game.sym"` (in quotes, relative to AppleWin's folder) loads
 the labels.
 `apple2.md` covers the hardware.
 
-For the NES, `grousy --target nes game.grousy` writes `game.nes` (an iNES cartridge image) and
-`game.mlb` (Mesen labels, which Mesen loads with the image). Every NES program is a cartridge, so its
+For the NES, `grousy --target nes game.grousy` writes `build/game/game.nes` (an iNES cartridge image) and
+`build/game/game.mlb` (Mesen labels, which Mesen loads with the image), in the folder of its build `game`. Every NES program is a cartridge, so its
 build in `grousy.json` names the board and its mirroring: `"cartridge": { "board": "nrom", "options": [ "vertical" ] }`
 (16 or 32 KB, chosen by the program's size; tiles in CHR ROM, declared in the build's map as
 `"memory": { "chr": { "tiles": "$0000..=$1FFF" } }` and filled with `data font: [u8; _] @ tiles = ...` or
@@ -115,7 +115,7 @@ all of `main`'s `nes.ppu.value` reads and writes. `grousy run` models PPU memory
 (cleared by a read of `$2002` or at the end of vblank, as on the NES), the NMI each frame, the UxROM
 latch, MMC1's banks, mirroring and RAM, `brk` into the program's IRQ handler, and no buttons on the pads; `--screen` shows nametable
 0, each tile as the character the program's default encoding gives it. Graphics show in Mesen:
-`pwsh tests/tools/mesen-shot.ps1 game.nes shot.png 60` saves a screenshot after 60 frames (more
+`pwsh tests/tools/mesen-shot.ps1 build/game/game.nes shot.png 60` saves a screenshot after 60 frames (more
 frame counts, more screenshots). See `examples/nes/hello.grousy`, `examples/nes/scroll.grousy` (UxROM)
 and `examples/nes/caves.grousy` (MMC1). `nes.md` covers the hardware.
 

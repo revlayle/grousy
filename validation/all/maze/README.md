@@ -29,10 +29,10 @@ program's folder.
 
 ```
 grousy grousy.json                             # the four builds of grousy.json
-grousy --target c64 src/main.grousy            # main-c64.prg: x64sc -autostart src/main-c64.prg
-grousy --target atari src/main.grousy          # main-atari.xex: Altirra64 /hardware:800 /memsize:48K src/main-atari.xex
-grousy --target apple2 src/main.grousy         # main-apple2.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
-grousy --target nes src/nes/main.grousy        # main.nes: Mesen src/nes/main.nes
+grousy --target c64 src/main.grousy            # build/c64/maze.prg: x64sc -autostart build/c64/maze.prg
+grousy --target atari src/main.grousy          # build/atari/maze.xex: Altirra64 /hardware:800 /memsize:48K build/atari/maze.xex
+grousy --target apple2 src/main.grousy         # build/apple2/maze.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
+grousy --target nes src/nes/main.grousy        # build/nes/maze.nes: Mesen build/nes/maze.nes
 grousy run grousy.json --screen                # the default build, c64
 ```
 

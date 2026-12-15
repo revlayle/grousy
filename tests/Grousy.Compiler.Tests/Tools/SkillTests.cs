@@ -136,7 +136,7 @@ public class SkillTests
                         else
                         {
                             Compare(next, output);
-                            lastProgram = name;
+                            lastProgram = Written(output) ?? name;
                             Compiled(name);
                         }
                         if (next?.Language == "text") b++;
@@ -146,7 +146,7 @@ public class SkillTests
                         // The skill's programs have no warnings (roadmap "Warnings").
                         var (code, output) = Grousy(["grousy", "--target", target, "--warnings-as-errors", name]);
                         if (code != 0) problems.Add($"{where}: {name} does not compile:\n{string.Join("\n", output)}");
-                        else { lastProgram = name; Compiled(name); }
+                        else { lastProgram = Written(output) ?? name; Compiled(name); }
                     }
                 }
                 else if (block.Language == "console")
@@ -185,7 +185,7 @@ public class SkillTests
                         if (Matches(expected, output)) updated.AddRange(expected);
                         else { differs = true; updated.AddRange(Updated(expected, output)); }
                         var input = args.Skip(1).FirstOrDefault(a => a.EndsWith(".grousy"));
-                        if (args.Count > 1 && args[1] is not ("run" or "bench") && input is not null) lastProgram = input;
+                        if (args.Count > 1 && args[1] is not ("run" or "bench") && input is not null) lastProgram = Written(output) ?? input;
                         if (code == 0) foreach (var f in args.Where(a => a.EndsWith(".grousy") && File.Exists(a))) Compiled(f);
                     }
                 }
@@ -239,14 +239,22 @@ public class SkillTests
         Assert.True(problems.Count == 0, string.Join("\n\n", problems));
     }
 
-    /// <summary>Runs a grousy command line in the current directory: the exit code and what it printed.</summary>
+    /// <summary>
+    /// Runs a grousy command line in the current directory: the exit code and what it printed. The paths of
+    /// "Wrote" lines are written with '/', as the skill shows them (a build's folder, spec 12.4).
+    /// </summary>
     private static (int Code, List<string> Output) Grousy(IReadOnlyList<string> args)
     {
         var output = new StringWriter();
         int code = Cli.Run(args.Skip(1).ToArray(), output, output);
-        var lines = output.ToString().Replace("\r\n", "\n").TrimEnd('\n').Split('\n').Select(l => l.TrimEnd()).ToList();
+        var lines = output.ToString().Replace("\r\n", "\n").TrimEnd('\n').Split('\n').Select(l => l.TrimEnd())
+            .Select(l => l.StartsWith("Wrote ") ? l.Replace('\\', '/') : l).ToList();
         return (code, lines);
     }
+
+    /// <summary>The program file a compile wrote (its last "Wrote" line), whose listing is beside it; null when it wrote none.</summary>
+    private static string? Written(List<string> output) =>
+        output.LastOrDefault(l => l.StartsWith("Wrote "))?["Wrote ".Length..];
 
     /// <summary>Splits a command line as a shell does for plain words and '...' or "..." quotes.</summary>
     internal static List<string> Arguments(string line)

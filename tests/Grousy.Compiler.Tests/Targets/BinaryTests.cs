@@ -409,7 +409,9 @@ public class BinaryTests
                 File.Copy(AsmTests.FindExample(name), Path.Combine(dir.FullName, name));
             string playerPath = Path.Combine(dir.FullName, "player.grousy");
             var player = GrousyCompiler.Compile(File.ReadAllText(playerPath), new() { SourcePath = playerPath, Build = TestTarget.Build("", Platform.C64, TestTarget.BuildOf(AsmTests.FindExample("player.grousy")), playerPath) });
-            File.WriteAllBytes(Path.Combine(dir.FullName, "player.prg"), player.File);
+            // Where the build writes it (spec 12.4), which player_host.grousy includes.
+            Directory.CreateDirectory(Path.Combine(dir.FullName, "build", "player"));
+            File.WriteAllBytes(Path.Combine(dir.FullName, "build", "player", "player.prg"), player.File);
             File.WriteAllText(Path.Combine(dir.FullName, player.ApiModuleName + ".grousy"), player.ApiModule);
             string hostPath = Path.Combine(dir.FullName, "player_host.grousy");
             var host = GrousyCompiler.Compile(File.ReadAllText(hostPath), new() { SourcePath = hostPath, Build = TestTarget.Build("", Platform.C64, TestTarget.BuildOf(AsmTests.FindExample("player_host.grousy")), hostPath) });

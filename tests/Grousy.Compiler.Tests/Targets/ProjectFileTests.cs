@@ -69,8 +69,8 @@ public sealed class ProjectFileTests : TempFolderTest
         Assert.Equal(WarningMode.AsErrors, project.WarningsOf(atari));
         Assert.Equal("For the Atari 800", atari.Description);
         Assert.Null(c64.Description);
-        Assert.Equal(Path.Combine(_dir.FullName, "main"), c64.OutputBase);
-        Assert.Equal(Path.Combine(_dir.FullName, "main_atari"), atari.OutputBase);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "c64", "main"), c64.OutputBase);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "atari", "main_atari"), atari.OutputBase);
         Assert.Null(atari.Memory);
         var line = Assert.Single(c64.Memory!.Lines);
         Assert.Equal((MemoryKind.Reserved, 8, 96), (line.Kind, line.Pos.Line, line.Pos.Column));
@@ -100,7 +100,7 @@ public sealed class ProjectFileTests : TempFolderTest
         File.WriteAllText(Path.Combine(_dir.FullName, "src", "nes", "main.grousy"), Body);
         var project = Read("""{ "builds": { "nes": { "target": "nes", "main": "src/nes/main.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }""");
         Assert.Equal(Path.Combine(_dir.FullName, "src", "nes", "main.grousy"), project.Builds[0].Main);
-        Assert.Equal(Path.Combine(_dir.FullName, "src", "nes", "main"), project.Builds[0].OutputBase);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "nes", "main"), project.Builds[0].OutputBase);
     }
 
     // ---------- Errors in the file ----------
@@ -140,7 +140,7 @@ public sealed class ProjectFileTests : TempFolderTest
               "build": { },
               "builds": { "a": { "target": "c64", "main": "main.grousy", "mian": "x" } }
             }
-            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'warnings' or 'builds'");
+            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds'");
         Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description'", all);
     }
 
@@ -233,8 +233,9 @@ public sealed class ProjectFileTests : TempFolderTest
     [Fact]
     public void A_build_without_target_or_main_is_an_error()
     {
-        var all = Error("""{ "builds": { "a": { } } }""", 1, 15, "The build 'a' has no 'target'. Add \"target\": one of c64, atari, apple2 or nes");
-        Assert.Contains("The build 'a' has no 'main'. Add \"main\": the program's main file, relative to the project file", all);
+        var all = Error("""{ "builds": { "a": { } } }""", 1, 15,
+            "The build 'a' has no 'target', and the project gives none at the top. Add \"target\" to the build or to the top of the project: one of c64, atari, apple2 or nes");
+        Assert.Contains("The build 'a' has no 'main', and the project gives none at the top. Add \"main\" to the build or to the top of the project: the program's main file, relative to the project file", all);
     }
 
     [Fact]
@@ -242,16 +243,82 @@ public sealed class ProjectFileTests : TempFolderTest
         Error("""{ "builds": { "c 64": { "target": "c64", "main": "main.grousy" } } }""", 1, 15, "'c 64' is not a build name. Use letters, digits, '-' and '_'");
 
     [Fact]
+    public void Build_names_that_differ_only_in_case_are_an_error() =>
+        Error("""{ "builds": { "c64": { "target": "c64", "main": "main.grousy" }, "C64": { "target": "c64", "main": "main.grousy" } } }""", 1, 66,
+            "The builds 'c64' and 'C64' differ only in case, and would share one folder on Windows and macOS. Rename one of them");
+
+    [Fact]
     public void A_default_that_names_no_build_is_an_error() =>
         Error("""{ "default": "c46", "builds": { "c64": { "target": "c64", "main": "main.grousy" } } }""", 1, 14,
             "'default' names the build 'c46', which the project does not have. Use one of: c64");
 
     [Fact]
-    public void Two_builds_that_write_the_same_files_are_an_error() =>
-        Error("""
+    public void Two_builds_of_one_main_file_write_into_their_own_folders()
+    {
+        var project = Read("""
             { "builds": { "prg": { "target": "c64", "main": "main.grousy" },
                           "cart": { "target": "c64", "main": "main.grousy" } } }
-            """, 2, 15, "The builds 'prg' and 'cart' would write the same files (main.lst and the others). Give one of them an \"output\" name");
+            """);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "prg", "main"), project.Builds[0].OutputBase);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "cart", "main"), project.Builds[1].OutputBase);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "cart"), project.Builds[1].Folder);
+    }
+
+    // ---------- Defaults for the builds (decision 2026-12-15) ----------
+
+    [Fact]
+    public void Defaults_at_the_top_are_used_by_every_build_that_does_not_give_its_own()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes"));
+        File.WriteAllText(Path.Combine(_dir.FullName, "nes", "main.grousy"), Body);
+        // The defaults come after "builds" too: the file's order does not matter.
+        var project = Read("""
+            {
+              "target": "atari",
+              "builds": {
+                "c64":   { "target": "c64" },
+                "atari": { "warnings": "report" },
+                "nes":   { "target": "nes", "main": "nes/main.grousy", "output": "cart",
+                           "cartridge": { "board": "nrom", "options": [ "vertical" ] } }
+              },
+              "main": "main.grousy",
+              "output": "game",
+              "warnings": "errors"
+            }
+            """);
+        var (c64, atari, nes) = (project.Builds[0], project.Builds[1], project.Builds[2]);
+        Assert.Equal([Platform.C64, Platform.Atari, Platform.Nes], project.Builds.Select(b => b.Platform));
+        Assert.Equal(Path.Combine(_dir.FullName, "main.grousy"), c64.Main);
+        Assert.Equal(Path.Combine(_dir.FullName, "main.grousy"), atari.Main);
+        Assert.Equal(Path.Combine(_dir.FullName, "nes", "main.grousy"), nes.Main);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "c64", "game"), c64.OutputBase);
+        Assert.Equal(Path.Combine(_dir.FullName, "build", "nes", "cart"), nes.OutputBase);
+        Assert.Equal(WarningMode.AsErrors, project.WarningsOf(c64));
+        Assert.Equal(WarningMode.Report, project.WarningsOf(atari));
+        Assert.Equal([c64, atari], project.BuildsOf(Path.Combine(_dir.FullName, "main.grousy")));
+    }
+
+    [Fact]
+    public void A_build_given_its_target_and_main_at_the_top_compiles()
+    {
+        var project = Read("""{ "target": "atari", "main": "main.grousy", "builds": { "only": { } } }""");
+        var result = Build(project);
+        Assert.Same(Platform.Atari, result.Platform);
+    }
+
+    [Fact]
+    public void An_unknown_target_at_the_top_is_an_error_at_its_place() =>
+        Error("""{ "target": "zx81", "builds": { "a": { "main": "main.grousy" } } }""", 1, 13, "Unknown target 'zx81'. Use c64, atari, apple2 or nes");
+
+    [Fact]
+    public void A_main_file_at_the_top_that_does_not_exist_is_an_error_at_its_place() =>
+        Error("""{ "main": "mian.grousy", "builds": { "a": { "target": "c64" } } }""", 1, 11,
+            $"The main file 'mian.grousy' does not exist ({Path.Combine(_dir.FullName, "mian.grousy")}). Give the main file's path relative to the project file's folder");
+
+    [Fact]
+    public void An_output_at_the_top_with_an_extension_is_an_error_at_its_place() =>
+        Error("""{ "output": "game.prg", "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", 1, 13,
+            "'output' is the name of the build's files, without a folder or an extension, and 'game.prg' is not. Write a name such as \"game_cart\"");
 
     [Fact]
     public void An_output_with_a_folder_or_extension_is_an_error() =>

@@ -5,14 +5,18 @@
 #
 #   pwsh tests/tools/compare-outputs.ps1 <folder>              # write the outputs to <folder>
 #   pwsh tests/tools/compare-outputs.ps1 <folder> -Against <b>  # write them, then compare with folder <b>
+#   pwsh tests/tools/compare-outputs.ps1 <folder> -Repo <checkout>  # the compiler and programs of another checkout
 #
+# A build's outputs are filed by its project's folder and its name (examples_c64/player/), not by the paths it
+# writes, so that checkouts that write them to different places (build/<name>/, spec 12.4) compare.
 # Compare after each commit with the folder written before the first one. Exit code 0: identical (or no -Against).
 param(
     [Parameter(Mandatory)][string]$Out,
-    [string]$Against
+    [string]$Against,
+    [string]$Repo = "$PSScriptRoot/../.."
 )
 $ErrorActionPreference = 'Stop'
-$repo = (Resolve-Path "$PSScriptRoot/../..").Path
+$repo = (Resolve-Path $Repo).Path
 $Out = [IO.Path]::GetFullPath($Out)
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("grousy-compare-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -39,8 +43,7 @@ $jobs = [Collections.Generic.List[object]]::new()
 # The programs: each project file's builds (spec 12.4), one job per project, so that its builds run in the file's order
 # and a build that reads another's output (player_host.grousy reads player.prg) finds it.
 Get-ChildItem "$src/examples", "$src/validation" -Recurse -Filter grousy.json -File | ForEach-Object {
-    $builds = @((Get-Content -Raw $_.FullName | ConvertFrom-Json).builds.PSObject.Properties | ForEach-Object {
-        @{ Name = $_.Name; Target = $_.Value.target; Main = $_.Value.main } })
+    $builds = @((Get-Content -Raw $_.FullName | ConvertFrom-Json).builds.PSObject.Properties | ForEach-Object { @{ Name = $_.Name } })
     $jobs.Add(@{ Project = $_.FullName; Builds = $builds })
 }
 # The error corpus, through --json, on every target.
@@ -72,8 +75,9 @@ $jobs | ForEach-Object -ThrottleLimit 8 -Parallel {
         return
     }
     foreach ($build in $job.Builds) {
-        $main = [IO.Path]::GetFullPath((Join-Path (Split-Path $job.Project) $build.Main))
-        $dir = Folder $main $build.Target
+        $rel = [IO.Path]::GetRelativePath($using:src, (Split-Path $job.Project)) -replace '[\\/]', '_'
+        $dir = Join-Path $using:Out $rel | Join-Path -ChildPath $build.Name
+        New-Item -ItemType Directory -Force $dir | Out-Null
         Push-Location (Split-Path $job.Project)
         try { $lines = @(& $using:grousy $job.Project $build.Name 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE }
         finally { Pop-Location }

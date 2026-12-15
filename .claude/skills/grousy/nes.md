@@ -21,7 +21,7 @@ outside vblank, which on a NES goes wrong. So check the screen in Mesen, which n
 it. In the Grousy repository, in PowerShell:
 
 ```text
-pwsh tests/tools/mesen-shot.ps1 game.nes shot.png 60 120
+pwsh tests/tools/mesen-shot.ps1 build/game/game.nes shot.png 60 120
 pwsh tests/tools/mesen-shot.ps1 "game (E).nes" shot.png 60
 ```
 
@@ -273,9 +273,10 @@ fn main() { send() }
 
 ```json
 // grousy.json
-{ "builds": {
-    "loop":     { "target": "nes", "main": "loop.grousy",     "cartridge": { "board": "nrom", "options": [ "vertical" ] } },
-    "unrolled": { "target": "nes", "main": "unrolled.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+{ "target": "nes",
+  "builds": {
+    "loop":     { "main": "loop.grousy",     "cartridge": { "board": "nrom", "options": [ "vertical" ] } },
+    "unrolled": { "main": "unrolled.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -1038,7 +1039,7 @@ fn main() {
 
 ```console
 $ grousy --target nes game.grousy
-Wrote game.nes
+Wrote build/game/game.nes
 Code and data: $C000-$C23D, $FFFA-$FFFF (580 bytes)
 Cartridge: nrom (mapper 0), vertical mirroring, 16 KB of PRG ROM at $C000-$FFFF, 8 KB of CHR ROM; the startup code copies 4 bytes of initial values to RAM
 Variables in RAM: 260 bytes, up to $0303, from $0200, placed so that indexed reads do not cross a page: ship.score $0300

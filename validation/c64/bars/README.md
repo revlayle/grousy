@@ -37,8 +37,8 @@ so that the emulator's screenshot is of a still picture (VICE's autostart takes 
 ## Building and running
 
 ```
-grousy --target c64 src/main.grousy            # main.prg
-x64sc -autostart src/main.prg
+grousy --target c64 src/main.grousy            # build/c64/main.prg
+x64sc -autostart build/c64/main.prg
 ```
 
 ## Known result

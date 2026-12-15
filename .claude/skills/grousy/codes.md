@@ -779,7 +779,7 @@ message has one, follows the problem.
 | E0782 | '{}' is {}, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ] |
 | E0783 | A range is a string, "first..=last", and this is {}. Write it in quotes, as in "$C000..=$CFFF" |
 | E0784 | The project file holds {}, and it must hold an object. Write an object with 'builds' |
-| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'warnings' or 'builds' |
+| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds' |
 | E0786 | The project file has no 'builds'. Add 'builds', an object from each build's name to its target and main file |
 | E0787 | 'default' names the build '{}', which the project does not have. Use one of: {} |
 | E0788 | The '$schema' address does not end in the format's version, as in 'project-{}.json'. Write the address of the project format's schema, which ends in 'project-{}.json' |
@@ -790,8 +790,8 @@ message has one, follows the problem.
 | E0793 | The build '{}' is {}, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" } |
 | E0794 | Unknown target '{}'. Use {} |
 | E0795 | A build has no field '{}'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description' |
-| E0796 | The build '{}' has no 'target'. Add "target": one of {} |
-| E0797 | The build '{}' has no 'main'. Add "main": the program's main file, relative to the project file |
+| E0796 | The build '{}' has no 'target', and the project gives none at the top. Add "target" to the build or to the top of the project: one of {} |
+| E0797 | The build '{}' has no 'main', and the project gives none at the top. Add "main" to the build or to the top of the project: the program's main file, relative to the project file |
 | E0798 | A {} program is a cartridge image, so the build names its board. Add "cartridge": { "board": "{}", "options": [ "vertical" ] } (boards: {}; mirroring: vertical or horizontal) |
 | E0799 | The main file '{}' does not exist ({}). Give the main file's path relative to the project file's folder |
 | E0800 | Unknown variant '{}': no target has variants yet. Remove 'variant' |
@@ -803,7 +803,6 @@ message has one, follows the problem.
 | E0806 | 'warnings' is '{}'. Use "report", "off" or "errors" |
 | E0807 | '{}' is one line, and this one has a line break. Write it on one line |
 | E0808 | {} is {}, and it must be a string. Write it in quotes |
-| E0809 | The builds '{}' and '{}' would write the same files ({}.lst and the others). Give one of them an "output" name |
 | E0811 | -o names one program's file, and a project names its builds' files. Give the build an "output" in the project file |
 | E0813 | The project has no build '{}'. Use one of: {} |
 | E0814 | The project has no build{} for the {}. Use one of: {} |
@@ -816,6 +815,8 @@ message has one, follows the problem.
 | E0821 | The memory map is given in the project file now, not in a memory block. {} |
 | E0822 | The target is given in the project file now, not with 'default target'. {} |
 | E0823 | The project file has a comma after its last field or item, and JSON allows none there. Remove the comma |
+| E0824 | The builds '{}' and '{}' would write the same interface module, {}.grousy, next to their main file {}. Give the binary a main file for each target |
+| E0825 | The builds '{}' and '{}' differ only in case, and would share one folder on Windows and macOS. Rename one of them |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

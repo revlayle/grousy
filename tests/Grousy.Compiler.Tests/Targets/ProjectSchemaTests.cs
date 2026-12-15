@@ -24,11 +24,11 @@ public sealed class ProjectSchemaTests
     public void The_schema_names_the_fields_the_compiler_reads()
     {
         var schema = Schema();
-        Assert.Equal(["$schema", "builds", "default", "description", "warnings"], Names(schema["properties"]));
+        Assert.Equal(["$schema", "builds", "default", "description", "main", "output", "target", "warnings"], Names(schema["properties"]));
         var build = schema["$defs"]!["build"]!;
         Assert.Equal(["cartridge", "description", "main", "memory", "output", "target", "variant", "warnings"], Names(build["properties"]));
         Assert.Equal(["banks", "chr", "overlays", "program", "regions", "reserved", "volatile", "zeropage"], Names(build["properties"]!["memory"]!["properties"]));
-        Assert.Equal(Platform.All.Select(p => p.Name), build["properties"]!["target"]!["enum"]!.AsArray().Select(t => (string)t!));
+        Assert.Equal(Platform.All.Select(p => p.Name), schema["$defs"]!["target"]!["enum"]!.AsArray().Select(t => (string)t!));
         Assert.EndsWith($"project-{Projects.Project.Version}.json", (string)schema["$id"]!);
     }
 
