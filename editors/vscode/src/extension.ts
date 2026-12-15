@@ -1,14 +1,24 @@
-// The Grousy extension (spec 13, M28b): starts `grousy lsp` and shows the target each file is checked for in the
-// status bar. Clicking it opens the menu of targets, which the server applies to the file's program.
+// The Grousy extension (spec 13, M28b): starts `grousy lsp` and shows the build or target each file is checked for in
+// the status bar. Clicking it opens the menu of the builds of the nearest grousy.json that use the file, or of the
+// targets when none does, which the server applies to the file's program. The server is told when a grousy.json
+// changes, so it reads it again.
 import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 
-/** What the server last said about a file: its target, whether a platform folder fixes it, and its main file. */
+/** What the server last said about a file: its target and build, whether a platform folder fixes the target, and its main file. */
 interface Status {
     uri: string;
     target: string;
+    build: string | null;
     fixed: boolean;
     main: string | null;
+}
+
+/** A build the menu offers (the server's grousy/builds). */
+interface Build {
+    name: string;
+    target: string;
+    description?: string;
 }
 
 let client: LanguageClient | undefined;
@@ -47,7 +57,8 @@ async function start(): Promise<void> {
     const clientOptions: LanguageClientOptions = {
         documentSelector: [{ scheme: "file", language: "grousy" }],
         // didChangeConfiguration sends the "grousy" settings, so a change of grousy.target reaches the server.
-        synchronize: { configurationSection: "grousy" },
+        // fileEvents sends workspace/didChangeWatchedFiles when a project file changes (spec 13).
+        synchronize: { configurationSection: "grousy", fileEvents: vscode.workspace.createFileSystemWatcher("**/grousy.json") },
         initializationOptions: { target: config.get<string | null>("target") ?? null },
     };
     client = new LanguageClient("grousy", "Grousy", serverOptions, clientOptions);
@@ -89,12 +100,13 @@ function showStatus(): void {
         return;
     }
     const status = activeStatus();
-    statusItem.text = `$(chip) ${status?.target ?? "…"}`;
+    statusItem.text = `$(chip) ${status ? (status.build ?? status.target) : "…"}`;
+    const what = status?.build ? `build ${status.build} (${status.target})` : status?.target;
     statusItem.tooltip = !status
         ? "Grousy: checking"
-        : status.fixed
+        : status.fixed && !status.build
           ? `Checked for ${status.target}: the file is in its platform folder`
-          : `Checked for ${status.target}${status.main ? ` through ${status.main}` : ", alone"}. Click to choose another target.`;
+          : `Checked as ${what}${status.main ? ` through ${status.main}` : ", alone"}. Click to choose another.`;
     statusItem.show();
 }
 
@@ -102,6 +114,17 @@ async function chooseTarget(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     if (!client || !editor || editor.document.languageId !== "grousy") return;
     const status = activeStatus();
+    const uri = editor.document.uri.toString();
+    const reply = await client.sendRequest<{ builds: Build[] }>("grousy/builds", { textDocument: { uri } });
+    if (reply.builds.length > 0) {
+        const reset = "The project's default";
+        const picked = await vscode.window.showQuickPick(
+            [...reply.builds.map((b) => ({ label: b.name, description: b.target, detail: b.description })), { label: reset }],
+            { placeHolder: `Check this file as the build (now ${status?.build ?? "?"})` });
+        if (!picked) return;
+        await client.sendNotification("grousy/setTarget", { textDocument: { uri }, build: picked.label === reset ? null : picked.label });
+        return;
+    }
     if (status?.fixed) {
         vscode.window.showInformationMessage(
             `This file is in the ${status.target} folder, so it is always checked for ${status.target}.`);

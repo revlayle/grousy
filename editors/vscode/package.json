@@ -29,7 +29,7 @@
           "type": ["string", "null"],
           "enum": ["c64", "atari", "apple2", "nes", null],
           "default": null,
-          "description": "The target a program is checked for when its main file has no 'default target' line and the status-bar menu has not chosen one. Files in a platform folder (c64/, nes/, ...) are always checked for that platform."
+          "description": "The target a program is checked for when no build of the nearest grousy.json uses the file and the status-bar menu has not chosen one. Files in a platform folder (c64/, nes/, ...) are always checked for that platform."
         },
         "grousy.path": {
           "type": "string",

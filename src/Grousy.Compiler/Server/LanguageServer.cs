@@ -36,7 +36,7 @@ public sealed class LanguageServer
     internal LanguageServer(Action<JsonObject> send, string libraryDirectory)
     {
         _send = send;
-        _workspace = new(libraryDirectory);
+        _workspace = new(libraryDirectory) { ProjectRead = ProjectRead };
     }
 
     /// <summary>Takes each message the server sends.</summary>
@@ -49,7 +49,9 @@ public sealed class LanguageServer
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
     private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
-    /// <summary>For each open file, the program and target it was last checked through (<see cref="Key"/>).</summary>
+    /// <summary>For each project file, its errors and warnings from each source: its reading, and each program's check.</summary>
+    private readonly Dictionary<string, Dictionary<string, JsonArray>> _projectDiagnostics = new(Paths);
+    /// <summary>For each open file, the program it was last checked through (<see cref="ProgramRef.Key"/>).</summary>
     private readonly Dictionary<string, string> _programOf = new(Paths);
     private int _checkDelay = DefaultCheckDelay;
     private Timer? _timer;
@@ -108,7 +110,7 @@ public sealed class LanguageServer
         {
             var paths = _pending.ToList();
             _pending.Clear();
-            var programs = new List<(string Main, Platform Platform, bool Synthetic)>();
+            var programs = new List<ProgramRef>();
             var left = new List<string>();
             foreach (string path in paths)
             {
@@ -117,7 +119,7 @@ public sealed class LanguageServer
                 {
                     var program = _workspace.ProgramOf(path);
                     programs.Add(program);
-                    string key = Key(program.Main, program.Platform);
+                    string key = program.Key;
                     if (_programOf.TryGetValue(path, out string? before) && !Paths.Equals(before, key)) left.Add(before);
                     _programOf[path] = key;
                 }
@@ -128,13 +130,13 @@ public sealed class LanguageServer
             foreach (string key in left.Where(k => !_programOf.Values.Contains(k, Paths)))
                 Clear(key);
             var done = new HashSet<string>();
-            foreach (var (main, platform, synthetic) in programs)
+            foreach (var program in programs)
             {
                 try
                 {
-                    if (done.Add(Key(main, platform))) Publish(_workspace.Check(main, platform, synthetic));
+                    if (done.Add(program.Key)) Publish(_workspace.Check(program));
                 }
-                catch (Exception e) { Log($"Internal error checking {main} ({e.GetType().Name}): {e.Message}"); }
+                catch (Exception e) { Log($"Internal error checking {program.Main} ({e.GetType().Name}): {e.Message}"); }
             }
         }
     }
@@ -150,6 +152,8 @@ public sealed class LanguageServer
             case "exit": Exited = true; return null;
             case "textDocument/didOpen":
                 var opened = _workspace.OpenDocument((string)p["textDocument"]!["uri"]!, PathOf(p), (string?)p["textDocument"]!["text"] ?? "");
+                // A project that named a main file missing then may read now.
+                _workspace.ForgetProjectsWithErrors();
                 Changed(opened.Path);
                 return null;
             case "textDocument/didChange":
@@ -159,7 +163,10 @@ public sealed class LanguageServer
                     Changed(doc.Path);
                 }
                 return null;
-            case "textDocument/didSave": Changed(PathOf(p)); return null;
+            case "textDocument/didSave":
+                _workspace.ForgetProjectsWithErrors();
+                Changed(PathOf(p));
+                return null;
             case "textDocument/didClose":
                 _workspace.Close(PathOf(p));
                 _programOf.Remove(PathOf(p));
@@ -169,12 +176,26 @@ public sealed class LanguageServer
                 _workspace.SettingTarget = (string?)p["settings"]?["grousy"]?["target"];
                 foreach (var d in _workspace.OpenDocuments) Changed(d.Path);
                 return null;
-            case "grousy/setTarget":
-                // The status-bar menu (spec 13): the target of the program the file belongs to; null goes back to the default.
-                var (main, _, _) = _workspace.ProgramOf(PathOf(p));
-                _workspace.Choose(main, (string?)p["target"]);
+            case "workspace/didChangeWatchedFiles":
+                // A project file changed (spec 13): it is read again, and the open files are checked again.
+                foreach (var change in p["changes"] as JsonArray ?? [])
+                {
+                    string changed = Lsp.PathOf((string)change!["uri"]!);
+                    if (Path.GetFileName(changed) != Projects.Project.FileName) continue;
+                    _workspace.ForgetProjects();
+                    if ((int?)change["type"] == 3) ProjectRead(changed, []);   // deleted: its errors go
+                }
                 foreach (var d in _workspace.OpenDocuments) Changed(d.Path);
                 return null;
+            case "grousy/setTarget":
+                // The status-bar menu (spec 13): the build of the file's project, or with none the target of the
+                // program the file belongs to; null goes back to the default.
+                if (p.ContainsKey("build")) _workspace.ChooseBuild(PathOf(p), (string?)p["build"]);
+                else _workspace.Choose(_workspace.ProgramOf(PathOf(p)).Main, (string?)p["target"]);
+                foreach (var d in _workspace.OpenDocuments) Changed(d.Path);
+                return null;
+            case "grousy/builds": return Builds(p);
+            case "textDocument/implementation": return Implementations(p);
             case "textDocument/hover": return Hover(p);
             case "textDocument/definition": return Definition(p);
             case "textDocument/signatureHelp": return SignatureHelp(p);
@@ -200,6 +221,7 @@ public sealed class LanguageServer
                 ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1, ["save"] = true },
                 ["hoverProvider"] = true,
                 ["definitionProvider"] = true,
+                ["implementationProvider"] = true,
                 ["signatureHelpProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("(", ",") },
                 ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
                 ["documentSymbolProvider"] = true,
@@ -222,7 +244,7 @@ public sealed class LanguageServer
     /// <summary>Sends each file's errors and warnings from a check, and clears those of files that have none now.</summary>
     private void Publish(ProgramCheck check)
     {
-        string key = Key(check.Main, check.Platform);
+        string key = check.Program.Key;
         var byFile = new Dictionary<string, JsonArray>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (string file in check.Files.Where(f => _workspace.Open(f) is not null)) byFile[file] = [];
         foreach (var e in check.Result.All)
@@ -234,16 +256,21 @@ public sealed class LanguageServer
         }
         if (_reported.TryGetValue(key, out var before))
             foreach (string file in before) byFile.TryAdd(file, []);
+        // An open file checked through another program shows that program's errors and target, not this one's: a
+        // shared module shows one build's at a time (spec 13).
+        foreach (string file in byFile.Keys.Where(f => _workspace.Open(f) is not null && _programOf.TryGetValue(f, out var k) && !Paths.Equals(k, key)).ToList())
+            byFile.Remove(file);
         _reported[key] = byFile.Where(f => f.Value.Count > 0).Select(f => f.Key).ToHashSet();
         foreach (var (file, diagnostics) in byFile)
         {
             string uri = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file);
-            _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = uri, ["diagnostics"] = diagnostics }));
+            SendDiagnostics(file, key, diagnostics);
             if (_workspace.Open(file) is not null)
                 _send(Notification("grousy/status", new JsonObject
                 {
                     ["uri"] = uri,
                     ["target"] = check.Platform.Name,
+                    ["build"] = check.Program.Build?.Name,
                     // A file in a platform folder is always checked for that platform: the menu cannot change it.
                     ["fixed"] = Workspace.PlatformOfFolder(Path.GetDirectoryName(file)!) is not null,
                     ["main"] = check.Synthetic ? null : check.Main,
@@ -251,15 +278,33 @@ public sealed class LanguageServer
         }
     }
 
-    private static string Key(string main, Platform platform) => main + "|" + platform.Name;
-
-    /// <summary>Clears the errors and warnings a program last reported for a target.</summary>
+    /// <summary>Clears the errors and warnings a program last reported.</summary>
     private void Clear(string key)
     {
         if (!_reported.Remove(key, out var files)) return;
-        foreach (string file in files)
-            _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = new JsonArray() }));
+        foreach (string file in files) SendDiagnostics(file, key, []);
     }
+
+    /// <summary>
+    /// Sends a file's errors and warnings from one source (<paramref name="key"/>). A project file's come from its
+    /// reading and from each program whose map it gives, so it gets all of them together; any other file only the
+    /// latest source's, as before.
+    /// </summary>
+    private void SendDiagnostics(string file, string key, JsonArray diagnostics)
+    {
+        if (Path.GetFileName(file) == Projects.Project.FileName)
+        {
+            if (!_projectDiagnostics.TryGetValue(file, out var bySource)) _projectDiagnostics[file] = bySource = new(StringComparer.Ordinal);
+            if (diagnostics.Count == 0) bySource.Remove(key);
+            else bySource[key] = diagnostics;
+            diagnostics = [.. bySource.Values.SelectMany(list => list).Select(d => d!.DeepClone())];
+        }
+        _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["diagnostics"] = diagnostics }));
+    }
+
+    /// <summary>A project file was read (spec 13): its own errors are reported in it, or cleared.</summary>
+    private void ProjectRead(string file, IReadOnlyList<CompileError> errors) =>
+        SendDiagnostics(file, "project", [.. errors.Select(e => (JsonNode)Diagnostic(e))]);
 
     /// <summary>An error or warning, in the <c>--json</c> format's parts (spec 13): the range, the text, the code and the fix.</summary>
     private static JsonObject Diagnostic(CompileError e)
@@ -290,18 +335,79 @@ public sealed class LanguageServer
         int column = (int)p["position"]!["character"]! + 1;
         string path = PathOf(p);
         if (_workspace.TextOf(path) is not { } text) return default;
-        var (main, platform, synthetic) = _workspace.ProgramOf(path);
-        var checks = _workspace.Checks(main, platform) ?? (_workspace.Check(main, platform, synthetic), null);
+        var program = _workspace.ProgramOf(path);
+        var checks = _workspace.Checks(program) ?? (_workspace.Check(program), null);
         foreach (var check in new[] { checks.Latest, checks.LastOk }.Distinct())
-            if (check?.ModuleOf(path) is { Declared: true } module && ask(new Navigator(module, check.Result.Modules, text, path), line, column) is { } answer)
+            if (check?.ModuleOf(path) is { Declared: true } module
+                && ask(new Navigator(module, check.Result.Modules, text, path, check.Placements()), line, column) is { } answer)
                 return answer;
         return default;
     }
 
     private JsonNode? Hover(JsonObject p)
     {
-        if (Ask(p, (n, line, column) => n.At(line, column)) is not { } found) return null;
-        return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = found.Hover } };
+        if (NamedAt(p) is not var (found, name))
+            return null;
+        string hover = found.Hover;
+        // A name in a module that platform folders replace: the other platforms that have it (spec 13).
+        var others = VersionsOf(found, name, PathOf(p)).Select(v => v.Platform).OfType<Platform>()
+            .Where(v => found.File is null || Workspace.PlatformOfFolder(Path.GetDirectoryName(Workspace.Normalize(found.File))!)?.Name != v.Name)
+            .Select(v => v.Name).ToList();
+        if (others.Count > 0) hover += $"\n\nAlso in: {string.Join(", ", others)}";
+        return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = hover } };
+    }
+
+    /// <summary>What the name at the place is, with the name itself.</summary>
+    private (Declared Found, string Name)? NamedAt(JsonObject p) =>
+        Ask(p, (n, line, column) => n.At(line, column) is { } d && n.NameAt(line, column) is { } name ? (d, name) : default((Declared, string)?));
+
+    /// <summary>
+    /// Go to Implementations (spec 13): every version of a name in a module that platform folders replace, the one the
+    /// cursor is on left out.
+    /// </summary>
+    private JsonNode Implementations(JsonObject p)
+    {
+        var locations = new JsonArray();
+        if (NamedAt(p) is not var (found, name))
+            return locations;
+        string path = PathOf(p);
+        int line = (int)p["position"]!["line"]!;
+        int character = (int)p["position"]!["character"]!;
+        foreach (var (file, _, range) in VersionsOf(found, name, path))
+        {
+            bool here = Workspace.SamePath(file, path) && (int)range["start"]!["line"]! == line
+                && (int)range["start"]!["character"]! <= character && character <= (int)range["end"]!["character"]!;
+            if (!here) locations.Add((JsonNode)new JsonObject { ["uri"] = _workspace.Open(file)?.Uri ?? Lsp.UriOf(file), ["range"] = range.DeepClone() });
+        }
+        return locations;
+    }
+
+    /// <summary>
+    /// The versions of the name <paramref name="found"/> declares, when it is a top-level name of a module (its
+    /// declaration is one of them); else none.
+    /// </summary>
+    private List<(string File, Platform? Platform, JsonObject Range)> VersionsOf(Declared found, string name, string near)
+    {
+        if (found.File is null || found.Start is not { } start) return [];
+        string file = Workspace.Normalize(found.File);
+        if (Path.GetFileName(file) == Projects.Project.FileName) return [];
+        var versions = _workspace.Versions(file, name, near);
+        bool topLevel = versions.Any(v => Workspace.SamePath(v.File, file) && (int)v.Range["start"]!["line"]! == start.Line - 1);
+        return topLevel ? versions : [];
+    }
+
+    /// <summary>The builds of the file's project that the status-bar menu offers (spec 13), in the project file's order.</summary>
+    private JsonNode Builds(JsonObject p)
+    {
+        var builds = new JsonArray();
+        var found = _workspace.BuildsOf(PathOf(p)).Select(b => b.Build!).ToList();
+        foreach (var build in _workspace.ProjectNear(PathOf(p))?.Builds.Where(found.Contains) ?? [])
+        {
+            var item = new JsonObject { ["name"] = build.Name, ["target"] = build.Platform.Name };
+            if (build.Description is not null) item["description"] = build.Description;
+            builds.Add((JsonNode)item);
+        }
+        return new JsonObject { ["builds"] = builds };
     }
 
     private JsonNode? Definition(JsonObject p)

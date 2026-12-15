@@ -19,22 +19,25 @@ big) appear when you build with `grousy`, and costs are in the build's listing.
 2. Download `grousy-<version>.vsix` from the release, and in VS Code run **Extensions: Install from VSIX...**
    (or `code --install-extension grousy-<version>.vsix`).
 
-## The target
+## The build and the target
 
-The status bar shows the machine the active file is checked for. A file in a platform folder (`c64/`, `nes/`,
-...) is always checked for that machine. Any other file is checked for the target chosen in the status bar's
-menu, which starts at the main file's `default target` line; with no such line, the setting `grousy.target`;
-otherwise the C64.
+The status bar shows the build or the machine the active file is checked for. The menu behind it lists the builds
+of the nearest `grousy.json` (in the file's folder or above) whose main file is the file or imports it, and starts
+at the project's `default` build, or the only one; the build gives the check its target and memory map, so region
+names resolve. A file in a platform folder (`c64/`, `nes/`, ...) is always checked for that machine, through a
+build for it. With no such build, the file is checked for the target chosen in the menu; else the setting
+`grousy.target`; otherwise the C64. When a `grousy.json` changes on disk, the open files are checked again, and the
+project file's own errors are shown in it.
 
-A module is checked through a main file beside it that imports it (the one opened most recently), so it sees
-that program's module parameters; a module that no main file imports is checked alone.
+A module is checked through a main file that imports it (a build's, else one beside it, the one opened most
+recently), so it sees that program's module parameters; a module that no main file imports is checked alone.
 
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
 | `grousy.path` | `grousy` | the compiler, run as `grousy lsp` |
-| `grousy.target` | none | the target when the main file has no `default target` |
+| `grousy.target` | none | the target of a file that no build of a project uses |
 
 ## Building the extension
 
