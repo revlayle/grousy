@@ -216,7 +216,7 @@ public sealed class Platform
     {
         Name = "nes",
         Title = "NES",
-        Description = "NES; the memory block names the board",
+        Description = "NES; the build names the board",
         CartridgeRequired = true,
         Cpu = CpuVariant.Ricoh2A03,
         LoadAddress = 0x8000,

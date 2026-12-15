@@ -35,8 +35,8 @@ internal sealed partial class Checker
             foreach (var importer in modules)
                 foreach (var import in importer.Syntax.Imports.Where(i => i.Name == name && importer.Imports.GetValueOrDefault(name)?.IsLibrary == true))
                     Recover(() => throw new CompileError(import,
-                        $"'{name}' selects banks on the board '{other.Name}', but the memory block names " + (board is null ? "no board" : $"'{board.Name}'") + ".",
-                        $"Remove the import, or write 'cartridge {other.Name} ...' in the memory block", "E0720"));
+                        $"'{name}' selects banks on the board '{other.Name}', but the build names " + (board is null ? "no board" : $"'{board.Name}'") + ".",
+                        $"Remove the import, or give the build \"cartridge\": {{ \"board\": \"{other.Name}\", ... }}", "E0720"));
         }
     }
 

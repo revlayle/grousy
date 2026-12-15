@@ -214,7 +214,7 @@ internal sealed partial class Checker
                 Recover(() => InModule(mainModule, () => import.BankNumber = BankNumber(import)));
                 continue;
             }
-            Recover(() => throw new CompileError(import.AreaPos, _layout.Regions.ContainsKey(import.Area!) ? new Message($"'{import.Area}' is a region, not an overlay area; '@' on an import names an area declared with 'overlay {import.Area}' in the memory block.", "Use the name of an overlay area", "E0270") : new Message($"The memory block has no overlay area '{import.Area}'.", $"Add a line 'first..=last overlay {import.Area}' to it", "E0271")));
+            Recover(() => throw new CompileError(import.AreaPos, _layout.Regions.ContainsKey(import.Area!) ? new Message($"'{import.Area}' is a region, not an overlay area; '@' on an import names an area of the build's \"overlays\".", "Use the name of an overlay area", "E0270") : new Message($"The build's map has no overlay area '{import.Area}'.", $"Add \"overlays\": {{ \"{import.Area}\": \"first..=last\" }} to the build's \"memory\"", "E0271")));
         }
     }
 

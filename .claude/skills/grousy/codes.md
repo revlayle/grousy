@@ -111,7 +111,7 @@ message has one, follows the problem.
 | E0102 | '{}' is used as jmp ({}{}) and was placed so that the vector starts at $FF, where the 6502 reads it wrongly. Place it at a fixed address whose low byte is not $FF |
 | E0104 | The export table at {} is not in a program or reserved area. Program areas: {}; reserved: {}. Give it an address in one of them |
 | E0105 | '{}' at {} is in the overlay area {} ({}), but it belongs to the resident program. Fixed data in an overlay area belongs in an overlay module, which is loaded there. Move it to that module |
-| E0106 | '{}' at {} is not in a program or reserved area. Program areas: {}; reserved: {}. Add a 'reserved' line for it to the memory block |
+| E0106 | '{}' at {} is not in a program or reserved area. Program areas: {}; reserved: {}. Add a "reserved" range for it to the build's "memory" in grousy.json |
 | E0107 | '{}' at {} overlaps the program and its variables at {}. Move '{}', or make the program smaller |
 | E0108 | '{}' at {} overlaps the overlay {} at {}, which is loaded there. Declare it 'volatile var {}' if the overlap is intended; otherwise name the overlay's own variable ({}.name) or move '{}' out of the overlay's area |
 | E0109 | '{}' at {} overlaps the variables the compiler placed in region '{}' at {}. Move '{}', or place it with the region |
@@ -271,8 +271,8 @@ message has one, follows the problem.
 | E0264 | Only the program's main file may export functions; '{}' is a module. Move the 'export' line to the main file |
 | E0268 | The {} '{}' has the name of {}, so '@ {}' would be ambiguous. Rename the region |
 | E0269 | '{}' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]' |
-| E0270 | '{}' is a region, not an overlay area; '@' on an import names an area declared with 'overlay {}' in the memory block. Use the name of an overlay area |
-| E0271 | The memory block has no overlay area '{}'. Add a line 'first..=last overlay {}' to it |
+| E0270 | '{}' is a region, not an overlay area; '@' on an import names an area of the build's "overlays". Use the name of an overlay area |
+| E0271 | The build's map has no overlay area '{}'. Add "overlays": { "{}": "first..=last" } to the build's "memory" |
 | E0272 | A binary's jump table is at the start of its first program area, so its 'export' line has no address. Remove the '@' and the address, or add 'fn main()' for a program whose table plug-ins call |
 | E0273 | 'main' must have no parameters and no return value. Remove them |
 | E0274 | 'main' must have a body. Remove the address and write the body |
@@ -300,7 +300,7 @@ message has one, follows the problem.
 | E0296 | '{}.{}' has fixed inputs, which a function of the binary cannot receive. Declare them as parameters in registers |
 | E0297 | '{}' is this binary's data '{}'. Use '{}' |
 | E0298 | '{}' is this module's data '{}'. Use '{}' |
-| E0299 | The memory block depends on itself: a constant it uses needs a variable placed in one of its regions. Give that constant a value that does not use the variable |
+| E0299 | The build's map depends on itself: a constant it uses needs a variable placed in one of its regions. Give that constant a value that does not use the variable |
 | E0300 | A memory range must be known at compile time. Use numbers and constants |
 | E0301 | '{}' is the name of an imported module; Choose another name |
 | E0302 | '{}' is already declared at {}. Rename one of them |
@@ -563,26 +563,26 @@ message has one, follows the problem.
 | E0559 | '{}' has {}, so it can only be called as a part of another interrupt fn. An interrupt handler takes no parameters and returns no value: the CPU calls it, not your code. Remove them, or call it only from an interrupt fn |
 | E0560 | '{}' (called from {}) and '{}' (called from {}) both use '{}', a private variable of its module. An interrupt could change it while the other is using it. Call functions of this module from only main or only one interrupt handler |
 | E0561 | Recursion is not allowed: {}. Use a loop instead, with an array as the stack if needed |
-| E0562 | The {} has no cartridges. Remove the 'cartridge' line |
-| E0563 | 'cartridge' is not supported yet for the {}. Remove the 'cartridge' line |
+| E0562 | The {} has no cartridges. Remove the build's "cartridge" |
+| E0563 | 'cartridge' is not supported yet for the {}. Remove the build's "cartridge" |
 | E0564 | The {} has no board '{}'. Use one of: {} |
 | E0565 | The board '{}' has no option '{}'. Use one of: {} |
-| E0566 | The board has one mirroring, and the line names {}. Remove '{}' |
+| E0566 | The board has one mirroring, and the options name {}. Remove '{}' |
 | E0567 | The range ${}..=${} is outside memory ($0000-$FFFF). Use addresses in that range |
 | E0568 | The range starts at ${} and ends at ${}, before its start. Write the lower address first |
-| E0569 | A '{}' area is part of a cartridge board, which the {} does not have. Remove the line |
+| E0569 | A '{}' area is part of a cartridge board, which the {} does not have. Remove the range |
 | E0570 | No program area is left: the reserved ranges cover all of the board '{}'s ROM for the program, {}. Leave room for the program |
 | E0571 | No program area is left: the reserved and region ranges cover all of ${}-${}. Leave room for the program |
-| E0572 | No RAM is left for variables: the block's ranges cover all of {}. Leave room for the variables |
-| E0573 | The board '{}' has no banks. Remove the line, or name a board with banks, such as 'cartridge uxrom' |
+| E0572 | No RAM is left for variables: the build's ranges cover all of {}. Leave room for the variables |
+| E0573 | The board '{}' has no banks. Remove the range, or name a board with banks, such as "uxrom" |
 | E0574 | The board '{}' switches banks at {}, not at {}. Write '${}..=${} bank {}' |
-| E0575 | The board '{}' has one bank area, and the block already declares it as '{}'. Remove the line |
+| E0575 | The board '{}' has one bank area, and the map already declares it as '{}'. Remove the range |
 | E0576 | The area '{}' is declared twice. Give each area its own name |
-| E0577 | The board '{}' has CHR RAM, empty at power-on, not CHR ROM. Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy |
+| E0577 | The board '{}' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy |
 | E0578 | A chr area lies in the PPU's pattern tables, $0000-$1FFF; {} does not. Use addresses in that range |
-| E0579 | The board '{}' has one CHR ROM, and the block already declares it as '{}'. Remove the line, or join the two |
+| E0579 | The board '{}' has one CHR ROM, and the map already declares it as '{}'. Remove the range, or join the two |
 | E0580 | The area '{}' is declared twice. Give each area its own name |
-| E0581 | A 'program' line has no meaning on the {}: the board '{}' gives the code areas ({}), and the variables are in RAM, {}{}. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM |
+| E0581 | A "program" range has no meaning on the {}: the board '{}' gives the code areas ({}), and the variables are in RAM, {}{}. Remove the range, or use "reserved" or "regions" to take a range out of ROM or RAM |
 | E0582 | A region must lie in RAM, {}; {} does not. Use addresses in one of them |
 | E0583 | A region must lie in RAM, {}; {} does not ({} repeats the RAM, and the board '{}' has no RAM elsewhere). Use addresses in that range |
 | E0584 | A reserved range must lie in RAM, {}, or in the board's ROM, {}; {} does not. Use addresses in one of them |
@@ -709,21 +709,21 @@ message has one, follows the problem.
 | E0712 | '{}' at {} overlaps the {} at {}, which must be at the start of the first program area. Give the export table an address after ${} |
 | E0713 | The overlay '{}' needs {} bytes of code, data and variables, plus {} bytes of fixed data, but its area {} has {}. Make the area larger, or split the module |
 | E0714 | The variables need {} bytes, but the RAM for variables, {} ({} bytes), has room for {}. Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp' |
-| E0715 | A program with 'main' starts at ${}, where the {} {} goes, but its first program area begins at ${}. Start the first 'program' line of the memory block at ${} |
+| E0715 | A program with 'main' starts at ${}, where the {} {} goes, but its first program area begins at ${}. Start the build's first "program" range at ${} |
 | E0716 | '{}.setup' promises to keep {}, but the binary's startup code changes it. Remove {} from its 'keeps' list |
 | E0717 | '{}' changes {}, which '{}' promises to keep. Change the function so that it leaves {} alone, or remove {} from the routine's 'keeps' list |
 | E0718 | '{}' at {} is outside the {} area {} ({}), where its module is loaded. Fixed data of an overlay module must lie in its own area; Put data for the resident program in the main file or a resident module |
 | E0719 | The {} vector (${}) must be the address of an interrupt fn or an asm fn, which return with rti. Declare it 'interrupt fn {}' |
-| E0720 | '{}' selects banks on the board '{}', but the memory block names no board. Remove the import, or write 'cartridge {} ...' in the memory block |
+| E0720 | '{}' selects banks on the board '{}', but the build names no board. Remove the import, or give the build "cartridge": { "board": "{}", ... } |
 | E0721 | The program has no 'fn main()'. Add 'fn main() { }' |
 | E0722 | A {} program is a cartridge that starts in 'main', so it cannot be a binary without one. Add 'fn main()', and remove the 'export' line |
 | E0723 | 'export {}' builds a binary that plugs into {}'s jump table, which a program with 'main' does not. Write the program's own functions instead: 'export f, g @ address', or remove 'main' |
 | E0724 | 'export {}' takes the entries and their addresses from {}, so the export line names nothing else. Remove the second '{}' |
 | E0725 | {} does not fit in {} ({} to {}), the type of the constant '{}' in it, which sets the operation's type. Use a smaller value |
 | E0726 | {} does not fit in {} ({} to {}), the type of '{}', which it is combined with. Use a smaller value |
-| E0727 | The startup code sets the mirroring of the board '{}', which the line must name. Write 'cartridge {} vertical' or 'cartridge {} horizontal' |
-| E0728 | A cartridge has no disk to load an overlay from. Remove the line, and place modules in banks: '${}..=${} bank {}' and 'import m @ {}[0]' |
-| E0729 | A {} program is a cartridge image, so its memory block names the board. Write 'memory { cartridge {} vertical }' (boards: {}; mirroring: vertical or horizontal) |
+| E0727 | The startup code sets the mirroring of the board '{}', which the build's options must name. Write "options": [ "vertical" ] or "options": [ "horizontal" ] |
+| E0728 | A cartridge has no disk to load an overlay from. Remove the range, and place modules in banks: "banks": { "{}": "${}..=${}" } and 'import m @ {}[0]' |
+| E0729 | A {} program is a cartridge image, so its build in grousy.json names the board. Add "cartridge": { "board": "{}", "options": [ "vertical" ] } to the build (boards: {}; mirroring: vertical or horizontal) |
 | E0730 | Expected ',' or ']' after this element, found {}. Write ']' to end the list |
 | E0731 | '{}' (U+{}) cannot be in a name: names use A-Z, a-z, 0-9 and '_'. Write the name with these |
 | E0732 | '{}' is not declared. Add 'import {}' at the top of the file to use the module {} |

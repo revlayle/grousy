@@ -319,7 +319,7 @@ public static partial class GrousyCompiler
                             $"'{g.Name}' at {range} is in the overlay area {areaName2} ({area2}), but it belongs to the resident program. Fixed data in an overlay area belongs in an overlay module, which is loaded there.", "Move it to that module", "E0105");
             if (layout.Program.Concat(layout.Reserved).Any(a => a.Contains(range))) continue;
             throw new CompileError(g.Pos,
-                $"'{g.Name}' at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Add a 'reserved' line for it to the memory block", "E0106");
+                $"'{g.Name}' at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Add a \"reserved\" range for it to the build's \"memory\" in grousy.json", "E0106");
         }
     }
 

@@ -646,16 +646,16 @@ public class NesMmc1Tests : TempFolderTest
     // ---------- Errors ----------
 
     [Theory]
-    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The startup code sets the mirroring of the board 'mmc1', which the line must name. Write 'cartridge mmc1 vertical' or 'cartridge mmc1 horizontal'", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The startup code sets the mirroring of the board 'mmc1', which the build's options must name. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "battery" ] } }""", "The board 'mmc1' has no option 'battery'. Use one of: vertical, horizontal", 1, 48)]
-    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'mmc1' has CHR RAM, empty at power-on, not CHR ROM. Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 94)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'mmc1' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 94)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFEF" } } }""", "The board 'mmc1' switches banks at $8000-$BFFF, not at $8000-$BFEF. Write '$8000..=$BFFF bank levels'", 1, 97)]
-    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "program": [ "$6000..=$7FFF" ] } }""", "A 'program' line has no meaning on the NES: the board 'mmc1' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF and $6000-$7FFF. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", 1, 89)]
-    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""", "A cartridge has no disk to load an overlay from. Remove the line, and place modules in banks: '$8000..=$BFFF bank lv' and 'import m @ lv[0]'", 1, 96)]
-    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$5000..=$5FFF" } } }""", "A cartridge has no disk to load an overlay from, and the board 'mmc1' no RAM at $5000-$5FFF to load it into. Remove the line, and place modules in banks: '$8000..=$BFFF bank lv' and 'import m @ lv[0]'", 1, 96)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "program": [ "$6000..=$7FFF" ] } }""", "A \"program\" range has no meaning on the NES: the board 'mmc1' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF and $6000-$7FFF. Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", 1, 89)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""", "A cartridge has no disk to load an overlay from. Remove the range, and place modules in banks: \"banks\": { \"lv\": \"$8000..=$BFFF\" } and 'import m @ lv[0]'", 1, 96)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$5000..=$5FFF" } } }""", "A cartridge has no disk to load an overlay from, and the board 'mmc1' no RAM at $5000-$5FFF to load it into. Remove the range, and place modules in banks: \"banks\": { \"lv\": \"$8000..=$BFFF\" } and 'import m @ lv[0]'", 1, 96)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "regions": { "r": "$5F00..=$60FF" } } }""", "A region must lie in RAM, $0000-$07FF, or in the board's RAM, $6000-$7FFF; $5F00-$60FF does not. Use addresses in one of them", 1, 94)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$7F00..=$80FF" ] } }""", "A reserved range must lie in RAM, $0000-$07FF, or in the board's RAM, $6000-$7FFF, or in the board's ROM, $8000-$FFFF; $7F00-$80FF does not. Use addresses in one of them", 1, 90)]
-    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF", "$6000..=$7FFF" ] } }""", "No RAM is left for variables: the block's ranges cover all of $0200-$07FF, $6000-$7FFF. Leave room for the variables", 1, 74)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF", "$6000..=$7FFF" ] } }""", "No RAM is left for variables: the build's ranges cover all of $0200-$07FF, $6000-$7FFF. Leave room for the variables", 1, 74)]
     public void Memory_block_errors(string build, string message, int line, int column) =>
         Expect.Error(() => Compile("fn main() { }", build: build), line, column, message);
 
@@ -674,7 +674,7 @@ public class NesMmc1Tests : TempFolderTest
     [InlineData("mmc1", "uxrom")]
     public void Another_boards_module_is_an_error(string module, string board) =>
         Expect.Error(() => Compile($"import {module}\nfn main() {{ {module}.select(1) }}", build: $$"""{ "cartridge": { "board": "{{board}}", "options": [ "vertical" ] } }"""), 1, 8,
-            $"'{module}' selects banks on the board '{module}', but the memory block names '{board}'. Remove the import, or write 'cartridge {module} ...' in the memory block");
+            $"'{module}' selects banks on the board '{module}', but the build names '{board}'. Remove the import, or give the build \"cartridge\": {{ \"board\": \"{module}\", ... }}");
 
     [Theory]
     [InlineData("data x: u8 @ $FFF0 = 1", "$FFF0")]

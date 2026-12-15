@@ -246,7 +246,7 @@ public class NesBankTests : TempFolderTest
     }
 
     [Theory]
-    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFFF" } } }""", "The board 'nrom' has no banks. Remove the line, or name a board with banks, such as 'cartridge uxrom'")]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFFF" } } }""", "The board 'nrom' has no banks. Remove the range, or name a board with banks, such as \"uxrom\"")]
     [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""", "The board 'uxrom' switches banks at $8000-$BFFF, not at $8000-$9FFF. Write '$8000..=$BFFF bank levels'")]
     public void Bank_area_errors(string build, string message)
     {
@@ -259,7 +259,7 @@ public class NesBankTests : TempFolderTest
     {
         // Review M27, suggestion 9: only the bank line's error, not "no overlay area 'w'".
         var e = Error("import level1 @ w[0]\nfn main() { }", build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "banks": { "w": "$8000..=$BFFF" } } }""");
-        Assert.Equal("The board 'nrom' has no banks. Remove the line, or name a board with banks, such as 'cartridge uxrom'", e.Description);
+        Assert.Equal("The board 'nrom' has no banks. Remove the range, or name a board with banks, such as \"uxrom\"", e.Description);
         Assert.Single(e.All);
     }
 
@@ -279,7 +279,7 @@ public class NesBankTests : TempFolderTest
     public void The_uxrom_module_on_another_board_is_an_error()
     {
         var e = Assert.Throws<CompileError>(() => Compile("import uxrom\nfn main() { uxrom.select(1) }", null, """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] } }"""));
-        Assert.Equal("'uxrom' selects banks on the board 'uxrom', but the memory block names 'nrom'. Remove the import, or write 'cartridge uxrom ...' in the memory block", e.Description);
+        Assert.Equal("'uxrom' selects banks on the board 'uxrom', but the build names 'nrom'. Remove the import, or give the build \"cartridge\": { \"board\": \"uxrom\", ... }", e.Description);
         Assert.Equal((1, 8), (e.Pos.Line, e.Pos.Column));
     }
 
@@ -294,7 +294,7 @@ public class NesBankTests : TempFolderTest
 
     // Errors the coverage run of R6 found no test for (review code-quality-tests, finding 4).
     [Theory]
-    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area, and the block already declares it as 'a'. Remove the line")]
+    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area, and the map already declares it as 'a'. Remove the range")]
     [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "banks": { "a": "$8000..=$BFFF" } } }""", 1, 130, "The area 'a' is declared twice. Give each area its own name")]
     [InlineData("fn main() { }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "chr": { "a": "$0000..=$1FFF" } } }""", 1, 127, "The area 'a' is declared twice. Give each area its own name")]
     [InlineData("data one: u8 @ tiles = 1\nvar n: u8\nfn main() { n = len(one) }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", 3, 17, "len() needs an array. Use sizeof() for the size of a type")]

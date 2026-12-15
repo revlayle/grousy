@@ -210,21 +210,21 @@ public class NesTests : TempFolderTest
     public void A_nes_program_needs_a_cartridge_line()
     {
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn main() { }", new() { Platform = Platform.Nes }));
-        Assert.Equal("A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)", e.Description);
+        Assert.Equal("A NES program is a cartridge image, so its build in grousy.json names the board. Add \"cartridge\": { \"board\": \"nrom\", \"options\": [ \"vertical\" ] } to the build (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)", e.Description);
         Assert.Equal((1, 1), (e.Pos.Line, e.Pos.Column));
         var e2 = Error("fn main() { }", """{ "memory": { "reserved": [ "$0300..=$03FF" ] } }""");
-        Expect.Message(e2, 1, 13, "A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
+        Expect.Message(e2, 1, 13, "A NES program is a cartridge image, so its build in grousy.json names the board. Add \"cartridge\": { \"board\": \"nrom\", \"options\": [ \"vertical\" ] } to the build (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
         Assert.Equal(1, e2.Pos.Line);
     }
 
     [Theory]
     [InlineData("""{ "cartridge": { "board": "mmc3", "options": [ "vertical" ] } }""", "The NES has no board 'mmc3'. Use one of: nrom, uxrom, mmc1", 1, 27)]
     [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "diagonal" ] } }""", "The board 'nrom' has no option 'diagonal'. Use one of: vertical, horizontal", 1, 48)]
-    [InlineData("""{ "cartridge": { "board": "nrom" } }""", "The board 'nrom' is wired for one mirroring, which the line must name. Write 'cartridge nrom vertical' or 'cartridge nrom horizontal'", 1, 27)]
-    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical", "horizontal" ] } }""", "The board has one mirroring, and the line names 2. Remove 'horizontal'", 1, 60)]
-    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "program": [ "$8000..=$BFFF" ] } }""", "A 'program' line has no meaning on the NES: the board 'nrom' gives the code areas ($C000-$FFFF, $8000-$BFFF), and the variables are in RAM, $0000-$07FF. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", 1, 89)]
-    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "program": [ "$0300..=$03FF" ] } }""", "A 'program' line has no meaning on the NES: the board 'uxrom' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", 1, 90)]
-    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF" ] } }""", "No RAM is left for variables: the block's ranges cover all of $0200-$07FF. Leave room for the variables", 1, 74)]
+    [InlineData("""{ "cartridge": { "board": "nrom" } }""", "The board 'nrom' is wired for one mirroring, which the build's options must name. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical", "horizontal" ] } }""", "The board has one mirroring, and the options name 2. Remove 'horizontal'", 1, 60)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "program": [ "$8000..=$BFFF" ] } }""", "A \"program\" range has no meaning on the NES: the board 'nrom' gives the code areas ($C000-$FFFF, $8000-$BFFF), and the variables are in RAM, $0000-$07FF. Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", 1, 89)]
+    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "program": [ "$0300..=$03FF" ] } }""", "A \"program\" range has no meaning on the NES: the board 'uxrom' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF. Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", 1, 90)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF" ] } }""", "No RAM is left for variables: the build's ranges cover all of $0200-$07FF. Leave room for the variables", 1, 74)]
     public void Cartridge_line_errors(string build, string message, int line, int column)
     {
         var e = Error("fn main() { }", build);
@@ -235,9 +235,9 @@ public class NesTests : TempFolderTest
     [Theory]
     // Review M27, finding 1: a cartridge has no disk and no RAM to load an overlay into.
     [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""",
-        "A cartridge has no disk to load an overlay from, and the board 'nrom' no RAM at $6000-$7FFF to load it into. Remove the line, or use a board with banks ('cartridge uxrom') and place modules in a bank area", 1, 96)]
+        "A cartridge has no disk to load an overlay from, and the board 'nrom' no RAM at $6000-$7FFF to load it into. Remove the range, or use a board with banks (\"uxrom\") and place modules in a bank area", 1, 96)]
     [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""",
-        "A cartridge has no disk to load an overlay from, and the board 'uxrom' no RAM at $6000-$7FFF to load it into. Remove the line, and place modules in banks: '$8000..=$BFFF bank lv' and 'import m @ lv[0]'", 1, 97)]
+        "A cartridge has no disk to load an overlay from, and the board 'uxrom' no RAM at $6000-$7FFF to load it into. Remove the range, and place modules in banks: \"banks\": { \"lv\": \"$8000..=$BFFF\" } and 'import m @ lv[0]'", 1, 97)]
     // Finding 2: a region only in RAM; $0800-$1FFF repeats it.
     [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "mirror": "$0800..=$08FF" } } }""",
         "A region must lie in RAM, $0000-$07FF; $0800-$08FF does not ($0800-$1FFF repeats the RAM, and the board 'nrom' has no RAM elsewhere). Use addresses in that range", 1, 99)]
@@ -320,11 +320,11 @@ public class NesTests : TempFolderTest
     public void Other_targets_have_no_cartridges_yet()
     {
         var c64 = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.C64, Cartridge("nrom")));
-        Assert.Equal("'cartridge' is not supported yet for the C64. Remove the 'cartridge' line", c64.Description);
+        Assert.Equal("'cartridge' is not supported yet for the C64. Remove the build's \"cartridge\"", c64.Description);
         var apple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.Apple2, Cartridge("nrom")));
-        Assert.Equal("The Apple II has no cartridges. Remove the 'cartridge' line", apple.Description);
+        Assert.Equal("The Apple II has no cartridges. Remove the build's \"cartridge\"", apple.Description);
         var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.C64, """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }"""));
-        Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the line", chr.Description);
+        Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the range", chr.Description);
     }
 
     [Fact]
@@ -561,9 +561,9 @@ public class NesTests : TempFolderTest
     }
 
     [Theory]
-    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'uxrom' has CHR RAM, empty at power-on, not CHR ROM. Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 95)]
+    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'uxrom' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 95)]
     [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$2FFF" } } }""", "A chr area lies in the PPU's pattern tables, $0000-$1FFF; $0000-$2FFF does not. Use addresses in that range", 1, 94)]
-    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "a": "$0000..=$0FFF", "b": "$1000..=$1FFF" } } }""", "The board 'nrom' has one CHR ROM, and the block already declares it as 'a'. Remove the line, or join the two", 1, 112)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "a": "$0000..=$0FFF", "b": "$1000..=$1FFF" } } }""", "The board 'nrom' has one CHR ROM, and the map already declares it as 'a'. Remove the range, or join the two", 1, 112)]
     public void Chr_area_errors(string build, string message, int line, int column)
     {
         var e = Error("fn main() { }", build);

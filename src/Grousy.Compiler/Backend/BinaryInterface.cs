@@ -23,7 +23,7 @@ internal static class BinaryInterface
         sb.AppendLine($"// Interface to {binaryFile}, written by the Grousy compiler. Import it as '{moduleName}'.");
         sb.AppendLine("// Call setup() once, before any other entry, and call one entry at a time: never an entry from an");
         sb.AppendLine("// interrupt while another entry is running.");
-        sb.AppendLine("// In the host's memory block, list each range below as 'reserved': the host places nothing there.");
+        sb.AppendLine("// In the host's build in grousy.json, list each range below in \"reserved\": the host places nothing there.");
         sb.AppendLine("// For the ZP range this also takes those bytes out of the host's own zero page.");
         sb.AppendLine();
         sb.AppendLine($"const CODE_FIRST = ${fileRange.First:X4}      // the program file: code, data and the gaps between");

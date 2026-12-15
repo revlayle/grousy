@@ -816,9 +816,9 @@ public class OverlayTests
     }
 
     [Theory]
-    [InlineData("import level2 @ nowhere\nfn main() { level2.run() }", Areas, "The memory block has no overlay area 'nowhere'")]
+    [InlineData("import level2 @ nowhere\nfn main() { level2.run() }", Areas, "The build's map has no overlay area 'nowhere'")]
     [InlineData("import level2 @ buf\nfn main() { level2.run() }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "regions": { "buf": "$6000..=$6FFF" } } }""", "'buf' is a region, not an overlay area")]
-    [InlineData("import level2 @ levels\nfn main() { level2.run() }", null, "The memory block has no overlay area 'levels'")]
+    [InlineData("import level2 @ levels\nfn main() { level2.run() }", null, "The build's map has no overlay area 'levels'")]
     [InlineData("fn main() { }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF", "levels": "$7000..=$7FFF" } } }""", "The field 'levels' is given twice in this object")]
     [InlineData("fn main() { }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }, "regions": { "levels": "$7000..=$7FFF" } } }""", "declared twice")]
     [InlineData("fn main() { }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }, "reserved": [ "$6800..=$7FFF" ] } }""", "overlaps")]

@@ -74,7 +74,7 @@ internal sealed class MemoryLayout
     private static Cartridge BuildCartridge(Platform platform, CartridgeLine line)
     {
         if (platform.Boards.Count == 0)
-            throw new CompileError(line.Pos, !platform.CartridgesPlanned ? new Message($"The {platform.Title} has no cartridges.", "Remove the 'cartridge' line", "E0562") : new Message($"'cartridge' is not supported yet for the {platform.Title}.", "Remove the 'cartridge' line", "E0563"));
+            throw new CompileError(line.Pos, !platform.CartridgesPlanned ? new Message($"The {platform.Title} has no cartridges.", "Remove the build's \"cartridge\"", "E0562") : new Message($"'cartridge' is not supported yet for the {platform.Title}.", "Remove the build's \"cartridge\"", "E0563"));
         var board = platform.Boards.FirstOrDefault(b => b.Name == line.Board)
             ?? throw new CompileError(line.BoardPos,
                 $"The {platform.Title} has no board '{line.Board}'.", $"Use one of: {string.Join(", ", platform.Boards.Select(b => b.Name))}", "E0564");
@@ -84,11 +84,11 @@ internal sealed class MemoryLayout
         var mirroring = line.Options.Where(o => Board.Mirroring.Contains(o.Name)).ToList();
         if (mirroring.Count == 0)
             throw new CompileError(line.BoardPos,
-                board.SerialRegisters ? $"The startup code sets the mirroring of the board '{board.Name}', which the line must name."
-                    : $"The board '{board.Name}' is wired for one mirroring, which the line must name.",
-                $"Write 'cartridge {board.Name} vertical' or 'cartridge {board.Name} horizontal'", "E0727");
+                board.SerialRegisters ? $"The startup code sets the mirroring of the board '{board.Name}', which the build's options must name."
+                    : $"The board '{board.Name}' is wired for one mirroring, which the build's options must name.",
+                "Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", "E0727");
         if (mirroring.Count > 1)
-            throw new CompileError(mirroring[1].Pos, $"The board has one mirroring, and the line names {mirroring.Count}.", $"Remove '{mirroring[1].Name}'", "E0566");
+            throw new CompileError(mirroring[1].Pos, $"The board has one mirroring, and the options name {mirroring.Count}.", $"Remove '{mirroring[1].Name}'", "E0566");
         return new Cartridge(board, mirroring[0].Name == "vertical");
     }
 
@@ -112,7 +112,7 @@ internal sealed class MemoryLayout
                 throw new CompileError(line, $"The range starts at ${first:X4} and ends at ${last:X4}, before its start.", "Write the lower address first", "E0568");
             var range = new AddressRange((int)first, (int)last);
             if (line.Kind is MemoryKind.Bank or MemoryKind.Chr && cartridge is null)
-                throw new CompileError(line, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {platform.Title} does not have.", "Remove the line", "E0569");
+                throw new CompileError(line, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {platform.Title} does not have.", "Remove the range", "E0569");
             if (line.Kind == MemoryKind.Bank) AddBank(areas, cartridge!, line, range);
             if (line.Kind == MemoryKind.Chr)
             {
@@ -141,7 +141,7 @@ internal sealed class MemoryLayout
             Volatile = PlatformVolatile(platform),
         };
         if (memories.Count > 0 && layout.VariableRam.Count == 0)
-            throw new CompileError(block, $"No RAM is left for variables: the block's ranges cover all of {List(memories)}.", "Leave room for the variables", "E0572");
+            throw new CompileError(block, $"No RAM is left for variables: the build's ranges cover all of {List(memories)}.", "Leave room for the variables", "E0572");
         layout.Reserved.AddRange(areas.Reserved);
         foreach (var (name, range) in areas.Regions) layout.Regions[name] = range;
         foreach (var (name, range) in areas.Overlays) layout.Overlays[name] = range;
@@ -165,11 +165,11 @@ internal sealed class MemoryLayout
     {
         var board = cartridge!.Board;
         if (board.BankArea is not { } window)
-            throw new CompileError(line, $"The board '{board.Name}' has no banks.", "Remove the line, or name a board with banks, such as 'cartridge uxrom'", "E0573");
+            throw new CompileError(line, $"The board '{board.Name}' has no banks.", "Remove the range, or name a board with banks, such as \"uxrom\"", "E0573");
         if (range != window)
             throw new CompileError(line, $"The board '{board.Name}' switches banks at {window}, not at {range}.", $"Write '${window.First:X4}..=${window.Last:X4} bank {line.Name}'", "E0574");
         if (areas.Banks.Count > 0)
-            throw new CompileError(line, $"The board '{board.Name}' has one bank area, and the block already declares it as '{areas.Banks.Keys.First()}'.", "Remove the line", "E0575");
+            throw new CompileError(line, $"The board '{board.Name}' has one bank area, and the map already declares it as '{areas.Banks.Keys.First()}'.", "Remove the range", "E0575");
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!) || areas.Chr.ContainsKey(line.Name!))
             throw new CompileError(line, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0576");
         areas.Banks[line.Name!] = board.BankRoom!.Value;
@@ -181,11 +181,11 @@ internal sealed class MemoryLayout
         // The PPU's addresses: not checked against the CPU's ranges.
         if (!cartridge.Board.ChrRom)
             throw new CompileError(line,
-                $"The board '{cartridge.Board.Name}' has CHR RAM, empty at power-on, not CHR ROM.", "Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", "E0577");
+                $"The board '{cartridge.Board.Name}' has CHR RAM, empty at power-on, not CHR ROM.", "Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", "E0577");
         if (range.Last > 0x1FFF)
             throw new CompileError(line, $"A chr area lies in the PPU's pattern tables, $0000-$1FFF; {range} does not.", "Use addresses in that range", "E0578");
         if (areas.Chr.Count > 0)
-            throw new CompileError(line, $"The board '{cartridge.Board.Name}' has one CHR ROM, and the block already declares it as '{areas.Chr.Keys.First()}'.", "Remove the line, or join the two", "E0579");
+            throw new CompileError(line, $"The board '{cartridge.Board.Name}' has one CHR ROM, and the map already declares it as '{areas.Chr.Keys.First()}'.", "Remove the range, or join the two", "E0579");
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!))
             throw new CompileError(line, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0580");
         areas.Chr[line.Name!] = range;
@@ -203,13 +203,13 @@ internal sealed class MemoryLayout
         // Decision 2026-11-14 (question 160): the board gives the code areas, so the line has no meaning.
         if (line.Kind == MemoryKind.Program)
             throw new CompileError(line,
-                $"A 'program' line has no meaning on the {platform.Title}: the board '{board.Name}' gives the code areas ({List(board.CodeAreas)}), and the variables are in RAM, {ram}{(board.WorkRam is { } more ? $" and {more}" : "")}.", "Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", "E0581");
+                $"A \"program\" range has no meaning on the {platform.Title}: the board '{board.Name}' gives the code areas ({List(board.CodeAreas)}), and the variables are in RAM, {ram}{(board.WorkRam is { } more ? $" and {more}" : "")}.", "Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", "E0581");
         if (line.Kind == MemoryKind.Overlay)
             throw new CompileError(line,
                 "A cartridge has no disk to load an overlay from" + (board.WorkRam?.Contains(range) == true ? "." : $", and the board '{board.Name}' no RAM at {range} to load it into."),
                 board.BankArea is { } window
-                    ? $"Remove the line, and place modules in banks: '${window.First:X4}..=${window.Last:X4} bank {line.Name}' and 'import m @ {line.Name}[0]'"
-                    : "Remove the line, or use a board with banks ('cartridge uxrom') and place modules in a bank area", "E0728");
+                    ? $"Remove the range, and place modules in banks: \"banks\": {{ \"{line.Name}\": \"${window.First:X4}..=${window.Last:X4}\" }} and 'import m @ {line.Name}[0]'"
+                    : "Remove the range, or use a board with banks (\"uxrom\") and place modules in a bank area", "E0728");
         if (line.Kind == MemoryKind.Region && !inRam)
             throw new CompileError(line, board.WorkRam is not null ? new Message($"A region must lie in RAM, {allRam}; {range} does not.", "Use addresses in one of them", "E0582") : new Message($"A region must lie in RAM, {ram}; {range} does not ({new AddressRange(platform.RamEnd + 1, 0x1FFF)} repeats the RAM, and the board '{board.Name}' has no RAM elsewhere).", "Use addresses in that range", "E0583"));
         if (line.Kind == MemoryKind.Reserved && !inRam && !rom.Contains(range))
@@ -251,8 +251,8 @@ internal sealed class MemoryLayout
 
     /// <summary>The error for a NES program without a <c>cartridge</c> line.</summary>
     public static Message NeedsCartridge(Platform platform) => new(
-        $"A {platform.Title} program is a cartridge image, so its memory block names the board.",
-        $"Write 'memory {{ cartridge {platform.Boards[0].Name} vertical }}' (boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}; mirroring: vertical or horizontal)", "E0729");
+        $"A {platform.Title} program is a cartridge image, so its build in grousy.json names the board.",
+        $"Add \"cartridge\": {{ \"board\": \"{platform.Boards[0].Name}\", \"options\": [ \"vertical\" ] }} to the build (boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}; mirroring: vertical or horizontal)", "E0729");
 
     private static string Describe(MemoryLine line) => line.Name is null ? line.Kind.Word() : $"{line.Kind.Word()} {line.Name}";
 
