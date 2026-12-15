@@ -4,6 +4,25 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **The schema's format and hints** (roadmap; decision 2026-12-15, "the schema states the format, platforms give hints", question 235; spec 12.4's `$schema`).
+- **Branch:** `schema-hints`, from `main` at `3621ce0`. Ready for `/review schema-hints`.
+- **Plan** (each step: build, `dotnet test`, commit):
+  1. **Done** (`e496245`). Tests first (format cases, platform cases, hints, no platform names in the validation), then the schema.
+- **Done:**
+  1. **`schema/project-1.json`** validates no platform fact. `$defs/target` is a string with the name pattern `^[a-z][a-z0-9_-]*$` (provisional, question 236 (a)); the root's NES `if`/`then`s, `$defs/nesBuild` and `$defs/otherBuild`, and the build's `allOf` (NES cartridge, the board area rules) are gone; `board` is a string, `options` an array of strings with no count; the cartridge requires only `board` (question 236 (b)); `banks` and `chr` lose `maxProperties`; `variant` is a string. Kept: fields, types, patterns, unknown fields, `builds` not empty, `target` and `main` required unless the top gives them (the root's two `if`/`then`s). Descriptions say what the compiler checks.
+  2. **Hints:** `examples` on `target` (`c64`, `atari`, `apple2`, `nes`), `board` (`nrom`, `uxrom`, `mmc1`) and `options`' items (`vertical`, `horizontal`).
+  3. **`ProjectSchemaTests`:** `The_schema_and_the_compiler_agree_on_each_rule_of_the_format` (22 projects, 4 accepted, 18 rejected; new: a target `C64` and `nes ` (E0794), a cartridge's `options` not a list (E0803) or with a number (E0808), an unknown cartridge field (E0804), a `variant` that is a number (E0808)). `The_schema_accepts_what_breaks_a_platforms_rule_and_the_compiler_rejects_it` (19 projects: an unknown target `vic20`, the NES cartridge rules, banks and CHR off the NES, the board's areas, an unknown board or option, no or two mirrorings, `variant`). `The_schemas_hints_list_every_target_board_and_option` ties the `examples` to `Platform.All`, its boards and `Board.Mirroring`. `The_schemas_validation_names_no_target_board_or_option` walks the schema, skipping `description`, `title` and `examples`, and finds no string that is a target, board or option name. `The_schemas_boards_and_options_are_the_platforms` is replaced by these two.
+  4. **`Harness/JsonSchema.cs`:** `examples` is an annotation; `minItems`, `maxItems` and `maxProperties`, which the schema no longer uses, are gone (an unknown keyword still throws).
+- **Tests first, seen failing:** on `main`'s schema, 21 of 46 `ProjectSchemaTests` failed: all 19 platform cases (the schema rejected them, e.g. `vic20` by the target `enum`, a C64 cartridge by `otherBuild`) and both hint tests. The format cases passed already.
+- **Tests:** `dotnet test`: 12,633 compiler tests passed (19 skipped; 12,629 on `main`) and 51 CPU tests. `BenchmarkTests` and `SkillTests` unchanged.
+- **Methods over 100 lines:** none.
+- **Next step:** `/review schema-hints`, then `/merge`. Then the roadmap's "The emulators skill".
+- **Open problems:** none blocking. Question 236 lists the provisional choices.
+
+### The schema's conditional rules (merged into `main` at `5239cd7`)
+
+As it was before the merge; its platform rules are replaced by "The schema's format and hints".
+
 - **Milestone:** **The schema's conditional rules** (roadmap; decision 2026-12-15, "the schema states the format's rules", question 234 (f); spec 12.4's `$schema`).
 - **Branch:** `schema-rules`, from `main` at `0ad37ac` (`main` merged in for the review file). Reviewed ready (`docs/reviews/schema-rules.md`); its one suggestion is done (step 3). Ready for `/review schema-rules` of the suggestion, then `/merge`.
 - **Plan** (each step: build, `dotnet test`, commit):
@@ -2209,12 +2228,12 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-**235. The schema's conditional rules: choices the spec leaves open** (milestone "The schema's conditional rules"; not blocking, each cheap to undo):
-- (a) **A cartridge on the C64 or Atari** is rejected by the schema, as the compiler does today (E0563, "not supported yet"); when their cartridges are built, the schema's `otherBuild` rule changes with them.
-- (b) **The board lists are written into the schema** (`nrom`, `uxrom`, `mmc1`; banks on `uxrom` and `mmc1`, CHR ROM on `nrom`), and `ProjectSchemaTests` ties them to `Platform.Nes.Boards`. P1's platform packages describe boards per platform; the schema would then need to be written from them, or name boards per target in more `if`/`then`s.
-- (c) **The rules on a board's areas** (E0573, E0575, E0577, E0579) are checked by the compiler when a build compiles, not when the project is read; the schema states them too, since the decision asks for every rule JSON Schema can express. Rules inside a range string (E0574, E0578) it cannot state.
-- (d) **`variant`** stays a named property whose schema is `"not": {}`, so an editor offers it and marks it wrong (the compiler's E0800 says no target has variants yet), rather than being left out as an unknown field.
-- (e) **E0807 rejects a lone `\r`** as a line break, as the schema did; the message is unchanged.
+**236. The schema's format and hints: choices the spec leaves open** (milestone "The schema's format and hints"; not blocking, each cheap to undo):
+- (a) **The target's name pattern** is `^[a-z][a-z0-9_-]*$`: lowercase, starting with a letter, as `lib/<platform>/` folders and the built-in names are. The spec says only "a platform's name"; P1's package names may want another rule. The compiler gives E0794 (unknown target) for any name it does not know, matching the pattern or not.
+- (b) **A cartridge requires only `board`**: `options` was required before, but the compiler's reader accepts a cartridge without it, and the NES's need for a mirroring (E0727) is a platform rule. The roadmap names only `board` as required.
+- (c) **The hints sit on `$defs/target`** (so the top-level and the build's `target` share them) and on `options`' `items`, where an editor completes an array element.
+
+Question 235 was settled on 2026-12-15 (decisions.md, `3ff72db`): the schema states the format, platforms give hints, built in this milestone. It is removed here.
 
 Question 234 was settled on 2026-12-15 (decisions.md, `0ad37ac`): (a)-(e) and (g) as built, (f) built in the milestone "The schema's conditional rules". It is removed here.
 
