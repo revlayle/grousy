@@ -24,8 +24,8 @@ be written: it writes `PICTURE` next to itself.
 ## Building and running
 
 ```
-grousy --target apple2 src/main.grousy         # main.system
-pwsh tests/tools/apple2-disk.ps1 src/main.system picture.po
+grousy --target apple2 src/main.grousy         # build/apple2/main.system
+pwsh tests/tools/apple2-disk.ps1 build/apple2/main.system picture.po
 AppleWin-x64 -model apple2ee -s7 empty -d1 picture.po
 ```
 

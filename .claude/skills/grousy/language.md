@@ -658,11 +658,13 @@ a $0003 u8 = 21 ($15)
 - A program's builds are in a project file, `grousy.json`, in its folder or above: each a target, a main
   file and a `"memory"` map that reserves ranges (`"reserved": [ "$2000..=$2FFF" ]`), adds regions,
   overlay areas and zero page (`{ "builds": { "c64": { "target": "c64", "main": "main.grousy", "memory": { ... } } } }`);
-  `grousy grousy.json` builds them all, and `grousy main.grousy` builds the build whose main file it is. There is
+  `grousy grousy.json` builds them all, and `grousy main.grousy` builds the build whose main file it is. `"target"`,
+  `"main"`, `"output"` and `"warnings"` at the top of the file are defaults for every build (`"memory"` and
+  `"cartridge"` are per build). Each build writes its files into `build/<build name>/` beside `grousy.json`. There is
   no `memory` block or `default target` line in the source. Any module may place declarations in the main file's regions and
   `chr` areas by name (`noinit var buf: [u8; 16] @ buffers`, `data font @ tiles` in a font module),
   as long as it has no symbol of that name. A main file with `export` lines and no `main` is a binary for another
-  program (`name_api.grousy` is written for the host); on the NES it is an error, since a cartridge starts in `main`. See `docs/guide.md` sections 3.11 and 3.12.
+  program (`name_api.grousy` is written next to the main file, for the host); on the NES it is an error, since a cartridge starts in `main`. See `docs/guide.md` sections 3.11 and 3.12.
 - Overlays: `import level1 @ levels` puts a module in an overlay area; it gets its own file
   (`level1.prg`, on the Atari `level1.xex`, on the Apple II `level1.bin`), loaded with `c64.load`, the Atari's `io.load_xex` or the Apple II's `io.load_bin`, and
   modules in one area share memory. With

@@ -1,14 +1,15 @@
 {
   "$schema": "https://grousy.dev/schema/project-1.json",
   "description": "The NES examples",
+  "target": "nes",
   "builds": {
-    "caves":  { "target": "nes", "main": "caves.grousy",
+    "caves":  { "main": "caves.grousy",
                 "cartridge": { "board": "mmc1", "options": [ "vertical" ] },
                 "memory": { "banks": { "world": "$8000..=$BFFF" } } },
-    "hello":  { "target": "nes", "main": "hello.grousy",
+    "hello":  { "main": "hello.grousy",
                 "cartridge": { "board": "nrom", "options": [ "vertical" ] },
                 "memory": { "chr": { "tiles": "$0000..=$1FFF" } } },
-    "scroll": { "target": "nes", "main": "scroll.grousy",
+    "scroll": { "main": "scroll.grousy",
                 "cartridge": { "board": "uxrom", "options": [ "vertical" ] },
                 "memory": { "banks": { "world": "$8000..=$BFFF" } } }
   }

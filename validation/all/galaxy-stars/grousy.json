@@ -2,9 +2,11 @@
   "$schema": "https://grousy.dev/schema/project-1.json",
   "description": "Galaxy Stars, for the C64, Atari, Apple II and NES",
   "default": "c64",
+  "main": "src/main.grousy",
+  "output": "galaxy",
   "builds": {
-    "c64":    { "target": "c64",    "main": "src/main.grousy", "output": "main-c64" },
-    "atari":  { "target": "atari",  "main": "src/main.grousy", "output": "main-atari" },
+    "c64":    { "target": "c64" },
+    "atari":  { "target": "atari" },
     // ProDOS loads the program at $2000; it goes around both hi-res pages, which the front end draws on.
     "apple2": { "target": "apple2", "main": "src/apple2/main.grousy",
                 "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } },
@@ -12,7 +14,7 @@
                 "cartridge": { "board": "mmc1", "options": [ "vertical" ] },   // two screens side by side, for the 320-pixel playfield
                 "memory": { "banks": { "rom": "$8000..=$BFFF" } } },
     // Logic checks, run with grousy run (not part of the game).
-    "check_player": { "target": "c64", "main": "src/check_player.grousy", "description": "player.grousy's logic check" },
-    "check_stars":  { "target": "c64", "main": "src/check_stars.grousy", "description": "every routine of stars.grousy, for compare.py" }
+    "check_player": { "target": "c64", "main": "src/check_player.grousy", "output": "check_player", "description": "player.grousy's logic check" },
+    "check_stars":  { "target": "c64", "main": "src/check_stars.grousy", "output": "check_stars", "description": "every routine of stars.grousy, for compare.py" }
   }
 }

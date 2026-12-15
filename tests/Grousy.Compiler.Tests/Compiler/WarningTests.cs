@@ -811,11 +811,14 @@ public sealed class RepositoryWarningTests
                 foreach (var path in programs.ToList())
                 {
                     CompileResult result;
-                    try { result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, platform)); }
+                    var options = TestTarget.Program(path, platform);
+                    try { result = GrousyCompiler.Compile(File.ReadAllText(path), options); }
                     catch (CompileError e) when (e.Description.StartsWith("Cannot") && pass < 2) { continue; }
                     programs.Remove(path);
                     compiled++;
-                    File.WriteAllBytes(Path.ChangeExtension(path, platform.FileExtension), result.File);
+                    // In the build's folder, where a host includes it from (spec 12.4).
+                    Directory.CreateDirectory(options.Build!.Folder);
+                    File.WriteAllBytes(options.Build.OutputBase + platform.FileExtension, result.File);
                     if (result.ApiModule is not null) File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, result.ApiModuleName + ".grousy"), result.ApiModule);
                     warnings.AddRange(result.Warnings.Select(Line));
                 }

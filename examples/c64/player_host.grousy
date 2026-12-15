@@ -1,7 +1,7 @@
 // Calls the music player (player.grousy) from a raster interrupt, 50 times a second.
 //
-// Build player.grousy first: that writes player.prg and player_api.grousy. The api module
-// names the memory the player uses; the build in grousy.json reserves it, so nothing
+// Build the player first: that writes build/player/player.prg and player_api.grousy. The api
+// module names the memory the player uses; the build in grousy.json reserves it, so nothing
 // of this program lands there. The player's code is then put into this program's file
 // at its own address with data: player.prg starts with its two-byte load address, so
 // the data begins two bytes below the player.
@@ -9,7 +9,7 @@ import c64
 import text
 import player_api
 
-data player @ player_api.CODE_FIRST - 2 = include_bytes("player.prg")
+data player @ player_api.CODE_FIRST - 2 = include_bytes("build/player/player.prg")
 
 const FRAME_LINE = 250
 

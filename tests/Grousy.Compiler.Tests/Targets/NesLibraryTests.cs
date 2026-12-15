@@ -156,8 +156,9 @@ public class NesLibraryTests
                 """);
             var output = new StringWriter();
             Assert.Equal(0, Cli.Run(["--target", "nes", path], output, output));
-            Assert.Equal("NES\u001A"u8.ToArray(), File.ReadAllBytes(Path.ChangeExtension(path, ".nes"))[..4]);
-            Assert.Contains(File.ReadAllLines(Path.ChangeExtension(path, ".mlb")), l => l.StartsWith("NesPrgRom:") && l.EndsWith(":main"));
+            string image = Path.Combine(dir.FullName, "build", "hi", "hi.nes");
+            Assert.Equal("NES\u001A"u8.ToArray(), File.ReadAllBytes(image)[..4]);
+            Assert.Contains(File.ReadAllLines(Path.ChangeExtension(image, ".mlb")), l => l.StartsWith("NesPrgRom:") && l.EndsWith(":main"));
 
             output = new StringWriter();
             Assert.Equal(0, Cli.Run(["run", "--target", "nes", path, "--screen"], output, output));

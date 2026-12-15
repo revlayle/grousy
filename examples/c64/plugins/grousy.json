@@ -1,15 +1,16 @@
 {
   "$schema": "https://grousy.dev/schema/project-1.json",
   "description": "A game and its levels, built separately (spec 12.3)",
+  "target": "c64",
   "builds": {
     // The game first: it writes game_api.grousy, which the levels import.
-    "game":   { "target": "c64", "main": "game.grousy",
+    "game":   { "main": "game.grousy",
                 "memory": { "program": [ "$0801..=$5FFF" ],
                             "reserved": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ] } },
-    "forest": { "target": "c64", "main": "forest.grousy",
+    "forest": { "main": "forest.grousy",
                 "memory": { "program": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ],
                             "zeropage": [ "level_api.ZP_FIRST..=level_api.ZP_LAST" ] } },
-    "cave":   { "target": "c64", "main": "cave.grousy",
+    "cave":   { "main": "cave.grousy",
                 "memory": { "program": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ],
                             "zeropage": [ "level_api.ZP_FIRST..=level_api.ZP_LAST" ] } }
   }

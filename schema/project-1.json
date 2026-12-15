@@ -11,6 +11,9 @@
     "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the project is built." },
     "default": { "type": "string", "description": "The build used where one is needed and none is named (grousy run, the language server's first target)." },
     "warnings": { "$ref": "#/$defs/warnings" },
+    "target": { "$ref": "#/$defs/target", "description": "The machine of every build that does not give its own." },
+    "main": { "$ref": "#/$defs/main", "description": "The main file of every build that does not give its own, relative to the project file's folder." },
+    "output": { "$ref": "#/$defs/output", "description": "The name of the files of every build that does not give its own, without a folder or an extension." },
     "builds": {
       "type": "object",
       "description": "Each build's name (letters, digits, - and _) to the build.",
@@ -19,7 +22,10 @@
     }
   },
   "$defs": {
-    "warnings": { "enum": ["report", "off", "errors"], "description": "report (the default), off, or errors; --no-warnings and --warnings-as-errors override it." },
+    "warnings": { "enum": ["report", "off", "errors"], "description": "report (the default), off, or errors; --no-warnings and --warnings-as-errors override it. At the top, the default for every build." },
+    "target": { "enum": ["c64", "atari", "apple2", "nes"] },
+    "main": { "type": "string" },
+    "output": { "type": "string", "pattern": "^[^/\\\\:.]+$" },
     "range": { "type": "string", "description": "first..=last: two constant expressions, resolved at the main file's top level (\"$C000..=$CFFF\", \"player_api.CODE_FIRST..=$9FFF\")." },
     "ranges": { "type": "array", "items": { "$ref": "#/$defs/range" } },
     "named": {
@@ -31,10 +37,10 @@
     "build": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["target", "main"],
+      "description": "A build: its files go to build/<name>/ in the project file's folder. 'target' and 'main' are required, here or at the top of the project.",
       "properties": {
-        "target": { "enum": ["c64", "atari", "apple2", "nes"], "description": "The machine." },
-        "main": { "type": "string", "description": "The main file, relative to the project file's folder." },
+        "target": { "$ref": "#/$defs/target", "description": "The machine; required here or at the top." },
+        "main": { "$ref": "#/$defs/main", "description": "The main file, relative to the project file's folder; required here or at the top." },
         "variant": { "type": "string", "description": "A variant of the target; no platform has variants yet, so it is an error." },
         "memory": {
           "type": "object",
@@ -61,7 +67,7 @@
             "options": { "type": "array", "items": { "type": "string" }, "description": "The board's options, such as its mirroring: vertical or horizontal." }
           }
         },
-        "output": { "type": "string", "pattern": "^[^/\\\\:.]+$", "description": "The name of the build's files, without a folder or an extension; by default the main file's." },
+        "output": { "$ref": "#/$defs/output", "description": "The name of the build's files in build/<name>/, without a folder or an extension; by default the top's, else the main file's." },
         "warnings": { "$ref": "#/$defs/warnings" },
         "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the build starts." }
       }

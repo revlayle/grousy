@@ -54,21 +54,27 @@ public sealed class ProjectCliTests : TempFolderTest
     {
         var (code, output, error) = Grousy(Project());
         Assert.Equal((0, ""), (code, error));
-        Assert.True(File.Exists(In("main.prg")));
-        Assert.True(File.Exists(In("main_atari.xex")));
+        Assert.True(File.Exists(In("build/c64/main.prg")));
+        Assert.True(File.Exists(In("build/atari/main_atari.xex")));
+        Assert.False(File.Exists(In("main.prg")));
         var headings = output.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l is "c64: For the C64" or "atari:").ToList();
         Assert.Equal(["c64: For the C64", "atari:"], headings);
-        Assert.True(output.IndexOf("Wrote " + In("main.prg"), StringComparison.Ordinal) < output.IndexOf("atari:", StringComparison.Ordinal));
+        Assert.True(output.IndexOf("Wrote " + In(Path.Combine("build", "c64", "main.prg")), StringComparison.Ordinal) < output.IndexOf("atari:", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Two_builds_of_one_main_file_need_an_output_name()
+    public void Two_builds_of_one_main_file_write_into_their_own_folders()
     {
-        var (code, _, error) = Grousy(Project("""
+        var (code, output, error) = Grousy(Project("""
             { "builds": { "prg": { "target": "c64", "main": "main.grousy" }, "other": { "target": "c64", "main": "main.grousy" } } }
             """));
-        Assert.Equal(1, code);
-        Assert.Equal($"{In("grousy.json")}:1:66: error: The builds 'prg' and 'other' would write the same files (main.lst and the others). Give one of them an \"output\" name\n1 error", error.Replace("\r", ""));
+        Assert.Equal((0, ""), (code, error));
+        foreach (string file in new[] { "main.prg", "main.lst", "main.vs", "main.lines" })
+        {
+            Assert.True(File.Exists(In(Path.Combine("build", "prg", file))), file);
+            Assert.True(File.Exists(In(Path.Combine("build", "other", file))), file);
+        }
+        Assert.Contains("Wrote " + In(Path.Combine("build", "other", "main.prg")), output);
     }
 
     [Fact]
@@ -78,9 +84,30 @@ public sealed class ProjectCliTests : TempFolderTest
             { "builds": { "prg": { "target": "c64", "main": "main.grousy" }, "other": { "target": "c64", "main": "main.grousy", "output": "other" } } }
             """));
         Assert.Equal(0, code);
-        Assert.True(File.Exists(In("main.prg")));
-        Assert.True(File.Exists(In("other.prg")));
-        Assert.True(File.Exists(In("other.lst")));
+        Assert.True(File.Exists(In("build/prg/main.prg")));
+        Assert.True(File.Exists(In("build/other/other.prg")));
+        Assert.True(File.Exists(In("build/other/other.lst")));
+    }
+
+    [Fact]
+    public void Defaults_at_the_top_give_each_build_its_main_file_and_output_name()
+    {
+        var (code, _, error) = Grousy(Project("""
+            { "main": "main.grousy", "output": "game", "builds": { "c64": { "target": "c64" }, "atari": { "target": "atari" } } }
+            """));
+        Assert.Equal((0, ""), (code, error));
+        Assert.True(File.Exists(In("build/c64/game.prg")));
+        Assert.True(File.Exists(In("build/atari/game.xex")));
+    }
+
+    [Fact]
+    public void A_file_given_relative_writes_into_its_build_folder_named_relative()
+    {
+        Write("grousy.json", """{ "builds": { "atari": { "target": "atari", "main": "src/main.grousy" } } }""");
+        string main = Path.GetRelativePath(Environment.CurrentDirectory, Write(Path.Combine("src", "main.grousy")));
+        var (code, output, error) = Grousy(main);
+        Assert.Equal((0, ""), (code, error));
+        Assert.Contains("Wrote " + Path.GetRelativePath(Environment.CurrentDirectory, In(Path.Combine("build", "atari", "main.xex"))) + Environment.NewLine, output);
     }
 
     [Fact]
@@ -88,8 +115,8 @@ public sealed class ProjectCliTests : TempFolderTest
     {
         var (code, output, _) = Grousy(Project(), "atari");
         Assert.Equal(0, code);
-        Assert.False(File.Exists(In("main.prg")));
-        Assert.True(File.Exists(In("main_atari.xex")));
+        Assert.False(File.Exists(In("build/c64/main.prg")));
+        Assert.True(File.Exists(In("build/atari/main_atari.xex")));
         Assert.DoesNotContain("c64:", output);
     }
 
@@ -98,8 +125,8 @@ public sealed class ProjectCliTests : TempFolderTest
     {
         var (code, _, _) = Grousy(Project(), "--target", "c64");
         Assert.Equal(0, code);
-        Assert.True(File.Exists(In("main.prg")));
-        Assert.False(File.Exists(In("main_atari.xex")));
+        Assert.True(File.Exists(In("build/c64/main.prg")));
+        Assert.False(File.Exists(In("build/atari/main_atari.xex")));
     }
 
     [Fact]
@@ -132,7 +159,7 @@ public sealed class ProjectCliTests : TempFolderTest
             """));
         Assert.Equal(1, code);
         Assert.Contains("'nosuch' is not declared", error);
-        Assert.True(File.Exists(In("main.xex")));
+        Assert.True(File.Exists(In("build/good/main.xex")));
     }
 
     [Fact]
@@ -162,7 +189,7 @@ public sealed class ProjectCliTests : TempFolderTest
         Assert.Equal(["c64", "atari"], builds.Select(b => b.GetProperty("build").GetString()));
         Assert.Equal("For the C64", builds[0].GetProperty("description").GetString());
         Assert.Equal(JsonValueKind.Null, builds[1].GetProperty("description").ValueKind);
-        Assert.Contains(In("main_atari.xex"), builds[1].GetProperty("files").EnumerateArray().Select(f => f.GetString()));
+        Assert.Contains(In(Path.Combine("build", "atari", "main_atari.xex")), builds[1].GetProperty("files").EnumerateArray().Select(f => f.GetString()));
         Assert.True(builds[1].GetProperty("ok").GetBoolean());
     }
 
@@ -197,7 +224,7 @@ public sealed class ProjectCliTests : TempFolderTest
         Write("player.grousy", "export init, play\nvar tick: u8\nfn init() { tick = 0 }\nfn play() { tick += 1 }\n");
         Write("host.grousy", """
             import player_api
-            data player @ player_api.CODE_FIRST - 2 = include_bytes("player.prg")
+            data player @ player_api.CODE_FIRST - 2 = include_bytes("build/player/player.prg")
             var out: u8
             fn main() {
                 player_api.setup()
@@ -218,9 +245,36 @@ public sealed class ProjectCliTests : TempFolderTest
         var (code, _, error) = Grousy(project);
         Assert.Equal((0, ""), (code, error));
         Assert.True(File.Exists(In("player_api.grousy")));
+        Assert.True(File.Exists(In("build/player/player.prg")));
+        Assert.False(File.Exists(In("build/player/player_api.grousy")));
         var (ran, output, _) = Grousy("run", project, "host", "--dump", "out");
         Assert.Equal(0, ran);
         Assert.Contains("out", output);
+    }
+
+    [Fact]
+    public void Two_builds_that_would_write_the_same_interface_module_are_an_error()
+    {
+        Write("player.grousy", "export init\nvar tick: u8\nfn init() { tick = 0 }\n");
+        string project = Write("grousy.json", """
+            {
+              "main": "player.grousy",
+              "builds": {
+                "c64":   { "target": "c64",   "memory": { "program": [ "$C000..=$CFFF" ] } },
+                "atari": { "target": "atari", "memory": { "program": [ "$5000..=$5FFF" ] } }
+              }
+            }
+            """);
+        var (code, _, error) = Grousy(project);
+        Assert.Equal(1, code);
+        Assert.Equal($"""
+            {In("grousy.json")}:4:5: error: The builds 'c64' and 'atari' would write the same interface module, player_api.grousy, next to their main file player.grousy. Give the binary a main file for each target
+            1 error
+            {In("grousy.json")}:5:5: error: The builds 'c64' and 'atari' would write the same interface module, player_api.grousy, next to their main file player.grousy. Give the binary a main file for each target
+            1 error
+            """.Replace("\r", ""), error.Replace("\r", ""));
+        Assert.False(File.Exists(In("player_api.grousy")));
+        Assert.False(Directory.Exists(In("build")));
     }
 
     // ---------- grousy file.grousy ----------
@@ -232,7 +286,7 @@ public sealed class ProjectCliTests : TempFolderTest
         string main = Write(Path.Combine("src", "main.grousy"));
         var (code, _, error) = Grousy(main);
         Assert.Equal((0, ""), (code, error));
-        Assert.True(File.Exists(In(Path.Combine("src", "main.xex"))));
+        Assert.True(File.Exists(In(Path.Combine("build", "atari", "main.xex"))));
     }
 
     [Fact]
@@ -241,7 +295,7 @@ public sealed class ProjectCliTests : TempFolderTest
         Project(main: "var buf: [u8; 4] @ buffers\nfn main() { buf[0] = 1 }\n");
         var (code, _, error) = Grousy(In("main.grousy"), "--target", "c64");
         Assert.Equal((0, ""), (code, error));
-        Assert.Contains("al C:c000 .buf", File.ReadAllText(In("main.vs")));
+        Assert.Contains("al C:c000 .buf", File.ReadAllText(In("build/c64/main.vs")));
     }
 
     [Fact]
@@ -251,7 +305,7 @@ public sealed class ProjectCliTests : TempFolderTest
         Assert.Equal(1, code);
         Assert.Equal($"{In("main.grousy")} is the main file of 2 builds in {In("grousy.json")}: c64, atari. Name one: grousy {In("grousy.json")} <build>", error);
         Assert.Equal(0, Grousy(In("main.grousy"), "--target", "atari").Code);
-        Assert.True(File.Exists(In("main_atari.xex")));
+        Assert.True(File.Exists(In("build/atari/main_atari.xex")));
     }
 
     [Fact]
@@ -270,6 +324,7 @@ public sealed class ProjectCliTests : TempFolderTest
         Assert.Equal(1, Grousy(other).Code);
         Assert.Equal(0, Grousy(other, "--target", "c64").Code);
         Assert.True(File.Exists(In("other.prg")));
+        Assert.False(Directory.Exists(In("build")));
     }
 
     [Fact]
@@ -336,6 +391,7 @@ public sealed class ProjectCliTests : TempFolderTest
         Assert.Equal(1, code);
         Assert.Contains("buf", error);
         Assert.False(File.Exists(In("main.prg")));
+        Assert.False(Directory.Exists(In("build")));
     }
 }
 

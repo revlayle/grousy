@@ -25,14 +25,14 @@ public static partial class Cli
             if (FindBuild(args, input, out var found) is { } failed) return failed;
             Platform? target = found?.Build.Platform;
             if (found is null && !Target(args, input, out target, out var noTarget)) return Usage1(noTarget);
-            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o")));
+            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o"), found?.Project));
         }
 
         /// <summary>
         /// One compile: its target (null for the build's), the project's build or null, the
-        /// warnings, and the program file's path (<c>-o</c>) or null for the build's or the source's name.
+        /// warnings, the program file's path (<c>-o</c>) or null for the build's or the source's name, and the build's project.
         /// </summary>
-        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output);
+        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output, Project? Project = null);
 
         /// <summary>Compiles <paramref name="input"/> and writes its files; the result, in JSON, goes to <see cref="Json"/>.</summary>
         private int CompileBuild(Arguments args, string input, BuildHow how)
@@ -42,10 +42,17 @@ public static partial class Cli
             if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, input, badOutput);
             var result = CompileFile(input, how, json, MaxErrors(args));
             if (result is null) return 1;
+            if (SharedInterface(how, result) is { } shared)
+            {
+                if (json) Json(false, [], null, [Diagnostic.From(shared, input)]);
+                else Print([shared], false, input, 0);
+                return 1;
+            }
             var platform = result.Platform;
             string extension = result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension;
-            // A build's files are in its main file's folder, named after its "output" or the main file (spec 12.4).
-            outputPath ??= how.Build?.Output is { } name ? Path.Join(Path.GetDirectoryName(input), name + extension) : Path.ChangeExtension(input, extension);
+            // A build's files are in its folder, build/<name>/, named after its "output" or the main file (spec 12.4).
+            outputPath ??= how.Build is { } build ? BuildFolderAsGiven(input, build) + Path.DirectorySeparatorChar + Path.GetFileName(build.OutputBase) + extension
+                : Path.ChangeExtension(input, extension);
 
             // Every path first, so that no output overwrites the source or another output (review code-quality-tools 3).
             var program = new List<(string Path, Action<string> Write)>
@@ -60,13 +67,19 @@ public static partial class Cli
             string directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
             foreach (var overlay in result.Overlays)
                 extra.Add((Path.Combine(directory, overlay.Name + platform.BinaryExtension), p => File.WriteAllBytes(p, overlay.File)));
+            // A build's interface module is source that other builds import: next to its main file (spec 12.3, 12.4).
+            string apiDirectory = how.Build is null ? directory : Path.GetDirectoryName(Path.GetFullPath(input))!;
             if (result.ApiModule is not null)
-                extra.Add((Path.Combine(directory, result.ApiModuleName + ".grousy"), p => File.WriteAllText(p, result.ApiModule)));
+                extra.Add((Path.Combine(apiDirectory, result.ApiModuleName + ".grousy"), p => File.WriteAllText(p, result.ApiModule)));
             var writes = program.Concat(extra).ToList();
             if (Clash(result.SourceFiles.Append(input), writes.Select(w => w.Path).ToList()) is { } clash) return Fail(json, input, clash);
             foreach (var (path, write) in writes)
             {
-                try { write(path); }
+                try
+                {
+                    if (how.Build is not null) Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                    write(path);
+                }
                 catch (Exception e) when (FileProblem(e) is { } why)
                 {
                     return Fail(json, input, new Message($"Cannot write {path}: {why}", null, "E0767"));
@@ -82,6 +95,25 @@ public static partial class Cli
             output.WriteLine($"Wrote {outputPath}");
             output.Write(result.Report);
             return 0;
+        }
+
+        /// <summary>A build's folder, relative to the current folder when the main file's path is (spec 12.4).</summary>
+        private static string BuildFolderAsGiven(string input, ProjectBuild build) =>
+            Path.IsPathRooted(input) ? build.Folder : Path.GetRelativePath(Environment.CurrentDirectory, build.Folder);
+
+        /// <summary>
+        /// The error for a build that writes an interface module that another build of its project writes too: they have
+        /// the same main file, and the module is written next to it (spec 12.4). Null when there is none.
+        /// </summary>
+        private static CompileError? SharedInterface(BuildHow how, CompileResult result)
+        {
+            if (result.ApiModule is null || how.Build is not { } build || how.Project is not { } project) return null;
+            if (project.Builds.FirstOrDefault(b => b != build && string.Equals(b.Main, build.Main, StringComparison.OrdinalIgnoreCase)) is not { } other)
+                return null;
+            var (first, second) = project.Builds.First(b => b == other || b == build) == other ? (other, build) : (build, other);
+            return new CompileError(build.Pos,
+                $"The builds '{first.Name}' and '{second.Name}' would write the same interface module, {result.ApiModuleName}.grousy, next to their main file {Path.GetFileName(build.Main)}.",
+                "Give the binary a main file for each target", "E0824");
         }
 
         // ---------- grousy run ----------

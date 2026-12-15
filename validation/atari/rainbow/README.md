@@ -31,8 +31,8 @@ tune goes on, so that the emulator's screenshot is of a still picture.
 ## Building and running
 
 ```
-grousy --target atari src/main.grousy          # main.xex
-Altirra64 /hardware:800 /memsize:48K /pal src/main.xex
+grousy --target atari src/main.grousy          # build/atari/main.xex
+Altirra64 /hardware:800 /memsize:48K /pal build/atari/main.xex
 ```
 
 ## Known result

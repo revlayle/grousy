@@ -33,8 +33,8 @@ up, 60 right, then it stops; the birds go on.
 ## Building and running
 
 ```
-grousy --target nes src/main.grousy            # main.nes
-Mesen src/main.nes
+grousy --target nes src/main.grousy            # build/nes/main.nes
+Mesen build/nes/main.nes
 ```
 
 ## Known result

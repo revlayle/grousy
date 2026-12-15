@@ -1,11 +1,12 @@
 {
   "$schema": "https://grousy.dev/schema/project-1.json",
   "description": "The Apple II examples",
+  "target": "apple2",
   "builds": {
-    "files": { "target": "apple2", "main": "files.grousy",
+    "files": { "main": "files.grousy",
                "memory": { "program": [ "$2000..=$5FFF" ], "overlays": { "overlays": "$6000..=$6FFF" } } },
-    "hello": { "target": "apple2", "main": "hello.grousy" },
-    "hires": { "target": "apple2", "main": "hires.grousy",
+    "hello": { "main": "hello.grousy" },
+    "hires": { "main": "hires.grousy",
                "memory": { "program": [ "$6000..=$BEFF" ] } }   // above both hi-res pages
   }
 }
