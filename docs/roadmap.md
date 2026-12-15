@@ -1311,6 +1311,18 @@ Decision 2026-12-15, "project files: a folder per build, and defaults for the bu
 
 Done when: every program builds from its project file with the same bytes as before (rule 1's comparison, outputs compared by build rather than by path); each new error has a test; the suite passes on all four platforms; `BenchmarkTests` unchanged; `SkillTests` unchanged except where the skill shows a project file or an output path.
 
+### The emulators skill (small, after Build folders and project defaults; before P1)
+
+Decision 2026-12-15, "an emulators skill". The emulator instructions in `CLAUDE.md` (this repository's only) and the `grousy` skill's machine pages (published, but leaning on `tests/tools/` scripts and `C:\` paths that the release does not ship) become one published skill.
+
+- **`.claude/skills/grousy-emulators/`**: `SKILL.md` (when to use it: run a Grousy program in an emulator, debug it with its labels, take a screenshot to check it; the build folder's paths; which page for which machine) and a page per emulator, `vice.md`, `altirra.md`, `applewin.md`, `mesen.md`, each with: starting it with the image and its labels on Windows, macOS and Linux; machine models (PAL/NTSC, 800 and 800XL, IIe and II+); the labels in its debugger (breakpoints and watches by name); an automated screenshot-and-stop for agents; what the machine needs beyond the image (the ProDOS boot disk with CiderPress II's `cp2`, overlay files on a disk or a host folder); known pitfalls (Git Bash rewriting `/` switches, Altirra copies sharing their `.ini`, AppleWin's empty slot 0).
+- **Scripts in the skill's folder**, moved from `tests/tools/` (`altirra-shot.ps1`, `applewin-shot.ps1`, `apple2-disk.ps1`, `mesen-shot.ps1`), PowerShell 7, with no install paths in them (found on `PATH`, or given); the window captures are Windows-only and the pages say so. The tests call them from the skill's folder, so the published scripts are the tested ones.
+- **No install paths in the skill**: it says to find the emulator on `PATH` or ask the user. Nothing in it depends on a file the release does not ship.
+- **The `grousy` skill's pages** (`SKILL.md`, `atari.md`, `apple2.md`, `nes.md`) link to the new skill instead of naming `tests/tools/` or `C:\` paths. The plugin (`.claude-plugin/`) and the release download carry the new skill.
+- **Tests:** `SkillTests` (or a new test) checks that every script and page the skill names exists and that the skill names no `tests/` path or drive letter; the `GROUSY_REAL` checks pass through the moved scripts.
+
+Done when: the skill is in the plugin and the release download; an agent outside this repository can follow it for each machine (checked from a folder with only the release unpacked: each page's start and screenshot commands run against an example); the `GROUSY_REAL` checks pass; `SkillTests` unchanged except where pages moved. After the merge the spec session trims `CLAUDE.md`'s emulator section to an "on this machine" block (install paths, `.ini` files, the OS images not registered yet) that points to the skill.
+
 ### P1: Platform packages
 
 Decision 2026-11-21. After the design session, before the 65C02 analysis and M29. The four built-in platforms become packages first ("eat our own dogfood"): the C64, Atari, Apple II and NES descriptions, startup code, stand-ins and libraries move into `platforms/<name>/` and are loaded the same way as a package from another developer, with no list of platforms in the compiler. The four emulators' label formats (VICE, MADS for Altirra, AppleWin, Mesen) become data files (decision 2026-12-15, "label files as data; no emulator profiles"); the `GROUSY_REAL` checks stay test code. The X16 (M29) and the C128 (M30) are then built as packages.
