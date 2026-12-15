@@ -264,6 +264,51 @@ public sealed partial class LspServerTests
         Assert.DoesNotContain("Also in", Hover(uri, source, "clear"));
     }
 
+    private const string WithDefaults = """
+        {
+          "main": "main.grousy",
+          "output": "game",
+          "warnings": "errors",
+          "builds": {
+            "c64":   { "target": "c64", "description": "the C64 game" },
+            "atari": { "target": "atari", "output": "game_atari", "warnings": "off" }
+          }
+        }
+        """;
+
+    [Fact]
+    public void A_file_that_is_a_builds_main_file_through_the_top_is_checked_as_that_build()
+    {
+        WriteProject(WithDefaults);
+        string uri = Open("main.grousy", "fn main() { }\n");
+        Assert.Empty(Diagnostics(uri));
+        Assert.Equal("c64", (string)Status(uri)["build"]!);
+        var builds = Request("grousy/builds", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri } })!["builds"]!.AsArray();
+        Assert.Equal(["c64", "atari"], builds.Select(b => (string)b!["name"]!));
+    }
+
+    [Fact]
+    public void Hover_on_a_build_in_the_project_file_shows_its_values_with_the_defaults_applied()
+    {
+        Write("main.grousy", "fn main() { }\n");
+        string uri = Open("grousy.json", WithDefaults);
+        Assert.Equal("""
+            build `c64`: the C64 game
+            - target: c64
+            - main: main.grousy
+            - files: build/c64/game.prg
+            - warnings: errors
+            """.ReplaceLineEndings("\n"), Hover(uri, WithDefaults, "\"c64\":", 1).ReplaceLineEndings("\n"));
+        Assert.Equal("""
+            build `atari`
+            - target: atari
+            - main: main.grousy
+            - files: build/atari/game_atari.xex
+            - warnings: off
+            """.ReplaceLineEndings("\n"), Hover(uri, WithDefaults, "\"atari\":", 1).ReplaceLineEndings("\n"));
+        Assert.Null(Request("textDocument/hover", At(uri, 2, 4)));   // on "output", no build
+    }
+
     private string WriteProject(string json) => Write("grousy.json", json);
 
     /// <summary>A project with one build of main.grousy for <paramref name="platform"/> (an NROM cartridge on the NES).</summary>

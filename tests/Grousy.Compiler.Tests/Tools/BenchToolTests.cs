@@ -282,4 +282,24 @@ public class BenchToolTests
         }
         finally { dir.Delete(recursive: true); }
     }
+
+    /// <summary>A build whose main file is the project's default (decision 2026-12-15) is found for the file too.</summary>
+    [Fact]
+    public void A_file_that_is_a_builds_main_file_through_the_top_is_measured_as_that_build()
+    {
+        var dir = Directory.CreateTempSubdirectory("grousy-bench-");
+        try
+        {
+            string main = Path.Combine(dir.FullName, "placed.grousy");
+            File.WriteAllText(main, "var out: u8 @ buf\nfn main() { out = 7 }\n");
+            File.WriteAllText(Path.Combine(dir.FullName, "grousy.json"), """
+                { "main": "placed.grousy",
+                  "builds": { "placed": { "target": "c64", "memory": { "regions": { "buf": "$C000..=$C0FF" } } } } }
+                """);
+            var output = new StringWriter();
+            Assert.Equal(0, Cli.Run(["bench", "--target", "c64", main, "--dump", "out"], output, output));
+            Assert.Contains("placed.grousy: out = 7", output.ToString());
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 }

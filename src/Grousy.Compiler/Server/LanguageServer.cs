@@ -170,7 +170,9 @@ public sealed class LanguageServer
             case "textDocument/didClose":
                 _workspace.Close(PathOf(p));
                 _programOf.Remove(PathOf(p));
-                _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
+                // A project file's errors stay shown while it is closed, as they were before it was opened.
+                if (Path.GetFileName(PathOf(p)) != Projects.Project.FileName)
+                    _send(Notification("textDocument/publishDiagnostics", new JsonObject { ["uri"] = (string)p["textDocument"]!["uri"]!, ["diagnostics"] = new JsonArray() }));
                 return null;
             case "workspace/didChangeConfiguration":
                 _workspace.SettingTarget = (string?)p["settings"]?["grousy"]?["target"];
@@ -235,6 +237,8 @@ public sealed class LanguageServer
 
     private void Changed(string path)
     {
+        // A project file open in the editor (for hover on its builds) is not a source; its changes come as watched files.
+        if (Path.GetFileName(path) == Projects.Project.FileName) return;
         _pending.Add(path);
         if (_checkDelay < 0) return;
         _timer?.Dispose();
@@ -346,6 +350,7 @@ public sealed class LanguageServer
 
     private JsonNode? Hover(JsonObject p)
     {
+        if (Path.GetFileName(PathOf(p)) == Projects.Project.FileName) return BuildHover(p);
         if (NamedAt(p) is not var (found, name))
             return null;
         string hover = found.Hover;
@@ -355,6 +360,29 @@ public sealed class LanguageServer
             .Select(v => v.Name).ToList();
         if (others.Count > 0) hover += $"\n\nAlso in: {string.Join(", ", others)}";
         return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = hover } };
+    }
+
+    /// <summary>
+    /// Hover on a build's name in a project file (spec 13): its target, main file, files and warnings, with the
+    /// defaults at the top of the file applied (decision 2026-12-15). Null elsewhere, or when the file has errors.
+    /// </summary>
+    private JsonNode? BuildHover(JsonObject p)
+    {
+        int line = (int)p["position"]!["line"]! + 1;
+        int column = (int)p["position"]!["character"]! + 1;
+        string path = PathOf(p);
+        if (_workspace.ProjectNear(path) is not { } project || !Workspace.SamePath(project.Path, path)) return null;
+        // The name's place is its opening quote; the hover covers the name and both quotes.
+        if (project.Builds.FirstOrDefault(b => b.Pos.Line == line && column >= b.Pos.Column && column < b.Pos.Column + b.Name.Length + 2) is not { } build)
+            return null;
+        string folder = Path.GetDirectoryName(project.Path)!;
+        string Relative(string file) => Path.GetRelativePath(folder, file).Replace('\\', '/');
+        string text = $"build `{build.Name}`{(build.Description is { } d ? $": {d}" : "")}\n"
+            + $"- target: {build.Platform.Name}\n"
+            + $"- main: {Relative(build.Main)}\n"
+            + $"- files: {Relative(build.OutputBase)}{build.Platform.FileExtension}\n"
+            + $"- warnings: {project.WarningsOf(build) switch { WarningMode.Off => "off", WarningMode.AsErrors => "errors", _ => "report" }}";
+        return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = text } };
     }
 
     /// <summary>What the name at the place is, with the name itself.</summary>

@@ -55,7 +55,8 @@ async function start(): Promise<void> {
     const command = config.get<string>("path") || "grousy";
     const serverOptions: ServerOptions = { command, args: ["lsp"] };
     const clientOptions: LanguageClientOptions = {
-        documentSelector: [{ scheme: "file", language: "grousy" }],
+        // Project files too, for hover on their builds (spec 13); the server does not check them as sources.
+        documentSelector: [{ scheme: "file", language: "grousy" }, { scheme: "file", pattern: "**/grousy.json" }],
         // didChangeConfiguration sends the "grousy" settings, so a change of grousy.target reaches the server.
         // fileEvents sends workspace/didChangeWatchedFiles when a project file changes (spec 13).
         synchronize: { configurationSection: "grousy", fileEvents: vscode.workspace.createFileSystemWatcher("**/grousy.json") },

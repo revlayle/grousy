@@ -290,6 +290,16 @@ public sealed class ProjectCliTests : TempFolderTest
     }
 
     [Fact]
+    public void A_file_that_is_the_main_file_at_the_top_builds_as_that_build()
+    {
+        Write("grousy.json", """{ "main": "src/main.grousy", "builds": { "atari": { "target": "atari" } } }""");
+        string main = Write(Path.Combine("src", "main.grousy"));
+        var (code, _, error) = Grousy(main);
+        Assert.Equal((0, ""), (code, error));
+        Assert.True(File.Exists(In(Path.Combine("build", "atari", "main.xex"))));
+    }
+
+    [Fact]
     public void A_file_uses_its_builds_map()
     {
         Project(main: "var buf: [u8; 4] @ buffers\nfn main() { buf[0] = 1 }\n");
