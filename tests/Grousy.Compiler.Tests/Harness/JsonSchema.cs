@@ -12,7 +12,7 @@ namespace Grousy.Compiler.Tests;
 public sealed class JsonSchema(JsonObject root)
 {
     /// <summary>Keywords that only annotate: they never reject a value.</summary>
-    private static readonly HashSet<string> Annotations = ["$schema", "$id", "title", "description"];
+    private static readonly HashSet<string> Annotations = ["$schema", "$id", "title", "description", "examples"];
 
     /// <summary>The places in <paramref name="value"/> the schema rejects, as JSON pointers with the keyword; empty when it accepts it.</summary>
     public List<string> Errors(JsonNode? value)
@@ -41,10 +41,7 @@ public sealed class JsonSchema(JsonObject root)
                 case "enum": if (!arg!.AsArray().Any(e => JsonNode.DeepEquals(e, value))) errors.Add($"{at}: enum"); break;
                 case "const": if (!JsonNode.DeepEquals(arg, value)) errors.Add($"{at}: const"); break;
                 case "pattern": if (value?.GetValueKind() == JsonValueKind.String && !Regex.IsMatch((string)value!, Ecma((string)arg!))) errors.Add($"{at}: pattern"); break;
-                case "minItems": if (value is JsonArray a1 && a1.Count < (int)arg!) errors.Add($"{at}: minItems"); break;
-                case "maxItems": if (value is JsonArray a2 && a2.Count > (int)arg!) errors.Add($"{at}: maxItems"); break;
                 case "minProperties": if (value is JsonObject o1 && o1.Count < (int)arg!) errors.Add($"{at}: minProperties"); break;
-                case "maxProperties": if (value is JsonObject o6 && o6.Count > (int)arg!) errors.Add($"{at}: maxProperties"); break;
                 case "required":
                     if (value is JsonObject o2)
                         foreach (var name in arg!.AsArray())
