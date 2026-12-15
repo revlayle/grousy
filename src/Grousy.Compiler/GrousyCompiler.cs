@@ -84,11 +84,11 @@ public enum WarningMode { Report, Off, AsErrors }
 /// <summary>
 /// How <see cref="GrousyCompiler.Compile"/> and <see cref="GrousyCompiler.Check"/> run: the target, the paths, the limits,
 /// the warnings, the optimizer and the files. Every member has a default, so <c>new()</c> is a compile of source given
-/// without a path, for the main file's <c>default target</c>, with the standard library.
+/// without a path, for the C64, with the standard library.
 /// </summary>
 public sealed record CompileOptions
 {
-    /// <summary>The target; null for the main file's <c>default target</c> (spec 12), or the C64 when it has none.</summary>
+    /// <summary>The target; null for the build's (<see cref="Build"/>), or the C64 when there is none.</summary>
     public Platform? Platform { get; init; }
     /// <summary>The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</summary>
     public string? SourcePath { get; init; }
@@ -113,8 +113,8 @@ public sealed record CompileOptions
     /// </summary>
     internal Projects.ProjectBuild? Build { get; init; }
 
-    /// <summary>The target: <see cref="Platform"/>, the build's, the main file's <c>default target</c>, or the C64.</summary>
-    internal Platform TargetFor(string source) => Platform ?? Build?.Platform ?? GrousyCompiler.DefaultTargetOf(source) ?? Compiler.Platform.Default;
+    /// <summary>The target: <see cref="Platform"/>, the build's, or the C64.</summary>
+    internal Platform TargetFor() => Platform ?? Build?.Platform ?? Compiler.Platform.Default;
 }
 
 /// <summary>
@@ -171,7 +171,7 @@ public static partial class GrousyCompiler
         OnLargeStack(() =>
         {
             options ??= new();
-            var checking = new Checking(options.TargetFor(source), options);
+            var checking = new Checking(options.TargetFor(), options);
             try
             {
                 var program = checking.Run(source);
@@ -182,28 +182,6 @@ public static partial class GrousyCompiler
                 return new CheckResult(checking.Modules, null, e.WithWarnings, e.MoreNotReported);
             }
         });
-
-    /// <summary>
-    /// The name on the main file's <c>default target</c> line (spec 12), or null when it has none: read from its
-    /// tokens, before the build chooses its platform. The checker reports a second line or an unknown name.
-    /// </summary>
-    public static string? DefaultTargetName(string source)
-    {
-        var tokens = Lexer.Tokenize(source, report: _ => { });
-        int depth = 0;
-        for (int i = 0; i + 2 < tokens.Count; i++)
-        {
-            if (tokens[i].Kind == TokenKind.LBrace) depth++;
-            else if (tokens[i].Kind == TokenKind.RBrace) depth--;
-            else if (depth == 0 && (i == 0 || tokens[i - 1].Kind == TokenKind.Newline) && Word.Is(tokens[i], Word.Default)
-                     && Word.Is(tokens[i + 1], Word.Target) && tokens[i + 2].Kind == TokenKind.Identifier)
-                return tokens[i + 2].Text;
-        }
-        return null;
-    }
-
-    /// <summary>The platform the main file's <c>default target</c> line names, or null.</summary>
-    internal static Platform? DefaultTargetOf(string source) => DefaultTargetName(source) is { } name ? Platform.ByName(name) : null;
 
     /// <summary>
     /// The stack a compile runs on. The passes walk the syntax tree by recursion, up to
@@ -234,7 +212,7 @@ public static partial class GrousyCompiler
 
     private static CompileResult CompileHere(string source, CompileOptions options)
     {
-        var platform = options.TargetFor(source);
+        var platform = options.TargetFor();
         var checking = new Checking(platform, options);
         var program = checking.Run(source);
         try
@@ -282,16 +260,9 @@ public static partial class GrousyCompiler
             return program;
         }
 
-        /// <summary>
-        /// The build's map and cartridge take the place of the main file's <c>memory</c> block (spec 8.4, 12.4); a main
-        /// file that has one as well is an error, since the map would be given twice.
-        /// </summary>
-        private void UseBuildMap(ProgramSyntax main, MemoryDecl map)
-        {
-            if (main.Memory is { } block)
-                _errors.Add(new CompileError(block, "The main file has a memory block, and its build in the project file gives the memory map.", "Remove the memory block, and give its ranges in the build's \"memory\"", "E0810"));
-            else main.Memory = Projects.MemoryMap.ForProgram(map, main.Imports.Select(i => i.Name));
-        }
+        /// <summary>The build's map and cartridge are the main file's (spec 8.4, 12.4), its ranges read with the main file's imports.</summary>
+        private static void UseBuildMap(ProgramSyntax main, MemoryDecl map) =>
+            main.Memory = Projects.MemoryMap.ForProgram(map, main.Imports.Select(i => i.Name));
 
         /// <summary>
         /// A later error with the warnings found before it, as a new error (it is not changed); with

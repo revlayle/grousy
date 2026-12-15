@@ -102,13 +102,11 @@ public sealed class DocCommentTests
             //! not the module's
             """).ModuleDoc!.Text);
 
-    /// <summary>Top-level order is free (decision 2026-12-12): the module comment may follow the default lines and the memory block too.</summary>
+    /// <summary>Top-level order is free (decision 2026-12-12): the module comment may follow the imports and the default lines too.</summary>
     [Fact]
-    public void Module_comments_may_follow_the_default_lines_and_the_memory_block() =>
+    public void Module_comments_may_follow_the_imports_and_the_default_lines() =>
         Assert.Equal("The game.\nIts main file.", Parser.Parse("""
-            default target c64
             //! The game.
-            memory { $C000..=$C0FF region buf }
             import mem
             default encoding screen
             //! Its main file.

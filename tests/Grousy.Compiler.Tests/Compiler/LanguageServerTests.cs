@@ -115,9 +115,6 @@ public class LanguageServerTests
         const string source = """
             import math
             const A = 1
-            memory {
-                $C000..=$CFFF reserved
-            }
             fn f() { }
             struct S { x: u8 }
             var v: u8
@@ -126,7 +123,7 @@ public class LanguageServerTests
             """;
         var program = Parser.Parse(source);
         Assert.Equal(
-            ["ImportDecl math", "ConstDecl A", "MemoryDecl", "FnDecl f", "StructDecl S", "VarDecl v", "ExportName f", "FnDecl main"],
+            ["ImportDecl math", "ConstDecl A", "FnDecl f", "StructDecl S", "VarDecl v", "ExportName f", "FnDecl main"],
             program.Declarations.Select(d => d switch
             {
                 ImportDecl i => $"ImportDecl {i.Name}",

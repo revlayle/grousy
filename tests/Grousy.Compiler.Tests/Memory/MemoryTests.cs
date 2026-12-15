@@ -397,10 +397,6 @@ public class MemoryTests
     // ---------- Errors ----------
 
     [Theory]
-    [InlineData("memory { $2000..$2FFF reserved }\nfn main() { }", 1, 15, "A memory range includes its last address. Write first..=last")]
-    [InlineData("memory { $2000..=$2FFF weird }\nfn main() { }", 1, 24, "Unknown kind of memory 'weird'. Use program, zeropage, reserved, region, volatile, overlay, bank or chr")]
-    [InlineData("memory { $2000..=$2FFF region }\nfn main() { }", 1, 31, "Expected a name after 'region', found '}'")]
-    [InlineData("memory { $2000..=$2FFF reserved", 1, 1, "The memory block is not closed with '}'. Add '}' after its last range")]
     [InlineData("fn main() { }", 1, 30, "'NOPE' is not declared. Check the spelling, or declare it", """{ "memory": { "reserved": [ "NOPE..=$2FFF" ] } }""")]
     [InlineData("var v: u8 @ nowhere\nfn main() { }", 1, 13, "'nowhere' is not declared. Check the spelling, or declare it")]
     public void Reports_errors(string source, int line, int column, string expected, string? build = null)
@@ -418,7 +414,6 @@ public class MemoryTests
     [InlineData("fn main() { }", 1, 29, "A zeropage range must lie in $00-$FF; $0100-$01FF does not. Use addresses below $100", """{ "memory": { "zeropage": [ "$100..=$1FF" ] } }""")]
     [InlineData("fn main() { }", 1, 50, "The field 'r' is given twice in this object. Remove one of them", """{ "memory": { "regions": { "r": "$2000..=$20FF", "r": "$3000..=$30FF" } } }""")]
     [InlineData("fn main() { }", 1, 29, "The range $2000..=$10000 is outside memory ($0000-$FFFF). Use addresses in that range", """{ "memory": { "reserved": [ "$2000..=$10000" ] } }""")]
-    [InlineData("memory { $2000..=$2FFF reserved }\nmemory { $3000..=$3FFF reserved }\nfn main() { }", 2, 1, "A program has one memory block. Join the two blocks")]
     [InlineData("fn main() { }", 1, 1, "A program with 'main' starts at $0801, where the C64 BASIC line goes, but its first program area begins at $0900. Start the first 'program' line of the memory block at $0801", """{ "memory": { "program": [ "$0900..=$9FFF" ] } }""")]
     [InlineData("fn main() { }", 1, 1, "A program with 'main' starts at $0801, where the C64 BASIC line goes, but its first program area begins at $0900. Move the 'reserved' or 'region' range that covers it", """{ "memory": { "reserved": [ "$0800..=$08FF" ] } }""")]
     [InlineData("fn main() { }", 1, 29, "No program area is left: the reserved and region ranges cover all of $0801-$9FFF. Leave room for the program", """{ "memory": { "reserved": [ "$0800..=$9FFF" ] } }""")]
@@ -445,19 +440,6 @@ public class MemoryTests
     [InlineData("var a: u16 @ zp\nfn main() { a = 1 }", 1, 1, "'a' (2 bytes) would cross the end of a zero-page range at $FB. Zero-page ranges: $80, $FB-$FE. Join the ranges or reorder the variables", """{ "memory": { "zeropage": [ "$80..=$80", "$FB..=$FE" ] } }""")]
     public void Reports_errors_with_c64_facts(string source, int line, int column, string expected, string? build = null) =>
         Reports_errors(source, line, column, expected, build);
-
-    [Fact]
-    public void A_module_cannot_have_a_memory_block()
-    {
-        var dir = Directory.CreateTempSubdirectory("grousy");
-        try
-        {
-            string main = Path.Combine(dir.FullName, "main.grousy");
-            File.WriteAllText(Path.Combine(dir.FullName, "m.grousy"), "memory { $2000..=$2FFF reserved }\n");
-            Expect.Error(() => GrousyCompiler.Compile("import m\nfn main() { }", new() { SourcePath = main }), 1, 1, "Only the program's main file may have a memory block, since it describes the whole program; 'm' is a module. Move the block to the main file");
-        }
-        finally { dir.Delete(recursive: true); }
-    }
 
     [Trait("Platform", "c64")]
     /// <summary>Review code-quality-semantics 3, decision 2026-11-15: a module places declarations in the main file's regions by name.</summary>

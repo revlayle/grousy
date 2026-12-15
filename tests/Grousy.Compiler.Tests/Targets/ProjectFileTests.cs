@@ -330,13 +330,4 @@ public sealed class ProjectFileTests : TempFolderTest
         Expect.Message(e, 2, 50, "The board 'nrom' has no option 'diagonal'. Use one of: vertical, horizontal");
     }
 
-    [Fact]
-    public void A_memory_block_with_a_build_map_is_an_error()
-    {
-        var project = Read("""
-            { "builds": { "c64": { "target": "c64", "main": "main.grousy", "memory": { "reserved": [ "$C000..=$CFFF" ] } } } }
-            """, "memory { $2000..=$3FFF reserved }\n" + Body);
-        var e = Assert.Throws<CompileError>(() => Build(project));
-        Expect.Message(e, 1, 1, "The main file has a memory block, and its build in the project file gives the memory map. Remove the memory block, and give its ranges in the build's \"memory\"");
-    }
 }

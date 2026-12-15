@@ -253,4 +253,33 @@ public class BenchToolTests
         Assert.Contains("code 1: seen = 123", output.ToString());
         Assert.Contains("code 2: seen = 123", output.ToString());
     }
+
+    /// <summary>
+    /// A file that is a build's main file is measured as that build, with its map and cartridge (provisional, question
+    /// 233): a NES program needs its build's board, which no source gives now.
+    /// </summary>
+    [Fact]
+    public void A_file_that_is_a_builds_main_file_is_measured_with_the_builds_map()
+    {
+        var dir = Directory.CreateTempSubdirectory("grousy-bench-");
+        try
+        {
+            string nes = Path.Combine(dir.FullName, "frame.grousy");
+            File.WriteAllText(nes, "var out: u8\nfn main() { out = 7 }\n");
+            string c64 = Path.Combine(dir.FullName, "placed.grousy");
+            File.WriteAllText(c64, "var out: u8 @ buf\nfn main() { out = 7 }\n");
+            File.WriteAllText(Path.Combine(dir.FullName, "grousy.json"), """
+                { "builds": {
+                    "frame": { "target": "nes", "main": "frame.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } },
+                    "placed": { "target": "c64", "main": "placed.grousy", "memory": { "regions": { "buf": "$C000..=$C0FF" } } } } }
+                """);
+            var output = new StringWriter();
+            Assert.Equal(0, Cli.Run(["bench", "--target", "nes", nes, "--dump", "out"], output, output));
+            Assert.Contains("frame.grousy: out = 7", output.ToString());
+            output = new StringWriter();
+            Assert.Equal(0, Cli.Run(["bench", "--target", "c64", c64, "--dump", "out"], output, output));
+            Assert.Contains("placed.grousy: out = 7", output.ToString());
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 }

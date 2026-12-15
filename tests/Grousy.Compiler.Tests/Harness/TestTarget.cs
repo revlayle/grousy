@@ -34,7 +34,7 @@ public static class TestTarget
     internal static Projects.ProjectBuild? Build(string source, Platform platform, string? build = null, string? sourcePath = null)
     {
         if (build is not null) return Projects.Project.ForSource(platform, build, sourcePath ?? "");
-        if (!platform.CartridgeRequired || source.Contains("memory {")) return null;
+        if (!platform.CartridgeRequired) return null;
         return Projects.Project.ForSource(platform, Cartridge(platform), sourcePath ?? "");
     }
 

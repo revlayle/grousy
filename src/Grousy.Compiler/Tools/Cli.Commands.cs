@@ -29,7 +29,7 @@ public static partial class Cli
         }
 
         /// <summary>
-        /// One compile: its target (null for the main file's <c>default target</c>), the project's build or null, the
+        /// One compile: its target (null for the build's), the project's build or null, the
         /// warnings, and the program file's path (<c>-o</c>) or null for the build's or the source's name.
         /// </summary>
         private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output);
@@ -136,7 +136,7 @@ public static partial class Cli
                 else
                 {
                     string name = duplicateNames.Contains(Path.GetFileName(path!)) ? path! : Path.GetFileName(path!);
-                    try { variant = new BenchVariant(name, File.ReadAllText(path!), path); }
+                    try { variant = new BenchVariant(name, File.ReadAllText(path!), path) { Build = BenchBuild(path!, platform) }; }
                     catch (Exception e) when (FileProblem(e) is { } why)
                     {
                         return Fail(json, path!, ReadProblem(path!, why));
@@ -146,6 +146,17 @@ public static partial class Cli
             }
             output.Write(json ? Tools.Bench.Json(results) + Environment.NewLine : Tools.Bench.Text(results));
             return results.Any(r => r.Failed) ? 1 : 0;
+        }
+
+        /// <summary>
+        /// The build a bench variant's file is the main file of, for the target, in the nearest project file (provisional,
+        /// question 233): null when there is none, or when the project has errors, which a build of the file reports.
+        /// </summary>
+        private static ProjectBuild? BenchBuild(string path, Platform platform)
+        {
+            if (Project.Find(path) is not { } file) return null;
+            try { return Project.Read(file).BuildsOf(path).FirstOrDefault(b => b.Platform == platform); }
+            catch (Exception e) when (e is CompileError || FileProblem(e) is not null) { return null; }
         }
 
         // ---------- shared ----------
@@ -161,17 +172,20 @@ public static partial class Cli
         };
 
         /// <summary>
-        /// The target of a compile or run: <c>--target</c>, or with none, null for the main file's <c>default target</c>
-        /// line (spec 12), which the compile reads; false with <paramref name="problem"/> when there is neither. A file
-        /// that cannot be read gives null too, so that the compile reports it.
+        /// The target of a compile or run: <c>--target</c>; false with <paramref name="problem"/> when there is none. A
+        /// file that cannot be read, or that still has a <c>default target</c> line (decision 2026-12-14, "Project
+        /// files"), gives null and true, so that the compile reports it.
         /// </summary>
         private static bool Target(Arguments args, string input, out Platform? platform, out Message problem)
         {
             platform = args.Platform(out problem);
             if (platform is not null || args.Has("--target")) return platform is not null;
-            try { return GrousyCompiler.DefaultTargetName(File.ReadAllText(input)) is not null; }
+            try { return OldDefaultTarget().IsMatch(File.ReadAllText(input)); }
             catch (Exception e) when (FileProblem(e) is not null) { return true; }
         }
+
+        [System.Text.RegularExpressions.GeneratedRegex(@"^[ \t]*default[ \t]+target\b", System.Text.RegularExpressions.RegexOptions.Multiline)]
+        private static partial System.Text.RegularExpressions.Regex OldDefaultTarget();
 
         /// <summary>
         /// <c>grousy --check</c> (spec 13): the checks of a build, with its messages and exit code, and no files written.

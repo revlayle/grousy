@@ -32,7 +32,7 @@ buttons; a Lua script of your own can, with `emu.setInput` in an `inputPolled` c
 
 ## 1. The machine in Grousy
 
-- **The board** is in the main file's `memory` block (`SKILL.md` has the syntax). Choose by what the
+- **The board** is the build's `"cartridge"` in `grousy.json` (`SKILL.md` has the syntax). Choose by what the
   game needs:
 
   | Board | Program | Tiles | RAM for variables, besides zero page |
@@ -106,11 +106,6 @@ import nes
 import text
 import digits
 
-memory {
-    cartridge nrom vertical
-    $0000..=$1FFF chr art
-}
-
 var passes: u16
 var shown: [u8; 5]
 
@@ -144,6 +139,11 @@ fn main() {
     nes.wait_frame()                // the handler sets the scroll again
     nes.render_on()
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "frame": { "target": "nes", "main": "frame.grousy", "memory": { "chr": { "art": "$0000..=$1FFF" } }, "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -199,8 +199,6 @@ fn set(col: u8, row: u8, palette: u8) {
 // check_palettes.grousy
 import palettes
 
-memory { cartridge nrom vertical }
-
 fn main() {
     palettes.set(0, 0, 1)
     palettes.set(1, 0, 2)
@@ -208,6 +206,11 @@ fn main() {
     palettes.set(1, 0, 1)           // only its own bits change
     palettes.set(15, 14, 2)
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check_palettes": { "target": "nes", "main": "check_palettes.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -233,8 +236,6 @@ With rendering on, write `$2006` and `$2007` **only in vblank, from the NMI hand
 // loop.grousy
 import nes
 
-memory { cartridge nrom vertical }
-
 var line: [u8; 32]
 
 fn send() {
@@ -244,9 +245,13 @@ fn send() {
 fn main() { send() }
 ```
 
+```json
+// grousy.json
+{ "builds": { "loop": { "target": "nes", "main": "loop.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+```
+
 ```grousy
 // unrolled.grousy
-memory { cartridge nrom vertical }
 
 var line: [u8; 32]
 
@@ -264,6 +269,13 @@ asm fn send() {
 }
 
 fn main() { send() }
+```
+
+```json
+// grousy.json
+{ "builds": {
+    "loop":     { "target": "nes", "main": "loop.grousy",     "cartridge": { "board": "nrom", "options": [ "vertical" ] } },
+    "unrolled": { "target": "nes", "main": "unrolled.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -346,8 +358,6 @@ interrupt fn send() {
 import nes
 import cells
 
-memory { cartridge nrom vertical }
-
 var waiting_1: u8
 var waiting_2: u8
 
@@ -367,6 +377,11 @@ fn main() {
     nes.wait_frame()
     waiting_2 = cells.head - cells.tail
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check_cells": { "target": "nes", "main": "check_cells.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -479,8 +494,6 @@ fn build(camera: u16) {
 import nes
 import objects
 
-memory { cartridge nrom vertical }
-
 fn main() {
     nes.hide_sprites()
     for i in 0..objects.COUNT {
@@ -492,6 +505,11 @@ fn main() {
     objects.build(60)                       // object 0 is off the left edge
     objects.build(60)
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check_objects": { "target": "nes", "main": "check_objects.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -548,8 +566,6 @@ fn follow(player_x: u16) {
 // check_camera.grousy
 import camera
 
-memory { cartridge nrom vertical }
-
 data places: [u16; 5] = [0, 120, 121, 184, 304]
 var seen: [u8; 5]
 
@@ -559,6 +575,11 @@ fn main() {
         seen[i] = camera.camera.lo
     }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check_camera": { "target": "nes", "main": "check_camera.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -605,11 +626,6 @@ This program has a line of blocks that stays still, above stripes that scroll:
 ```grousy
 // split.grousy
 import nes
-
-memory {
-    cartridge nrom vertical
-    $0000..=$1FFF chr art
-}
 
 // Tile 0 is empty, 1 a block, 2 a stripe of 2 pixels; sprite tile 3 is the block's last row.
 data tiles: [u8; 64] @ art = [
@@ -681,6 +697,11 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "split": { "target": "nes", "main": "split.grousy", "memory": { "chr": { "art": "$0000..=$1FFF" } }, "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+```
+
 In Mesen the blocks stay still and the stripes move, at 60 and at 50 Hz, and no red pixel of the
 sprite is seen.
 
@@ -728,8 +749,6 @@ fn wait_tick() {
 import nes
 import pace
 
-memory { cartridge nrom vertical }
-
 interrupt fn frame() {
     nes.vblank()
     nes.scroll(0, 0)
@@ -742,6 +761,11 @@ fn main() {
     nes.ppu.ctrl = nes.NMI_ON
     for _ in 0..50 { pace.wait_tick() }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check_pace": { "target": "nes", "main": "check_pace.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -846,8 +870,6 @@ interrupt fn step() {
 import nes
 import sound
 
-memory { cartridge nrom vertical }
-
 interrupt fn frame() {
     nes.vblank()
     nes.scroll(0, 0)
@@ -861,6 +883,11 @@ fn main() {
     sound.request = true
     for _ in 0..5 { nes.wait_frame() }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check_sound": { "target": "nes", "main": "check_sound.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -922,8 +949,6 @@ fn move(now: u8) {
 import nes
 import ship
 
-memory { cartridge nrom vertical }
-
 var after_right: u8
 var after_up_left: u8
 
@@ -938,6 +963,11 @@ fn main() {
         ship.move(0)
     }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "check": { "target": "nes", "main": "check.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console
@@ -959,11 +989,6 @@ points: the score's tiles are those of 0100.
 import nes
 import digits
 import ship
-
-memory {
-    cartridge nrom vertical
-    $0000..=$1FFF chr art
-}
 
 // Sprite tile 1: the ship, in color 1.
 data ship_tile: [u8; 16] @ art + $10 = [$18, $3C, $7E, $FF, $7E, $3C, $18, 0,  0, 0, 0, 0, 0, 0, 0, 0]
@@ -1004,6 +1029,11 @@ fn main() {
         nes.oam[0].y = ship.y - 1
     }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "game": { "target": "nes", "main": "game.grousy", "memory": { "chr": { "art": "$0000..=$1FFF" } }, "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
 ```
 
 ```console

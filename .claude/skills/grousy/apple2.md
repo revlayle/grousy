@@ -40,9 +40,8 @@ there: count frames or cycles in the program.
 ## 1. The machine in Grousy
 
 - **Memory.** A system file is loaded at `$2000`, which is hi-res page 1. The default layout runs
-  from `$2000` to `$BEFF`, on both hi-res pages. A program that shows hi-res pages needs a `memory`
-  block that keeps it out of them; the startup code then moves the code into place. Only the main
-  file may have one.
+  from `$2000` to `$BEFF`, on both hi-res pages. A program that shows hi-res pages needs a build in
+  `grousy.json` whose `"memory"` keeps it out of them; the startup code then moves the code into place.
 
   | Area | Use |
   |---|---|
@@ -246,10 +245,6 @@ start: the lines are not in order, and there is no multiply at runtime. Use a ta
 
 ```grousy
 // tile.grousy
-memory {
-    $0800..=$1FFF program
-    $6000..=$BEFF program
-}
 
 const fn line(y: int) -> int {
     return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
@@ -281,6 +276,11 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "tile": { "target": "apple2", "main": "tile.grousy", "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } } } }
+```
+
 ```console
 $ grousy bench --target apple2 tile.grousy --fn draw_tile
 variant      program  draw_tile bytes   calls     cycles  per call    zp  other
@@ -300,11 +300,6 @@ anything that moves, draw bytes.
 ```grousy
 // flip.grousy
 import apple2
-
-memory {
-    $0800..=$1FFF program
-    $6000..=$BEFF program
-}
 
 var back: u16 = $2000               // page 1 is on show: draw on page 2
 
@@ -339,6 +334,11 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "flip": { "target": "apple2", "main": "flip.grousy", "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } } } }
+```
+
 ```console
 $ grousy bench --target apple2 flip.grousy --fn flip
 variant      program  flip bytes   calls     cycles  per call    zp  other
@@ -366,10 +366,6 @@ line's address in it. A clear, and a band of 16 lines moved 7 pixels to the left
 ```grousy
 // clear.grousy
 import apple2
-
-memory {
-    $6000..=$BEFF program
-}
 
 const fn line(y: int) -> int {
     return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
@@ -420,6 +416,11 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "clear": { "target": "apple2", "main": "clear.grousy", "memory": { "program": [ "$6000..=$BEFF" ] } } } }
+```
+
 ```console
 $ grousy bench --target apple2 clear.grousy --fn apple2.clear
 variant       program  apple2.clear bytes   calls     cycles  per call    zp  other
@@ -452,10 +453,6 @@ image itself. Three ways to draw the same 14 x 8 image at any of the 7 shifts, 3
 
 ```grousy
 // sprite.grousy
-memory {
-    $0800..=$1FFF program
-    $6000..=$BEFF program
-}
 
 const fn line(y: int) -> int {
     return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
@@ -561,6 +558,11 @@ fn main() {
         draw_shifted(20, s, 100)
     }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "sprite": { "target": "apple2", "main": "sprite.grousy", "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } } } }
 ```
 
 ```console
@@ -956,12 +958,6 @@ import apple2
 import io
 import level1 @ levels
 
-memory {
-    $0800..=$1FFF program
-    $4000..=$5FFF overlay levels
-    $6000..=$BEFF program
-}
-
 data NAME = "LEVEL1.BIN"
 data FAILED = "INSERT THE DISK\n"
 
@@ -972,6 +968,11 @@ fn main() {
     }
     level1.start()
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "overlays": { "target": "apple2", "main": "overlays.grousy", "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ], "overlays": { "levels": "$4000..=$5FFF" } } } } }
 ```
 
 ```console
@@ -1059,11 +1060,6 @@ import controls
 import pace
 import ship
 
-memory {
-    $0800..=$1FFF program
-    $6000..=$BEFF program
-}
-
 const fn line(y: int) -> int {
     return $2000 + 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
 }
@@ -1142,6 +1138,11 @@ fn main() {
         if ship.shots != before { apple2.tone(40, 4) }
     }
 }
+```
+
+```json
+// grousy.json
+{ "builds": { "game": { "target": "apple2", "main": "game.grousy", "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } } } }
 ```
 
 ```console

@@ -87,7 +87,7 @@ public sealed class Platform
     /// <summary>The platform named <paramref name="name"/>, or null.</summary>
     public static Platform? ByName(string name) => All.FirstOrDefault(p => p.Name == name);
 
-    /// <summary>The target of a program that names none, with no <c>--target</c> and no <c>default target</c> line: the C64 (spec 12).</summary>
+    /// <summary>The target of a program that names none, with no <c>--target</c> and no build: the C64 (spec 12).</summary>
     public static Platform Default => C64;
 
     /// <summary>The platforms' names, for messages: "c64, atari, apple2 or nes".</summary>

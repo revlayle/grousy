@@ -42,7 +42,7 @@ public static partial class Cli
         new("--target", "<machine>", Takes.Text, EveryCommand,
             // From each platform's description, so a new one is in the help with no edit here (review R8, finding 4).
             "the machine to build for: " + Joined(Platform.All.Select(p => $"{p.Name} ({p.Description})"))
-            + ". Without it, the build in the project file, or the main file's 'default target' line, names it (grousy bench needs --target)"),
+            + ". Without it, the build in the project file names it (grousy bench needs --target)"),
         new("-o", "<output>", Takes.Text, [Command.Compile],
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
         new("--json", "", Takes.Nothing, EveryCommand,

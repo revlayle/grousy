@@ -10,10 +10,6 @@ public class BraceTests
     public void Every_block_header_accepts_a_brace_on_the_next_line()
     {
         var r = Run.Program("""
-            memory
-            {
-                $0801..=$9FFF program
-            }
             struct Pair
             {
                 a: u8

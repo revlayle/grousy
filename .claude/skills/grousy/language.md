@@ -119,7 +119,7 @@ fn main() {
 }
 ```
 
-- `@` always means "located at": an address, `zp`, `align(n)`, or a region of the `memory` block.
+- `@` always means "located at": an address, `zp`, `align(n)`, or a region of the build's `"memory"` map in `grousy.json`.
   `@ buffers + $100` places it at that offset from the region's start (on the NES also in a `chr`
   area); the others in the region are placed in order, and overlapping is an error.
 - `@ align(n)` puts a global `var` or `data` where the compiler would, but at a multiple of `n` (a
@@ -655,8 +655,11 @@ a $0003 u8 = 21 ($15)
   your own may not have a library module's name (`io.grousy`, `random.grousy`): rename it.
 - Only what is reached is compiled. Module parameters: `import sprites(COUNT = 24)`; a module
   declares them with `module sprites(COUNT: u8 = 32)` and checks them with `assert`.
-- A `memory { }` block in the main file reserves ranges (`$2000..=$2FFF reserved`), adds regions,
-  overlay areas and zero page. Any module may place declarations in the main file's regions and
+- A program's builds are in a project file, `grousy.json`, in its folder or above: each a target, a main
+  file and a `"memory"` map that reserves ranges (`"reserved": [ "$2000..=$2FFF" ]`), adds regions,
+  overlay areas and zero page (`{ "builds": { "c64": { "target": "c64", "main": "main.grousy", "memory": { ... } } } }`);
+  `grousy grousy.json` builds them all, and `grousy main.grousy` builds the build whose main file it is. There is
+  no `memory` block or `default target` line in the source. Any module may place declarations in the main file's regions and
   `chr` areas by name (`noinit var buf: [u8; 16] @ buffers`, `data font @ tiles` in a font module),
   as long as it has no symbol of that name. A main file with `export` lines and no `main` is a binary for another
   program (`name_api.grousy` is written for the host); on the NES it is an error, since a cartridge starts in `main`. See `docs/guide.md` sections 3.11 and 3.12.
@@ -669,7 +672,7 @@ a $0003 u8 = 21 ($15)
   routine's registers and `keeps`; each `volatile var` of the interface is `data` of the same name,
   type and address in the module. See `examples/c64/stages.grousy`.
 - Banks (NES, UxROM and MMC1): `import level1 @ levels[0]` puts a module in bank 0 of the bank area
-  `levels` (`$8000..=$BFFF bank levels` after `cartridge uxrom vertical` or `cartridge mmc1 vertical`). It is not loaded: the
+  `levels` (`"banks": { "levels": "$8000..=$BFFF" }` in a build whose board is `uxrom` or `mmc1`). It is not loaded: the
   program shows the bank with `uxrom.select(0)` (`mmc1.select(0)`) before calling into it, and the compiler does not
   check that. Modules with the same number share the bank; `implements` works as for overlays. See
   `examples/nes/scroll.grousy` and `examples/nes/caves.grousy`.

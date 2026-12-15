@@ -232,17 +232,6 @@ public class NesTests : TempFolderTest
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
     }
 
-    /// <summary>The memory block's own syntax, until the block leaves the language (milestone "Project files", step 5).</summary>
-    [Theory]
-    [InlineData("cartridge nrom vertical\n    cartridge nrom vertical", "The memory block has a second 'cartridge' line. Remove one: a build is an image for one board", 3, 5)]
-    [InlineData("$0300..=$03FF reserved\n    cartridge nrom vertical", "The 'cartridge' line comes before the ranges of the memory block. Move it to the top of the block", 3, 5)]
-    public void Cartridge_line_syntax_errors(string lines, string message, int line, int column)
-    {
-        var e = Error($"memory {{\n    {lines}\n}}\nfn main() {{ }}");
-        Assert.Equal(message, e.Description);
-        Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
-    }
-
     [Theory]
     // Review M27, finding 1: a cartridge has no disk and no RAM to load an overlay into.
     [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""",

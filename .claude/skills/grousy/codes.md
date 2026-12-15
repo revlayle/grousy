@@ -268,11 +268,7 @@ message has one, follows the problem.
 | E0260 | '{}' holds addresses, which are decided after compile-time evaluation. Read a table without addr() |
 | E0261 | '{}' is read while its own initial value is computed, so it depends on itself. Give it a value that does not read '{}' |
 | E0262 | Only the program's main file has 'fn main()'; '{}' is a module. Rename the function |
-| E0263 | Only the program's main file may have a memory block, since it describes the whole program; '{}' is a module. Move the block to the main file |
 | E0264 | Only the program's main file may export functions; '{}' is a module. Move the 'export' line to the main file |
-| E0265 | Only the main file can name the default target. Move the line to the main file |
-| E0266 | The program has one 'default target' line, at line {}. Remove one |
-| E0267 | Unknown target '{}'. Write {} |
 | E0268 | The {} '{}' has the name of {}, so '@ {}' would be ambiguous. Rename the region |
 | E0269 | '{}' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]' |
 | E0270 | '{}' is a region, not an overlay area; '@' on an import names an area declared with 'overlay {}' in the memory block. Use the name of an overlay area |
@@ -626,7 +622,6 @@ message has one, follows the problem.
 | E0618 | '{}' is imported twice. Remove one of the imports |
 | E0619 | 'private' goes before a declaration (const, var, data, struct or fn); found {}. Write it at the start of the declaration it hides |
 | E0621 | 'module' must be the first line of the file, before the imports. Move it there |
-| E0622 | A program has one memory block. Join the two blocks |
 | E0623 | 'inline' goes before 'fn', e.g. 'inline fn wait_frame() { ... }'; found {}. Write 'inline fn' or remove 'inline' |
 | E0624 | An inline function needs a body; '@ $addr' declares a routine that is already there. Remove 'inline' or the address |
 | E0625 | An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy. Remove 'interrupt' |
@@ -642,11 +637,6 @@ message has one, follows the problem.
 | E0635 | 'volatile' is written twice. Remove one |
 | E0636 | 'export' lists functions declared elsewhere, so it is not followed by 'fn'. Remove 'fn' here and declare the function on its own: 'export {}' and 'fn {}() { }' |
 | E0637 | A program has one export table. Write all its functions on the 'export' line with the '@' |
-| E0638 | The memory block is not closed with '}'. Add '}' after its last range |
-| E0639 | The memory block has a second 'cartridge' line. Remove one: a build is an image for one board |
-| E0640 | The 'cartridge' line comes before the ranges of the memory block. Move it to the top of the block |
-| E0641 | A memory range includes its last address. Write first..=last |
-| E0642 | Unknown kind of memory '{}'. Use {} |
 | E0643 | Struct '{}' is not closed with '}'. Add '}' after its last field |
 | E0644 | A struct field's '@' is its offset from the start of the struct, so it cannot be aligned. Write the offset, as in '@ 2' |
 | E0645 | Expected ',' or a line break after the field, found {}. Separate the fields with ',' or a line break |
@@ -814,7 +804,6 @@ message has one, follows the problem.
 | E0807 | '{}' is one line, and this one has a line break. Write it on one line |
 | E0808 | {} is {}, and it must be a string. Write it in quotes |
 | E0809 | The builds '{}' and '{}' would write the same files ({}.lst and the others). Give one of them an "output" name |
-| E0810 | The main file has a memory block, and its build in the project file gives the memory map. Remove the memory block, and give its ranges in the build's "memory" |
 | E0811 | -o names one program's file, and a project names its builds' files. Give the build an "output" in the project file |
 | E0813 | The project has no build '{}'. Use one of: {} |
 | E0814 | The project has no build{} for the {}. Use one of: {} |
@@ -824,6 +813,8 @@ message has one, follows the problem.
 | E0818 | {} is the main file of {} builds in {}: {}. Name one: grousy {} <build> |
 | E0819 | The build is {}, and it must be an object. Write it as { "memory": { ... } } |
 | E0820 | A build given with its source has no field '{}'. Use 'memory' or 'cartridge' |
+| E0821 | The memory map is given in the project file now, not in a memory block. {} |
+| E0822 | The target is given in the project file now, not with 'default target'. {} |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
