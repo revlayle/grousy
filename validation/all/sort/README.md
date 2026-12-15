@@ -27,11 +27,12 @@ program's folder.
 ## Building and running
 
 ```
-grousy --target c64 src/main.grousy            # main.prg: x64sc -autostart src/main.prg
-grousy --target atari src/main.grousy          # main.xex: Altirra64 /hardware:800 /memsize:48K src/main.xex
-grousy --target apple2 src/main.grousy         # main.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
+grousy grousy.json                             # the four builds of grousy.json
+grousy --target c64 src/main.grousy            # main-c64.prg: x64sc -autostart src/main-c64.prg
+grousy --target atari src/main.grousy          # main-atari.xex: Altirra64 /hardware:800 /memsize:48K src/main-atari.xex
+grousy --target apple2 src/main.grousy         # main-apple2.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
 grousy --target nes src/nes/main.grousy        # main.nes: Mesen src/nes/main.nes
-grousy run --target c64 src/main.grousy --screen
+grousy run grousy.json --screen                # the default build, c64
 ```
 
 When `main` returns, the program stops in an endless loop with the result on the screen.

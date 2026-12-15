@@ -483,7 +483,7 @@ public class ImplementsTests
     public void The_stages_example_runs_each_stage_through_the_interface_in_grousy_run()
     {
         var path = AsmTests.FindExample("stages.grousy");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path));
         var run = Tools.Runner.Run(program);
         Assert.True(run.Returned);
         var screen = run.Ram.Bytes;

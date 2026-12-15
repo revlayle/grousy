@@ -336,7 +336,7 @@ public class WideTests
     public void The_arcade_example_compiles_with_every_new_module()
     {
         var path = AsmTests.FindExample("arcade.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path));
         foreach (var name in new[] { "wide.add32_u16", "wide.dec32z", "bcd.add", "bcd.digits", "random.next8", "random.below", "math.mul8", "text.hex16" })
             Assert.Contains(name, Listing.Sections(result));
         Assert.Contains("math.SINE", Listing.Sections(result));

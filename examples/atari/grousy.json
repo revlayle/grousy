@@ -1,0 +1,11 @@
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "The Atari examples",
+  "builds": {
+    "dli":   { "target": "atari", "main": "dli.grousy",
+               "memory": { "reserved": [ "SCREEN..=SCREEN + 959" ] } },   // the screen
+    "files": { "target": "atari", "main": "files.grousy",
+               "memory": { "program": [ "$2000..=$5FFF" ], "overlays": { "overlays": "$6000..=$6FFF" } } },
+    "hello": { "target": "atari", "main": "hello.grousy" }
+  }
+}

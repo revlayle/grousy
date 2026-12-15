@@ -20,13 +20,6 @@ import stage_api
 import stage1 @ stages implements stage_api
 import stage2 @ stages implements stage_api
 
-memory {
-    $0801..=$5FFF  program
-    $6000..=$7FFF  overlay stages
-}
-
-default target c64
-
 data NAME1 = "STAGE1"
 data NAME2 = "STAGE2"
 

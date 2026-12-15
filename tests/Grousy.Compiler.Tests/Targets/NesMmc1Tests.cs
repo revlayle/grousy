@@ -262,7 +262,7 @@ public class NesMmc1Tests : TempFolderTest
     {
         // The done-when example of MMC1: code in two banks, and 3,840 bytes of variables past $0800.
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Nes));
         Assert.InRange(program.Symbols["cavegen.make"], 0x8000, 0xBFEF);
         Assert.InRange(program.Symbols["cavedraw.draw"], 0x8000, 0xBFEF);
         int cells = program.Symbols["cavemap.cells"];
@@ -286,7 +286,7 @@ public class NesMmc1Tests : TempFolderTest
         // that the caves are ready at different times in the frame.
         const int caves = 9, every = 150;
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes);
+        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes, build: TestTarget.BuildOf(path));
         int make = program.Symbols["cavegen.make"], select = program.Symbols["mmc1.select"], setAddress = program.Symbols["nes.ppu_address"];
         int made = 0;
         bool delay = false;

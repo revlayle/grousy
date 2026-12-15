@@ -67,7 +67,7 @@ public partial class ValidationTests
         {
             // Its own main file, which has the memory block (src/apple2/main.grousy).
             string path = Path.Combine(FindExample("smashy-smashy"), "src", "apple2", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path });
+            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2));
         }
 
         [Fact]

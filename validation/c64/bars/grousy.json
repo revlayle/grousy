@@ -1,0 +1,7 @@
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "Bars: raster bars, eight sprites on a wave and a tune on the SID",
+  "builds": {
+    "c64": { "target": "c64", "main": "src/main.grousy" }
+  }
+}

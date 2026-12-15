@@ -8,8 +8,6 @@ import mem
 import text
 import tables
 
-default target c64
-
 const BARS = 8                  // bars, each LINES raster lines high
 const LINES = 8                 // a text row's height, so every bar's interrupt comes at the same place in the row
 const TOP = 60                  // the wave of the bars' top line goes from TOP to TOP + 2 * SWING

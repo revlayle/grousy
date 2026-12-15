@@ -1,0 +1,9 @@
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "Valley: scrolling, sprites, the controller and bank switching on the NES",
+  "builds": {
+    "nes": { "target": "nes", "main": "src/main.grousy",
+             "cartridge": { "board": "uxrom", "options": [ "vertical" ] },
+             "memory": { "banks": { "banks": "$8000..=$BFFF" } } }
+  }
+}

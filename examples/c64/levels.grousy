@@ -17,13 +17,6 @@ import c64
 import level1 @ levels
 import level2 @ levels
 
-memory {
-    $0801..=$5FFF  program
-    $6000..=$7FFF  overlay levels
-}
-
-default target c64
-
 data NAME1 = "LEVEL1"
 data NAME2 = "LEVEL2"
 

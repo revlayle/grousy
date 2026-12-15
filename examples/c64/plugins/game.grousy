@@ -7,9 +7,7 @@
 //
 // The game offers two services to the levels: 'export add_score, show @ $0900' puts a jump table
 // at $0900, and the compiler writes game_api.grousy, which the levels import. So build the game first:
-//   dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/plugins/game.grousy
-//   dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/plugins/forest.grousy
-//   dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/plugins/cave.grousy
+//   dotnet run --project src/Grousy.Cli -- examples/c64/plugins/grousy.json   (game, forest, cave, in that order)
 //   c1541 -format plugins,01 d64 examples/plugins/plugins.d64 -write examples/plugins/game.prg game
 //         -write examples/plugins/forest.prg forest -write examples/plugins/cave.prg cave
 //   x64sc -default -warp -autostart examples/plugins/plugins.d64
@@ -19,11 +17,6 @@
 import c64
 import text
 import level_api
-
-memory {
-    $0801..=$5FFF                               program
-    level_api.SLOT_FIRST..=level_api.SLOT_LAST  reserved
-}
 
 export add_score, show @ $0900
 

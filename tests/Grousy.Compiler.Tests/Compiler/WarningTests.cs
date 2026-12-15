@@ -792,7 +792,8 @@ public sealed class RepositoryWarningTests
         var dir = Directory.CreateTempSubdirectory("grousy");
         try
         {
-            foreach (var file in Directory.GetFiles(examples, "*.grousy", SearchOption.AllDirectories))
+            foreach (var file in Directory.GetFiles(examples, "*.grousy", SearchOption.AllDirectories)
+                .Concat(Directory.GetFiles(examples, Projects.Project.FileName, SearchOption.AllDirectories)))
             {
                 var copy = Path.Combine(dir.FullName, Path.GetRelativePath(examples, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
@@ -810,7 +811,7 @@ public sealed class RepositoryWarningTests
                 foreach (var path in programs.ToList())
                 {
                     CompileResult result;
-                    try { result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = platform, SourcePath = path }); }
+                    try { result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, platform)); }
                     catch (CompileError e) when (e.Description.StartsWith("Cannot") && pass < 2) { continue; }
                     programs.Remove(path);
                     compiled++;

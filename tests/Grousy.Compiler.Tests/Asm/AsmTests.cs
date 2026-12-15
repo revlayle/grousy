@@ -647,7 +647,7 @@ public class AsmTests
     public void Kernal_example_listing_has_no_stand_in_for_chrout()
     {
         var path = FindExample("kernal.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path));
         Assert.DoesNotContain("chrout", Listing.Sections(result));
         Assert.Contains("20 D2 FF  jsr $FFD2", Listing.Text(result, "print"));
     }

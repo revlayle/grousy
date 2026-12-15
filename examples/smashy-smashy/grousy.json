@@ -1,0 +1,15 @@
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "Smashy smashy, for the C64, Atari, Apple II and NES",
+  "default": "c64",
+  "builds": {
+    "c64":    { "target": "c64",    "main": "src/main.grousy", "output": "main-c64" },
+    "atari":  { "target": "atari",  "main": "src/main.grousy", "output": "main-atari" },
+    // ProDOS loads the program at $2000; it goes around both hi-res pages, and page 2 is the overlay area.
+    "apple2": { "target": "apple2", "main": "src/apple2/main.grousy",
+                "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ], "overlays": { "page2": "$4000..=$5BFF" } } },
+    "nes":    { "target": "nes",    "main": "src/nes/main.grousy",
+                "cartridge": { "board": "mmc1", "options": [ "vertical" ] },   // two screens side by side, for the 320-pixel playfield
+                "memory": { "banks": { "rom": "$8000..=$BFFF" } } }
+  }
+}

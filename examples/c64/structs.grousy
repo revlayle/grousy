@@ -5,8 +5,6 @@ import c64
 import mem
 import text
 
-default target c64
-
 struct Enemy { x: u8, row: u8, dx: u8, ch: u8 }
 
 const COUNT = 8

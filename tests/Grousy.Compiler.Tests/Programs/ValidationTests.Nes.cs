@@ -36,7 +36,7 @@ public partial class ValidationTests
         {
             // Its own main file, which has the memory block (src/nes/main.grousy).
             string path = Path.Combine(FindExample("smashy-smashy"), "src", "nes", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.ByName("nes")!, SourcePath = path });
+            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.ByName("nes")!));
         });
 
         private static CompileResult CompileSmashyForTheNes() => SmashyForTheNes.Value;

@@ -3,11 +3,6 @@
 import game_api
 import level_api
 
-memory {
-    level_api.SLOT_FIRST..=level_api.SLOT_LAST  program
-    level_api.ZP_FIRST..=level_api.ZP_LAST      zeropage
-}
-
 export level_api
 
 var bats: u8

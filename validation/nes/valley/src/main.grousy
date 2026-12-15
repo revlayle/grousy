@@ -12,13 +12,6 @@ import day @ banks[DAY] implements world_api
 import night @ banks[NIGHT] implements world_api
 import world_api
 
-memory {
-    cartridge uxrom vertical
-    $8000..=$BFFF bank banks
-}
-
-default target nes
-
 const ART = 0
 const DAY = 1
 const NIGHT = 2

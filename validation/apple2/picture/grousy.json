@@ -1,0 +1,8 @@
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "Picture: hi-res graphics and a ProDOS file on the Apple II",
+  "builds": {
+    "apple2": { "target": "apple2", "main": "src/main.grousy",
+                "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } }
+  }
+}

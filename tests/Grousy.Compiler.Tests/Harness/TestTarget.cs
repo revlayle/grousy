@@ -38,6 +38,37 @@ public static class TestTarget
         return Projects.Project.ForSource(platform, Cartridge(platform), sourcePath ?? "");
     }
 
+    /// <summary>
+    /// The options that compile a program file (an example, a validation program) as its project's build (spec 12.4):
+    /// the build in the nearest <c>grousy.json</c> whose main file it is, for <paramref name="platform"/> when given.
+    /// Fails the test when there is no such build, or several and no platform to choose.
+    /// </summary>
+    internal static CompileOptions Program(string path, Platform? platform = null)
+    {
+        string project = Projects.Project.Find(path) ?? throw new InvalidOperationException($"No grousy.json above {path}");
+        var builds = Projects.Project.Read(project).BuildsOf(path).Where(b => platform is null || b.Platform == platform).ToList();
+        if (builds.Count != 1)
+            throw new InvalidOperationException($"{project} has {builds.Count} builds of {path}{(platform is null ? "" : $" for the {platform.Name}")}");
+        return new() { Platform = builds[0].Platform, SourcePath = path, Build = builds[0] };
+    }
+
+    /// <summary>
+    /// A program file's build in its project (<see cref="Program"/>) as a build description for <c>build:</c>: its
+    /// <c>memory</c> and <c>cartridge</c> as the project file writes them, or <c>{ }</c>. For a test that runs the program
+    /// with <see cref="Run.Program"/>, or compiles a copy of it elsewhere.
+    /// </summary>
+    internal static string BuildOf(string path, Platform? platform = null)
+    {
+        var options = Program(path, platform);
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Projects.Project.Find(path)!), null,
+            new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip })!;
+        var build = root["builds"]![options.Build!.Name]!.AsObject();
+        var description = new System.Text.Json.Nodes.JsonObject();
+        foreach (var field in new[] { "memory", "cartridge" })
+            if (build[field] is { } value) description[field] = value.DeepClone();
+        return description.ToJsonString();
+    }
+
     /// <summary>The build of a program on <paramref name="platform"/>'s first board, with vertical mirroring: <c>{ "cartridge": ... }</c>.</summary>
     public static string Cartridge(Platform platform) =>
         $$"""{ "cartridge": { "board": "{{platform.Boards[0].Name}}", "options": [ "vertical" ] } }""";

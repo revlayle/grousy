@@ -291,7 +291,7 @@ public class OverlayTests
     public void The_levels_example_loads_two_levels_in_turn_and_a_reload_resets_the_variables()
     {
         var path = AsmTests.FindExample("levels.grousy");
-        var r = Run.Program(File.ReadAllText(path), sourcePath: path, standIns: true);
+        var r = Run.Program(File.ReadAllText(path), sourcePath: path, standIns: true, build: TestTarget.BuildOf(path));
         var screen = r.Ram.Bytes;
         Assert.Equal(0x34, screen[0x0400]);           // '4': level1.lives is 3 after each load, 4 after drawing
         Assert.All(Enumerable.Range(1, 479), i => Assert.Equal(1, screen[0x0400 + i]));          // 'A'

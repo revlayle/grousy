@@ -269,11 +269,11 @@ public sealed class PluginTests : TempFolderTest
     [Fact]
     public void The_example_game_loads_two_levels_built_separately_into_one_slot_and_they_call_its_table()
     {
-        foreach (var name in new[] { "level_api.grousy", "game.grousy", "forest.grousy", "cave.grousy" })
+        foreach (var name in new[] { "level_api.grousy", "game.grousy", "forest.grousy", "cave.grousy", "grousy.json" })
             File.Copy(AsmTests.FindExample("plugins/" + name), PathOf(name));
-        var game = GrousyCompiler.Compile(File.ReadAllText(PathOf("game.grousy")), new() { SourcePath = PathOf("game.grousy") });
+        var game = GrousyCompiler.Compile(File.ReadAllText(PathOf("game.grousy")), TestTarget.Program(PathOf("game.grousy")));
         Write("game_api.grousy", game.ApiModule!);
-        CompileResult Level(string name) => GrousyCompiler.Compile(File.ReadAllText(PathOf(name + ".grousy")), new() { SourcePath = PathOf(name + ".grousy") });
+        CompileResult Level(string name) => GrousyCompiler.Compile(File.ReadAllText(PathOf(name + ".grousy")), TestTarget.Program(PathOf(name + ".grousy")));
         var levels = new Dictionary<string, CompileResult> { ["FOREST"] = Level("forest"), ["CAVE"] = Level("cave") };
 
         // Written in different orders, the levels have the same table, in the slot the game reserves.
@@ -299,7 +299,7 @@ public sealed class PluginTests : TempFolderTest
             },
             [0xFFD2] = r => output.Append((char)r.Cpu.A),
         };
-        var run = Run.Program(File.ReadAllText(PathOf("game.grousy")), sourcePath: PathOf("game.grousy"), traps: traps);
+        var run = Run.Program(File.ReadAllText(PathOf("game.grousy")), sourcePath: PathOf("game.grousy"), traps: traps, build: TestTarget.BuildOf(PathOf("game.grousy")));
         Assert.Equal(new[] { "FOREST", "CAVE" }, loads);
         Assert.Equal("FOREST CAVE 80", output.ToString());
         Assert.Equal(80, run.U16("score"));

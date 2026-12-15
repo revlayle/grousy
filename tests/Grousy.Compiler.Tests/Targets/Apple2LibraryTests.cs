@@ -349,7 +349,7 @@ public class Apple2LibraryTests
     public void Hello_example_prints_squares_and_inverse_text()
     {
         var path = AsmTests.FindExample("hello.grousy", "apple2");
-        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path }));
+        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2)));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(["HELLO FROM GROUSY!", "SQUARES: 1 4 9 16 25 36 49 64", "", "", "INVERSE"], Runner.ScreenText(run).Take(5));
         Assert.Equal(0x09, run.Ram.Bytes[0x0600]);   // row 4: inverse 'I'
@@ -359,7 +359,7 @@ public class Apple2LibraryTests
     public void Hires_example_runs_above_the_hires_pages_and_draws_its_frame()
     {
         var path = AsmTests.FindExample("hires.grousy", "apple2");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path });
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2));
         // Done when (roadmap M26): the code is above the hi-res pages, placed there by the memory block.
         Assert.All(result.Segments, s => Assert.True(s.Address >= 0x6000, $"${s.Address:X4}"));
         var run = Runner.Run(result);

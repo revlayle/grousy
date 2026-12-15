@@ -407,11 +407,12 @@ public class BinaryTests
         {
             foreach (var name in new[] { "player.grousy", "player_host.grousy" })
                 File.Copy(AsmTests.FindExample(name), Path.Combine(dir.FullName, name));
-            var player = GrousyCompiler.Compile(File.ReadAllText(Path.Combine(dir.FullName, "player.grousy")), new() { SourcePath = Path.Combine(dir.FullName, "player.grousy") });
+            string playerPath = Path.Combine(dir.FullName, "player.grousy");
+            var player = GrousyCompiler.Compile(File.ReadAllText(playerPath), new() { SourcePath = playerPath, Build = TestTarget.Build("", Platform.C64, TestTarget.BuildOf(AsmTests.FindExample("player.grousy")), playerPath) });
             File.WriteAllBytes(Path.Combine(dir.FullName, "player.prg"), player.File);
             File.WriteAllText(Path.Combine(dir.FullName, player.ApiModuleName + ".grousy"), player.ApiModule);
             string hostPath = Path.Combine(dir.FullName, "player_host.grousy");
-            var host = GrousyCompiler.Compile(File.ReadAllText(hostPath), new() { SourcePath = hostPath });
+            var host = GrousyCompiler.Compile(File.ReadAllText(hostPath), new() { SourcePath = hostPath, Build = TestTarget.Build("", Platform.C64, TestTarget.BuildOf(AsmTests.FindExample("player_host.grousy")), hostPath) });
 
             Assert.Equal(0xC000, player.LoadAddress);
             Assert.Equal(new[] { "setup", "init", "play" }, player.Entries.Select(e => e.Name));
@@ -437,7 +438,7 @@ public class BinaryTests
     public void The_sprite_data_example_loads_its_shape_at_the_fixed_address()
     {
         var path = AsmTests.FindExample("sprite_data.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path));
         var ram = Emulate(result, 200_000, irqEvery: 0);
         Assert.Equal(0x0801, result.LoadAddress);
         Assert.Equal(0x203F - 0x0801, result.Image.Length);
