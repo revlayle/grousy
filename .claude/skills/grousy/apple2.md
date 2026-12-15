@@ -22,17 +22,17 @@ that waits for the vertical blank may never end. It has stand-ins for COUT, HOME
 code's ROM calls; `apple2.wait`, `read_key`, `bell` and `put_hex` stop the run. Keep the game's
 logic in functions that take their inputs as parameters, and check and measure those in `grousy run`
 (section 11). Check the screen in AppleWin, on a IIe and on a II+. The compiler writes a `.system`
-file, not a disk. In the Grousy repository, in PowerShell:
+file, not a disk: the `grousy-emulators` skill (`../grousy-emulators/applewin.md`) puts it on a ProDOS
+boot disk with `apple2-disk.ps1`, and has the commands for both machines, the symbols in AppleWin's
+debugger, and a script that saves a screenshot:
 
 ```text
-pwsh tests/tools/apple2-disk.ps1 game.system game.po
-C:\AppleWin\AppleWin-x64.exe -conf C:\AppleWin\AppleWin.ini -model apple2ee -s7 empty -d1 game.po
-C:\AppleWin\AppleWin-x64.exe -conf C:\AppleWin\AppleWin.ini -model apple2p -s0 languagecard -s7 empty -d1 game.po
-pwsh tests/tools/applewin-shot.ps1 game.po shot.png 10 -model apple2ee
+pwsh <grousy-emulators>/scripts/apple2-disk.ps1 build/game/game.system game.po
+AppleWin-x64.exe -model apple2ee -s7 empty -d1 game.po
+AppleWin-x64.exe -model apple2p -s0 languagecard -s7 empty -d1 game.po
 ```
 
-`-conf` keeps AppleWin's settings in that file, not in the registry. The last command saves a
-screenshot after 10 seconds (`22,26` takes one at each time). AppleWin does not
+`<grousy-emulators>` is that skill's folder, beside this one. AppleWin does not
 always run at full speed (82% here as a rule, 12 or 13% in some runs), so a script that waits for a
 picture takes shots until one matches, not one shot at a set time. Never time a program by the clock
 there: count frames or cycles in the program.
@@ -982,8 +982,8 @@ A=$00 X=$D3 Y=$0A SP=$FF PC=$089C
 level1.started $4004 u8 = 1 ($01)
 ```
 
-- **On the disk,** the overlay is a BIN file with its load address: `pwsh tests/tools/apple2-disk.ps1
-  build/game/game.system game.po 'build/game/level1.bin@$4000'` (in single quotes: `$4000` is a variable in PowerShell).
+- **On the disk,** the overlay is a BIN file with its load address: `pwsh <grousy-emulators>/scripts/apple2-disk.ps1
+  build/game/game.system game.po 'build/game/level1.bin@$4000'` (`apple2-disk.ps1` is in the `grousy-emulators` skill) (in single quotes: `$4000` is a variable in PowerShell).
 - **Hi-res page 2 can be the overlay area,** as here, while the program shows page 1, lo-res or text.
   Drawing on page 2 destroys the overlay, so load it again before the next call into it. Its global
   variables are in its file, so each load sets them to their initial values. Keep what must survive in

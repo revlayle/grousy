@@ -38,7 +38,7 @@ grousy grousy.json nes              # build/nes/smashy.nes, 32,784 bytes: 32 KB 
   it (on an XL/XE, hold Option while booting; in Altirra, `/nobasic`).
 - **NES:** in Mesen, `Mesen build/nes/smashy.nes`, at 60 or 50 Hz. Controller 1.
 - **Apple II:** put the `.system` file and the overlay on a ProDOS disk (in the Grousy repository, in
-  PowerShell, ``pwsh tests/tools/apple2-disk.ps1 build/apple2/smashy.system smashy.po build/apple2/attract.bin@`$4000``) and boot it, on
+  PowerShell, ``pwsh .claude/skills/grousy-emulators/scripts/apple2-disk.ps1 build/apple2/smashy.system smashy.po build/apple2/attract.bin@`$4000``) and boot it, on
   a IIe or a II+ with a language card. Leave the disk in the drive: the title is loaded again after each game.
   - **Controls:** a joystick (a II+ needs one), or on a IIe the arrow keys, with Open Apple or Solid Apple as fire.
     Those are joystick buttons 0 and 1; in AppleWin they are Left Alt and Right Alt. With an arrow kept down, a

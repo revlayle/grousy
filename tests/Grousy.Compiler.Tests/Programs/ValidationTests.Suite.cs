@@ -14,7 +14,7 @@ public partial class ValidationTests
     /// <paramref name="updateSeconds"/>, which must be looked at. <paramref name="hint"/> ends the failure message.</summary>
     private static void ExpectAppleWinScreenshot(Xunit.Abstractions.ITestOutputHelper output, string disk, string shots, string expected, int updateSeconds = 30, int shotCount = 40, string hint = "")
     {
-        string script = Path.Combine(FindRepositoryFolder("tests"), "tools", "applewin-shot.ps1");
+        string script = EmulatorSkillTests.Script("applewin-shot.ps1");
         if (Environment.GetEnvironmentVariable("GROUSY_UPDATE_VALIDATION") == "1")
         {
             RunScript(script, disk, shots + ".png", updateSeconds.ToString(), "-model", "apple2ee");
@@ -241,7 +241,7 @@ public partial class ValidationTests
             // with 48 KB (PAL), Mesen at frame 600 (Life ends at about frame 330), AppleWin on an enhanced IIe, whose
             // speed varies (see the smashy smashy check): a shot every 3 s until one matches.
             var result = CompileSuite(program, target);
-            string expected = Path.Combine(FindValidation("all", program), "expected"), tools = Path.Combine(FindRepositoryFolder("tests"), "tools");
+            string expected = Path.Combine(FindValidation("all", program), "expected");
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string file = Path.Combine(work, program + target switch { "c64" => ".prg", "atari" => ".xex", "apple2" => ".system", _ => ".nes" });
             File.WriteAllBytes(file, result.File);
@@ -257,12 +257,12 @@ public partial class ValidationTests
                     ExpectScreenshot(shot, Path.Combine(expected, "altirra-800-pal.png"));
                     break;
                 case "nes":
-                    RunScript(Path.Combine(tools, "mesen-shot.ps1"), file, shot, "600");
+                    RunScript(EmulatorSkillTests.Script("mesen-shot.ps1"), file, shot, "600");
                     ExpectScreenshot(shot, Path.Combine(expected, "mesen.png"));
                     break;
                 default:
                     string disk = Path.Combine(work, program + ".po");
-                    RunScript(Path.Combine(tools, "apple2-disk.ps1"), file, disk);
+                    RunScript(EmulatorSkillTests.Script("apple2-disk.ps1"), file, disk);
                     ExpectAppleWinScreenshot(output, disk, Path.Combine(work, "applewin"), Path.Combine(expected, "applewin-iie.png"));
                     break;
             }

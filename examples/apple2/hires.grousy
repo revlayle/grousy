@@ -6,7 +6,7 @@
 // $6000, and main then clears page 1. ($0800-$1FFF is free too, for a larger program: add a range.)
 //
 //   dotnet run --project src/Grousy.Cli -- examples/apple2/hires.grousy
-//   pwsh tests/tools/apple2-disk.ps1 examples/apple2/hires.system hires.po    (then boot hires.po in AppleWin)
+//   pwsh .claude/skills/grousy-emulators/scripts/apple2-disk.ps1 examples/apple2/hires.system hires.po    (then boot hires.po in AppleWin)
 import apple2
 import text
 

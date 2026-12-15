@@ -5,8 +5,8 @@
 // through io, with a lowercase name, and shows each call's MLI code (0 for success).
 //
 //   dotnet run --project src/Grousy.Cli -- --target apple2 tests/tools/apple2-prefix-check.grousy
-//   pwsh tests/tools/apple2-disk.ps1 tests/tools/apple2-prefix-check.system prefix.po
-//   pwsh tests/tools/applewin-shot.ps1 prefix.po prefix.png 10 -model apple2ee
+//   pwsh .claude/skills/grousy-emulators/scripts/apple2-disk.ps1 tests/tools/apple2-prefix-check.system prefix.po
+//   pwsh .claude/skills/grousy-emulators/scripts/applewin-shot.ps1 prefix.po prefix.png 10 -model apple2ee
 import apple2
 import io
 import text

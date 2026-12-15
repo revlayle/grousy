@@ -3,7 +3,7 @@
 //
 //   dotnet run --project src/Grousy.Cli -- --target apple2 examples/apple2/hello.grousy
 //   dotnet run --project src/Grousy.Cli -- run --target apple2 examples/apple2/hello.grousy --screen
-//   pwsh tests/tools/apple2-disk.ps1 examples/apple2/hello.system hello.po    (then boot hello.po in AppleWin)
+//   pwsh .claude/skills/grousy-emulators/scripts/apple2-disk.ps1 examples/apple2/hello.system hello.po    (then boot hello.po in AppleWin)
 import apple2
 import text
 import math

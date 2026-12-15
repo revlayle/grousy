@@ -29,6 +29,10 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `apple2.md` | writing for the Apple II: memory around the hi-res pages, the frame's cycles, text, lo-res and hi-res, two pages, software sprites, ticks without an interrupt, the keyboard and the joystick, the speaker, overlays, and a whole program |
 | `nes.md` | writing for the NES: the boards and their memory, no decimal mode, the frame's cycles, tiles and palettes, changing the screen in vblank, sprites, scrolling, a score that stays still (sprite 0), 60 and 50 Hz, the pads, the APU, and a whole program |
 
+Running a program in a machine's emulator (VICE, Altirra, AppleWin, Mesen), debugging it there with
+its labels, and taking a screenshot to check it are the `grousy-emulators` skill
+(`../grousy-emulators/SKILL.md`), beside this one.
+
 ## 1. The tools
 
 `grousy` is the compiler. In the Grousy repository it is `dotnet run --project src/Grousy.Cli --`; after
@@ -55,7 +59,7 @@ and keyboard read `$FF` at `$DC00` and `$DC01`, nothing pressed); `--set '$DC00=
 joystick left. CHROUT, GETIN and PLOT work (printing goes to the screen at `$0400`),
 and `c64.load` loads the program's own overlay files ("LEVEL1" is `level1.prg`); any other KERNAL call stops the run. Keep game logic in functions that take their inputs as
 parameters, so that it can be run and measured (`sprite.md` shows how). Check the finished program
-in VICE: `x64sc -autostart game.prg`.
+in VICE: `x64sc -autostart game.prg -moncommands game.vs` (`../grousy-emulators/vice.md`).
 
 For the Atari, `grousy --target atari game.grousy` writes `game.xex` (a load segment per area and the
 run address) and `game.lbl` (labels for Altirra, which loads them with `game.xex`) instead of `.prg`
@@ -66,7 +70,7 @@ Atari DOS cannot store, such as an overlay `level_1` or one over 8 characters, f
 keep Atari overlay names to 8 letters and digits; any other name fails with `$AA`; opening a file for writing stops the run) and for SETVBV; `--screen`
 shows the text screen at SAVMSC (`$BC40`, 40 x 24, left margin 2). Display lists, DLIs and files
 show in Altirra: `Altirra64.exe /hardware:800xl /kernel:default /memsize:64K /nobasic /run game.xex`,
-with `/hdpathrw <folder>` for the `H:` device on a folder. `atari.md` covers the hardware.
+with `/hdpathrw <folder>` for the `H:` device on a folder (`../grousy-emulators/altirra.md`). `atari.md` covers the hardware.
 
 For the Apple II, `grousy --target apple2 game.grousy` writes `game.system` (a ProDOS system file: one
 block that ProDOS loads and starts at `$2000`) and `game.sym` (AppleWin symbols). Literals without a
@@ -81,10 +85,10 @@ page is `$50-$FF`, then `$00-$1F`. `grousy run` has stand-ins for COUT (`apple2.
 build's own overlay files (`io.load_bin` of `"LEVEL1.BIN"` reads `level1.bin`; a name ProDOS cannot
 store fails with `$40`, a missing one with `$46`); an MLI call that writes (`io.save`) stops the run.
 `--screen` shows text page 1 at `$0400` in the Apple II's row order. Hi-res, sound and files show in
-AppleWin: put the file on a ProDOS boot disk with `pwsh tests/tools/apple2-disk.ps1 build/game/game.system
-game.po` (a build's files are in `build/<build name>/`; overlays after it as `level1.bin@$6000`, the overlay area's first address, so the disk
-gives each its load address as aux type) and boot `game.po`; in its debugger, `symuser load "..\path\game.sym"` (in quotes, relative to AppleWin's folder) loads
-the labels.
+AppleWin: put the file on a ProDOS boot disk with the `grousy-emulators` skill's `apple2-disk.ps1`
+(a build's files are in `build/<build name>/`; overlays after it as `level1.bin@$6000`, the overlay area's first address, so the disk
+gives each its load address as aux type) and boot it; in its debugger, `symuser load "..\path\game.sym"` (in quotes, relative to AppleWin's folder) loads
+the labels (`../grousy-emulators/applewin.md`).
 `apple2.md` covers the hardware.
 
 For the NES, `grousy --target nes game.grousy` writes `build/game/game.nes` (an iNES cartridge image) and
@@ -114,9 +118,8 @@ the next NMI, as `caves.grousy` does. If the handler sets the PPU address itself
 all of `main`'s `nes.ppu.value` reads and writes. `grousy run` models PPU memory and sprite memory (not pixels), the vblank flag
 (cleared by a read of `$2002` or at the end of vblank, as on the NES), the NMI each frame, the UxROM
 latch, MMC1's banks, mirroring and RAM, `brk` into the program's IRQ handler, and no buttons on the pads; `--screen` shows nametable
-0, each tile as the character the program's default encoding gives it. Graphics show in Mesen:
-`pwsh tests/tools/mesen-shot.ps1 build/game/game.nes shot.png 60` saves a screenshot after 60 frames (more
-frame counts, more screenshots). See `examples/nes/hello.grousy`, `examples/nes/scroll.grousy` (UxROM)
+0, each tile as the character the program's default encoding gives it. Graphics show in Mesen, which
+can save a screenshot after a number of frames with no window (`../grousy-emulators/mesen.md`). See `examples/nes/hello.grousy`, `examples/nes/scroll.grousy` (UxROM)
 and `examples/nes/caves.grousy` (MMC1). `nes.md` covers the hardware.
 
 The program never checks an array index, but `grousy run` does: an index outside its array, and an

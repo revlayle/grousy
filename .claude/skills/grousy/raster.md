@@ -122,5 +122,8 @@ same x in every frame, and a cycle of jitter would move it 8 pixels. A change ma
 blank shows no step at all: every line is one colour from border to border.
 
 ```
-C:\Vice\bin\x64sc.exe -default -warp -autostart bars.prg -limitcycles 8000000 -exitscreenshot shot.png
+x64sc -default -warp -autostart bars.prg -limitcycles 8000000 -exitscreenshot shot.png
 ```
+
+The `grousy-emulators` skill (`../grousy-emulators/vice.md`) has the rest: finding `x64sc`, PAL and NTSC
+models, and the monitor with Grousy's labels.

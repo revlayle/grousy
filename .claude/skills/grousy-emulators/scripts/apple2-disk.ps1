@@ -1,7 +1,7 @@
-# Puts a Grousy program's ProDOS system file on a bootable ProDOS 2.4.3 disk image for AppleWin.
+# Puts a Grousy program's ProDOS system file on a bootable ProDOS 2.4.3 disk image for AppleWin. PowerShell 7.
 #
-#   pwsh tests/tools/apple2-disk.ps1 program.system disk.po
-#   pwsh tests/tools/apple2-disk.ps1 program.system disk.po level1.bin@`$6000 level2.bin@`$6000
+#   pwsh apple2-disk.ps1 build/game/game.system game.po
+#   pwsh apple2-disk.ps1 build/game/game.system game.po 'build/game/level1.bin@$6000' 'build/game/level2.bin@$6000'
 #
 # The disk is a copy of AppleWin's ProDOS_2_4_3.po that holds only PRODOS and the program, so the
 # program is the first .SYSTEM file and ProDOS starts it at boot. Its ProDOS name is the file's name
@@ -10,15 +10,26 @@
 # first address, as the compiler's report gives it: "level1.bin: ... ($6000-$60FF)"). Each goes on
 # the disk as a BIN file (type $06) with that address as its aux type, named as the file in capitals
 # (LEVEL1.BIN), so io.load_bin loads it there. Uses CiderPress II's cp2.
+# The ProDOS disk is ProDOS_2_4_3.po next to AppleWin (found on PATH), or the one given with -Prodos; cp2 is found
+# on PATH, or given with -Cp2.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory, Position = 0)] [string] $Program,
     [Parameter(Mandatory, Position = 1)] [string] $Disk,
     [Parameter(ValueFromRemainingArguments)] [string[]] $Files = @(),
-    [string] $Prodos = "C:\AppleWin\ProDOS_2_4_3.po",
-    [string] $Cp2 = "C:\Program Files\CiderPress\cp2.exe"
+    [string] $Prodos,
+    [string] $Cp2
 )
 $ErrorActionPreference = "Stop"
+if (-not $Cp2) {
+    $Cp2 = (Get-Command cp2 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $Cp2) { throw "CiderPress II's cp2 not found: put its folder on PATH, or give it with -Cp2 <path>" }
+}
+if (-not $Prodos) {
+    $appleWin = (Get-Command AppleWin-x64, AppleWin -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if ($appleWin) { $Prodos = Join-Path (Split-Path $appleWin) 'ProDOS_2_4_3.po' }
+    if (-not $Prodos -or -not (Test-Path $Prodos)) { throw "ProDOS_2_4_3.po (shipped with AppleWin) not found: put AppleWin's folder on PATH, or give the disk with -Prodos <path>" }
+}
 
 function Cp2 {
     & $Cp2 @args

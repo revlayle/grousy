@@ -336,7 +336,7 @@ public partial class ValidationTests
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string system = Path.Combine(work, "picture.system"), disk = Path.Combine(work, "picture.po");
             File.WriteAllBytes(system, CompileHardware("apple2", "picture").File);
-            RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "apple2-disk.ps1"), system, disk);
+            RunScript(EmulatorSkillTests.Script("apple2-disk.ps1"), system, disk);
             ExpectAppleWinScreenshot(output, disk, Path.Combine(work, "applewin"), Path.Combine(dir, "expected", "applewin-iie.png"));
             Directory.Delete(work, recursive: true);
         }
@@ -455,7 +455,7 @@ public partial class ValidationTests
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string nes = Path.Combine(work, "valley.nes"), shot = Path.Combine(work, "shot.png");
             File.WriteAllBytes(nes, CompileHardware("nes", "valley").File);
-            RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "mesen-shot.ps1"), nes, shot, "400");
+            RunScript(EmulatorSkillTests.Script("mesen-shot.ps1"), nes, shot, "400");
             ExpectScreenshot(shot, Path.Combine(dir, "expected", "mesen.png"));
             Directory.Delete(work, recursive: true);
         }

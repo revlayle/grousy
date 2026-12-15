@@ -137,12 +137,12 @@ public partial class ValidationTests
             // An enhanced IIe, with no input: the title (its logo built, then 8 s), HOW TO PLAY (10 s), then SCORING for
             // 12 s. As smashy smashy's check, a shot every 3 s until one matches, since AppleWin's speed varies.
             // GROUSY_UPDATE_VALIDATION=1 writes the 36 s shot, which must be looked at.
-            string dir = FindValidation("all", "galaxy-stars"), tools = Path.Combine(FindRepositoryFolder("tests"), "tools");
+            string dir = FindValidation("all", "galaxy-stars");
             var result = CompileGalaxyStarsForTheApple2();
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string system = Path.Combine(work, "galaxy.system"), disk = Path.Combine(work, "galaxy.po");
             File.WriteAllBytes(system, result.File);
-            RunScript(Path.Combine(tools, "apple2-disk.ps1"), system, disk);
+            RunScript(EmulatorSkillTests.Script("apple2-disk.ps1"), system, disk);
             string expected = Path.Combine(dir, "expected", "applewin-iie-scoring.png");
             ExpectAppleWinScreenshot(output, disk, Path.Combine(work, "applewin"), expected, updateSeconds: 36, shotCount: 100,
                 hint: $". If the shots in {work} end before SCORING, AppleWin ran too slowly");
