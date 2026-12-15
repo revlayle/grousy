@@ -23,8 +23,8 @@ public sealed class ModuleTests : TempFolderTest
         File.WriteAllText(path, text);
     }
 
-    private Run RunMain(string source) =>
-        Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib);
+    private Run RunMain(string source, string? build = null) =>
+        Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, build: build);
 
     private CompileResult CompileMain(string source, Platform? platform = null) =>
         GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
@@ -244,30 +244,22 @@ public sealed class ModuleTests : TempFolderTest
         Assert.Equal(18, r.U8("a"));
     }
 
-    /// <summary>The <c>default</c> lines may come first, before the imports, and the memory block last (decision 2026-12-12).</summary>
+    /// <summary>The <c>default encoding</c> line may come first, before the imports (decision 2026-12-12), and the build's ranges use a constant declared last.</summary>
     [Trait("Platform", "c64")]
     [Fact]
-    public void The_default_lines_may_come_first_and_the_memory_block_last()
+    public void The_default_line_may_come_first_and_a_constant_the_build_uses_last()
     {
         Write(Src, "util.grousy", Util);
         var r = RunMain("""
-            default target c64
             default encoding screen
             import util
             var b: [u8; 4] @ buf
             fn main() { b[1] = util.add(1, 2) }
             const BASE = $C000
-            memory { BASE..=BASE + $FF region buf }
-            """);
+            """, """{ "memory": { "regions": { "buf": "BASE..=BASE + $FF" } } }""");
         Assert.Equal(0xC000, r.Address("b"));
         Assert.Equal(3, r.Ram.Bytes[0xC001]);
     }
-
-    /// <summary>A second memory block is still an error, wherever it stands (E0622).</summary>
-    [Fact]
-    public void A_second_memory_block_is_an_error() =>
-        Expect.Message(Assert.ThrowsAny<CompileError>(() => CompileMain("memory { $2000..=$2FFF reserved }\nfn main() { }\nmemory { $3000..=$3FFF reserved }")),
-            3, 1, "A program has one memory block. Join the two blocks");
 
     /// <summary>The module header still has a fixed place, the file's first line (E0621).</summary>
     [Fact]

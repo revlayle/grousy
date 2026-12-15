@@ -60,7 +60,9 @@ public static partial class Cli
         var text = new System.Text.StringBuilder($"""
             Usage:
               grousy {target} [options] <file.grousy>
+              grousy [options] grousy.json [build...]
               grousy run {target} [options] <file.grousy>
+              grousy run [options] grousy.json [build]
               grousy bench {target} [options] <file.grousy>... | {OptionNamed("--code").Synopsis}...
               grousy lsp
               grousy --version
@@ -76,6 +78,13 @@ public static partial class Cli
             "<path>", the path in quotes and relative to AppleWin's folder); on the NES the
             program is <output>.nes, an iNES cartridge image, and the labels <output>.mlb (Mesen
             loads them with the image).
+
+            grousy grousy.json builds the project's builds, each under a heading with its name and
+            description: the builds named after it, or with --target those for that machine, or
+            all of them. Each build names its target, main file and memory map; its files are
+            written next to its main file. A file given alone builds as the build whose main file it
+            is, in the nearest grousy.json in its folder or above; with no such build, it needs
+            --target. grousy run and --check take a project and one build, or its default.
 
             A program with 'export' lines and no main is a binary for another program to call;
             it also writes <name>_api.grousy, the module a Grousy program imports to call it. A program

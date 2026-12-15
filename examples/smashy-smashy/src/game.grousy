@@ -1,6 +1,6 @@
 // Smashy Smashy, a C64 platformer: the Grousy port of ../src/main.p8. Game flow (spec section 9): title, READY?
 // pause, play, level complete dissolve, game over. run() is the game; main.grousy (and apple2/main.grousy and nes/main.grousy, which
-// also need a memory block) calls it.
+// also need code of their own) calls it.
 // Not ported: main.p8's self-test switches and readouts (DEBUG_HUD, REGEN_KEY, GEN_STATS, GEN_SOAK,
 // FRAME_STATS, TEST and its scenarios, NAV_DEBUG, POSE_STATS).
 import mem

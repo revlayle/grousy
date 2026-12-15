@@ -14,7 +14,8 @@ public class Apple2RunTests
         var invflg: u8 @ $32
         """;
 
-    private static RunResult RunApple2(string source) => Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2 }));
+    private static RunResult RunApple2(string source, string? build = null) =>
+        Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2, Build = TestTarget.Build(source, Platform.Apple2, build) }));
 
     [Fact]
     public void Cout_prints_at_the_cursor_and_the_screen_rows_are_in_the_apple_iis_order()
@@ -120,8 +121,10 @@ public class Apple2RunTests
     }
 
     /// <summary>Code in page 3 that calls the MLI: jsr $BF00, the command, the parameters' address, then lda #7, sta $0310, rts.</summary>
+    /// <summary>The build of <see cref="MliCall"/>'s programs: page 3's code and data reserved.</summary>
+    private const string Page3 = """{ "memory": { "reserved": [ "$0300..=$033F" ] } }""";
+
     private static string MliCall(int command) => $$"""
-        memory { $0300..=$033F reserved }
         data CALL: [u8; 13] @ $0300 = [$20, $00, $BF, ${{command:X2}}, $20, $03, $A9, $07, $8D, $10, $03, $60, $00]
         data PARAMETERS: [u8; 2] @ $0320 = [1, 0]
         fn call() @ $0300
@@ -136,7 +139,7 @@ public class Apple2RunTests
     [Fact]
     public void Mli_close_returns_after_its_parameters()
     {
-        var run = RunApple2(MliCall(0xCC));
+        var run = RunApple2(MliCall(0xCC), Page3);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(7, run.Ram.Bytes[0x0310]);
         Assert.False(run.Cpu.C);
@@ -159,7 +162,7 @@ public class Apple2RunTests
     [Fact]
     public void Mli_quit_ends_the_run()
     {
-        var run = RunApple2(MliCall(0x65));
+        var run = RunApple2(MliCall(0x65), Page3);
         Assert.False(run.Returned);
         Assert.Equal("the program quit (MLI QUIT)", run.Stop);
         Assert.Equal(Seeded.At(0x0310), run.Ram.Bytes[0x0310]);
@@ -168,7 +171,7 @@ public class Apple2RunTests
     [Fact]
     public void An_mli_call_without_a_stand_in_stops_the_run()
     {
-        var run = RunApple2(MliCall(0xC5));
+        var run = RunApple2(MliCall(0xC5), Page3);
         Assert.False(run.Returned);
         Assert.Equal("MLI call $C5, which the emulator does not have (stand-ins: QUIT $65, GET_PREFIX $C7, SET_PREFIX $C6, and GET_FILE_INFO $C4, OPEN $C8, GET_EOF $D1, READ $CA and CLOSE $CC for the build's overlay files)", run.Stop);
     }
@@ -179,7 +182,7 @@ public class Apple2RunTests
     [InlineData(0xD0)]      // SET_EOF
     public void An_mli_call_that_writes_stops_the_run(int command)
     {
-        var run = RunApple2(MliCall(command));
+        var run = RunApple2(MliCall(command), Page3);
         Assert.False(run.Returned);
         Assert.Equal($"MLI call ${command:X2}, which writes to the disk; the emulator only reads the build's overlay files", run.Stop);
     }
@@ -187,12 +190,7 @@ public class Apple2RunTests
     [Fact]
     public void A_program_whose_areas_move_runs_from_its_system_file()
     {
-        var run = RunApple2("""
-            memory {
-                $0800..=$08FF program
-                $6000..=$BEFF program
-            }
-            """ + "\n" + Rom + """
+        var run = RunApple2(Rom + """
 
             data TEXT: [u8; 200] = repeat(apple2'*', 200)
             fn main() {
@@ -200,7 +198,7 @@ public class Apple2RunTests
                     cout(TEXT[i + 150])
                 }
             }
-            """);
+            """, """{ "memory": { "program": [ "$0800..=$08FF", "$6000..=$BEFF" ] } }""");
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(new string('*', 40), Runner.ScreenText(run)[0]);
     }

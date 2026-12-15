@@ -6,19 +6,12 @@ namespace Grousy.Compiler.Tests;
 /// <summary>lib/apple2 (spec 12.2, M26): text through COUT, hi-res graphics, keyboard, speaker, soft switches, the MLI; numbers in apple2 codes.</summary>
 public class Apple2LibraryTests
 {
-    private static Run RunApple2(string source, Action<Ram>? setup = null) => Run.Program(source, setup: setup, platform: Platform.Apple2);
+    private static Run RunApple2(string source, Action<Ram>? setup = null, string? build = null) => Run.Program(source, setup: setup, platform: Platform.Apple2, build: build);
 
     private static RunResult RunTool(string source) => Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2 }));
 
-    /// <summary>The program below and above the hi-res pages, so that plot and clear draw on free memory.</summary>
-    private const string OffTheHiresPages = """
-        import apple2
-        memory {
-            $0800..=$1FFF program
-            $6000..=$BEFF program
-        }
-
-        """;
+    /// <summary>The build of a program below and above the hi-res pages, so that plot and clear draw on free memory.</summary>
+    private const string OffTheHiresPages = """{ "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } }""";
 
     /// <summary>Hi-res row y's offset from the page's start.</summary>
     private static int HiresRow(int y) => 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64);
@@ -149,14 +142,14 @@ public class Apple2LibraryTests
     {
         foreach (int page in new[] { 0x20, 0x40 })
         {
-            var r = RunApple2(OffTheHiresPages + $$"""
+            var r = RunApple2("import apple2\n" + $$"""
                 fn main() {
                     apple2.draw_page = ${{page:X2}}
                     apple2.clear()
                     apple2.plot({{x}}, {{y}})
                     apple2.plot({{x}}, {{y}})
                 }
-                """);
+                """, build: OffTheHiresPages);
             int at = page << 8 | HiresRow(y) + x / 7;
             Assert.Equal(1 << (x % 7), r.Ram.Bytes[at]);
             // The rest of the page is clear. (The system file stays at $2000 after the startup copied it, so a program clears page 1 before drawing.)
@@ -167,26 +160,26 @@ public class Apple2LibraryTests
     [Fact]
     public void Plot_leaves_the_other_pixels_of_the_byte()
     {
-        var r = RunApple2(OffTheHiresPages + """
+        var r = RunApple2("import apple2\n" + """
             fn main() {
                 apple2.clear()
                 apple2.plot(14, 5)
                 apple2.plot(20, 5)
                 apple2.plot(17, 5)
             }
-            """);
+            """, build: OffTheHiresPages);
         Assert.Equal(0b1001001, r.Ram.Bytes[0x2000 + HiresRow(5) + 2]);
     }
 
     [Fact]
     public void Clear_zeroes_the_draw_page_and_nothing_else()
     {
-        var r = RunApple2(OffTheHiresPages + """
+        var r = RunApple2("import apple2\n" + """
             fn main() {
                 apple2.draw_page = $40
                 apple2.clear()
             }
-            """, ram => ram.Bytes.AsSpan(0x3F00, 0x2100).Fill(0xFF));
+            """, ram => ram.Bytes.AsSpan(0x3F00, 0x2100).Fill(0xFF), build: OffTheHiresPages);
         Assert.All(r.Ram.Bytes[0x4000..0x6000], b => Assert.Equal(0, b));
         Assert.All(r.Ram.Bytes[0x3F00..0x4000], b => Assert.Equal(0xFF, b));
     }
@@ -356,7 +349,7 @@ public class Apple2LibraryTests
     public void Hello_example_prints_squares_and_inverse_text()
     {
         var path = AsmTests.FindExample("hello.grousy", "apple2");
-        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path }));
+        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2)));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(["HELLO FROM GROUSY!", "SQUARES: 1 4 9 16 25 36 49 64", "", "", "INVERSE"], Runner.ScreenText(run).Take(5));
         Assert.Equal(0x09, run.Ram.Bytes[0x0600]);   // row 4: inverse 'I'
@@ -366,7 +359,7 @@ public class Apple2LibraryTests
     public void Hires_example_runs_above_the_hires_pages_and_draws_its_frame()
     {
         var path = AsmTests.FindExample("hires.grousy", "apple2");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2, SourcePath = path });
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2));
         // Done when (roadmap M26): the code is above the hi-res pages, placed there by the memory block.
         Assert.All(result.Segments, s => Assert.True(s.Address >= 0x6000, $"${s.Address:X4}"));
         var run = Runner.Run(result);

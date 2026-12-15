@@ -13,7 +13,7 @@ public partial class ValidationTests
         private static CompileResult CompileGalaxyStars(Platform platform)
         {
             string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = platform, SourcePath = path });
+            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, platform));
         }
 
         [Fact]

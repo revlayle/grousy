@@ -9,19 +9,13 @@ namespace Grousy.Compiler.Tests;
 public static class Expect
 {
     /// <summary>
-    /// Compiles <paramref name="source"/> for the default target, as it needs it (<see cref="TestTarget.Adapt"/>),
-    /// and checks the error it gives, at its place in <paramref name="source"/>.
+    /// Compiles <paramref name="source"/> for the default target, as the harness does (<see cref="TestTarget.Build"/>),
+    /// and checks the error it gives, at its place in <paramref name="source"/>, or in the build's description when it is there.
     /// </summary>
-    public static CompileError Error(string source, int line, int column, string message)
+    public static CompileError Error(string source, int line, int column, string message, string? build = null)
     {
-        string adapted = TestTarget.Adapt(source, TestTarget.Default, out var moved);
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(adapted, new() { Platform = TestTarget.Default }));
-        // Places on the line whose columns moved, in the position and in the text ("declared at 1:37"), as in the source.
-        int Column(int l, int c) => l == moved.Line && c > moved.Columns ? c - moved.Columns : c;
-        string text = moved.Line == 0 ? e.Description : System.Text.RegularExpressions.Regex.Replace(e.Description,
-            @"\b(\d+):(\d+)\b", m => $"{m.Groups[1].Value}:{Column(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value))}");
-        Assert.Equal(message, text);
-        Assert.Equal((line, column), (e.Pos.Line, Column(e.Pos.Line, e.Pos.Column)));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Platform = TestTarget.Default, Build = TestTarget.Build(source, TestTarget.Default, build) }));
+        Message(e, line, column, message);
         return e;
     }
 

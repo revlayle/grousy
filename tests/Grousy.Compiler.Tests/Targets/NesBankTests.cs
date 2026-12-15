@@ -9,7 +9,8 @@ namespace Grousy.Compiler.Tests;
 public class NesBankTests : TempFolderTest
 {
 
-    private const string Memory = "memory {\n    cartridge uxrom vertical\n    $8000..=$BFFF bank levels\n}\n";
+    /// <summary>The build of the programs here (spec 12.4): UxROM with the bank area 'levels'.</summary>
+    private const string Levels = """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFFF" } } }""";
 
     private const string Level1 = """
         data MARK: [u8; 3] = [10, 20, 30]
@@ -36,13 +37,17 @@ public class NesBankTests : TempFolderTest
     private Run RunMain(string main, string level1 = Level1, string level2 = Level2)
     {
         var path = Write(main, level1, level2);
-        return Run.Program(main, sourcePath: path, platform: Platform.Nes);
+        return Run.Program(main, sourcePath: path, platform: Platform.Nes, build: Levels);
     }
 
-    private CompileError Error(string main, string level1 = Level1, string level2 = Level2)
+    /// <summary>Compiles <paramref name="main"/> as <paramref name="build"/> on the NES.</summary>
+    private static CompileResult Compile(string main, string? path, string build = Levels) =>
+        GrousyCompiler.Compile(main, new() { Platform = Platform.Nes, SourcePath = path, Build = TestTarget.Build(main, Platform.Nes, build, path) });
+
+    private CompileError Error(string main, string level1 = Level1, string level2 = Level2, string build = Levels)
     {
         var path = Write(main, level1, level2);
-        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { Platform = Platform.Nes, SourcePath = path }));
+        return Assert.Throws<CompileError>(() => Compile(main, path, build));
     }
 
     private const string TwoBanks = """
@@ -50,8 +55,6 @@ public class NesBankTests : TempFolderTest
         import level1 @ levels[0]
         import level2 @ levels[LEVEL2]
         import music @ levels[LEVEL2]
-
-        """ + Memory + """
         const LEVEL2 = 1
         var a: u8
         var b: u8
@@ -86,7 +89,7 @@ public class NesBankTests : TempFolderTest
     public void The_image_has_the_banks_in_order_and_the_fixed_bank_last()
     {
         var path = Write(TwoBanks);
-        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Platform.Nes, SourcePath = path });
+        var r = Compile(TwoBanks, path);
         // Banks 0 and 1 and the fixed bank: 3, rounded up to 4 (64 KB, UNROM).
         Assert.Equal(4, r.File[4]);
         Assert.Equal(0, r.File[5]);             // CHR RAM
@@ -117,7 +120,7 @@ public class NesBankTests : TempFolderTest
     public void The_startup_selects_bank_0_by_writing_0_over_a_0()
     {
         var path = Write(TwoBanks);
-        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Platform.Nes, SourcePath = path });
+        var r = Compile(TwoBanks, path);
         var listing = Listing.Text(r, Listing.Startup);
         int select = listing.IndexOf("stx bank_zero", StringComparison.Ordinal);
         Assert.True(select > 0 && select < listing.IndexOf("vblank1:", StringComparison.Ordinal));
@@ -127,8 +130,8 @@ public class NesBankTests : TempFolderTest
     [Fact]
     public void Uxrom_without_banks_is_one_bank()
     {
-        const string main = "memory {\n    cartridge uxrom horizontal\n}\nvar x: u8\nfn main() { x = 3 }";
-        var r = Run.Program(main, platform: Platform.Nes);
+        const string main = "var x: u8\nfn main() { x = 3 }";
+        var r = Run.Program(main, platform: Platform.Nes, build: """{ "cartridge": { "board": "uxrom", "options": [ "horizontal" ] } }""");
         Assert.Equal(3, r.U8("x"));
         Assert.Equal(1, r.Result.File[4]);
         Assert.Equal(0x20, r.Result.File[6]);
@@ -155,7 +158,7 @@ public class NesBankTests : TempFolderTest
     {
         // music is only placed by the main file; level2 uses it.
         var path = Write(TwoBanks);
-        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Platform.Nes, SourcePath = path });
+        var r = Compile(TwoBanks, path);
         Assert.Empty(r.Warnings);
     }
 
@@ -169,8 +172,6 @@ public class NesBankTests : TempFolderTest
             import level_api
             import level1 @ levels[0] implements level_api
             import level2 @ levels[1] implements level_api
-
-            """ + Memory + """
             var a: u8
             var b: u8
             fn main() {
@@ -197,11 +198,11 @@ public class NesBankTests : TempFolderTest
     [InlineData("$FFFE", "IRQ", "asm fn on_frame() { rti }")]
     public void An_interrupt_vector_into_a_bank_is_an_error(string address, string vector, string handler)
     {
-        var main = "import level1 @ levels[2]\n" + Memory + $"data v: u16 @ {address} = addr(level1.on_frame)\nfn main() {{ }}\n";
+        var main = "import level1 @ levels[2]\n" + $"data v: u16 @ {address} = addr(level1.on_frame)\nfn main() {{ }}\n";
         var e = Error(main, level1: handler + "\n");
         Assert.Equal($"The {vector} vector ({address}) points to 'level1.on_frame' in bank 2 of the bank area 'levels', but an interrupt can come with any bank selected. " +
             "Call it from a resident interrupt fn through an interface its module implements, or import level1 without '@ levels[2]'", e.Description);
-        Assert.Equal(6, e.Pos.Line);
+        Assert.Equal(2, e.Pos.Line);
     }
 
     [Fact]
@@ -214,7 +215,7 @@ public class NesBankTests : TempFolderTest
             import level1 @ levels[1] implements level_api
             import level2 @ levels[1] implements level_api
 
-            """ + Memory + "fn main() { _ = level_api.value() }\n";
+            """ + "fn main() { _ = level_api.value() }\n";
         var e = Error(main,
             level1: "fn value() -> u8 using A { return 11 }\n",
             level2: "fn value() -> u8 using A { return 22 }\n");
@@ -240,16 +241,16 @@ public class NesBankTests : TempFolderTest
     [InlineData("@ levels[n]", "The bank's number must be known at compile time. Use a number or a constant")]
     public void Bank_number_errors(string placement, string message)
     {
-        var e = Error($"import level1 {placement}\n" + Memory + "var n: u8\nfn main() { }");
+        var e = Error($"import level1 {placement}\n" + "var n: u8\nfn main() { }");
         Assert.Equal(message, e.Description);
     }
 
     [Theory]
-    [InlineData("cartridge nrom vertical\n    $8000..=$BFFF bank levels", "The board 'nrom' has no banks. Remove the line, or name a board with banks, such as 'cartridge uxrom'")]
-    [InlineData("cartridge uxrom vertical\n    $8000..=$9FFF bank levels", "The board 'uxrom' switches banks at $8000-$BFFF, not at $8000-$9FFF. Write '$8000..=$BFFF bank levels'")]
-    public void Bank_area_errors(string lines, string message)
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFFF" } } }""", "The board 'nrom' has no banks. Remove the range, or name a board with banks, such as \"uxrom\"")]
+    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""", "The board 'uxrom' switches banks at $8000-$BFFF, not at $8000-$9FFF. Write '$8000..=$BFFF bank levels'")]
+    public void Bank_area_errors(string build, string message)
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile($"memory {{\n    {lines}\n}}\nfn main() {{ }}", new() { Platform = Platform.Nes }));
+        var e = Assert.Throws<CompileError>(() => Compile("fn main() { }", null, build));
         Assert.Equal(message, e.Description);
     }
 
@@ -257,31 +258,35 @@ public class NesBankTests : TempFolderTest
     public void A_rejected_bank_line_brings_no_error_about_the_area()
     {
         // Review M27, suggestion 9: only the bank line's error, not "no overlay area 'w'".
-        var e = Error("import level1 @ w[0]\nmemory {\n    cartridge nrom vertical\n    $8000..=$BFFF bank w\n}\nfn main() { }");
-        Assert.Equal("The board 'nrom' has no banks. Remove the line, or name a board with banks, such as 'cartridge uxrom'", e.Description);
+        var e = Error("import level1 @ w[0]\nfn main() { }", build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "banks": { "w": "$8000..=$BFFF" } } }""");
+        Assert.Equal("The board 'nrom' has no banks. Remove the range, or name a board with banks, such as \"uxrom\"", e.Description);
         Assert.Single(e.All);
     }
 
     [Fact]
     public void An_overlay_area_takes_no_bank_number()
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(
-            "import level1 @ lv[0]\nmemory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay lv\n}\nfn main() { }", new() { Platform = Platform.C64, SourcePath = Write("") }));
+        var path = Write("");
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import level1 @ lv[0]\nfn main() { }", new()
+        {
+            Platform = Platform.C64, SourcePath = path,
+            Build = TestTarget.Build("", Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "lv": "$6000..=$6FFF" } } }""", path),
+        }));
         Assert.Equal("'lv' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]'", e.Description);
     }
 
     [Fact]
     public void The_uxrom_module_on_another_board_is_an_error()
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import uxrom\nmemory {\n    cartridge nrom vertical\n}\nfn main() { uxrom.select(1) }", new() { Platform = Platform.Nes }));
-        Assert.Equal("'uxrom' selects banks on the board 'uxrom', but the memory block names 'nrom'. Remove the import, or write 'cartridge uxrom ...' in the memory block", e.Description);
+        var e = Assert.Throws<CompileError>(() => Compile("import uxrom\nfn main() { uxrom.select(1) }", null, """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] } }"""));
+        Assert.Equal("'uxrom' selects banks on the board 'uxrom', but the build names 'nrom'. Remove the import, or give the build \"cartridge\": { \"board\": \"uxrom\", ... }", e.Description);
         Assert.Equal((1, 8), (e.Pos.Line, e.Pos.Column));
     }
 
     [Fact]
     public void A_bank_that_does_not_fit_lists_its_modules()
     {
-        var e = Error("import level1 @ levels[0]\nimport level2 @ levels[0]\nimport music\n" + Memory + "var w: u16\nfn main() { w = level1.run() + level2.run() }",
+        var e = Error("import level1 @ levels[0]\nimport level2 @ levels[0]\nimport music\n" + "var w: u16\nfn main() { w = level1.run() + level2.run() }",
             level1: "data BIG: [u8; 10000] = repeat(1, 10000)\nfn run() -> u16 { return addr(BIG) as u16 }\n",
             level2: "data BIG: [u8; 7000] = repeat(2, 7000)\nfn run() -> u16 { return addr(BIG) as u16 }\n");
         Expect.Message(e, 1, 8, "Bank 0 of 'levels' needs 17010 bytes, but a bank has 16384: level2 (7005 bytes), level1 (10005 bytes). Move a module to another bank, or make one smaller");
@@ -289,12 +294,12 @@ public class NesBankTests : TempFolderTest
 
     // Errors the coverage run of R6 found no test for (review code-quality-tests, finding 4).
     [Theory]
-    [InlineData("memory {\n    cartridge uxrom vertical\n    $8000..=$BFFF bank a\n    $8000..=$BFFF bank b\n}\nfn main() { }", 4, 19, "The board 'uxrom' has one bank area, and the block already declares it as 'a'. Remove the line")]
-    [InlineData("memory {\n    cartridge uxrom vertical\n    $0300..=$03FF region a\n    $8000..=$BFFF bank a\n}\nfn main() { }", 4, 19, "The area 'a' is declared twice. Give each area its own name")]
-    [InlineData("memory {\n    cartridge nrom vertical\n    $0300..=$03FF region a\n    $0000..=$1FFF chr a\n}\nfn main() { }", 4, 19, "The area 'a' is declared twice. Give each area its own name")]
-    [InlineData("memory {\n    cartridge nrom vertical\n    $0000..=$1FFF chr tiles\n}\ndata one: u8 @ tiles = 1\nvar n: u8\nfn main() { n = len(one) }", 7, 17, "len() needs an array. Use sizeof() for the size of a type")]
-    public void Reports_memory_block_errors_no_other_test_reached(string source, int line, int column, string expected)
+    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area, and the map already declares it as 'a'. Remove the range")]
+    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "banks": { "a": "$8000..=$BFFF" } } }""", 1, 130, "The area 'a' is declared twice. Give each area its own name")]
+    [InlineData("fn main() { }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "chr": { "a": "$0000..=$1FFF" } } }""", 1, 127, "The area 'a' is declared twice. Give each area its own name")]
+    [InlineData("data one: u8 @ tiles = 1\nvar n: u8\nfn main() { n = len(one) }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", 3, 17, "len() needs an array. Use sizeof() for the size of a type")]
+    public void Reports_memory_block_errors_no_other_test_reached(string source, string build, int line, int column, string expected)
     {
-        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = Platform.ByName("nes") }), line, column, expected);
+        Expect.Error(() => Compile(source, null, build), line, column, expected);
     }
 }

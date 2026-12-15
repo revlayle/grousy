@@ -176,7 +176,7 @@ public class StableRasterTests
         // examples/c64/stable.grousy: 24 bars from line 55, 8 lines apart, then black on line 247, in every frame, each
         // colour written in the horizontal blank before its first line: on cycle 62 of the line before.
         var path = AsmTests.FindExample("stable.grousy");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path });
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path));
         C64Chips? chips = null;
         Run.Of(result, maxCycles: 6 * (long)C64Chips.FrameCycles, until: r => r.Cpu.Cycles > 5 * (long)C64Chips.FrameCycles,
             bus: b => chips = new C64Chips(b, _ => 0, exact: true));

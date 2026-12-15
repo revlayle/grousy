@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tests;
 public sealed class DocCommentTests
 {
     private static List<string> Warnings(string source) =>
-        GrousyCompiler.Check(source, new() { Platform = TestTarget.Default }).Warnings.Select(w => $"{w.Pos.Line}:{w.Pos.Column}: {w.Description}").ToList();
+        GrousyCompiler.Check(source, new() { Platform = TestTarget.Default, Build = TestTarget.Build(source, TestTarget.Default) }).Warnings.Select(w => $"{w.Pos.Line}:{w.Pos.Column}: {w.Description}").ToList();
 
     // ---------- What is kept ----------
 
@@ -102,13 +102,11 @@ public sealed class DocCommentTests
             //! not the module's
             """).ModuleDoc!.Text);
 
-    /// <summary>Top-level order is free (decision 2026-12-12): the module comment may follow the default lines and the memory block too.</summary>
+    /// <summary>Top-level order is free (decision 2026-12-12): the module comment may follow the imports and the default lines too.</summary>
     [Fact]
-    public void Module_comments_may_follow_the_default_lines_and_the_memory_block() =>
+    public void Module_comments_may_follow_the_imports_and_the_default_lines() =>
         Assert.Equal("The game.\nIts main file.", Parser.Parse("""
-            default target c64
             //! The game.
-            memory { $C000..=$C0FF region buf }
             import mem
             default encoding screen
             //! Its main file.
@@ -263,7 +261,7 @@ public sealed class DocCommentTests
                 fn main() {
                     add(1, C)
                 }
-                """, new() { Platform = TestTarget.Default }).Warnings
+                """, new() { Platform = TestTarget.Default, Build = TestTarget.Build("", TestTarget.Default) }).Warnings
                 .Select(w => $"{w.Pos.Line}:{w.Pos.Column}-{w.End?.Line}:{w.End?.Column} {w.Parts.Code}").ToList());
 
     // ---------- The library ----------
@@ -317,8 +315,8 @@ public sealed class DocCommentTests
             {
                 string moduleName = Path.GetFileNameWithoutExtension(file);
                 var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + moduleName) == true) ?? platform.Boards.FirstOrDefault();
-                string memory = board is not null ? $"memory {{\n    cartridge {board.Name} vertical\n}}\n" : "";
-                var result = GrousyCompiler.Check($"import {moduleName}\n{memory}fn main() {{ }}\n", new() { Platform = platform });
+                string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
+                var result = GrousyCompiler.Check($"import {moduleName}\nfn main() {{ }}\n", new() { Platform = platform, Build = TestTarget.Build("", platform, build) });
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
                 foreach (var module in result.Modules.Where(m => m.IsLibrary))
                 {

@@ -9,13 +9,6 @@ import uxrom
 import art @ world[ART]
 import motion @ world[MOTION]
 
-memory {
-    cartridge uxrom vertical
-    $8000..=$BFFF bank world
-}
-
-default target nes
-
 const ART = 0
 const MOTION = 1
 

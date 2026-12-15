@@ -34,6 +34,9 @@ internal sealed partial class Navigator
         if (before < 0) return InScope(offset);
         var t = _tokens[before];
         if (t.Kind == TokenKind.Dot) return AfterDot(before);
+        // After '@': the build's region, overlay, bank and chr names (spec 13).
+        if (t.Kind == TokenKind.At)
+            return [.. (placements ?? []).Select(p => new CompletionEntry(p.Name, ValueKind, $"{p.Kind}, {p.Range}", null)).OrderBy(e => e.Label, StringComparer.Ordinal)];
         // A new name is declared here: nothing in scope is what is wanted.
         if (t.Kind is TokenKind.Fn or TokenKind.Var or TokenKind.Const or TokenKind.Data or TokenKind.Struct or TokenKind.For
             or TokenKind.Import or TokenKind.Module) return [];

@@ -134,7 +134,7 @@ public sealed class CompileTimeExampleTests
     [Fact]
     public void Speedcode_listing_shows_each_generated_instruction_under_its_emit_line()
     {
-        var r = GrousyCompiler.Compile(Source("speedcode.grousy"), new() { SourcePath = AsmTests.FindExample("speedcode.grousy") });
+        var r = GrousyCompiler.Compile(Source("speedcode.grousy"), TestTarget.Program(AsmTests.FindExample("speedcode.grousy")));
         var listing = Listing.Text(r, "cycle_unrolled") + "\n";
         int call = Array.FindIndex(Source("speedcode.grousy").Replace("\r", "").Split('\n'), l => l.Trim() == "cycle_rows(rows, addr(saved), .done)") + 1;
         Assert.Contains($";  {call}: cycle_rows(rows, addr(saved), .done)\n", listing);

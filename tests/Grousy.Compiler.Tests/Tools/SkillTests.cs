@@ -16,6 +16,9 @@ public class SkillCollection;
 /// must compile with no warnings, otherwise it is a module, which a program compiled after it (a block or a command) must import. A <c>```grousy error</c> block must not compile, and the <c>```text</c> block after it
 /// is what <c>grousy name.grousy</c> prints. A <c>```grousy warning</c> block must compile with warnings, and the <c>```text</c>
 /// block after it is what <c>grousy name.grousy</c> prints.</item>
+/// <item>a <c>```json</c> block whose first line is <c>// grousy.json</c> (or <c>// folder/grousy.json</c>) is written
+/// there, replacing the one before: the project file (spec 12.4). A program block followed by one is compiled after it
+/// is written, so that the program builds as its build.</item>
 /// <item>a <c>```console</c> block holds commands (<c>$ grousy ...</c>) each followed by its output; a line
 /// <c>...</c> stands for any number of lines.</item>
 /// <item>a <c>```lst</c> block's lines appear one after another in the listing of the last program compiled.</item>
@@ -70,6 +73,10 @@ public class SkillTests
         return blocks;
     }
 
+    /// <summary>The project file a <c>json</c> block is, named on its first line (<c>// grousy.json</c>), or null.</summary>
+    private static string? ProjectFile(Block block) =>
+        block.Language == "json" && Regex.Match(block.Lines.FirstOrDefault() ?? "", @"^// (\S*grousy\.json)$") is { Success: true } m ? m.Groups[1].Value : null;
+
     [Theory]
     [MemberData(nameof(Files))]
     public void The_examples_compile_and_the_tools_print_what_the_skill_shows(string file)
@@ -95,8 +102,15 @@ public class SkillTests
             {
                 var block = blocks[b];
                 string where = $"{file}:{block.Start + 1}";
-                if (block.Language == "grousy")
+                if (ProjectFile(block) is { } project) File.WriteAllText(project, string.Join("\n", block.Lines) + "\n");
+                else if (block.Language == "grousy")
                 {
+                    // The program's project file, when it follows, is written first.
+                    if (b + 1 < blocks.Count && ProjectFile(blocks[b + 1]) is { } own)
+                    {
+                        if (Path.GetDirectoryName(own) is { Length: > 0 } ownFolder) Directory.CreateDirectory(ownFolder);
+                        File.WriteAllText(own, string.Join("\n", blocks[b + 1].Lines) + "\n");
+                    }
                     var m = Regex.Match(block.Lines.FirstOrDefault() ?? "", @"^// (\S+\.grousy)\b");
                     string name = m.Success ? m.Groups[1].Value : "example.grousy";
                     if (Path.GetDirectoryName(name) is { Length: > 0 } folder) Directory.CreateDirectory(folder);

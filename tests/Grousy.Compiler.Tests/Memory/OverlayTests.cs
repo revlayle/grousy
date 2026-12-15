@@ -37,12 +37,11 @@ public class OverlayTests
     private const string Header = """
         import level1 @ levels
         import level2 @ levels
-        memory {
-            $0801..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         fn load(n: u8 using A) @ $C000 keeps X, Y
         """;
+
+    /// <summary>The build the tests' programs have unless they give another: the program below $6000, the overlay area 'levels' above.</summary>
+    private const string Areas = """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""";
 
     /// <summary>Writes the files into a temporary folder and gives the main file's path.</summary>
     private static T With<T>(IReadOnlyDictionary<string, string> files, Func<string, T> work)
@@ -69,11 +68,12 @@ public class OverlayTests
         },
     };
 
-    private static Run Compile(string main, IReadOnlyDictionary<string, string>? modules = null, long maxCycles = 5_000_000) =>
-        With(modules ?? Modules, path => Run.Program(main, maxCycles, sourcePath: path, traps: Loader));
+    private static Run Compile(string main, IReadOnlyDictionary<string, string>? modules = null, long maxCycles = 5_000_000, string? build = Areas) =>
+        With(modules ?? Modules, path => Run.Program(main, maxCycles, sourcePath: path, traps: Loader, build: build));
 
-    private static string Message(string main, IReadOnlyDictionary<string, string>? modules = null) =>
-        With(modules ?? Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path })).Description);
+    /// <param name="build">The build's description; null for none, the C64's own map.</param>
+    private static string Message(string main, IReadOnlyDictionary<string, string>? modules = null, string? build = Areas) =>
+        With(modules ?? Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path, Build = TestTarget.Build(main, Platform.C64, build, path) })).Description);
 
     // ---------- Loading and running ----------
 
@@ -183,15 +183,10 @@ public class OverlayTests
         var r = Compile("""
             import level1 @ one
             import level2 @ two
-            memory {
-                $0801..=$3FFF  program
-                $4000..=$4FFF  overlay one
-                $5000..=$5FFF  overlay two
-            }
             fn load(n: u8 using A) @ $C000 keeps X, Y
             var v: u8
             fn main() { load(1); load(2); v = level1.go() }
-            """, modules);
+            """, modules, build: """{ "memory": { "program": [ "$0801..=$3FFF" ], "overlays": { "one": "$4000..=$4FFF", "two": "$5000..=$5FFF" } } }""");
         Assert.Equal(6, r.U8("v"));
         Assert.Equal(0x4000, r.Result.Overlays.Single(o => o.Name == "level1").LoadAddress);
         Assert.Equal(0x5000, r.Result.Overlays.Single(o => o.Name == "level2").LoadAddress);
@@ -251,10 +246,6 @@ public class OverlayTests
     private const string LoadProgram = """
         import c64
         import level1 @ levels
-        memory {
-            $0801..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         data GOOD = "LEVEL1"
         data BAD = "NOPE"
         var failed: bool
@@ -272,7 +263,7 @@ public class OverlayTests
     public void C64_load_calls_the_KERNAL_and_returns_its_carry()
     {
         var kernal = new KernalRecorder();
-        var r = With(Modules, path => Run.Program(LoadProgram, sourcePath: path, traps: kernal.Traps));
+        var r = With(Modules, path => Run.Program(LoadProgram, sourcePath: path, traps: kernal.Traps, build: Areas));
         Assert.False(r.U8("failed") != 0);
         Assert.Equal(20, r.U8("v"));           // level1 was loaded by the call and ran
         Assert.True(r.U8("failed2") != 0);     // the second load failed
@@ -288,7 +279,7 @@ public class OverlayTests
     [Fact]
     public void C64_load_is_a_direct_sequence_of_KERNAL_calls()
     {
-        var r = With(Modules, path => Run.Program(LoadProgram, sourcePath: path, standIns: true));
+        var r = With(Modules, path => Run.Program(LoadProgram, sourcePath: path, standIns: true, build: Areas));
         var load = Listing.Instructions(r, "c64.load");
         Assert.Contains("jsr $FFBD", load);
         Assert.Contains("jsr $FFBA", load);
@@ -300,7 +291,7 @@ public class OverlayTests
     public void The_levels_example_loads_two_levels_in_turn_and_a_reload_resets_the_variables()
     {
         var path = AsmTests.FindExample("levels.grousy");
-        var r = Run.Program(File.ReadAllText(path), sourcePath: path, standIns: true);
+        var r = Run.Program(File.ReadAllText(path), sourcePath: path, standIns: true, build: TestTarget.BuildOf(path));
         var screen = r.Ram.Bytes;
         Assert.Equal(0x34, screen[0x0400]);           // '4': level1.lives is 3 after each load, 4 after drawing
         Assert.All(Enumerable.Range(1, 479), i => Assert.Equal(1, screen[0x0400 + i]));          // 'A'
@@ -425,15 +416,11 @@ public class OverlayTests
     {
         var message = Message("""
             import lv @ levels
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$600F  overlay levels
-            }
             fn main() { lv.go() }
             """, new Dictionary<string, string>
             {
                 ["lv"] = "data hdr: [u8; 4] @ $6008 = [1, 2, 3, 4]\nvar buf: [u8; 12]\nfn go() -> u8 using A { return hdr[0] + buf[1] }",
-            });
+            }, build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$600F" } } }""");
         Assert.Contains("needs ", message);
         Assert.Contains("bytes of code, data and variables, plus 4 bytes of fixed data", message);
     }
@@ -463,15 +450,10 @@ public class OverlayTests
         var r2 = Compile("""
             import level1 @ a
             import level2 @ b
-            memory {
-                $0801..=$4FFF  program
-                $5000..=$5FFF  overlay a
-                $6000..=$6FFF  overlay b
-            }
             var p: u16
             fn load(n: u8 using A) @ $C000 keeps X, Y
             fn main() { load(2); p = level1.peek() }   // level2 comes first in the list: level1 imports it
-            """, other);
+            """, other, build: """{ "memory": { "program": [ "$0801..=$4FFF" ], "overlays": { "a": "$5000..=$5FFF", "b": "$6000..=$6FFF" } } }""");
         Assert.Equal(r2.Address("level2.five"), r2.U16("p"));
     }
 
@@ -480,12 +462,8 @@ public class OverlayTests
     {
         var message = Message("""
             import level1 @ levels
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$6007  overlay levels
-            }
             fn main() { level1.run() }
-            """);
+            """, build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6007" } } }""");
         Assert.Contains("The overlay 'level1' needs ", message);
         Assert.Contains("$6000-$6007 has 8", message);
     }
@@ -547,10 +525,6 @@ public class OverlayTests
         var modules = new Dictionary<string, string> { ["l2"] = "fn run() { }" };
         var message = Message("""
             import l2 @ levels
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$6FFF  overlay levels
-            }
             var x: u8 @ $6000
             fn main() { x = 1; l2.run() }
             """, modules);
@@ -564,15 +538,11 @@ public class OverlayTests
 
     private const string OvHeader = """
         import ov @ levels
-        memory {
-            $0801..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         fn load(n: u8 using A) @ $C000 keeps X, Y
         """;
 
     private static int OvAddress(string name) =>
-        With(Ov, path => Run.Program($"{OvHeader}\nfn main() {{ load(1); ov.put(ov.get()) }}", 100_000, sourcePath: path, traps: Loader).Address(name));
+        With(Ov, path => Run.Program($"{OvHeader}\nfn main() {{ load(1); ov.put(ov.get()) }}", 100_000, sourcePath: path, traps: Loader, build: Areas).Address(name));
 
     [Trait("Platform", "c64")]
     [Fact]
@@ -608,23 +578,19 @@ public class OverlayTests
     [Trait("Shape", "nmos6502")]
     [Theory]
     [InlineData("")]
-    [InlineData("\n    $6000..=$6FFF  volatile")]   // the variable is in a volatile range too
+    [InlineData(""", "volatile": [ "$6000..=$6FFF" ]""")]   // the variable is in a volatile range too
     public void A_write_to_a_volatile_fixed_variable_over_an_overlay_makes_the_optimizer_reload_the_overlays_variable(string extraRange)
     {
         int x = OvAddress("ov.x");
         var main = $$"""
             import ov @ levels
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$6FFF  overlay levels{{extraRange}}
-            }
             fn load(n: u8 using A) @ $C000 keeps X, Y
             volatile var hdr: u8 @ ${{x:X4}}
             var d: u8
             var e: u8
             fn main() { load(1); d = ov.get(); d = ov.x; hdr += 1; e = ov.x; ov.put(e) }
             """;
-        var r = Compile(main, Ov);
+        var r = Compile(main, Ov, build: $$"""{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }{{extraRange}} } }""");
         Assert.Equal(8, r.U8("e"));
         // ov.x is loaded again after the increment, not taken from the register that held the old value.
         var lines = Listing.Instructions(r);
@@ -688,10 +654,6 @@ public class OverlayTests
     private const string FixedHeader = """
         import lv1 @ levels
         import lv2 @ levels
-        memory {
-            $0801..=$5FFF  program
-            $6000..=$6FFF  overlay levels
-        }
         fn load(n: u8 using A) @ $C000 keeps X, Y
         """;
 
@@ -844,28 +806,24 @@ public class OverlayTests
     [Fact]
     public void The_overlay_that_does_not_fit_error_is_reported_at_its_import()
     {
-        var e = With(Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile("""
+        var e = With(Modules, path => Assert.Throws<CompileError>(() => Run.Compile("""
             import level2
             import level1 @ levels
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$6007  overlay levels
-            }
             fn main() { level1.run() }
-            """, new() { SourcePath = path })));
+            """, path, platform: Platform.C64, build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6007" } } }""")));
         Assert.Equal(2, e.Pos.Line);
         Expect.Message(e, 2, 8, "The overlay 'level1' needs 15 bytes but its area $6000-$6007 has 8. Make the area larger, or split the module");
     }
 
     [Theory]
-    [InlineData("import level2 @ nowhere\nmemory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay levels\n}\nfn main() { level2.run() }", "The memory block has no overlay area 'nowhere'")]
-    [InlineData("import level2 @ buf\nmemory {\n $0801..=$5FFF program\n $6000..=$6FFF region buf\n}\nfn main() { level2.run() }", "'buf' is a region, not an overlay area")]
-    [InlineData("import level2 @ levels\nfn main() { level2.run() }", "The memory block has no overlay area 'levels'")]
-    [InlineData("memory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay levels\n $7000..=$7FFF overlay levels\n}\nfn main() { }", "The overlay area 'levels' is declared twice")]
-    [InlineData("memory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay levels\n $7000..=$7FFF region levels\n}\nfn main() { }", "declared twice")]
-    [InlineData("memory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay levels\n $6800..=$7FFF reserved\n}\nfn main() { }", "overlaps")]
-    [InlineData("import level2 @ 5\nmemory {\n $0801..=$5FFF program\n $6000..=$6FFF overlay levels\n}\nfn main() { }", "the name of an overlay or bank area after '@'")]
-    public void Placement_errors(string main, string expected) => Assert.Contains(expected, Message(main));
+    [InlineData("import level2 @ nowhere\nfn main() { level2.run() }", Areas, "The build's map has no overlay area 'nowhere'")]
+    [InlineData("import level2 @ buf\nfn main() { level2.run() }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "regions": { "buf": "$6000..=$6FFF" } } }""", "'buf' is a region, not an overlay area")]
+    [InlineData("import level2 @ levels\nfn main() { level2.run() }", null, "The build's map has no overlay area 'levels'")]
+    [InlineData("fn main() { }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF", "levels": "$7000..=$7FFF" } } }""", "The field 'levels' is given twice in this object")]
+    [InlineData("fn main() { }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }, "regions": { "levels": "$7000..=$7FFF" } } }""", "declared twice")]
+    [InlineData("fn main() { }", """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }, "reserved": [ "$6800..=$7FFF" ] } }""", "overlaps")]
+    [InlineData("import level2 @ 5\nfn main() { }", Areas, "the name of an overlay or bank area after '@'")]
+    public void Placement_errors(string main, string? build, string expected) => Assert.Contains(expected, Message(main, build: build));
 
     [Fact]
     public void Only_the_main_file_places_modules_in_overlay_areas()
@@ -877,10 +835,6 @@ public class OverlayTests
         };
         var message = Message("""
             import level1
-            memory {
-                $0801..=$5FFF  program
-                $6000..=$6FFF  overlay levels
-            }
             fn main() { level1.go() }
             """, modules);
         Assert.Contains("Only the program's main file places modules in overlay areas", message);
@@ -1018,9 +972,9 @@ public class OverlayTests
             ["level1"] = "import level2\ndata other: [ptr u8; 1] = [addr(level2.SHARED)]\nfn peek() -> u8 using A {\n var p: ptr u8 = other[0]\n return p[1]\n}\n",
             ["level2"] = Level2 + "\ndata SHARED: [u8; 2] @ tables = [5, 6]\n",
         };
-        string main = Header.Replace("$6000..=$6FFF  overlay levels", "$6000..=$6FFF  overlay levels\n    $7000..=$70FF  region tables") +
-            "\nvar got: u8\nfn main() {\n load(1)\n got = level1.peek()\n}\n";
-        var result = With(modules, path => GrousyCompiler.Compile(main, new() { SourcePath = path }));
+        string main = Header + "\nvar got: u8\nfn main() {\n load(1)\n got = level1.peek()\n}\n";
+        var result = With(modules, path => Run.Compile(main, path, platform: Platform.C64,
+            build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }, "regions": { "tables": "$7000..=$70FF" } } }"""));
         Assert.Equal(0x7000, result.Symbols["level2.SHARED"]);
         var level1 = result.Overlays.Single(o => o.Name == "level1");
         int other = result.Symbols["level1.other"] - level1.LoadAddress;

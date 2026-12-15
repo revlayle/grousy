@@ -1,14 +1,8 @@
-// Sprite data placed at a fixed address (spec 8.4). The memory block reserves $2000-$2FFF,
+// Sprite data placed at a fixed address (spec 8.4). The build in grousy.json reserves $2000-$2FFF,
 // inside VIC bank 0, so the compiler puts no code or variables there; 'data ball @ $2000'
 // puts the 63 bytes of the shape there, and they are loaded with the program (the program
 // file covers $0801 to $203E, the gap filled with zeros). Sprite pointer 128 = $2000 / 64.
 import c64
-
-memory {
-    $2000..=$2FFF  reserved
-}
-
-default target c64
 
 const BLOCK = $2000 / 64
 

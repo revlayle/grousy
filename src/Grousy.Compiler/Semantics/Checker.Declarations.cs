@@ -20,7 +20,7 @@ internal sealed partial class Checker
     {
         if (_memoryState == 2 || !_module.IsMain) return;
         if (_memoryState == 1)
-            throw new CompileError(_module.Syntax.Memory!, "The memory block depends on itself: a constant it uses needs a variable placed in one of its regions.", "Give that constant a value that does not use the variable", "E0299");
+            throw new CompileError(_module.Syntax.Memory!, "The build's map depends on itself: a constant it uses needs a variable placed in one of its regions.", "Give that constant a value that does not use the variable", "E0299");
         _memoryState = 1;
         // After an error the default layout is kept, and the block is not evaluated again (spec 13).
         try { if (_module.Syntax.Memory is { } memory) _layout = EvaluateMemory(memory); }

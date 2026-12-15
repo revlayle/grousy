@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project-1.json",
+  "title": "Grousy project file (grousy.json), version 1",
+  "description": "What is built from a Grousy program (spec 12.4). The compiler reads only the version at the end of \"$schema\" and never fetches this file. Comments (// and /* */) are allowed in the file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["builds"],
+  "properties": {
+    "$schema": { "type": "string", "pattern": "project-1\\.json$", "description": "The address of this schema; its name ends in the format's version." },
+    "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the project is built." },
+    "default": { "type": "string", "description": "The build used where one is needed and none is named (grousy run, the language server's first target)." },
+    "warnings": { "$ref": "#/$defs/warnings" },
+    "builds": {
+      "type": "object",
+      "description": "Each build's name (letters, digits, - and _) to the build.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/build" }
+    }
+  },
+  "$defs": {
+    "warnings": { "enum": ["report", "off", "errors"], "description": "report (the default), off, or errors; --no-warnings and --warnings-as-errors override it." },
+    "range": { "type": "string", "description": "first..=last: two constant expressions, resolved at the main file's top level (\"$C000..=$CFFF\", \"player_api.CODE_FIRST..=$9FFF\")." },
+    "ranges": { "type": "array", "items": { "$ref": "#/$defs/range" } },
+    "named": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/range" },
+      "description": "Each name, written after '@' in the program, to its range."
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "main"],
+      "properties": {
+        "target": { "enum": ["c64", "atari", "apple2", "nes"], "description": "The machine." },
+        "main": { "type": "string", "description": "The main file, relative to the project file's folder." },
+        "variant": { "type": "string", "description": "A variant of the target; no platform has variants yet, so it is an error." },
+        "memory": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The build's memory map (spec 8.4), on top of the platform's.",
+          "properties": {
+            "program": { "$ref": "#/$defs/ranges", "description": "Areas for code, data and variables; they replace the platform's." },
+            "zeropage": { "$ref": "#/$defs/ranges", "description": "Zero-page areas; they replace the platform's." },
+            "reserved": { "$ref": "#/$defs/ranges", "description": "Ranges the program places nothing in." },
+            "regions": { "$ref": "#/$defs/named", "description": "Named ranges for variables placed with '@ name'." },
+            "volatile": { "$ref": "#/$defs/ranges", "description": "Ranges that change on their own (hardware)." },
+            "overlays": { "$ref": "#/$defs/named", "description": "Overlay areas, for 'import m @ name'." },
+            "banks": { "$ref": "#/$defs/named", "description": "Bank areas of a banked cartridge, for 'import m @ name[n]'." },
+            "chr": { "$ref": "#/$defs/named", "description": "The NES's CHR ROM, for 'data tiles @ name'." }
+          }
+        },
+        "cartridge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["board"],
+          "description": "The cartridge board; required on the NES.",
+          "properties": {
+            "board": { "type": "string", "description": "The board: nrom, uxrom or mmc1 on the NES." },
+            "options": { "type": "array", "items": { "type": "string" }, "description": "The board's options, such as its mirroring: vertical or horizontal." }
+          }
+        },
+        "output": { "type": "string", "pattern": "^[^/\\\\:.]+$", "description": "The name of the build's files, without a folder or an extension; by default the main file's." },
+        "warnings": { "$ref": "#/$defs/warnings" },
+        "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the build starts." }
+      }
+    }
+  }
+}

@@ -21,8 +21,9 @@ internal sealed record SignatureInfo(string Label, IReadOnlyList<(int Start, int
 /// Hover, go to definition and signature help (spec 13, M28b). The name under the cursor is read from the file's
 /// current text, and found in a checked version of its program, by name: the latest when it found no error, else the
 /// last that did, "where the name is still in it". So a file with an error still answers for what it had.
+/// <paramref name="placements"/> are the build's names a program writes after <c>@</c> (spec 13).
 /// </summary>
-internal sealed partial class Navigator(Module module, IReadOnlyList<Module> modules, string text, string path)
+internal sealed partial class Navigator(Module module, IReadOnlyList<Module> modules, string text, string path, IReadOnlyList<Placement>? placements = null)
 {
     private readonly List<Token> _tokens = Lexer.Tokenize(text, path, report: _ => { });
 
@@ -32,6 +33,9 @@ internal sealed partial class Navigator(Module module, IReadOnlyList<Module> mod
         int i = TokenAt(line, column);
         if (i < 0) return null;
         var name = _tokens[i];
+        // '@ name': a region, overlay, bank or chr of the build's map.
+        if (i > 0 && _tokens[i - 1].Kind == TokenKind.At && placements?.FirstOrDefault(pl => pl.Name == name.Text) is { } placement)
+            return OfPlacement(placement);
         // import name: the module.
         if (i > 0 && _tokens[i - 1].Kind == TokenKind.Import)
             return module.Imports.TryGetValue(name.Text, out var imported) ? OfModule(imported) : null;
@@ -41,6 +45,13 @@ internal sealed partial class Navigator(Module module, IReadOnlyList<Module> mod
         var chain = Chain(i);
         return chain is null ? null : Resolve(chain, name.Start);
     }
+
+    /// <summary>The name at the place, or null when there is none.</summary>
+    public string? NameAt(int line, int column) => TokenAt(line, column) is var i and >= 0 ? _tokens[i].Text : null;
+
+    /// <summary>Hover and go to definition of a placement name: its kind and range, at its place in the project file.</summary>
+    private static Declared OfPlacement(Placement p) =>
+        new($"```grousy\n@ {p.Name}\n```\n{p.Kind}, {p.Range}", p.Pos.File, p.Pos, p.Pos with { Column = p.Pos.Column + p.Range.Length + 2 });
 
     /// <summary>The function whose call the cursor is in, and the parameter it is at; null outside a call.</summary>
     public (SignatureInfo Signature, int Active)? Signature(int line, int column)

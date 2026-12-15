@@ -8,7 +8,8 @@ public class AlignTests
     private static string Message(string source) =>
         Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source)).Description;
 
-    private static CompileError Error(string source) => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source));
+    private static CompileError Error(string source, string? build = null) =>
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Platform.C64, build) }));
 
     [Trait("Platform", "c64")]
     [Theory]
@@ -151,13 +152,12 @@ public class AlignTests
         // In RAM, copied from ROM by the startup code (spec 12.2); the report counted its padding only in
         // the zeroed, noinit and frame blocks, and crashed (R8, the suite on every platform).
         var r = Run.Program("""
-            memory { cartridge nrom vertical }
             var before: [u8; 3]
             var level: [u8; 3] @ align(256) = [1, 2, 3]
             var next: [u8; 2] @ align(256) = [4, 5]
             var x: u8
             fn main() { before[0] = 1; level[1] += 5; x = level[1] + next[1] }
-            """, platform: Platform.Nes);
+            """, platform: Platform.Nes, build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] } }""");
         int at = r.Address("level"), second = r.Address("next");
         Assert.Equal(0, at % 256);
         Assert.Equal(0, second % 256);
@@ -188,14 +188,16 @@ public class AlignTests
     public void Aligned_data_in_a_program_area_of_the_memory_block()
     {
         var r = Run.Program("""
-            memory {
-                $0801..=$0FFF program
-                $4000..=$4FFF program
-            }
             data CHARS: [u8; 2000] @ align(2048) = [7 for i in 0..2000]
             var x: u8
             var p: ptr u8
             fn main() { p = addr(CHARS); x = p[0] }
+            """, build: """
+            {
+                "memory": {
+                    "program": [ "$0801..=$0FFF", "$4000..=$4FFF" ]
+                }
+            }
             """);
         Assert.Equal(0x4000, r.Address("CHARS"));
         Assert.Equal(7, r.U8("x"));
@@ -223,15 +225,15 @@ public class AlignTests
             """;
         var main = """
             import level1 @ levels
-            memory {
-                $0801..=$5FFF  program
-                $6001..=$6FFF  overlay levels
-            }
             var r: u8
             fn main() { r = level1.run() }
             """;
         var result = With(new Dictionary<string, string> { ["main"] = main, ["level1"] = level },
-            path => GrousyCompiler.Compile(File.ReadAllText(path), new() { SourcePath = path }));
+            path => GrousyCompiler.Compile(File.ReadAllText(path), new()
+            {
+                SourcePath = path,
+                Build = TestTarget.Build("", Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6001..=$6FFF" } } }""", path),
+            }));
         var overlay = result.Overlays.Single();
         int tiles = result.Symbols["level1.TILES"], map = result.Symbols["level1.map"];
         Assert.Equal(0, tiles % 64);
@@ -309,22 +311,20 @@ public class AlignTests
     {
         // 1500 bytes fit in the 2 KB area, but not from a multiple of $800 after the program's code.
         var e = Error("""
-            memory { $0801..=$0FFF program }
             noinit var buf: [u8; 1500] @ align(2048)
             var p: ptr u8
             fn main() { p = addr(buf); p[0] = 1 }
-            """);
-        Expect.Message(e, 2, 8, "The variables after the program (1500 bytes) must start where 'buf' is at a multiple of $800, and no program area has room for them there. Make a program area larger, or use a smaller alignment");
+            """, build: """{ "memory": { "program": [ "$0801..=$0FFF" ] } }""");
+        Expect.Message(e, 1, 8, "The variables after the program (1500 bytes) must start where 'buf' is at a multiple of $800, and no program area has room for them there. Make a program area larger, or use a smaller alignment");
     }
 
     [Fact]
     public void Aligned_data_that_fits_nowhere_is_an_error()
     {
         var e = Error("""
-            memory { $0801..=$0FFF program }
             data BIG: [u8; 1500] @ align(1024) = [0 for i in 0..1500]
             fn main() { }
-            """);
+            """, build: """{ "memory": { "program": [ "$0801..=$0FFF" ] } }""");
         Expect.Message(e, 1, 1, "'BIG' needs 2503 bytes, and no program area has room for them in one piece (code is never split across areas). Areas: $0801-$0FFF: 20 of 2047 bytes used (startup, main). Make an area larger, or split the code into smaller functions");
     }
 
@@ -372,7 +372,7 @@ public class AlignTests
     [Theory]
     [InlineData("var x: u8 @ zp align(2)")]
     [InlineData("var x: u8 @ $C000 align(2)")]
-    [InlineData("memory { $C000..=$CFFF region buffers }\nvar x: u8 @ buffers align(2)")]
+    [InlineData("var x: u8 @ buffers align(2)")]
     [InlineData("var x: u8 @ align(2) zp")]
     [InlineData("var x: u8 @ align(2) buffers")]
     public void Align_with_another_location_is_an_error(string declaration)

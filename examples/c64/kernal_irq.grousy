@@ -11,8 +11,6 @@
 import c64
 import io
 
-default target c64
-
 const SPLIT = 150
 const TOP = 20
 

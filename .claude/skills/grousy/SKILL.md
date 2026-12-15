@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Grousy, a small languag
 
 Grousy is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one, or the main file names its own with a line `default target nes` (`--target` overrides it). The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one, or a project file names it (below). The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -39,6 +39,7 @@ user where the compiler is. The standard library is in `lib/` next to it.
 | Command | What it does |
 |---|---|
 | `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report |
+| `grousy grousy.json [build...]` | build the builds of a project file (all, or those named, or with `--target` those for that machine); `grousy game.grousy` builds the build of the nearest `grousy.json` whose main file it is, and `grousy run`, `--check` and `grousy bench` use it too. A build is `"name": { "target": "c64", "main": "game.grousy" }`, with `"memory"`, `"cartridge"` (the NES's board) and `"output"` when needed |
 | `grousy --json --target c64 game.grousy` | the same, with the result and every error and warning as JSON: `file`, `line`, `column`, `severity`, `message`, `suggestion` |
 | `grousy --check --target c64 game.grousy` | check only: the errors and warnings of the checks (names, types, constants, calls), with `--json` too, and no files written; faster than a build, but errors only a build finds (memory full, an overlay too big) are not reported |
 | `grousy run --target c64 game.grousy` | compile and run in the built-in emulator until `main` returns; `--dump name` shows a variable, `--screen` the screen as text, `--profile` the cycles of each function and source line; `--set '$DC00=$7B'` writes a byte before the run |
@@ -72,8 +73,8 @@ block that ProDOS loads and starts at `$2000`) and `game.sym` (AppleWin symbols)
 prefix are `apple2` codes: ASCII with the high bit set (`'A'` is `$C1`, `'\n'` is `$8D`), which COUT
 prints and text screen memory shows as normal text; `$00`-`$3F` in screen memory are inverse. The default layout
 puts the program at `$2000`, on hi-res page 1, so a program that draws hi-res graphics needs a
-`memory` block that keeps it off the pages it draws on (`$0800..=$1FFF program` and
-`$6000..=$BEFF program`); the startup code copies each area from the file to its place, and the
+build in `grousy.json` whose `"memory"` keeps it off the pages it draws on (`"program": [ "$0800..=$1FFF",
+"$6000..=$BEFF" ]`, see `apple2.md`); the startup code copies each area from the file to its place, and the
 report says which. The file stays at `$2000` after that, so clear page 1 before drawing on it. Zero
 page is `$50-$FF`, then `$00-$1F`. `grousy run` has stand-ins for COUT (`apple2.put` and
 `apple2.print`), HOME, the MLI's CLOSE and QUIT (`apple2.exit()` ends the run), and for reading the
@@ -88,15 +89,15 @@ the labels.
 
 For the NES, `grousy --target nes game.grousy` writes `game.nes` (an iNES cartridge image) and
 `game.mlb` (Mesen labels, which Mesen loads with the image). Every NES program is a cartridge, so its
-main file has a `memory` block that names the board and its mirroring: `cartridge nrom vertical`
-(16 or 32 KB, chosen by the program's size; tiles in CHR ROM, declared as `$0000..=$1FFF chr tiles`
-and filled with `data font: [u8; _] @ tiles = ...` or `@ tiles + $1000`; code may use only
-`addr(font)`, a PPU address, and `len(font)`), or `cartridge uxrom vertical` with
-`$8000..=$BFFF bank levels` (16 KB banks; `import level1 @ levels[0]` puts a module's code and data
+build in `grousy.json` names the board and its mirroring: `"cartridge": { "board": "nrom", "options": [ "vertical" ] }`
+(16 or 32 KB, chosen by the program's size; tiles in CHR ROM, declared in the build's map as
+`"memory": { "chr": { "tiles": "$0000..=$1FFF" } }` and filled with `data font: [u8; _] @ tiles = ...` or
+`@ tiles + $1000`; code may use only `addr(font)`, a PPU address, and `len(font)`), or the board `uxrom` with
+`"banks": { "levels": "$8000..=$BFFF" }` (16 KB banks; `import level1 @ levels[0]` puts a module's code and data
 in bank 0, modules with the same number share a bank, and `uxrom.select(n)` from `import uxrom`
 shows bank n; the resident program is in the fixed bank at `$C000`, tiles are ordinary `data` that
 `nes.ppu_copy` copies to CHR RAM). When the variables do not fit in the NES's RAM, use
-`cartridge mmc1 vertical`: UxROM's layout, where a module may use 16,368 bytes of a bank, plus 8 KB of
+the board `mmc1`: UxROM's layout, where a module may use 16,368 bytes of a bank, plus 8 KB of
 RAM at `$6000-$7FFF`. The compiler fills `$0200-$07FF` first, then that RAM; each variable goes
 whole in one of them, and all locals go together in one. Its `mmc1.select(n)` (`import mmc1`) is a
 compile error where an interrupt handler reaches it: select banks in `main` only. Calls and data uses between two banks are errors; a bank

@@ -11,8 +11,11 @@ namespace Grousy.Compiler.Tests;
 /// </summary>
 public class NesMmc1Tests : TempFolderTest
 {
-    private const string Memory = "memory {\n    cartridge mmc1 vertical\n}\n";
-    private const string Banks = "memory {\n    cartridge mmc1 vertical\n    $8000..=$BFFF bank levels\n}\n";
+    /// <summary>A build on MMC1 (spec 12.4), with no bank area unless <paramref name="banks"/>.</summary>
+    private static string Mmc1(string mirroring = "vertical", bool banks = false) =>
+        $$"""{ "cartridge": { "board": "mmc1", "options": [ "{{mirroring}}" ] }{{(banks ? ", \"memory\": { \"banks\": { \"levels\": \"$8000..=$BFFF\" } }" : "")}} }""";
+
+    private static readonly string Banks = Mmc1(banks: true);
 
     private string Write(string name, string source)
     {
@@ -21,24 +24,23 @@ public class NesMmc1Tests : TempFolderTest
         return path;
     }
 
-    private static CompileResult Compile(string source, string? path = null) => GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, SourcePath = path });
+    /// <param name="build">The build's description; MMC1 with vertical mirroring if null.</param>
+    private static CompileResult Compile(string source, string? path = null, string? build = null) =>
+        GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, SourcePath = path, Build = TestTarget.Build(source, Platform.Nes, build ?? Mmc1(), path) });
 
-    private static Run RunNes(string source, string? path = null) => Run.Program(source, platform: Platform.Nes, sourcePath: path);
+    private static Run RunNes(string source, string? path = null, string? build = null) =>
+        Run.Program(source, platform: Platform.Nes, sourcePath: path, build: build ?? Mmc1());
 
-    private static CompileError Error(string source, string? path = null) => Assert.Throws<CompileError>(() => Compile(source, path));
+    private static CompileError Error(string source, string? path = null, string? build = null) => Assert.Throws<CompileError>(() => Compile(source, path, build));
 
-    private string WriteTwoBanks(string mirroring = "vertical")
+    private string WriteTwoBanks()
     {
         Write("level1", "data MARK: [u8; 3] = [10, 20, 30]\nfn run() -> u8 using A { return MARK[1] + 6 }\n");
         Write("level2", "data MARK: [u8; 2] = [100, 7]\nfn run() -> u8 using A { return MARK[1] + 40 }\n");
-        return $$"""
+        return """
             import mmc1
             import level1 @ levels[0]
             import level2 @ levels[4]
-            memory {
-                cartridge mmc1 {{mirroring}}
-                $8000..=$BFFF bank levels
-            }
             var map: [u8; 2000]
             var a: u8
             var b: u8
@@ -62,7 +64,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Code_in_two_banks_and_variables_past_0800_run()
     {
         var main = WriteTwoBanks();
-        var r = RunNes(main, Write("main", main));
+        var r = RunNes(main, Write("main", main), build: Banks);
         Assert.Equal(26, r.U8("a"));
         Assert.Equal(47, r.U8("b"));
         Assert.Equal(47, r.U8("c"));
@@ -77,7 +79,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Every_bank_ends_with_the_reset_stub_and_vectors_to_it()
     {
         var main = WriteTwoBanks();
-        var r = Compile(main, Write("main", main));
+        var r = Compile(main, Write("main", main), build: Banks);
         Assert.Equal(8, r.File[4]);             // banks 0 to 4 and the fixed one: 6, so 8
         Assert.Equal(0, r.File[5]);             // CHR RAM
         Assert.Equal(0x11, r.File[6]);          // mapper 1, vertical mirroring
@@ -103,13 +105,13 @@ public class NesMmc1Tests : TempFolderTest
     public void The_programs_vectors_are_only_in_the_fixed_bank()
     {
         Write("level1", "fn run() { }\n");
-        var main = "import level1 @ levels[0]\n" + Banks + """
+        var main = "import level1 @ levels[0]\n" + """
             var frames: u8
             interrupt fn frame() { frames += 1 }
             data nmi: u16 @ $FFFA = addr(frame)
             fn main() { }
             """;
-        var r = Compile(main, Write("main", main));
+        var r = Compile(main, Write("main", main), build: Banks);
         int frame = r.Symbols["frame"];
         Assert.Equal([(byte)frame, (byte)(frame >> 8), 0xF0, 0xFF, 0xF9, 0xFF], r.File[^6..]);
         Assert.Equal([0xF9, 0xFF, 0xF0, 0xFF, 0xF9, 0xFF], r.File[(16 + 0x3FFA)..(16 + 0x4000)]);
@@ -122,8 +124,8 @@ public class NesMmc1Tests : TempFolderTest
     public void The_size_follows_the_highest_bank(int bank, int banks)
     {
         Write("level1", "fn run() -> u8 using A { return 9 }\n");
-        var main = $"import mmc1\nimport level1 @ levels[{bank}]\n" + Banks + $"var a: u8\nfn main() {{\n    mmc1.select({bank})\n    a = level1.run()\n}}\n";
-        var r = RunNes(main, Write("main", main));
+        var main = $"import mmc1\nimport level1 @ levels[{bank}]\n" + $"var a: u8\nfn main() {{\n    mmc1.select({bank})\n    a = level1.run()\n}}\n";
+        var r = RunNes(main, Write("main", main), build: Banks);
         Assert.Equal(9, r.U8("a"));
         Assert.Equal(bank, r.Nes!.SelectedBank);
         Assert.Equal(banks, r.Result.File[4]);
@@ -133,7 +135,7 @@ public class NesMmc1Tests : TempFolderTest
     [Fact]
     public void Without_banks_the_image_is_one_bank()
     {
-        var r = RunNes(Memory + "var x: u8\nfn main() { x = 3 }");
+        var r = RunNes("var x: u8\nfn main() { x = 3 }");
         Assert.Equal(3, r.U8("x"));
         Assert.Equal(1, r.Result.File[4]);
     }
@@ -144,7 +146,7 @@ public class NesMmc1Tests : TempFolderTest
     [InlineData("horizontal", "lda #$0F", 0x10, 0x2000, 0x2000)]
     public void The_startup_code_sets_the_board_up(string mirroring, string control, int header, int first, int second)
     {
-        var r = RunNes($"memory {{\n    cartridge mmc1 {mirroring}\n}}\nvar x: u8\nfn main() {{ x = 1 }}");
+        var r = RunNes("var x: u8\nfn main() { x = 1 }", build: Mmc1(mirroring));
         Assert.Equal(header, r.Result.File[6]);
         Assert.Equal((first, second), (r.Nes!.Map(0x2000), r.Nes.Map(0x2400)));
         Assert.Equal(0, r.Nes.SelectedBank);
@@ -163,7 +165,7 @@ public class NesMmc1Tests : TempFolderTest
     [Fact]
     public void The_startup_code_clears_both_memories_and_its_pointer()
     {
-        var r = RunNes(Memory + "fn main() { }");
+        var r = RunNes("fn main() { }");
         Assert.All(r.Ram.Bytes[0x6000..0x8000], b => Assert.Equal(0, b));
         Assert.All(r.Ram.Bytes[..0x0100], b => Assert.Equal(0, b));
         Assert.All(r.Ram.Bytes[0x0200..0x0800], b => Assert.Equal(0, b));
@@ -172,7 +174,7 @@ public class NesMmc1Tests : TempFolderTest
     [Fact]
     public void The_nmi_and_the_ppu_work_as_on_the_other_boards()
     {
-        var r = RunNes("import nes\n" + Memory + """
+        var r = RunNes("import nes\n" + """
             interrupt fn frame() { nes.vblank() }
             data nmi_vector: u16 @ $FFFA = addr(frame)
             data TILES: [u8; 16] = [i + 1 for i in 0..16]
@@ -230,10 +232,6 @@ public class NesMmc1Tests : TempFolderTest
             import mmc1
             import trash @ levels[0]
             import other @ levels[1]
-            memory {
-                cartridge mmc1 horizontal
-                $8000..=$BFFF bank levels
-            }
             var big: [u8; 1537]
             var runs: u8
             var cleared: u8
@@ -253,7 +251,7 @@ public class NesMmc1Tests : TempFolderTest
             }
             """;
         Write("other", "data MARK: [u8; 4] = [1, 2, 3, 4]\n");
-        var r = RunNes(main, Write("main", main));
+        var r = RunNes(main, Write("main", main), Mmc1("horizontal", banks: true));
         Assert.Equal((3, 0, 99), (r.U8("runs"), r.U8("cleared"), r.U8("big", 1536)));
         Assert.Equal(4, r.Result.File[4]);      // bank 1 is not the fixed one
         Assert.Equal((0x2000, 0x2400), (r.Nes!.Map(0x2400), r.Nes.Map(0x2800)));
@@ -264,7 +262,7 @@ public class NesMmc1Tests : TempFolderTest
     {
         // The done-when example of MMC1: code in two banks, and 3,840 bytes of variables past $0800.
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Nes));
         Assert.InRange(program.Symbols["cavegen.make"], 0x8000, 0xBFEF);
         Assert.InRange(program.Symbols["cavedraw.draw"], 0x8000, 0xBFEF);
         int cells = program.Symbols["cavemap.cells"];
@@ -288,7 +286,7 @@ public class NesMmc1Tests : TempFolderTest
         // that the caves are ready at different times in the frame.
         const int caves = 9, every = 150;
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes);
+        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes, build: TestTarget.BuildOf(path));
         int make = program.Symbols["cavegen.make"], select = program.Symbols["mmc1.select"], setAddress = program.Symbols["nes.ppu_address"];
         int made = 0;
         bool delay = false;
@@ -319,7 +317,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Variables_fill_the_nes_ram_then_the_boards()
     {
         // In order, each where it still fits: a and c in the NES's RAM, b after them in the board's.
-        var r = Compile(Memory + "var a: [u8; 1000]\nvar b: [u8; 600]\nvar c: [u8; 500]\nfn main() { }");
+        var r = Compile("var a: [u8; 1000]\nvar b: [u8; 600]\nvar c: [u8; 500]\nfn main() { }");
         Assert.InRange(r.Symbols["a"], 0x0200, 0x07FF);
         Assert.InRange(r.Symbols["c"], 0x0200, 0x07FF);
         Assert.Equal(0x6000, r.Symbols["b"]);
@@ -333,12 +331,12 @@ public class NesMmc1Tests : TempFolderTest
     [InlineData(1537, 0x6000)]
     [InlineData(8192, 0x6000)]
     public void A_variable_goes_in_the_nes_ram_if_it_fits(int size, int address) =>
-        Assert.Equal(address, Compile(Memory + $"var a: [u8; {size}]\nfn main() {{ }}").Symbols["a"]);
+        Assert.Equal(address, Compile($"var a: [u8; {size}]\nfn main() {{ }}").Symbols["a"]);
 
     [Fact]
     public void Both_memories_can_be_full()
     {
-        var r = Compile(Memory + "var a: [u8; 8192]\nvar b: [u8; 1536]\nfn main() { }");
+        var r = Compile("var a: [u8; 8192]\nvar b: [u8; 1536]\nfn main() { }");
         Assert.Equal((0x6000, 0x0200), (r.Symbols["a"], r.Symbols["b"]));
         Assert.Contains("up to $07FF", r.Report);
         Assert.Contains("up to $7FFF", r.Report);
@@ -350,7 +348,7 @@ public class NesMmc1Tests : TempFolderTest
     [InlineData("var a: [u8; 1536]\nvar b: [u8; 8000]\nvar c: [u8; 200] @ align(256)\n", 8200)]     // the alignment changes nothing
     public void Running_out_of_both_memories_is_an_error(string variables, int rest)
     {
-        var e = Error(Memory + variables + "fn main() { }");
+        var e = Error(variables + "fn main() { }");
         Assert.StartsWith($"The variables that do not fit in $0200-$07FF need {rest} bytes, but the board's RAM, $6000-$7FFF (8192 bytes), has room for 8192. Make arrays smaller", e.Description);
     }
 
@@ -358,7 +356,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Initial_values_are_copied_to_both_memories()
     {
         // 300 values in the board's RAM: one whole page and a rest. The addresses in them are filled in.
-        var r = RunNes(Memory + """
+        var r = RunNes("""
             var first: [u8; 4] = [1, 2, 3, 4]
             var big: [u8; 1500]
             var small: [u8; 40]
@@ -386,7 +384,7 @@ public class NesMmc1Tests : TempFolderTest
     [Fact]
     public void Aligned_noinit_and_indexed_variables_keep_their_rules_in_both_memories()
     {
-        var source = Memory + """
+        var source = """
             var fill: [u8; 1300]
             noinit var buffer: [u8; 256] @ align(256)
             var table: [u8; 200]
@@ -403,7 +401,7 @@ public class NesMmc1Tests : TempFolderTest
                 for i in 0..100 { sum += other[i] }
             }
             """;
-        var r = Run.Program(source, platform: Platform.Nes);
+        var r = Run.Program(source, platform: Platform.Nes, build: Mmc1());
         Assert.Equal((byte)(Enumerable.Range(0, 100).Sum() + 200), r.U8("sum"));
         Assert.Equal(0, r.Address("buffer") & 0xFF);
         Assert.Equal(0, r.Address("page") & 0x7F);
@@ -418,7 +416,7 @@ public class NesMmc1Tests : TempFolderTest
     {
         // Seven arrays of 200 bytes are 1,400 of the NES RAM's 1,536. Indexed, each takes a page of its own (F12), so
         // only six fit and the last is in the board's RAM. Without indexed reads, all seven fit.
-        static string Source(string main) => Memory + $$"""
+        static string Source(string main) => $$"""
             {{string.Join("\n", "abcdefg".Select(v => $"var {v}: [u8; 200]"))}}
             var s: u8
             fn main() { {{main}} }
@@ -435,7 +433,7 @@ public class NesMmc1Tests : TempFolderTest
     {
         // 38 pages (6 and 32) hold one array of 200 bytes each; one after another, all 39 fit.
         var names = Enumerable.Range(0, 39).Select(i => $"v{i}").ToList();
-        var r = RunNes(Memory + $$"""
+        var r = RunNes($$"""
             {{string.Join("\n", names.Select(v => $"var {v}: [u8; 200]"))}}
             var s: u8
             fn main() {
@@ -463,7 +461,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Frames_go_in_the_nes_ram_or_when_they_do_not_fit_in_the_boards()
     {
         // One local array for each letter, each 256 bytes.
-        static string Source(string locals) => Memory + $$"""
+        static string Source(string locals) => $$"""
             var big: [u8; 1500]
             var got: u8
             fn work(n: u8) -> u8 {
@@ -491,7 +489,7 @@ public class NesMmc1Tests : TempFolderTest
     public void A_jump_vector_in_the_boards_ram_does_not_end_a_page()
     {
         // The vector would be at $60FF: the block moves by a byte, as in the NES's RAM.
-        var r = RunNes(Memory + """
+        var r = RunNes("""
             var fill: [u8; 1536]
             var before: [u8; 255]
             var vector: [u8; 2]
@@ -513,12 +511,6 @@ public class NesMmc1Tests : TempFolderTest
     public void Regions_and_reserved_ranges_may_be_in_the_boards_ram()
     {
         var r = RunNes("""
-            memory {
-                cartridge mmc1 vertical
-                $0200..=$07FF reserved
-                $6000..=$60FF region low
-                $7000..=$77FF reserved
-            }
             var a: [u8; 4] @ low
             var b: [u8; 2000]
             var got: u8
@@ -526,13 +518,13 @@ public class NesMmc1Tests : TempFolderTest
                 got = a[3]
                 a[0] = 5
             }
-            """);
+            """, build: """{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF", "$7000..=$77FF" ], "regions": { "low": "$6000..=$60FF" } } }""");
         Assert.Equal(0x6000, r.Address("a"));
         Assert.Equal(5, r.U8("a"));
         Assert.Equal(0, r.U8("got"));               // cleared with the rest
         Assert.Equal(0x6100, r.Address("b"));       // all of the NES's RAM is reserved
         // One block in each memory, in the first part with room.
-        var e = Error("memory {\n    cartridge mmc1 vertical\n    $7000..=$77FF reserved\n}\nvar a: [u8; 4097]\nfn main() { }");
+        var e = Error("var a: [u8; 4097]\nfn main() { }", build: """{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$7000..=$77FF" ] } }""");
         Assert.StartsWith("The variables that do not fit in $0200-$07FF need 4097 bytes, but the board's RAM, $6000-$6FFF, $7800-$7FFF (6144 bytes), has room for 4096.", e.Description);
     }
 
@@ -542,7 +534,7 @@ public class NesMmc1Tests : TempFolderTest
     [Fact]
     public void Select_is_five_writes()
     {
-        var r = Compile("import mmc1\n" + Memory + "fn main() { mmc1.select(0) }");
+        var r = Compile("import mmc1\n" + "fn main() { mmc1.select(0) }");
         Assert.Equal("sta $E000|lsr a|sta $E000|lsr a|sta $E000|lsr a|sta $E000|lsr a|sta $E000|rts", Listing.Code(r, "mmc1.select"));
     }
 
@@ -553,11 +545,6 @@ public class NesMmc1Tests : TempFolderTest
         var main = """
             import mmc1
             import last @ levels[14]
-            memory {
-                cartridge mmc1 vertical
-                $8000..=$BFFF bank levels
-                $6000..=$60FF region work
-            }
             var probe: [u8; 30] @ work
             noinit var seen: [u8; 15]
             fn main() {
@@ -570,7 +557,8 @@ public class NesMmc1Tests : TempFolderTest
                 probe[20] = last.mark()
             }
             """;
-        var r = RunNes(main, Write("main", main));
+        var r = RunNes(main, Write("main", main),
+            """{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFFF" }, "regions": { "work": "$6000..=$60FF" } } }""");
         Assert.Equal(Enumerable.Range(1, 15).Select(n => (byte)n), r.Ram.Bytes[r.Address("seen")..][..15]);
         Assert.Equal(14, r.U8("probe", 20));
         Assert.Equal(14, r.Nes!.SelectedBank);
@@ -590,9 +578,9 @@ public class NesMmc1Tests : TempFolderTest
     [InlineData("interrupt fn frame() { }\ninterrupt fn other() { mmc1.select(0) }\n", "other", "other -> mmc1.select")]
     public void Selecting_a_bank_from_an_interrupt_handler_is_an_error(string handler, string name, string path)
     {
-        var e = Error("import mmc1\n" + Memory + handler + Tail);
+        var e = Error("import mmc1\n" + handler + Tail);
         Assert.Equal($"The interrupt handler '{name}' reaches 'mmc1.select' ({path}), and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only", e.Description);
-        Assert.Equal(name == "other" ? 6 : 5, e.Pos.Line);
+        Assert.Equal(name == "other" ? 3 : 2, e.Pos.Line);
         Assert.Equal("Select banks in main only", Diagnostic.From(e, "main.grousy").Suggestion);
     }
 
@@ -600,7 +588,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Selecting_a_bank_from_an_irq_handler_or_a_modules_handler_is_an_error()
     {
         Write("music", "import mmc1\ninterrupt fn play() { mmc1.select(3) }\n");
-        var main = "import music\n" + Memory + "data irq: u16 @ $FFFE = addr(music.play)\nfn main() { }\n";
+        var main = "import music\n" + "data irq: u16 @ $FFFE = addr(music.play)\nfn main() { }\n";
         var e = Error(main, Write("main", main));
         Assert.StartsWith("The interrupt handler 'music.play' reaches 'mmc1.select' (music.play -> mmc1.select), ", e.Description);
         Assert.Equal((2, "music.grousy"), (e.Pos.Line, Path.GetFileName(e.Pos.File)));
@@ -615,16 +603,16 @@ public class NesMmc1Tests : TempFolderTest
     {
         string message = $"The vector '{name}' names 'mmc1.select', and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only";
         var declarations = "interrupt fn frame() { }\n" + vectors + "\n";
-        var main = "import mmc1\n" + Memory + declarations + "fn main() { mmc1.select(1) }\n";
+        var main = "import mmc1\n" + declarations + "fn main() { mmc1.select(1) }\n";
         var path = Write("main", main);
         var e = Error(main, path);
-        Expect.Message(e, line + 3, 1, message);
+        Expect.Message(e, line, 1, message);
         Assert.NotEqual("mmc1.grousy", Path.GetFileName(e.Pos.File));
         Assert.Equal("Select banks in main only", Diagnostic.From(e, path).Suggestion);
 
         // The vector may be in a module of the program: the name is still the one its data line declares.
         Write("music", "import mmc1\n" + declarations);
-        main = "import music\n" + Memory + "fn main() { }\n";
+        main = "import music\n" + "fn main() { }\n";
         e = Error(main, Write("main", main));
         Expect.Message(e, line, 1, message);
         Assert.Equal("music.grousy", Path.GetFileName(e.Pos.File));
@@ -634,7 +622,7 @@ public class NesMmc1Tests : TempFolderTest
     public void Main_selects_banks_while_a_handler_runs()
     {
         // The NMIs come at all places in the switches, and the handler uses the board's RAM.
-        var r = RunNes("import mmc1\nimport nes\n" + Memory + """
+        var r = RunNes("import mmc1\nimport nes\n" + """
             var big: [u8; 1536]
             var count: [u8; 2]
             var n: u16
@@ -658,18 +646,18 @@ public class NesMmc1Tests : TempFolderTest
     // ---------- Errors ----------
 
     [Theory]
-    [InlineData("cartridge mmc1", "The startup code sets the mirroring of the board 'mmc1', which the line must name. Write 'cartridge mmc1 vertical' or 'cartridge mmc1 horizontal'", 2, 15)]
-    [InlineData("cartridge mmc1 battery", "The board 'mmc1' has no option 'battery'. Use one of: vertical, horizontal", 2, 20)]
-    [InlineData("cartridge mmc1 vertical\n    $0000..=$1FFF chr tiles", "The board 'mmc1' has CHR RAM, empty at power-on, not CHR ROM. Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $8000..=$BFEF bank levels", "The board 'mmc1' switches banks at $8000-$BFFF, not at $8000-$BFEF. Write '$8000..=$BFFF bank levels'", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $6000..=$7FFF program", "A 'program' line has no meaning on the NES: the board 'mmc1' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF and $6000-$7FFF. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $6000..=$7FFF overlay lv", "A cartridge has no disk to load an overlay from. Remove the line, and place modules in banks: '$8000..=$BFFF bank lv' and 'import m @ lv[0]'", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $5000..=$5FFF overlay lv", "A cartridge has no disk to load an overlay from, and the board 'mmc1' no RAM at $5000-$5FFF to load it into. Remove the line, and place modules in banks: '$8000..=$BFFF bank lv' and 'import m @ lv[0]'", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $5F00..=$60FF region r", "A region must lie in RAM, $0000-$07FF, or in the board's RAM, $6000-$7FFF; $5F00-$60FF does not. Use addresses in one of them", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $7F00..=$80FF reserved", "A reserved range must lie in RAM, $0000-$07FF, or in the board's RAM, $6000-$7FFF, or in the board's ROM, $8000-$FFFF; $7F00-$80FF does not. Use addresses in one of them", 3, 19)]
-    [InlineData("cartridge mmc1 vertical\n    $0200..=$07FF reserved\n    $6000..=$7FFF reserved", "No RAM is left for variables: the block's ranges cover all of $0200-$07FF, $6000-$7FFF. Leave room for the variables", 1, 1)]
-    public void Memory_block_errors(string lines, string message, int line, int column) =>
-        Expect.Error(() => Compile($"memory {{\n    {lines}\n}}\nfn main() {{ }}"), line, column, message);
+    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The startup code sets the mirroring of the board 'mmc1', which the build's options must name. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "battery" ] } }""", "The board 'mmc1' has no option 'battery'. Use one of: vertical, horizontal", 1, 48)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'mmc1' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 94)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFEF" } } }""", "The board 'mmc1' switches banks at $8000-$BFFF, not at $8000-$BFEF. Write '$8000..=$BFFF bank levels'", 1, 97)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "program": [ "$6000..=$7FFF" ] } }""", "A \"program\" range has no meaning on the NES: the board 'mmc1' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF and $6000-$7FFF. Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", 1, 89)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""", "A cartridge has no disk to load an overlay from. Remove the range, and place modules in banks: \"banks\": { \"lv\": \"$8000..=$BFFF\" } and 'import m @ lv[0]'", 1, 96)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$5000..=$5FFF" } } }""", "A cartridge has no disk to load an overlay from, and the board 'mmc1' no RAM at $5000-$5FFF to load it into. Remove the range, and place modules in banks: \"banks\": { \"lv\": \"$8000..=$BFFF\" } and 'import m @ lv[0]'", 1, 96)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "regions": { "r": "$5F00..=$60FF" } } }""", "A region must lie in RAM, $0000-$07FF, or in the board's RAM, $6000-$7FFF; $5F00-$60FF does not. Use addresses in one of them", 1, 94)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$7F00..=$80FF" ] } }""", "A reserved range must lie in RAM, $0000-$07FF, or in the board's RAM, $6000-$7FFF, or in the board's ROM, $8000-$FFFF; $7F00-$80FF does not. Use addresses in one of them", 1, 90)]
+    [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF", "$6000..=$7FFF" ] } }""", "No RAM is left for variables: the build's ranges cover all of $0200-$07FF, $6000-$7FFF. Leave room for the variables", 1, 74)]
+    public void Memory_block_errors(string build, string message, int line, int column) =>
+        Expect.Error(() => Compile("fn main() { }", build: build), line, column, message);
 
     [Theory]
     [InlineData("@ levels[15]", "Bank 15 is the fixed bank when the image has 16 banks, and it holds the resident program at $C000-$FFFF. Use a bank from 0 to 14")]
@@ -677,31 +665,31 @@ public class NesMmc1Tests : TempFolderTest
     public void Bank_number_errors(string placement, string message)
     {
         Write("level1", "fn run() { }\n");
-        var main = $"import level1 {placement}\n" + Banks + "fn main() { }";
-        Assert.Equal(message, Error(main, Write("main", main)).Description);
+        var main = $"import level1 {placement}\n" + "fn main() { }";
+        Assert.Equal(message, Error(main, Write("main", main), build: Banks).Description);
     }
 
     [Theory]
     [InlineData("uxrom", "mmc1")]
     [InlineData("mmc1", "uxrom")]
     public void Another_boards_module_is_an_error(string module, string board) =>
-        Expect.Error(() => Compile($"import {module}\nmemory {{\n    cartridge {board} vertical\n}}\nfn main() {{ {module}.select(1) }}"), 1, 8,
-            $"'{module}' selects banks on the board '{module}', but the memory block names '{board}'. Remove the import, or write 'cartridge {module} ...' in the memory block");
+        Expect.Error(() => Compile($"import {module}\nfn main() {{ {module}.select(1) }}", build: $$"""{ "cartridge": { "board": "{{board}}", "options": [ "vertical" ] } }"""), 1, 8,
+            $"'{module}' selects banks on the board '{module}', but the build names '{board}'. Remove the import, or give the build \"cartridge\": {{ \"board\": \"{module}\", ... }}");
 
     [Theory]
     [InlineData("data x: u8 @ $FFF0 = 1", "$FFF0")]
     [InlineData("data x: [u8; 4] @ $FFED = [1, 2, 3, 4]", "$FFED-$FFF0")]
     [InlineData("data x: u8 @ $FFF9 = 1", "$FFF9")]
     public void Data_on_the_reset_stub_is_an_error(string data, string range) =>
-        Expect.Error(() => Compile(Memory + data + "\nfn main() { }"), 4, 1,
+        Expect.Error(() => Compile(data + "\nfn main() { }"), 1, 1,
             $"'x' at {range} covers the reset stub ($FFF0-$FFF9), which the board 'mmc1' needs at the end of every bank. Move the data below it");
 
     [Fact]
     public void Data_may_end_just_below_the_reset_stub()
     {
         Write("level1", "data y: u8 @ $BFEF = 4\nfn run() { }\n");
-        var main = "import level1 @ levels[0]\n" + Banks + "data x: u8 @ $FFEF = 3\nfn main() { }";
-        var r = Compile(main, Write("main", main));
+        var main = "import level1 @ levels[0]\n" + "data x: u8 @ $FFEF = 3\nfn main() { }";
+        var r = Compile(main, Write("main", main), build: Banks);
         Assert.Equal((4, 3), (r.File[16 + 0x3FEF], r.File[16 + 0x7FEF]));
     }
 
@@ -709,16 +697,16 @@ public class NesMmc1Tests : TempFolderTest
     public void A_banks_modules_stay_below_its_reset_stub()
     {
         Write("level1", "data x: u8 @ $BFF0 = 1\nfn run() { }\n");
-        var main = "import level1 @ levels[0]\n" + Banks + "fn main() { level1.run() }";
-        var e = Error(main, Write("main", main));
+        var main = "import level1 @ levels[0]\n" + "fn main() { level1.run() }";
+        var e = Error(main, Write("main", main), build: Banks);
         Assert.StartsWith("'level1.x' at $BFF0 is outside the bank area levels ($8000-$BFEF)", e.Description);
 
         // A bank holds 16,368 bytes: here a function of 5 bytes (lda #, ldx #, rts) and data.
-        main = "import level1 @ levels[0]\n" + Banks + "var w: u16\nfn main() { w = level1.run() }";
+        main = "import level1 @ levels[0]\n" + "var w: u16\nfn main() { w = level1.run() }";
         Write("level1", "data BIG: [u8; 16363] = repeat(1, 16363)\nfn run() -> u16 { return addr(BIG) as u16 }\n");
-        Assert.DoesNotContain((byte)0xFF, Compile(main, Write("main", main)).File[16..(16 + 0x3FF0)]);
+        Assert.DoesNotContain((byte)0xFF, Compile(main, Write("main", main), build: Banks).File[16..(16 + 0x3FF0)]);
         Write("level1", "data BIG: [u8; 16364] = repeat(1, 16364)\nfn run() -> u16 { return addr(BIG) as u16 }\n");
-        Expect.Message(Error(main, Write("main", main)), 1, 8,
+        Expect.Message(Error(main, Write("main", main), build: Banks), 1, 8,
             "Bank 0 of 'levels' needs 16369 bytes, but a bank has 16368: level1 (16369 bytes). Move a module to another bank, or make one smaller");
     }
 

@@ -6,8 +6,8 @@ namespace Grousy.Compiler.Tests;
 /// <summary>Long byte buffers (spec 3.2): <c>var x: [u8; 2048]</c>, used through a pointer.</summary>
 public class LongBufferTests
 {
-    private static string Message(string source) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source)).Description;
+    private static string Message(string source, string? build = null) =>
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Platform.C64, build) })).Description;
 
     private const string Fill = """
         var p: ptr u8
@@ -37,11 +37,11 @@ public class LongBufferTests
     [Theory]
     [InlineData("var buf: [u8; 2048]")]
     [InlineData("noinit var buf: [u8; 2048]")]
-    [InlineData("memory { $C000..=$CFFF region big }\nvar buf: [u8; 2048] @ big")]
+    [InlineData("var buf: [u8; 2048] @ big", """{ "memory": { "regions": { "big": "$C000..=$CFFF" } } }""")]
     [InlineData("var buf: [u8; 2048] @ $C800")]
-    public void A_long_buffer_is_filled_and_read_back_through_a_stepped_pointer(string declaration)
+    public void A_long_buffer_is_filled_and_read_back_through_a_stepped_pointer(string declaration, string? build = null)
     {
-        var r = Run.Program(declaration + "\n" + Fill, maxCycles: 20_000_000);
+        var r = Run.Program(declaration + "\n" + Fill, maxCycles: 20_000_000, build: build);
         Assert.Equal(2048, r.U16("size"));
         Assert.Equal(0, r.U8("first"));
         Assert.Equal((256 + 44 + 1) & 0xFF, r.U8("at300"));
@@ -92,7 +92,7 @@ public class LongBufferTests
     [Fact]
     public void A_long_buffer_in_a_full_region_is_an_error()
     {
-        var message = Message("memory { $C000..=$C1FF region small }\nvar buf: [u8; 600] @ small\nfn main() { }");
+        var message = Message("var buf: [u8; 600] @ small\nfn main() { }", """{ "memory": { "regions": { "small": "$C000..=$C1FF" } } }""");
         Assert.Contains("Region 'small'", message);
         Assert.Contains("is full", message);
     }

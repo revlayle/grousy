@@ -232,8 +232,6 @@ One color per row: the handler counts rows, and the VBI starts the count again.
 // rows.grousy
 import atari
 
-memory { $4000..=$43BF reserved }  // the screen
-
 data list: [u8; _] @ $3C00 = atari.display_list(atari.MODE_TEXT, 24, $4000, $3C00, (1 << 23) - 1)
 data ROW_COLOR: [u8; 24] = [((i & 15) << 4) | 4 for i in 0..24]
 
@@ -258,19 +256,24 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "rows": { "target": "atari", "main": "rows.grousy", "memory": { "reserved": [ "$4000..=$43BF" ] } } } }  // the screen
+```
+
 The handler, from the listing: the load and the count before `WSYNC`, one store after it. With the
 saves of A and X and the `rti`, it takes 44 cycles, besides the wait; the NMI itself and the OS's
 jump through `VDSLST` add about 18.
 
 ```lst
-                                ;   12: var c: u8 = ROW_COLOR[row]
+                                ;   10: var c: u8 = ROW_COLOR[row]
 $206B  A6 82     ldx row               ; 3
 $206D  BD 8B 20  lda ROW_COLOR,x       ; 4+
-                                ;   13: row += 1
+                                ;   11: row += 1
 $2070  E6 82     inc row               ; 5
-                                ;   14: atari.antic.wsync = c           // any value works; storing c leaves it in A
+                                ;   12: atari.antic.wsync = c           // any value works; storing c leaves it in A
 $2072  8D 0A D4  sta atari.antic+10    ; 4
-                                ;   15: atari.gtia.colpf[2] = c         // 4 cycles after WSYNC lets go
+                                ;   13: atari.gtia.colpf[2] = c         // 4 cycles after WSYNC lets go
 $2075  8D 18 D0  sta atari.gtia+24     ; 4
 ```
 
@@ -284,8 +287,6 @@ changes.
 ```grousy
 // chain.grousy
 import atari
-
-memory { $4000..=$43BF reserved }
 
 data list: [u8; _] @ $3C00 = atari.display_list(atari.MODE_TEXT, 24, $4000, $3C00, (1 << 0) | (1 << 11))
 
@@ -316,6 +317,11 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "chain": { "target": "atari", "main": "chain.grousy", "memory": { "reserved": [ "$4000..=$43BF" ] } } } }
+```
+
 - **Character sets per band.** A DLI may store `atari.antic.chbase` too. Each band of rows then has
   its own 128 characters: more tiles than one set holds, or software sprites drawn in characters.
 - **Keep the VBI short.** A long VBI delays the first DLI, and a DLI that comes during the VBI waits
@@ -338,8 +344,6 @@ is an `asm fn` head that stores values the DLI before has looked up, then jumps 
 ```grousy
 // rowpal.grousy
 import atari
-
-memory { $4000..=$43BF reserved }  // the screen: 24 rows of ANTIC mode 4
 
 const MODE4: u8 = 4
 data list: [u8; _] @ $3C00 = atari.display_list(MODE4, 24, $4000, $3C00, (1 << 23) - 1)
@@ -380,15 +384,20 @@ fn main() {
 }
 ```
 
+```json
+// grousy.json
+{ "builds": { "rowpal": { "target": "atari", "main": "rowpal.grousy", "memory": { "reserved": [ "$4000..=$43BF" ] } } } }  // the screen: 24 rows of ANTIC mode 4
+```
+
 The head reaches `WSYNC` 10 cycles after it starts (without it, PF2 would change partway along
 the row's last line, which is still being drawn):
 
 ```lst
-                                ;   15: pha
+                                ;   13: pha
 $20A9  48        pha                   ; 3
-                                ;   16: lda nxt2
+                                ;   14: lda nxt2
 $20AA  A5 83     lda nxt2              ; 3
-                                ;   17: sta atari.antic+10              // WSYNC: wait for the end of the line
+                                ;   15: sta atari.antic+10              // WSYNC: wait for the end of the line
 $20AC  8D 0A D4  sta atari.antic+10    ; 4
 ```
 

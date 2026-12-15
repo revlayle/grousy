@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Tests;
 /// </summary>
 public class NesLibraryTests
 {
-    private const string Head = "import nes\nmemory {\n    cartridge nrom vertical\n}\n";
+    private const string Head = "import nes\n";
 
     private static Run RunNes(string source, Func<long, int, byte>? buttons = null) =>
         Run.Program(Head + source, platform: Platform.Nes, buttons: buttons);
@@ -142,6 +142,9 @@ public class NesLibraryTests
         try
         {
             var path = Path.Combine(dir.FullName, "hi.grousy");
+            File.WriteAllText(Path.Combine(dir.FullName, "grousy.json"), """
+                { "builds": { "hi": { "target": "nes", "main": "hi.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+                """);
             File.WriteAllText(path, Head + """
                 encoding tiles { 'A'..='Z' = 1, '0'..='9' = 30, ' ' = 0 }
                 default encoding tiles
@@ -171,7 +174,7 @@ public class NesLibraryTests
     public void The_hello_example_writes_its_text_in_the_nametable()
     {
         var path = AsmTests.FindExample("hello.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Nes));
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal("           HELLO NES!", Runner.ScreenText(run)[14]);
@@ -185,7 +188,7 @@ public class NesLibraryTests
     {
         // The done-when example of M27: checked in Mesen too.
         var path = AsmTests.FindExample("scroll.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Nes, SourcePath = path });
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Nes));
         Assert.Equal(4, program.File[4]);
         Assert.InRange(program.Symbols["art.load"], 0x8000, 0xBFFF);
         Assert.InRange(program.Symbols["motion.update"], 0x8000, 0xBFFF);

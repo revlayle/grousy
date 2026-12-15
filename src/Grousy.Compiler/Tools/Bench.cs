@@ -8,6 +8,9 @@ namespace Grousy.Compiler.Tools;
 /// <param name="SnippetLines">For a snippet, its number of lines.</param>
 internal sealed record BenchVariant(string Name, string Source, string? Path, IReadOnlyList<int>? DeclarationLines = null, int SnippetLines = 0)
 {
+    /// <summary>The project's build whose main file the variant's file is, for the target; null for the platform's map.</summary>
+    public Projects.ProjectBuild? Build { get; init; }
+
     /// <summary><c>--decl</c> lines, then <c>fn main() {</c>, the snippet and <c>}</c>.</summary>
     public static BenchVariant Snippet(string name, IReadOnlyList<string> declarations, string code)
     {
@@ -80,7 +83,7 @@ internal static class Bench
         try
         {
             // No warnings: compared snippets often leave values unused on purpose (spec 13).
-            program = GrousyCompiler.Compile(variant.Source, new() { Platform = platform, SourcePath = variant.Path, MaxErrors = maxErrors, Warnings = WarningMode.Off });
+            program = GrousyCompiler.Compile(variant.Source, new() { Platform = platform, Build = variant.Build, SourcePath = variant.Path, MaxErrors = maxErrors, Warnings = WarningMode.Off });
         }
         catch (CompileError e)
         {

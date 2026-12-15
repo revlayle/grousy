@@ -9,13 +9,21 @@ namespace Grousy.Compiler.Tests;
 /// </summary>
 public class NesTests : TempFolderTest
 {
-    private const string Nrom = "memory {\n    cartridge nrom vertical\n}\n";
+    /// <summary>The build of a program on <paramref name="board"/> (spec 12.4).</summary>
+    private static string Cartridge(string board, string mirroring = "vertical") =>
+        $$"""{ "cartridge": { "board": "{{board}}", "options": [ "{{mirroring}}" ] } }""";
 
-    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Platform.Nes });
+    /// <summary>Compiles for the NES as <paramref name="build"/>; with none, on NROM with vertical mirroring (<see cref="TestTarget.Build"/>).</summary>
+    private static CompileResult Compile(string source, string? build = null) =>
+        GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, Build = TestTarget.Build(source, Platform.Nes, build) });
 
-    private static Run RunNes(string source, Func<long, int, byte>? buttons = null) => Run.Program(source, platform: Platform.Nes, buttons: buttons);
+    private static Run RunNes(string source, Func<long, int, byte>? buttons = null, string? build = null) =>
+        Run.Program(source, platform: Platform.Nes, buttons: buttons, build: build);
 
-    private static CompileError Error(string source) => Assert.Throws<CompileError>(() => Compile(source));
+    private static CompileError Error(string source, string? build = null) => Assert.Throws<CompileError>(() => Compile(source, build));
+
+    private static CompileResult Compile(string source, Platform platform, string build) =>
+        GrousyCompiler.Compile(source, new() { Platform = platform, Build = TestTarget.Build(source, platform, build) });
 
     [Fact]
     public void The_memory_map_is_the_specs()
@@ -35,7 +43,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void A_program_runs_with_its_variables_in_ram_and_initial_values_copied_from_rom()
     {
-        var r = RunNes(Nrom + """
+        var r = RunNes("""
             var count: u8 = 7
             var table: [u8; 4] = [1, 2, 3, 4]
             var big: [u8; 256]
@@ -61,7 +69,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Initial_values_with_addresses_are_copied_too()
     {
-        var r = RunNes(Nrom + """
+        var r = RunNes("""
             var a: [u8; 3]
             var p: ptr u8 = addr(a) + 1
             fn main() { p[0] = 9 }
@@ -73,7 +81,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void The_startup_code_is_the_specs()
     {
-        var r = RunNes(Nrom + "var x: u8\nfn main() { x = 1 }");
+        var r = RunNes("var x: u8\nfn main() { x = 1 }");
         Assert.Equal(1, r.U8("x"));
         var listing = Listing.Text(r, Listing.Startup);
         string[] steps =
@@ -100,7 +108,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void The_image_is_ines_with_the_mapper_sizes_and_mirroring()
     {
-        var r = Compile(Nrom + "fn main() { }");
+        var r = Compile("fn main() { }");
         Assert.Equal("NES\u001A"u8.ToArray(), r.File[..4]);
         Assert.Equal(1, r.File[4]);     // 16 KB of PRG ROM: NROM-128
         Assert.Equal(1, r.File[5]);     // 8 KB of CHR ROM
@@ -112,14 +120,14 @@ public class NesTests : TempFolderTest
         Assert.Equal(0x78, r.File[16]);
         Assert.Contains("16 KB of PRG ROM at $C000-$FFFF, 8 KB of CHR ROM", r.Report);
 
-        var h = Compile("memory {\n    cartridge nrom horizontal\n}\nfn main() { }");
+        var h = Compile("fn main() { }", Cartridge("nrom", "horizontal"));
         Assert.Equal(0x00, h.File[6]);
     }
 
     [Fact]
     public void A_program_larger_than_16_kb_is_nrom_256()
     {
-        const string source = Nrom + """
+        const string source = """
             data a: [u8; 10000] = repeat(7, 10000)
             data b: [u8; 10000] = repeat(8, 10000)
             var x: u8
@@ -144,7 +152,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Reset_goes_to_the_startup_code_and_unset_vectors_to_an_rti()
     {
-        var r = Compile(Nrom + "fn main() { }");
+        var r = Compile("fn main() { }");
         var prg = r.File[16..(16 + 0x4000)];
         int Vector(int at) => prg[at - 0xC000] | prg[at - 0xC000 + 1] << 8;
         Assert.Equal(0xC000, Vector(0xFFFC));
@@ -156,7 +164,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void The_program_sets_the_nmi_and_irq_vectors_with_data()
     {
-        var r = RunNes(Nrom + """
+        var r = RunNes("""
             var frames: u8
             var irqs: u8
             interrupt fn frame() { frames += 1 }
@@ -191,7 +199,7 @@ public class NesTests : TempFolderTest
             data nmi_vector: u16 @ $FFFA = addr(frame)
             """);
         var path = Path.Combine(dir.FullName, "main.grousy");
-        var r = Run.Program("import vectors\n" + Nrom + "fn main() {\n    asm {\n        lda #$80\n        sta $2000\n    }\n    while vectors.frames < 2 { }\n}", sourcePath: path, platform: Platform.Nes);
+        var r = Run.Program("import vectors\n" + "fn main() {\n    asm {\n        lda #$80\n        sta $2000\n    }\n    while vectors.frames < 2 { }\n}", sourcePath: path, platform: Platform.Nes);
         Assert.Equal(2, r.U8("vectors.frames"));
         Assert.Equal(2, r.Interrupts);   // the run counts the NMIs, as grousy run does (review R6, suggestion 4)
     }
@@ -201,50 +209,48 @@ public class NesTests : TempFolderTest
     [Fact]
     public void A_nes_program_needs_a_cartridge_line()
     {
-        var e = Error("fn main() { }");
-        Assert.Equal("A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)", e.Description);
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn main() { }", new() { Platform = Platform.Nes }));
+        Assert.Equal("A NES program is a cartridge image, so its build in grousy.json names the board. Add \"cartridge\": { \"board\": \"nrom\", \"options\": [ \"vertical\" ] } to the build (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)", e.Description);
         Assert.Equal((1, 1), (e.Pos.Line, e.Pos.Column));
-        var e2 = Error("memory {\n    $0300..=$03FF reserved\n}\nfn main() { }");
-        Expect.Message(e2, 1, 1, "A NES program is a cartridge image, so its memory block names the board. Write 'memory { cartridge nrom vertical }' (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
+        var e2 = Error("fn main() { }", """{ "memory": { "reserved": [ "$0300..=$03FF" ] } }""");
+        Expect.Message(e2, 1, 13, "A NES program is a cartridge image, so its build in grousy.json names the board. Add \"cartridge\": { \"board\": \"nrom\", \"options\": [ \"vertical\" ] } to the build (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)");
         Assert.Equal(1, e2.Pos.Line);
     }
 
     [Theory]
-    [InlineData("cartridge mmc3 vertical", "The NES has no board 'mmc3'. Use one of: nrom, uxrom, mmc1", 2, 15)]
-    [InlineData("cartridge nrom diagonal", "The board 'nrom' has no option 'diagonal'. Use one of: vertical, horizontal", 2, 20)]
-    [InlineData("cartridge nrom", "The board 'nrom' is wired for one mirroring, which the line must name. Write 'cartridge nrom vertical' or 'cartridge nrom horizontal'", 2, 15)]
-    [InlineData("cartridge nrom vertical horizontal", "The board has one mirroring, and the line names 2. Remove 'horizontal'", 2, 29)]
-    [InlineData("cartridge nrom vertical\n    cartridge nrom vertical", "The memory block has a second 'cartridge' line. Remove one: a build is an image for one board", 3, 5)]
-    [InlineData("$0300..=$03FF reserved\n    cartridge nrom vertical", "The 'cartridge' line comes before the ranges of the memory block. Move it to the top of the block", 3, 5)]
-    [InlineData("cartridge nrom vertical\n    $8000..=$BFFF program", "A 'program' line has no meaning on the NES: the board 'nrom' gives the code areas ($C000-$FFFF, $8000-$BFFF), and the variables are in RAM, $0000-$07FF. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", 3, 19)]
-    [InlineData("cartridge uxrom vertical\n    $0300..=$03FF program", "A 'program' line has no meaning on the NES: the board 'uxrom' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF. Remove the line, or use 'reserved' or 'region' to take a range out of ROM or RAM", 3, 19)]
-    [InlineData("cartridge nrom vertical\n    $0200..=$07FF reserved", "No RAM is left for variables: the block's ranges cover all of $0200-$07FF. Leave room for the variables", 1, 1)]
-    public void Cartridge_line_errors(string lines, string message, int line, int column)
+    [InlineData("""{ "cartridge": { "board": "mmc3", "options": [ "vertical" ] } }""", "The NES has no board 'mmc3'. Use one of: nrom, uxrom, mmc1", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "diagonal" ] } }""", "The board 'nrom' has no option 'diagonal'. Use one of: vertical, horizontal", 1, 48)]
+    [InlineData("""{ "cartridge": { "board": "nrom" } }""", "The board 'nrom' is wired for one mirroring, which the build's options must name. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical", "horizontal" ] } }""", "The board has one mirroring, and the options name 2. Remove 'horizontal'", 1, 60)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "program": [ "$8000..=$BFFF" ] } }""", "A \"program\" range has no meaning on the NES: the board 'nrom' gives the code areas ($C000-$FFFF, $8000-$BFFF), and the variables are in RAM, $0000-$07FF. Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", 1, 89)]
+    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "program": [ "$0300..=$03FF" ] } }""", "A \"program\" range has no meaning on the NES: the board 'uxrom' gives the code areas ($C000-$FFFF), and the variables are in RAM, $0000-$07FF. Remove the range, or use \"reserved\" or \"regions\" to take a range out of ROM or RAM", 1, 90)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0200..=$07FF" ] } }""", "No RAM is left for variables: the build's ranges cover all of $0200-$07FF. Leave room for the variables", 1, 74)]
+    public void Cartridge_line_errors(string build, string message, int line, int column)
     {
-        var e = Error($"memory {{\n    {lines}\n}}\nfn main() {{ }}");
+        var e = Error("fn main() { }", build);
         Assert.Equal(message, e.Description);
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
     }
 
     [Theory]
     // Review M27, finding 1: a cartridge has no disk and no RAM to load an overlay into.
-    [InlineData("cartridge nrom vertical\n    $6000..=$7FFF overlay lv",
-        "A cartridge has no disk to load an overlay from, and the board 'nrom' no RAM at $6000-$7FFF to load it into. Remove the line, or use a board with banks ('cartridge uxrom') and place modules in a bank area", 3, 19)]
-    [InlineData("cartridge uxrom vertical\n    $6000..=$7FFF overlay lv",
-        "A cartridge has no disk to load an overlay from, and the board 'uxrom' no RAM at $6000-$7FFF to load it into. Remove the line, and place modules in banks: '$8000..=$BFFF bank lv' and 'import m @ lv[0]'", 3, 19)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""",
+        "A cartridge has no disk to load an overlay from, and the board 'nrom' no RAM at $6000-$7FFF to load it into. Remove the range, or use a board with banks (\"uxrom\") and place modules in a bank area", 1, 96)]
+    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "overlays": { "lv": "$6000..=$7FFF" } } }""",
+        "A cartridge has no disk to load an overlay from, and the board 'uxrom' no RAM at $6000-$7FFF to load it into. Remove the range, and place modules in banks: \"banks\": { \"lv\": \"$8000..=$BFFF\" } and 'import m @ lv[0]'", 1, 97)]
     // Finding 2: a region only in RAM; $0800-$1FFF repeats it.
-    [InlineData("cartridge nrom vertical\n    $0800..=$08FF region mirror",
-        "A region must lie in RAM, $0000-$07FF; $0800-$08FF does not ($0800-$1FFF repeats the RAM, and the board 'nrom' has no RAM elsewhere). Use addresses in that range", 3, 19)]
-    [InlineData("cartridge nrom vertical\n    $6000..=$60FF region extra",
-        "A region must lie in RAM, $0000-$07FF; $6000-$60FF does not ($0800-$1FFF repeats the RAM, and the board 'nrom' has no RAM elsewhere). Use addresses in that range", 3, 19)]
-    [InlineData("cartridge nrom vertical\n    $6000..=$60FF reserved",
-        "A reserved range must lie in RAM, $0000-$07FF, or in the board's ROM, $8000-$FFFF; $6000-$60FF does not. Use addresses in one of them", 3, 19)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "mirror": "$0800..=$08FF" } } }""",
+        "A region must lie in RAM, $0000-$07FF; $0800-$08FF does not ($0800-$1FFF repeats the RAM, and the board 'nrom' has no RAM elsewhere). Use addresses in that range", 1, 99)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "extra": "$6000..=$60FF" } } }""",
+        "A region must lie in RAM, $0000-$07FF; $6000-$60FF does not ($0800-$1FFF repeats the RAM, and the board 'nrom' has no RAM elsewhere). Use addresses in that range", 1, 98)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "reserved": [ "$6000..=$60FF" ] } }""",
+        "A reserved range must lie in RAM, $0000-$07FF, or in the board's ROM, $8000-$FFFF; $6000-$60FF does not. Use addresses in one of them", 1, 90)]
     // Suggestion 6: the board's ROM, not $8000-$07FF.
-    [InlineData("cartridge nrom vertical\n    $8000..=$FFFF reserved",
-        "No program area is left: the reserved ranges cover all of the board 'nrom's ROM for the program, $C000-$FFFF, $8000-$BFFF. Leave room for the program", 3, 19)]
-    public void Memory_a_cartridge_does_not_have(string lines, string message, int line, int column)
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "reserved": [ "$8000..=$FFFF" ] } }""",
+        "No program area is left: the reserved ranges cover all of the board 'nrom's ROM for the program, $C000-$FFFF, $8000-$BFFF. Leave room for the program", 1, 90)]
+    public void Memory_a_cartridge_does_not_have(string build, string message, int line, int column)
     {
-        var e = Error($"memory {{\n    {lines}\n}}\nfn main() {{ }}");
+        var e = Error("fn main() { }", build);
         Assert.Equal(message, e.Description);
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
     }
@@ -252,7 +258,8 @@ public class NesTests : TempFolderTest
     [Fact]
     public void A_region_and_reserved_ranges_in_ram_and_rom_work()
     {
-        var r = RunNes("memory {\n    cartridge nrom vertical\n    $0700..=$07FF region buffer\n    $E000..=$E0FF reserved\n}\nvar m: [u8; 4] @ buffer\nvar score: u8 @ zp\nfn main() {\n    score = 7\n    m[0] = 99\n}");
+        var r = RunNes("var m: [u8; 4] @ buffer\nvar score: u8 @ zp\nfn main() {\n    score = 7\n    m[0] = 99\n}",
+            build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "buffer": "$0700..=$07FF" }, "reserved": [ "$E000..=$E0FF" ] } }""");
         Assert.Equal(7, r.U8("score"));
         Assert.Equal(99, r.U8("m"));
         Assert.Equal(0x0700, r.Address("m"));
@@ -262,7 +269,7 @@ public class NesTests : TempFolderTest
     public void Nrom_256_holds_a_table_larger_than_16_kb()
     {
         // Review M27, finding 4: the program is laid out again in one area, $8000-$FFFF.
-        var r = RunNes(Nrom + """
+        var r = RunNes("""
             data big: [u8; 17000] = [i % 251 for i in 0..17000]
             var x: u8
             var y: u8
@@ -286,7 +293,7 @@ public class NesTests : TempFolderTest
     public void Running_out_of_ram_names_the_ram()
     {
         // Review M27, suggestion 5.
-        var e = Error(Nrom + "var a: [u8; 256]\nvar b: [u8; 256]\nvar c: [u8; 256]\nvar d: [u8; 256]\nvar f: [u8; 256]\nvar g: [u8; 256]\nvar h: [u8; 256]\n" +
+        var e = Error("var a: [u8; 256]\nvar b: [u8; 256]\nvar c: [u8; 256]\nvar d: [u8; 256]\nvar f: [u8; 256]\nvar g: [u8; 256]\nvar h: [u8; 256]\n" +
             "fn main() { a[1] = 1; b[1] = 1; c[1] = 1; d[1] = 1; f[1] = 1; g[1] = 1; h[1] = 1 }");
         Assert.Equal("The variables need 1792 bytes, but the RAM for variables, $0200-$07FF (1536 bytes), has room for 1536. " +
             "Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp'", e.Description);
@@ -296,7 +303,7 @@ public class NesTests : TempFolderTest
     public void The_report_lists_ram_apart_from_the_program_areas()
     {
         // Review M27, suggestion 7.
-        var r = Compile(Nrom + "var big: [u8; 100]\nfn main() { big[1] = 2 }");
+        var r = Compile("var big: [u8; 100]\nfn main() { big[1] = 2 }");
         Assert.Contains("Variables in RAM: 100 bytes", r.Report);
         Assert.DoesNotContain("$0200-$07FF:", r.Report);
     }
@@ -305,25 +312,25 @@ public class NesTests : TempFolderTest
     public void Grousy_run_has_no_ram_at_4020_to_7fff()
     {
         // Review M27, suggestion 10: NROM and UxROM have no PRG RAM.
-        var r = RunNes(Nrom + "volatile var cart: u8 @ $6000\nvar seen: u8\nfn main() {\n    cart = 5\n    seen = cart\n}");
+        var r = RunNes("volatile var cart: u8 @ $6000\nvar seen: u8\nfn main() {\n    cart = 5\n    seen = cart\n}");
         Assert.Equal(0, r.U8("seen"));
     }
 
     [Fact]
     public void Other_targets_have_no_cartridges_yet()
     {
-        var c64 = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    cartridge nrom vertical\n}\nfn main() { }", new() { Platform = Platform.C64 }));
-        Assert.Equal("'cartridge' is not supported yet for the C64. Remove the 'cartridge' line", c64.Description);
-        var apple = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    cartridge nrom vertical\n}\nfn main() { }", new() { Platform = Platform.Apple2 }));
-        Assert.Equal("The Apple II has no cartridges. Remove the 'cartridge' line", apple.Description);
-        var chr = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("memory {\n    $0000..=$1FFF chr tiles\n}\nfn main() { }", new() { Platform = Platform.C64 }));
-        Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the line", chr.Description);
+        var c64 = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.C64, Cartridge("nrom")));
+        Assert.Equal("'cartridge' is not supported yet for the C64. Remove the build's \"cartridge\"", c64.Description);
+        var apple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.Apple2, Cartridge("nrom")));
+        Assert.Equal("The Apple II has no cartridges. Remove the build's \"cartridge\"", apple.Description);
+        var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.C64, """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }"""));
+        Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the range", chr.Description);
     }
 
     [Fact]
     public void Cartridge_is_a_word_only_in_the_memory_block()
     {
-        var r = RunNes(Nrom + "var cartridge: u8\nfn main() { cartridge = 3 }");
+        var r = RunNes("var cartridge: u8\nfn main() { cartridge = 3 }");
         Assert.Equal(3, r.U8("cartridge"));
     }
 
@@ -353,23 +360,24 @@ public class NesTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "level_api.grousy"), "fn setup() @ $C000\nfn f() @ $C003\n");
         var path = Path.Combine(_dir.FullName, "main.grousy");
-        string start = $"import level_api\nmemory {{\n    cartridge {board} vertical\n}}\n";
+        const string start = "import level_api\n";
+        var build = TestTarget.Build("", Platform.Nes, Cartridge(board), path);
         const string functions = "\nvar n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\n";
 
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(start + export + functions, new() { Platform = Platform.Nes, SourcePath = path }));
-        Expect.Message(e, 5, 8, NoBinary + fix);
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(start + export + functions, new() { Platform = Platform.Nes, SourcePath = path, Build = build }));
+        Expect.Message(e, 2, 8, NoBinary + fix);
         Assert.Single(e.All);
         Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
 
         // Following the fix gives a program that builds.
-        GrousyCompiler.Compile(start + followed + functions + "fn main() { }\n", new() { Platform = Platform.Nes, SourcePath = path });
+        GrousyCompiler.Compile(start + followed + functions + "fn main() { }\n", new() { Platform = Platform.Nes, SourcePath = path, Build = build });
     }
 
     [Fact]
     public void Without_main_or_export_the_error_does_not_suggest_a_binary()
     {
         foreach (var board in Platform.Nes.Boards)
-            Expect.Error(() => Compile($"memory {{\n    cartridge {board.Name} vertical\n}}\nfn f() {{ }}"), 1, 1,
+            Expect.Error(() => Compile("fn f() { }", Cartridge(board.Name)), 1, 1,
                 "The program has no 'fn main()'. Add 'fn main() { }'");
     }
 
@@ -380,17 +388,14 @@ public class NesTests : TempFolderTest
     // The parser drops this one without its name.
     [InlineData("export f\nfn f() { }\nfunc main() { }")]
     public void A_main_with_an_error_is_not_reported_missing(string source) =>
-        Assert.DoesNotContain(Error(Nrom + source).All, e => e.Description.Contains("cannot be a binary"));
+        Assert.DoesNotContain(Error(source).All, e => e.Description.Contains("cannot be a binary"));
 
     [Fact]
     public void A_program_with_main_exports_a_table_at_an_address_on_every_board()
     {
         foreach (var board in Platform.Nes.Boards)
         {
-            var r = RunNes($$"""
-                memory {
-                    cartridge {{board.Name}} vertical
-                }
+            var r = RunNes("""
                 export f, g @ $E000
                 var n: u8
                 fn f() { n += 1 }
@@ -402,7 +407,7 @@ public class NesTests : TempFolderTest
                         jsr $E003
                     }
                 }
-                """);
+                """, build: Cartridge(board.Name));
             Assert.Equal(5, r.U8("n"));
             Assert.Equal(new[] { ("f", 0xE000), ("g", 0xE003) }, r.Result.Entries);
         }
@@ -434,16 +439,17 @@ public class NesTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "level_api.grousy"), "fn setup() @ $C000\nfn f() @ $C003\n");
         var path = Path.Combine(_dir.FullName, "main.grousy");
-        string Program(string line) => $"import level_api\nmemory {{\n    cartridge {board} vertical\n}}\n{line}\n" +
+        var build = TestTarget.Build("", Platform.Nes, Cartridge(board), path);
+        string Program(string line) => $"import level_api\n{line}\n" +
             "var n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\nfn main() { }\n";
 
-        var e = Expect.Error(() => GrousyCompiler.Compile(Program(export), new() { Platform = Platform.Nes, SourcePath = path }), 5, 8, problem + fix);
+        var e = Expect.Error(() => GrousyCompiler.Compile(Program(export), new() { Platform = Platform.Nes, SourcePath = path, Build = build }), 2, 8, problem + fix);
         Assert.Single(e.All);
         Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
 
         // Following a fix gives a program that builds.
         foreach (var followed in new[] { "export f @ $E000", "export f, g @ $E000", "" })
-            GrousyCompiler.Compile(Program(followed), new() { Platform = Platform.Nes, SourcePath = path });
+            GrousyCompiler.Compile(Program(followed), new() { Platform = Platform.Nes, SourcePath = path, Build = build });
     }
 
     // ---------- Vectors and data ----------
@@ -451,47 +457,47 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Data_at_the_reset_vector_is_an_error()
     {
-        var e = Error(Nrom + "data reset: u16 @ $FFFC = 0\nfn main() { }");
+        var e = Error("data reset: u16 @ $FFFC = 0\nfn main() { }");
         Assert.Equal("'reset' at $FFFC-$FFFD covers the reset vector ($FFFC), which belongs to the startup code: reset sets up the machine and then calls main. Remove the data, and start the program in main", e.Description);
-        var e2 = Error(Nrom + "data v: [u16; 3] @ $FFFA = [0, 0, 0]\nfn main() { }");
-        Expect.Message(e2, 4, 1, "'v' at $FFFA-$FFFF covers the reset vector ($FFFC), which belongs to the startup code: reset sets up the machine and then calls main. Remove the data, and start the program in main");
+        var e2 = Error("data v: [u16; 3] @ $FFFA = [0, 0, 0]\nfn main() { }");
+        Expect.Message(e2, 1, 1, "'v' at $FFFA-$FFFF covers the reset vector ($FFFC), which belongs to the startup code: reset sets up the machine and then calls main. Remove the data, and start the program in main");
     }
 
     [Fact]
     public void A_vector_must_be_an_interrupt_fn_or_an_asm_fn()
     {
-        var plain = Error(Nrom + "fn frame() { }\ndata nmi: u16 @ $FFFA = addr(frame)\nfn main() { }");
+        var plain = Error("fn frame() { }\ndata nmi: u16 @ $FFFA = addr(frame)\nfn main() { }");
         Assert.Equal("The NMI vector ($FFFA) must be the address of an interrupt fn or an asm fn, which return with rti; 'frame' is a plain fn, which returns with rts. Declare it 'interrupt fn frame'", plain.Description);
-        var number = Error(Nrom + "data irq: u16 @ $FFFE = $C000\nfn main() { }");
+        var number = Error("data irq: u16 @ $FFFE = $C000\nfn main() { }");
         Assert.Equal("The IRQ vector ($FFFE) must be the address of an interrupt fn or an asm fn, which return with rti. Write addr() of an interrupt fn", number.Description);
-        var offset = Error(Nrom + "interrupt fn frame() { }\ndata nmi: u16 @ $FFFA = addr(frame) + 1\nfn main() { }");
-        Expect.Message(offset, 5, 1, "The NMI vector ($FFFA) must be the address of an interrupt fn or an asm fn, which return with rti. Write addr() of an interrupt fn");
+        var offset = Error("interrupt fn frame() { }\ndata nmi: u16 @ $FFFA = addr(frame) + 1\nfn main() { }");
+        Expect.Message(offset, 2, 1, "The NMI vector ($FFFA) must be the address of an interrupt fn or an asm fn, which return with rti. Write addr() of an interrupt fn");
     }
 
     [Fact]
     public void Data_outside_rom_is_an_error()
     {
-        var e = Error("memory {\n    cartridge nrom vertical\n    $0300..=$03FF reserved\n}\ndata d: [u8; 2] @ $0300 = [1, 2]\nfn main() { }");
+        var e = Error("data d: [u8; 2] @ $0300 = [1, 2]\nfn main() { }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "reserved": [ "$0300..=$03FF" ] } }""");
         Assert.Equal("'d' at $0300-$0301 is outside the cartridge's ROM ($8000-$FFFF), and the image cannot put bytes in RAM. Make it a 'var' with an initial value and no fixed address, which the startup code copies to RAM, or place it in ROM", e.Description);
     }
 
     [Fact]
     public void A_single_value_of_data_needs_a_placement()
     {
-        var e = Error(Nrom + "data d: u16 = 5\nfn main() { }");
+        var e = Error("data d: u16 = 5\nfn main() { }");
         Assert.Equal("Data must be an array, a string or a struct, unless it is placed with '@'. Use 'const' for a single value", e.Description);
-        var r = RunNes(Nrom + "data d: u16 @ $E000 = 1234\nvar x: u16\nfn main() { x = d }");
+        var r = RunNes("data d: u16 @ $E000 = 1234\nvar x: u16\nfn main() { x = d }");
         Assert.Equal(1234, r.U16("x"));
     }
 
     // ---------- Tile data: chr areas ----------
 
-    private const string Tiles = "memory {\n    cartridge nrom vertical\n    $0000..=$1FFF chr tiles\n}\n";
+    private const string Tiles = """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""";
 
     [Fact]
     public void Data_in_a_chr_area_is_in_chr_rom_at_its_ppu_address()
     {
-        var r = RunNes(Tiles + """
+        var r = RunNes("""
             data bg: [u8; _] @ tiles = [1, 2, 3]
             data font: [u8; _] @ tiles + $1000 = [i * 2 for i in 0..16]
             data more: [u8; 2] @ tiles = [7, 8]
@@ -501,7 +507,7 @@ public class NesTests : TempFolderTest
                 at = addr(font)
                 n = len(font)
             }
-            """);
+            """, build: Tiles);
         var chr = r.Result.File[(16 + 0x4000)..];
         Assert.Equal(0x2000, chr.Length);
         Assert.Equal([1, 2, 3, 7, 8, 0], chr[..6]);
@@ -525,8 +531,8 @@ public class NesTests : TempFolderTest
         try
         {
             File.WriteAllText(Path.Combine(dir.FullName, "font.grousy"), "data glyphs: [u8; 4] @ tiles + $10 = [1, 2, 3, 4]\nfn base() -> u16 { return addr(glyphs) }\n");
-            var r = Run.Program("import font\n" + Tiles + "var at: u16\nfn main() { at = font.base() }",
-                sourcePath: Path.Combine(dir.FullName, "main.grousy"), platform: Platform.Nes);
+            var r = Run.Program("import font\nvar at: u16\nfn main() { at = font.base() }",
+                sourcePath: Path.Combine(dir.FullName, "main.grousy"), platform: Platform.Nes, build: Tiles);
             Assert.Equal(0x0010, r.U16("at"));
             Assert.Equal([1, 2, 3, 4], r.Result.File[(16 + 0x4000 + 0x10)..(16 + 0x4000 + 0x14)]);
             Assert.Equal(3, r.Nes!.Ppu[0x12]);
@@ -537,30 +543,30 @@ public class NesTests : TempFolderTest
     [Fact]
     public void A_chr_area_may_be_part_of_the_pattern_tables()
     {
-        var r = Compile("memory {\n    cartridge nrom vertical\n    $1000..=$1FFF chr sprites\n}\ndata ship: [u8; 2] @ sprites = [5, 6]\nfn main() { }");
+        var r = Compile("data ship: [u8; 2] @ sprites = [5, 6]\nfn main() { }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "sprites": "$1000..=$1FFF" } } }""");
         Assert.Equal(0x1000, r.Symbols["ship"]);
         Assert.Equal(5, r.File[16 + 0x4000 + 0x1000]);
     }
 
     [Theory]
-    [InlineData("fn main() { var x: u8 = font[1] }", "'font' is tile data in the chr area 'tiles', in the PPU's memory, which the CPU cannot read. Use addr(font) for its PPU address, or len(font)", 6, 25)]
-    [InlineData("var buffer: [u8; 4] @ tiles\nfn main() { }", "'buffer' is a variable, but the chr area 'tiles' is ROM the PPU reads, so it holds only tile data. Declare it with 'data'", 6, 5)]
-    [InlineData("data big: [u8; 2] @ tiles + $1FFF = [1, 2]\nfn main() { }", "'big' (2 bytes) at offset $1FFF does not fit in 'tiles' ($0000-$1FFF, 8192 bytes). Use an offset up to $1FFE", 6, 29)]
-    [InlineData("data a: [u8; 2] @ tiles + $FF2 = [1, 2]\nfn main() { }", "'a' at $0FF2-$0FF3 overlaps 'font' at $0FF0-$0FF3 in 'tiles'. Move one of them, with '@ tiles + offset'", 6, 1)]
+    [InlineData("fn main() { var x: u8 = font[1] }", "'font' is tile data in the chr area 'tiles', in the PPU's memory, which the CPU cannot read. Use addr(font) for its PPU address, or len(font)", 2, 25)]
+    [InlineData("var buffer: [u8; 4] @ tiles\nfn main() { }", "'buffer' is a variable, but the chr area 'tiles' is ROM the PPU reads, so it holds only tile data. Declare it with 'data'", 2, 5)]
+    [InlineData("data big: [u8; 2] @ tiles + $1FFF = [1, 2]\nfn main() { }", "'big' (2 bytes) at offset $1FFF does not fit in 'tiles' ($0000-$1FFF, 8192 bytes). Use an offset up to $1FFE", 2, 29)]
+    [InlineData("data a: [u8; 2] @ tiles + $FF2 = [1, 2]\nfn main() { }", "'a' at $0FF2-$0FF3 overlaps 'font' at $0FF0-$0FF3 in 'tiles'. Move one of them, with '@ tiles + offset'", 2, 1)]
     public void Chr_data_errors(string rest, string message, int line, int column)
     {
-        var e = Error(Tiles + "data font: [u8; 4] @ tiles + $FF0 = [1, 2, 3, 4]\n" + rest);
+        var e = Error("data font: [u8; 4] @ tiles + $FF0 = [1, 2, 3, 4]\n" + rest, Tiles);
         Assert.Equal(message, e.Description);
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
     }
 
     [Theory]
-    [InlineData("cartridge uxrom vertical\n    $0000..=$1FFF chr tiles", "The board 'uxrom' has CHR RAM, empty at power-on, not CHR ROM. Remove the line, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 3, 19)]
-    [InlineData("cartridge nrom vertical\n    $0000..=$2FFF chr tiles", "A chr area lies in the PPU's pattern tables, $0000-$1FFF; $0000-$2FFF does not. Use addresses in that range", 3, 19)]
-    [InlineData("cartridge nrom vertical\n    $0000..=$0FFF chr a\n    $1000..=$1FFF chr b", "The board 'nrom' has one CHR ROM, and the block already declares it as 'a'. Remove the line, or join the two", 4, 19)]
-    public void Chr_area_errors(string lines, string message, int line, int column)
+    [InlineData("""{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'uxrom' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 95)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$2FFF" } } }""", "A chr area lies in the PPU's pattern tables, $0000-$1FFF; $0000-$2FFF does not. Use addresses in that range", 1, 94)]
+    [InlineData("""{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "a": "$0000..=$0FFF", "b": "$1000..=$1FFF" } } }""", "The board 'nrom' has one CHR ROM, and the map already declares it as 'a'. Remove the range, or join the two", 1, 112)]
+    public void Chr_area_errors(string build, string message, int line, int column)
     {
-        var e = Error($"memory {{\n    {lines}\n}}\nfn main() {{ }}");
+        var e = Error("fn main() { }", build);
         Assert.Equal(message, e.Description);
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
     }
@@ -568,15 +574,15 @@ public class NesTests : TempFolderTest
     [Fact]
     public void The_address_of_tile_data_is_a_u16_not_a_pointer()
     {
-        var e = Error(Tiles + "data font: [u8; 4] @ tiles = [1, 2, 3, 4]\nvar p: ptr u8\nfn main() { p = addr(font) }");
-        Expect.Message(e, 7, 17, "Expected ptr u8, found u16. Convert with 'as ptr u8'");
+        var e = Error("data font: [u8; 4] @ tiles = [1, 2, 3, 4]\nvar p: ptr u8\nfn main() { p = addr(font) }", Tiles);
+        Expect.Message(e, 3, 17, "Expected ptr u8, found u16. Convert with 'as ptr u8'");
     }
 
     [Fact]
     public void A_chr_area_takes_no_cpu_memory()
     {
         // $0000-$1FFF in the PPU's addresses: zero page and RAM stay the program's.
-        var r = RunNes(Tiles + "var x: u8\nvar big: [u8; 200]\nfn main() { x = 5; big[199] = 6 }");
+        var r = RunNes("var x: u8\nvar big: [u8; 200]\nfn main() { x = 5; big[199] = 6 }", build: Tiles);
         Assert.Equal(5, r.U8("x"));
         Assert.Equal(6, r.U8("big", 199));
         Assert.Equal(0x00, r.Address("x"));
@@ -587,9 +593,9 @@ public class NesTests : TempFolderTest
     [Fact]
     public void The_nes_has_no_default_encoding()
     {
-        var e = Error(Nrom + "data t = \"HI\"\nfn main() { }");
+        var e = Error("data t = \"HI\"\nfn main() { }");
         Assert.Equal("The NES has no default encoding: its text is tile numbers, which each game chooses (spec 2.1). Write a 'default encoding' line in the main file, or write an encoding's prefix before the quote", e.Description);
-        var r = RunNes(Nrom + "encoding tiles { 'A'..='Z' = 10 }\ndefault encoding tiles\ndata t = \"HI\"\nvar x: u8\nfn main() { x = t[1] }");
+        var r = RunNes("encoding tiles { 'A'..='Z' = 10 }\ndefault encoding tiles\ndata t = \"HI\"\nvar x: u8\nfn main() { x = t[1] }");
         Assert.Equal(10 + 'I' - 'A', r.U8("x"));
     }
 
@@ -598,7 +604,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Labels_are_in_mesens_format()
     {
-        var r = Compile(Nrom + "var x: u8\nvar big: [u8; 4] = [1, 2, 3, 4]\nfn main() { x = big[1] }");
+        var r = Compile("var x: u8\nvar big: [u8; 4] = [1, 2, 3, 4]\nfn main() { x = big[1] }");
         var lines = r.Labels.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Contains($"NesInternalRam:{r.Symbols["x"]:X4}:x", lines);
         Assert.Contains($"NesInternalRam:{r.Symbols["big"]:X4}:big", lines);
@@ -610,7 +616,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Alignment_padding_in_rom_is_ff()
     {
-        var r = Compile(Nrom + "data a: [u8; 3] = [1, 2, 3]\ndata b: [u8; 4] @ align(256) = [9, 9, 9, 9]\nvar out: u8\nfn main() { out = a[0] + b[0] }");
+        var r = Compile("data a: [u8; 3] = [1, 2, 3]\ndata b: [u8; 4] @ align(256) = [9, 9, 9, 9]\nvar out: u8\nfn main() { out = a[0] + b[0] }");
         int aEnd = r.Symbols["a"] + 3, b = r.Symbols["b"];
         Assert.Equal(0, b & 0xFF);
         Assert.True(b - aEnd > 0);
@@ -622,7 +628,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Tile_data_is_labelled_in_chr_rom()
     {
-        var r = Compile(Tiles + "data bg: [u8; 16] @ tiles + $20 = repeat($11, 16)\nvar out: u8\nfn main() { out = 1 }");
+        var r = Compile("data bg: [u8; 16] @ tiles + $20 = repeat($11, 16)\nvar out: u8\nfn main() { out = 1 }", Tiles);
         var lines = r.Labels.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Contains("NesChrRom:0020:bg", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("NesInternalRam:") && l.EndsWith(":bg"));

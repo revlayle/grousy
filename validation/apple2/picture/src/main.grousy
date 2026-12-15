@@ -7,13 +7,6 @@ import apple2
 import io
 import text
 
-memory {
-    $0800..=$1FFF program
-    $6000..=$BEFF program
-}
-
-default target apple2
-
 const PAGE = $2000
 const SIZE: u16 = 8192
 const PART: u16 = 1024

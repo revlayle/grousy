@@ -333,7 +333,7 @@ public class DataTests
     /// <summary>The rows of <see cref="Reports_errors"/> that name a C64 fact (an address, the C64's areas or encoding), so they fail on the other targets (review R8, finding 2).</summary>
     [Trait("Platform", "c64")]
     [Theory]
-    [InlineData("data d @ $C000 = \"A\"\nfn main() { }", 1, 1, "'d' at $C000 is not in a program or reserved area. Program areas: $0801-$9FFF; reserved: none. Add a 'reserved' line for it to the memory block")]
+    [InlineData("data d @ $C000 = \"A\"\nfn main() { }", 1, 1, "'d' at $C000 is not in a program or reserved area. Program areas: $0801-$9FFF; reserved: none. Add a \"reserved\" range for it to the build's \"memory\" in grousy.json")]
     [InlineData("data d: [u8; 3] = \"AB\"\nfn main() { }", 1, 19, "Expected 3 bytes, found 2. Change the length to 2, or write '_' to take it from the value")]
     [InlineData("data d: [u16; 2] = \"AB\"\nfn main() { }", 1, 20, "This value is a [u8; 2] array, but 'd' is [u16; 2]. Change the type to [u8; 2]")]
     [InlineData("data d = \"A{\"\nfn main() { }", 1, 10, "'{' has no code in the petscii encoding. Write the byte as \\$NN")]

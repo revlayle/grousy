@@ -1,6 +1,6 @@
 # Rule 1 of the architecture review's brief (docs/roadmap.md, "Architecture review: SOLID"): a refactoring keeps
-# every output identical. This script builds the compiler, then compiles every example and every validation game
-# for each of its targets, and runs a corpus of programs with errors through `grousy --json`. It keeps every output
+# every output identical. This script builds the compiler, then builds every project file's builds (the examples
+# and the validation programs, spec 12.4), and runs a corpus of programs with errors through `grousy --json`. It keeps every output
 # (the binary, the listing, the labels, the line table, overlays, the report and the --json text) in one folder.
 #
 #   pwsh tests/tools/compare-outputs.ps1 <folder>              # write the outputs to <folder>
@@ -36,40 +36,71 @@ Copy-Item -Recurse "$PSScriptRoot/compare-errors" "$src/errors"
 
 $targets = 'c64', 'atari', 'apple2', 'nes'
 $jobs = [Collections.Generic.List[object]]::new()
-# The examples, each with the target its folder names.
-foreach ($t in $targets) {
-    Get-ChildItem "$src/examples/$t" -Filter *.grousy -File | ForEach-Object { $jobs.Add(@{ File = $_.FullName; Target = $t; Json = $false }) }
-}
-# The games: each main.grousy (src/ and src/<platform>/) on every target, failures included.
-Get-ChildItem "$src/examples/smashy-smashy", "$src/validation" -Recurse -Filter main.grousy -File | ForEach-Object {
-    foreach ($t in $targets) { $jobs.Add(@{ File = $_.FullName; Target = $t; Json = $false }) }
+# The programs: each project file's builds (spec 12.4), one job per project, so that its builds run in the file's order
+# and a build that reads another's output (player_host.grousy reads player.prg) finds it.
+Get-ChildItem "$src/examples", "$src/validation" -Recurse -Filter grousy.json -File | ForEach-Object {
+    $builds = @((Get-Content -Raw $_.FullName | ConvertFrom-Json).builds.PSObject.Properties | ForEach-Object {
+        @{ Name = $_.Name; Target = $_.Value.target; Main = $_.Value.main } })
+    $jobs.Add(@{ Project = $_.FullName; Builds = $builds })
 }
 # The error corpus, through --json, on every target.
 Get-ChildItem "$src/errors" -Filter e*.grousy -File | ForEach-Object {
-    foreach ($t in $targets) { $jobs.Add(@{ File = $_.FullName; Target = $t; Json = $true }) }
+    foreach ($t in $targets) { $jobs.Add(@{ File = $_.FullName; Target = $t }) }
 }
 
 $jobs | ForEach-Object -ThrottleLimit 8 -Parallel {
     $job = $_
-    $rel = [IO.Path]::GetRelativePath($using:src, $job.File) -replace '[\\/]', '_'
-    $dir = Join-Path $using:Out ($rel -replace '\.grousy$', '') | Join-Path -ChildPath $job.Target
-    New-Item -ItemType Directory -Force $dir | Out-Null
-    $output = Join-Path $dir ('program' + '.out')
-    $arguments = @('--target', $job.Target, '-o', $output)
-    if ($job.Json) { $arguments += '--json' }
-    $arguments += $job.File
-    Push-Location (Split-Path $job.File)
-    try { $text = & $using:grousy @arguments 2>&1 | Out-String; $code = $LASTEXITCODE }
-    finally { Pop-Location }
     # Paths differ from run to run: write them relative, as they are and as JSON escapes them.
-    foreach ($p in @(@($dir, '<out>'), @($using:src, '<src>'), @($using:work, '<work>'))) {
-        $text = $text.Replace($p[0], $p[1]).Replace($p[0].Replace('\', '\\'), $p[1])
+    function Relative([string]$text, [string]$dir) {
+        foreach ($p in @(@($dir, '<out>'), @($using:src, '<src>'), @($using:work, '<work>'))) {
+            $text = $text.Replace($p[0], $p[1]).Replace($p[0].Replace('\', '\\'), $p[1])
+        }
+        $text
     }
-    [IO.File]::WriteAllText((Join-Path $dir "console.txt"), "exit $code`n$text")
+    function Folder([string]$file, [string]$target) {
+        $rel = [IO.Path]::GetRelativePath($using:src, $file) -replace '[\\/]', '_'
+        $dir = Join-Path $using:Out ($rel -replace '\.grousy$', '') | Join-Path -ChildPath $target
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $dir
+    }
+    if ($job.File) {
+        $dir = Folder $job.File $job.Target
+        Push-Location (Split-Path $job.File)
+        try { $text = & $using:grousy --target $job.Target -o (Join-Path $dir 'program.out') --json $job.File 2>&1 | Out-String; $code = $LASTEXITCODE }
+        finally { Pop-Location }
+        [IO.File]::WriteAllText((Join-Path $dir "console.txt"), "exit $code`n$(Relative $text $dir)")
+        return
+    }
+    foreach ($build in $job.Builds) {
+        $main = [IO.Path]::GetFullPath((Join-Path (Split-Path $job.Project) $build.Main))
+        $dir = Folder $main $build.Target
+        Push-Location (Split-Path $job.Project)
+        try { $lines = @(& $using:grousy $job.Project $build.Name 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE }
+        finally { Pop-Location }
+        # The files as the comparison names them: the program as program.out, its listing, labels and line table as
+        # program.*, overlays and API modules under their own names; then the build's heading is left out.
+        $written = @($lines | Where-Object { $_ -like 'Wrote *' } | ForEach-Object { $_.Substring(6) })
+        $text = ($lines | Select-Object -Skip 1 | ForEach-Object {
+            if ($_ -like 'Wrote *') {
+                $f = $_.Substring(6)
+                $name = if ($f -eq $written[-1]) { 'program.out' } else { Split-Path -Leaf $f }
+                "Wrote $(Join-Path $dir $name)"
+            } else { $_ }
+        }) -join [Environment]::NewLine
+        if ($written.Count) {
+            $program = $written[-1]
+            foreach ($f in $written) { if ($f -ne $program) { Copy-Item -LiteralPath $f (Join-Path $dir (Split-Path -Leaf $f)) } }
+            Copy-Item -LiteralPath $program (Join-Path $dir 'program.out')
+            foreach ($f in Get-ChildItem ([IO.Path]::ChangeExtension($program, '.*')) -File) {
+                if ($f.FullName -ne $program -and $f.Extension -ne '.grousy') { Copy-Item -LiteralPath $f.FullName (Join-Path $dir ('program' + $f.Extension)) }
+            }
+        }
+        [IO.File]::WriteAllText((Join-Path $dir "console.txt"), "exit $code`n$(Relative ($text + [Environment]::NewLine) $dir)")
+    }
 }
 
 Remove-Item -Recurse -Force $work
-Write-Host "Wrote $($jobs.Count) builds to $Out"
+Write-Host "Wrote $(@($jobs | ForEach-Object { if ($_.Builds) { $_.Builds.Count } else { 1 } } | Measure-Object -Sum).Sum) builds to $Out"
 
 if ($Against) {
     $Against = [IO.Path]::GetFullPath($Against)

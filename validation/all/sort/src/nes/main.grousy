@@ -1,11 +1,6 @@
-// The NES's main file: the board, and the font's encoding. Only the main file may have a memory
-// block and a default encoding (spec 8.4, 2.1); the program is the shared module program.
+// The NES's main file: the font's encoding, which only the main file may have (spec 2.1); the board is
+// in ../../grousy.json. The program is the shared module program.
 import program
-
-memory {
-    cartridge nrom vertical
-    $0000..=$1FFF chr tiles
-}
 
 // The font's tiles have the C64's screen codes (nes/show.grousy), which are also the codes the text
 // module writes digits and hex letters with on the NES.

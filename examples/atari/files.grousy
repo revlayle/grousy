@@ -21,13 +21,6 @@ import io
 import text
 import greet @ overlays
 
-memory {
-    $2000..=$5FFF  program
-    $6000..=$6FFF  overlay overlays
-}
-
-default target atari
-
 data NAME = "H:SCORES.DAT"
 data OVERLAY = "H:GREET.XEX"
 data SAVED = "Saved "

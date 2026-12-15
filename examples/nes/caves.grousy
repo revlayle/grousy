@@ -10,13 +10,6 @@ import random
 import cavegen @ world[GENERATOR]
 import cavedraw @ world[GRAPHICS]
 
-memory {
-    cartridge mmc1 vertical
-    $8000..=$BFFF bank world
-}
-
-default target nes
-
 const GENERATOR = 0
 const GRAPHICS = 1
 

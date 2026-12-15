@@ -12,7 +12,6 @@ internal sealed partial class Parser
     private sealed class FileDeclarations
     {
         public ModuleHeader? Header;
-        public MemoryDecl? Memory;
         public ExportTable? ExportTable;
         public readonly List<ConstDecl> Consts = [];
         public readonly List<VarDecl> Globals = [];
@@ -22,7 +21,6 @@ internal sealed partial class Parser
         public readonly List<FnDecl> ConstFns = [];
         public readonly List<EncodingDecl> Encodings = [];
         public readonly List<DefaultEncoding> DefaultEncodings = [];
-        public readonly List<DefaultTarget> DefaultTargets = [];
         public readonly List<AssertDecl> Asserts = [];
         public readonly List<ExportName> Exports = [];
         public readonly HashSet<string> PrivateNames = [];
@@ -47,9 +45,7 @@ internal sealed partial class Parser
                 case AssertDecl d: Asserts.Add(d); return "";
                 case ModuleHeader d: Header = d; return "";
                 case ImportDecl d: Imports.Add(d); return "";
-                case MemoryDecl d: Memory = d; return "";
                 case DefaultEncoding d: DefaultEncodings.Add(d); return "";
-                case DefaultTarget d: DefaultTargets.Add(d); return "";
                 case ExportName d: Exports.Add(d); return "";
                 case ExportTable d: ExportTable = d; return "";
                 default: throw new InvalidOperationException($"No list for {declaration.GetType().Name}");
@@ -58,8 +54,8 @@ internal sealed partial class Parser
 
         public ProgramSyntax Program(bool hasSyntaxErrors, DocComment? moduleDoc) => new(Consts, Globals, Functions)
         {
-            Header = Header, ModuleDoc = moduleDoc, Asserts = Asserts, Imports = Imports, Memory = Memory, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
-            PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, DefaultTargets = DefaultTargets, BrokenNames = BrokenNames,
+            Header = Header, ModuleDoc = moduleDoc, Asserts = Asserts, Imports = Imports, Exports = Exports, ExportTable = ExportTable, Structs = Structs,
+            PrivateNames = PrivateNames, ConstFns = ConstFns, Encodings = Encodings, DefaultEncodings = DefaultEncodings, BrokenNames = BrokenNames,
             HasSyntaxErrors = hasSyntaxErrors, Declarations = All,
         };
     }
@@ -239,14 +235,7 @@ internal sealed partial class Parser
             case TokenKind.Export:
                 ParseExport(file);
                 return null;
-            case TokenKind.Identifier when IsMemoryBlock():
-            {
-                if (file.Memory is not null)
-                    throw new CompileError(Current, "A program has one memory block.", "Join the two blocks", "E0622");
-                int from = _pos;
-                file.Add(Finish(ParseMemory(), from));
-                return null;
-            }
+            case TokenKind.Identifier when IsMemoryBlock(): throw MovedMemoryBlock(file);
             case TokenKind.Identifier when IsIndexedWord(): return ParseIndexedVar();
             case TokenKind.Identifier when IsEncodingWord(): return ParseEncoding();
             case TokenKind.Identifier when IsDefaultEncoding():
@@ -259,16 +248,7 @@ internal sealed partial class Parser
                 ExpectEndOfStatement();
                 return null;
             }
-            case TokenKind.Identifier when IsDefaultTarget():
-            {
-                int from = _pos;
-                var word = Advance();
-                Advance();
-                var name = Expect(TokenKind.Identifier, "the name of a platform after 'default target'");
-                file.Add(Finish(new DefaultTarget(word.Pos, name.Text, name.Pos), from));
-                ExpectEndOfStatement();
-                return null;
-            }
+            case TokenKind.Identifier when IsDefaultTarget(): throw MovedDefaultTarget();
             case TokenKind.Const when PeekAt(1).Kind == TokenKind.Fn: return ParseConstFnWhole();
             case TokenKind.Const: return ParseConst();
             case TokenKind.Var: return ParseVar();
@@ -390,54 +370,6 @@ internal sealed partial class Parser
         int i = 0;
         while (PeekAt(i).Kind == TokenKind.Newline) i++;
         if (PeekAt(i).Kind == TokenKind.LBrace) _pos += i;
-    }
-
-    /// <summary><c>memory { [cartridge board option...] first..=last kind [name] ... }</c> (spec 8.4). The kinds are words only inside the block.</summary>
-    private MemoryDecl ParseMemory()
-    {
-        var start = Advance();
-        SkipBreaksBeforeBrace();
-        Expect(TokenKind.LBrace, "'{'");
-        var lines = new List<MemoryLine>();
-        CartridgeLine? cartridge = null;
-        SkipTerminators();
-        while (!At(TokenKind.RBrace))
-        {
-            if (At(TokenKind.Eof)) throw new CompileError(start, "The memory block is not closed with '}'.", "Add '}' after its last range", "E0638");
-            // cartridge board option...: before the ranges, at most once (spec 8.4).
-            if (AtWord(Word.Cartridge) && PeekAt(1).Kind == TokenKind.Identifier)
-            {
-                var word = Advance();
-                if (cartridge is not null)
-                    throw new CompileError(word, "The memory block has a second 'cartridge' line.", "Remove one: a build is an image for one board", "E0639");
-                if (lines.Count > 0)
-                    throw new CompileError(word, "The 'cartridge' line comes before the ranges of the memory block.", "Move it to the top of the block", "E0640");
-                var board = Advance();
-                var options = new List<(string, SourcePos)>();
-                while (At(TokenKind.Identifier)) { var o = Advance(); options.Add((o.Text, o.Pos)); }
-                cartridge = new CartridgeLine(word.Pos, board.Text, board.Pos, options);
-                ExpectEndOfStatement();
-                SkipTerminators();
-                continue;
-            }
-            var first = ParseExpr();
-            if (At(TokenKind.DotDot))
-                throw new CompileError(Current, "A memory range includes its last address.", "Write first..=last", "E0641");
-            Expect(TokenKind.DotDotEq, "'..=' and the last address of the range");
-            var last = ParseExpr();
-            var kind = At(TokenKind.Volatile) ? Advance() : Expect(TokenKind.Identifier, $"the kind of memory: {MemoryKinds.List}");
-            if (MemoryKinds.Named(kind.Text) is not { } memoryKind)
-                throw new CompileError(kind, $"Unknown kind of memory '{kind.Text}'.", $"Use {MemoryKinds.List}", "E0642");
-            string? name = memoryKind.HasName() ? Expect(TokenKind.Identifier, $"a name after '{kind.Text}'").Text : null;
-            lines.Add(new MemoryLine(kind.Pos, first, last, memoryKind, name));
-            // The lexer ends no statement after the keyword 'volatile'.
-            if (kind.Kind == TokenKind.Volatile) Accept(TokenKind.Semicolon);
-            else ExpectEndOfStatement();
-            SkipTerminators();
-        }
-        Expect(TokenKind.RBrace, "'}'");
-        ExpectEndOfStatement();
-        return new MemoryDecl(start.Pos, lines) { Cartridge = cartridge };
     }
 
     /// <summary><c>struct Name { field: type, field: type @ offset }</c>; fields are separated by ',' or line breaks.</summary>

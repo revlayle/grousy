@@ -1,20 +1,14 @@
 // Hi-res graphics with text under them on the Apple II: a frame, its diagonals and a sine wave on hi-res
 // page 1, and the bottom four rows of text page 1 (mixed mode).
 //
-// The default layout puts the program at $2000, on hi-res page 1, so the memory block places it above
-// both hi-res pages. ProDOS loads the system file at $2000 all the same; the startup code copies it to
-// $6000, and main then clears page 1. ($0800-$1FFF is free too, for a larger program: add a line.)
+// The default layout puts the program at $2000, on hi-res page 1, so the build in grousy.json places it
+// above both hi-res pages. ProDOS loads the system file at $2000 all the same; the startup code copies it to
+// $6000, and main then clears page 1. ($0800-$1FFF is free too, for a larger program: add a range.)
 //
-//   dotnet run --project src/Grousy.Cli -- --target apple2 examples/apple2/hires.grousy
+//   dotnet run --project src/Grousy.Cli -- examples/apple2/hires.grousy
 //   pwsh tests/tools/apple2-disk.ps1 examples/apple2/hires.system hires.po    (then boot hires.po in AppleWin)
 import apple2
 import text
-
-memory {
-    $6000..=$BEFF program
-}
-
-default target apple2
 
 const LEFT = 20
 const RIGHT = 259

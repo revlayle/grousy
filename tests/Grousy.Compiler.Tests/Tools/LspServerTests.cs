@@ -171,8 +171,8 @@ public sealed partial class LspServerTests : IDisposable
     public void Hover_shows_the_librarys_text_for_constants_variables_and_registers_on_each_machine(
         string platform, string statement, string constant, string constantDoc, string variable, string variableDoc, string register, string registerDoc)
     {
+        WriteProjectFor(platform);
         string source = $$"""
-            default target {{platform}}
             import {{platform}}
 
             fn main() {
@@ -202,8 +202,8 @@ public sealed partial class LspServerTests : IDisposable
     public void Hover_on_a_library_call_shows_its_parameters_and_result_on_each_machine(
         string platform, string imports, string statements, string asmFn, string registerParam, string plainFn, string param, string resultFn, string result)
     {
+        WriteProjectFor(platform);
         string source = $$"""
-            default target {{platform}}
             {{imports}}
 
             fn main() {
@@ -392,7 +392,8 @@ public sealed partial class LspServerTests : IDisposable
     [Fact]
     public void A_file_in_a_platform_folder_is_checked_for_its_platform()
     {
-        Write("main.grousy", "import helper\nmemory {\n    cartridge nrom vertical\n}\nfn main() { helper.go() }\n");
+        WriteProjectFor("nes");
+        Write("main.grousy", "import helper\nfn main() { helper.go() }\n");
         Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes"));
         const string source = "fn go() {\n    asm {\n        sed\n    }\n}\n";
         string uri = Open(Path.Combine("nes", "helper.grousy"), source);
@@ -411,7 +412,8 @@ public sealed partial class LspServerTests : IDisposable
         Write("check_helper.grousy", "import helper\nfn main() { helper.go() }\n");
         Write("main.grousy", "import helper\nfn main() { helper.go() }\n");
         Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes"));
-        Write(Path.Combine("nes", "main.grousy"), "import helper\nmemory {\n    cartridge nrom vertical\n}\nfn main() { helper.go() }\n");
+        WriteProject("{ \"builds\": { \"nes\": { \"target\": \"nes\", \"main\": \"nes/main.grousy\"" + NromCartridge + " } } }");
+        Write(Path.Combine("nes", "main.grousy"), "import helper\nfn main() { helper.go() }\n");
         string uri = Open(Path.Combine("nes", "helper.grousy"), "fn go() { }\n");
         Assert.Empty(Diagnostics(uri));
         var status = Status(uri);
@@ -421,35 +423,17 @@ public sealed partial class LspServerTests : IDisposable
     }
 
     [Fact]
-    public void The_target_is_the_menus_choice_then_the_default_target_then_the_setting_then_the_c64()
-    {
-        string uri = Open("main.grousy", Counter);
-        Assert.Equal("c64", (string)Status(uri)["target"]!);
-
-        Notify("workspace/didChangeConfiguration", new JsonObject { ["settings"] = new JsonObject { ["grousy"] = new JsonObject { ["target"] = "apple2" } } });
-        Assert.Equal("apple2", (string)Status(uri)["target"]!);
-
-        Change(uri, "default target atari\n" + Counter);
-        Assert.Equal("atari", (string)Status(uri)["target"]!);
-
-        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["target"] = "nes" });
-        Assert.Equal("nes", (string)Status(uri)["target"]!);
-        Assert.False((bool)Status(uri)["fixed"]!);
-
-        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["target"] = null });
-        Assert.Equal("atari", (string)Status(uri)["target"]!);
-    }
-
-    [Fact]
     public void Errors_for_one_target_are_cleared_when_another_is_chosen()
     {
         // Review M28b, finding 2: m.grousy is not open, and its error is the NES's only.
         string m = Lsp.UriOf(Write("m.grousy", "data T = \"hi\"\n"));
-        string uri = Open("main.grousy", "import m\nmemory {\n    cartridge nrom vertical\n}\ndefault target nes\nfn main() { }\n");
+        WriteProject("""{ "builds": { "nes": { "target": "nes", "main": "main.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } },"""
+            + """ "c64": { "target": "c64", "main": "main.grousy", "output": "main-c64" } } }""");
+        string uri = Open("main.grousy", "import m\nfn main() { }\n");
         _server.RunPendingChecks();
         Assert.Contains("E0406", Published(m)[^1].Select(d => (string)d["code"]!));
 
-        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["target"] = "c64" });
+        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["build"] = "c64" });
         Assert.Equal("c64", (string)Status(uri)["target"]!);
         Assert.Empty(Published(m)[^1]);
     }

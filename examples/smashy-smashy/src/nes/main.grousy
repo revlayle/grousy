@@ -9,11 +9,6 @@ import art @ rom[0]
 import title @ rom[0]
 import pages @ rom[0]
 
-memory {
-    cartridge mmc1 vertical         // two screens side by side, for the 320-pixel playfield
-    $8000..=$BFFF bank rom
-}
-
 fn main() {
     game.run()
 }

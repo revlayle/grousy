@@ -17,14 +17,23 @@ $lib = Join-Path $bin 'lib'
 
 function Get-Median([double[]]$xs) { $s = $xs | Sort-Object; if ($s.Count % 2) { $s[[int][math]::Floor($s.Count / 2)] } else { ($s[$s.Count / 2 - 1] + $s[$s.Count / 2]) / 2 } }
 
-$games = @{ 'galaxy-stars' = "$repo/validation/all/galaxy-stars/src"; 'smashy-smashy' = "$repo/examples/smashy-smashy/src" }
+$games = @{ 'galaxy-stars' = "$repo/validation/all/galaxy-stars"; 'smashy-smashy' = "$repo/examples/smashy-smashy" }
+# Each game's builds come from its project file (spec 12.4). The reader and CompileOptions.Build are internal, so
+# through reflection.
+$assembly = [Grousy.Compiler.CompileOptions].Assembly
+$any = [Reflection.BindingFlags]'Public, NonPublic, Static, Instance'
+$readProject = $assembly.GetType('Grousy.Compiler.Projects.Project').GetMethod('Read', $any)
+$buildProperty = [Grousy.Compiler.CompileOptions].GetProperty('Build', $any)
 $total = 0.0
 foreach ($game in $games.Keys | Sort-Object) {
+    $project = $readProject.Invoke($null, @("$($games[$game])/grousy.json"))
     foreach ($target in 'c64', 'atari', 'apple2', 'nes') {
-        $main = if (Test-Path "$($games[$game])/$target/main.grousy") { "$($games[$game])/$target/main.grousy" } else { "$($games[$game])/main.grousy" }
+        $build = @($project.GetType().GetProperty('Builds').GetValue($project) | Where-Object { $_.Name -eq $target })[0]
+        $main = $build.GetType().GetProperty('Main').GetValue($build)
         $source = [IO.File]::ReadAllText($main)
         $platform = [Grousy.Compiler.Platform]::ByName($target)
         $options = [Grousy.Compiler.CompileOptions]@{ Platform = $platform; SourcePath = $main; LibraryDirectory = $lib }
+        $buildProperty.SetValue($options, $build)
         $compile = { [void][Grousy.Compiler.GrousyCompiler]::Compile($source, $options) }
         1..3 | ForEach-Object { & $compile }
         $times = 1..$Runs | ForEach-Object { $w = [Diagnostics.Stopwatch]::StartNew(); & $compile; $w.Elapsed.TotalMilliseconds }
@@ -37,7 +46,7 @@ foreach ($game in $games.Keys | Sort-Object) {
 
 $grousy = Join-Path $bin 'grousy.exe'
 $main = "$repo/validation/all/galaxy-stars/src/main.grousy"
-& $grousy run --target c64 --no-warnings --cycles 1000000 $main | Out-Null
+& $grousy run --target c64 --no-warnings --cycles 1000000 $main | Out-Null   # the c64 build of the project, found from the file
 $rates = 1..5 | ForEach-Object {
     $w = [Diagnostics.Stopwatch]::StartNew()
     & $grousy run --target c64 --no-warnings --cycles $Cycles $main | Out-Null
