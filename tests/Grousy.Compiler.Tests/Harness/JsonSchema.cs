@@ -44,6 +44,7 @@ public sealed class JsonSchema(JsonObject root)
                 case "minItems": if (value is JsonArray a1 && a1.Count < (int)arg!) errors.Add($"{at}: minItems"); break;
                 case "maxItems": if (value is JsonArray a2 && a2.Count > (int)arg!) errors.Add($"{at}: maxItems"); break;
                 case "minProperties": if (value is JsonObject o1 && o1.Count < (int)arg!) errors.Add($"{at}: minProperties"); break;
+                case "maxProperties": if (value is JsonObject o6 && o6.Count > (int)arg!) errors.Add($"{at}: maxProperties"); break;
                 case "required":
                     if (value is JsonObject o2)
                         foreach (var name in arg!.AsArray())

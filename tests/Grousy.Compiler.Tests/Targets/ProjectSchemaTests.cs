@@ -94,6 +94,12 @@ public sealed class ProjectSchemaTests : TempFolderTest
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }""", null },
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }""", "E0569" },
         { $$"""{ "target": "c64", {{Main}}, "builds": { "a": { "memory": { "chr": { "tiles": "$0000..=$1FFF" } } } } }""", "E0569" },
+        // The board's areas: banks on a board with banks, CHR ROM on a board with it, one of each.
+        { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { {{Cart}}, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } } } }""", null },
+        { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { {{Cart}}, "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }""", "E0573" },
+        { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } } } }""", "E0577" },
+        { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } } } }""", "E0575" },
+        { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { {{Cart}}, "memory": { "chr": { "a": "$0000..=$0FFF", "b": "$1000..=$1FFF" } } } } }""", "E0579" },
         // The cartridge: a board, and one mirroring.
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "axrom", "options": [ "vertical" ] } } } }""", "E0564" },
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "options": [ "vertical" ] } } } }""", "E0805" },
@@ -142,6 +148,9 @@ public sealed class ProjectSchemaTests : TempFolderTest
         var boards = Platform.All.SelectMany(p => p.Boards).Select(b => b.Name);
         Assert.Equal(boards, cartridge["board"]!["enum"]!.AsArray().Select(b => (string)b!));
         Assert.Equal(Board.Mirroring, cartridge["options"]!["items"]!["enum"]!.AsArray().Select(o => (string)o!));
+        // The boards with banks and with CHR ROM, which the schema's rules on the board's areas name.
+        Assert.Equal(["uxrom", "mmc1"], Platform.Nes.Boards.Where(b => b.BankArea is not null).Select(b => b.Name));
+        Assert.Equal(["nrom"], Platform.Nes.Boards.Where(b => b.ChrRom).Select(b => b.Name));
         // The NES is the one platform with cartridges, which the schema's conditional rules name.
         Assert.Equal(["nes"], Platform.All.Where(p => p.Boards.Count > 0).Select(p => p.Name));
         Assert.Equal(["nes"], Platform.All.Where(p => p.CartridgeRequired).Select(p => p.Name));

@@ -76,8 +76,8 @@
             "regions": { "$ref": "#/$defs/named", "description": "Named ranges for variables placed with '@ name'." },
             "volatile": { "$ref": "#/$defs/ranges", "description": "Ranges that change on their own (hardware)." },
             "overlays": { "$ref": "#/$defs/named", "description": "Overlay areas, for 'import m @ name'." },
-            "banks": { "$ref": "#/$defs/named", "description": "Bank areas of a banked cartridge, for 'import m @ name[n]'." },
-            "chr": { "$ref": "#/$defs/named", "description": "The NES's CHR ROM, for 'data tiles @ name'." }
+            "banks": { "$ref": "#/$defs/named", "maxProperties": 1, "description": "The bank area of a banked cartridge (one), for 'import m @ name[n]'." },
+            "chr": { "$ref": "#/$defs/named", "maxProperties": 1, "description": "The NES's CHR ROM (one), for 'data tiles @ name'." }
           }
         },
         "cartridge": { "$ref": "#/$defs/cartridge" },
@@ -87,7 +87,17 @@
       },
       "allOf": [
         { "if": { "required": ["target"], "properties": { "target": { "const": "nes" } } }, "then": { "$ref": "#/$defs/nesBuild" } },
-        { "if": { "required": ["target"], "properties": { "target": { "not": { "const": "nes" } } } }, "then": { "$ref": "#/$defs/otherBuild" } }
+        { "if": { "required": ["target"], "properties": { "target": { "not": { "const": "nes" } } } }, "then": { "$ref": "#/$defs/otherBuild" } },
+        {
+          "description": "Banks on a board with banks: uxrom and mmc1.",
+          "if": { "required": ["cartridge"], "properties": { "cartridge": { "required": ["board"], "properties": { "board": { "const": "nrom" } } } } },
+          "then": { "properties": { "memory": { "properties": { "banks": false } } } }
+        },
+        {
+          "description": "CHR ROM on a board with it: nrom (uxrom and mmc1 have CHR RAM).",
+          "if": { "required": ["cartridge"], "properties": { "cartridge": { "required": ["board"], "properties": { "board": { "enum": ["uxrom", "mmc1"] } } } } },
+          "then": { "properties": { "memory": { "properties": { "chr": false } } } }
+        }
       ]
     },
     "cartridge": {
