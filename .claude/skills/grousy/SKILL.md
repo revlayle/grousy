@@ -39,6 +39,7 @@ user where the compiler is. The standard library is in `lib/` next to it.
 | Command | What it does |
 |---|---|
 | `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report |
+| `grousy grousy.json [build...]` | build the builds of a project file (all, or those named, or with `--target` those for that machine); `grousy game.grousy` builds the build of the nearest `grousy.json` whose main file it is, and `grousy run`, `--check` and `grousy bench` use it too. A build is `"name": { "target": "c64", "main": "game.grousy" }`, with `"memory"`, `"cartridge"` (the NES's board) and `"output"` when needed |
 | `grousy --json --target c64 game.grousy` | the same, with the result and every error and warning as JSON: `file`, `line`, `column`, `severity`, `message`, `suggestion` |
 | `grousy --check --target c64 game.grousy` | check only: the errors and warnings of the checks (names, types, constants, calls), with `--json` too, and no files written; faster than a build, but errors only a build finds (memory full, an overlay too big) are not reported |
 | `grousy run --target c64 game.grousy` | compile and run in the built-in emulator until `main` returns; `--dump name` shows a variable, `--screen` the screen as text, `--profile` the cycles of each function and source line; `--set '$DC00=$7B'` writes a byte before the run |
