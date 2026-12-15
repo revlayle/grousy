@@ -32,9 +32,9 @@ escape   = "\0" | "\n" | "\\" | '\"' | "\'" | "\$" hexdigit hexdigit
   - the token before it can end a statement: an `IDENT`, `NUMBER`, `REAL`, `CHAR` or `STRING`, `)`, `]`, `}`, `true`, `false`, `zp`, `return`, `break` or `continue`;
   - it is not inside `( )` or `[ ]` opened since the last `{` or `}`. A `{` or `}` ends that rule, so inside a struct literal in a list, a line break separates fields again (spec 2, 3.3).
 
-  Any other line break is a space. A line that ends with a binary operator, `,`, `=` or `(` therefore continues on the next line, and a line that starts with a binary operator is an error (spec 2). In a `memory` block, a line that ends with the kind `volatile` ends there too.
+  Any other line break is a space. A line that ends with a binary operator, `,`, `=` or `(` therefore continues on the next line, and a line that starts with a binary operator is an error (spec 2).
 - **Statement ends.** `END` is an `NL`, a `;`, or nothing before the `}` that closes the enclosing block (or the end of the file). Wherever a list of statements or declarations is read, extra `NL`s and `;`s are skipped, so an empty statement (`;;`) is ignored.
-- Where a block follows a header (`fn`, `if`, `else`, `while`, `for`, `match`, `struct`, `encoding`, `asm`, `emit`, `memory`), `NL`s before its `{` are skipped, and an `else` may start the line after the `}` (spec 2).
+- Where a block follows a header (`fn`, `if`, `else`, `while`, `for`, `match`, `struct`, `encoding`, `asm`, `emit`), `NL`s before its `{` are skipped, and an `else` may start the line after the `}` (spec 2).
 
 ## 13.2 Keywords and words
 
@@ -57,7 +57,6 @@ return     struct     true       using      var        volatile   while      zp
 | `align` | right after `@` |
 | `ptr` | at the start of a type, before a type |
 | `encoding`, `default` | at the start of a top-level declaration: `encoding name`, `default encoding` |
-| `memory`, `cartridge`, the memory kinds | the `memory` block (spec 8.4) |
 | `_` | the loop variable of `for`, the last arm of `match`, an array length `[T; _]`, a padding field |
 | `A`, `X`, `Y`, `AX`, `AY`, `XY`, `carry`, `zero`, `negative`, `overflow` | after `using` and `keeps` (case-sensitive); `a`, `x`, `y` in either case in assembly |
 
@@ -66,8 +65,7 @@ The type names (`u8`, `i8`, `u16`, `i16`, `bool`, and `int`, `real`, `label` in 
 ## 13.3 Files and declarations
 
 ```
-File          = [ ModuleHeader END ] { Import END | MemoryBlock END | TopDecl }
-                                                         (* any order; at most one memory block (spec 2.2, 8.4) *)
+File          = [ ModuleHeader END ] { Import END | TopDecl }      (* any order (spec 2.2) *)
 
 ModuleHeader  = "module" IDENT "(" [ ModuleParam { "," ModuleParam } [ "," ] ] ")"   (* the file's first line (spec 2.2) *)
 ModuleParam   = IDENT ":" Type "=" Expr
@@ -76,17 +74,11 @@ Import        = "import" IDENT [ "(" [ ImportArg { "," ImportArg } [ "," ] ] ")"
                 [ "implements" IDENT { "," IDENT } ]
 ImportArg     = IDENT "=" Expr
 
-MemoryBlock   = "memory" "{" [ "cartridge" IDENT { IDENT } END ] { MemoryLine END } "}"
-MemoryLine    = Expr "..=" Expr MemoryKind
-MemoryKind    = "program" | "zeropage" | "reserved" | "volatile"
-              | ( "region" | "overlay" | "bank" | "chr" ) IDENT
-
 TopDecl       = [ "private" ] NamedDecl
               | "assert" Expr "," STRING END             (* 4.1 *)
               | "export" IDENT { "," IDENT } [ "@" Expr ] END   (* 12.3 *)
               | Default END
-Default       = "default" "encoding" EncodingName        (* 2.1 *)
-              | "default" "target" IDENT                 (* main file only, at most one of each (spec 12) *)
+Default       = "default" "encoding" EncodingName        (* 2.1; at most one *)
 NamedDecl     = ConstDecl | ConstFnDecl | GlobalVar | DataDecl | StructDecl | FnDecl | EncodingDecl
 
 ConstDecl     = "const" IDENT [ ":" Type ] "=" Expr END
@@ -120,6 +112,8 @@ Type          = IDENT [ "." IDENT ]                      (* u8, Enemy, c64.Vic *
               | "ptr" Type
               | "[" Type ";" ( Expr | "_" ) "]"
 ```
+
+- A build's memory map, cartridge and target are not syntax: they are in the project file ([1.2](01-getting-started.md#12-targets-and-project-files), spec 12.4). A `memory` block or a `default target` line, from before project files, is an error that says to move it there.
 
 ## 13.4 Statements
 

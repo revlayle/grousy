@@ -1331,6 +1331,17 @@ The Apple II's prefix code becomes `io.set_prefix()`, which the program calls (d
 
 Done when: the four platforms load as packages through the published interface only, with no platform-specific C# left in the compiler except what the design session puts in a plug-in tier; the whole suite passes on all four platforms (`GROUSY_TARGET`), and `grousy run` gives the same results; the four label formats load as data and give the same label files, and a second format for one platform works through `--labels` (e.g. FCEUX's `.nl` files for the NES), checked by loading it in that emulator; the benchmarks and `SkillTests` are unchanged; a sample package for a target not built in (chosen by the design session) is written from the guide alone and passes the portable suite, with builds for two of its variants that differ in their map and in a parameter the program reads (decision 2026-12-15, "platform variants"); and the guide documents the interface and its version.
 
+### Guide proofreading (spec session, after P1, before Cartridges 1)
+
+Decision 2026-12-15, "the guide's project files now, a proofreading pass after P1". The guide was rewritten for project files right after that milestone, before Build folders and project defaults, the emulators skill and P1, each of which changes what the guide shows. One pass after P1 reads the whole guide against the compiler as built:
+
+- **Build folders and defaults:** output paths under `build/<build name>/` (1.3, 1.4, the examples' commands, 3.3-3.5's file names), project files that use the top-level defaults where they repeat a field (1.2, 2.11, 14.1), and the error for two builds writing one interface module (3.3).
+- **The emulators skill:** 1.4's commands and `tests/tools/` paths point to the `grousy-emulators` skill.
+- **P1:** platform packages, variants (`variants` in a build), boards in `platform.json`, label formats and `--labels`, `io.set_prefix()` on the Apple II (chapter 8), and anything the four machines' chapters say about the compiler that is now the package's.
+- **Every example and command** in the guide checked against the compiler: each JSON block and program builds, and each output shown is what the compiler gives.
+
+Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
+
 ### Cartridges 1: standard C64 and Atari cartridges (after P1)
 
 Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `cartridge` line on the C64 and the Atari, for the plain board of each: `cartridge standard`. Built after P1, as additions to the C64 and Atari platform packages through the published interface (decision 2026-12-13, "platform packages first"): the first feature added to a package after P1, so it shows whether a package can grow without a compiler change. What the interface cannot express is reported to the spec session, not worked around in the compiler.

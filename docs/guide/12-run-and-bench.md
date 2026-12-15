@@ -2,7 +2,7 @@
 
 [Guide index](README.md) · previous: [11. Writing fast Grousy](11-fast.md) · next: [13. Grammar](13-grammar.md)
 
-The compiler has a built-in 6502 emulator. `grousy run` compiles a program and runs it there, then shows what you ask for: memory, the text screen, where the cycles went. `grousy bench` runs two or more versions of the same work and compares their bytes and cycles. Both take the same `--target` as a build, and both are exact and repeatable: the same program gives the same cycles every time.
+The compiler has a built-in 6502 emulator. `grousy run` compiles a program and runs it there, then shows what you ask for: memory, the text screen, where the cycles went. `grousy bench` runs two or more versions of the same work and compares their bytes and cycles. Both take the same `--target` as a build. `grousy run` also takes a project file and a build name (`grousy run grousy.json nes`, or the project's `default` without one), and a file that is a build's main file runs as that build, with its map or cartridge ([1.2](01-getting-started.md#12-targets-and-project-files)); `grousy bench` builds such a file as its build too. Both are exact and repeatable: the same program gives the same cycles every time.
 
 The output in this chapter is real, from the programs shown, on the C64 target.
 

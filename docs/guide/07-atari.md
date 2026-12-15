@@ -50,8 +50,6 @@ import atari
 const SCREEN = $4000                // 40 x 24 characters
 const LIST = $3C00
 
-memory { SCREEN..=SCREEN + 959 reserved }
-
 // 24 rows of text from SCREEN, a DLI at the end of rows 0 to 22.
 data list: [u8; _] @ LIST = atari.display_list(atari.MODE_TEXT, 24, SCREEN, LIST, (1 << 23) - 1)
 
@@ -60,6 +58,8 @@ fn main() {
     atari.set_display_list(addr(list))
 }
 ```
+
+The build keeps the compiler off the screen, with the main file's constant in its range: `"memory": { "reserved": [ "SCREEN..=SCREEN + 959" ] }` ([3.2](03-memory.md#32-a-builds-memory-map)).
 
 The list may not cross a 1 KB boundary, nor the screen a 4 KB one; `display_list` gives a compile error when they do. The `DL_` and `MODE_` constants are there for lists written by hand. The OS's shadow registers (`atari.color`, `atari.sdmctl`, `atari.chbas`, ...) are copied to the chips every frame, so most programs write those rather than the chips.
 

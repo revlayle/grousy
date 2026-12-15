@@ -107,7 +107,7 @@ data msg = screen"GAME OVER"       // read-only bytes in the program
 data ship = include_bytes("ship.bin")
 ```
 
-- `@` only ever means "located at": an address, `zp`, `align(n)`, or a named region ([3.2](03-memory.md#32-the-memory-block)).
+- `@` only ever means "located at": an address, `zp`, `align(n)`, or a named region ([3.2](03-memory.md#32-a-builds-memory-map)).
 - `@ align(n)`, with `n` a power of two from 2 to 32768, places a global `var` or `data` where the compiler would, but aligned: 256 for a page-sized buffer, so no indexed read crosses a page, 64 bytes for C64 sprite data, 2 KB for a character set. It costs no code; the padding before it shows in the report ([10.16](10-behavior.md#1016-alignment-leaves-padding)).
 - Locals (other than arrays) need an initial value: their memory is shared with other functions, so it holds leftovers on entry.
 - Volatile memory (I/O, `volatile` variables, anything shared with an interrupt, anything through a pointer) is read and written exactly as written; ordinary memory may be kept in registers by the optimizer ([10.13](10-behavior.md#1013-a-fixed-address-is-ordinary-memory-unless-it-is-io)).
@@ -427,7 +427,7 @@ game/
 ```
 
 - `import video` in a shared file finds `c64/video.grousy` in a C64 build and `apple2/video.grousy` in an Apple II build. A file in a platform folder imports as if it were in the folder above, so `apple2/main.grousy` can `import game`. Another platform's folder is never searched. Build every target you support, since a function missing from one machine's module shows only in that build.
-- **Use a small main file for each memory layout.** Only the main file can have a `memory` block ([3.2](03-memory.md#32-the-memory-block)) or place modules in overlays or banks, and it cannot be imported. So put the program in a shared module. `main.grousy` then calls it on every target that uses the default layout:
+- **Put the program in a shared module, with a small main file.** The main file cannot be imported, and only the main file can place modules in overlays or banks. `main.grousy` calls the shared game:
 
 ```
 import game
@@ -437,22 +437,17 @@ fn main() {
 }
 ```
 
-`apple2/main.grousy` does the same, and also keeps the program off the hi-res pages:
+Each machine is a build in the project file ([1.2](01-getting-started.md#12-targets-and-project-files)). The memory map is the build's, so machines that differ only in their maps share the main file; here the Apple II build keeps the program off the hi-res pages:
 
-```
-import game
-
-memory {
-    $0800..=$1FFF program
-    $6000..=$BEFF program
-}
-
-fn main() {
-    game.run()
+```jsonc
+"builds": {
+  "c64":    { "target": "c64",    "main": "main.grousy", "output": "game-c64" },
+  "apple2": { "target": "apple2", "main": "main.grousy", "output": "game-apple2",
+              "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } }
 }
 ```
 
-Name the right main file in each build: `grousy --target c64 game/main.grousy`, `grousy --target apple2 game/apple2/main.grousy`. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file also places an overlay. [14. A game for several machines](14-several-machines.md) shows the whole approach: what is shared, what each machine's modules provide, and keeping the game's speed on every machine.
+A machine whose main file places modules in overlays or banks has its own, `apple2/main.grousy` or `nes/main.grousy`, named by its build. `grousy grousy.json` builds every machine. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file places an overlay, and its NES main file places banks. [14. A game for several machines](14-several-machines.md) shows the whole approach: what is shared, what each machine's modules provide, and keeping the game's speed on every machine.
 
 ## 2.12 Encodings
 

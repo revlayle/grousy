@@ -8,15 +8,16 @@ One Grousy program can build for the C64, the Atari, the Apple II and the NES: t
 
 ```
 game/
-  main.grousy         the main file for the C64 and the Atari (the default memory layout)
+  grousy.json         the project: a build for each machine
+  main.grousy         the main file, for every machine
   game.grousy         the game's rules: shared, names no machine's addresses
   c64/   video.grousy  input.grousy
-  nes/   video.grousy  input.grousy  main.grousy
+  nes/   video.grousy  input.grousy
 ```
 
 - **Shared modules** hold the game: its states, the player, the enemies, the score. They import the front end by plain names (`import video`), and each build finds the target's file: `c64/video.grousy` in a C64 build, `nes/video.grousy` in a NES build ([2.11](02-language.md#211-modules)).
 - **Each machine's folder** has the same modules with the same names, constants and functions, each written for its machine.
-- **A main file for each memory layout.** Only the main file may have a `memory` block, so a machine that needs one (the NES always, for its board; the Apple II for its hi-res pages) has its own `main.grousy` in its folder. All of them just call the shared game.
+- **A build for each machine** in `grousy.json` ([1.2](01-getting-started.md#12-targets-and-project-files)): its target, and its memory map or cartridge where it needs one (the NES always, for its board; the Apple II for its hi-res pages). The map is the build's, so the machines share `main.grousy`, which just calls the shared game. Only a machine whose main file places modules in overlays or banks needs its own, in its folder (smashy smashy's `apple2/main.grousy` and `nes/main.grousy`).
 
 `main.grousy`:
 
@@ -49,12 +50,22 @@ fn run() {
 }
 ```
 
-Build each target from its main file:
+`grousy.json`:
 
+```jsonc
+{
+  "$schema": "https://grousy.dev/schema/project-1.json",
+  "description": "The game, for the C64 and the NES",
+  "default": "c64",
+  "builds": {
+    "c64": { "target": "c64", "main": "main.grousy", "output": "game-c64" },
+    "nes": { "target": "nes", "main": "main.grousy", "output": "game-nes",
+             "cartridge": { "board": "nrom", "options": [ "vertical" ] } }
+  }
+}
 ```
-grousy --target c64 game/main.grousy
-grousy --target nes game/nes/main.grousy
-```
+
+`grousy game/grousy.json` builds both, each under its heading; `grousy game/grousy.json nes` builds one.
 
 ## 14.2 What each machine provides
 
@@ -203,7 +214,7 @@ What a game has, and what usually runs short:
 | Apple II | `$0800-$1FFF` and `$6000-$BEFF` with both hi-res pages shown, 30,464 bytes | Everything: pre-shifted sprites are large ([8.7](08-apple2.md#87-techniques-for-games)) |
 | NES | 32 KB of ROM on `nrom`, up to 256 KB in banks; 2 KB of RAM | RAM: on `mmc1`, 8 KB more ([9.5](09-nes.md#95-rom-banks)) |
 
-The report after each build gives the free room on each machine; build all of them whenever the shared code grows. Code that only some machines need (a title screen loaded from disk on the Apple II, a bank on the NES) goes in that machine's main file, as an overlay or a bank.
+The report after each build gives the free room on each machine; build all of them whenever the shared code grows. Code that only some machines need (a title screen loaded from disk on the Apple II, a bank on the NES) goes in that machine's own main file, as an overlay or a bank.
 
 ## 14.5 One known result for every machine
 

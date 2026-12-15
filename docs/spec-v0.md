@@ -1520,7 +1520,7 @@ export init, play, stop
 
 ### 12.4 Project files
 
-Decision 2026-12-14, "Project files"; built in the roadmap's milestone "Project files". Until it is built, a program writes its map in a `memory` block in the main file and its target in a `default target` line, as the guide describes; that milestone removes both from the language.
+Decision 2026-12-14, "Project files"; built in the roadmap's milestone "Project files", which removed the `memory` block and `default target` from the language; a source that still has one gets an error that says to move it here. The folder per build and the defaults for the builds (decision 2026-12-15) are built in the roadmap's "Build folders and project defaults".
 
 A **project file**, `grousy.json`, says what is built from a program: its builds, each a target, a main file, and the build's memory map and cartridge. The source says what the program is; the project says what is built from it. One project holds every target of a program, so one command builds them all.
 

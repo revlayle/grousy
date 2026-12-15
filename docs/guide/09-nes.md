@@ -4,7 +4,7 @@
 
 ## 9.1 The target
 
-`--target nes` writes a `.nes` file, an iNES cartridge image that emulators and flash cartridges read. Every NES program is a cartridge, so its `memory` block names the board (the cartridge's wiring) and its mirroring, `vertical` or `horizontal` (fixed by the wiring on `nrom` and `uxrom`, set by the startup code on `mmc1`):
+`--target nes` writes a `.nes` file, an iNES cartridge image that emulators and flash cartridges read. Every NES program is a cartridge, so its build in the project file ([1.2](01-getting-started.md#12-targets-and-project-files)) names the board (the cartridge's wiring) and its mirroring, `vertical` or `horizontal` (fixed by the wiring on `nrom` and `uxrom`, set by the startup code on `mmc1`): `"cartridge": { "board": "nrom", "options": [ "vertical" ] }`. A board or option the NES does not have is an error that lists those it has.
 
 | Board | Program ROM | Tiles | Banks |
 |---|---|---|---|
@@ -17,19 +17,24 @@
 - The PPU, APU and controller registers at `$2000-$401F` are volatile with no keyword.
 - The NES has no character set, so there is no default encoding: a program declares one for its tiles ([2.12](02-language.md#212-encodings)).
 - The CPU has no decimal mode: `sed` does nothing, and the compiler warns about one in an `asm` block. The library's `bcd` has a NES version with the same results, so scores and `wide`'s and `float`'s decimal output work as elsewhere, more slowly ([5.5](05-library.md#55-bcd)).
-- A `program` line in the `memory` block is an error, since the board gives the code areas; `reserved` and `region` lines narrow ROM and RAM as elsewhere.
+- `program` in the build's `memory` is an error, since the board gives the code areas; `reserved` and `regions` narrow ROM and RAM as elsewhere ([3.2](03-memory.md#32-a-builds-memory-map)).
 - A NES program needs a `main`: it is one cartridge image that starts at reset, so it cannot be a binary for another program to load ([3.3](03-memory.md#33-binaries-without-main)). To share code between Grousy programs, import a module.
 - Run it in Mesen: `Mesen game.nes`. The `.mlb` file next to it gives Mesen the program's labels.
 
 ## 9.2 A first program
 
+The build, in `grousy.json`, names the board and the tile ROM, a `chr` area in the PPU's addresses:
+
+```jsonc
+"hello": { "target": "nes", "main": "hello.grousy",
+           "cartridge": { "board": "nrom", "options": [ "vertical" ] },
+           "memory": { "chr": { "art": "$0000..=$1FFF" } } }
+```
+
+`hello.grousy`:
+
 ```
 import nes
-
-memory {
-    cartridge nrom vertical
-    $0000..=$1FFF  chr art          // the tile ROM, in the PPU's addresses
-}
 
 encoding tiles {
     '0'..='9' = $00
@@ -117,22 +122,22 @@ data nmi_vector: u16 @ $FFFA = addr(frame)
 
 On `nrom` a `chr` line declares the tile ROM, with a name of your choice, and `data` placed there goes into it: `@ art` in order from the start, `@ art + $1000` at an offset, which is also the PPU address when the area starts at `$0000`. Any initializer works, `include_bytes` or a table from a `const fn`; a tile is 16 bytes (bitplane 0, then bitplane 1). The CPU cannot read it, so code may use only `addr(font)`, its PPU address, and `len(font)`; `font[i]` is an error.
 
-On `uxrom` and `mmc1` the tiles are in CHR RAM, empty at power-on: they are ordinary `data` in a bank, which the program copies to the PPU with `nes.ppu_copy(addr(tiles), $0000, len(tiles))`. A `chr` line is an error there.
+On `uxrom` and `mmc1` the tiles are in CHR RAM, empty at power-on: they are ordinary `data` in a bank, which the program copies to the PPU with `nes.ppu_copy(addr(tiles), $0000, len(tiles))`. A `chr` area is an error there.
 
 ## 9.5 ROM banks
 
-Banks work like overlays ([3.5](03-memory.md#35-overlays)), except that the board switches a bank in instead of loading a file. Modules are placed in a bank on their import, a call into a bank is a plain `jsr`, and the program selects the bank first. From `examples/nes/scroll.grousy`:
+Banks work like overlays ([3.5](03-memory.md#35-overlays)), except that the board switches a bank in instead of loading a file. Modules are placed in a bank on their import, a call into a bank is a plain `jsr`, and the program selects the bank first. The build declares the bank area, and the main file places modules in its banks on their imports. From `examples/nes/`:
 
+```jsonc
+"scroll": { "target": "nes", "main": "scroll.grousy",
+            "cartridge": { "board": "uxrom", "options": [ "vertical" ] },
+            "memory": { "banks": { "world": "$8000..=$BFFF" } } }
+```
 ```
 import nes
 import uxrom
 import art @ world[ART]          // bank 0: the graphics and the code that loads them
 import motion @ world[MOTION]    // bank 1: the sprites' motion
-
-memory {
-    cartridge uxrom vertical
-    $8000..=$BFFF bank world
-}
 
 const ART = 0
 const MOTION = 1
@@ -164,17 +169,17 @@ interrupt fn frame() {
 
 Which bank is selected is not checked ([10.9](10-behavior.md#109-overlays-and-banks)).
 
-**MMC1** is for a game whose variables do not fit in the NES's 2 KB, such as one with a large map. It has the same banks as `uxrom`; write `cartridge mmc1 vertical` (or `horizontal`), and import `mmc1` in place of `uxrom`:
+**MMC1** is for a game whose variables do not fit in the NES's 2 KB, such as one with a large map. It has the same banks as `uxrom`; the build names `"board": "mmc1"` with `vertical` or `horizontal`, and the program imports `mmc1` in place of `uxrom`:
 
+```jsonc
+"caves": { "target": "nes", "main": "caves.grousy",
+           "cartridge": { "board": "mmc1", "options": [ "vertical" ] },
+           "memory": { "banks": { "world": "$8000..=$BFFF" } } }
+```
 ```
 import nes
 import mmc1
 import art @ world[ART]
-
-memory {
-    cartridge mmc1 vertical
-    $8000..=$BFFF bank world
-}
 
 const ART = 0
 
@@ -187,8 +192,8 @@ fn main() {
 }
 ```
 
-- **Variables use two memories**, which cost the same cycles. If everything outside zero page fits in `$0200-$07FF`, it goes there. If not, all the functions' locals go there together (or all in `$6000-$7FFF`, if they do not fit). Then each global, in order, goes in `$0200-$07FF` if it still fits, and in `$6000-$7FFF` if not. No variable is split. "Fits" counts alignment and the page placement that stops indexed reads from crossing a page. If the variables do not fit that way, or a fixed-address variable is in the way, the compiler tries again without the page placement. To choose a variable's place yourself, use an address or a `region` ([3.2](03-memory.md#32-the-memory-block)). The report shows how much of each memory is used. There is no battery, so nothing is saved.
-- **The last 16 bytes of every bank are the compiler's**: MMC1 may start with any bank at `$C000`, so every bank ends with a short reset routine and the vectors. A module can use `$8000-$BFEF`, 16,368 bytes of its bank. The `bank` line is still `$8000..=$BFFF`, and the report shows the room a module has. In the fixed bank, `data` may set the NMI and IRQ vectors there; on the reset routine it is an error.
+- **Variables use two memories**, which cost the same cycles. If everything outside zero page fits in `$0200-$07FF`, it goes there. If not, all the functions' locals go there together (or all in `$6000-$7FFF`, if they do not fit). Then each global, in order, goes in `$0200-$07FF` if it still fits, and in `$6000-$7FFF` if not. No variable is split. "Fits" counts alignment and the page placement that stops indexed reads from crossing a page. If the variables do not fit that way, or a fixed-address variable is in the way, the compiler tries again without the page placement. To choose a variable's place yourself, use an address or a region ([3.2](03-memory.md#32-a-builds-memory-map)). The report shows how much of each memory is used. There is no battery, so nothing is saved.
+- **The last 16 bytes of every bank are the compiler's**: MMC1 may start with any bank at `$C000`, so every bank ends with a short reset routine and the vectors. A module can use `$8000-$BFEF`, 16,368 bytes of its bank. The bank area is still `$8000..=$BFFF`, and the report shows the room a module has. In the fixed bank, `data` may set the NMI and IRQ vectors there; on the reset routine it is an error.
 - **Select banks in `main` only.** An interrupt that selects a bank between the five writes would break the switch, so an interrupt handler that reaches `mmc1.select` is an error. It names the calls (`frame -> tick -> mmc1.select`). Calls through an address are not checked ([10.9](10-behavior.md#109-overlays-and-banks)).
 - Not built: CHR banks, mirroring changed at run time, and saves.
 

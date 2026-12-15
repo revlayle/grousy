@@ -15,43 +15,47 @@ Each target has a default memory map:
 
 Code, `data` and variables go after each other from the code start; the compiler chooses which variables go in zero page, those used most first. Functions that never run at the same time share their variables' memory ([10.11](10-behavior.md#1011-functions-that-never-run-together-share-memory)). The Apple II's default program area covers hi-res page 1; a program that draws hi-res graphics moves itself out of the way ([Apple II](08-apple2.md)).
 
-## 3.2 The memory block
+## 3.2 A build's memory map
 
-A `memory` block in the main file changes the map. A program for several machines that need different blocks has a main file for each layout ([2.11](02-language.md#211-modules)).
+A build's `memory` field in the project file ([1.2](01-getting-started.md#12-targets-and-project-files)) changes the map. The map belongs to the build, not to the source, so two builds of one main file may have different maps: a program for several machines needs a main file of its own for a machine only where that machine places modules in overlays or banks ([2.11](02-language.md#211-modules)).
 
+```jsonc
+"sprites": { "target": "c64", "main": "sprites.grousy",
+             "memory": { "reserved": [ "$2000..=$2FFF" ],                 // VIC graphics: the compiler places nothing here
+                         "regions":  { "buffers": "$C000..=$CFFF" } } }    // used only on request
 ```
-memory {
-    $2000..=$2FFF  reserved        // VIC graphics: the compiler places nothing here
-    $C000..=$CFFF  region buffers  // used only on request: var map: [u8; 4096] @ buffers
-}
-
+```
 data ball: [u8; 63] @ $2000 = [ ... ]   // loaded with the program, at that address
+var map: [u8; 4096] @ buffers
 ```
 
-A `reserved` range is also the plain way to keep memory for your own use. Name its start once and point into it:
+A range is a string, `"start..=end"`, both ends included. Its ends are constant expressions, read as at the top level of the build's main file: literals, the main file's constants, and the constants of modules it imports (`"player_api.CODE_FIRST - 2..=player_api.CODE_LAST"`, [3.3](#33-binaries-without-main)). An error in a range is reported at its place in `grousy.json`.
 
+A `reserved` range is also the plain way to keep memory for your own use. Name its start once in the main file, use the name in the range, and point into it:
+
+```jsonc
+"memory": { "reserved": [ "MAP..=MAP + $07FF" ] }      // 2 KB, never touched by the compiler or startup
 ```
-const MAP: u16 = $4000              // constants may stand above the block (or anywhere below)
-
-memory {
-    MAP..=MAP + $07FF  reserved     // 2 KB, never touched by the compiler or startup
-}
+```
+const MAP: u16 = $4000
 
 var p: ptr u8 = (MAP + 256) as ptr u8
 p[44] = 1                           // byte 300 of the map: sta (p),y
 ```
 
-The range is not cleared at startup.
+The range is not cleared at startup. Each field of `memory` is a kind of memory, and every field is optional. The kinds without a name hold a list of ranges; the kinds that `@ name` points at hold an object from each name to its range:
 
-| Kind | Meaning |
-|---|---|
-| `program` | Code, `data` and variables; replaces the platform's areas |
-| `zeropage` | Zero-page bytes the compiler may use; replaces the platform's |
-| `reserved` | The compiler places nothing here, except what you put there with `@` |
-| `region name` | Placed only on request: `var map: [u8; 2048] @ buffers`, or at an offset, `@ buffers + $100` |
-| `volatile` | Memory that changes behind the program, in addition to the platform's I/O areas |
-| `overlay name` | An overlay area ([3.5](#35-overlays)) |
-| `bank name`, `chr name` | NES only: a bank area and the tile ROM ([NES](09-nes.md)) |
+| Field | Holds | Meaning |
+|---|---|---|
+| `program` | ranges | Code, `data` and variables; replaces the platform's areas. Code and `data` fill the areas in the list's order |
+| `zeropage` | ranges | Zero-page bytes the compiler may use; replaces the platform's |
+| `reserved` | ranges | The compiler places nothing here, except what you put there with `@` |
+| `regions` | names | Placed only on request: `var map: [u8; 2048] @ buffers`, or at an offset, `@ buffers + $100` |
+| `volatile` | ranges | Memory that changes behind the program, in addition to the platform's I/O areas |
+| `overlays` | names | Overlay areas ([3.5](#35-overlays)) |
+| `banks`, `chr` | names | NES only: bank areas and the tile ROM ([NES](09-nes.md)) |
+
+Ranges may not overlap, except a `volatile` range inside another kind. A name of a region, overlay, bank or tile area may not also be a name of the main file, so `@ name` has one meaning.
 
 A function is never split across areas. `data` with a placement (an address, a region, an offset) is always kept, even when no code names it, since hardware may read it there (sprites, tiles, vectors).
 
@@ -59,14 +63,21 @@ A function is never split across areas. `data` with a placement (an address, a r
 
 A main file with `export` and no `main` builds a **binary** for another program to call, such as a music player. It starts with a jump table (`setup`, then the exports in order), and the compiler also writes `name_api.grousy` for the host to import. Binaries are for targets that load files from disk or tape, so the NES has none: a NES program is one cartridge image that starts in `main` ([9.1](09-nes.md#91-the-target)).
 
-`player.grousy`, built on its own:
+The binary and its host are usually two builds of one project, the binary first, since the host imports what it writes:
+
+```jsonc
+"builds": {
+  "player": { "target": "c64", "main": "player.grousy",
+              "memory": { "program": [ "$C000..=$CFFF" ], "zeropage": [ "$FB..=$FE" ] } },
+  "host":   { "target": "c64", "main": "player_host.grousy",
+              "memory": { "reserved": [ "player_api.CODE_FIRST - 2..=player_api.CODE_LAST",
+                                        "player_api.ZP_FIRST..=player_api.ZP_LAST" ] } }
+}
+```
+
+`player.grousy`:
 
 ```
-memory {
-    $C000..=$CFFF  program
-    $FB..=$FE      zeropage
-}
-
 export init, play
 
 var frame: u8
@@ -88,15 +99,10 @@ fn init() @ $C003 keeps X, Y
 fn play() @ $C006 keeps A, X, Y
 ```
 
-A host reserves the binary's memory and calls it. Here it also carries the binary inside its own file:
+The host's build reserves the binary's memory with the interface module's constants, above, and the host calls it. Here it also carries the binary inside its own file:
 
 ```
 import player_api
-
-memory {
-    player_api.CODE_FIRST - 2..=player_api.CODE_LAST  reserved
-    player_api.ZP_FIRST..=player_api.ZP_LAST          reserved
-}
 
 // The .prg's two load-address bytes land just below the code.
 data player @ player_api.CODE_FIRST - 2 = include_bytes("player.prg")
@@ -137,16 +143,24 @@ fn update() -> bool using carry @ $6006         // one step; true when the level
 volatile var header: LevelHeader @ HEADER       // every level's data at a fixed address
 ```
 
-A level, `forest.grousy`, built on its own. Its functions may be in any order: each goes where `level_api` puts it.
+The game and each level are builds of one project. The game comes first, since building it writes `game_api.grousy`, which the levels import:
+
+```jsonc
+"builds": {
+  "game":   { "target": "c64", "main": "game.grousy",
+              "memory": { "program": [ "$0801..=$5FFF" ],
+                          "reserved": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ] } },
+  "forest": { "target": "c64", "main": "forest.grousy",
+              "memory": { "program": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ],
+                          "zeropage": [ "level_api.ZP_FIRST..=level_api.ZP_LAST" ] } }
+}
+```
+
+A level, `forest.grousy`. Its functions may be in any order: each goes where `level_api` puts it.
 
 ```
 import game_api
 import level_api
-
-memory {
-    level_api.SLOT_FIRST..=level_api.SLOT_LAST  program
-    level_api.ZP_FIRST..=level_api.ZP_LAST      zeropage
-}
 
 export level_api
 
@@ -165,16 +179,11 @@ fn update() -> bool using carry {
 }
 ```
 
-The other direction: `export add_score, show @ $0900` in a program with `main` puts a jump table at `$0900` and writes `game_api.grousy`, which plug-ins import to call the game. The game reserves the slot, offers two services to its levels, and plays each level it loads:
+The other direction: `export add_score, show @ $0900` in a program with `main` puts a jump table at `$0900` and writes `game_api.grousy`, which plug-ins import to call the game. The game's build reserves the slot; the game offers two services to its levels, and plays each level it loads:
 
 ```
 import c64
 import level_api
-
-memory {
-    $0801..=$5FFF                               program
-    level_api.SLOT_FIRST..=level_api.SLOT_LAST  reserved
-}
 
 export add_score, show @ $0900
 
@@ -192,7 +201,7 @@ fn play(name: ptr u8, n: u8) {
 }
 ```
 
-Building the game writes `game_api.grousy`, so build it before the levels:
+Building the game writes `game_api.grousy`, which is why its build comes before the levels':
 
 ```
 fn add_score(points: u8 using A) @ $0900 keeps X, Y
@@ -203,14 +212,13 @@ The full example, with a second level and the commands for a disk image, is in `
 
 ## 3.5 Overlays
 
-An overlay is a module that is loaded from disk into a shared area when the program needs it, such as one level of a game. Overlays in the same area replace each other. The main file declares the area and places modules in it with `@`:
+An overlay is a module that is loaded from disk into a shared area when the program needs it, such as one level of a game. Overlays in the same area replace each other. The build declares the area, and the main file places modules in it with `@`:
 
+```jsonc
+"levels": { "target": "c64", "main": "levels.grousy",
+            "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$7FFF" } } }
 ```
-memory {
-    $0801..=$5FFF  program
-    $6000..=$7FFF  overlay levels
-}
-
+```
 import level1 @ levels
 import level2 @ levels
 ```
@@ -235,17 +243,12 @@ fn draw() {
 }
 ```
 
-The main program:
+The main program, `levels.grousy`, built with the map above:
 
 ```
 import c64
 import level1 @ levels
 import level2 @ levels
-
-memory {
-    $0801..=$5FFF  program
-    $6000..=$7FFF  overlay levels
-}
 
 data NAME1 = "LEVEL1"
 data NAME2 = "LEVEL2"

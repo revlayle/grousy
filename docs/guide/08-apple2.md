@@ -46,12 +46,11 @@ fn main() {
 
 ## 8.3 Hi-res graphics, keyboard and sound
 
-The hi-res pages are `$2000-$3FFF` and `$4000-$5FFF`, and the default program area starts on page 1, so a program that draws moves out of the way with a `memory` block:
+The hi-res pages are `$2000-$3FFF` and `$4000-$5FFF`, and the default program area starts on page 1, so the build of a program that draws moves it out of the way, in the project file ([3.2](03-memory.md#32-a-builds-memory-map)):
 
-```
-memory {
-    $6000..=$BEFF program
-}
+```jsonc
+"hires": { "target": "apple2", "main": "hires.grousy",
+           "memory": { "program": [ "$6000..=$BEFF" ] } }      // above both hi-res pages
 ```
 
 The startup code moves the program's areas into place before anything else runs, so the file is not padded over the hi-res page. Then `apple2.show_hires()`, `show_graphics()` and `show_full()` switch the display, `apple2.clear()` clears the page `apple2.draw_page` names (`$20` or `$40`), and `apple2.plot(x, y)` sets a pixel (x 0-279, y 0-191). `apple2.key()` returns the waiting key with bit 7 set, and takes it, or 0; `apple2.read_key()` waits for one. `apple2.tone(half, count)` plays a square wave on the speaker. `examples/apple2/hires.grousy` draws on hi-res page 1, with four rows of text under it (`show_mixed()`).
