@@ -125,10 +125,10 @@ internal sealed partial class Project
             Folder = System.IO.Path.GetDirectoryName(mainFile) ?? "" };
     }
 
-    [GeneratedRegex(@"project-(\d+)\.json$")]
+    [GeneratedRegex(@"project-(\d+)\.json\z")]
     private static partial Regex SchemaVersion();
 
-    [GeneratedRegex(@"^[A-Za-z0-9_-]+$")]
+    [GeneratedRegex(@"^[A-Za-z0-9_-]+\z")]
     private static partial Regex BuildName();
 
     /// <summary>Reads the fields; each error goes to the list, and reading goes on with the next field.</summary>
@@ -347,7 +347,7 @@ internal sealed partial class Project
         private static string OneLine(string field, JsonValue value)
         {
             string text = String(field, value);
-            if (text.Contains('\n'))
+            if (text.IndexOfAny(['\n', '\r']) >= 0)
                 throw new CompileError(value.Pos, $"'{field}' is one line, and this one has a line break.", "Write it on one line", "E0807");
             return text;
         }

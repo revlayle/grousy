@@ -16,11 +16,34 @@
     "output": { "$ref": "#/$defs/output", "description": "The name of the files of every build that does not give its own, without a folder or an extension." },
     "builds": {
       "type": "object",
-      "description": "Each build's name (letters, digits, - and _) to the build.",
+      "description": "Each build's name (letters, digits, - and _; unique ignoring case) to the build.",
+      "minProperties": 1,
       "propertyNames": { "pattern": "^[A-Za-z0-9_-]+$" },
       "additionalProperties": { "$ref": "#/$defs/build" }
     }
   },
+  "allOf": [
+    {
+      "description": "Without a 'target' at the top, every build gives its own.",
+      "if": { "not": { "required": ["target"] } },
+      "then": { "properties": { "builds": { "additionalProperties": { "required": ["target"] } } } }
+    },
+    {
+      "description": "Without a 'main' at the top, every build gives its own.",
+      "if": { "not": { "required": ["main"] } },
+      "then": { "properties": { "builds": { "additionalProperties": { "required": ["main"] } } } }
+    },
+    {
+      "description": "With 'target' nes at the top, a build without its own target is a NES build.",
+      "if": { "required": ["target"], "properties": { "target": { "const": "nes" } } },
+      "then": { "properties": { "builds": { "additionalProperties": { "if": { "not": { "required": ["target"] } }, "then": { "$ref": "#/$defs/nesBuild" } } } } }
+    },
+    {
+      "description": "With another 'target' at the top, a build without its own target has no cartridge.",
+      "if": { "required": ["target"], "properties": { "target": { "not": { "const": "nes" } } } },
+      "then": { "properties": { "builds": { "additionalProperties": { "if": { "not": { "required": ["target"] } }, "then": { "$ref": "#/$defs/otherBuild" } } } } }
+    }
+  ],
   "$defs": {
     "warnings": { "enum": ["report", "off", "errors"], "description": "report (the default), off, or errors; --no-warnings and --warnings-as-errors override it. At the top, the default for every build." },
     "target": { "enum": ["c64", "atari", "apple2", "nes"] },
@@ -41,7 +64,7 @@
       "properties": {
         "target": { "$ref": "#/$defs/target", "description": "The machine; required here or at the top." },
         "main": { "$ref": "#/$defs/main", "description": "The main file, relative to the project file's folder; required here or at the top." },
-        "variant": { "type": "string", "description": "A variant of the target; no platform has variants yet, so it is an error." },
+        "variant": { "not": {}, "description": "A variant of the target; no platform has variants yet, so it is an error." },
         "memory": {
           "type": "object",
           "additionalProperties": false,
@@ -53,23 +76,49 @@
             "regions": { "$ref": "#/$defs/named", "description": "Named ranges for variables placed with '@ name'." },
             "volatile": { "$ref": "#/$defs/ranges", "description": "Ranges that change on their own (hardware)." },
             "overlays": { "$ref": "#/$defs/named", "description": "Overlay areas, for 'import m @ name'." },
-            "banks": { "$ref": "#/$defs/named", "description": "Bank areas of a banked cartridge, for 'import m @ name[n]'." },
-            "chr": { "$ref": "#/$defs/named", "description": "The NES's CHR ROM, for 'data tiles @ name'." }
+            "banks": { "$ref": "#/$defs/named", "maxProperties": 1, "description": "The bank area of a banked cartridge (one), for 'import m @ name[n]'." },
+            "chr": { "$ref": "#/$defs/named", "maxProperties": 1, "description": "The NES's CHR ROM (one), for 'data tiles @ name'." }
           }
         },
-        "cartridge": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["board"],
-          "description": "The cartridge board; required on the NES.",
-          "properties": {
-            "board": { "type": "string", "description": "The board: nrom, uxrom or mmc1 on the NES." },
-            "options": { "type": "array", "items": { "type": "string" }, "description": "The board's options, such as its mirroring: vertical or horizontal." }
-          }
-        },
+        "cartridge": { "$ref": "#/$defs/cartridge" },
         "output": { "$ref": "#/$defs/output", "description": "The name of the build's files in build/<name>/, without a folder or an extension; by default the top's, else the main file's." },
         "warnings": { "$ref": "#/$defs/warnings" },
         "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the build starts." }
+      },
+      "allOf": [
+        { "if": { "required": ["target"], "properties": { "target": { "const": "nes" } } }, "then": { "$ref": "#/$defs/nesBuild" } },
+        { "if": { "required": ["target"], "properties": { "target": { "not": { "const": "nes" } } } }, "then": { "$ref": "#/$defs/otherBuild" } },
+        {
+          "description": "Banks on a board with banks: uxrom and mmc1.",
+          "if": { "required": ["cartridge"], "properties": { "cartridge": { "required": ["board"], "properties": { "board": { "const": "nrom" } } } } },
+          "then": { "properties": { "memory": { "properties": { "banks": false } } } }
+        },
+        {
+          "description": "CHR ROM on a board with it: nrom (uxrom and mmc1 have CHR RAM).",
+          "if": { "required": ["cartridge"], "properties": { "cartridge": { "required": ["board"], "properties": { "board": { "enum": ["uxrom", "mmc1"] } } } } },
+          "then": { "properties": { "memory": { "properties": { "chr": false } } } }
+        }
+      ]
+    },
+    "cartridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["board", "options"],
+      "description": "The cartridge board; required on the NES, and only the NES has one.",
+      "properties": {
+        "board": { "enum": ["nrom", "uxrom", "mmc1"], "description": "The NES board." },
+        "options": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "enum": ["vertical", "horizontal"] }, "description": "The board's options: its mirroring, vertical or horizontal." }
+      }
+    },
+    "nesBuild": {
+      "description": "A NES program is a cartridge image, so the build names its board.",
+      "required": ["cartridge"]
+    },
+    "otherBuild": {
+      "description": "Only the NES has cartridges, and with them bank and CHR areas.",
+      "properties": {
+        "cartridge": false,
+        "memory": { "properties": { "banks": false, "chr": false } }
       }
     }
   }
