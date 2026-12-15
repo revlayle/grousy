@@ -1311,7 +1311,7 @@ Decision 2026-12-15, "project files: a folder per build, and defaults for the bu
 
 Done when: every program builds from its project file with the same bytes as before (rule 1's comparison, outputs compared by build rather than by path); each new error has a test; the suite passes on all four platforms; `BenchmarkTests` unchanged; `SkillTests` unchanged except where the skill shows a project file or an output path.
 
-### The schema's conditional rules (small, next, after Build folders and project defaults; before the emulators skill)
+### The schema's conditional rules (done; small, after Build folders and project defaults; its platform rules replaced by the next milestone)
 
 Decision 2026-12-15, "the schema states the format's rules" (question 234 (f)). Spec 12.4 (`$schema`).
 
@@ -1320,7 +1320,17 @@ Decision 2026-12-15, "the schema states the format's rules" (question 234 (f)). 
 
 Done when: the schema rejects each case the compiler rejects for these rules and accepts the programs' project files; the suite passes.
 
-### The emulators skill (small, after the schema's conditional rules; before P1)
+### The schema's format and hints (small, next, after the schema's conditional rules; before the emulators skill)
+
+Decision 2026-12-15, "the schema states the format, platforms give hints" (question 235). Spec 12.4 (`$schema`).
+
+- **`schema/project-1.json`** keeps the format's rules (fields, types, patterns, unknown fields, `builds` not empty, `target` and `main` required unless the top gives them, a cartridge's `board` required) and drops every platform fact from its validation: the `target` enum becomes a string with a name pattern; `nesBuild`, `otherBuild` and the board `if`/`then`s go; `board` and `options` become strings (`options` an array of them, no count); `banks` and `chr` lose `maxProperties`; `variant` becomes a string.
+- **Hints:** `examples` on `target` (`c64`, `atari`, `apple2`, `nes`), `board` (every board the compiler knows, across platforms) and `options` (every option), one flat list each. The tests' `JsonSchema` validator accepts `examples` as an annotation.
+- **Tests:** `ProjectSchemaTests` keeps a case per format rule (schema and compiler agree). Each platform case (a cartridge on the C64, none on the NES, an unknown board or option, banks on `nrom`, CHR on `uxrom`, two bank areas, `variant`) is accepted by the schema and rejected by the compiler with its code. `The_schemas_boards_and_options_are_the_platforms` becomes a check that every board and option the platforms have is in the hints, and that the schema's validation keywords name no target, board or option.
+
+Done when: the schema validates no platform fact, its hints list every built-in target, board and option, the repository's project files still pass, and the suite passes.
+
+### The emulators skill (small, after the schema's format and hints; before P1)
 
 Decision 2026-12-15, "an emulators skill". The emulator instructions in `CLAUDE.md` (this repository's only) and the `grousy` skill's machine pages (published, but leaning on `tests/tools/` scripts and `C:\` paths that the release does not ship) become one published skill.
 
