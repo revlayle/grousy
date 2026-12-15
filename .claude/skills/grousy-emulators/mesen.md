@@ -21,7 +21,9 @@ Settings are in `settings.json`, beside the program when Mesen runs in portable 
 user's folder (`Documents\Mesen2` on Windows, `~/.config/Mesen2` on Linux).
 
 **60 and 50 Hz.** Mesen takes an image with `(E)` in its name as a PAL (50 Hz) one: copy
-`game.nes` to `game (E).nes` to check the 50 Hz timing, or choose the region in the settings.
+`game.nes` to `game (E).nes` to check the 50 Hz timing, or choose the region in the settings. Mesen
+looks for the labels under the image's own name, so copy `game.mlb` to `game (E).mlb` as well when the
+run uses labels (the debugger, or `emu.getLabelAddress` in a script); without it the copy loads none.
 
 ## The debugger: breakpoints and watches by name
 
@@ -83,7 +85,8 @@ end, emu.eventType.endFrame)
 - **Scripts' file access.** A script saves a screenshot with `io.open`, which Mesen allows only with
   "Allow access to I/O and OS functions" on (Debug, Script Window, Settings; `AllowIoOsAccess` in
   `settings.json`). Without it, `mesen-shot.ps1` stops with no screenshot.
-- **Mesen unpacks its native libraries** into its settings folder on every start; that is not a setting.
+- **Mesen unpacks its native libraries** into `Documents\Mesen2` (on Windows) on every start, even in
+  portable mode, where the settings are beside the program. That folder then holds no settings.
 - **Writes to the PPU outside vblank** go wrong on a NES and in Mesen, but not in `grousy run`, which
   does not check them: a screen that is right in `grousy run` and garbled in Mesen usually means one.
 - The test runner shows no window; open the image normally to watch it run.

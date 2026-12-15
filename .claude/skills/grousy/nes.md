@@ -27,7 +27,8 @@ pwsh <grousy-emulators>/scripts/mesen-shot.ps1 "game (E).nes" shot.png 60
 ```
 
 `<grousy-emulators>` is that skill's folder, beside this one. The first saves the screen after 60 and after 120 frames. Mesen takes a file with `(E)` in its name
-for a 50 Hz (PAL) one, so a copy with that name is the 50 Hz check. The runs are by frames, not by
+for a 50 Hz (PAL) one, so a copy with that name is the 50 Hz check; copy `game.mlb` to `game (E).mlb`
+too when the run uses labels, since Mesen looks for them under the image's name. The runs are by frames, not by
 the clock, so a program with no input gives the same picture each time. `mesen-shot.ps1` presses no
 buttons; a Lua script of your own can, with `emu.setInput` in an `inputPolled` callback.
 
