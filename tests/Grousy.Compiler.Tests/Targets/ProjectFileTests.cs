@@ -147,6 +147,54 @@ public sealed class ProjectFileTests : TempFolderTest
     public void A_value_of_the_wrong_type_is_an_error() =>
         Error("""{ "builds": { "a": { "target": 64, "main": "main.grousy" } } }""", 1, 32, "'target' is a number, and it must be a string. Write it in quotes");
 
+    private const string BuildStart = """{ "builds": { "a": { "target": "c64", "main": "main.grousy",""";
+
+    [Theory]
+    [InlineData("E0784", "[]", 1, "The project file holds a list, and it must hold an object. Write an object with 'builds'")]
+    [InlineData("E0790", """{ "builds": [] }""", 13,
+        """'builds' is a list, and it must be an object from each build's name to the build. Write it as { "c64": { "target": "c64", "main": "main.grousy" } }""")]
+    [InlineData("E0793", """{ "builds": { "a": "x" } }""", 20,
+        """The build 'a' is a string, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" }""")]
+    [InlineData("E0802", BuildStart + """ "cartridge": "nrom" } } }""", 75,
+        """'cartridge' is a string, and it must be an object. Write it as { "board": "uxrom", "options": [ "vertical" ] }""")]
+    [InlineData("E0803", BuildStart + """ "cartridge": { "board": "nrom", "options": "vertical" } } } }""", 105,
+        """'options' is a string, and it must be a list of the board's options. Write it as [ "vertical" ]""")]
+    [InlineData("E0777", BuildStart + """ "memory": [] } } }""", 72,
+        """'memory' is a list, and it must be an object from each kind of memory to its ranges. Write it as { "program": [ "$0801..=$9FFF" ] }""")]
+    [InlineData("E0782", BuildStart + """ "memory": { "program": "$0801..=$9FFF" } } } }""", 85,
+        """'program' is a string, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ]""")]
+    public void A_value_of_the_wrong_shape_is_an_error(string code, string json, int column, string message)
+    {
+        var e = Assert.Throws<CompileError>(() => Read(json));
+        Expect.Message(e, 1, column, message);
+        Assert.Equal(code, e.Parts.Code);
+    }
+
+    [Fact]
+    public void Empty_builds_are_an_error() =>
+        Error("""{ "builds": {} }""", 1, 13, """'builds' is empty. Add a build, as in "c64": { "target": "c64", "main": "main.grousy" }""");
+
+    [Fact]
+    public void A_description_with_a_line_break_is_an_error() =>
+        Error("""{ "description": "a\nb", "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", 1, 18,
+            "'description' is one line, and this one has a line break. Write it on one line");
+
+    [Fact]
+    public void A_build_given_with_its_source_that_is_not_an_object_is_an_error()
+    {
+        var e = Assert.Throws<CompileError>(() => Project.ForSource(Platform.C64, "[]", "main.grousy"));
+        Expect.Message(e, 1, 1, """The build is a list, and it must be an object. Write it as { "memory": { ... } }""");
+        Assert.Equal("E0819", e.Parts.Code);
+    }
+
+    [Fact]
+    public void A_build_given_with_its_source_has_only_memory_and_cartridge()
+    {
+        var e = Assert.Throws<CompileError>(() => Project.ForSource(Platform.C64, """{ "target": "c64" }""", "main.grousy"));
+        Expect.Message(e, 1, 3, "A build given with its source has no field 'target'. Use 'memory' or 'cartridge'");
+        Assert.Equal("E0820", e.Parts.Code);
+    }
+
     [Fact]
     public void An_unknown_target_is_an_error() =>
         Error("""{ "builds": { "a": { "target": "zx81", "main": "main.grousy" } } }""", 1, 32, "Unknown target 'zx81'. Use c64, atari, apple2 or nes");
