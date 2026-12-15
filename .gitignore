@@ -3,6 +3,7 @@ obj/
 .vs/
 *.user
 TestResults/
+build/
 examples/c64/*.prg
 examples/c64/*.xex
 examples/c64/*.lst

@@ -1300,7 +1300,7 @@ Decision 2026-12-14, "Project files"; it starts before the platform packages des
 
 Done when: the `memory` block and `default target` are gone from the parser and the guide; every program builds from its project file with the same bytes as before (rule 1's comparison, through the projects); the suite passes on all four platforms; `BenchmarkTests` and `SkillTests` are unchanged except where they show a `memory` block, rewritten as a project.
 
-### Build folders and project defaults (small, next, after Project files; before P1)
+### Build folders and project defaults (done; small, after Project files; before P1)
 
 Decision 2026-12-15, "project files: a folder per build, and defaults for the builds". Spec 12.3 (the interface module), 12.4.
 
@@ -1311,7 +1311,16 @@ Decision 2026-12-15, "project files: a folder per build, and defaults for the bu
 
 Done when: every program builds from its project file with the same bytes as before (rule 1's comparison, outputs compared by build rather than by path); each new error has a test; the suite passes on all four platforms; `BenchmarkTests` unchanged; `SkillTests` unchanged except where the skill shows a project file or an output path.
 
-### The emulators skill (small, after Build folders and project defaults; before P1)
+### The schema's conditional rules (small, next, after Build folders and project defaults; before the emulators skill)
+
+Decision 2026-12-15, "the schema states the format's rules" (question 234 (f)). Spec 12.4 (`$schema`).
+
+- **`schema/project-1.json`** states every rule of the file's shape that JSON Schema (draft 2020-12) can express, with `if`/`then` where a rule depends on another field: a build's `target` and `main` are required unless the top gives them; a `cartridge` is required on a build whose target, its own or the top's, is `nes`. The coding session lists any other rule of the reader that the schema could state and does not yet, and adds it; rules it cannot state (build names that differ only in case, a `default` that names no build, a main file that exists) stay with the compiler.
+- **Tests:** `ProjectSchemaTests` checks, for each conditional rule, a project the schema accepts and one it rejects, and that the compiler agrees with the schema on each.
+
+Done when: the schema rejects each case the compiler rejects for these rules and accepts the programs' project files; the suite passes.
+
+### The emulators skill (small, after the schema's conditional rules; before P1)
 
 Decision 2026-12-15, "an emulators skill". The emulator instructions in `CLAUDE.md` (this repository's only) and the `grousy` skill's machine pages (published, but leaning on `tests/tools/` scripts and `C:\` paths that the release does not ship) become one published skill.
 
