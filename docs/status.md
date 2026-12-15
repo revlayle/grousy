@@ -4,6 +4,33 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **The emulators skill** (roadmap; decision 2026-12-15, "an emulators skill").
+- **Branch:** `emulators-skill`, from `main` at `02ada0c`. Ready for `/review emulators-skill`.
+- **Plan** (each step: build, `dotnet test`, commit):
+  1. **Done.** Tests first: `EmulatorSkillTests`.
+  2. **Done.** The scripts move into the skill's folder and lose their install paths; the `GROUSY_REAL` checks call them there.
+  3. **Done.** `SKILL.md` and the four pages.
+  4. **Done.** The `grousy` skill's pages, examples and READMEs point to the new skill; the release workflow copies it.
+  5. **Done.** The release-folder check and every `GROUSY_REAL` check.
+- **Done:**
+  1. **`.claude/skills/grousy-emulators/`:** `SKILL.md` (when to use it, the build folder's paths, finding the emulator on `PATH` or asking the user, the scripts, checking with a screenshot, pitfalls common to all) and `vice.md`, `altirra.md`, `applewin.md`, `mesen.md`: finding and starting each with the image and its labels (Windows; macOS and Linux where the emulator runs there), machine models (PAL/NTSC C64; 800 48 KB PAL and 800XL 64 KB NTSC, AltirraOS or the real OS; enhanced IIe and II+ with a language card; Mesen's `(E)` for 50 Hz), breakpoints and watches by name in each debugger (VICE `break .main`, Altirra `bp main` / `ba w`, AppleWin `symuser load` / `bpx` / `bpmw`, Mesen's breakpoint and watch lists and Lua `emu.getLabelAddress`), a screenshot and stop, what each needs beyond the image (a C64 disk with overlays through `c1541`, Altirra's `H:` device or a disk, the ProDOS boot disk through `apple2-disk.ps1`), and pitfalls (Git Bash and `/` switches, Altirra's `.ini` and `/debugcmd` quotes, AppleWin's empty slot 0 and Bitsy Bye, Mesen's script file access, VICE's crashes at start).
+  2. **Scripts** in `scripts/`, moved with `git mv` from `tests/tools/` (`altirra-shot.ps1`, `applewin-shot.ps1`, `apple2-disk.ps1`, `mesen-shot.ps1`): no install path; each finds its program on `PATH` (`Altirra64`/`Altirra`, `AppleWin-x64`/`AppleWin`, `Mesen`, `cp2`) or takes `-Altirra`, `-AppleWin`, `-Mesen`, `-Cp2`, `-Prodos` (`ProDOS_2_4_3.po` is looked for beside AppleWin). Altirra and AppleWin run on a copy of the `.ini` beside the program, or on new settings when there is none (Altirra: setup wizard shown, "Pause when inactive" off, the window's placement, set key by key). The window captures say they are Windows-only and stop on other systems. `tests/tools/` keeps `compare-outputs.ps1`, `measure-speed.ps1` and the two Apple II check programs (their comments name the new paths).
+  3. **Tests:** the `GROUSY_REAL` checks call `EmulatorSkillTests.Script(name)`; `ValidationTests.ScriptStart` puts `C:\Altirra`, `C:\AppleWin`, `C:\Mesen` and `C:\Program Files\CiderPress` on the scripts' `PATH` (VICE is still started directly from `C:/Vice/bin`). New `Tools/EmulatorSkillTests` (10): the pages and scripts are there and `SKILL.md` names each page; every page and script either skill names exists; neither skill names a `tests/` path or a drive letter; the `grousy` skill's `SKILL.md`, `atari.md`, `apple2.md` and `nes.md` link to a page of the new skill; the plugin carries `.claude/skills/` and the release workflow copies the skill.
+  4. **The `grousy` skill:** `SKILL.md` (a pointer under the file table; VICE, Altirra, AppleWin and Mesen lines link to their pages), `atari.md`, `apple2.md` (commands without `C:\` paths; `<grousy-emulators>/scripts/...`), `nes.md`, `raster.md` (`x64sc` without its install path). `SkillTests` unchanged (no outputs moved).
+  5. **Release and plugin:** `release.yml` copies `.claude/skills/grousy-emulators` into `skills/` and its try step checks `SKILL.md` and a script are there; `plugin.json` and `marketplace.json` describe both skills (the plugin's `skills` path already took every folder).
+  6. **Examples and validation:** the Apple II examples' comments, smashy smashy's and the validation programs' `README`s name `.claude/skills/grousy-emulators/scripts/apple2-disk.ps1`. `gaps.md` files keep their history.
+- **Tests first, seen failing:** on `main`, all 10 `EmulatorSkillTests` failed: the skill's folder was missing, and the `grousy` skill named 11 `tests/tools/` or `C:\` paths (`SKILL.md` 84 and 118, `apple2.md` 28-31 and 985, `atari.md` 25, `nes.md` 24-25, `raster.md` 125) and `mesen-shot.ps1`, which its folder does not have.
+- **The release-folder check** (done when): `dotnet publish` of the CLI (win-x64) into a temporary folder with `skills/grousy` and `skills/grousy-emulators` beside it, as the release zip has them; the examples' projects copied to another folder and built with that `grousy.exe`; then each page's commands from PowerShell with only the emulators' folders on `PATH` and the scripts run from the unpacked skill: VICE's screenshot (`hello`: the first run crashed with no screenshot, as the page warns, the second wrote it) and the `c1541` disk with `levels` and its two overlays (A and B halves shown); `altirra-shot.ps1` with `dli` on an 800XL, and with `files` on an 800 through `/hdpathrw` and `-Altirra` pointing at a copy of `Altirra64.exe` with no `.ini` beside it (it saved and reloaded `SCORES.DAT` and ran the overlay); `apple2-disk.ps1` then `applewin-shot.ps1` with `hello` on an enhanced IIe and a II+ with a language card; `mesen-shot.ps1` with `hello` at frames 60 and 120. Each screenshot showed the program's screen. Checked live in the debuggers: VICE stopped at `break .main` (`$0814`) with labels from `-moncommands`; Altirra loaded `dli.lbl` by itself with `/run`, and `bp main`, `ba w row` and `wb row` worked; Mesen's Lua `emu.getLabelAddress` found `main` (PRG ROM `$0043`) and read a RAM variable.
+- **`GROUSY_REAL`:** `GROUSY_REAL=1 dotnet test --filter ValidationTests`: 235 of 236 passed in 9 m 33 s, every Altirra, AppleWin and Mesen check through the moved scripts among them. The one failure was `Hardware.Stable_example_has_straight_edges_in_vice`: VICE crashed at start in all 3 runs of `midline2.prg` (exit code -1073740940, the known crash `RunVice` retries); VICE is started as before, not through a script. Run again alone, it passed (24 s).
+- **Tests:** `dotnet test`: 12,644 compiler tests passed (19 skipped; 12,634 on `main`) and 51 CPU tests. `BenchmarkTests` and `SkillTests` unchanged.
+- **Methods over 100 lines:** none.
+- **Next step:** `/review emulators-skill`, then `/merge`. After the merge the spec session trims `CLAUDE.md`'s emulator section to an "on this machine" block (roadmap). Then P1.
+- **Open problems:** none blocking. Question 237 lists the provisional choices and what was not checked here (macOS and Linux).
+
+### The schema's format and hints (merged into `main` at `b654246`)
+
+As it was before the merge.
+
 - **Milestone:** **The schema's format and hints** (roadmap; decision 2026-12-15, "the schema states the format, platforms give hints", question 235; spec 12.4's `$schema`).
 - **Branch:** `schema-hints`, from `main` at `3621ce0` (`main` merged in for the review file). Reviewed ready (`docs/reviews/schema-hints.md`); its one suggestion is done (step 2). Ready for `/review schema-hints` of the suggestion, then `/merge`.
 - **Plan** (each step: build, `dotnet test`, commit):
@@ -2230,10 +2257,14 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-**236. The schema's format and hints: choices the spec leaves open** (milestone "The schema's format and hints"; not blocking, each cheap to undo):
-- (a) **The target's name pattern** is `^[a-z][a-z0-9_-]*$`: lowercase, starting with a letter, as `lib/<platform>/` folders and the built-in names are. The spec says only "a platform's name"; P1's package names may want another rule. The compiler gives E0794 (unknown target) for any name it does not know, matching the pattern or not.
-- (b) **A cartridge requires only `board`**: `options` was required before, but the compiler's reader accepts a cartridge without it, and the NES's need for a mirroring (E0727) is a platform rule. The roadmap names only `board` as required.
-- (c) **The hints sit on `$defs/target`** (so the top-level and the build's `target` share them) and on `options`' `items`, where an editor completes an array element.
+**237. The emulators skill: choices the roadmap leaves open, and what was not checked** (milestone "The emulators skill"; not blocking, each cheap to undo):
+- (a) **The scripts are in `scripts/`** inside the skill's folder, with their old names; the parameters naming a program are `-Altirra`, `-AppleWin`, `-Mesen`, `-Cp2` and `-Prodos`.
+- (b) **VICE has no script:** `x64sc -limitcycles ... -exitscreenshot` saves a picture and stops by itself, so `vice.md` gives the command (with the retry for VICE's crashes at start). The tests' `RunVice` still names `C:/Vice/bin/x64sc.exe`, as test code.
+- (c) **Altirra with no `.ini`:** the script writes new settings (the setup wizard marked as shown, "Pause when inactive" off in profile `00000000`, the window's placement). Checked once with a bare copy of `Altirra64.exe`.
+- (d) **Not checked on macOS or Linux** (no such machine here): the pages' notes on finding `x64sc` in VICE's app bundle, Linux packages without the C64 ROMs, Altirra under Wine, AppleWin's Linux port and Mesen's paths are from the emulators' documentation, not runs. `mesen-shot.ps1` and `apple2-disk.ps1` use nothing Windows-only. Not checked in the emulators' windows either: Mesen's Ctrl+D, its option to load `.mlb` files and its watch syntax (`[score]`), and AppleWin's `bpx` and `bpmw` with Grousy's symbols (from AppleWin's help); the Lua calls and VICE's and Altirra's commands were run.
+- (e) **Not the coding session's files:** the root `README.md` (line 52) names only `skills/grousy/` in the download; the spec session may add `skills/grousy-emulators/`. Guide 1.4 is the proofreading pass's (roadmap).
+
+Question 236 was settled on 2026-12-15 (decisions.md, `02ada0c`): as built, with platform names in kebab case stated in spec 12.4. It is removed here.
 
 Question 235 was settled on 2026-12-15 (decisions.md, `3ff72db`): the schema states the format, platforms give hints, built in this milestone. It is removed here.
 
