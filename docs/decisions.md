@@ -1935,3 +1935,10 @@ The platform packages design's open item "how the CLI, `--json`, the help, the s
 - **Project packages (`platforms` in `grousy.json`)** win over installed ones of the same name. Reason: a package can be developed without reinstalling after each edit, and a project can carry its package in its repository and build anywhere with no install.
 - **`GROUSY_HOME`** moves the user folder: the tests install into a temporary one, and packages can live on a shared drive.
 - **No signing for now** (roadmap "Not scheduled"). Reason: there is no channel that distributes packages yet, so there is nothing to sign against; install's checks catch broken packages, not malicious ones, and the guide says a DLL is trusted code.
+
+## 2026-12-15: question 236, the schema's format and hints as built; platform names in kebab case
+
+Question 236, from the milestone "The schema's format and hints" (merged, `b654246`). Spec 12.4 (`target`), 13 ("Platform packages").
+
+- **(a) A platform's name is a lowercase letter, then lowercase letters, digits, `_` and `-`** (`^[a-z][a-z0-9_-]*$`, the schema's pattern as built), and the rule is the spec's for every platform, so P1's `grousy platform install` and a project's `platforms` reject a package whose name breaks it. Reason: the developer's; kebab case is common for package names (`atari-130xe`), a platform's name is only a folder, a `--target` value and text in messages, and build names already allow `-`. Considered: no `-`, so that a platform's name could always be its library module's name (an identifier), as the four built-ins' are (`c64.grousy`); rejected, since that is a convention and not a rule: a package with `-` in its name gives its module another name. Lowercase only, as for folders on Windows and macOS.
+- **(b) A cartridge requires only `board`** and **(c) the hints on `$defs/target` and on `options`' items**: as built.
