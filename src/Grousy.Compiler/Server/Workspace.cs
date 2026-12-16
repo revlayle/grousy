@@ -129,8 +129,19 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
 
     public bool IsMain(string path) => TextOf(path) is { } text && MainLine.IsMatch(text);
 
-    /// <summary>The platform a folder is named after (a platform folder, spec 2.2), or null.</summary>
-    public Platform? PlatformOfFolder(string folder) => platforms.OfProgramFolder(folder);
+    /// <summary>
+    /// The platform of a folder: a platform package's, read from its <c>platform.json</c>, so that a package being edited is
+    /// checked against its own files; else the platform the folder is named after (a platform folder, spec 2.2); else null.
+    /// </summary>
+    public Platform? PlatformOfFolder(string folder) => PackageAt(folder) ?? platforms.OfProgramFolder(folder);
+
+    /// <summary>The package whose folder <paramref name="folder"/> is, read as a project's own; null when it is none or its description has errors.</summary>
+    private static Platform? PackageAt(string folder)
+    {
+        if (!File.Exists(System.IO.Path.Combine(folder, PlatformFile.FileName))) return null;
+        try { return PlatformFile.Read(folder, PackageSource.Project); }
+        catch (Exception e) when (e is CompileError or IOException) { return null; }
+    }
 
     // ---------- Project files ----------
 
@@ -283,7 +294,8 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
         }
         var result = GrousyCompiler.Check(source, new()
         {
-            Platform = program.Platform, Platforms = platforms, Build = program.Build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
+            // A package read from the folder being edited takes the place of the installed one of its name.
+            Platform = program.Platform, Platforms = platforms.All.Contains(program.Platform) ? platforms : platforms.WithProject([program.Platform]), Build = program.Build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
             OpenFile = p => Open(Normalize(p))?.Text,
         });
         var check = new ProgramCheck(program, program.Synthetic ? main : sourcePath, result);
@@ -296,11 +308,15 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
 
     /// <summary>
     /// The library a file is checked with: the compiler's, or the folder the file is in when that is a library
-    /// folder being edited (<c>lib/</c>, or a platform folder inside one), so that its modules are the ones open.
+    /// folder being edited (<c>lib/</c>), so that its modules are the ones open. For a module in a package folder, a
+    /// <c>lib/</c> beside the folder that holds the packages (this repository's <c>platforms/</c> and <c>lib/</c>).
     /// </summary>
     private string LibraryFor(string path)
     {
         string dir = System.IO.Path.GetDirectoryName(path)!;
+        if (PackageAt(dir) is not null && System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(dir)!) is { } above
+            && System.IO.Path.Combine(above, "lib") is var beside && Directory.Exists(beside))
+            return beside;
         if (PlatformOfFolder(dir) is not null) dir = System.IO.Path.GetDirectoryName(dir)!;
         return System.IO.Path.GetFileName(dir) == "lib" ? dir : libraryDirectory;
     }

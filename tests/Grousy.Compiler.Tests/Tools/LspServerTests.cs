@@ -554,6 +554,29 @@ public sealed partial class LspServerTests : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// A module in a platform package's folder (one with a platform.json) is checked against that folder's files, for that
+    /// package's platform (decision 2026-12-15, "the library leaves src/"): a package being developed in a project folder,
+    /// or this repository's platforms/.
+    /// </summary>
+    [Fact]
+    public void A_module_in_a_package_folder_is_checked_against_that_folders_modules()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
+        Write("vic20/platform.json", """
+            { "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] }, "encoding": "petscii",
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice" }
+            """);
+        Write("vic20/screen.grousy", "const BASE = $1E00\n");
+        string uri = Open("vic20/vic.grousy", "import screen\nconst TOP = screen.BASE\n");
+        Assert.Empty(Diagnostics(uri));
+        // Checked for the package's platform: the C64's module is another platform's.
+        Change(uri, "import screen\nimport c64\nconst TOP = screen.BASE\n");
+        var d = Assert.Single(Diagnostics(uri));
+        Assert.Equal("'c64' is a module for the c64 platform; this program is compiled for vic20. Remove the import, or use a module for vic20", (string)d["message"]!);
+    }
+
     private string Open(string name, string text)
     {
         text = text.ReplaceLineEndings("\n");
