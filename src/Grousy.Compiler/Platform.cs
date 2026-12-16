@@ -117,6 +117,8 @@ public sealed record RunSection
     public static readonly RunSection None = new();
     public IReadOnlyList<MemoryBytes> Start { get; init; } = [];
     public IReadOnlyList<MemoryBytes> Idle { get; init; } = [];
+    /// <summary>The text screen <c>--screen</c> reads, or null.</summary>
+    public RunScreen? Screen { get; init; }
     /// <summary>Where <c>--screen</c> reads the text screen, for the help: "$0400 on the C64".</summary>
     public string? ScreenHelp { get; init; }
     /// <summary>What the machine's input reads at the start of a run, for the help, or null.</summary>
@@ -124,3 +126,10 @@ public sealed record RunSection
     /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null.</summary>
     public string? Unmodelled { get; init; }
 }
+
+/// <summary>
+/// The text screen of <c>platform.json</c>'s <c>run.screen</c>: its address, or with <paramref name="Pointer"/> the address
+/// of the two bytes that hold it; its size; each row's address when rows do not follow each other; and the character
+/// each screen code shows as.
+/// </summary>
+public sealed record RunScreen(int Address, bool Pointer, int Columns, int Rows, int[]? RowAddresses, char[] Chars);

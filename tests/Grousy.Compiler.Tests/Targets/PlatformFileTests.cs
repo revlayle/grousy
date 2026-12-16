@@ -123,6 +123,59 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal(("$1E00 on the VIC-20", "nothing pressed", "VIC"), (machine.ScreenHelp, machine.IdleInput, machine.UnmodelledChips));
     }
 
+    /// <summary>
+    /// The run section's text screen, which <c>--screen</c> reads: at an address or through a pointer, rows that follow
+    /// each other or at their own addresses, and each screen code's character ('#' for codes the package does not give).
+    /// </summary>
+    [Fact]
+    public void The_run_section_gives_the_text_screen()
+    {
+        Platform WithScreen(string screen) => Read(Valid.Replace("\"labels\": \"vice\"", $$"""
+            "labels": "vice", "run": { "machine": "c64", "screen": {{screen}} }
+            """));
+        var ram = new Grousy.Cpu.Ram();
+        "AB C".Select((c, i) => (c, i)).ToList().ForEach(x => ram.Bytes[0x1E00 + x.i] = (byte)(x.c == ' ' ? 0x20 : x.c - 'A' + 1));
+        ram.Bytes[0x1E03] = 0x7F;
+        ram.Bytes[0x1F00] = 0x02;
+
+        var plain = Tools.Machine.For(WithScreen("""{ "address": "$1E00", "columns": 4, "rows": 2, "chars": { "$01": "AB", "$20": " " } }"""));
+        Assert.Equal((0x1E00, 4, 2), plain.Screen(ram));
+        Assert.Equal(["AB #", "####"], plain.ScreenText(ram));     // code 0 has no character here
+
+        ram.Bytes[0x58] = 0x00;
+        ram.Bytes[0x59] = 0x1F;
+        var pointed = Tools.Machine.For(WithScreen("""{ "pointer": "$58", "columns": 1, "rows": 2, "rowAddresses": [ "$1F00", "$1E00" ], "chars": { "$01": "AB" } }"""));
+        Assert.Equal((0x1F00, 1, 2), pointed.Screen(ram));
+        Assert.Equal(["B", "A"], pointed.ScreenText(ram));
+    }
+
+    /// <summary>
+    /// The built-in packages' screen tables give each of the 256 codes the character the machines' C# gave it before the
+    /// tables (P1 step 10): the C64's upper-case set, the Atari's internal codes, the Apple II's normal, inverse and
+    /// flashing codes, each reversed or inverse code as the plain one.
+    /// </summary>
+    [Fact]
+    public void The_built_in_screen_tables_match_the_machines_characters()
+    {
+        static char C64(int code) => (code & 0x7F) switch
+        {
+            0 => '@', >= 1 and <= 26 and var c => (char)('A' + c - 1), 27 => '[', 28 => '\\', 29 => ']', 30 => '^', 31 => '<',
+            >= 32 and < 64 and var c => (char)c, _ => '#',
+        };
+        static char Atari(int code) => (code & 0x7F) switch
+        {
+            < 0x40 and var c => (char)(c + 0x20), >= 0x61 and <= 0x7A and var c => (char)c, 0x7C => '|', _ => '#',
+        };
+        static char Apple2(int code)
+        {
+            int c = code & 0x7F;
+            if (code < 0x80) c &= 0x3F;
+            return c switch { < 0x20 => (char)(c + 0x40), < 0x7F => (char)c, _ => '#' };
+        }
+        foreach (var (platform, chars) in new (Platform, Func<int, char>)[] { (Targets.C64, C64), (Targets.Atari, Atari), (Targets.Apple2, Apple2) })
+            Assert.Equal(Enumerable.Range(0, 256).Select(chars), platform.Run.Screen!.Chars);
+    }
+
     /// <summary>Each error of platform.json, with its code and the place it names (a field's value, or its name).</summary>
     [Theory]
     [InlineData("[]", "E0826", 1, 1)]
@@ -155,7 +208,13 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "idle": { "$0401..=$0400": "$00" } }|""", "E0845", 0, 0)]
     [InlineData("""|"run": { "start": { "$0400..=$0401": [ "$01", "$02" ] } }|""", "E0862", 0, 0)]
     [InlineData("""|"run": { "start": { "0400": "$01" } }|""", "E0863", 0, 0)]
-    [InlineData("""|"run": { "help": { "colour": "blue" } }|""", "E0864", 0, 0)]
+    [InlineData("""|"run": { "help": { "colour": "blue" } }|""", "E0841", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23, "colour": 1 } }|""", "E0841", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23, "chars": { "$F0": "ABCDEFGHIJKLMNOPQ" } } }|""", "E0865", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22 } }|""", "E0866", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 2, "rowAddresses": [ "$1E00" ] } }|""", "E0867", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 0, "rows": 23 } }|""", "E0868", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22.5, "rows": 23 } }|""", "E0868", 0, 0)]
     public void Each_error_has_its_code(string text, string code, int line, int column)
     {
         // "|field: value|" replaces that field of the valid description, or adds it.

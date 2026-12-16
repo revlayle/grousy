@@ -133,15 +133,20 @@ internal abstract class Machine
     /// </summary>
     public string? Call(int pc, Cpu6502 cpu, Ram ram, StringBuilder output) => Routines.Single(s => s.Address == pc).Run(cpu, ram, output);
 
-    /// <summary>The text screen's address in <paramref name="ram"/> (in PPU memory on the NES), columns and rows.</summary>
-    public abstract (int Address, int Columns, int Rows) Screen(Ram ram);
+    /// <summary>
+    /// The text screen's address in <paramref name="ram"/> (in PPU memory on the NES), columns and rows: <c>run.screen</c>'s,
+    /// its address read from its pointer when it has one; none (0, 0, 0) without one.
+    /// </summary>
+    public virtual (int Address, int Columns, int Rows) Screen(Ram ram) => _run.Screen is not { } s ? (0, 0, 0)
+        : (s.Pointer ? ram.Bytes[s.Address] | ram.Bytes[(s.Address + 1) & 0xFFFF] << 8 : s.Address, s.Columns, s.Rows);
 
-    /// <summary>A byte of screen memory as text: letters, digits and punctuation as themselves, others as '#'.</summary>
-    protected abstract char ScreenChar(byte code);
+    /// <summary>A byte of screen memory as text: the character <c>run.screen.chars</c> gives it, else '#'.</summary>
+    protected virtual char ScreenChar(byte code) => _run.Screen?.Chars[code] ?? '#';
 
-    /// <summary>The address of the screen's row <paramref name="row"/>: rows follow each other, except on the Apple II.</summary>
-    protected virtual int RowAddress(Ram ram, int row)
+    /// <summary>The address of the screen's row <paramref name="row"/>: <c>run.screen.rowAddresses</c>, else rows follow each other.</summary>
+    protected int RowAddress(Ram ram, int row)
     {
+        if (_run.Screen?.RowAddresses is { } rows) return rows[row];
         var (address, columns, _) = Screen(ram);
         return address + row * columns;
     }

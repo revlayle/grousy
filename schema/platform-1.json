@@ -49,6 +49,25 @@
         "machine": { "type": "string", "description": "The machine grousy run models.", "examples": ["c64", "atari", "apple2", "nes"] },
         "start": { "$ref": "#/$defs/bytes", "description": "Memory as the machine starts, before the program loads." },
         "idle": { "$ref": "#/$defs/bytes", "description": "The input registers and OS variables as nothing pressed, written after start." },
+        "screen": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["columns", "rows"],
+          "description": "The text screen that --screen reads. The compiler requires 'address' or 'pointer'.",
+          "properties": {
+            "address": { "$ref": "#/$defs/address", "description": "The screen's address." },
+            "pointer": { "$ref": "#/$defs/address", "description": "The address of the two bytes that hold the screen's address when the run ends." },
+            "columns": { "type": "integer", "minimum": 1, "maximum": 255 },
+            "rows": { "type": "integer", "minimum": 1, "maximum": 255 },
+            "rowAddresses": { "type": "array", "items": { "$ref": "#/$defs/address" }, "description": "Each row's address, when rows do not follow each other; one per row." },
+            "chars": {
+              "type": "object",
+              "description": "From a screen code to the characters of that code and the ones after it; other codes show as '#'.",
+              "propertyNames": { "pattern": "^\\$[0-9A-Fa-f]{1,2}$" },
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        },
         "help": {
           "type": "object",
           "additionalProperties": false,

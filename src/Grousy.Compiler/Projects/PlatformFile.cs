@@ -285,7 +285,8 @@ internal static partial class PlatformFile
                 else if (name == "start") run = run with { Start = Bytes("run.start", item) };
                 else if (name == "idle") run = run with { Idle = Bytes("run.idle", item) };
                 else if (name == "help") run = RunHelp(item, run);
-                else throw new CompileError(pos, $"'run' has no field '{name}'.", "Use 'machine', 'start', 'idle' or 'help'", "E0841");
+                else if (name == "screen") run = run with { Screen = Screen(item) };
+                else throw NoField("run", pos, name, "'machine', 'start', 'idle', 'screen' or 'help'");
             }
             return (machine, run);
         }
@@ -331,10 +332,68 @@ internal static partial class PlatformFile
                     "screen" => run with { ScreenHelp = text },
                     "idle" => run with { IdleHelp = text },
                     "unmodelled" => run with { Unmodelled = text },
-                    _ => throw new CompileError(pos, $"'run.help' has no field '{name}'.", "Use 'screen', 'idle' or 'unmodelled'", "E0864"),
+                    _ => throw NoField("run.help", pos, name, "'screen', 'idle' or 'unmodelled'"),
                 };
             }
             return run;
+        }
+
+        /// <summary>An unknown field in the run section, or in one of its objects.</summary>
+        private static CompileError NoField(string where, SourcePos pos, string name, string choices) =>
+            new(pos, $"'{where}' has no field '{name}'.", $"Use {choices}", "E0841");
+
+        /// <summary>
+        /// The text screen that <c>--screen</c> reads: at an <c>address</c>, or at the address a <c>pointer</c> holds when the
+        /// run ends (the Atari's SAVMSC); its <c>columns</c> and <c>rows</c>; <c>rowAddresses</c> when rows do not follow each
+        /// other (the Apple II's); and <c>chars</c>, from a screen code to a string of the characters of that code and the
+        /// ones after it. Other codes show as '#'.
+        /// </summary>
+        private static RunScreen Screen(JsonValue value)
+        {
+            Expect("run.screen", value, JsonKind.Object, "an object with 'address', 'columns', 'rows' and 'chars'");
+            int? address = null;
+            bool pointer = false;
+            int columns = 0, rows = 0;
+            int[]? rowAddresses = null;
+            var chars = Enumerable.Repeat('#', 256).ToArray();
+            foreach (var (name, pos, item) in value.Fields)
+            {
+                switch (name)
+                {
+                    case "address" or "pointer": address = Address($"run.screen.{name}", item); pointer = name == "pointer"; break;
+                    case "columns": columns = Number("run.screen.columns", item, 1, 255); break;
+                    case "rows": rows = Number("run.screen.rows", item, 1, 255); break;
+                    case "rowAddresses":
+                        Expect("run.screen.rowAddresses", item, JsonKind.Array, "a list of addresses");
+                        rowAddresses = [.. item.Items.Select(i => Address("run.screen.rowAddresses", i))];
+                        break;
+                    case "chars":
+                        Expect("run.screen.chars", item, JsonKind.Object, "an object from screen codes to characters");
+                        foreach (var (code, codePos, text) in item.Fields)
+                        {
+                            int first = Byte(new JsonValue(JsonKind.String, codePos) { Text = code });
+                            string s = String("run.screen.chars", text);
+                            if (first + s.Length > 256)
+                                throw new CompileError(text.Pos, $"The characters from screen code {code} go past $FF: {s.Length} from ${first:X2}.", $"Remove the last {first + s.Length - 256}", "E0865");
+                            s.CopyTo(0, chars, first, s.Length);
+                        }
+                        break;
+                    default: throw NoField("run.screen", pos, name, "'address', 'pointer', 'columns', 'rows', 'rowAddresses' or 'chars'");
+                }
+            }
+            if (address is null || columns == 0 || rows == 0)
+                throw new CompileError(value.Pos, "'run.screen' gives the screen's address (or a pointer to it), its columns and its rows.", "Add \"address\", \"columns\" and \"rows\"", "E0866");
+            if (rowAddresses is not null && rowAddresses.Length != rows)
+                throw new CompileError(value.Pos, $"'run.screen.rowAddresses' has {rowAddresses.Length} addresses, and the screen {rows} rows.", "Write an address for each row", "E0867");
+            return new RunScreen(address.Value, pointer, columns, rows, rowAddresses, chars);
+        }
+
+        private static int Number(string field, JsonValue value, int min, int max)
+        {
+            Expect(field, value, JsonKind.Number, "a number");
+            if (!int.TryParse(value.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int n) || n < min || n > max)
+                throw new CompileError(value.Pos, $"'{field}' is a whole number from {min} to {max}, and this is {value.Text}.", $"Write a number from {min} to {max}", "E0868");
+            return n;
         }
 
         private static T Choice<T>(string field, JsonValue value, IReadOnlyDictionary<string, T> choices)

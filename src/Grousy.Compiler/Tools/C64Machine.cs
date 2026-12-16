@@ -42,8 +42,6 @@ internal sealed class C64Machine(OverlayDisk disk) : Machine
         new(0xFFD5, "LOAD", (cpu, ram, _) => Load(cpu, ram)),
     ];
 
-    public override (int Address, int Columns, int Rows) Screen(Ram ram) => (ScreenAddress, Columns, Rows);
-
     /// <summary>The screen with the cursor, which the KERNAL keeps here and copies to $D6 and $D3 (<see cref="CursorBytes"/>).</summary>
     private static TextScreen Text(Ram ram, int row = 0, int column = 0) =>
         new(ram, r => ScreenAddress + r * Columns, Columns, Rows, Space) { Row = row, Column = column };
@@ -117,23 +115,5 @@ internal sealed class C64Machine(OverlayDisk disk) : Machine
                 break;
         }
         _cursor = (screen.Row, screen.Column);
-    }
-
-    /// <summary>A screen code in the upper-case character set; reversed characters as the plain ones.</summary>
-    protected override char ScreenChar(byte code)
-    {
-        code &= 0x7F;
-        return code switch
-        {
-            0 => '@',
-            >= 1 and <= 26 => (char)('A' + code - 1),
-            27 => '[',
-            28 => '\\',
-            29 => ']',
-            30 => '^',
-            31 => '<',
-            >= 32 and < 64 => (char)code,
-            _ => '#',
-        };
     }
 }

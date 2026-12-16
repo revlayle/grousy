@@ -46,8 +46,6 @@ internal sealed class AtariMachine(OverlayDisk disk) : Machine
         }),
     ];
 
-    public override (int Address, int Columns, int Rows) Screen(Ram ram) => (ram.Bytes[Savmsc] | ram.Bytes[Savmsc + 1] << 8, Columns, Rows);
-
     /// <summary>CIOV: put bytes on IOCB 0; open, get bytes and close the build's overlay files on IOCBs 1-7.</summary>
     private string? Ciov(Cpu6502 cpu, Ram ram, StringBuilder output)
     {
@@ -157,18 +155,5 @@ internal sealed class AtariMachine(OverlayDisk disk) : Machine
         ram.Bytes[Rowcrs] = (byte)screen.Row;
         ram.Bytes[Colcrs] = (byte)screen.Column;
         ram.Bytes[Colcrs + 1] = 0;
-    }
-
-    /// <summary>An internal screen code; inverse characters as the plain ones.</summary>
-    protected override char ScreenChar(byte code)
-    {
-        code &= 0x7F;
-        return code switch
-        {
-            < 0x40 => (char)(code + 0x20),
-            >= 0x61 and <= 0x7A => (char)code,
-            0x7C => '|',
-            _ => '#',
-        };
     }
 }

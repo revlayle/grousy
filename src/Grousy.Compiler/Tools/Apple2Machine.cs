@@ -64,10 +64,6 @@ internal sealed class Apple2Machine(OverlayDisk disk) : Machine
     /// <summary>GET_FILE_INFO's access byte (destroy, rename, write and read enabled) and file type (BIN).</summary>
     private const int FullAccess = 0xC3, BinFile = 0x06;
 
-    public override (int Address, int Columns, int Rows) Screen(Ram ram) => (ScreenAddress, Columns, Rows);
-
-    protected override int RowAddress(Ram ram, int row) => Row(row);
-
     /// <summary>The address of text page 1's row <paramref name="row"/>.</summary>
     public static int Row(int row) => ScreenAddress + 128 * (row % 8) + 40 * (row / 8);
 
@@ -219,21 +215,5 @@ internal sealed class Apple2Machine(OverlayDisk disk) : Machine
         ram.Bytes[Ch] = (byte)column;
         int address = Row(row);
         (ram.Bytes[Basl], ram.Bytes[Basl + 1]) = ((byte)address, (byte)(address >> 8));
-    }
-
-    /// <summary>
-    /// A screen code: normal text ($80-$FF) as its ASCII character ($E0-$FF as lower case, as the
-    /// enhanced IIe shows them); inverse ($00-$3F) and flashing ($40-$7F) as the plain characters.
-    /// </summary>
-    protected override char ScreenChar(byte code)
-    {
-        int c = code & 0x7F;
-        if (code < 0x80) c &= 0x3F;
-        return c switch
-        {
-            < 0x20 => (char)(c + 0x40),
-            < 0x7F => (char)c,
-            _ => '#',
-        };
     }
 }

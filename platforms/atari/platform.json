@@ -40,6 +40,17 @@
       "$0284..=$0287": "$01",       // STRIG0-3: up
       "$D01F": "$07"                // CONSOL: no console key
     },
+    "screen": {
+      "pointer": "$58", "columns": 40, "rows": 24,   // at SAVMSC
+      "chars": {                    // internal codes; inverse as plain
+        "$00": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_",
+        "$61": "abcdefghijklmnopqrstuvwxyz",
+        "$7C": "|",
+        "$80": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_",
+        "$E1": "abcdefghijklmnopqrstuvwxyz",
+        "$FC": "|"
+      }
+    },
     "help": {
       "screen": "SAVMSC on the Atari",
       "idle": "the Atari's CH ($2FC) is $FF, STICK0-3 $0F, STRIG0-3 1 and CONSOL 7",

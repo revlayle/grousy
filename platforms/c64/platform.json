@@ -53,6 +53,13 @@
     "idle": {
       "$DC00..=$DC01": "$FF"        // CIA 1's ports: no joystick, no key
     },
+    "screen": {
+      "address": "$0400", "columns": 40, "rows": 25,
+      "chars": {                    // the upper-case set; reversed as plain
+        "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?",
+        "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
+      }
+    },
     "help": {
       "screen": "$0400 on the C64",
       "idle": "the C64's $DC00 and $DC01 are $FF",
