@@ -7,7 +7,7 @@
 //
 // To try it in AppleWin:
 //   dotnet run --project src/Grousy.Cli -- --target apple2 examples/apple2/files.grousy
-//   pwsh tests/tools/apple2-disk.ps1 examples/apple2/files.system files.po examples/apple2/greet.bin@$6000
+//   pwsh .claude/skills/grousy-emulators/scripts/apple2-disk.ps1 examples/apple2/files.system files.po examples/apple2/greet.bin@$6000
 // then boot files.po. grousy run loads the overlay too, but stops at the save, which writes.
 //
 // Result:

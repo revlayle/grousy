@@ -31,7 +31,7 @@ program's folder.
 grousy grousy.json                             # the four builds of grousy.json
 grousy --target c64 src/main.grousy            # build/c64/life.prg: x64sc -autostart build/c64/life.prg
 grousy --target atari src/main.grousy          # build/atari/life.xex: Altirra64 /hardware:800 /memsize:48K build/atari/life.xex
-grousy --target apple2 src/main.grousy         # build/apple2/life.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
+grousy --target apple2 src/main.grousy         # build/apple2/life.system: on a ProDOS disk (.claude/skills/grousy-emulators/scripts/apple2-disk.ps1)
 grousy --target nes src/nes/main.grousy        # build/nes/life.nes: Mesen build/nes/life.nes
 grousy run grousy.json --screen                # the default build, c64
 ```

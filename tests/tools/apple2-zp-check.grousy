@@ -4,8 +4,8 @@
 // each changed address. Run on an enhanced IIe and on a II+ with a language card:
 //
 //   dotnet run --project src/Grousy.Cli -- --target apple2 tests/tools/apple2-zp-check.grousy
-//   pwsh tests/tools/apple2-disk.ps1 tests/tools/apple2-zp-check.system zp.po
-//   pwsh tests/tools/applewin-shot.ps1 zp.po zp.png 12 -model apple2ee
+//   pwsh .claude/skills/grousy-emulators/scripts/apple2-disk.ps1 tests/tools/apple2-zp-check.system zp.po
+//   pwsh .claude/skills/grousy-emulators/scripts/applewin-shot.ps1 zp.po zp.png 12 -model apple2ee
 import apple2
 import text
 

@@ -30,7 +30,7 @@ program's folder.
 grousy grousy.json                             # the four builds of grousy.json
 grousy --target c64 src/main.grousy            # build/c64/sort.prg: x64sc -autostart build/c64/sort.prg
 grousy --target atari src/main.grousy          # build/atari/sort.xex: Altirra64 /hardware:800 /memsize:48K build/atari/sort.xex
-grousy --target apple2 src/main.grousy         # build/apple2/sort.system: on a ProDOS disk (tests/tools/apple2-disk.ps1)
+grousy --target apple2 src/main.grousy         # build/apple2/sort.system: on a ProDOS disk (.claude/skills/grousy-emulators/scripts/apple2-disk.ps1)
 grousy --target nes src/nes/main.grousy        # build/nes/sort.nes: Mesen build/nes/sort.nes
 grousy run grousy.json --screen                # the default build, c64
 ```

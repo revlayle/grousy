@@ -479,7 +479,7 @@ public partial class ValidationTests
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string image = Path.Combine(work, "galaxy-stars.nes"), shot = Path.Combine(work, "mesen.png");
             File.WriteAllBytes(image, GalaxyForTheNes.Value.File);
-            RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "mesen-shot.ps1"), image, shot, "1700");
+            RunScript(EmulatorSkillTests.Script("mesen-shot.ps1"), image, shot, "1700");
             ExpectScreenshot(shot, Path.Combine(FindValidation("all", "galaxy-stars"), "expected", "mesen-scoring.png"));
             Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
         }

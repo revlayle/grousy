@@ -35,8 +35,8 @@ public partial class ValidationTests
     private static void RunScript(string script, TimeSpan limit, Action<string> line, params string[] arguments)
     {
         using var turn = OneEmulator.EnterScope();
-        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false, RedirectStandardOutput = true };
-        foreach (string a in new[] { "-NoProfile", "-File", script }.Concat(arguments)) start.ArgumentList.Add(a);
+        var start = ScriptStart(script, arguments);
+        start.RedirectStandardOutput = true;
         using var run = System.Diagnostics.Process.Start(start)!;
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
         var reading = Task.Run(() =>
@@ -488,7 +488,7 @@ public partial class ValidationTests
             // gaps.md), so this waits for the page, not for a time: a shot every 3 s until one matches, which also
             // passes over a bad capture. At 12% SCORING starts after about 3 minutes; a run with no match in 5 fails.
             // GROUSY_UPDATE_VALIDATION=1 writes the 31 s shot, which must be looked at: in a slow run it is another page.
-            string dir = FindExample("smashy-smashy"), tools = Path.Combine(FindRepositoryFolder("tests"), "tools");
+            string dir = FindExample("smashy-smashy");
             var result = CompileSmashyForTheApple2();
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string system = Path.Combine(work, "smashy.system"), disk = Path.Combine(work, "smashy.po");
@@ -496,7 +496,7 @@ public partial class ValidationTests
             var overlay = Assert.Single(result.Overlays);
             string bin = Path.Combine(work, overlay.Name + ".bin");
             File.WriteAllBytes(bin, overlay.File);
-            RunScript(Path.Combine(tools, "apple2-disk.ps1"), system, disk, $"{bin}@{overlay.LoadAddress:X4}");
+            RunScript(EmulatorSkillTests.Script("apple2-disk.ps1"), system, disk, $"{bin}@{overlay.LoadAddress:X4}");
             string expected = Path.Combine(dir, "expected", "applewin-iie-scoring.png");
             ExpectAppleWinScreenshot(output, disk, Path.Combine(work, "applewin"), expected, updateSeconds: 31, shotCount: 100,
                 hint: $". If the shots in {work} end before SCORING, AppleWin ran too slowly");

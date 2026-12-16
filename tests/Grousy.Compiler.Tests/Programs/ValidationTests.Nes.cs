@@ -625,7 +625,7 @@ public partial class ValidationTests
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string image = Path.Combine(work, "smashy-smashy.nes"), shot = Path.Combine(work, "mesen.png");
             File.WriteAllBytes(image, result.File);
-            RunScript(Path.Combine(FindRepositoryFolder("tests"), "tools", "mesen-shot.ps1"), image, shot, "1500");
+            RunScript(EmulatorSkillTests.Script("mesen-shot.ps1"), image, shot, "1500");
             ExpectScreenshot(shot, Path.Combine(FindExample("smashy-smashy"), "expected", "mesen-scoring.png"));
             Directory.Delete(work, recursive: true);   // kept when the check fails, to look at
         }

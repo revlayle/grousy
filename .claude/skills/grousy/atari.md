@@ -22,8 +22,8 @@ Altirra64.exe /hardware:800 /memsize:48K /pal /kernel:default /nobasic /run game
 Altirra64.exe /hardware:800xl /memsize:64K /ntsc /kernel:default /nobasic /run game.xex
 ```
 
-In the Grousy repository, `pwsh tests/tools/altirra-shot.ps1 game.xex shot.png 8 <switches>` saves a
-screenshot after 8 seconds (`22,26` takes one at each time).
+The `grousy-emulators` skill (`../grousy-emulators/altirra.md`) has the labels in Altirra's debugger, the
+`H:` device, and a script that saves a screenshot after some seconds.
 
 ## 1. The machine in Grousy
 

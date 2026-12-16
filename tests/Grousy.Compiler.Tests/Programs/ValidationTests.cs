@@ -18,6 +18,19 @@ public partial class ValidationTests
 {
     private const string Vice = "C:/Vice/bin/x64sc.exe";
 
+    /// <summary>The folders of the emulators and tools the skill's scripts run (CLAUDE.md), put on the scripts' PATH:
+    /// the scripts name no install path and find them there, as they would on a user's machine.</summary>
+    private static readonly string[] EmulatorFolders = [@"C:\Altirra", @"C:\AppleWin", @"C:\Mesen", @"C:\Program Files\CiderPress"];
+
+    /// <summary>A pwsh run of one of the emulators skill's scripts, with <see cref="EmulatorFolders"/> on its PATH.</summary>
+    private static System.Diagnostics.ProcessStartInfo ScriptStart(string script, IEnumerable<string> arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false };
+        start.Environment["PATH"] = string.Join(Path.PathSeparator, EmulatorFolders.Append(Environment.GetEnvironmentVariable("PATH")));
+        foreach (string a in new[] { "-NoProfile", "-File", script }.Concat(arguments)) start.ArgumentList.Add(a);
+        return start;
+    }
+
     // The share of pixels that may differ from the expected screenshot. Five VICE runs of Galaxy Stars to the
     // same cycle differed by up to 0.29% (sprites a pixel or two apart, the timer a second); its title screen
     // differs from its demo by 5.2%.
@@ -344,7 +357,7 @@ public partial class ValidationTests
             // after the program starts (the title's colours roll every 2 frames). Altirra's start takes a varying time
             // (one run's shot at 15 s still showed the title; review finding 1: a busy machine showed the title at 26 s
             // twice), so one run takes shots at 22, 26, 30 and 34 s from Altirra's start, and the closest to the
-            // expected shot is compared. GROUSY_UPDATE_VALIDATION=1 writes the 26 s shot. tests/tools/altirra-shot.ps1
+            // expected shot is compared. GROUSY_UPDATE_VALIDATION=1 writes the 26 s shot. The emulators skill's altirra-shot.ps1
             // captures the screen.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "main.grousy");
@@ -489,14 +502,12 @@ public partial class ValidationTests
     }
 
     /// <summary>Runs an Atari program in Altirra and saves its screen after some seconds, or at each of a list of
-    /// times ("22,26": screenshot-22.png, screenshot-26.png) (tests/tools/altirra-shot.ps1).</summary>
+    /// times ("22,26": screenshot-22.png, screenshot-26.png) (the emulators skill's altirra-shot.ps1).</summary>
     private static void RunAltirra(string xex, string seconds, string screenshot, params string[] machine)
     {
         using var turn = OneEmulator.EnterScope();
-        string script = Path.Combine(FindRepositoryFolder("tests"), "tools", "altirra-shot.ps1");
-        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false };
-        foreach (string a in new[] { "-NoProfile", "-File", script, xex, screenshot, seconds, "/skipsetup", "/kernel:default", "/nobasic" }.Concat(machine))
-            start.ArgumentList.Add(a);
+        string script = EmulatorSkillTests.Script("altirra-shot.ps1");
+        var start = ScriptStart(script, new[] { xex, screenshot, seconds, "/skipsetup", "/kernel:default", "/nobasic" }.Concat(machine));
         using var run = System.Diagnostics.Process.Start(start)!;
         if (!run.WaitForExit(TimeSpan.FromMinutes(2)))
         {

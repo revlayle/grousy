@@ -18,15 +18,17 @@ Where the numbers come from:
 `grousy run` has PPU memory, sprite memory, the vblank flag, an NMI every 29,781 cycles and no buttons
 pressed. It has no pixels, no sound and no sprite 0 hit, and it does not notice a write to the PPU
 outside vblank, which on a NES goes wrong. So check the screen in Mesen, which needs no window for
-it. In the Grousy repository, in PowerShell:
+it. The `grousy-emulators` skill (`../grousy-emulators/mesen.md`) has the labels in Mesen's debugger and
+Lua, and `mesen-shot.ps1`, which saves the screen after a number of frames:
 
 ```text
-pwsh tests/tools/mesen-shot.ps1 build/game/game.nes shot.png 60 120
-pwsh tests/tools/mesen-shot.ps1 "game (E).nes" shot.png 60
+pwsh <grousy-emulators>/scripts/mesen-shot.ps1 build/game/game.nes shot.png 60 120
+pwsh <grousy-emulators>/scripts/mesen-shot.ps1 "game (E).nes" shot.png 60
 ```
 
-The first saves the screen after 60 and after 120 frames. Mesen takes a file with `(E)` in its name
-for a 50 Hz (PAL) one, so a copy with that name is the 50 Hz check. The runs are by frames, not by
+`<grousy-emulators>` is that skill's folder, beside this one. The first saves the screen after 60 and after 120 frames. Mesen takes a file with `(E)` in its name
+for a 50 Hz (PAL) one, so a copy with that name is the 50 Hz check; copy `game.mlb` to `game (E).mlb`
+too when the run uses labels, since Mesen looks for them under the image's name. The runs are by frames, not by
 the clock, so a program with no input gives the same picture each time. `mesen-shot.ps1` presses no
 buttons; a Lua script of your own can, with `emu.setInput` in an `inputPolled` callback.
 
