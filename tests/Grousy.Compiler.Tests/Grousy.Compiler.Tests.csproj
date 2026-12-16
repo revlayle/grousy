@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Grousy.Compiler\Grousy.Compiler.csproj" />
     <ProjectReference Include="..\..\src\Grousy.Cpu\Grousy.Cpu.csproj" />
+    <!-- The NES package's plug-in: the tests read its chips (NesBus); the loader then uses this copy (PluginLoader.FromCompiler). -->
+    <ProjectReference Include="..\..\src\Grousy.Plugins.Nes\Grousy.Plugins.Nes.csproj" />
     <!-- A package's plug-in (PluginTests), copied to test-plugin/ and never referenced. -->
     <ProjectReference Include="..\Grousy.TestPlugin\Grousy.TestPlugin.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyTestPlugin" />
   </ItemGroup>

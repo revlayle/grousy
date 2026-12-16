@@ -10,9 +10,9 @@ namespace Grousy.Compiler.Tools;
 /// What <c>grousy run</c> knows of one platform beyond the CPU (review code-quality-tools 1): memory as the
 /// machine starts, how a program file loads and the bus it runs on, what happens between instructions,
 /// stand-ins for a few ROM routines, and the text screen. A platform's package describes it in its run section
-/// (<see cref="RunSection"/>), from which this class makes the machine; a package whose machine has chips names it
-/// (<see cref="Platform.MachineName"/>, the NES's, in <see cref="For"/>'s table). The runners (<see cref="Runner"/>, the
-/// tests' run) have no test on the platform.
+/// (<see cref="RunSection"/>), from which this class makes the machine; a package whose machine has chips names a plug-in's
+/// model of them (<see cref="RunSection.Devices"/>, the NES's, run by <see cref="DeviceMachine"/>). The runners
+/// (<see cref="Runner"/>, the tests' run) have no test on the platform.
 /// </summary>
 internal partial class Machine
 {
@@ -22,27 +22,17 @@ internal partial class Machine
     {
         if (!HasModel(platform))
             throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
-        var machine = platform.MachineName is { } name ? Machines[name]() : new Machine();
+        var machine = platform.Run.Devices is null ? new Machine() : new DeviceMachine();
         (machine._run, machine.Platform, machine.Overlays) = (platform.Run, platform, program?.Overlays ?? []);
-        if (program is not null) machine.BindRoutines();     // a run loads the plug-ins and checks the routines before it starts
+        if (program is not null) machine.BindPlugins();     // a run loads the plug-ins and checks the routines and devices before it starts
         return machine;
     }
 
-    /// <summary>Whether <c>grousy run</c> models the platform: its package has a run section, or names a machine.</summary>
-    public static bool HasModel(Platform platform) =>
-        platform.MachineName is { } name ? Machines.ContainsKey(name) : !ReferenceEquals(platform.Run, RunSection.None);
+    /// <summary>Whether <c>grousy run</c> models the platform: its package has a run section.</summary>
+    public static bool HasModel(Platform platform) => !ReferenceEquals(platform.Run, RunSection.None);
 
     /// <summary>The platform's run section (<c>platform.json</c>).</summary>
     private RunSection _run = RunSection.None;
-
-    /// <summary>The names <c>platform.json</c>'s <c>run.machine</c> may give.</summary>
-    internal static IEnumerable<string> Names => Machines.Keys;
-
-    /// <summary>The machines with chips, by name (<see cref="Platform.MachineName"/>); until the plug-in interface (P1 step 11), the NES's.</summary>
-    private static readonly Dictionary<string, Func<Machine>> Machines = new()
-    {
-        ["nes"] = () => new NesMachine(),
-    };
 
     /// <summary>The platform the machine runs.</summary>
     public Platform Platform { get; private set; } = null!;
@@ -72,7 +62,7 @@ internal partial class Machine
     private IReadOnlyList<StandIn>? _routines;
 
     /// <summary>Binds the routines now (<see cref="Routines"/>), so that their errors come before the run starts.</summary>
-    internal void BindRoutines() => _ = Routines;
+    internal virtual void BindPlugins() => _ = Routines;
 
     private List<StandIn> Bind()
     {
@@ -84,10 +74,10 @@ internal partial class Machine
     }
 
     /// <summary>
-    /// The help's sentence on this machine in <c>grousy run</c> (review R6, suggestion 3): its stand-ins and what
-    /// else it models, as "On the C64: ...".
+    /// The help's sentence on this machine in <c>grousy run</c> (review R6, suggestion 3): what its devices model
+    /// (<c>run.help.devices</c>) and its stand-ins, as "On the C64: ...". Read from the data: the help loads no plug-in.
     /// </summary>
-    public virtual string Help => $"On the {Platform.Title}: {StandIns}.";
+    public string Help => $"On the {Platform.Title}: {(_run.DevicesHelp is { } devices ? _run.Routines.Count == 0 ? devices : $"{devices}; {StandIns}" : StandIns)}.";
 
     /// <summary>Where <c>--screen</c> reads the text screen on this machine, for the help: "$0400 on the C64" (<c>run.help.screen</c>).</summary>
     public string? ScreenHelp => _run.ScreenHelp;
@@ -133,7 +123,7 @@ internal partial class Machine
     }
 
     /// <summary>
-    /// The machine's chips of type <typeparamref name="T"/> (the NES's <see cref="NesBus"/>), or null when it has none
+    /// The machine's chips of type <typeparamref name="T"/> (the NES plug-in's <c>NesBus</c>), or null when it has none
     /// (architecture review finding 10): one accessor, where callers cast the machine.
     /// </summary>
     public virtual T? Chips<T>() where T : class => null;
@@ -185,7 +175,7 @@ internal partial class Machine
         : (s.Pointer ? ram.Bytes[s.Address] | ram.Bytes[(s.Address + 1) & 0xFFFF] << 8 : s.Address, s.Columns, s.Rows);
 
     /// <summary>A byte of screen memory as text: the character <c>run.screen.chars</c> gives it, else '#'.</summary>
-    protected virtual char ScreenChar(byte code) => _run.Screen?.Chars[code] ?? '#';
+    private char ScreenChar(byte code) => _run.Screen?.Chars[code] ?? '#';
 
     /// <summary>The address of the screen's row <paramref name="row"/>: <c>run.screen.rowAddresses</c>, else rows follow each other.</summary>
     protected int RowAddress(Ram ram, int row)
@@ -207,5 +197,5 @@ internal partial class Machine
 /// <summary>Input a run gives its machine, which the machine that reads that kind takes (architecture review finding 10).</summary>
 public abstract record MachineInput;
 
-/// <summary>The NES's controllers: the buttons of pad 1 or 2 (0 or 1) in a frame (<see cref="NesBus.Buttons"/>).</summary>
+/// <summary>The NES's controllers: the buttons of pad 1 or 2 in a frame (<see cref="Grousy.Plugins.DeviceStart.Input"/>).</summary>
 public sealed record NesPads(Func<long, int, byte> Buttons) : MachineInput;

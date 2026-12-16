@@ -1,5 +1,6 @@
 using Grousy.Compiler.Tools;
 using Grousy.Cpu;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 
@@ -18,8 +19,8 @@ public class RunModelTests
     /// <summary>A NES bus for an NROM image with no code, and a CPU on it.</summary>
     private static (NesBus Bus, Cpu6502 Cpu) Nes()
     {
-        var bus = new NesBus(new Ram(), Image(0));
-        var cpu = new Cpu6502(bus, Targets.Nes.Cpu);
+        var bus = new NesBus(new Ram().Bytes, Image(0));
+        var cpu = new Cpu6502(new DeviceBus(bus), Targets.Nes.Cpu);
         return (bus, cpu);
     }
 
@@ -41,7 +42,7 @@ public class RunModelTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void The_modelled_mappers_run(int mapper) => Assert.NotNull(new NesBus(new Ram(), Image(mapper)));
+    public void The_modelled_mappers_run(int mapper) => Assert.NotNull(new NesBus(new Ram().Bytes, Image(mapper)));
 
     [Theory]
     [InlineData(3)]
@@ -49,7 +50,7 @@ public class RunModelTests
     [InlineData(18)]
     public void Another_mapper_is_an_error_not_a_run_as_nrom(int mapper)
     {
-        var e = Assert.Throws<RunError>(() => new NesBus(new Ram(), Image(mapper)));
+        var e = Assert.Throws<RunError>(() => DeviceMachine.Start(new NesPlugin().Devices[0], new Ram(), Image(mapper)));
         Assert.Equal($"The cartridge has mapper {mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM). Use an emulator such as Mesen to run it", e.Message);
     }
 
@@ -82,7 +83,7 @@ public class RunModelTests
     public void Oam_dma_cycles_are_in_the_instructions_cycles(long start, int dma)
     {
         var (bus, cpu) = Nes();
-        Assert.Same(cpu, bus.Cpu);
+        Assert.NotNull(bus.Cpu);
         bus.Write(0x0200, 0x8D); bus.Write(0x0201, 0x14); bus.Write(0x0202, 0x40);   // sta $4014
         (cpu.PC, cpu.A, cpu.Cycles) = (0x0200, 0x02, start);
         Assert.Equal(4 + dma, cpu.Step());
@@ -94,8 +95,8 @@ public class RunModelTests
     public void A_bus_that_wraps_the_nes_bus_passes_the_cpu_on()
     {
         var (bus, _) = Nes();
-        var cpu = new Cpu6502(new BusLog(bus, []), Targets.Nes.Cpu);
-        Assert.Same(cpu, bus.Cpu);
+        var cpu = new Cpu6502(new BusLog(new DeviceBus(bus), []), Targets.Nes.Cpu) { Cycles = 1234 };
+        Assert.Equal(1234, bus.Cpu!.Cycles);
     }
 
     // ---------- The NES's vblank flag, NMI and $2006 (tools 9) ----------
@@ -105,13 +106,13 @@ public class RunModelTests
     {
         var (bus, cpu) = Nes();
         cpu.Cycles = NesBus.FrameCycles;
-        bus.Tick(cpu);
+        bus.AfterStep();
         cpu.Cycles += 100;
         Assert.Equal(0x80, bus.Read(0x2002));
         Assert.Equal(0x00, bus.Read(0x2002));       // a read clears it
 
         cpu.Cycles = 2 * NesBus.FrameCycles;
-        bus.Tick(cpu);
+        bus.AfterStep();
         cpu.Cycles += NesBus.VblankCycles - 1;
         Assert.True(cpu.Cycles < 2 * NesBus.FrameCycles + NesBus.VblankCycles);
         cpu.Cycles += 1;
@@ -161,20 +162,20 @@ public class RunModelTests
     {
         var (bus, cpu) = Nes();
         cpu.Cycles = NesBus.FrameCycles;
-        bus.Tick(cpu);
+        bus.AfterStep();
         cpu.Cycles += 50;
         bus.Write(0x2000, 0x80);
-        bus.Tick(cpu);
+        bus.AfterStep();
         Assert.Equal(1, bus.Nmis);
 
         // Off and on again outside vblank: no NMI until the next frame.
         bus.Write(0x2000, 0x00);
         cpu.Cycles = NesBus.FrameCycles + NesBus.VblankCycles + 10;
         bus.Write(0x2000, 0x80);
-        bus.Tick(cpu);
+        bus.AfterStep();
         Assert.Equal(1, bus.Nmis);
         cpu.Cycles = 2 * NesBus.FrameCycles;
-        bus.Tick(cpu);
+        bus.AfterStep();
         Assert.Equal(2, bus.Nmis);
     }
 

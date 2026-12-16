@@ -1,23 +1,22 @@
-using Grousy.Compiler.Syntax;
-using Grousy.Cpu;
+using Grousy.Plugins;
 
-namespace Grousy.Compiler.Tools;
+namespace Grousy.Plugins.Nes;
 
 /// <summary>
 /// The NES as <c>grousy run</c> models it (spec 12.2): PPU memory and OAM, not pixels. CPU RAM ($0000-$07FF,
-/// mirrored to $1FFF) is <see cref="Ram"/>'s bytes, so tests read variables as on the other targets; the
+/// mirrored to $1FFF) is the run's memory (<see cref="DeviceStart.Memory"/>), so tests read variables as on the other targets; the
 /// visible PRG ROM is copied there too, at $8000-$FFFF, and a write to the UxROM latch copies the bank it
 /// selects to $8000-$BFFF. MMC1 (<see cref="WriteMmc1"/>) has its shift register, PRG modes, mirroring and the
 /// PRG RAM at $6000-$7FFF with its enable bits, but not CHR banks: CHR RAM is always the same 8 KB. Writes through $2006/$2007 go to <see cref="Ppu"/>, 16 KB with the nametable
 /// mirroring of the board and the palette's mirrors; OAM DMA ($4014) copies a page to <see cref="Oam"/>.
-/// <see cref="Tick"/> starts a frame every 29,781 cycles: it sets the vblank flag that $2002 reports, which
+/// <see cref="AfterStep"/> starts a frame every 29,781 cycles: it sets the vblank flag that $2002 reports, which
 /// a read clears and the end of vblank (<see cref="VblankCycles"/> later) clears too, and with bit 7 of
 /// $2000 set raises an NMI; setting that bit while the flag is set raises one at once. $2006 takes the
 /// address on its second write (decision 2026-11-15). The controllers read as no buttons, or as
 /// <see cref="Buttons"/> gives them for a frame. Not modelled: rendering, sprite 0 hits, sprite overflow,
 /// sound, other timing within a frame.
 /// </summary>
-internal sealed class NesBus : IBus
+internal sealed class NesBus : IDevices
 {
     /// <summary>CPU cycles in one NTSC frame.</summary>
     public const int FrameCycles = 29_781;
@@ -25,7 +24,7 @@ internal sealed class NesBus : IBus
     public const int VblankCycles = 2_273;
     private const int Bank = 0x4000;
 
-    private readonly Ram _ram;
+    private readonly byte[] _ram;
     private readonly byte[] _prg;
     private readonly bool _chrRam;
     /// <summary>MMC1's numbers: 0 and 1 for one nametable, 2 vertical, 3 horizontal.</summary>
@@ -75,13 +74,14 @@ internal sealed class NesBus : IBus
     /// </summary>
     public Func<long, int, byte>? Buttons { get; set; }
     /// <summary>The CPU on the bus, for its clock and the cycles an OAM DMA takes; null until one is made with this bus.</summary>
-    public Cpu6502? Cpu { get; private set; }
+    public ICpu? Cpu { get; private set; }
 
-    public void Attach(Cpu6502 cpu) => Cpu = cpu;
+    public void Attach(ICpu cpu) => Cpu = cpu;
 
+    /// <param name="ram">The CPU's 64 KB.</param>
     /// <param name="image">The .nes file: the iNES header, PRG ROM, CHR ROM.</param>
-    /// <exception cref="RunError">A mapper other than 0 (NROM), 1 (MMC1) and 2 (UxROM), which the model does not have.</exception>
-    public NesBus(Ram ram, byte[] image)
+    /// <exception cref="ProgramNotModelledException">A mapper other than 0 (NROM), 1 (MMC1) and 2 (UxROM), which the model does not have.</exception>
+    public NesBus(byte[] ram, byte[] image)
     {
         _ram = ram;
         int prgSize = image[4] * Bank, chrSize = image[5] * 0x2000;
@@ -90,17 +90,22 @@ internal sealed class NesBus : IBus
         _mirroring = (image[6] & 1) != 0 ? 2 : 3;
         _mapper = image[6] >> 4 | (image[7] & 0xF0);
         if (_mapper is not (0 or 1 or 2))
-            throw new RunError(new Message($"The cartridge has mapper {_mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM).", "Use an emulator such as Mesen to run it", "E0734"));
-        image.AsSpan(16 + prgSize, chrSize).CopyTo(Ppu);
+            throw new ProgramNotModelledException($"The cartridge has mapper {_mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM).", "Use an emulator such as Mesen to run it");
+        Array.Copy(image, 16 + prgSize, Ppu, 0, chrSize);
         // NROM-128 is seen twice; otherwise the first bank at $8000 and the last at $C000.
-        _prg.AsSpan(0, Bank).CopyTo(ram.Bytes.AsSpan(0x8000));
-        _prg.AsSpan(prgSize - Bank, Bank).CopyTo(ram.Bytes.AsSpan(0xC000));
+        Array.Copy(_prg, 0, ram, 0x8000, Bank);
+        Array.Copy(_prg, prgSize - Bank, ram, 0xC000, Bank);
         if (_mapper == 1) ApplyMmc1();
     }
 
-    /// <summary>Starts the frames that are due by the CPU's cycle count: vblank, and the NMI if it is on.</summary>
-    public void Tick(Cpu6502 cpu)
+    /// <summary>
+    /// Starts the frames that are due by the CPU's cycle count: vblank, and the NMI if it is on. Returns whether it raised
+    /// an NMI.
+    /// </summary>
+    public bool AfterStep()
     {
+        var cpu = Cpu!;
+        int nmis = Nmis;
         if (_nmiNow)
         {
             _nmiNow = false;
@@ -119,6 +124,7 @@ internal sealed class NesBus : IBus
                 cpu.Nmi();
             }
         }
+        return Nmis > nmis;
     }
 
     /// <summary>The vblank flag as $2002 reports it: set at the start of vblank, clear after its end or a read.</summary>
@@ -126,7 +132,7 @@ internal sealed class NesBus : IBus
 
     public byte Read(ushort address)
     {
-        if (address < 0x2000) return _ram.Bytes[address & 0x07FF];
+        if (address < 0x2000) return _ram[address & 0x07FF];
         if (address < 0x4000)
         {
             switch (address & 7)
@@ -152,12 +158,12 @@ internal sealed class NesBus : IBus
         if (address == 0x4017) return Serial(ref _shift2);
         // Only MMC1 has PRG RAM, at $6000-$7FFF: elsewhere in $4020-$7FFF nothing answers.
         if (address < 0x8000 && !IsWorkRam(address)) return 0;
-        return _ram.Bytes[address];
+        return _ram[address];
     }
 
     public void Write(ushort address, byte value)
     {
-        if (address < 0x2000) { _ram.Bytes[address & 0x07FF] = value; return; }
+        if (address < 0x2000) { _ram[address & 0x07FF] = value; return; }
         if (address < 0x4000)
         {
             switch (address & 7)
@@ -202,19 +208,19 @@ internal sealed class NesBus : IBus
         }
         if (address < 0x8000)
         {
-            if (IsWorkRam(address)) _ram.Bytes[address] = value;
+            if (IsWorkRam(address)) _ram[address] = value;
             return;
         }
         if (_mapper == 1) WriteMmc1(address, value);
         // UxROM's latch sees the ROM's byte at the address as well as the CPU's (bus conflicts).
-        else if (_mapper == 2) ShowLow(value & _ram.Bytes[address]);
+        else if (_mapper == 2) ShowLow(value & _ram[address]);
     }
 
     /// <summary>Shows a bank at $8000-$BFFF.</summary>
     private void ShowLow(int bank)
     {
         SelectedBank = bank % (_prg.Length / Bank);
-        _prg.AsSpan(SelectedBank * Bank, Bank).CopyTo(_ram.Bytes.AsSpan(0x8000));
+        Array.Copy(_prg, SelectedBank * Bank, _ram, 0x8000, Bank);
     }
 
     /// <summary>MMC1's PRG RAM, when bit 4 of the PRG register and (on SNROM) of the CHR register is 0.</summary>
@@ -256,8 +262,24 @@ internal sealed class NesBus : IBus
         int bank = _prgBank & 0x0F, last = _prg.Length / Bank - 1;
         var (low, high) = (_control >> 2 & 3) switch { 2 => (0, bank), 3 => (bank, last), _ => (bank & ~1, bank | 1) };
         ShowLow(low);
-        _prg.AsSpan(high % (last + 1) * Bank, Bank).CopyTo(_ram.Bytes.AsSpan(0xC000));
+        Array.Copy(_prg, high % (last + 1) * Bank, _ram, 0xC000, Bank);
     }
+
+    /// <summary>The RAM is mirrored up to $1FFF.</summary>
+    public byte Peek(int address) => _ram[address < 0x2000 ? address & 0x07FF : address];
+
+    /// <summary>Nametable 0, in PPU memory.</summary>
+    public DeviceScreen Screen { get; } = new(0x2000, 32, 30);
+
+    /// <summary>The characters of tile numbers, from the program's default encoding (<see cref="DeviceStart.Characters"/>).</summary>
+    public IReadOnlyDictionary<int, char> Characters { get; init; } = new Dictionary<int, char>();
+
+    /// <summary>
+    /// Nametable 0 as 30 lines of 32 tiles, without trailing spaces: each tile as the character that the program's
+    /// default encoding gives that tile number, else a space for tile 0 and '#' for the others.
+    /// </summary>
+    public IReadOnlyList<string> ScreenText() =>
+        [.. Nametable(0).Select(row => new string([.. row.Select(b => Characters.TryGetValue(b, out var c) ? c : b == 0 ? ' ' : '#')]).TrimEnd())];
 
     /// <summary>The nametable at <paramref name="table"/> (0-3) as 30 rows of 32 tile numbers.</summary>
     public byte[][] Nametable(int table) =>

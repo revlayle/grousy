@@ -727,7 +727,7 @@ message has one, follows the problem.
 | E0731 | '{}' (U+{}) cannot be in a name: names use A-Z, a-z, 0-9 and '_'. Write the name with these |
 | E0732 | '{}' is not declared. Add 'import {}' at the top of the file to use the module {} |
 | E0733 | grousy run has no model of the {}. Use an emulator to run the program |
-| E0734 | The cartridge has mapper {}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM). Use an emulator such as Mesen to run it |
+| E0734 | {} {} |
 | E0735 | '{}' is not an address and a byte. Write them as $DC00=$FF |
 | E0736 | '{}': '{}' is not {}. Write $DC00=$FF or 56320=255 |
 | E0737 | A binary without main cannot be run on its own. Call it from a program that loads it, and run that program |
@@ -868,7 +868,7 @@ message has one, follows the problem.
 | E0877 | Unknown {} '{}'. Use {} |
 | E0878 | Unknown {}.routine '{}'. Use {} |
 | E0879 | 'plugin' names a DLL in the package's folder, and '{}' is not a DLL's file name. Write the file's name alone, such as "vic20.dll" |
-| E0880 | The package's folder holds no '{}'. Put the plug-in's DLL in the package's folder, or remove 'plugin' |
+| E0881 | Unknown {} '{}'. Remove 'run.devices', or name the plug-in that provides it in 'plugin' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

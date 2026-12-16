@@ -27,6 +27,7 @@ public sealed class PublishedBuildTests : TempFolderTest
         string exe = Path.Combine(publish, OperatingSystem.IsWindows() ? "grousy.exe" : "grousy");
         Assert.Equal(["labels", "lib", "platforms", "plugins"], Directory.GetDirectories(publish).Select(Path.GetFileName).Order());
         Assert.True(File.Exists(Path.Combine(publish, "plugins", "Grousy.Plugins.Core.dll")), "the core plug-in is in plugins/");
+        Assert.True(File.Exists(Path.Combine(publish, "platforms", "nes", "Grousy.Plugins.Nes.dll")), "the NES's devices are in its package");
         Assert.True(File.Exists(Path.Combine(publish, "lib", "math.grousy")), "lib/ is beside the executable");
         Assert.True(File.Exists(Path.Combine(publish, "platforms", "c64", "c64.grousy")), "platforms/ is beside the executable");
 
@@ -67,6 +68,14 @@ public sealed class PublishedBuildTests : TempFolderTest
         // grousy run --json and the version.
         File.WriteAllText(source, "var out: u8\nfn main() { out = 7 }\n");
         (code, output) = Start(exe, _dir.FullName, "run", "--json", "--target", "c64", "hello.grousy", "--dump", "out");
+        Assert.True(code == 0, output);
+        Assert.Equal(7, JsonDocument.Parse(output).RootElement.GetProperty("memory")[0].GetProperty("value").GetInt32());
+
+        // A NES run goes through the NES package's plug-in (its devices), loaded in the trimmed build.
+        string nes = Directory.CreateDirectory(Path.Combine(_dir.FullName, "nesrun")).FullName;
+        File.WriteAllText(Path.Combine(nes, "frame.grousy"), "var out: u8\nfn main() { out = 7 }\n");
+        File.WriteAllText(Path.Combine(nes, "grousy.json"), """{ "builds": { "frame": { "target": "nes", "main": "frame.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }""");
+        (code, output) = Start(exe, nes, "run", "--json", "--target", "nes", "frame.grousy", "--dump", "out");
         Assert.True(code == 0, output);
         Assert.Equal(7, JsonDocument.Parse(output).RootElement.GetProperty("memory")[0].GetProperty("value").GetInt32());
         (code, output) = Start(exe, _dir.FullName, "--version");

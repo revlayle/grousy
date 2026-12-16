@@ -9,10 +9,10 @@ using Grousy.Plugins;
 namespace Grousy.Compiler;
 
 /// <summary>
-/// Loads plug-ins (decision 2026-12-14, "file writers are C# plug-ins"): the built-in ones in <c>plugins/</c> next to the
-/// compiler (the core plug-in), and a platform package's own, the DLL its <c>platform.json</c> names in its <c>plugin</c> field. Each folder's DLLs load into a
-/// context of their own, which takes the interface (<c>Grousy.Plugins</c>) from the compiler and the rest from the folder,
-/// so two packages may carry DLLs of the same name. A plug-in is loaded once per process, when the output step, a run or
+/// Loads plug-ins (decisions 2026-12-14, "file writers are C# plug-ins", and 2026-12-16, question 239): the built-in ones in
+/// <c>plugins/</c> next to the compiler (the core plug-in), and a platform package's own, the DLL its <c>platform.json</c>
+/// names in its <c>plugin</c> field. Each loads into a context of its own, which takes the interface (<c>Grousy.Plugins</c>)
+/// from the compiler and the rest from the DLL's folder, so two packages may carry DLLs of the same name. A plug-in is loaded once per process, when the output step, a run or
 /// <c>grousy platform install</c> first asks for a name from it; checking a program and the language server never ask.
 /// </summary>
 internal static class PluginLoader
@@ -39,6 +39,18 @@ internal static class PluginLoader
     }
 
     /// <summary>
+    /// The device model <paramref name="name"/> names (<c>run.devices</c>): the built-in plug-ins' or the package's own. A name
+    /// that no plug-in provides, or a plug-in that does not load, is an error at its place in <c>platform.json</c>.
+    /// </summary>
+    public static IDeviceModel Devices(Platform platform, PluginName name)
+    {
+        var models = PluginsFor(platform, name.At).SelectMany(p => p.Devices).ToList();
+        return models.FirstOrDefault(m => m.Name == name.Name)
+            ?? throw new CompileError(name.At, $"Unknown {name.Field} '{name.Name}'.",
+                models.Count == 0 ? "Remove 'run.devices', or name the plug-in that provides it in 'plugin'" : $"Use {PlatformFile.List(models.Select(m => m.Name))}", "E0881");
+    }
+
+    /// <summary>
     /// The ROM routines the plug-ins provide for <paramref name="platform"/>, by name: the built-in plug-ins' and the
     /// package's own. A plug-in that does not load is an error at <paramref name="at"/>.
     /// </summary>
@@ -58,12 +70,13 @@ internal static class PluginLoader
             string file = Path.GetFileName(own.Name);
             string? part;
             try { part = PluginReferences.NotKept(own.Name); }
-            catch (BadImageFormatException e) { throw Refused(own.At, $"The plug-in {file} in {package.Folder} does not load: {e.Message}"); }
+            catch (Exception e) when (e is BadImageFormatException or IOException) { throw Refused(own.At, $"The plug-in {file} in {package.Folder} does not load: {e.Message}"); }
             if (part is not null) throw Refused(own.At, $"The plug-in {file} uses {part}, which the released compiler does not keep.");
         }
         Writer(package, package.Writer);
         Writer(package, package.PlainWriter);
         PlatformFile.CheckRoutines(package.Run, Routines(package, package.Plugin?.At ?? default));
+        if (package.Run.Devices is { } devices) Devices(package, devices);
     }
 
     /// <summary>
@@ -74,16 +87,21 @@ internal static class PluginLoader
     {
         var plugins = new List<IPlugin>();
         if (Directory.Exists(BuiltInFolder))
-            plugins.AddRange(Get(BuiltInFolder, Directory.EnumerateFiles(BuiltInFolder, "*.dll").Order(StringComparer.Ordinal), true, at));
+            plugins.AddRange(Get(BuiltInFolder, Directory.EnumerateFiles(BuiltInFolder, "*.dll").Order(StringComparer.Ordinal), true, at, false));
         if (platform.Plugin is { } own)
-            plugins.AddRange(Get(own.Name, [own.Name], false, own.At));
+            plugins.AddRange(Get(own.Name, [own.Name], false, own.At, platform.Source == PackageSource.BuiltIn));
         return plugins;
     }
 
     /// <summary>The plug-ins of <paramref name="dlls"/>, loaded once per process under <paramref name="key"/>.</summary>
-    private static IReadOnlyList<IPlugin> Get(string key, IEnumerable<string> dlls, bool builtIn, SourcePos at)
+    /// <param name="shared">
+    /// A built-in package's plug-in: when the compiler's own context can load an assembly of its name, that one is used, so
+    /// that a program that references the plug-in (the tests, which read the NES's chips through <c>Chips&lt;NesBus&gt;()</c>)
+    /// sees the same types. The released compiler references no package's plug-in, so there it loads in a context of its own.
+    /// </param>
+    private static IReadOnlyList<IPlugin> Get(string key, IEnumerable<string> dlls, bool builtIn, SourcePos at, bool shared)
     {
-        var loaded = _folders.GetOrAdd(Path.GetFullPath(key), _ => new Lazy<Loaded>(() => Load(dlls, builtIn))).Value;
+        var loaded = _folders.GetOrAdd(Path.GetFullPath(key), _ => new Lazy<Loaded>(() => Load(dlls, builtIn, shared))).Value;
         if (loaded.Problem is not null) throw Refused(at, loaded.Problem);
         return loaded.Plugins;
     }
@@ -98,7 +116,7 @@ internal static class PluginLoader
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A plug-in is not trimmed, and the published compiler keeps the interface and the parts of .NET plug-ins use (Grousy.Cli's PluginRoots.xml).")]
     [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "A plug-in's own types are not trimmed.")]
-    private static Loaded Load(IEnumerable<string> dlls, bool builtIn)
+    private static Loaded Load(IEnumerable<string> dlls, bool builtIn, bool shared)
     {
         var plugins = new List<IPlugin>();
         FolderContext? context = null;
@@ -109,7 +127,7 @@ internal static class PluginLoader
             IPlugin[] found;
             try
             {
-                var assembly = context.Load(dll);
+                var assembly = (shared ? FromCompiler(dll) : null) ?? context.Load(dll);
                 found = [.. assembly.GetExportedTypes()
                     .Where(t => t.IsClass && !t.IsAbstract && typeof(IPlugin).IsAssignableFrom(t))
                     .Select(t => (IPlugin)Activator.CreateInstance(t)!)];
@@ -127,6 +145,14 @@ internal static class PluginLoader
             }
         }
         return new(plugins, null);
+    }
+
+    /// <summary>The assembly of <paramref name="dll"/>'s name in the compiler's own context, when that context can load one; else null.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A plug-in is not trimmed.")]
+    private static Assembly? FromCompiler(string dll)
+    {
+        try { return AssemblyLoadContext.Default.LoadFromAssemblyName(AssemblyName.GetAssemblyName(dll)); }
+        catch (FileNotFoundException) { return null; }
     }
 
     /// <summary>

@@ -5,12 +5,15 @@
     <ProjectReference Include="..\Grousy.Plugins\Grousy.Plugins.csproj" />
     <!-- The core plug-in, built first and copied to plugins/ (below), never referenced: it loads through the interface (PluginLoader). -->
     <ProjectReference Include="..\Grousy.Plugins.Core\Grousy.Plugins.Core.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyCorePlugin" />
+    <!-- The NES package's plug-in (its devices), copied into platforms/nes/ (below), which names it in platform.json. -->
+    <ProjectReference Include="..\Grousy.Plugins.Nes\Grousy.Plugins.Nes.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyNesPlugin" />
   </ItemGroup>
 
-  <!-- The core plug-in's DLL, copied to plugins/ next to the compiler (PluginLoader.BuiltInFolder), and to every project that references this one. -->
+  <!-- The core plug-in's DLL, copied to plugins/ next to the compiler (PluginLoader.BuiltInFolder), and the NES's to its package, in every project that references this one. -->
   <Target Name="CopyCorePlugin" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
       <None Include="@(GrousyCorePlugin)" Link="plugins\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+      <None Include="@(GrousyNesPlugin)" Link="platforms\nes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
 

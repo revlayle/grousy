@@ -47,7 +47,7 @@
       "additionalProperties": false,
       "description": "How grousy run models the machine.",
       "properties": {
-        "machine": { "type": "string", "description": "A machine with chips that grousy run models in C#, for a package whose run section cannot describe it.", "examples": ["nes"] },
+        "devices": { "type": "string", "description": "The machine's chips, a model from the package's plug-in (its name, a dot, the model's): the run goes through them, and their time passes after each instruction.", "examples": ["nes.devices"] },
         "startupCallsRom": { "type": "boolean", "description": "The program's startup code calls ROM routines, so the compiler's tests run them even where a test leaves the routines out." },
         "load": { "enum": ["image", "file"], "description": "How the program loads: the image at its load address (the default), or the whole file at the platform's load address." },
         "start": { "$ref": "#/$defs/bytes", "description": "Memory as the machine starts, before the program loads." },
@@ -171,7 +171,8 @@
           "properties": {
             "screen": { "type": "string", "description": "Where --screen reads the text screen: \"$0400 on the C64\"." },
             "idle": { "type": "string", "description": "What idle input reads." },
-            "unmodelled": { "type": "string", "description": "The chips grousy run does not model: \"VIC-II, SID or CIA\"." }
+            "unmodelled": { "type": "string", "description": "The chips grousy run does not model: \"VIC-II, SID or CIA\"." },
+            "devices": { "type": "string", "description": "What the devices model, for the help: \"PPU memory and sprite memory (not pixels); ...\"." }
           }
         }
       }

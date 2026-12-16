@@ -31,6 +31,9 @@ public interface IPlugin
 
     /// <summary>The ROM routines the plug-in provides, which <c>platform.json</c>'s <c>run.routines</c> name.</summary>
     IReadOnlyList<IRomRoutine> Routines { get; }
+
+    /// <summary>The machines' chips the plug-in provides, which <c>platform.json</c>'s <c>run.devices</c> names; none unless it says.</summary>
+    IReadOnlyList<IDeviceModel> Devices => [];
 }
 
 /// <summary>A writer of one kind of program file (spec 12.2): it turns the bytes the compiler laid out into the file.</summary>

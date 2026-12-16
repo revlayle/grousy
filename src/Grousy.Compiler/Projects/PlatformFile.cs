@@ -117,7 +117,7 @@ internal static partial class PlatformFile
             bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
             var formats = LabelFormats();
             var labels = Field("labels", l => Choice("labels", l, formats));
-            var (machine, run) = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : (null, null);
+            var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             var plugin = v.TryGetValue("plugin", out var pl) ? Try(() => Plugin(pl)) : null;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
             if (name is null || title is null || description is null || format is null || labels is null) return null;
@@ -135,7 +135,7 @@ internal static partial class PlatformFile
                 DefaultEncoding = encoding,
                 Writer = format, FileExtension = extension!, PlainWriter = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
-                Labels = labels, LabelFormats = formats, MachineName = machine, Run = run ?? RunSection.None, Folder = folder, Source = source,
+                Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
                 Plugin = plugin,
             };
         }
@@ -273,16 +273,14 @@ internal static partial class PlatformFile
             return (writer, extension);
         }
 
-        /// <summary>The package's plug-in: a DLL's file name, the file in the package's folder (decision 2026-12-16, question 239).</summary>
+        /// <summary>The package's plug-in: a DLL's file name, in the package's folder (decision 2026-12-16, question 239).</summary>
         private PluginName Plugin(JsonValue value)
         {
             string name = String("plugin", value);
             if (Path.GetFileName(name) != name || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 throw new CompileError(value.Pos, $"'plugin' names a DLL in the package's folder, and '{name}' is not a DLL's file name.", "Write the file's name alone, such as \"vic20.dll\"", "E0879");
-            string path = Path.Combine(folder, name);
-            if (!System.IO.File.Exists(path))
-                throw new CompileError(value.Pos, $"The package's folder holds no '{name}'.", "Put the plug-in's DLL in the package's folder, or remove 'plugin'", "E0880");
-            return new PluginName("plugin", path, value.Pos);
+            // Whether the file is there is found when it loads (E0876): a package's folder is read and checked before its DLL is built.
+            return new PluginName("plugin", Path.Combine(folder, name), value.Pos);
         }
 
         private static IReadOnlyList<Board> Boards(JsonValue value)
@@ -291,14 +289,13 @@ internal static partial class PlatformFile
             return [.. value.Items.Select(item => Choice("board", item, Board.ByName))];
         }
 
-        private static (string? Machine, RunSection Run) Run(JsonValue value)
+        private static RunSection Run(JsonValue value)
         {
             Expect("run", value, JsonKind.Object, "an object");
-            string? machine = null;
             var run = new RunSection();
             foreach (var (name, pos, item) in value.Fields)
             {
-                if (name == "machine") machine = Choice("run.machine", item, Tools.Machine.Names.ToDictionary(n => n));
+                if (name == "devices") run = run with { Devices = new PluginName("run.devices", String("run.devices", item), item.Pos) };
                 else if (name == "start") run = run with { Start = Bytes("run.start", item) };
                 else if (name == "idle") run = run with { Idle = Bytes("run.idle", item) };
                 else if (name == "help") run = RunHelp(item, run);
@@ -307,11 +304,11 @@ internal static partial class PlatformFile
                 else if (name == "routines") run = run with { Routines = Routines(item) };
                 else if (name == "load") run = run with { LoadsFile = Choice("run.load", item, LoadKinds) };
                 else if (name == "startupCallsRom") run = run with { StartupCallsRom = Bool("run.startupCallsRom", item) };
-                else throw NoField("run", pos, name, "'machine', 'load', 'startupCallsRom', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
+                else throw NoField("run", pos, name, "'devices', 'load', 'startupCallsRom', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
             }
             if (run.Console is not null && run.Screen is null)
                 throw new CompileError(value.Fields.First(f => f.Name == "console").NamePos, "'run.console' prints to the text screen, and 'run' has no 'screen'.", "Add \"screen\" to 'run'", "E0869");
-            return (machine, run);
+            return run;
         }
 
         /// <summary>
@@ -535,7 +532,7 @@ internal static partial class PlatformFile
 
         private static RunSection RunHelp(JsonValue value, RunSection run)
         {
-            Expect("run.help", value, JsonKind.Object, "an object with 'screen', 'idle' and 'unmodelled'");
+            Expect("run.help", value, JsonKind.Object, "an object with 'screen', 'idle', 'unmodelled' and 'devices'");
             foreach (var (name, pos, item) in value.Fields)
             {
                 string text = String($"run.help.{name}", item);
@@ -544,7 +541,8 @@ internal static partial class PlatformFile
                     "screen" => run with { ScreenHelp = text },
                     "idle" => run with { IdleHelp = text },
                     "unmodelled" => run with { Unmodelled = text },
-                    _ => throw NoField("run.help", pos, name, "'screen', 'idle' or 'unmodelled'"),
+                    "devices" => run with { DevicesHelp = text },
+                    _ => throw NoField("run.help", pos, name, "'screen', 'idle', 'unmodelled' or 'devices'"),
                 };
             }
             return run;

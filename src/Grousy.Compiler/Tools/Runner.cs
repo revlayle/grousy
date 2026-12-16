@@ -64,7 +64,7 @@ internal sealed record RunResult(
     public required Platform Platform { get; init; }
     /// <summary>The machine the program ran on, which holds its screen and chips.</summary>
     internal Machine Machine { get; init; } = null!;
-    /// <summary>The machine's chips of type <typeparamref name="T"/> (the NES's <see cref="NesBus"/>), or null.</summary>
+    /// <summary>The machine's chips of type <typeparamref name="T"/> (the NES plug-in's <c>NesBus</c>), or null.</summary>
     public T? Chips<T>() where T : class => Machine.Chips<T>();
 }
 

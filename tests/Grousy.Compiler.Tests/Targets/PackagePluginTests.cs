@@ -70,6 +70,43 @@ public sealed class PackagePluginTests : TempFolderTest
     }
 
     [Fact]
+    public void A_packages_own_plugin_provides_the_devices_a_run_goes_through()
+    {
+        var platform = Package("prg", dll: true, run: """, "run": { "devices": "sample.devices" }""");
+        // A few instructions (the startup code's and two nops) before the read of $9000.
+        var result = GrousyCompiler.Compile("var out: u8\nfn main() {\n asm {\n nop\n nop\n lda $9000\n sta out\n }\n}\n", new() { Platform = platform });
+        var run = Tools.Runner.Run(result);
+        Assert.True(run.Returned, run.Stop);
+        byte steps = run.Ram.Bytes[result.Variables["out"].Address];
+        Assert.InRange(steps, 2, 20);
+        Assert.Equal(["SAMPLE"], Tools.Runner.ScreenText(run));
+        Assert.Equal((0x9000, 6, 1), Tools.Runner.Screen(run));
+        Assert.Equal("Grousy.TestPlugin", run.Chips<Grousy.Plugins.IDevices>()!.GetType().Assembly.GetName().Name);
+    }
+
+    [Fact]
+    public void The_nes_devices_come_from_the_nes_packages_plugin()
+    {
+        var model = PluginLoader.Devices(Targets.Nes, Targets.Nes.Run.Devices!);
+        Assert.Equal("nes.devices", model.Name);
+        Assert.Equal("Grousy.Plugins.Nes", model.GetType().Assembly.GetName().Name);
+        Assert.Equal(Path.Combine(Targets.Nes.Folder, "Grousy.Plugins.Nes.dll"), Targets.Nes.Plugin!.Name);
+        // The tests reference the plug-in to read its chips, so the loader uses their copy (PluginLoader.FromCompiler).
+        Assert.Same(typeof(Grousy.Plugins.Nes.NesBus).Assembly, model.GetType().Assembly);
+        Assert.True(Targets.Nes.HasPlugin);
+    }
+
+    [Fact]
+    public void Devices_no_plugin_provides_are_an_error_at_their_name_when_a_run_starts()
+    {
+        var platform = Package("prg", dll: true, run: """, "run": { "devices": "sample.ppu" }""");
+        var result = GrousyCompiler.Compile(Program, new() { Platform = platform });
+        var e = Assert.Throws<CompileError>(() => Tools.Runner.Run(result));
+        Assert.Equal(("E0881", "Unknown run.devices 'sample.ppu'.", "Use 'sample.devices'"), (e.Parts.Code, e.Parts.Problem, e.Parts.Fix));
+        Assert.Equal(5, e.Pos.Line);
+    }
+
+    [Fact]
     public void The_built_in_platforms_routines_come_from_the_core_plugin()
     {
         foreach (var platform in Targets.Catalog.All.Where(p => p.Run.Routines.Count > 0))
@@ -120,6 +157,7 @@ public sealed class PackagePluginTests : TempFolderTest
     {
         Assert.Null(PluginReferences.NotKept(Path.Combine(PluginLoader.BuiltInFolder, "Grousy.Plugins.Core.dll")));
         Assert.Null(PluginReferences.NotKept(Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll")));
+        Assert.Null(PluginReferences.NotKept(Targets.Nes.Plugin!.Name));
         Assert.Equal("System.IO (System.Runtime)", PluginReferences.Problem("System.Runtime", "System.IO", "File"));
         Assert.Equal("System.Reflection (System.Runtime)", PluginReferences.Problem("System.Runtime", "System.Reflection", "Assembly"));
         Assert.Null(PluginReferences.Problem("System.Runtime", "System.Reflection", "AssemblyVersionAttribute"));

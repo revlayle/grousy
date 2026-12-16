@@ -5,6 +5,7 @@
     <Project Path="src/Grousy.Cpu/Grousy.Cpu.csproj" />
     <Project Path="src/Grousy.Plugins/Grousy.Plugins.csproj" />
     <Project Path="src/Grousy.Plugins.Core/Grousy.Plugins.Core.csproj" />
+    <Project Path="src/Grousy.Plugins.Nes/Grousy.Plugins.Nes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Grousy.Compiler.Tests/Grousy.Compiler.Tests.csproj" />

@@ -1,4 +1,5 @@
 using Grousy.Compiler.Tools;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 

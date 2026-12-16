@@ -1,6 +1,7 @@
 using Grousy.Compiler.Syntax;
 using Grousy.Compiler.Tools;
 using Grousy.Cpu;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 
@@ -720,7 +721,7 @@ public class NesMmc1Tests : TempFolderTest
         image[6] = 0x10;
         for (int i = 0; i < 4 * 0x4000; i++) image[16 + i] = (byte)(10 + i / 0x4000);
         var ram = new Ram();
-        return (new NesBus(ram, image), ram);
+        return (new NesBus(ram.Bytes, image), ram);
     }
 
     private static void Set(NesBus bus, ushort register, int value)
@@ -821,7 +822,7 @@ public class NesMmc1Tests : TempFolderTest
         var (bus, ram) = Bus();
         bus.Write(0x8000, 0x80);
         Set(bus, 0xE000, 0);
-        var cpu = new Cpu6502(bus, Targets.Nes.Cpu) { PC = 0x0200 };
+        var cpu = new Cpu6502(new DeviceBus(bus), Targets.Nes.Cpu) { PC = 0x0200 };
         for (int i = 0; i < 5; i++) new byte[] { 0xEE, 0x00, 0x80 }.CopyTo(ram.Bytes, 0x0200 + 3 * i);
         for (int i = 0; i < 4; i++) cpu.Step();
         Assert.Equal((0, 3), Shown(bus));       // four writes, not eight

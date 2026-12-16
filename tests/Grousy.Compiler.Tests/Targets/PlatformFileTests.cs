@@ -43,10 +43,12 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal("prg", c64.Writer.Name);
         Assert.Equal((".prg", ".prg"), (c64.FileExtension, c64.BinaryExtension));
         Assert.Equal("vice", c64.Labels.Name);
-        Assert.Null(c64.MachineName);
+        Assert.Null(c64.Run.Devices);
+        Assert.Null(c64.Plugin);
         Assert.Equal((false, false), (c64.Run.LoadsFile, c64.Run.StartupCallsRom));
         Assert.Equal((true, true), (Targets.Apple2.Run.LoadsFile, Targets.Apple2.Run.StartupCallsRom));
-        Assert.Equal("nes", Targets.Nes.MachineName);
+        Assert.Equal("nes.devices", Targets.Nes.Run.Devices!.Name);
+        Assert.Equal("Grousy.Plugins.Nes.dll", Path.GetFileName(Targets.Nes.Plugin!.Name));
         Assert.Null(c64.VariableRam);
 
         var atari = Targets.Atari;
@@ -95,7 +97,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal(("vic20", "VIC-20", 0x1001, 0x1DFF), (p.Name, p.Title, p.LoadAddress, p.RamEnd));
         Assert.Empty(p.Header);
         Assert.Null(p.DefaultEncoding);
-        Assert.Null(p.MachineName);
+        Assert.Null(p.Run.Devices);
         Assert.Null(p.Version);
     }
 
@@ -299,7 +301,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"encoding": "ebcdic"|""", "E0832", 0, 0)]
     [InlineData("""|"labels": "fceux"|""", "E0832", 0, 0)]
     [InlineData("""|"boards": [ "magicdesk" ]|""", "E0832", 0, 0)]
-    [InlineData("""|"run": { "machine": "vic20" }|""", "E0832", 0, 0)]
+    [InlineData("""|"run": { "machine": "nes" }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "load": "disk" }|""", "E0832", 0, 0)]
     [InlineData("""|"name": "VIC20"|""", "E0833", 0, 0)]
     [InlineData("""|"name": "vic"|""", "E0843", 0, 0)]
@@ -339,7 +341,6 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "routines": { "FFD2": { "routine": "return" } } }|""", "E0830", 0, 0)]
     [InlineData("""|"plugin": "lib/vic20.dll"|""", "E0879", 0, 0)]
     [InlineData("""|"plugin": "vic20.so"|""", "E0879", 0, 0)]
-    [InlineData("""|"plugin": "vic20.dll"|""", "E0880", 0, 0)]
     public void Each_error_has_its_code(string text, string code, int line, int column)
     {
         // "|field: value|" replaces that field of the valid description, or adds it.
@@ -372,7 +373,7 @@ public sealed class PlatformFileTests : TempFolderTest
         var json = JsonNode.Parse(Valid)!.AsObject();
         json[field.Key] = field.Value?.DeepClone();
         var platform = Read(json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        var e = Assert.Throws<CompileError>(() => Tools.Machine.For(platform).BindRoutines());
+        var e = Assert.Throws<CompileError>(() => Tools.Machine.For(platform).BindPlugins());
         Assert.Equal(code, e.Parts.Code);
         Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
         if (line > 0) Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));

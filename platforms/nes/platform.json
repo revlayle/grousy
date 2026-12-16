@@ -21,10 +21,12 @@
   "boards": [ "nrom", "uxrom", "mmc1" ],
   "cartridgeRequired": true,
   "labels": "mesen",
+  "plugin": "Grousy.Plugins.Nes.dll",   // its devices: the PPU, the controllers, the mappers
   "run": {
-    "machine": "nes",
+    "devices": "nes.devices",
     "help": {
-      "screen": "on the NES nametable 0, each tile as the character the program's default encoding gives it"
+      "screen": "on the NES nametable 0, each tile as the character the program's default encoding gives it",
+      "devices": "PPU memory and sprite memory (not pixels); the vblank flag, set at the start of vblank and cleared by a read of $2002 or at the end of vblank; an NMI every frame when bit 7 of $2000 is set, and at once when it is set during vblank; the UxROM bank latch; MMC1 with its PRG RAM; the controllers read as no buttons; a brk runs the program's IRQ handler when the program sets the IRQ vector"
     }
   }
 }

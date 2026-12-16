@@ -66,11 +66,6 @@ public sealed class Platform
     public required LabelFormat Labels { get; init; }
     /// <summary>The label formats a build may choose with <c>--labels</c>: the package's own (its <c>labels/</c> folder) and the built-in ones.</summary>
     public IReadOnlyDictionary<string, LabelFormat> LabelFormats { get; init; } = LabelFormat.BuiltIn;
-    /// <summary>
-    /// The name of the machine <c>grousy run</c> models for this platform, in <c>Tools.Machine.For</c>'s table; null for a
-    /// platform it has no model of, which <c>grousy run</c> then reports.
-    /// </summary>
-    internal string? MachineName { get; init; }
     /// <summary>The rest of <c>platform.json</c>'s run section: memory at start, idle input and the help's texts.</summary>
     public RunSection Run { get; init; } = RunSection.None;
     /// <summary>ROM and I/O, where <c>grousy run</c> finds no program code: first and last address, inclusive.</summary>
@@ -140,6 +135,10 @@ public sealed record RunSection
     public bool LoadsFile { get; init; }
     /// <summary>The program's startup code calls ROM routines (the Apple II's), so tests' runs need them too.</summary>
     public bool StartupCallsRom { get; init; }
+    /// <summary>The machine's chips, a plug-in's device model (<c>run.devices</c>, the NES's <c>nes.devices</c>), or null for plain RAM.</summary>
+    public PluginName? Devices { get; init; }
+    /// <summary>What the devices model, for the help ("PPU memory and sprite memory (not pixels); ..."), or null (<c>run.help.devices</c>).</summary>
+    public string? DevicesHelp { get; init; }
 }
 
 /// <summary>
