@@ -87,4 +87,22 @@ public sealed class LabelFormatTests : TempFolderTest
         Assert.Equal(".lab", platform.Labels.Extension);
         Assert.Equal("main = $1010\n", platform.Labels.Write(new Dictionary<string, int> { ["main"] = 0x1010 }).ReplaceLineEndings("\n"));
     }
+
+    /// <summary>--labels writes another emulator's label file for the same machine (decision 2026-12-15).</summary>
+    [Fact]
+    public void Labels_chooses_another_format_and_an_unknown_one_is_an_error()
+    {
+        string source = Path.Combine(_dir.FullName, "hello.grousy");
+        File.WriteAllText(source, "var x: u8\nfn main() { x = 1 }\n");
+        var (output, error) = (new StringWriter(), new StringWriter());
+        Assert.Equal(0, Grousy.Compiler.Tools.Cli.Run(["--target", "c64", "--labels", "mads", source], output, error));
+        Assert.False(File.Exists(Path.ChangeExtension(source, ".vs")));
+        var lines = File.ReadAllLines(Path.ChangeExtension(source, ".lbl"));
+        Assert.Equal("mads label table, written by Grousy", lines[0]);
+        Assert.Contains(lines, l => l.EndsWith("\tmain"));
+
+        error = new StringWriter();
+        Assert.Equal(1, Grousy.Compiler.Tools.Cli.Run(["--target", "c64", "--labels", "fceux", source], new StringWriter(), error));
+        Assert.Equal("The C64 has no label format 'fceux'. Use applewin, mads, mesen, vice", error.ToString().Trim());
+    }
 }

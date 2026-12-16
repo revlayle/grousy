@@ -850,6 +850,7 @@ message has one, follows the problem.
 | E0858 | The package {} has errors in its modules, so it was not installed. Change the modules so that they check, then install the package again |
 | E0859 | '{}' ships with Grousy, and cannot be uninstalled. Remove only packages that grousy platform list shows as installed |
 | E0860 | No platform '{}' is installed. Write grousy platform list to see the installed platforms |
+| E0861 | The {} has no label format '{}'. Use {} |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

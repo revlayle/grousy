@@ -63,6 +63,8 @@ public sealed class Platform
     public required string BinaryExtension { get; init; }
     /// <summary>The label file's format: the one the platform's main emulator loads (question 138).</summary>
     public required LabelFormat Labels { get; init; }
+    /// <summary>The label formats a build may choose with <c>--labels</c>: the package's own (its <c>labels/</c> folder) and the built-in ones.</summary>
+    public IReadOnlyDictionary<string, LabelFormat> LabelFormats { get; init; } = LabelFormat.BuiltIn;
     /// <summary>
     /// The name of the machine <c>grousy run</c> models for this platform, in <c>Tools.Machine.For</c>'s table; null for a
     /// platform it has no model of, which <c>grousy run</c> then reports.

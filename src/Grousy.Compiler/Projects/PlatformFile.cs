@@ -112,7 +112,8 @@ internal static partial class PlatformFile
             var (plain, plainExtension) = v.TryGetValue("plain", out var p) ? Try(() => File("plain", p)) : (format, extension);
             var boards = v.TryGetValue("boards", out var b) ? Try(() => Boards(b)) : [];
             bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
-            var labels = Field("labels", l => Choice("labels", l, LabelFormats()));
+            var formats = LabelFormats();
+            var labels = Field("labels", l => Choice("labels", l, formats));
             string? machine = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
             if (name is null || title is null || description is null || format is null || labels is null) return null;
@@ -130,7 +131,7 @@ internal static partial class PlatformFile
                 DefaultEncoding = encoding,
                 Format = format, FileExtension = extension!, PlainFormat = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
-                Labels = labels, MachineName = machine, Folder = folder, Source = source,
+                Labels = labels, LabelFormats = formats, MachineName = machine, Folder = folder, Source = source,
             };
         }
 

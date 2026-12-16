@@ -25,20 +25,25 @@ public static partial class Cli
             if (FindBuild(args, input, out var found) is { } failed) return failed;
             Platform? target = found?.Build.Platform;
             if (found is null && !Target(args, input, out target, out var noTarget)) return Usage1(noTarget);
-            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o"), found?.Project));
+            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o"), found?.Project) { Labels = args.Value("--labels") });
         }
 
         /// <summary>
         /// One compile: its target (null for the build's), the project's build or null, the
         /// warnings, the program file's path (<c>-o</c>) or null for the build's or the source's name, and the build's project.
         /// </summary>
-        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output, Project? Project = null);
+        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output, Project? Project = null)
+        {
+            /// <summary>The label format <c>--labels</c> names, or null for the platform's.</summary>
+            public string? Labels { get; init; }
+        }
 
         /// <summary>Compiles <paramref name="input"/> and writes its files; the result, in JSON, goes to <see cref="Json"/>.</summary>
         private int CompileBuild(Arguments args, string input, BuildHow how)
         {
             bool json = args.Has("--json");
             string? outputPath = how.Output;
+            if (LabelsProblem(args, how) is { } badLabels) return Fail(json, input, badLabels);
             if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, input, badOutput);
             var result = CompileFile(input, how, json, MaxErrors(args));
             if (result is null) return 1;
@@ -59,7 +64,7 @@ public static partial class Cli
             {
                 (outputPath, p => File.WriteAllBytes(p, result.File)),
                 (Path.ChangeExtension(outputPath, ".lst"), p => File.WriteAllText(p, result.Listing)),
-                (Path.ChangeExtension(outputPath, platform.Labels.Extension), p => File.WriteAllText(p, result.Labels)),
+                (Path.ChangeExtension(outputPath, result.LabelFormat.Extension), p => File.WriteAllText(p, result.Labels)),
                 (Path.ChangeExtension(outputPath, ".lines"), p => File.WriteAllText(p, LineTable.Format(LineTable.Rows(result, Path.GetFileName(input))))),
             };
             // The overlays and the API module, which the text output names one by one.
@@ -255,8 +260,19 @@ public static partial class Cli
             error.WriteLine(Diagnostic.Count(list.Count(x => !x.IsWarning), more, maxErrors, list.Count(x => x.IsWarning)));
         }
 
+        /// <summary>
+        /// What is wrong with <c>--labels</c> for the build's platform: a format it does not have. The option chooses
+        /// another emulator's label file for the same machine (decision 2026-12-15, "label files as data").
+        /// </summary>
+        private static Message? LabelsProblem(Arguments args, BuildHow how)
+        {
+            if (args.Value("--labels") is not { } name || (how.Target ?? how.Build?.Platform) is not { } platform) return null;
+            return platform.LabelFormats.ContainsKey(name) ? null
+                : new($"The {platform.Title} has no label format '{name}'.", $"Use {string.Join(", ", platform.LabelFormats.Keys.Order(StringComparer.Ordinal))}", "E0861");
+        }
+
         private CompileOptions Options(string input, BuildHow how, int maxErrors) =>
-            new() { Platform = how.Target, Platforms = how.Build?.Platforms ?? platforms, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
+            new() { Labels = how.Labels is { } l && (how.Target ?? how.Build?.Platform)?.LabelFormats.GetValueOrDefault(l) is { } f ? f : null, Platform = how.Target, Platforms = how.Build?.Platforms ?? platforms, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
 
         private CompileResult? CompileFile(string input, BuildHow how, bool json, int maxErrors)
         {

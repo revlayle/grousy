@@ -12,8 +12,8 @@ namespace Grousy.Compiler;
 public static partial class GrousyCompiler
 {
     /// <summary>Allocation, code generation and layout, for a program whose checks found no error.</summary>
-    private static CompileResult Build(CheckedProgram program, Platform platform, string? sourcePath, bool optimize) =>
-        new Builder(program, platform, sourcePath, optimize).Run();
+    private static CompileResult Build(CheckedProgram program, Platform platform, string? sourcePath, bool optimize, LabelFormat labelFormat) =>
+        new Builder(program, platform, sourcePath, optimize, labelFormat).Run();
 
     /// <summary>The assembled program: the variables' plan and the items it was assembled from.</summary>
     private sealed record Assembled(RamPlan Plan, List<AsmItem> Items, AssembledCode Code);
@@ -29,7 +29,7 @@ public static partial class GrousyCompiler
     /// The steps of a build, in order (<see cref="Run"/>). What every step reads (the program, the
     /// platform, the startup code's labels) is set once here; what a step makes is its return value.
     /// </summary>
-    private sealed partial class Builder(CheckedProgram program, Platform platform, string? sourcePath, bool optimize)
+    private sealed partial class Builder(CheckedProgram program, Platform platform, string? sourcePath, bool optimize, LabelFormat labelFormat)
     {
         private readonly CodeGen gen = new(program, platform.InstructionSet, optimize);
         private readonly MemoryLayout layout = program.Layout;
@@ -58,7 +58,7 @@ public static partial class GrousyCompiler
             var file = WriteFile(assembled);
             var (symbols, variables) = SymbolTables();
             // The emulators accept dots inside labels, so names stay as in the listing and cannot clash (util.bump, util_bump).
-            string labels = platform.Labels.Write(symbols, Output.LabelPlaces(file.Banks));
+            string labels = labelFormat.Write(symbols, Output.LabelPlaces(file.Banks));
             var (entries, apiName, apiModule) = InterfaceModule(binaryTable, assembled, file);
             var overlayFiles = OverlayFiles(assembled.Code);
             var code = assembled.Code;
@@ -75,7 +75,7 @@ public static partial class GrousyCompiler
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),
                 Listing = code.Listing,
                 Symbols = symbols,
-                Labels = labels,
+                Labels = labels, LabelFormat = labelFormat,
                 Report = Report(assembled, file, entries, overlayFiles),
                 Sections = code.Sections,
                 Areas = code.Areas,

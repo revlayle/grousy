@@ -42,7 +42,9 @@ public sealed class CompileResult
     public required string Listing { get; init; }
     /// <summary>Variable and function addresses by name (locals as "function.name").</summary>
     public required IReadOnlyDictionary<string, int> Symbols { get; init; }
-    /// <summary>The label file, in the platform's format (<see cref="Platform.Labels"/>).</summary>
+    /// <summary>The label file's format: the platform's (<see cref="Platform.Labels"/>), or the one <see cref="CompileOptions.Labels"/> chose.</summary>
+    public required LabelFormat LabelFormat { get; init; }
+    /// <summary>The label file, in <see cref="LabelFormat"/>.</summary>
     public required string Labels { get; init; }
     public required string Report { get; init; }
     /// <summary>Every function, data item and the startup code, with the address it was placed at.</summary>
@@ -95,6 +97,8 @@ public sealed record CompileOptions
     /// platform folders (spec 2.2); <see cref="PlatformCatalog.BuiltIn"/> if null.
     /// </summary>
     public PlatformCatalog? Platforms { get; init; }
+    /// <summary>The label file's format (<c>--labels</c>, one of <see cref="Platform.LabelFormats"/>); null for the platform's own.</summary>
+    public LabelFormat? Labels { get; init; }
     /// <summary>The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</summary>
     public string? SourcePath { get; init; }
     /// <summary>Where <c>import</c> looks first; <see cref="GrousyCompiler.DefaultLibraryDirectory"/> if null.</summary>
@@ -225,7 +229,7 @@ public static partial class GrousyCompiler
         var program = checking.Run(source);
         try
         {
-            var result = Build(program, platform, options.SourcePath, options.Optimize);
+            var result = Build(program, platform, options.SourcePath, options.Optimize, options.Labels ?? platform.Labels);
             result.Warnings = checking.Warnings;
             return result;
         }

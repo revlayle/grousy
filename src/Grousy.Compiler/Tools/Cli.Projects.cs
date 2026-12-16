@@ -42,7 +42,7 @@ public static partial class Cli
             foreach (var build in builds)
             {
                 string input = MainAsGiven(path, build);
-                var how = new BuildHow(build.Platform, build, WarningsFor(args, new Found(project, build)), null, project);
+                var how = new BuildHow(build.Platform, build, WarningsFor(args, new Found(project, build)), null, project) { Labels = args.Value("--labels") };
                 if (!json) output.WriteLine(build.Description is { } d ? $"{build.Name}: {d}" : $"{build.Name}:");
                 else _collected = [];
                 int one = CompileBuild(args, input, how);

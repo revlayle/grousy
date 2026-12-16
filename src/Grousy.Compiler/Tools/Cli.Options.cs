@@ -43,6 +43,9 @@ public static partial class Cli
             // From each platform's description, so a new one is in the help with no edit here (review R8, finding 4).
             "the machine to build for: " + Joined(PlatformCatalog.BuiltIn.All.Select(p => $"{p.Name} ({p.Description})"))
             + ". Without it, the build in the project file names it (grousy bench needs --target)"),
+        new("--labels", "<format>", Takes.Text, [Command.Compile],
+            "the label file's format, for another emulator of the same machine: one of the platform's (" + string.Join(", ", LabelFormat.BuiltIn.Keys.Order(StringComparer.Ordinal))
+            + " are built in). Without it, the format of the machine's main emulator"),
         new("-o", "<output>", Takes.Text, [Command.Compile],
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
         new("--json", "", Takes.Nothing, EveryCommand,
