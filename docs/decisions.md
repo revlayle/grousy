@@ -1942,3 +1942,20 @@ Question 236, from the milestone "The schema's format and hints" (merged, `b6542
 
 - **(a) A platform's name is a lowercase letter, then lowercase letters, digits, `_` and `-`** (`^[a-z][a-z0-9_-]*$`, the schema's pattern as built), and the rule is the spec's for every platform, so P1's `grousy platform install` and a project's `platforms` reject a package whose name breaks it. Reason: the developer's; kebab case is common for package names (`atari-130xe`), a platform's name is only a folder, a `--target` value and text in messages, and build names already allow `-`. Considered: no `-`, so that a platform's name could always be its library module's name (an identifier), as the four built-ins' are (`c64.grousy`); rejected, since that is a convention and not a rule: a package with `-` in its name gives its module another name. Lowercase only, as for folders on Windows and macOS.
 - **(b) A cartridge requires only `board`** and **(c) the hints on `$defs/target` and on `options`' items**: as built.
+
+## 2026-12-15: question 237, the emulators skill as built
+
+Question 237, from the milestone "The emulators skill" (merged, `bc65278`).
+
+- **(a) The scripts in the skill's `scripts/` folder**, with their old names and `-Altirra`, `-AppleWin`, `-Mesen`, `-Cp2` and `-Prodos` naming a program not on `PATH`; **(b) no script for VICE**, since `x64sc -limitcycles ... -exitscreenshot` saves its picture and stops by itself, and the tests' `RunVice` keeps naming `C:/Vice/bin` (test code, decision "label files as data; no emulator profiles"); **(c) Altirra's new settings when it has no `.ini`**: as built.
+- **(d) The macOS and Linux notes, and the debugger commands not run here, stay**, marked in the pages as taken from the emulators' documentation. Reason: they are better than nothing for a user on those systems, and the pages say how far they were checked. Checking them is in Not scheduled.
+- **(e) `README.md` lists `skills/grousy-emulators/` in the download**, done in P1 with the README's other path changes (it is the coding session's file).
+
+## 2026-12-15: the library leaves `src/`
+
+The developer's proposal, after the emulators skill. Roadmap P1.
+
+- **The standard library moves from `src/lib/` to a top-level `lib/`, in P1**, so that `src/` holds only the C# projects and the repository's Grousy code sits in `lib/` and `platforms/<name>/` side by side. Reason: the developer's; P1 already moves the platform folders out of `src/lib/` into `platforms/`, which would leave the portable modules as the one non-C# folder in `src/`. Done in P1 rather than now, since both moves touch the same places (the csproj's copy step, the tests, `README.md`, the guide), and first in P1 as a commit that only moves files, so the history shows renames and the outputs are checked identical before the platform move. The spec does not change: it describes the compiler's `lib/` folder in the release, which stays.
+- **The MIT-0 terms name `lib/` and `platforms/`.** Reason: the platforms' libraries are compiled into every program, as the standard library is; a license that names only `src/lib/` would leave them under the compiler's MIT license and its notice, against the choice of MIT-0 for library code (decision 2026-11-22, "Tern's licenses"). The release's `LICENSE` is the same text.
+- **The language server checks a package folder's modules against that folder's files.** It finds a library folder being edited by its name, `lib` (and `lib/<platform>/`), so the move to `lib/` keeps it working but `platforms/<name>/` does not; a user developing a package in a project folder needs the same. Added to P1's done-when.
+- **The guide's "source in `src/lib/`"** (1.4, 5) is corrected in the proofreading pass after P1.

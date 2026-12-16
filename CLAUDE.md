@@ -39,6 +39,7 @@ examples/atari/          example .grousy programs for the Atari
 .claude/commands/        session commands: /spec, /code, /review, /merge, /cycle
 tools/cycle.ps1          runs /code and /review in a loop, unattended (docs/workflow.md)
 .claude/skills/grousy/   the Grousy skill for coding agents (checked by SkillTests)
+.claude/skills/grousy-emulators/  running programs in VICE, Altirra, AppleWin and Mesen; its scripts/ (checked by EmulatorSkillTests)
 .claude-plugin/          plugin.json and marketplace.json: the repository as a Claude Code plugin
 ```
 
@@ -50,53 +51,17 @@ dotnet test                                              # all tests: about 2-5 
 dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/border.grousy  # writes .prg, .lst, .vs next to the source
 ```
 
-To check a program on a real emulated C64 (VICE is installed at `C:\Vice\bin`):
+To run, debug or screenshot a program on a real machine's emulator, use the `grousy-emulators` skill (`.claude/skills/grousy-emulators/`: a page per emulator, and the screenshot scripts in its `scripts/`, which the `GROUSY_REAL` checks use too).
 
-```
-C:\Vice\bin\x64sc.exe -default -warp -autostart file.prg -limitcycles 8000000 -exitscreenshot shot.png
-```
+On this machine:
 
-To check a program on an emulated Atari 8-bit, use Altirra (4.40, installed at `C:\Altirra`). `C:\Altirra\Altirra64.exe file.xex` boots a program; `Altirra64.exe /?` lists the switches (machine, memory size, OS, debugger commands). Use it in portable mode, with settings in `C:\Altirra\Altirra.ini` rather than the registry (the `.ini` file is present). Name the machine, memory size and OS on the command line rather than relying on the settings. Several copies starting at once can conflict over the `.ini` file, so run Altirra checks one at a time. Check on an 800 with 48 KB and on an 800XL (spec 12.2). No OS ROM images are installed, so checks use AltirraOS (`/kernel:default`); once the OS-B and XL OS images are registered in Altirra (Configure System, Firmware), check with `/kernel:osb` on the 800 and the XL OS on the 800XL. Altirra cannot run without a window, so `tests/tools/altirra-shot.ps1` starts it, copies its window to a PNG after the given seconds and closes it:
+- **VICE** 3.9: `C:\Vice\bin\x64sc.exe`.
+- **Altirra** 4.40: `C:\Altirra\Altirra64.exe`, in portable mode (settings in `C:\Altirra\Altirra.ini`). Run Altirra checks one at a time: copies starting together conflict over the `.ini`. No OS ROM images are registered yet, so checks use AltirraOS (`/kernel:default`); once the OS-B and XL OS images are registered (Configure System, Firmware), check with `/kernel:osb` on the 800 and the XL OS on the 800XL.
+- **AppleWin** 1.32.1.0: `C:\AppleWin\AppleWin-x64.exe`, with `-conf C:\AppleWin\AppleWin.ini` (portable; the `.ini` leaves slot 0 empty, so a II+ needs `-s0 languagecard`). The ProDOS 2.4.3 boot disk is `C:\AppleWin\ProDOS_2_4_3.po`.
+- **CiderPress II**: `C:\Program Files\CiderPress\cp2.exe` (ProDOS disk images; `Manual-cp2.md` beside it).
+- **Mesen** 2.1.1: `C:\Mesen\Mesen.exe`, in portable mode (settings in `C:\Mesen\settings.json`, with scripts' file access on).
 
-```
-pwsh tests/tools/altirra-shot.ps1 file.xex shot.png 8 /skipsetup /hardware:800 /kernel:default /memsize:48K /nobasic
-pwsh tests/tools/altirra-shot.ps1 file.xex shot.png 8 /skipsetup /hardware:800xl /kernel:default /memsize:64K /nobasic
-```
-
-From Git Bash, a Windows program's argument that starts with `/` (Altirra's `/skipsetup`) is rewritten into a path under `C:/Program Files/Git/`, and Altirra shows "Cannot open C:\Program". Run Altirra and these commands from PowerShell, or put `MSYS_NO_PATHCONV=1` in front of them in Git Bash.
-
-To check a program on an emulated Apple II, use AppleWin (1.32.1.0, installed at `C:\AppleWin`; its ROMs are built in). Run it in portable mode with `-conf C:\AppleWin\AppleWin.ini`, so settings stay out of the registry, and name the machine on the command line. Check on an enhanced IIe (`-model apple2ee`) and on a II+ with a language card (`-model apple2p -s0 languagecard`; without `-s0` the `.ini` leaves slot 0 empty and ProDOS stops with "REQUIRES 64K"). `-s7 empty -d1 disk.po` boots the disk in slot 6, drive 1; `-m` turns sound off; `-no-printscreen-dlg` suppresses a message box. `C:\AppleWin\AppleWin.chm` documents the switches (CommandLine page). The ProDOS 2.4.3 boot disk is `C:\AppleWin\ProDOS_2_4_3.po` (shipped with AppleWin); booted as it is, it starts the Bitsy Bye menu, since ProDOS runs the first `.SYSTEM` file in the volume directory, so a test disk is a copy that holds `PRODOS` and the program's `.system` file as the first system file. CiderPress II's command-line tool, `C:\Program Files\CiderPress\cp2.exe`, edits ProDOS disk images (`Manual-cp2.md` next to it). AppleWin needs a window, like Altirra; the window-capture approach of `altirra-shot.ps1` works with it:
-
-```
-C:\AppleWin\AppleWin-x64.exe -conf C:\AppleWin\AppleWin.ini -model apple2ee -s7 empty -d1 disk.po -no-printscreen-dlg -m
-C:\AppleWin\AppleWin-x64.exe -conf C:\AppleWin\AppleWin.ini -model apple2p -s0 languagecard -s7 empty -d1 disk.po -no-printscreen-dlg -m
-```
-
-To check a program on an emulated NES, use Mesen (2.1.1, installed at `C:\Mesen`, in portable mode: its settings are `C:\Mesen\settings.json`; it also unpacks its native libraries into `Documents\Mesen2` on every start, which holds no settings). The NES needs no ROM images. Mesen's test runner runs a `.nes` file with a Lua script and no window; the script stops the run with `emu.stop(code)`, which becomes Mesen's exit code, and can save a screenshot with `emu.takeScreenshot()` and `io.open` (scripts' file access, `AllowIoOsAccess`, is on in the settings). A script that fails never calls `emu.stop`, so run it under a timeout:
-
-```
-timeout 60 C:\Mesen\Mesen.exe --testRunner game.nes check.lua
-```
-
-A script that saves a screenshot after 30 frames:
-
-```lua
-local n = 0
-emu.addEventCallback(function()
-  n = n + 1
-  if n == 30 then
-    local f = io.open([[C:\path\shot.png]], "wb")
-    f:write(emu.takeScreenshot()); f:close()
-    emu.stop(0)
-  end
-end, emu.eventType.endFrame)
-```
-
-`tests/tools/mesen-shot.ps1` wraps this: it saves a screenshot after each given frame count (`shot-<frame>.png` when there are several) and stops after 60 seconds:
-
-```
-pwsh tests/tools/mesen-shot.ps1 game.nes shot.png 60 120
-```
+The scripts find these on `PATH` or take their path (`-Altirra`, `-AppleWin`, `-Mesen`, `-Cp2`, `-Prodos`); the `GROUSY_REAL` checks put these folders on the scripts' `PATH`. From Git Bash, put `MSYS_NO_PATHCONV=1` in front of a command with `/` switches (Altirra's), or run it from PowerShell.
 
 ## Design rules
 
