@@ -114,13 +114,13 @@ public static partial class Cli
             Has("--no-warnings") && Has("--warnings-as-errors") ? new("--no-warnings and --warnings-as-errors cannot be given together.", "Remove one of them", "E0749") : null;
 
         /// <summary>The platform of <c>--target</c> (spec 12.2), or null with <paramref name="problem"/> saying what is wrong.</summary>
-        public Platform? Platform(out Message problem)
+        public Platform? Platform(PlatformCatalog platforms, out Message problem)
         {
             var names = All("--target").ToList();
             problem = names.Count > 1 ? new("--target is given more than once.", "Give one target", "E0750")
-                : names.Count == 0 ? new("No target given.", $"Write {PlatformCatalog.BuiltIn.Choices}", "E0751")
-                : new($"Unknown target '{names[0]}'.", $"Use {PlatformCatalog.BuiltIn.Choices}", "E0752");
-            return names.Count == 1 ? PlatformCatalog.BuiltIn.ByName(names[0]) : null;
+                : names.Count == 0 ? new("No target given.", $"Write {platforms.Choices}", "E0751")
+                : new($"Unknown target '{names[0]}'.", $"Use {platforms.Choices}", "E0752");
+            return names.Count == 1 ? platforms.ByName(names[0]) : null;
         }
     }
 

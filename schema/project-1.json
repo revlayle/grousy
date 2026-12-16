@@ -9,6 +9,7 @@
   "properties": {
     "$schema": { "type": "string", "pattern": "project-1\\.json$", "description": "The address of this schema; its name ends in the format's version." },
     "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the project is built." },
+    "platforms": { "type": "array", "items": { "type": "string" }, "description": "Platform packages this project's builds may name without installing them: folders relative to the project file's, each with a platform.json. One wins over an installed package of its name; a built-in platform's name is an error." },
     "default": { "type": "string", "description": "The build used where one is needed and none is named (grousy run, the language server's first target)." },
     "warnings": { "$ref": "#/$defs/warnings" },
     "target": { "$ref": "#/$defs/target", "description": "The machine of every build that does not give its own." },

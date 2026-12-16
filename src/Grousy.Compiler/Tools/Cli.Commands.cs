@@ -9,7 +9,7 @@ public static partial class Cli
     /// The three commands, writing to one output and one error stream. <paramref name="jsonOut"/> is whether
     /// <c>--json</c> was given anywhere, so that a command-line problem is JSON too (review code-quality-tools 13).
     /// </summary>
-    private sealed partial class Commands(TextWriter output, TextWriter error, bool jsonOut)
+    private sealed partial class Commands(TextWriter output, TextWriter error, bool jsonOut, PlatformCatalog platforms)
     {
         // ---------- grousy <file.grousy> ----------
 
@@ -151,7 +151,7 @@ public static partial class Cli
             var variants = args.Items.Where(x => x.Option is null || x.Option.Name == "--code")
                 .Select(x => x.Option is null ? (Path: x.Text, Code: (string?)null) : (Path: (string?)null, Code: x.Text)).ToList();
             if (variants.Count == 0) return Usage1(new("No variant given.", "Name .grousy files, or give --code", "E0769"));
-            if (args.Platform(out var noTarget) is not { } platform) return Usage1(noTarget);
+            if (args.Platform(platforms, out var noTarget) is not { } platform) return Usage1(noTarget);
 
             var declarations = args.All("--decl").ToList();
             var dumps = args.All("--dump").ToList();
@@ -184,10 +184,10 @@ public static partial class Cli
         /// The build a bench variant's file is the main file of, for the target, in the nearest project file (provisional,
         /// question 233): null when there is none, or when the project has errors, which a build of the file reports.
         /// </summary>
-        private static ProjectBuild? BenchBuild(string path, Platform platform)
+        private ProjectBuild? BenchBuild(string path, Platform platform)
         {
             if (Project.Find(path) is not { } file) return null;
-            try { return Project.Read(file).BuildsOf(path).FirstOrDefault(b => b.Platform == platform); }
+            try { return Project.Read(file, platforms).BuildsOf(path).FirstOrDefault(b => b.Platform == platform); }
             catch (Exception e) when (e is CompileError || FileProblem(e) is not null) { return null; }
         }
 
@@ -208,9 +208,9 @@ public static partial class Cli
         /// file that cannot be read, or that still has a <c>default target</c> line (decision 2026-12-14, "Project
         /// files"), gives null and true, so that the compile reports it.
         /// </summary>
-        private static bool Target(Arguments args, string input, out Platform? platform, out Message problem)
+        private bool Target(Arguments args, string input, out Platform? platform, out Message problem)
         {
-            platform = args.Platform(out problem);
+            platform = args.Platform(platforms, out problem);
             if (platform is not null || args.Has("--target")) return platform is not null;
             try { return OldDefaultTarget().IsMatch(File.ReadAllText(input)); }
             catch (Exception e) when (FileProblem(e) is not null) { return true; }
@@ -255,8 +255,8 @@ public static partial class Cli
             error.WriteLine(Diagnostic.Count(list.Count(x => !x.IsWarning), more, maxErrors, list.Count(x => x.IsWarning)));
         }
 
-        private static CompileOptions Options(string input, BuildHow how, int maxErrors) =>
-            new() { Platform = how.Target, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
+        private CompileOptions Options(string input, BuildHow how, int maxErrors) =>
+            new() { Platform = how.Target, Platforms = how.Build?.Platforms ?? platforms, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
 
         private CompileResult? CompileFile(string input, BuildHow how, bool json, int maxErrors)
         {

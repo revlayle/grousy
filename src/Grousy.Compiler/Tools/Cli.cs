@@ -21,7 +21,10 @@ public static partial class Cli
         typeof(Cli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
     /// <summary>Runs one <c>grousy</c> command; returns the process exit code.</summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error)
+    public static int Run(string[] args, TextWriter output, TextWriter error) => Run(args, output, error, null);
+
+    /// <summary>Runs one <c>grousy</c> command with the installed packages of <paramref name="userFolder"/> (the tests' own); returns the process exit code.</summary>
+    internal static int Run(string[] args, TextWriter output, TextWriter error, string? userFolder)
     {
         if (args.Length < 1 || args[0] is "-h" or "--help")
         {
@@ -34,9 +37,13 @@ public static partial class Cli
             return 0;
         }
         bool jsonOut = args.Contains("--json");
-        var commands = new Commands(output, error, jsonOut);
         try
         {
+            if (args[0] == "platform") return new PlatformCommands(output, error, jsonOut, userFolder ?? PlatformCatalog.UserFolder).Run(args[1..]);
+            PlatformCatalog platforms;
+            try { platforms = PlatformCatalog.Installed(userFolder); }
+            catch (CompileError e) { return BrokenPackage(e, output, error, jsonOut); }
+            var commands = new Commands(output, error, jsonOut, platforms);
             return args[0] switch
             {
                 "run" => commands.Run(args[1..]),
@@ -64,6 +71,7 @@ public static partial class Cli
               grousy run {target} [options] <file.grousy>
               grousy run [options] grousy.json [build]
               grousy bench {target} [options] <file.grousy>... | {OptionNamed("--code").Synopsis}...
+              grousy platform list | install <folder or .zip> | uninstall <name>
               grousy lsp
               grousy --version
 
@@ -89,6 +97,11 @@ public static partial class Cli
             A program with 'export' lines and no main is a binary for another program to call;
             it also writes <name>_api.grousy, the module a Grousy program imports to call it. A program
             with main and 'export f, g @ address' writes <name>_api.grousy for its plug-ins.
+
+            grousy platform manages the platform packages: list shows each platform (--json as
+            data), install copies a package into the user's folder (GROUSY_HOME, or Grousy in the
+            local application data) after checking it, uninstall removes one. A project's own
+            packages are the folders its "platforms" names.
 
             grousy lsp is the language server: an editor starts it and talks to it over
             standard input and output (the Language Server Protocol). It checks as you type,

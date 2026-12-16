@@ -17,21 +17,22 @@ internal static partial class PlatformFile
     /// <summary>The interface versions this compiler reads: <c>platform-1.json</c> in <c>$schema</c>.</summary>
     public const int Version = 1;
 
-    /// <summary>Reads the package in <paramref name="folder"/>.</summary>
+    /// <summary>Reads the package in <paramref name="folder"/>, found as <paramref name="source"/>.</summary>
+    /// <param name="anyFolder">Its folder need not have the platform's name (a package being installed, which is copied to one that has).</param>
     /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
-    public static Platform Read(string folder)
+    public static Platform Read(string folder, PackageSource source = PackageSource.BuiltIn, bool anyFolder = false)
     {
         string path = Path.Combine(folder, FileName);
-        return Parse(File.ReadAllText(path), path);
+        return Parse(File.ReadAllText(path), path, source, anyFolder);
     }
 
     /// <summary>Reads <paramref name="text"/> as the <c>platform.json</c> at <paramref name="path"/>, whose folder is the package's.</summary>
     /// <exception cref="CompileError">Every error in the text, sorted by place.</exception>
-    public static Platform Parse(string text, string path)
+    public static Platform Parse(string text, string path, PackageSource source = PackageSource.BuiltIn, bool anyFolder = false)
     {
         var root = JsonTree.Read(text, path);
         var errors = new ErrorList();
-        var platform = new Reader(Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(path))!), errors).Read(root);
+        var platform = new Reader(Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(path))!), errors, source, anyFolder).Read(root);
         errors.ThrowIfAny();
         return platform!;
     }
@@ -67,7 +68,7 @@ internal static partial class PlatformFile
         return all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " or " + all[^1];
     }
 
-    private sealed class Reader(string folder, ErrorList errors)
+    private sealed class Reader(string folder, ErrorList errors, PackageSource source, bool anyFolder)
     {
         private readonly Dictionary<string, (int First, int Last)[]> _memory = [];
 
@@ -129,7 +130,7 @@ internal static partial class PlatformFile
                 DefaultEncoding = encoding,
                 Format = format, FileExtension = extension!, PlainFormat = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
-                Labels = labels, MachineName = machine, Folder = folder,
+                Labels = labels, MachineName = machine, Folder = folder, Source = source,
             };
         }
 
@@ -169,7 +170,7 @@ internal static partial class PlatformFile
             if (!NamePattern().IsMatch(name))
                 throw new CompileError(value.Pos, $"'{name}' is not a platform name.", "Use a lowercase letter, then lowercase letters, digits, '_' and '-'", "E0833");
             string folderName = Path.GetFileName(folder);
-            if (name != folderName)
+            if (name != folderName && !anyFolder)
                 throw new CompileError(value.Pos, $"The platform is named '{name}', and its package's folder '{folderName}'.", $"Write \"name\": \"{folderName}\", or rename the folder", "E0843");
             return name;
         }

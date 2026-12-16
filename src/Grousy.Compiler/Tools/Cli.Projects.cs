@@ -70,7 +70,7 @@ public static partial class Cli
             }
             if (names.Count == 0) builds.AddRange(project.Builds);
             if (!args.Has("--target")) return builds;
-            if (args.Platform(out var badTarget) is not { } target)
+            if (args.Platform(platforms, out var badTarget) is not { } target)
             {
                 Usage1(badTarget);
                 return null;
@@ -133,7 +133,7 @@ public static partial class Cli
             if (builds.Count == 0) return null;
             if (args.Has("--target"))
             {
-                if (args.Platform(out var badTarget) is not { } target) return Usage1(badTarget);
+                if (args.Platform(platforms, out var badTarget) is not { } target) return Usage1(badTarget);
                 var forTarget = builds.Where(b => b.Platform == target).ToList();
                 if (forTarget.Count == 0)
                     return FailProject(json, path, new($"{input} is the main file of {(builds.Count == 1 ? "a build" : "builds")} in {path}, and none is for the {target.Name}.",
@@ -158,7 +158,7 @@ public static partial class Cli
         /// <summary>The project file, or null after reporting why it cannot be read or what is wrong in it.</summary>
         private Project? ReadProject(string path, bool json, int maxErrors)
         {
-            try { return Project.Read(path); }
+            try { return Project.Read(path, platforms); }
             catch (Exception e) when (FileProblem(e) is { } why)
             {
                 FailProject(json, path, ReadProblem(path, why));

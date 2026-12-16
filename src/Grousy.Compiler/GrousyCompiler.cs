@@ -122,7 +122,7 @@ public sealed record CompileOptions
     internal Platform TargetFor() => Platform ?? Build?.Platform ?? Catalog.Default;
 
     /// <summary><see cref="Platforms"/>, or the built-in platforms.</summary>
-    internal PlatformCatalog Catalog => Platforms ?? PlatformCatalog.BuiltIn;
+    internal PlatformCatalog Catalog => Platforms ?? Build?.Platforms ?? PlatformCatalog.BuiltIn;
 }
 
 /// <summary>

@@ -140,7 +140,7 @@ public sealed class ProjectFileTests : TempFolderTest
               "build": { },
               "builds": { "a": { "target": "c64", "main": "main.grousy", "mian": "x" } }
             }
-            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds'");
+            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'output', 'warnings' or 'builds'");
         Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description'", all);
     }
 

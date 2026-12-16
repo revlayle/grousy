@@ -778,7 +778,7 @@ message has one, follows the problem.
 | E0782 | '{}' is {}, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ] |
 | E0783 | A range is a string, "first..=last", and this is {}. Write it in quotes, as in "$C000..=$CFFF" |
 | E0784 | The project file holds {}, and it must hold an object. Write an object with 'builds' |
-| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds' |
+| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'output', 'warnings' or 'builds' |
 | E0786 | The project file has no 'builds'. Add 'builds', an object from each build's name to its target and main file |
 | E0787 | 'default' names the build '{}', which the project does not have. Use one of: {} |
 | E0788 | The '$schema' address does not end in the format's version, as in 'project-{}.json'. Write the address of the project format's schema, which ends in 'project-{}.json' |
@@ -841,6 +841,15 @@ message has one, follows the problem.
 | E0849 | '{}' is {}, and it must be {}. Write {} there |
 | E0850 | A label format gives its 'extension' and its 'line'. Add "extension": ".lbl" and "line": "{addr:X4} {name}" |
 | E0851 | The line has {}, which is not a label's field. Use {name}, {addr}, {offset} or {place}, with :X4 or :x4 for hex digits |
+| E0852 | 'platforms' is {}, and it must be a list of package folders. Write it as [ "vendor/f256" ] |
+| E0853 | The package folder '{}' has no platform.json ({}). Give the package's folder, relative to the project file's |
+| E0854 | The package in '{}' is named '{}', a platform that ships with Grousy. Rename the package, and give its platform.json "name" the folder's new name |
+| E0855 | grousy platform takes 'list', 'install <folder or .zip>' or 'uninstall <name>'. Write grousy platform list to see the installed platforms |
+| E0856 | '{}' holds no platform.json. Name a platform package: a folder or a .zip with platform.json |
+| E0857 | '{}' is a platform that ships with Grousy. Rename the package: a changed copy of a built-in platform is a package of its own name |
+| E0858 | The package {} has errors in its modules, so it was not installed. Change the modules so that they check, then install the package again |
+| E0859 | '{}' ships with Grousy, and cannot be uninstalled. Remove only packages that grousy platform list shows as installed |
+| E0860 | No platform '{}' is installed. Write grousy platform list to see the installed platforms |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

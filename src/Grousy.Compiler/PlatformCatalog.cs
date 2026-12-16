@@ -34,14 +34,49 @@ public sealed class PlatformCatalog
     /// <summary>The platforms that ship with the compiler: the packages in <c>platforms/</c> next to it (spec 13).</summary>
     public static PlatformCatalog BuiltIn => _builtIn.Value;
 
-    private static readonly Lazy<PlatformCatalog> _builtIn = new(() => From(Path.Combine(AppContext.BaseDirectory, "platforms")));
+    private static readonly Lazy<PlatformCatalog> _builtIn = new(() => From(BuiltInFolder));
+
+    /// <summary>The built-in packages' folder: <c>platforms/</c> next to the compiler.</summary>
+    public static string BuiltInFolder => Path.Combine(AppContext.BaseDirectory, "platforms");
+
+    /// <summary>
+    /// The user's folder (spec 13): <c>GROUSY_HOME</c>, or <c>Grousy</c> in .NET's local application data (<c>grousy</c> on Linux,
+    /// where the folders are lowercase). Installed packages are in its <c>platforms/</c>.
+    /// </summary>
+    public static string UserFolder => Environment.GetEnvironmentVariable("GROUSY_HOME") is { Length: > 0 } home ? home
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), OperatingSystem.IsLinux() ? "grousy" : "Grousy");
+
+    /// <summary>The installed packages' folder: <c>platforms/</c> in <see cref="UserFolder"/>.</summary>
+    public static string InstalledFolder => Path.Combine(UserFolder, "platforms");
+
+    /// <summary>
+    /// The built-in platforms, then the installed ones by name (spec 13): what the CLI and the language server offer. An
+    /// installed package with a built-in name is skipped, since install never makes one.
+    /// </summary>
+    /// <exception cref="CompileError">A package's description has errors: every error in its file.</exception>
+    /// <param name="userFolder">The user's folder; <see cref="UserFolder"/> if null.</param>
+    public static PlatformCatalog Installed(string? userFolder = null)
+    {
+        var builtIn = BuiltIn.All;
+        var installed = Packages(Path.Combine(userFolder ?? UserFolder, "platforms"), PackageSource.Installed).Where(p => builtIn.All(b => b.Name != p.Name));
+        return new([.. builtIn, .. installed]);
+    }
+
+    /// <summary>The installed platforms for the language server, which must start even when an installed package is broken: then the built-in ones.</summary>
+    public static PlatformCatalog ForServer()
+    {
+        try { return Installed(); }
+        catch (Syntax.CompileError) { return BuiltIn; }
+    }
 
     /// <summary>
     /// The platforms whose packages are the folders in <paramref name="root"/> that hold a <c>platform.json</c>: first those
     /// that <c>order.json</c> there lists, in its order, then the others by name.
     /// </summary>
     /// <exception cref="CompileError">A package's description has errors: every error in its file.</exception>
-    public static PlatformCatalog From(string root)
+    public static PlatformCatalog From(string root) => new(Packages(root, PackageSource.BuiltIn));
+
+    private static List<Platform> Packages(string root, PackageSource source)
     {
         var folders = Directory.Exists(root)
             ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, Projects.PlatformFile.FileName))).Order(StringComparer.Ordinal).ToList()
@@ -49,7 +84,23 @@ public sealed class PlatformCatalog
         string orderFile = Path.Combine(root, "order.json");
         var order = File.Exists(orderFile) ? Projects.JsonTree.Read(File.ReadAllText(orderFile), orderFile).Items.Select(i => i.Text).ToList() : [];
         int Rank(string folder) => order.IndexOf(Path.GetFileName(folder)) is var i and >= 0 ? i : order.Count;
-        return new([.. folders.OrderBy(Rank).Select(Projects.PlatformFile.Read)]);
+        return [.. folders.OrderBy(Rank).Select(f => Projects.PlatformFile.Read(f, source))];
+    }
+
+    /// <summary>
+    /// These platforms with a project's own packages (spec 12.4, <c>platforms</c>): each replaces an installed package of
+    /// its name, or comes after the others. One with a built-in platform's name is an error.
+    /// </summary>
+    internal PlatformCatalog WithProject(IReadOnlyList<Platform> packages)
+    {
+        var all = All.ToList();
+        foreach (var p in packages)
+        {
+            int i = all.FindIndex(q => q.Name == p.Name);
+            if (i < 0) all.Add(p);
+            else all[i] = p;
+        }
+        return new(all);
     }
 
     /// <summary>The platform a program's folder is named after (a platform folder, spec 2.2), or null.</summary>

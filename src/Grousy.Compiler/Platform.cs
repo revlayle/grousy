@@ -78,6 +78,23 @@ public sealed class Platform
     /// <summary>The package's folder: its <c>platform.json</c> and the platform's library modules (spec 2.2, 13 "Platform packages").</summary>
     public required string Folder { get; init; }
 
+    /// <summary>Where the package was found (spec 13, "Platform packages").</summary>
+    public PackageSource Source { get; init; }
+
+    /// <summary>The package carries a DLL, a plug-in, which runs when you build (spec 13).</summary>
+    public bool HasPlugin => Directory.Exists(Folder) && Directory.EnumerateFiles(Folder, "*.dll", SearchOption.AllDirectories).Any();
+
     /// <summary>Where <c>import</c> looks for the platform's modules, before the standard library: the package's folder.</summary>
     public IReadOnlyList<string> LibraryFolders => [Folder];
+}
+
+/// <summary>Where a platform package was found (spec 13, "Platform packages").</summary>
+public enum PackageSource
+{
+    /// <summary>In <c>platforms/</c> next to the compiler: shipped with it, never uninstalled.</summary>
+    BuiltIn,
+    /// <summary>In <c>platforms/</c> of the user's folder, by <c>grousy platform install</c>.</summary>
+    Installed,
+    /// <summary>A folder the project file's <c>platforms</c> names.</summary>
+    Project,
 }

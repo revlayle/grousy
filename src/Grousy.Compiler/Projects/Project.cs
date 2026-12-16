@@ -10,6 +10,8 @@ internal sealed record ProjectBuild
     /// <summary>Where the build's name is in the project file.</summary>
     public required SourcePos Pos { get; init; }
     public required Platform Platform { get; init; }
+    /// <summary>The platforms of its project, with the project's own packages; null for a build given with its source.</summary>
+    public PlatformCatalog? Platforms { get; init; }
     /// <summary>The main file's full path.</summary>
     public required string Main { get; init; }
     /// <summary>The build's map and cartridge, at their places in the project file; null when it gives neither.</summary>
@@ -39,6 +41,8 @@ internal sealed partial class Project
 
     /// <summary>The project file's full path.</summary>
     public required string Path { get; init; }
+    /// <summary>The platforms its builds may name: the installed ones, with the project's own packages (spec 12.4, <c>platforms</c>).</summary>
+    public PlatformCatalog Platforms { get; init; } = PlatformCatalog.BuiltIn;
     public string? Description { get; init; }
     public WarningMode? Warnings { get; init; }
     public required IReadOnlyList<ProjectBuild> Builds { get; init; }
@@ -134,8 +138,10 @@ internal sealed partial class Project
     private static partial Regex BuildName();
 
     /// <summary>Reads the fields; each error goes to the list, and reading goes on with the next field.</summary>
-    private sealed class Reader(string path, ErrorList errors, PlatformCatalog platforms)
+    private sealed class Reader(string path, ErrorList errors, PlatformCatalog installed)
     {
+        /// <summary>The platforms the builds may name: the installed ones with the project's own (<c>platforms</c>), read first.</summary>
+        private PlatformCatalog platforms = installed;
         private readonly string _folder = System.IO.Path.GetDirectoryName(path)!;
         /// <summary>The defaults for the builds at the top of the file (decision 2026-12-15), read before the builds.</summary>
         private Platform? _target;
@@ -155,6 +161,12 @@ internal sealed partial class Project
             WarningMode? warnings = null;
             var builds = new List<ProjectBuild>();
             JsonValue? buildsValue = null;
+            // The project's packages first: the targets of the top and of the builds are looked up among them.
+            foreach (var (field, _, value) in root.Fields.Where(f => f.Name == "platforms"))
+            {
+                try { platforms = installed.WithProject(Packages(value)); }
+                catch (CompileError e) { errors.Add(e); }
+            }
             foreach (var (field, namePos, value) in root.Fields)
             {
                 try
@@ -169,8 +181,9 @@ internal sealed partial class Project
                         case "main": _topFields.Add(field); _main = MainFile(value); break;
                         case "output": _output = Output(value); break;
                         case "builds": buildsValue = value; break;
+                        case "platforms": break;
                         default:
-                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds'", "E0785");
+                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'output', 'warnings' or 'builds'", "E0785");
                     }
                 }
                 catch (CompileError e) { errors.Add(e); }
@@ -190,7 +203,7 @@ internal sealed partial class Project
                 if (defaultBuild is null && errors.Count == 0)
                     errors.Add(new CompileError(defaultPos, $"'default' names the build '{defaultName}', which the project does not have.", $"Use one of: {string.Join(", ", builds.Select(b => b.Name))}", "E0787"));
             }
-            return new Project { Path = path, Description = description, Warnings = warnings, Builds = builds, Default = defaultBuild };
+            return new Project { Path = path, Description = description, Warnings = warnings, Builds = builds, Default = defaultBuild, Platforms = platforms };
         }
 
         private static void CheckSchema(JsonValue value)
@@ -274,11 +287,34 @@ internal sealed partial class Project
             if (errors.Count > before || main is null) return null;
             return new ProjectBuild
             {
-                Name = name, Pos = namePos, Platform = platform, Main = main, Output = output, Warnings = warnings, Description = description,
+                Name = name, Pos = namePos, Platform = platform, Platforms = platforms, Main = main, Output = output, Warnings = warnings, Description = description,
                 Folder = System.IO.Path.Combine(_folder, BuildFolder, name),
                 Memory = memory is null && cartridgeLine is null ? null
                     : new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = cartridgeLine },
             };
+        }
+
+        /// <summary>
+        /// The packages <c>platforms</c> names (spec 12.4): folders relative to the project file's, each read as a platform
+        /// package. A built-in platform's name is an error, since a project would then build differently on two machines.
+        /// </summary>
+        private List<Platform> Packages(JsonValue value)
+        {
+            if (value.Kind != JsonKind.Array)
+                throw new CompileError(value.Pos, $"'platforms' is {value.Describe}, and it must be a list of package folders.", "Write it as [ \"vendor/f256\" ]", "E0852");
+            var packages = new List<Platform>();
+            foreach (var item in value.Items)
+            {
+                string folder = String("a package folder", item);
+                string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(_folder, folder));
+                if (!File.Exists(System.IO.Path.Combine(full, PlatformFile.FileName)))
+                    throw new CompileError(item.Pos, $"The package folder '{folder}' has no platform.json ({full}).", "Give the package's folder, relative to the project file's", "E0853");
+                var package = PlatformFile.Read(full, PackageSource.Project);
+                if (installed.ByName(package.Name) is { Source: PackageSource.BuiltIn })
+                    throw new CompileError(item.Pos, $"The package in '{folder}' is named '{package.Name}', a platform that ships with Grousy.", "Rename the package, and give its platform.json \"name\" the folder's new name", "E0854");
+                packages.Add(package);
+            }
+            return packages;
         }
 
         private Platform Target(JsonValue value)
