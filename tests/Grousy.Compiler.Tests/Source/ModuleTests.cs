@@ -31,7 +31,7 @@ public sealed class ModuleTests : TempFolderTest
         Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, build: build, platform: Catalog.ByName(TestTarget.Default.Name));
 
     private CompileResult CompileMain(string source, Platform? platform = null) =>
-        GrousyCompiler.Compile(source, new() { Platform = Catalog.ByName((platform ?? TestTarget.Default).Name), Platforms = Catalog, SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
+        GrousyCompiler.Compile(source, new() { Platform = Catalog.ByName((platform ?? Targets.Default).Name), Platforms = Catalog, SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
 
     private const string Util = """
         const LIMIT = 200
