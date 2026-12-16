@@ -9,7 +9,7 @@ public class AlignTests
         Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source)).Description;
 
     private static CompileError Error(string source, string? build = null) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Platform.C64, build) }));
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Targets.C64, build) }));
 
     [Trait("Platform", "c64")]
     [Theory]
@@ -157,7 +157,7 @@ public class AlignTests
             var next: [u8; 2] @ align(256) = [4, 5]
             var x: u8
             fn main() { before[0] = 1; level[1] += 5; x = level[1] + next[1] }
-            """, platform: Platform.Nes, build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] } }""");
+            """, platform: Targets.Nes, build: """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] } }""");
         int at = r.Address("level"), second = r.Address("next");
         Assert.Equal(0, at % 256);
         Assert.Equal(0, second % 256);
@@ -232,7 +232,7 @@ public class AlignTests
             path => GrousyCompiler.Compile(File.ReadAllText(path), new()
             {
                 SourcePath = path,
-                Build = TestTarget.Build("", Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6001..=$6FFF" } } }""", path),
+                Build = TestTarget.Build("", Targets.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6001..=$6FFF" } } }""", path),
             }));
         var overlay = result.Overlays.Single();
         int tiles = result.Symbols["level1.TILES"], map = result.Symbols["level1.map"];

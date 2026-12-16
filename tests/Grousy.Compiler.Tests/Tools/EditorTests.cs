@@ -27,7 +27,7 @@ public class EditorTests
     {
         var target = Package().GetProperty("contributes").GetProperty("configuration").GetProperty("properties").GetProperty("grousy.target");
         var names = target.GetProperty("enum").EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString());
-        Assert.Equal(Platform.All.Select(p => p.Name), names);
+        Assert.Equal(Targets.All.Select(p => p.Name), names);
     }
 
     /// <summary>Each keyword, and each word that is a keyword only in its place (<c>memory</c>, <c>step</c>, <c>default target</c>), is coloured.</summary>

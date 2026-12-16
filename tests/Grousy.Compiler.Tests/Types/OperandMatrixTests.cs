@@ -115,7 +115,7 @@ public class OperandMatrixTests
                 {
                     if (place.Return is not null && context != "once") continue;
                     foreach (int v in context == "once" ? Values : Values[..1])
-                        foreach (var target in ExpectedError(form, place, context, v) is null ? Platform.All.Select(p => p.Name) : [Platform.C64.Name])
+                        foreach (var target in ExpectedError(form, place, context, v) is null ? Targets.All.Select(p => p.Name) : [Targets.C64.Name])
                             data.Add(form.Name, place.Name, context, v, target);
                 }
         return data;
@@ -205,7 +205,7 @@ public class OperandMatrixTests
     {
         var form = Forms.Single(f => f.Name == formName);
         var place = Places.Single(p => p.Name == placeName);
-        var platform = Platform.ByName(target)!;
+        var platform = Targets.ByName(target)!;
         string source = Source(form, place, context, v, platform);
         var error = ExpectedError(form, place, context, v);
         if (error is not null)
@@ -224,7 +224,7 @@ public class OperandMatrixTests
             _ => model.Read() >= Q ? 1 : 0,
         };
         // Off the C64, results only: the comparison with a plain build is the C64's (it doubles the runs).
-        var run = Run.Program(source, platform: platform, comparePlain: platform == Platform.C64);
+        var run = Run.Program(source, platform: platform, comparePlain: platform == Targets.C64);
         Assert.Equal(r & 0xFF, run.U8("r"));
         Assert.Equal(@out, run.U8("out"));
         Assert.Equal(model.Calls, run.U8("calls"));

@@ -175,16 +175,16 @@ public sealed class ProjectSchemaTests : TempFolderTest
     public void The_schemas_hints_list_every_target_board_and_option()
     {
         var defs = Schema()["$defs"]!;
-        Assert.Equal(Platform.All.Select(p => p.Name), Examples(defs["target"]));
+        Assert.Equal(Targets.All.Select(p => p.Name), Examples(defs["target"]));
         var cartridge = defs["cartridge"]!["properties"]!;
-        Assert.Equal(Platform.All.SelectMany(p => p.Boards).Select(b => b.Name).Distinct(), Examples(cartridge["board"]));
+        Assert.Equal(Targets.All.SelectMany(p => p.Boards).Select(b => b.Name).Distinct(), Examples(cartridge["board"]));
         Assert.Equal(Board.Mirroring, Examples(cartridge["options"]!["items"]));
     }
 
     [Fact]
     public void The_schemas_validation_names_no_target_board_or_option()
     {
-        var facts = Platform.All.Select(p => p.Name).Concat(Platform.All.SelectMany(p => p.Boards).Select(b => b.Name)).Concat(Board.Mirroring).ToHashSet();
+        var facts = Targets.All.Select(p => p.Name).Concat(Targets.All.SelectMany(p => p.Boards).Select(b => b.Name)).Concat(Board.Mirroring).ToHashSet();
         var found = new List<string>();
         Walk(Schema(), "", facts, found);
         Assert.Empty(found);

@@ -8,7 +8,7 @@ namespace Grousy.Compiler.Tests;
 public class AtariLibraryTests
 {
     /// <summary>Runs with grousy run's stand-ins, for SETVBV (review code-quality-tests 12).</summary>
-    private static Run RunAtari(string source, Action<Ram>? setup = null) => Run.Program(source, setup: setup, platform: Platform.Atari, standIns: true);
+    private static Run RunAtari(string source, Action<Ram>? setup = null) => Run.Program(source, setup: setup, platform: Targets.Atari, standIns: true);
 
     /// <summary>
     /// Raises an NMI after main returned, through a stand-in for the OS's entry placed at $E000, and runs
@@ -41,7 +41,7 @@ public class AtariLibraryTests
                 atari.cursor(5, 10)
                 atari.put('x')
             }
-            """, new() { Platform = Platform.Atari }));
+            """, new() { Platform = Targets.Atari }));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal("Hello!\nx", run.Output);
         var screen = Runner.ScreenText(run);
@@ -62,7 +62,7 @@ public class AtariLibraryTests
                 atari.put('Y')
                 atari.print(addr(AB), 1)
             }
-            """, new() { Platform = Platform.Atari }));
+            """, new() { Platform = Targets.Atari }));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal("XYA", run.Output);
     }
@@ -71,7 +71,7 @@ public class AtariLibraryTests
     [Fact]
     public void Put_costs_one_call_into_cio()
     {
-        var r = GrousyCompiler.Compile("import atari\nfn main() { atari.put('A') }\n", new() { Platform = Platform.Atari });
+        var r = GrousyCompiler.Compile("import atari\nfn main() { atari.put('A') }\n", new() { Platform = Targets.Atari });
         var put = Listing.Instructions(r, "atari.put");
         Assert.Equal(6, put.Count);
         Assert.Equal("jmp $E456", put[^1]);
@@ -103,7 +103,7 @@ public class AtariLibraryTests
                 wide.hex32(addr(h32), addr(w))
                 n = text.dec16s(addr(d), {{(short)value}})
             }
-            """, platform: Platform.Atari);
+            """, platform: Targets.Atari);
         string Text(string name, int n) => System.Text.Encoding.ASCII.GetString(r.Ram.Bytes, r.Address(name), n);
         Assert.Equal((value & 0xFF).ToString("X2"), Text("h8", 2));
         Assert.Equal(value.ToString("X4"), Text("h16", 4));
@@ -124,7 +124,7 @@ public class AtariLibraryTests
                 text.hex16(addr(h), $EF09)
                 atari.print(addr(h), 4)
             }
-            """, new() { Platform = Platform.Atari }));
+            """, new() { Platform = Targets.Atari }));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal("ABCDEF09", run.Output);
         Assert.Equal("  ABCDEF09", Runner.ScreenText(run)[0]);
@@ -197,7 +197,7 @@ public class AtariLibraryTests
                 asm { pad(300) }
             }
             interrupt fn two() { second += 1 }
-            """, new() { Platform = Platform.Atari });
+            """, new() { Platform = Targets.Atari });
         int one = result.Symbols["one"], two = result.Symbols["two"];
         Assert.True((one & 0xFF) != (two & 0xFF) && (one >> 8) != (two >> 8));
         int steps = 0;
@@ -278,7 +278,7 @@ public class AtariLibraryTests
     [Fact]
     public void Wait_frame_returns_when_the_frame_counter_changes()
     {
-        var result = GrousyCompiler.Compile("import atari\nvar done: u8\nfn main() {\n    atari.wait_frame()\n    done = 1\n}\n", new() { Platform = Platform.Atari });
+        var result = GrousyCompiler.Compile("import atari\nvar done: u8\nfn main() {\n    atari.wait_frame()\n    done = 1\n}\n", new() { Platform = Targets.Atari });
         var ram = new Ram();
         StartState.Fill(ram);
         ram.Load((ushort)result.LoadAddress, result.Image);
@@ -296,7 +296,7 @@ public class AtariLibraryTests
     [Fact]
     public void Exit_jumps_through_dosvec()
     {
-        var result = GrousyCompiler.Compile("import atari\nfn main() { atari.exit() }\n", new() { Platform = Platform.Atari });
+        var result = GrousyCompiler.Compile("import atari\nfn main() { atari.exit() }\n", new() { Platform = Targets.Atari });
         // DOS's address is the halt loop, so the run ends as if main had returned.
         var run = Runner.Run(result, new RunOptions { Sets = [new(0x0A, (byte)result.HaltAddress), new(0x0B, (byte)(result.HaltAddress >> 8))] });
         Assert.True(run.Returned, run.Stop);
@@ -307,7 +307,7 @@ public class AtariLibraryTests
     public void Hello_example_prints_squares()
     {
         var path = AsmTests.FindExample("hello.grousy", "atari");
-        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari, SourcePath = path }));
+        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Targets.Atari, SourcePath = path }));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(["  Hello from Grousy!", "  Squares: 1 4 9 16 25 36 49 64"], Runner.ScreenText(run).Take(2));
     }
@@ -316,7 +316,7 @@ public class AtariLibraryTests
     public void Dli_example_sets_up_its_screen_and_changes_the_color_on_each_row()
     {
         var path = AsmTests.FindExample("dli.grousy", "atari");
-        var r = Run.Program(File.ReadAllText(path), sourcePath: path, platform: Platform.Atari, standIns: true);
+        var r = Run.Program(File.ReadAllText(path), sourcePath: path, platform: Targets.Atari, standIns: true);
         Assert.Equal(0x4000, r.Ram.Bytes[0x58] | r.Ram.Bytes[0x59] << 8);
         Assert.Equal(0x3C00, r.Ram.Bytes[0x0230] | r.Ram.Bytes[0x0231] << 8);
         byte[] list = [0x70, 0x70, 0x70, 0xC2, 0x00, 0x40, .. Enumerable.Repeat((byte)0x82, 22), 0x02, 0x41, 0x00, 0x3C];
@@ -345,7 +345,7 @@ public class AtariLibraryTests
             data list: [u8; _] @ LIST = atari.display_list(atari.MODE_TEXT, 24, $3400, LIST, (1 << 0) | (1 << 23))
             var n: u8
             fn main() { n = list[0] }
-            """, new() { Platform = Platform.Atari });
+            """, new() { Platform = Targets.Atari });
         var list = r.Segments.Single(s => s.Address == 0x3000).Bytes;
         byte[] expected = [0x70, 0x70, 0x70, 0xC2, 0x00, 0x34, .. Enumerable.Repeat((byte)0x02, 22), 0x82, 0x41, 0x00, 0x30];
         Assert.Equal(expected, list);
@@ -361,7 +361,7 @@ public class AtariLibraryTests
             data list: [u8; _] @ {{at}} = atari.display_list({{mode}}, {{rows}}, {{screen}}, {{at}}, 0)
             var n: u8
             fn main() { n = list[0] }
-            """, new() { Platform = Platform.Atari });
+            """, new() { Platform = Targets.Atari });
         Assert.Equal(size, r.Segments.Single(s => s.Address == at).Bytes.Length);
     }
 
@@ -372,7 +372,7 @@ public class AtariLibraryTests
     [InlineData("atari.display_list(2, 0, $4000, $3000, 0)", "atari.display_list: a display list has at least 1 row. Give rows from 1 up")]
     public void Display_list_errors(string call, string message)
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import atari\ndata list: [u8; _] = " + call + "\nvar n: u8\nfn main() { n = list[0] }\n", new() { Platform = Platform.Atari }));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import atari\ndata list: [u8; _] = " + call + "\nvar n: u8\nfn main() { n = list[0] }\n", new() { Platform = Targets.Atari }));
         // The call's place follows the first sentence.
         int dot = message.IndexOf(". ");
         Assert.Equal(dot < 0 ? message + " (called from line 2)" : message[..dot] + " (called from line 2)" + message[dot..], e.Description);

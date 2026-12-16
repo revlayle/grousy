@@ -61,7 +61,7 @@ public class StableRasterTests
     /// <summary>The line and cycle of each frame's first store to the background colour (<c>$D021</c>).</summary>
     private static List<(int Line, int Cycle)> Stores(int line, bool stable, int pad, out CompileResult result, int value = 2)
     {
-        result = Run.Compile(Source(line, stable, pad), platform: Platform.C64);
+        result = Run.Compile(Source(line, stable, pad), platform: Targets.C64);
         return Stores(result, value);
     }
 
@@ -154,7 +154,7 @@ public class StableRasterTests
                 while c64.vic.raster != $32 { }
                 for _ in 0..20 using X { c64.vic.border = 1 }
             }
-            """, platform: Platform.C64);
+            """, platform: Targets.C64);
         C64Chips? chips = null;
         Run.Of(result, maxCycles: 2 * C64Chips.FrameCycles, bus: b => chips = new C64Chips(b, _ => 0, exact: true));
         var stores = chips!.Stores.Where(s => s.Address == 0xD020).Select(s => s.Cycle).ToList();
@@ -193,7 +193,7 @@ public class StableRasterTests
         // raster.md's bars.grousy: "back on line 102, cycle 56" and the store "cycle 62".
         string page = File.ReadAllText(Path.Combine(SkillTests.SkillDirectory, "raster.md"));
         int start = page.IndexOf("// bars.grousy"), end = page.IndexOf("```", start);
-        var result = Run.Compile(page[start..end], platform: Platform.C64);
+        var result = Run.Compile(page[start..end], platform: Targets.C64);
         C64Chips? chips = null;
         Run.Of(result, maxCycles: 6 * (long)C64Chips.FrameCycles, until: r => r.Cpu.Cycles > 5 * (long)C64Chips.FrameCycles,
             bus: b => chips = new C64Chips(b, _ => 0, exact: true));

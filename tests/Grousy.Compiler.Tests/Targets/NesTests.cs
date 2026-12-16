@@ -15,10 +15,10 @@ public class NesTests : TempFolderTest
 
     /// <summary>Compiles for the NES as <paramref name="build"/>; with none, on NROM with vertical mirroring (<see cref="TestTarget.Build"/>).</summary>
     private static CompileResult Compile(string source, string? build = null) =>
-        GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, Build = TestTarget.Build(source, Platform.Nes, build) });
+        GrousyCompiler.Compile(source, new() { Platform = Targets.Nes, Build = TestTarget.Build(source, Targets.Nes, build) });
 
     private static Run RunNes(string source, Func<long, int, byte>? buttons = null, string? build = null) =>
-        Run.Program(source, platform: Platform.Nes, buttons: buttons, build: build);
+        Run.Program(source, platform: Targets.Nes, buttons: buttons, build: build);
 
     private static CompileError Error(string source, string? build = null) => Assert.Throws<CompileError>(() => Compile(source, build));
 
@@ -28,16 +28,16 @@ public class NesTests : TempFolderTest
     [Fact]
     public void The_memory_map_is_the_specs()
     {
-        var layout = MemoryLayout.Default(Platform.Nes);
+        var layout = MemoryLayout.Default(Targets.Nes);
         Assert.Equal([new AddressRange(0xC000, 0xFFFF), new AddressRange(0x8000, 0xBFFF)], layout.Program);
         Assert.Equal([new AddressRange(0x0200, 0x07FF)], Assert.Single(layout.VariableRam));
         Assert.Equal([new AddressRange(0x00, 0xFF)], layout.ZeroPage);
-        Assert.Null(Platform.Nes.DefaultEncoding);
-        Assert.Equal(Grousy.Cpu.CpuVariant.Ricoh2A03, Platform.Nes.Cpu);
-        Assert.Same(Platform.Nes, Platform.ByName("nes"));
-        Assert.True(Platform.Nes.IsVolatile(0x2002, 0x2002));
-        Assert.True(Platform.Nes.IsVolatile(0x4016, 0x4016));
-        Assert.False(Platform.Nes.IsVolatile(0x4020, 0x4020));
+        Assert.Null(Targets.Nes.DefaultEncoding);
+        Assert.Equal(Grousy.Cpu.CpuVariant.Ricoh2A03, Targets.Nes.Cpu);
+        Assert.Same(Targets.Nes, Targets.ByName("nes"));
+        Assert.True(Targets.Nes.IsVolatile(0x2002, 0x2002));
+        Assert.True(Targets.Nes.IsVolatile(0x4016, 0x4016));
+        Assert.False(Targets.Nes.IsVolatile(0x4020, 0x4020));
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public class NesTests : TempFolderTest
             data nmi_vector: u16 @ $FFFA = addr(frame)
             """);
         var path = Path.Combine(dir.FullName, "main.grousy");
-        var r = Run.Program("import vectors\n" + "fn main() {\n    asm {\n        lda #$80\n        sta $2000\n    }\n    while vectors.frames < 2 { }\n}", sourcePath: path, platform: Platform.Nes);
+        var r = Run.Program("import vectors\n" + "fn main() {\n    asm {\n        lda #$80\n        sta $2000\n    }\n    while vectors.frames < 2 { }\n}", sourcePath: path, platform: Targets.Nes);
         Assert.Equal(2, r.U8("vectors.frames"));
         Assert.Equal(2, r.Interrupts);   // the run counts the NMIs, as grousy run does (review R6, suggestion 4)
     }
@@ -209,7 +209,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void A_nes_program_needs_a_cartridge_line()
     {
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn main() { }", new() { Platform = Platform.Nes }));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("fn main() { }", new() { Platform = Targets.Nes }));
         Assert.Equal("A NES program is a cartridge image, so its build in grousy.json names the board. Add \"cartridge\": { \"board\": \"nrom\", \"options\": [ \"vertical\" ] } to the build (boards: nrom, uxrom, mmc1; mirroring: vertical or horizontal)", e.Description);
         Assert.Equal((1, 1), (e.Pos.Line, e.Pos.Column));
         var e2 = Error("fn main() { }", """{ "memory": { "reserved": [ "$0300..=$03FF" ] } }""");
@@ -319,11 +319,11 @@ public class NesTests : TempFolderTest
     [Fact]
     public void Other_targets_have_no_cartridges_yet()
     {
-        var c64 = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.C64, Cartridge("nrom")));
+        var c64 = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, Cartridge("nrom")));
         Assert.Equal("'cartridge' is not supported yet for the C64. Remove the build's \"cartridge\"", c64.Description);
-        var apple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.Apple2, Cartridge("nrom")));
+        var apple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.Apple2, Cartridge("nrom")));
         Assert.Equal("The Apple II has no cartridges. Remove the build's \"cartridge\"", apple.Description);
-        var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Platform.C64, """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }"""));
+        var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }"""));
         Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the range", chr.Description);
     }
 
@@ -342,7 +342,7 @@ public class NesTests : TempFolderTest
     public static TheoryData<string, string, string, string> ExportsWithoutMain()
     {
         var rows = new TheoryData<string, string, string, string>();
-        foreach (var board in Platform.Nes.Boards)
+        foreach (var board in Targets.Nes.Boards)
         {
             rows.Add(board.Name, "export f", "Add 'fn main()', and remove the 'export' line or give its table an address", "export f @ $E000");
             rows.Add(board.Name, "export f, g", "Add 'fn main()', and remove the 'export' line or give its table an address", "");
@@ -361,22 +361,22 @@ public class NesTests : TempFolderTest
         File.WriteAllText(Path.Combine(_dir.FullName, "level_api.grousy"), "fn setup() @ $C000\nfn f() @ $C003\n");
         var path = Path.Combine(_dir.FullName, "main.grousy");
         const string start = "import level_api\n";
-        var build = TestTarget.Build("", Platform.Nes, Cartridge(board), path);
+        var build = TestTarget.Build("", Targets.Nes, Cartridge(board), path);
         const string functions = "\nvar n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\n";
 
-        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(start + export + functions, new() { Platform = Platform.Nes, SourcePath = path, Build = build }));
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(start + export + functions, new() { Platform = Targets.Nes, SourcePath = path, Build = build }));
         Expect.Message(e, 2, 8, NoBinary + fix);
         Assert.Single(e.All);
         Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
 
         // Following the fix gives a program that builds.
-        GrousyCompiler.Compile(start + followed + functions + "fn main() { }\n", new() { Platform = Platform.Nes, SourcePath = path, Build = build });
+        GrousyCompiler.Compile(start + followed + functions + "fn main() { }\n", new() { Platform = Targets.Nes, SourcePath = path, Build = build });
     }
 
     [Fact]
     public void Without_main_or_export_the_error_does_not_suggest_a_binary()
     {
-        foreach (var board in Platform.Nes.Boards)
+        foreach (var board in Targets.Nes.Boards)
             Expect.Error(() => Compile("fn f() { }", Cartridge(board.Name)), 1, 1,
                 "The program has no 'fn main()'. Add 'fn main() { }'");
     }
@@ -393,7 +393,7 @@ public class NesTests : TempFolderTest
     [Fact]
     public void A_program_with_main_exports_a_table_at_an_address_on_every_board()
     {
-        foreach (var board in Platform.Nes.Boards)
+        foreach (var board in Targets.Nes.Boards)
         {
             var r = RunNes("""
                 export f, g @ $E000
@@ -421,7 +421,7 @@ public class NesTests : TempFolderTest
         const string module = "'export level_api' builds a binary that plugs into level_api's jump table, which a program with 'main' does not. ";
         const string own = "Write the program's own functions instead: 'export f, g @ address'";
         var rows = new TheoryData<string, string, string, string>();
-        foreach (var board in Platform.Nes.Boards)
+        foreach (var board in Targets.Nes.Boards)
         {
             rows.Add(board.Name, "export f", functions, address);
             rows.Add(board.Name, "export f, g", functions, address);
@@ -439,17 +439,17 @@ public class NesTests : TempFolderTest
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "level_api.grousy"), "fn setup() @ $C000\nfn f() @ $C003\n");
         var path = Path.Combine(_dir.FullName, "main.grousy");
-        var build = TestTarget.Build("", Platform.Nes, Cartridge(board), path);
+        var build = TestTarget.Build("", Targets.Nes, Cartridge(board), path);
         string Program(string line) => $"import level_api\n{line}\n" +
             "var n: u8\nfn f() { n += 1 }\nfn g() { n += 2 }\nfn main() { }\n";
 
-        var e = Expect.Error(() => GrousyCompiler.Compile(Program(export), new() { Platform = Platform.Nes, SourcePath = path, Build = build }), 2, 8, problem + fix);
+        var e = Expect.Error(() => GrousyCompiler.Compile(Program(export), new() { Platform = Targets.Nes, SourcePath = path, Build = build }), 2, 8, problem + fix);
         Assert.Single(e.All);
         Assert.Equal(fix, Tools.Diagnostic.From(e, path).Suggestion);
 
         // Following a fix gives a program that builds.
         foreach (var followed in new[] { "export f @ $E000", "export f, g @ $E000", "" })
-            GrousyCompiler.Compile(Program(followed), new() { Platform = Platform.Nes, SourcePath = path, Build = build });
+            GrousyCompiler.Compile(Program(followed), new() { Platform = Targets.Nes, SourcePath = path, Build = build });
     }
 
     // ---------- Vectors and data ----------
@@ -532,7 +532,7 @@ public class NesTests : TempFolderTest
         {
             File.WriteAllText(Path.Combine(dir.FullName, "font.grousy"), "data glyphs: [u8; 4] @ tiles + $10 = [1, 2, 3, 4]\nfn base() -> u16 { return addr(glyphs) }\n");
             var r = Run.Program("import font\nvar at: u16\nfn main() { at = font.base() }",
-                sourcePath: Path.Combine(dir.FullName, "main.grousy"), platform: Platform.Nes, build: Tiles);
+                sourcePath: Path.Combine(dir.FullName, "main.grousy"), platform: Targets.Nes, build: Tiles);
             Assert.Equal(0x0010, r.U16("at"));
             Assert.Equal([1, 2, 3, 4], r.Result.File[(16 + 0x4000 + 0x10)..(16 + 0x4000 + 0x14)]);
             Assert.Equal(3, r.Nes!.Ppu[0x12]);
@@ -609,7 +609,7 @@ public class NesTests : TempFolderTest
         Assert.Contains($"NesInternalRam:{r.Symbols["x"]:X4}:x", lines);
         Assert.Contains($"NesInternalRam:{r.Symbols["big"]:X4}:big", lines);
         Assert.Contains($"NesPrgRom:{r.Symbols["main"] - 0xC000:X4}:main", lines);
-        Assert.Equal(".mlb", Platform.Nes.Labels.Extension);
+        Assert.Equal(".mlb", Targets.Nes.Labels.Extension);
     }
 
     // Review code-quality-syntax 17: padding before aligned data in PRG ROM is $FF, erased ROM (spec 12.2).

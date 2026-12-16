@@ -6,9 +6,9 @@ namespace Grousy.Compiler.Tests;
 /// <summary>lib/apple2 (spec 12.2, M26): text through COUT, hi-res graphics, keyboard, speaker, soft switches, the MLI; numbers in apple2 codes.</summary>
 public class Apple2LibraryTests
 {
-    private static Run RunApple2(string source, Action<Ram>? setup = null, string? build = null) => Run.Program(source, setup: setup, platform: Platform.Apple2, build: build);
+    private static Run RunApple2(string source, Action<Ram>? setup = null, string? build = null) => Run.Program(source, setup: setup, platform: Targets.Apple2, build: build);
 
-    private static RunResult RunTool(string source) => Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2 }));
+    private static RunResult RunTool(string source) => Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Targets.Apple2 }));
 
     /// <summary>The build of a program below and above the hi-res pages, so that plot and clear draw on free memory.</summary>
     private const string OffTheHiresPages = """{ "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } }""";
@@ -62,7 +62,7 @@ public class Apple2LibraryTests
     [Fact]
     public void Put_is_cout_itself()
     {
-        var r = GrousyCompiler.Compile("import apple2\nfn main() {\n    apple2.put('A')\n    apple2.put('B')\n}\n", new() { Platform = Platform.Apple2 });
+        var r = GrousyCompiler.Compile("import apple2\nfn main() {\n    apple2.put('A')\n    apple2.put('B')\n}\n", new() { Platform = Targets.Apple2 });
         // COUT keeps A and Y, so nothing is saved around the calls.
         // One more is the startup's, which turns off the 80-column firmware.
         Assert.Equal(["lda #$C1", "jsr $FDED", "lda #$C2", "jsr $FDED", "rts"], Listing.Instructions(r));
@@ -209,7 +209,7 @@ public class Apple2LibraryTests
                 apple2.show_lores()
                 apple2.show_hires()
             }
-            """, new() { Platform = Platform.Apple2 });
+            """, new() { Platform = Targets.Apple2 });
         string[] names = ["graphics", "text", "full", "mixed", "page1", "page2", "lores", "hires"];
         for (int k = 0; k < names.Length; k++)
         {
@@ -261,7 +261,7 @@ public class Apple2LibraryTests
             }
             """);
         Assert.True(run.Returned, run.Stop);
-        var compiled = GrousyCompiler.Compile("import apple2\ndata CLOSE: [u8; 2] = [1, 0]\nvar result: u8 = $FF\nfn main() { result = apple2.mli(apple2.MLI_CLOSE, addr(CLOSE)) }\n", new() { Platform = Platform.Apple2 });
+        var compiled = GrousyCompiler.Compile("import apple2\ndata CLOSE: [u8; 2] = [1, 0]\nvar result: u8 = $FF\nfn main() { result = apple2.mli(apple2.MLI_CLOSE, addr(CLOSE)) }\n", new() { Platform = Targets.Apple2 });
         Assert.Equal(0, run.Ram.Bytes[compiled.Symbols["result"]]);
         int call = compiled.Symbols["apple2.mli"] + 9;
         Assert.Equal([0x20, 0x00, 0xBF, 0xCC], run.Ram.Bytes[call..(call + 4)]);
@@ -349,7 +349,7 @@ public class Apple2LibraryTests
     public void Hello_example_prints_squares_and_inverse_text()
     {
         var path = AsmTests.FindExample("hello.grousy", "apple2");
-        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2)));
+        var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.Apple2)));
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(["HELLO FROM GROUSY!", "SQUARES: 1 4 9 16 25 36 49 64", "", "", "INVERSE"], Runner.ScreenText(run).Take(5));
         Assert.Equal(0x09, run.Ram.Bytes[0x0600]);   // row 4: inverse 'I'
@@ -359,7 +359,7 @@ public class Apple2LibraryTests
     public void Hires_example_runs_above_the_hires_pages_and_draws_its_frame()
     {
         var path = AsmTests.FindExample("hires.grousy", "apple2");
-        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Apple2));
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.Apple2));
         // Done when (roadmap M26): the code is above the hi-res pages, placed there by the memory block.
         Assert.All(result.Segments, s => Assert.True(s.Address >= 0x6000, $"${s.Address:X4}"));
         var run = Runner.Run(result);

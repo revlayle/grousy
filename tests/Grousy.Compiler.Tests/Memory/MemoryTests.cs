@@ -302,7 +302,7 @@ public class MemoryTests
     public void Region_offset_errors(string declaration, string message, int line, int column)
     {
         string source = $"{declaration}\nvar n: u8\nfn main() {{ }}";
-        var build = TestTarget.Build(source, Platform.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C0FF" } } }""");
+        var build = TestTarget.Build(source, Targets.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C0FF" } } }""");
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = build }));
         Assert.Equal(message, e.Description);
         Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
@@ -377,7 +377,7 @@ public class MemoryTests
             var dst: ptr u8 @ zp
             fn main() { dst[i] = src[i] }
             """;
-        var r = GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Platform.C64, build) });
+        var r = GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Targets.C64, build) });
         return Listing.Instructions(r).Count(i => i is "ldy i" or "lda i");
     }
 
@@ -491,7 +491,7 @@ public class MemoryTests
                 "import m\nfn main() { m.touch() }", new()
                 {
                     SourcePath = Path.Combine(dir.FullName, "main.grousy"),
-                    Build = TestTarget.Build("", Platform.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C0FF" } } }"""),
+                    Build = TestTarget.Build("", Targets.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C0FF" } } }"""),
                 }));
             Assert.StartsWith("'buffers' is a region of the main file and a ", e.Description);
             Assert.Contains(expected + ", so '@ buffers' would be ambiguous. Rename the ", e.Description);

@@ -46,7 +46,8 @@ internal static class ModuleLoader
     /// <returns>All files, each module before the files that import it; the main file is last.</returns>
     /// <param name="errors">Takes every error, and the loader goes on without a module it cannot load (spec 13). Null: the first error is thrown.</param>
     /// <param name="files">Where the modules are read from: the disk, or an editor's buffer for a module open in it.</param>
-    public static List<Module> Load(string source, string? sourcePath, Platform platform, string libraryDirectory, SourceFiles files, ErrorList? errors = null)
+    /// <param name="platforms">The platforms installed: their package folders, and the names of the program's platform folders.</param>
+    public static List<Module> Load(string source, string? sourcePath, Platform platform, PlatformCatalog platforms, string libraryDirectory, SourceFiles files, ErrorList? errors = null)
     {
         errors?.AddFile(sourcePath);
         var main = new Module
@@ -58,7 +59,7 @@ internal static class ModuleLoader
             Syntax = Parser.Parse(source, sourcePath, errors),
         };
         // A main file in another platform's folder (spec 2.2): its imports would come from that platform's modules.
-        if (sourcePath is not null && PlatformOfFolder(main.Directory) is { } other && other != platform.Name)
+        if (sourcePath is not null && platforms.OfProgramFolder(main.Directory)?.Name is { } other && other != platform.Name)
             throw new CompileError(new SourcePos(1, 1, sourcePath),
                 $"This file is in the folder for the {other} platform ({main.Directory}); this program is compiled for {platform.Name}.", $"Use --target {other} for it, or a main file outside {other}/", "E0589");
         var loaded = new Dictionary<string, Module>();
@@ -96,7 +97,7 @@ internal static class ModuleLoader
                     bool IsMainFile(string p) => mainPath is not null && string.Equals(p, mainPath, StringComparison.OrdinalIgnoreCase);
                     CompileError MainImported() => new CompileError(import, m.IsMain ? new Message($"'{import.Name}' is this file, the program's main file, which cannot be imported.", "Remove this import", "E0592") : new Message($"'{import.Name}' is the program's main file, which cannot be imported.", $"Move what {m.Name} needs from it into a module that both import", "E0593"));
                     string path;
-                    try { path = Find(import, m, platform, libraryDirectory, IsMainFile, files); }
+                    try { path = Find(import, m, platform, platforms, libraryDirectory, IsMainFile, files); }
                     catch (CompileError) when (IsMainFile(System.IO.Path.GetFullPath(System.IO.Path.Combine(m.Directory, import.Name + ".grousy"))))
                     {
                         throw MainImported();   // the main file has not been saved yet
@@ -111,7 +112,7 @@ internal static class ModuleLoader
                         Directory = System.IO.Path.GetDirectoryName(path)!,
                         Source = text,
                         Syntax = Parser.Parse(text, path, errors),
-                        IsLibrary = InLibrary(System.IO.Path.GetDirectoryName(path)!, libraryDirectory),
+                        IsLibrary = InLibrary(System.IO.Path.GetDirectoryName(path)!, libraryDirectory, platforms),
                     };
                     // Registered before its imports are visited, so modules may import each other.
                     loaded[import.Name] = module;
@@ -127,18 +128,19 @@ internal static class ModuleLoader
     }
 
     /// <summary>
-    /// The file for <c>import name</c>: the library's folder for the target platform, the library, then the
+    /// The file for <c>import name</c>: the target platform's package folders, the library, then the
     /// program's folder for the target and the program's folder (spec 2.2). The program's folder is the
     /// importing file's, or the one above when that is a platform folder. A module only in another
-    /// platform's folder, of the library or of the program, is an error.
+    /// platform's folder, a package's or the program's, is an error.
     /// </summary>
-    private static string Find(ImportDecl import, Module importer, Platform platform, string library, Func<string, bool> isMainFile, SourceFiles files)
+    private static string Find(ImportDecl import, Module importer, Platform platform, PlatformCatalog platforms, string library, Func<string, bool> isMainFile, SourceFiles files)
     {
         string file = import.Name + ".grousy";
-        bool inLibrary = InLibrary(importer.Directory, library);
-        string program = !inLibrary && PlatformOfFolder(importer.Directory) is not null
+        bool inLibrary = InLibrary(importer.Directory, library, platforms);
+        string program = !inLibrary && platforms.OfProgramFolder(importer.Directory) is not null
             ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(importer.Directory))! : importer.Directory;
-        var candidates = new List<string> { System.IO.Path.Combine(library, platform.Name, file), System.IO.Path.Combine(library, file) };
+        var candidates = platform.LibraryFolders.Select(f => System.IO.Path.Combine(f, file)).Append(System.IO.Path.Combine(library, file)).ToList();
+        int libraryCandidates = candidates.Count;
         if (!inLibrary) candidates.Add(System.IO.Path.Combine(program, platform.Name, file));
         candidates.Add(System.IO.Path.Combine(program, file));
         for (int i = 0; i < candidates.Count; i++)
@@ -155,21 +157,20 @@ internal static class ModuleLoader
             var full = System.IO.Path.GetFullPath(path);
             // A program's own module may not have a library module's name (spec 2.2), so the library
             // never silently hides it. A main file of that name is never imported, and is allowed.
-            if (i < 2 && !inLibrary)
-                foreach (var own in candidates.Skip(2).Select(System.IO.Path.GetFullPath))
+            if (i < libraryCandidates && !inLibrary)
+                foreach (var own in candidates.Skip(libraryCandidates).Select(System.IO.Path.GetFullPath))
                     if (files.Exists(own) && !isMainFile(own) && !string.Equals(own, full, StringComparison.OrdinalIgnoreCase))
                         throw new CompileError(import,
                             $"'{import.Name}' is both a library module ({full}) and your file {own}.", $"Rename your file, e.g. to my_{file}, and import it by its new name", "E0595");
             return full;
         }
 
-        if (files.FolderExists(library))
-            foreach (var dir in files.Subfolders(library))
-                if (files.Exists(System.IO.Path.Combine(dir, file)))
-                    throw new CompileError(import,
-                        $"'{import.Name}' is a module for the {System.IO.Path.GetFileName(dir)} platform; this program is compiled for {platform.Name}.", $"Remove the import, or use a module for {platform.Name}", "E0596");
+        foreach (var other in platforms.All.Where(p => p.Name != platform.Name))
+            if (other.LibraryFolders.Any(f => files.Exists(System.IO.Path.Combine(f, file))))
+                throw new CompileError(import,
+                    $"'{import.Name}' is a module for the {other.Name} platform; this program is compiled for {platform.Name}.", $"Remove the import, or use a module for {platform.Name}", "E0596");
         if (!inLibrary)
-            foreach (var other in Platform.All.Where(p => p != platform))
+            foreach (var other in platforms.All.Where(p => p.Name != platform.Name))
                 if (System.IO.Path.Combine(program, other.Name, file) is var there && files.Exists(there))
                     throw new CompileError(import,
                         $"'{import.Name}' is a module for the {other.Name} platform ({System.IO.Path.GetFullPath(there)}); this program is compiled for {platform.Name}.", $"Add {platform.Name}/{file}, or remove the import", "E0597");
@@ -178,16 +179,11 @@ internal static class ModuleLoader
             $"Cannot find module '{import.Name}': there is no {file} in the library ({library}) or in {program}.", $"Check the spelling, or put {file} next to the importing file", "E0598");
     }
 
-    /// <summary>The platform a folder is named after (a platform folder, spec 2.2), or null.</summary>
-    private static string? PlatformOfFolder(string folder) =>
-        Platform.ByName(System.IO.Path.GetFileName(System.IO.Path.GetFullPath(folder).TrimEnd(System.IO.Path.DirectorySeparatorChar)))?.Name;
-
-    /// <summary>Whether a folder is the library or one of its platform folders.</summary>
-    private static bool InLibrary(string folder, string library)
+    /// <summary>Whether a folder is the library or a platform package's.</summary>
+    private static bool InLibrary(string folder, string library, PlatformCatalog platforms)
     {
         var lib = System.IO.Path.GetFullPath(library).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         var dir = System.IO.Path.GetFullPath(folder).TrimEnd(System.IO.Path.DirectorySeparatorChar);
-        return string.Equals(dir, lib, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(System.IO.Path.GetDirectoryName(dir), lib, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(dir, lib, StringComparison.OrdinalIgnoreCase) || platforms.OfPackageFolder(dir) is not null;
     }
 }

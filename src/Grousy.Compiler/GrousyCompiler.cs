@@ -90,6 +90,11 @@ public sealed record CompileOptions
 {
     /// <summary>The target; null for the build's (<see cref="Build"/>), or the C64 when there is none.</summary>
     public Platform? Platform { get; init; }
+    /// <summary>
+    /// The platforms installed (spec 13, "Platform packages"): their library folders, and the names of the program's
+    /// platform folders (spec 2.2); <see cref="PlatformCatalog.BuiltIn"/> if null.
+    /// </summary>
+    public PlatformCatalog? Platforms { get; init; }
     /// <summary>The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</summary>
     public string? SourcePath { get; init; }
     /// <summary>Where <c>import</c> looks first; <see cref="GrousyCompiler.DefaultLibraryDirectory"/> if null.</summary>
@@ -114,7 +119,10 @@ public sealed record CompileOptions
     internal Projects.ProjectBuild? Build { get; init; }
 
     /// <summary>The target: <see cref="Platform"/>, the build's, or the C64.</summary>
-    internal Platform TargetFor() => Platform ?? Build?.Platform ?? Compiler.Platform.Default;
+    internal Platform TargetFor() => Platform ?? Build?.Platform ?? Catalog.Default;
+
+    /// <summary><see cref="Platforms"/>, or the built-in platforms.</summary>
+    internal PlatformCatalog Catalog => Platforms ?? PlatformCatalog.BuiltIn;
 }
 
 /// <summary>
@@ -246,7 +254,7 @@ public static partial class GrousyCompiler
         public CheckedProgram Run(string source)
         {
             var files = new SourceFiles(options.OpenFile);
-            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors);
+            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.Catalog, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors);
             if (options.Build?.Memory is { } map && Modules.Count > 0) UseBuildMap(Modules[^1].Syntax, map);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,

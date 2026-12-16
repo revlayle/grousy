@@ -13,13 +13,13 @@ public class RunModelTests
     private const string ImportNes = "import nes\n";
 
     /// <summary>The NES's options for a program on NROM, the harness's build (<see cref="TestTarget.Build"/>).</summary>
-    private static CompileOptions OnNrom => new() { Platform = Platform.Nes, Build = TestTarget.Build("", Platform.Nes) };
+    private static CompileOptions OnNrom => new() { Platform = Targets.Nes, Build = TestTarget.Build("", Targets.Nes) };
 
     /// <summary>A NES bus for an NROM image with no code, and a CPU on it.</summary>
     private static (NesBus Bus, Cpu6502 Cpu) Nes()
     {
         var bus = new NesBus(new Ram(), Image(0));
-        var cpu = new Cpu6502(bus, Platform.Nes.Cpu);
+        var cpu = new Cpu6502(bus, Targets.Nes.Cpu);
         return (bus, cpu);
     }
 
@@ -59,7 +59,7 @@ public class RunModelTests
     [Fact]
     public void A_platform_with_no_machine_is_an_error_not_a_run_as_a_c64()
     {
-        var other = PlatformDataTests.Like(Platform.C64, "c128", machine: false);
+        var other = PlatformDataTests.Like(Targets.C64, "c128", machine: false);
         var program = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", new() { Platform = other });
         var e = Assert.Throws<RunError>(() => Runner.Run(program));
         Assert.Equal("grousy run has no model of the C128. Use an emulator to run the program", e.Message);
@@ -94,7 +94,7 @@ public class RunModelTests
     public void A_bus_that_wraps_the_nes_bus_passes_the_cpu_on()
     {
         var (bus, _) = Nes();
-        var cpu = new Cpu6502(new BusLog(bus, []), Platform.Nes.Cpu);
+        var cpu = new Cpu6502(new BusLog(bus, []), Targets.Nes.Cpu);
         Assert.Same(cpu, bus.Cpu);
     }
 
@@ -223,7 +223,7 @@ public class RunModelTests
     [InlineData("c64")]
     public void Brk_without_a_handler_stops_the_run(string target)
     {
-        var platform = Platform.ByName(target)!;
+        var platform = Targets.ByName(target)!;
         var program = GrousyCompiler.Compile("var out: u8\nfn main() {\n    asm { brk }\n    out = 1\n}", new() { Platform = platform, Build = TestTarget.Build("", platform) });
         var run = Runner.Run(program);
         Assert.False(run.Returned);
@@ -312,7 +312,7 @@ public class RunModelTests
             var run = Runner.Run(GrousyCompiler.Compile(File.ReadAllText(main), new()
             {
                 SourcePath = main,
-                Build = TestTarget.Build("", Platform.C64, """{ "memory": { "program": [ "$0801..=$BFFF" ], "overlays": { "levels": "$C000..=$CFFF" } } }""", main),
+                Build = TestTarget.Build("", Targets.C64, """{ "memory": { "program": [ "$0801..=$BFFF" ], "overlays": { "levels": "$C000..=$CFFF" } } }""", main),
             }));
             Assert.False(run.Returned);
             Assert.StartsWith("LOAD of 'LEVEL' at $FFFE goes past $FFFF", run.Stop);
@@ -331,7 +331,7 @@ public class RunModelTests
                 atari.savmsc = $FF00
                 for _ in 0..30 { atari.put($41); atari.put($9B) }
             }
-            """, new() { Platform = Platform.Atari });
+            """, new() { Platform = Targets.Atari });
         var run = Runner.Run(program);
         Assert.False(string.IsNullOrEmpty(run.Stop));
     }
@@ -352,7 +352,7 @@ public class RunModelTests
                 atari.put($1D)
                 after_down = row
             }
-            """, new() { Platform = Platform.Atari });
+            """, new() { Platform = Targets.Atari });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal([0, 23, 0], new[] { "at_top", "after_up", "after_down" }.Select(n => run.Ram.Bytes[program.Symbols[n]]));
@@ -386,8 +386,8 @@ public class RunModelTests
                 """);
             var program = GrousyCompiler.Compile(File.ReadAllText(main), new()
             {
-                Platform = Platform.Apple2, SourcePath = main,
-                Build = TestTarget.Build("", Platform.Apple2, """{ "memory": { "program": [ "$2000..=$5FFF" ], "overlays": { "levels": "$6000..=$7FFF" } } }""", main),
+                Platform = Targets.Apple2, SourcePath = main,
+                Build = TestTarget.Build("", Targets.Apple2, """{ "memory": { "program": [ "$2000..=$5FFF" ], "overlays": { "levels": "$6000..=$7FFF" } } }""", main),
             });
             var run = Runner.Run(program);
             Assert.True(run.Returned, run.Stop);
@@ -470,7 +470,7 @@ public class RunModelTests
     [InlineData("apple2", 0xC063, 0)]
     public void Input_reads_idle(string target, int address, int idle)
     {
-        var platform = Platform.ByName(target)!;
+        var platform = Targets.ByName(target)!;
         var program = GrousyCompiler.Compile($"var input: u8 @ ${address:X4}\nvar seen: u8\nfn main() {{ seen = input }}", new() { Platform = platform });
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);

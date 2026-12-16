@@ -84,7 +84,7 @@ public class SkillTests
         string path = Path.Combine(SkillDirectory, file);
         var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
         bool update = Environment.GetEnvironmentVariable("GROUSY_UPDATE_SKILL") == "1";
-        string target = Platform.ByName(Path.GetFileNameWithoutExtension(file))?.Name ?? Platform.C64.Name;
+        string target = Targets.ByName(Path.GetFileNameWithoutExtension(file))?.Name ?? Targets.C64.Name;
         var blocks = Blocks(lines);
         var replacements = new List<(Block Block, List<string> Lines)>();
         var problems = new List<string>();

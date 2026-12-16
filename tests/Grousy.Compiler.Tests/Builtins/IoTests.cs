@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Grousy.Compiler.Tests;
 
-/// <summary>The C64 device I/O library (lib/c64/io.grousy), run against stand-ins for the KERNAL. Spec 10 (built-ins and the standard library).</summary>
+/// <summary>The C64 device I/O library (platforms/c64/io.grousy), run against stand-ins for the KERNAL. Spec 10 (built-ins and the standard library).</summary>
 public class IoTests
 {
     private const int Eof = 0x40;

@@ -33,10 +33,12 @@ public sealed class LanguageServer
 
     /// <param name="send">Takes each message the server sends.</param>
     /// <param name="libraryDirectory">The standard library's folder.</param>
-    internal LanguageServer(Action<JsonObject> send, string libraryDirectory)
+    /// <param name="platforms">The platforms installed (spec 13, "Platform packages").</param>
+    internal LanguageServer(Action<JsonObject> send, string libraryDirectory, PlatformCatalog platforms)
     {
         _send = send;
-        _workspace = new(libraryDirectory) { ProjectRead = ProjectRead };
+        _platforms = platforms;
+        _workspace = new(libraryDirectory, platforms) { ProjectRead = ProjectRead };
     }
 
     /// <summary>Takes each message the server sends.</summary>
@@ -46,6 +48,7 @@ public sealed class LanguageServer
 
     private readonly object _gate = new();
     private readonly Workspace _workspace;
+    private readonly PlatformCatalog _platforms;
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
     private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
@@ -60,10 +63,10 @@ public sealed class LanguageServer
     internal bool Exited { get; private set; }
 
     /// <summary>Reads messages from <paramref name="rpc"/> until <c>exit</c> or the end of the input.</summary>
-    public static int Run(Stream input, Stream output, string libraryDirectory)
+    public static int Run(Stream input, Stream output, string libraryDirectory, PlatformCatalog platforms)
     {
         var rpc = new JsonRpc(input, output);
-        var server = new LanguageServer(rpc.Write, libraryDirectory);
+        var server = new LanguageServer(rpc.Write, libraryDirectory, platforms);
         while (!server.Exited)
         {
             JsonObject? message;
@@ -227,7 +230,7 @@ public sealed class LanguageServer
                 ["signatureHelpProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("(", ",") },
                 ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
                 ["documentSymbolProvider"] = true,
-                ["experimental"] = new JsonObject { ["targets"] = new JsonArray([.. Platform.All.Select(t => (JsonNode)t.Name)]) },
+                ["experimental"] = new JsonObject { ["targets"] = new JsonArray([.. _platforms.All.Select(t => (JsonNode)t.Name)]) },
             },
             ["serverInfo"] = new JsonObject { ["name"] = "grousy", ["version"] = Tools.Cli.Version },
         };
@@ -276,7 +279,7 @@ public sealed class LanguageServer
                     ["target"] = check.Platform.Name,
                     ["build"] = check.Program.Build?.Name,
                     // A file in a platform folder is always checked for that platform: the menu cannot change it.
-                    ["fixed"] = Workspace.PlatformOfFolder(Path.GetDirectoryName(file)!) is not null,
+                    ["fixed"] = _workspace.PlatformOfFolder(Path.GetDirectoryName(file)!) is not null,
                     ["main"] = check.Synthetic ? null : check.Main,
                 }));
         }
@@ -356,7 +359,7 @@ public sealed class LanguageServer
         string hover = found.Hover;
         // A name in a module that platform folders replace: the other platforms that have it (spec 13).
         var others = VersionsOf(found, name, PathOf(p)).Select(v => v.Platform).OfType<Platform>()
-            .Where(v => found.File is null || Workspace.PlatformOfFolder(Path.GetDirectoryName(Workspace.Normalize(found.File))!)?.Name != v.Name)
+            .Where(v => found.File is null || _workspace.PlatformOfFolder(Path.GetDirectoryName(Workspace.Normalize(found.File))!)?.Name != v.Name)
             .Select(v => v.Name).ToList();
         if (others.Count > 0) hover += $"\n\nAlso in: {string.Join(", ", others)}";
         return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = hover } };

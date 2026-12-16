@@ -10,7 +10,7 @@ namespace Grousy.Compiler.Tests;
 [Trait("EveryOs", "true")]
 public sealed class ExampleBuildTests
 {
-    private static readonly string[] Platforms = Platform.All.Select(p => p.Name).ToArray();
+    private static readonly string[] Platforms = Targets.All.Select(p => p.Name).ToArray();
 
     /// <summary>A file with <c>fn main()</c> or an <c>export</c> line is a program; the rest are modules.</summary>
     private static bool IsProgram(string file) =>

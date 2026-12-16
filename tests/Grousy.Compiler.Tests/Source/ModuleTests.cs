@@ -23,11 +23,14 @@ public sealed class ModuleTests : TempFolderTest
         File.WriteAllText(path, text);
     }
 
+    /// <summary>The platforms with their packages in the library folder (<c>lib/c64/</c>), so a test writes a platform's modules there.</summary>
+    private PlatformCatalog Catalog => PlatformCatalog.From(Lib);
+
     private Run RunMain(string source, string? build = null) =>
-        Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, build: build);
+        Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, build: build, platform: Catalog.ByName(TestTarget.Default.Name));
 
     private CompileResult CompileMain(string source, Platform? platform = null) =>
-        GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
+        GrousyCompiler.Compile(source, new() { Platform = Catalog.ByName((platform ?? TestTarget.Default).Name), Platforms = Catalog, SourcePath = Path.Combine(Src, "main.grousy"), LibraryDirectory = Lib });
 
     private const string Util = """
         const LIMIT = 200
@@ -186,7 +189,7 @@ public sealed class ModuleTests : TempFolderTest
         var r = RunMain("import hw\nvar b: u16\nfn main() { b = hw.BORDER }");
         Assert.Equal(0xD020, r.U16("b"));
 
-        var e = Assert.Throws<CompileError>(() => CompileMain("import hw\nfn main() { }", Platform.Atari));
+        var e = Assert.Throws<CompileError>(() => CompileMain("import hw\nfn main() { }", Targets.Atari));
         Assert.Equal("'hw' is a module for the c64 platform; this program is compiled for atari. Remove the import, or use a module for atari", e.Description);
     }
 
@@ -570,7 +573,7 @@ public sealed class ModuleTests : TempFolderTest
                 x = digits.N
                 text.hex8(addr(h), x)
             }
-            """, new() { Platform = Platform.ByName(target), SourcePath = Path.Combine(Src, "main.grousy") });
+            """, new() { Platform = Targets.ByName(target), SourcePath = Path.Combine(Src, "main.grousy") });
         Assert.Contains("text_digits.DIGITS", r.Symbols.Keys);
     }
 }

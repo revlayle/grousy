@@ -75,7 +75,7 @@ internal sealed class ProgramCheck(ProgramRef program, string main, CheckResult 
 /// beside it (and above a platform folder), as imports are, and through the builds of the nearest project file, so
 /// the server needs no list of the workspace's folders.
 /// </summary>
-internal sealed class Workspace(string libraryDirectory)
+internal sealed class Workspace(string libraryDirectory, PlatformCatalog platforms)
 {
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static readonly Regex MainLine = new(@"^\s*(fn\s+main\s*\(|export\b)", RegexOptions.Multiline);
@@ -130,7 +130,7 @@ internal sealed class Workspace(string libraryDirectory)
     public bool IsMain(string path) => TextOf(path) is { } text && MainLine.IsMatch(text);
 
     /// <summary>The platform a folder is named after (a platform folder, spec 2.2), or null.</summary>
-    public static Platform? PlatformOfFolder(string folder) => Platform.ByName(System.IO.Path.GetFileName(folder.TrimEnd('/', '\\')));
+    public Platform? PlatformOfFolder(string folder) => platforms.OfProgramFolder(folder);
 
     // ---------- Project files ----------
 
@@ -144,7 +144,7 @@ internal sealed class Workspace(string libraryDirectory)
         file = Normalize(file);
         if (!_projects.TryGetValue(file, out var read))
         {
-            try { read = (Project.Read(file), []); }
+            try { read = (Project.Read(file, platforms), []); }
             catch (CompileError e) { read = (null, e.All); }
             catch (IOException) { read = (null, []); }
             _projects[file] = read;
@@ -205,9 +205,9 @@ internal sealed class Workspace(string libraryDirectory)
         string fileName = System.IO.Path.GetFileName(file);
         var named = ProjectNear(near) is { } project
             ? project.Builds.Select(b => b.Platform.Name).ToHashSet()
-            : Platform.All.Where(p => Directory.Exists(System.IO.Path.Combine(shared, p.Name))).Select(p => p.Name).ToHashSet();
+            : platforms.All.Where(p => Directory.Exists(System.IO.Path.Combine(shared, p.Name))).Select(p => p.Name).ToHashSet();
         if (own is not null) named.Add(own.Name);
-        var candidates = Platform.All.Where(p => named.Contains(p.Name))
+        var candidates = platforms.All.Where(p => named.Contains(p.Name))
             .Select(p => (Path: System.IO.Path.Combine(shared, p.Name, fileName), Platform: (Platform?)p))
             .Append((System.IO.Path.Combine(shared, fileName), null));
         var found = new List<(string, Platform?, System.Text.Json.Nodes.JsonObject)>();
@@ -256,8 +256,8 @@ internal sealed class Workspace(string libraryDirectory)
     /// </summary>
     public Platform TargetOf(string main)
     {
-        if (_chosen.TryGetValue(main, out var chosen) && Platform.ByName(chosen) is { } c) return c;
-        return SettingTarget is not null && Platform.ByName(SettingTarget) is { } s ? s : Platform.Default;
+        if (_chosen.TryGetValue(main, out var chosen) && platforms.ByName(chosen) is { } c) return c;
+        return SettingTarget is not null && platforms.ByName(SettingTarget) is { } s ? s : platforms.Default;
     }
 
     /// <summary>The latest check of the program, and the latest one that found no error.</summary>
@@ -283,7 +283,7 @@ internal sealed class Workspace(string libraryDirectory)
         }
         var result = GrousyCompiler.Check(source, new()
         {
-            Platform = program.Platform, Build = program.Build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
+            Platform = program.Platform, Platforms = platforms, Build = program.Build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
             OpenFile = p => Open(Normalize(p))?.Text,
         });
         var check = new ProgramCheck(program, program.Synthetic ? main : sourcePath, result);

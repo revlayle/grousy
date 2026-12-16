@@ -181,12 +181,12 @@ public static partial class Cli
 
     /// <summary>
     /// The help's paragraph on what <c>grousy run</c> models. Each machine gives its own part (<see cref="Machine.Help"/>,
-    /// with its stand-ins from its own list, review code-quality-tools 14), listed from <see cref="Platform.All"/>,
+    /// with its stand-ins from its own list, review code-quality-tools 14), listed from <see cref="PlatformCatalog.All"/>,
     /// so a new machine is in the help without an edit here (review R6, suggestion 3).
     /// </summary>
     private static string RunModelHelp()
     {
-        var machines = Platform.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
+        var machines = PlatformCatalog.BuiltIn.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
         string text =
             "grousy run <file.grousy> compiles the program and runs it in the built-in emulator until main returns, then prints the cycles taken and the registers. " +
             $"Memory is plain RAM (no {string.Join("; no ", machines.Select(m => m.UnmodelledChips).OfType<string>())}); a few ROM routines have stand-ins, which take no cycles, and other ROM calls stop the run. " +

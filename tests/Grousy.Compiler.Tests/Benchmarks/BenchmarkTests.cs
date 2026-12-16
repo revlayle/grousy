@@ -129,9 +129,9 @@ public class BenchmarkTests
     {
         var data = new TheoryData<string, string>();
         foreach (var path in Directory.GetFiles(Directory_, "*.grousy").Order(StringComparer.Ordinal))
-            foreach (var platform in Platform.All)
+            foreach (var platform in Targets.All)
                 // copy.grousy copies 1000 bytes from $4000 to $5000: RAM the NES does not have (2 KB; $4000 is its APU).
-                if (!(Path.GetFileName(path) == "copy.grousy" && platform == Platform.Nes)) data.Add(Path.GetFileNameWithoutExtension(path), platform.Name);
+                if (!(Path.GetFileName(path) == "copy.grousy" && platform == Targets.Nes)) data.Add(Path.GetFileNameWithoutExtension(path), platform.Name);
         return data;
     }
 
@@ -144,7 +144,7 @@ public class BenchmarkTests
     public void A_benchmark_gives_the_right_results(string name, string target)
     {
         var path = Path.Combine(Directory_, name + ".grousy");
-        var r = Run.Program(File.ReadAllText(path), sourcePath: path, maxCycles: 20_000_000, platform: Platform.ByName(target));
+        var r = Run.Program(File.ReadAllText(path), sourcePath: path, maxCycles: 20_000_000, platform: Targets.ByName(target));
         Checks[name](new Results(r.Ram, (n, o) => r.Address(n) + o));
     }
 
@@ -160,7 +160,7 @@ public class BenchmarkTests
         foreach (var name in names)
         {
             var path = Path.Combine(dir, name + ".grousy");
-            var r = Run.Program(File.ReadAllText(path), sourcePath: path, maxCycles: 20_000_000, platform: Platform.C64);
+            var r = Run.Program(File.ReadAllText(path), sourcePath: path, maxCycles: 20_000_000, platform: Targets.C64);
             measured.Add((name!, r.Result.Image.Length, r.Cpu.Cycles));
         }
 

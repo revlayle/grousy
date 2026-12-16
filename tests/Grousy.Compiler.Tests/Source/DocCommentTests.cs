@@ -274,10 +274,12 @@ public sealed class DocCommentTests
     public void The_library_uses_doc_comments()
     {
         var missing = new List<string>();
-        foreach (var path in Directory.GetFiles(GrousyCompiler.DefaultLibraryDirectory, "*.grousy", SearchOption.AllDirectories))
+        var files = Directory.GetFiles(GrousyCompiler.DefaultLibraryDirectory, "*.grousy", SearchOption.AllDirectories)
+            .Concat(Targets.All.SelectMany(p => Directory.GetFiles(p.Folder, "*.grousy", SearchOption.AllDirectories)));
+        foreach (var path in files)
         {
             var program = Parser.Parse(File.ReadAllText(path), path);
-            string name = Path.GetRelativePath(GrousyCompiler.DefaultLibraryDirectory, path);
+            string name = Shown(path);
             if (program.ModuleDoc is null) missing.Add($"{name}: the module");
             bool Public(string n) => !program.PrivateNames.Contains(n);
             foreach (var f in program.Functions.Concat(program.ConstFns).Where(f => f.Doc is null && Public(f.Name)))
@@ -306,12 +308,15 @@ public sealed class DocCommentTests
     /// build for each platform whose modules it reads: an <c>@param</c> for each named parameter and <c>@returns</c>
     /// when it returns something, with text that is not empty and not only the parameter's name.
     /// </summary>
+    /// <summary>A library file's path from the compiler's folder: <c>lib/math.grousy</c>, <c>platforms/c64/c64.grousy</c>.</summary>
+    private static string Shown(string path) => Path.GetRelativePath(AppContext.BaseDirectory, path).Replace('\\', '/');
+
     private static List<string> MissingTags()
     {
         var library = GrousyCompiler.DefaultLibraryDirectory;
         var found = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var platform in Platform.All)
-            foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(Path.Combine(library, platform.Name), "*.grousy")))
+        foreach (var platform in Targets.All)
+            foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(platform.Folder, "*.grousy")))
             {
                 string moduleName = Path.GetFileNameWithoutExtension(file);
                 var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + moduleName) == true) ?? platform.Boards.FirstOrDefault();
@@ -320,7 +325,7 @@ public sealed class DocCommentTests
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
                 foreach (var module in result.Modules.Where(m => m.IsLibrary))
                 {
-                    string name = Path.GetRelativePath(library, module.Path!).Replace('\\', '/');
+                    string name = Shown(module.Path!);
                     foreach (var (fnName, symbol) in module.Scope)
                     {
                         if (module.Syntax.PrivateNames.Contains(fnName)) continue;

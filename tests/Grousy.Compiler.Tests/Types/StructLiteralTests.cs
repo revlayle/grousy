@@ -201,7 +201,7 @@ public class StructLiteralTests
             var result = GrousyCompiler.Compile(main, new()
             {
                 SourcePath = path,
-                Build = TestTarget.Build(main, Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""", path),
+                Build = TestTarget.Build(main, Targets.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" } } }""", path),
             });
             var file = result.Overlays.Single(o => o.Name == "level1");
             Assert.Equal(0x6000, file.LoadAddress);

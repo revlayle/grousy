@@ -58,7 +58,7 @@ public partial class ValidationTests
                 $"var points: Bcd3 = Bcd3 {{ lo = ${points & 0xFF:X2}, mid = ${(points >> 8) & 0xFF:X2}, hi = ${points >> 16:X2} }}\nvar addend: Bcd3",
                 FunctionText("add_once"),
                 $"    addend.lo = ${add & 0xFF:X2}\n    addend.mid = ${add >> 8:X2}\n    add_once()");
-            var r = Run.Program(source, platform: Platform.ByName(platform));
+            var r = Run.Program(source, platform: Targets.ByName(platform));
             Assert.Equal(Bcd(Math.Min(Decimal(points) + Decimal(add), 999999)), Bytes3(r, "points"));
         }
 
@@ -84,7 +84,7 @@ public partial class ValidationTests
                 $"{consts}\n{Lines("data every")}\nvar next: Bcd3 = Bcd3 {{ lo = ${next & 0xFF:X2}, mid = ${(next >> 8) & 0xFF:X2}, hi = ${next >> 16:X2} }}\nvar over: bool",
                 FunctionText("raise_next"),
                 "    over = raise_next()");
-            var r = Run.Program(source, platform: Platform.ByName(platform));
+            var r = Run.Program(source, platform: Targets.ByName(platform));
             int sum = Decimal(next) + Decimal(every);
             Assert.Equal(Bcd(sum % 1000000), Bytes3(r, "next"));
             Assert.Equal(sum >= 1000000 ? 1 : 0, r.U8("over"));
@@ -110,7 +110,7 @@ public partial class ValidationTests
                 $"var bonus: Bcd2 = Bcd2 {{ lo = ${bonus & 0xFF:X2}, mid = ${bonus >> 8:X2} }}\nvar addend: Bcd3",
                 FunctionText("add_acc"),
                 $"    addend.lo = ${add & 0xFF:X2}\n    addend.mid = ${add >> 8:X2}\n    add_acc()");
-            var r = Run.Program(source, platform: Platform.ByName(platform));
+            var r = Run.Program(source, platform: Targets.ByName(platform));
             Assert.Equal(Bcd((Decimal(bonus) + Decimal(add)) % 10000), r.U8("bonus", 1) << 8 | r.U8("bonus"));
         }
 

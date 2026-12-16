@@ -41,7 +41,7 @@ public static partial class Cli
     [
         new("--target", "<machine>", Takes.Text, EveryCommand,
             // From each platform's description, so a new one is in the help with no edit here (review R8, finding 4).
-            "the machine to build for: " + Joined(Platform.All.Select(p => $"{p.Name} ({p.Description})"))
+            "the machine to build for: " + Joined(PlatformCatalog.BuiltIn.All.Select(p => $"{p.Name} ({p.Description})"))
             + ". Without it, the build in the project file names it (grousy bench needs --target)"),
         new("-o", "<output>", Takes.Text, [Command.Compile],
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
@@ -66,7 +66,7 @@ public static partial class Cli
             "$C000-$C0FF or $C000:16; bench shows it after each run, to check the variants agree")
             { Many = true },
         new("--screen", "", Takes.Nothing, [Command.Run],
-            $"show the text screen ({string.Join("; ", Platform.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp))})"),
+            $"show the text screen ({string.Join("; ", PlatformCatalog.BuiltIn.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp))})"),
         new("--profile", "", Takes.Nothing, [Command.Run], "show the cycles of each function and each source line"),
         new("--code", "<stmts>", Takes.Text, [Command.Bench],
             "a variant: statements run as the body of main (';' or newlines between statements)") { Many = true },
@@ -118,9 +118,9 @@ public static partial class Cli
         {
             var names = All("--target").ToList();
             problem = names.Count > 1 ? new("--target is given more than once.", "Give one target", "E0750")
-                : names.Count == 0 ? new("No target given.", $"Write {Compiler.Platform.Choices}", "E0751")
-                : new($"Unknown target '{names[0]}'.", $"Use {Compiler.Platform.Choices}", "E0752");
-            return names.Count == 1 ? Compiler.Platform.ByName(names[0]) : null;
+                : names.Count == 0 ? new("No target given.", $"Write {PlatformCatalog.BuiltIn.Choices}", "E0751")
+                : new($"Unknown target '{names[0]}'.", $"Use {PlatformCatalog.BuiltIn.Choices}", "E0752");
+            return names.Count == 1 ? PlatformCatalog.BuiltIn.ByName(names[0]) : null;
         }
     }
 

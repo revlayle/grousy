@@ -3,7 +3,7 @@ using Grousy.Cpu;
 namespace Grousy.Compiler;
 
 /// <summary>Everything the compiler needs to know about a target machine.</summary>
-public sealed class Platform
+public sealed record Platform
 {
     /// <summary>The name <c>--target</c> takes, and the library's folder (<c>c64</c>, <c>apple2</c>).</summary>
     public required string Name { get; init; }
@@ -81,26 +81,20 @@ public sealed class Platform
 
     public bool IsVolatile(int first, int last) => VolatileAreas.Any(a => first <= a.Last && last >= a.First);
 
-    /// <summary>The platforms a build can name with <c>--target</c> (spec 12.2).</summary>
-    public static IReadOnlyList<Platform> All => [C64, Atari, Apple2, Nes];
+    /// <summary>The package's folder: the platform's library modules (spec 2.2, 13 "Platform packages").</summary>
+    public string Folder { get; init; } = "";
 
-    /// <summary>The platform named <paramref name="name"/>, or null.</summary>
-    public static Platform? ByName(string name) => All.FirstOrDefault(p => p.Name == name);
+    /// <summary>Where <c>import</c> looks for the platform's modules, before the standard library: the package's folder.</summary>
+    public IReadOnlyList<string> LibraryFolders => [Folder];
 
-    /// <summary>The target of a program that names none, with no <c>--target</c> and no build: the C64 (spec 12).</summary>
-    public static Platform Default => C64;
-
-    /// <summary>The platforms' names, for messages: "c64, atari, apple2 or nes".</summary>
-    public static string Names => string.Join(", ", All.Take(All.Count - 1).Select(p => p.Name)) + " or " + All[^1].Name;
-
-    /// <summary>"--target c64, --target atari, --target apple2 or --target nes", for messages that name the choices.</summary>
-    public static string Choices => string.Join(", ", All.Take(All.Count - 1).Select(p => "--target " + p.Name)) + " or --target " + All[^1].Name;
+    /// <summary>The built-in platforms' descriptions, without their folders, which <see cref="PlatformCatalog"/> gives them.</summary>
+    internal static IReadOnlyList<Platform> Descriptions => [C64, Atari, Apple2, Nes];
 
     /// <summary>
     /// Commodore 64: a .prg loaded at $0801 that starts with the BASIC line "10 SYS 2061".
     /// Uses BASIC's zero page ($02-$8F), so the program does not return to BASIC, and $FB-$FE.
     /// </summary>
-    public static readonly Platform C64 = new()
+    private static readonly Platform C64 = new()
     {
         Name = "c64",
         HeaderName = "BASIC line",
@@ -148,7 +142,7 @@ public sealed class Platform
     /// Atari 8-bit with 48 KB or more, any OS version (spec 12.2): a .xex whose code starts at $2000,
     /// above DOS; variables up to $BC1F, below the OS's 40-column screen and its display list.
     /// </summary>
-    public static readonly Platform Atari = new()
+    private static readonly Platform Atari = new()
     {
         Name = "atari",
         Title = "Atari",
@@ -181,7 +175,7 @@ public sealed class Platform
     /// variables up to $BEFF, below ProDOS's global page. The zero page leaves the monitor's, the
     /// disk drivers' and the MLI's bytes ($20-$4F) alone.
     /// </summary>
-    public static readonly Platform Apple2 = new()
+    private static readonly Platform Apple2 = new()
     {
         Name = "apple2",
         Title = "Apple II",
@@ -212,7 +206,7 @@ public sealed class Platform
     /// Code and data in ROM, variables in the 2 KB of RAM above the stack, all of zero page free; the
     /// PPU, APU and controller registers are volatile. No default encoding.
     /// </summary>
-    public static readonly Platform Nes = new()
+    private static readonly Platform Nes = new()
     {
         Name = "nes",
         Title = "NES",

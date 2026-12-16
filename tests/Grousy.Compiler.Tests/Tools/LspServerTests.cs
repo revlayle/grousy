@@ -20,7 +20,7 @@ public sealed partial class LspServerTests : IDisposable
 
     public LspServerTests()
     {
-        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory);
+        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog);
         Request("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = -1 } });
         Notify("initialized", []);
     }
@@ -76,7 +76,7 @@ public sealed partial class LspServerTests : IDisposable
     [Fact]
     public void A_check_waits_for_the_pause_after_the_last_change()
     {
-        var server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory);
+        var server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog);
         server.Handle(Message("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = 50 } }, 1));
         string path = Write("timed.grousy", Counter.Replace("add(3)", "add(300)"));
         server.Handle(Message("textDocument/didOpen", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Lsp.UriOf(path), ["text"] = File.ReadAllText(path) } }));
@@ -506,7 +506,7 @@ public sealed partial class LspServerTests : IDisposable
             toServer.Write(body);
         }
         toServer.Flush();
-        Assert.Equal(0, LanguageServer.Run(serverIn, fromServer, GrousyCompiler.DefaultLibraryDirectory));
+        Assert.Equal(0, LanguageServer.Run(serverIn, fromServer, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog));
 
         fromServer.Position = 0;
         var rpc = new JsonRpc(fromServer, Stream.Null);
@@ -531,7 +531,7 @@ public sealed partial class LspServerTests : IDisposable
         }
         input.Position = 0;
         using var output = new MemoryStream();
-        Assert.Equal(0, LanguageServer.Run(input, output, GrousyCompiler.DefaultLibraryDirectory));
+        Assert.Equal(0, LanguageServer.Run(input, output, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog));
 
         output.Position = 0;
         var rpc = new JsonRpc(output, Stream.Null);

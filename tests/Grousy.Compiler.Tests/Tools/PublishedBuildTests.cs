@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Tests;
 
 /// <summary>
 /// The release download (roadmap: release package): the CLI published as a self-contained, trimmed single file
-/// for this machine, with lib/ beside it, compiles a program and writes --json. Trimming drops what reflection
+/// for this machine, with lib/ and platforms/ beside it, compiles a program and writes --json. Trimming drops what reflection
 /// would need, so this checks that the JSON is source-generated (<c>JsonOutputContext</c>). The release
 /// workflow runs it on Windows, Linux and macOS.
 /// </summary>
@@ -25,10 +25,11 @@ public sealed class PublishedBuildTests : TempFolderTest
         Assert.DoesNotContain("warning IL", output); // a trim warning: something the trimmed build may lack
 
         string exe = Path.Combine(publish, OperatingSystem.IsWindows() ? "grousy.exe" : "grousy");
-        Assert.Equal(["lib"], Directory.GetDirectories(publish).Select(Path.GetFileName));
-        Assert.True(File.Exists(Path.Combine(publish, "lib", "c64", "c64.grousy")), "lib/ is beside the executable");
+        Assert.Equal(["lib", "platforms"], Directory.GetDirectories(publish).Select(Path.GetFileName).Order());
+        Assert.True(File.Exists(Path.Combine(publish, "lib", "math.grousy")), "lib/ is beside the executable");
+        Assert.True(File.Exists(Path.Combine(publish, "platforms", "c64", "c64.grousy")), "platforms/ is beside the executable");
 
-        // A program that imports the library, compiled from another folder: lib/ is found next to the executable.
+        // A program that imports the library, compiled from another folder: lib/ and platforms/ are found next to the executable.
         string source = Path.Combine(_dir.FullName, "hello.grousy");
         File.WriteAllText(source, "import c64\nvar out: u8\nfn main() { out = 1 }\n");
         (code, output) = Start(exe, _dir.FullName, "--json", "--target", "c64", "hello.grousy");

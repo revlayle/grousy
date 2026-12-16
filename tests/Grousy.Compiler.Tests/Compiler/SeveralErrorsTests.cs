@@ -21,7 +21,7 @@ public sealed class SeveralErrorsTests : TempFolderTest
         foreach (var (name, text) in modules) File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), text);
         string path = Path.Combine(_dir.FullName, "main.grousy");
         var e = Assert.Throws<CompileError>(() =>
-            GrousyCompiler.Compile(source, new() { SourcePath = path, MaxErrors = maxErrors, Build = TestTarget.Build(source, Platform.C64, build, path) }));
+            GrousyCompiler.Compile(source, new() { SourcePath = path, MaxErrors = maxErrors, Build = TestTarget.Build(source, Targets.C64, build, path) }));
         Assert.Same(e, e.All[0]);
         return e.All.Select(x => (x.Pos.File is { } f && Path.GetFileName(f) != "main.grousy" ? Path.GetFileName(f) + ":" : "") + $"{x.Pos.Line}: {x.Parts.Shown.TrimEnd('.')}").ToList();
     }

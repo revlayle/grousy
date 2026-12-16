@@ -26,10 +26,10 @@ public class NesMmc1Tests : TempFolderTest
 
     /// <param name="build">The build's description; MMC1 with vertical mirroring if null.</param>
     private static CompileResult Compile(string source, string? path = null, string? build = null) =>
-        GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, SourcePath = path, Build = TestTarget.Build(source, Platform.Nes, build ?? Mmc1(), path) });
+        GrousyCompiler.Compile(source, new() { Platform = Targets.Nes, SourcePath = path, Build = TestTarget.Build(source, Targets.Nes, build ?? Mmc1(), path) });
 
     private static Run RunNes(string source, string? path = null, string? build = null) =>
-        Run.Program(source, platform: Platform.Nes, sourcePath: path, build: build ?? Mmc1());
+        Run.Program(source, platform: Targets.Nes, sourcePath: path, build: build ?? Mmc1());
 
     private static CompileError Error(string source, string? path = null, string? build = null) => Assert.Throws<CompileError>(() => Compile(source, path, build));
 
@@ -262,7 +262,7 @@ public class NesMmc1Tests : TempFolderTest
     {
         // The done-when example of MMC1: code in two banks, and 3,840 bytes of variables past $0800.
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Nes));
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.Nes));
         Assert.InRange(program.Symbols["cavegen.make"], 0x8000, 0xBFEF);
         Assert.InRange(program.Symbols["cavedraw.draw"], 0x8000, 0xBFEF);
         int cells = program.Symbols["cavemap.cells"];
@@ -286,7 +286,7 @@ public class NesMmc1Tests : TempFolderTest
         // that the caves are ready at different times in the frame.
         const int caves = 9, every = 150;
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes, build: TestTarget.BuildOf(path));
+        var program = Run.Compile(File.ReadAllText(path), path, platform: Targets.Nes, build: TestTarget.BuildOf(path));
         int make = program.Symbols["cavegen.make"], select = program.Symbols["mmc1.select"], setAddress = program.Symbols["nes.ppu_address"];
         int made = 0;
         bool delay = false;
@@ -401,7 +401,7 @@ public class NesMmc1Tests : TempFolderTest
                 for i in 0..100 { sum += other[i] }
             }
             """;
-        var r = Run.Program(source, platform: Platform.Nes, build: Mmc1());
+        var r = Run.Program(source, platform: Targets.Nes, build: Mmc1());
         Assert.Equal((byte)(Enumerable.Range(0, 100).Sum() + 200), r.U8("sum"));
         Assert.Equal(0, r.Address("buffer") & 0xFF);
         Assert.Equal(0, r.Address("page") & 0x7F);
@@ -821,7 +821,7 @@ public class NesMmc1Tests : TempFolderTest
         var (bus, ram) = Bus();
         bus.Write(0x8000, 0x80);
         Set(bus, 0xE000, 0);
-        var cpu = new Cpu6502(bus, Platform.Nes.Cpu) { PC = 0x0200 };
+        var cpu = new Cpu6502(bus, Targets.Nes.Cpu) { PC = 0x0200 };
         for (int i = 0; i < 5; i++) new byte[] { 0xEE, 0x00, 0x80 }.CopyTo(ram.Bytes, 0x0200 + 3 * i);
         for (int i = 0; i < 4; i++) cpu.Step();
         Assert.Equal((0, 3), Shown(bus));       // four writes, not eight

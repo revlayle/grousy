@@ -71,18 +71,20 @@ internal sealed partial class Project
 
     /// <summary>Reads the project file at <paramref name="path"/>; its errors give the path as it is given.</summary>
     /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
-    public static Project Read(string path) => Parse(File.ReadAllText(path), System.IO.Path.GetFullPath(path), path);
+    /// <param name="platforms">The platforms its builds may name; the built-in ones if null.</param>
+    public static Project Read(string path, PlatformCatalog? platforms = null) => Parse(File.ReadAllText(path), System.IO.Path.GetFullPath(path), path, platforms);
 
     /// <summary>
     /// Reads <paramref name="text"/> as the project file at <paramref name="path"/>; main files are relative to its folder.
     /// Its errors name the file as <paramref name="shown"/>, or as <paramref name="path"/> without it.
     /// </summary>
     /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
-    public static Project Parse(string text, string path, string? shown = null)
+    /// <param name="platforms">The platforms its builds may name; the built-in ones if null.</param>
+    public static Project Parse(string text, string path, string? shown = null, PlatformCatalog? platforms = null)
     {
         var root = JsonTree.Read(text, shown ?? path);
         var errors = new ErrorList();
-        var reader = new Reader(path, errors);
+        var reader = new Reader(path, errors, platforms ?? PlatformCatalog.BuiltIn);
         var project = reader.ReadProject(root);
         errors.ThrowIfAny();
         return project!;
@@ -132,7 +134,7 @@ internal sealed partial class Project
     private static partial Regex BuildName();
 
     /// <summary>Reads the fields; each error goes to the list, and reading goes on with the next field.</summary>
-    private sealed class Reader(string path, ErrorList errors)
+    private sealed class Reader(string path, ErrorList errors, PlatformCatalog platforms)
     {
         private readonly string _folder = System.IO.Path.GetDirectoryName(path)!;
         /// <summary>The defaults for the builds at the top of the file (decision 2026-12-15), read before the builds.</summary>
@@ -258,7 +260,7 @@ internal sealed partial class Project
             if (!build.Fields.Any(f => f.Name == "output")) output = _output;
             if (platform is null && !build.Fields.Any(f => f.Name == "target") && !_topFields.Contains("target"))
                 errors.Add(new CompileError(namePos, $"The build '{name}' has no 'target', and the project gives none at the top.",
-                    $"Add \"target\" to the build or to the top of the project: one of {Platform.Names}", "E0796"));
+                    $"Add \"target\" to the build or to the top of the project: one of {platforms.Names}", "E0796"));
             if (main is null && !build.Fields.Any(f => f.Name == "main") && !_topFields.Contains("main"))
                 errors.Add(new CompileError(namePos, $"The build '{name}' has no 'main', and the project gives none at the top.",
                     "Add \"main\" to the build or to the top of the project: the program's main file, relative to the project file", "E0797"));
@@ -279,10 +281,10 @@ internal sealed partial class Project
             };
         }
 
-        private static Platform Target(JsonValue value)
+        private Platform Target(JsonValue value)
         {
             string target = String("target", value);
-            return Platform.ByName(target) ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {Platform.Names}", "E0794");
+            return platforms.ByName(target) ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {platforms.Names}", "E0794");
         }
 
         private string MainFile(JsonValue value)

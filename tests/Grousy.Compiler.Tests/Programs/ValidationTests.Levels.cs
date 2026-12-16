@@ -55,7 +55,7 @@ public partial class ValidationTests
             // route tables of each. Every machine is compared with one file.
             string dir = FindExample("smashy-smashy");
             string path = Path.Combine(dir, "src", "levels.grousy");
-            var platform = Platform.ByName(machine)!;
+            var platform = Targets.ByName(machine)!;
             var result = GrousyCompiler.Compile(SmashyLevels, new() { Platform = platform, SourcePath = path, Build = TestTarget.Build("", platform, SmashyBuild(machine), path) });
             int done = result.Symbols["done"];
             var parts = new List<(string, IEnumerable<string>)>();

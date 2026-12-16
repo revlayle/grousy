@@ -37,12 +37,12 @@ public class NesBankTests : TempFolderTest
     private Run RunMain(string main, string level1 = Level1, string level2 = Level2)
     {
         var path = Write(main, level1, level2);
-        return Run.Program(main, sourcePath: path, platform: Platform.Nes, build: Levels);
+        return Run.Program(main, sourcePath: path, platform: Targets.Nes, build: Levels);
     }
 
     /// <summary>Compiles <paramref name="main"/> as <paramref name="build"/> on the NES.</summary>
     private static CompileResult Compile(string main, string? path, string build = Levels) =>
-        GrousyCompiler.Compile(main, new() { Platform = Platform.Nes, SourcePath = path, Build = TestTarget.Build(main, Platform.Nes, build, path) });
+        GrousyCompiler.Compile(main, new() { Platform = Targets.Nes, SourcePath = path, Build = TestTarget.Build(main, Targets.Nes, build, path) });
 
     private CompileError Error(string main, string level1 = Level1, string level2 = Level2, string build = Levels)
     {
@@ -131,7 +131,7 @@ public class NesBankTests : TempFolderTest
     public void Uxrom_without_banks_is_one_bank()
     {
         const string main = "var x: u8\nfn main() { x = 3 }";
-        var r = Run.Program(main, platform: Platform.Nes, build: """{ "cartridge": { "board": "uxrom", "options": [ "horizontal" ] } }""");
+        var r = Run.Program(main, platform: Targets.Nes, build: """{ "cartridge": { "board": "uxrom", "options": [ "horizontal" ] } }""");
         Assert.Equal(3, r.U8("x"));
         Assert.Equal(1, r.Result.File[4]);
         Assert.Equal(0x20, r.Result.File[6]);
@@ -269,8 +269,8 @@ public class NesBankTests : TempFolderTest
         var path = Write("");
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import level1 @ lv[0]\nfn main() { }", new()
         {
-            Platform = Platform.C64, SourcePath = path,
-            Build = TestTarget.Build("", Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "lv": "$6000..=$6FFF" } } }""", path),
+            Platform = Targets.C64, SourcePath = path,
+            Build = TestTarget.Build("", Targets.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "lv": "$6000..=$6FFF" } } }""", path),
         }));
         Assert.Equal("'lv' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]'", e.Description);
     }

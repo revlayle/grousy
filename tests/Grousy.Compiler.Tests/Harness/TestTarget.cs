@@ -10,8 +10,8 @@ namespace Grousy.Compiler.Tests;
 public static class TestTarget
 {
     public static Platform Default { get; } = Environment.GetEnvironmentVariable("GROUSY_TARGET") is { Length: > 0 } name
-        ? Platform.ByName(name) ?? throw new InvalidOperationException($"GROUSY_TARGET is '{name}', which is no target: use {Platform.Choices}")
-        : Platform.C64;
+        ? Targets.ByName(name) ?? throw new InvalidOperationException($"GROUSY_TARGET is '{name}', which is no target: use {Targets.Choices}")
+        : Targets.C64;
 
     /// <summary>
     /// RAM that a test's small program leaves free, for a variable it places with '@' (review code-quality-tests
@@ -23,7 +23,7 @@ public static class TestTarget
     private static readonly Dictionary<string, int> ScratchPages = new() { ["c64"] = 0xC0, ["atari"] = 0x06, ["apple2"] = 0x03, ["nes"] = 0x07 };
 
     /// <summary>Every platform's name, for a theory that runs on each.</summary>
-    public static TheoryData<string> All => [.. Platform.All.Select(p => p.Name)];
+    public static TheoryData<string> All => [.. Targets.All.Select(p => p.Name)];
 
     /// <summary>
     /// The build a test's source is compiled as (spec 12.4): <paramref name="build"/>, a build's object with its

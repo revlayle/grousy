@@ -307,13 +307,13 @@ public sealed class CliTests : TempFolderTest
             "STRIG0-3 1 and CONSOL 7; the Apple II's $C000 and $C061-$C063 are 0. Give input with --set.", help);
         Assert.Contains("An undocumented opcode stops the run. A brk does too, unless a machine below says otherwise.", help);
         Assert.Contains("a brk runs the program's IRQ handler when the program sets the IRQ vector.", help);
-        // Each machine's own sentence, from Platform.All (review R6, suggestion 3).
-        foreach (var p in Platform.All.Where(p => p.MachineName is not null))
+        // Each machine's own sentence, from Targets.All (review R6, suggestion 3).
+        foreach (var p in Targets.All.Where(p => p.MachineName is not null))
             Assert.Contains(Machine.For(p).Help, help);
         // --target's and --screen's texts too, from each platform and machine (review R8, finding 4).
-        foreach (var p in Platform.All)
+        foreach (var p in Targets.All)
             Assert.Contains($"{p.Name} ({p.Description})", help);
-        foreach (var p in Platform.All.Where(p => p.MachineName is not null))
+        foreach (var p in Targets.All.Where(p => p.MachineName is not null))
             Assert.Contains(Machine.For(p).ScreenHelp, help);
         Assert.Contains("exits with 4 on an internal error", help);
     }

@@ -39,7 +39,7 @@ public class WideTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Library> Libraries = new();
 
     /// <summary>The library compiled for a target, once. Values passed by pointer go in its scratch RAM.</summary>
-    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import wide", Calls, platform: Platform.ByName(t)!));
+    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import wide", Calls, platform: Targets.ByName(t)!));
 
     /// <summary>The library on the default target, for the tests that run on one target.</summary>
     private static Library Wide => Lib(TestTarget.Default.Name);
@@ -223,7 +223,7 @@ public class WideTests
 
     /// <summary>Every target with each width: the decimal output uses bcd.double_add, which the NES has without decimal mode.</summary>
     public static IEnumerable<object[]> TargetsAndWidths() =>
-        Platform.All.SelectMany(p => new object[][] { [p.Name, 24], [p.Name, 32] });
+        Targets.All.SelectMany(p => new object[][] { [p.Name, 24], [p.Name, 32] });
 
     [Theory, MemberData(nameof(TargetsAndWidths))]
     public void Dec_and_hex(string target, int w)

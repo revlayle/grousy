@@ -19,7 +19,7 @@ public sealed class WarningTests : TempFolderTest
     private CompileResult CompileAs(string? build, string source, WarningMode mode, params (string Name, string Text)[] modules)
     {
         foreach (var (name, text) in modules) File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), text);
-        return GrousyCompiler.Compile(source, new() { SourcePath = MainPath, Warnings = mode, Build = TestTarget.Build(source, Platform.C64, build, MainPath) });
+        return GrousyCompiler.Compile(source, new() { SourcePath = MainPath, Warnings = mode, Build = TestTarget.Build(source, Targets.C64, build, MainPath) });
     }
 
     private static string Line(CompileError w) =>
@@ -623,7 +623,7 @@ public sealed class WarningTests : TempFolderTest
     public void Sed_on_the_nes_is_warned_at_each_sed_and_cld_is_not()
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "tools.grousy"), SedModule);
-        var result = GrousyCompiler.Compile(SedSource, new() { Platform = Platform.Nes, SourcePath = MainPath, Build = TestTarget.Build(SedSource, Platform.Nes) });
+        var result = GrousyCompiler.Compile(SedSource, new() { Platform = Targets.Nes, SourcePath = MainPath, Build = TestTarget.Build(SedSource, Targets.Nes) });
         const string Text = "'sed' does nothing on the NES, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic";
         // The generator's emit line once, though its sed is also in main's block; the module's with its file name.
         Assert.Equal([$"3: {Text}", $"6: {Text}", $"11: {Text}", $"14: {Text}", $"tools.grousy:2: {Text}"], result.Warnings.Select(Line));
@@ -637,7 +637,7 @@ public sealed class WarningTests : TempFolderTest
     public void Sed_is_not_warned_on_the_other_targets(string target)
     {
         File.WriteAllText(Path.Combine(_dir.FullName, "tools.grousy"), SedModule);
-        var platform = Platform.ByName(target)!;
+        var platform = Targets.ByName(target)!;
         Assert.Empty(GrousyCompiler.Compile(SedSource, new() { Platform = platform, SourcePath = MainPath, Build = TestTarget.Build(SedSource, platform) }).Warnings);
     }
 
@@ -658,7 +658,7 @@ public sealed class WarningTests : TempFolderTest
                 n = wide.dec32(addr(text), addr(big))
                 n = float.dec(addr(text), addr(f), 2)
             }
-            """, new() { Platform = Platform.Nes, WarnLibrary = true, Build = TestTarget.Build("", Platform.Nes) });
+            """, new() { Platform = Targets.Nes, WarnLibrary = true, Build = TestTarget.Build("", Targets.Nes) });
         Assert.Empty(result.Warnings);
         Assert.DoesNotMatch(@"\$[0-9A-F]{4}  F8 ", result.Listing);   // no sed instruction
     }
@@ -787,7 +787,7 @@ public sealed class RepositoryWarningTests
     [InlineData("nes", 3)]
     public void The_examples_compile_with_no_warnings(string target, int programs_at_least)
     {
-        var platform = Platform.ByName(target)!;
+        var platform = Targets.ByName(target)!;
         var examples = Path.GetDirectoryName(AsmTests.FindExample("hello.grousy", target))!;
         var dir = Directory.CreateTempSubdirectory("grousy");
         try
@@ -834,8 +834,8 @@ public sealed class RepositoryWarningTests
     {
         var library = GrousyCompiler.DefaultLibraryDirectory;
         var warnings = new List<string>();
-        foreach (var platform in Platform.All)
-            foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(Path.Combine(library, platform.Name), "*.grousy")))
+        foreach (var platform in Targets.All)
+            foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(platform.Folder, "*.grousy")))
             {
                 string name = Path.GetFileNameWithoutExtension(file);
                 // A NES program names its board (spec 8.4).

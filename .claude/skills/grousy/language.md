@@ -650,7 +650,7 @@ A=$15 X=$5A Y=$C3 SP=$FF PC=$0817
 a $0003 u8 = 21 ($15)
 ```
 
-- `import name` looks in the platform library (`lib/c64/`, `lib/atari/`, `lib/apple2/`, `lib/nes/`), the standard library (`lib/`), then the
+- `import name` looks in the platform library (`platforms/c64/`, `platforms/atari/`, `platforms/apple2/`, `platforms/nes/`), the standard library (`lib/`), then the
   program's folder. Names are used with the module name. `private` hides a declaration. A module of
   your own may not have a library module's name (`io.grousy`, `random.grousy`): rename it.
 - Only what is reached is compiled. Module parameters: `import sprites(COUNT = 24)`; a module
@@ -802,6 +802,6 @@ screen codes and also ATASCII, so on the Atari print them with `atari.print`; in
 a digit is `$10`-`$19`. `text.hex8`/`hex16` write A-F as C64 screen codes on the C64 and in ATASCII on
 the Atari (`$41`-`$46`). On the Apple II all of them are `apple2` codes (digits `$B0`-`$B9`, `-` `$AD`,
 `.` `$AE`, A-F `$C1`-`$C6`), which `apple2.print` prints and text screen memory shows. The codes are
-the module `text_digits`, which `lib/atari/` and `lib/apple2/` replace.
+the module `text_digits`, which `platforms/atari/` and `platforms/apple2/` replace.
 The library source is readable Grousy in `lib/`; read it for the exact signatures.
 
