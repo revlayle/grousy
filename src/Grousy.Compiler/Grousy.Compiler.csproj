@@ -6,7 +6,7 @@
 
   <!-- The standard library, copied to lib/ next to the compiler (GrousyCompiler.DefaultLibraryDirectory). -->
   <ItemGroup>
-    <None Include="..\lib\**\*" Link="lib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\lib\**\*" Link="lib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The tests run programs with grousy run's own stand-ins (Tools.Machine), not a second model of each ROM. -->

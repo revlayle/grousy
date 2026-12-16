@@ -24,7 +24,7 @@ SOFTWARE.
 
 Exceptions:
 
-- The standard library (src/lib/, copied to lib/ next to the compiler) and the
+- The standard library (lib/, copied to lib/ next to the compiler) and the
   example programs (examples/) are licensed under the MIT No Attribution
   license (MIT-0) in their own LICENSE files, so programs built with Grousy, which
   contain library code, carry no license conditions.

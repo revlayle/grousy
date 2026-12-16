@@ -25,7 +25,7 @@ internal sealed partial class Checker
         return s;
     }
 
-    /// <param name="includeLibrary">Warn about library modules too (for the repository's own test of <c>src/lib</c>).</param>
+    /// <param name="includeLibrary">Warn about library modules too (for the repository's own test of <c>lib</c>).</param>
     /// <param name="exports">The exported functions: named on the export line, or matched to the routines of <c>export level_api</c>.</param>
     private List<CompileError> FindWarnings(List<Module> modules, bool includeLibrary, List<FunctionSymbol> exports)
     {

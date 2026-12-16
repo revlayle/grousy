@@ -127,14 +127,14 @@ src/Grousy.Cpu/        instruction set table, encoder, cycle-exact 6502 emulator
 src/Grousy.Compiler/   lexer, parser, checker, compile-time interpreter, code generator, optimizer, assembler
 src/Grousy.Cli/        the `grousy` command-line tool, and `grousy lsp`, the language server
 editors/vscode/      the VS Code extension
-src/lib/             standard library (.grousy), platform modules in src/lib/<platform>/
+lib/                 standard library (.grousy), platform modules in lib/<platform>/
 tests/               CPU tests, end-to-end compiler tests run in the emulator, benchmarks
 examples/            example programs, in examples/<platform>/
 ```
 
 ## License
 
-The compiler, its tools and the Grousy skill are under the [MIT license](LICENSE). The standard library (`src/lib/`) and the examples (`examples/`) are under [MIT No Attribution](src/lib/LICENSE) (MIT-0): library code is compiled into every program you build, and MIT-0 asks for no notice, so a program built with Grousy carries no license conditions.
+The compiler, its tools and the Grousy skill are under the [MIT license](LICENSE). The standard library (`lib/`) and the examples (`examples/`) are under [MIT No Attribution](lib/LICENSE) (MIT-0): library code is compiled into every program you build, and MIT-0 asks for no notice, so a program built with Grousy carries no license conditions.
 
 ## Third-party files
 
