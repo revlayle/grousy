@@ -1,8 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\Grousy.Cpu\Grousy.Cpu.csproj" />
+    <ProjectReference Include="..\Grousy.Plugins\Grousy.Plugins.csproj" />
+    <!-- The core plug-in, built first and copied to plugins/ (below), never referenced: it loads through the interface (PluginLoader). -->
+    <ProjectReference Include="..\Grousy.Plugins.Core\Grousy.Plugins.Core.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyCorePlugin" />
   </ItemGroup>
+
+  <!-- The core plug-in's DLL, copied to plugins/ next to the compiler (PluginLoader.BuiltInFolder), and to every project that references this one. -->
+  <Target Name="CopyCorePlugin" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="@(GrousyCorePlugin)" Link="plugins\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 
   <!-- The standard library, copied to lib/ next to the compiler (GrousyCompiler.DefaultLibraryDirectory). -->
   <ItemGroup>

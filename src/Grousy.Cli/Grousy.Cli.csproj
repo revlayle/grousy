@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\Grousy.Compiler\Grousy.Compiler.csproj" />
@@ -18,5 +18,10 @@
     <PublishSingleFile>true</PublishSingleFile>
     <PublishTrimmed>true</PublishTrimmed>
   </PropertyGroup>
+
+  <!-- Plug-ins are not trimmed with the compiler: PluginRoots.xml keeps what they may use. -->
+  <ItemGroup>
+    <TrimmerRootDescriptor Include="PluginRoots.xml" />
+  </ItemGroup>
 
 </Project>

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -21,6 +21,14 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Grousy.Compiler\Grousy.Compiler.csproj" />
     <ProjectReference Include="..\..\src\Grousy.Cpu\Grousy.Cpu.csproj" />
+    <!-- A package's plug-in (PluginTests), copied to test-plugin/ and never referenced. -->
+    <ProjectReference Include="..\Grousy.TestPlugin\Grousy.TestPlugin.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyTestPlugin" />
   </ItemGroup>
+
+  <Target Name="CopyTestPlugin" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="@(GrousyTestPlugin)" Link="test-plugin\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

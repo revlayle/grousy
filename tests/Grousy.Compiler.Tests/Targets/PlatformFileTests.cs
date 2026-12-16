@@ -40,7 +40,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal((0xD000, 0xDFFF), c64.VolatileAreas[^1]);
         Assert.Equal([(0xA000, 0xBFFF), (0xD000, 0xFFFF)], c64.Rom);
         Assert.Same(CharEncoding.Petscii, c64.DefaultEncoding);
-        Assert.Same(OutputFormat.Prg, c64.Format);
+        Assert.Equal("prg", c64.Writer.Name);
         Assert.Equal((".prg", ".prg"), (c64.FileExtension, c64.BinaryExtension));
         Assert.Equal("vice", c64.Labels.Name);
         Assert.Null(c64.MachineName);
@@ -59,8 +59,7 @@ public sealed class PlatformFileTests : TempFolderTest
         var apple2 = Targets.Apple2;
         Assert.Equal((0x2000, 0xBEFF, ".system", ".bin"), (apple2.LoadAddress, apple2.RamEnd, apple2.FileExtension, apple2.BinaryExtension));
         Assert.Equal([(0x50, 0xFF), (0x00, 0x1F)], apple2.ZeroPage);
-        Assert.Same(OutputFormat.ProDosSystem, apple2.Format);
-        Assert.Same(OutputFormat.Raw, apple2.PlainFormat);
+        Assert.Equal(("prodos", "raw"), (apple2.Writer.Name, apple2.PlainWriter.Name));
         Assert.Equal("applewin", apple2.Labels.Name);
 
         var nes = Targets.Nes;
@@ -69,7 +68,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Null(nes.DefaultEncoding);
         Assert.Empty(nes.Rom);
         Assert.Equal(["nrom", "uxrom", "mmc1"], nes.Boards.Select(b => b.Name));
-        Assert.Same(OutputFormat.Ines, nes.Format);
+        Assert.Equal("ines", nes.Writer.Name);
         Assert.Equal("mesen", nes.Labels.Name);
     }
 
@@ -298,7 +297,6 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"memory": { "program": [ "$1DFF..=$1001" ] }|""", "E0845", 0, 0)]
     [InlineData("""|"cpu": "z80"|""", "E0832", 0, 0)]
     [InlineData("""|"encoding": "ebcdic"|""", "E0832", 0, 0)]
-    [InlineData("""|"file": { "writer": "tap", "extension": ".tap" }|""", "E0832", 0, 0)]
     [InlineData("""|"labels": "fceux"|""", "E0832", 0, 0)]
     [InlineData("""|"boards": [ "magicdesk" ]|""", "E0832", 0, 0)]
     [InlineData("""|"run": { "machine": "vic20" }|""", "E0832", 0, 0)]

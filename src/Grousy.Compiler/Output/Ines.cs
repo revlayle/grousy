@@ -1,22 +1,11 @@
 using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
+using Grousy.Plugins;
 using static Grousy.Cpu.AddressingMode;
 using static Grousy.Cpu.Mnemonic;
 
 namespace Grousy.Compiler;
-
-/// <summary>An iNES 1.0 cartridge image (<see cref="OutputFormat.Ines"/>).</summary>
-internal sealed class InesFormat : OutputFormat
-{
-    public override string Extension => ".nes";
-
-    /// <summary>A cartridge's file is made by its build (<see cref="InesBuild.File"/>); this one is never asked for, since the NES has no overlays or binaries.</summary>
-    internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) =>
-        throw new InvalidOperationException("An iNES image is made by its build, from the cartridge's board");
-
-    internal override OutputBuild Begin(OutputBuild.Inputs inputs) => new InesBuild(inputs);
-}
 
 /// <summary>
 /// A NES cartridge (spec 12.2): code and data in the board's ROM, variables in RAM, initial values
@@ -269,8 +258,8 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// The iNES 1.0 file (spec 12.2): the header (mapper, PRG ROM in 16 KB units, CHR ROM in 8 KB units,
-    /// mirroring), PRG ROM, then CHR ROM. NROM is 16 KB (the fixed area, mirrored below it) when nothing lies
+    /// The iNES 1.0 file (spec 12.2), from the platform's writer: the header (mapper, PRG ROM in 16 KB units, CHR ROM in 8 KB units,
+    /// mirroring), PRG ROM, then CHR ROM. This lays out PRG ROM and CHR ROM. NROM is 16 KB (the fixed area, mirrored below it) when nothing lies
     /// below it, else 32 KB. Bytes no code or data covers are $FF. CHR ROM holds the data of the chr
     /// area at its PPU addresses, zeros elsewhere.
     /// </summary>
@@ -304,17 +293,11 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
         prgSize = prg.Length;
         var chr = Board.ChrRom ? new byte[ChrBank] : [];
         foreach (var g in plan.ChrGlobals) GrousyCompiler.ByteLayout(g, g.InitialBytes ?? new byte[g.Type.Size]).CopyTo(chr, g.Address);
-        var file = new List<byte>
+        return Format.Write(new FileImage(prgFirst, prg, [], null)
         {
-            (byte)'N', (byte)'E', (byte)'S', 0x1A,
-            (byte)(prg.Length / PrgBank), (byte)(chr.Length / ChrBank),
-            (byte)((Board.Mapper & 0x0F) << 4 | (cartridge.VerticalMirroring ? 1 : 0)),
-            (byte)(Board.Mapper & 0xF0),
-            0, 0, 0, 0, 0, 0, 0, 0,
-        };
-        file.AddRange(prg);
-        file.AddRange(chr);
-        return file.ToArray();
+            Settings = new Dictionary<string, int> { ["mapper"] = Board.Mapper, ["mirroring"] = cartridge.VerticalMirroring ? 1 : 0 },
+            Parts = new Dictionary<string, byte[]> { ["chr"] = chr },
+        });
     }
 
     /// <summary>

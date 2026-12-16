@@ -864,6 +864,8 @@ message has one, follows the problem.
 | E0873 | The screen codes for "{}" go past $FF: {} from ${}. Write a lower first screen code, or a shorter range |
 | E0874 | '{}' needs '{}'. Add "{}" |
 | E0875 | The routine '{}' at ${} prints to the text console, and 'run' has no 'console'. Add "console" to 'run' |
+| E0876 | {} Remove the DLL from the package, or replace it with one built for this compiler |
+| E0877 | Unknown {} '{}'. Use {} |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

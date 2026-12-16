@@ -62,7 +62,7 @@ internal static partial class PlatformFile
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
 
-    private static string List(IEnumerable<string> items)
+    internal static string List(IEnumerable<string> items)
     {
         var all = items.Select(i => $"'{i}'").ToList();
         return all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " or " + all[^1];
@@ -129,7 +129,7 @@ internal static partial class PlatformFile
                 VolatileAreas = _memory.GetValueOrDefault("volatile") ?? [],
                 Rom = _memory.GetValueOrDefault("rom") ?? [],
                 DefaultEncoding = encoding,
-                Format = format, FileExtension = extension!, PlainFormat = plain!, BinaryExtension = plainExtension!,
+                Writer = format, FileExtension = extension!, PlainWriter = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
                 Labels = labels, LabelFormats = formats, MachineName = machine, Run = run ?? RunSection.None, Folder = folder, Source = source,
             };
@@ -252,14 +252,14 @@ internal static partial class PlatformFile
 
         private static int Hex(string digits) => int.Parse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
-        private static (OutputFormat Writer, string Extension) File(string field, JsonValue value)
+        private static (PluginName Writer, string Extension) File(string field, JsonValue value)
         {
             Expect(field, value, JsonKind.Object, "an object with 'writer' and 'extension'");
-            OutputFormat? writer = null;
+            PluginName? writer = null;
             string? extension = null;
             foreach (var (name, pos, item) in value.Fields)
             {
-                if (name == "writer") writer = Choice($"{field}.writer", item, OutputFormat.ByName);
+                if (name == "writer") writer = new PluginName($"{field}.writer", String($"{field}.writer", item), item.Pos);
                 else if (name == "extension") extension = String($"{field}.extension", item);
                 else throw new CompileError(pos, $"'{field}' has no field '{name}'.", "Use 'writer' or 'extension'", "E0840");
             }

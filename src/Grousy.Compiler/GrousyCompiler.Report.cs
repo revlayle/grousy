@@ -14,7 +14,7 @@ public static partial class GrousyCompiler
             var (plan, code) = (assembled.Plan, assembled.Code);
             var report = new StringBuilder();
             // A .prg holds the gaps between areas; a .xex and a system file hold only the runs of bytes.
-            report.AppendLine(platform.Format.HoldsGaps
+            report.AppendLine(Format.HoldsGaps
                 ? $"Code and data: ${file.LoadAddress:X4}-${file.End - 1:X4} ({file.Image.Length} bytes)"
                 : $"Code and data: {string.Join(", ", code.Segments.Select(s => $"${s.Address:X4}-${s.Address + s.Bytes.Length - 1:X4}"))} ({code.Segments.Sum(s => s.Bytes.Length)} bytes)");
             foreach (var line in Output.ReportLines(plan)) report.AppendLine(line);

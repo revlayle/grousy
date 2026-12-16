@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The published plug-in interface (decisions 2026-12-14, "file writers are C# plug-ins", and 2026-12-15, "a library of
+    named ROM routines"): the only assembly a plug-in references. Its assembly version is the interface's version
+    (PluginInterface.Version), not the compiler's, so a plug-in built against one release loads in the next.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+  </PropertyGroup>
+
+</Project>

@@ -1,21 +1,11 @@
 using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
+using Grousy.Plugins;
 using static Grousy.Cpu.AddressingMode;
 using static Grousy.Cpu.Mnemonic;
 
 namespace Grousy.Compiler;
-
-/// <summary>A ProDOS 8 system file (<see cref="OutputFormat.ProDosSystem"/>).</summary>
-internal sealed class ProDosSystemFormat : OutputFormat
-{
-    public override string Extension => ".system";
-
-    /// <summary>A program's system file is made by its build, with its startup code (<see cref="ProDosSystemBuild.File"/>).</summary>
-    internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) => image;
-
-    internal override OutputBuild Begin(OutputBuild.Inputs inputs) => new ProDosSystemBuild(inputs);
-}
 
 /// <summary>
 /// The Apple II's system file and startup code (spec 12.2): ProDOS loads the file at $2000 and starts
@@ -226,7 +216,8 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
         return true;
     }
 
-    public override byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks) => systemFile!;
+    public override byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks) =>
+        Format.Write(new FileImage(Platform.LoadAddress, systemFile!, [new Segment(Platform.LoadAddress, systemFile!)], null));
 
     public override IEnumerable<string> ReportLines(RamPlan plan)
     {

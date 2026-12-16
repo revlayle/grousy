@@ -24,7 +24,7 @@ public sealed record VariableInfo(string Name, int Address, int Size, string Typ
 public sealed class CompileResult
 {
     /// <summary>
-    /// The program file in the platform's kind (<see cref="Platform.Format"/>): a .prg, or a .xex with
+    /// The program file in the platform's kind (<see cref="Platform.Writer"/>): a .prg, or a .xex with
     /// one load segment per run of bytes and the run address (none for a binary without main).
     /// </summary>
     public required byte[] File { get; init; }

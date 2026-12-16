@@ -1,3 +1,4 @@
+using Grousy.Compiler.Syntax;
 using Grousy.Cpu;
 
 namespace Grousy.Compiler;
@@ -41,12 +42,12 @@ public sealed class Platform
     public required (int First, int Last)[] VolatileAreas { get; init; }
     /// <summary>Encoding of char and string literals without a prefix; null on the NES, where the program declares one (spec 2.1).</summary>
     public required CharEncoding? DefaultEncoding { get; init; }
-    /// <summary>The program file's kind (spec 12.2), which builds its file.</summary>
-    public required OutputFormat Format { get; init; }
+    /// <summary>The writer of the program file (spec 12.2), a plug-in's (<see cref="PluginLoader"/>), resolved by the output step.</summary>
+    public required PluginName Writer { get; init; }
     /// <summary>The program file's extension: ".prg", ".xex", ".system", ".nes".</summary>
     public required string FileExtension { get; init; }
     /// <summary>The kind of an overlay's file and of a binary without main: the program's, except on the Apple II, where they are plain binary files, not system files.</summary>
-    public required OutputFormat PlainFormat { get; init; }
+    public required PluginName PlainWriter { get; init; }
     /// <summary>
     /// The cartridge boards a build's <c>cartridge</c> may name (spec 8.4, 12.2), the default first. On the
     /// NES every program is a cartridge (<see cref="CartridgeRequired"/>).
@@ -59,7 +60,7 @@ public sealed class Platform
     /// the program, and initial values are copied from ROM. Null: variables follow the program.
     /// </summary>
     public (int First, int Last)? VariableRam { get; init; }
-    /// <summary>The extension of an overlay's file and of a binary without main (<see cref="PlainFormat"/>'s): ".bin" on the Apple II.</summary>
+    /// <summary>The extension of an overlay's file and of a binary without main (<see cref="PlainWriter"/>'s): ".bin" on the Apple II.</summary>
     public required string BinaryExtension { get; init; }
     /// <summary>The label file's format: the one the platform's main emulator loads (question 138).</summary>
     public required LabelFormat Labels { get; init; }
@@ -218,3 +219,12 @@ public enum ConsoleControl
 /// each screen code shows as.
 /// </summary>
 public sealed record RunScreen(int Address, bool Pointer, int Columns, int Rows, int[]? RowAddresses, char[] Chars);
+
+/// <summary>
+/// A name <c>platform.json</c> gives a plug-in's part (a file writer), kept as text where the package is read and resolved
+/// when the output step or a run loads the plug-ins (decision 2026-12-14: never while checking or in the language server).
+/// </summary>
+/// <param name="Field">The field that names it (<c>file.writer</c>), for the error when no plug-in provides it.</param>
+/// <param name="Name">The name.</param>
+/// <param name="At">Where <c>platform.json</c> gives it.</param>
+public sealed record PluginName(string Field, string Name, SourcePos At);

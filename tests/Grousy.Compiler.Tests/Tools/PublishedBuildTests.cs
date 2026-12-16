@@ -25,7 +25,8 @@ public sealed class PublishedBuildTests : TempFolderTest
         Assert.DoesNotContain("warning IL", output); // a trim warning: something the trimmed build may lack
 
         string exe = Path.Combine(publish, OperatingSystem.IsWindows() ? "grousy.exe" : "grousy");
-        Assert.Equal(["labels", "lib", "platforms"], Directory.GetDirectories(publish).Select(Path.GetFileName).Order());
+        Assert.Equal(["labels", "lib", "platforms", "plugins"], Directory.GetDirectories(publish).Select(Path.GetFileName).Order());
+        Assert.True(File.Exists(Path.Combine(publish, "plugins", "Grousy.Plugins.Core.dll")), "the core plug-in is in plugins/");
         Assert.True(File.Exists(Path.Combine(publish, "lib", "math.grousy")), "lib/ is beside the executable");
         Assert.True(File.Exists(Path.Combine(publish, "platforms", "c64", "c64.grousy")), "platforms/ is beside the executable");
 
@@ -37,6 +38,24 @@ public sealed class PublishedBuildTests : TempFolderTest
         var json = JsonDocument.Parse(output).RootElement;
         Assert.True(json.GetProperty("ok").GetBoolean());
         Assert.True(File.Exists(Path.Combine(_dir.FullName, "hello.prg")));
+
+        // A project's package with a plug-in of its own (PackagePluginTests' sample): the trimmed build loads it through the interface.
+        string vic20 = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20")).FullName;
+        File.WriteAllText(Path.Combine(vic20, "platform.json"), """
+            {
+              "$schema": "https://grousy.dev/schema/platform-1.json",
+              "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] },
+              "file": { "writer": "sample.tagged", "extension": ".prg" }, "labels": "vice"
+            }
+            """);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll"), Path.Combine(vic20, "Grousy.TestPlugin.dll"));
+        File.WriteAllText(Path.Combine(_dir.FullName, "vic.grousy"), "var out: u8\nfn main() { out = 1 }\n");
+        File.WriteAllText(Path.Combine(_dir.FullName, "grousy.json"), """{ "platforms": [ "vic20" ], "builds": { "vic": { "target": "vic20", "main": "vic.grousy" } } }""");
+        (code, output) = Start(exe, _dir.FullName, "grousy.json");
+        Assert.True(code == 0, output);
+        Assert.Equal("GRSY"u8.ToArray(), File.ReadAllBytes(Path.Combine(_dir.FullName, "build", "vic", "vic.prg"))[..4]);
+        File.Delete(Path.Combine(_dir.FullName, "grousy.json"));
 
         // An error: the diagnostics, with the enum written as a word.
         File.WriteAllText(source, "fn main() { nosuch = 1 }\n");

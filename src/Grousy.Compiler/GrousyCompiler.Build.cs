@@ -42,8 +42,12 @@ public static partial class GrousyCompiler
         /// What the program's kind of file adds to the build (<see cref="OutputFormat"/>): the platform's, or for a
         /// binary without main the plain one, with no startup code of its own.
         /// </summary>
-        private OutputBuild Output => output ??= (binary ? platform.PlainFormat : platform.Format)
-            .Begin(new OutputBuild.Inputs(program, platform, binary ? platform.PlainFormat : platform.Format, gen.LabelOf, start));
+        private OutputBuild Output => output ??= (binary ? PlainFormat : Format).Begin(new OutputBuild.Inputs(program, platform, binary ? PlainFormat : Format, gen.LabelOf, start));
+
+        private OutputFormat? format, plainFormat;
+        /// <summary>The program file's writer and the plain files' (overlays, a binary without main), from the plug-ins.</summary>
+        private OutputFormat Format => format ??= PluginLoader.Writer(platform, platform.Writer);
+        private OutputFormat PlainFormat => plainFormat ??= PluginLoader.Writer(platform, platform.PlainWriter);
 
         private RegisterUse? use;
         /// <summary>The registers each function changes, made once the code is generated.</summary>
@@ -434,7 +438,7 @@ public static partial class GrousyCompiler
                 var overlayImage = new byte[segments.Max(s => s.Address + s.Bytes.Length) - first];
                 foreach (var (address, bytes) in segments) bytes.CopyTo(overlayImage, address - first);
                 overlayFiles.Add(new OverlayFile(module.Name, module.OverlayArea!, first, overlayImage,
-                    platform.PlainFormat.FileOf(first, overlayImage, [(first, overlayImage)], null)));
+                    PlainFormat.FileOf(first, overlayImage, [(first, overlayImage)], null)));
             }
             return overlayFiles;
         }

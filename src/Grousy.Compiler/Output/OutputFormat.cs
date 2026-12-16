@@ -1,24 +1,24 @@
 using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
+using Grousy.Plugins;
 
 namespace Grousy.Compiler;
 
 /// <summary>
-/// The kind of a program file (spec 12.2), chosen by the platform (review code-quality-syntax 6). A kind
-/// knows its extension and how runs of bytes become its file, and makes the build's <see cref="OutputBuild"/>,
-/// which adds what the file needs to the startup code and around the program. The builder asks the
-/// output instead of testing which machine it builds for, so a new kind (a C64 cartridge) is a new class.
+/// The kind of a program file (spec 12.2): a writer from a plug-in (<see cref="IFileWriter"/>, loaded by
+/// <see cref="PluginLoader"/>), and the build that adds what the file needs to the startup code and around the program
+/// (<see cref="Begin"/>). The builder asks the output instead of testing which machine it builds for.
 /// </summary>
-public abstract class OutputFormat
+internal sealed class OutputFormat(IFileWriter writer)
 {
-    /// <summary>The file's extension: ".prg", ".xex", ".system", ".nes", ".bin".</summary>
-    public abstract string Extension { get; }
+    /// <summary>The plug-in's writer.</summary>
+    public IFileWriter Writer => writer;
 
     /// <summary>
     /// The report's first line lists one range from the lowest to the highest address, since the file
     /// holds the gaps between the areas (a .prg); otherwise each run of bytes.
     /// </summary>
-    internal virtual bool HoldsGaps => false;
+    public bool HoldsGaps => writer.HoldsGaps;
 
     /// <summary>
     /// The file holding <paramref name="segments"/> (merged runs of bytes), for an overlay, a binary, or a
@@ -27,70 +27,22 @@ public abstract class OutputFormat
     /// <param name="first">The lowest address of the segments.</param>
     /// <param name="image">The segments' bytes from <paramref name="first"/> on, gaps as zeros.</param>
     /// <param name="run">Where a program starts, for a file that names it (a .xex); null for an overlay or a binary.</param>
-    internal abstract byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run);
+    public byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) =>
+        writer.Write(new FileImage(first, image, [.. segments.Select(s => new Segment(s.Address, s.Bytes))], run));
 
-    /// <summary>The build of one program in this kind of file.</summary>
-    internal virtual OutputBuild Begin(OutputBuild.Inputs inputs) => new(inputs);
+    /// <summary>The file of an image the build laid out itself (a cartridge's ROM, a system file).</summary>
+    public byte[] Write(FileImage image) => writer.Write(image);
 
-    /// <summary>Commodore: a 2-byte load address, then every byte from the lowest to the highest address used, gaps as zeros.</summary>
-    public static readonly OutputFormat Prg = new PrgFormat();
-    /// <summary>Atari DOS: $FF $FF, then load segments (first address, last address, bytes), then the run address in RUNAD.</summary>
-    public static readonly OutputFormat Xex = new XexFormat();
     /// <summary>
-    /// A ProDOS 8 system file: one block of bytes, loaded at $2000 and started there. A program's areas
-    /// follow each other with no gaps; the startup code moves them into place (spec 12.2).
+    /// The build of one program in this kind of file: the NES's cartridge or the Apple II's system file, whose startup
+    /// code and layout are still C# here (P1 item 12 moves them into the packages, with the boards), else the plain build.
     /// </summary>
-    public static readonly OutputFormat ProDosSystem = new ProDosSystemFormat();
-    /// <summary>
-    /// An iNES 1.0 cartridge image (spec 12.2): a 16-byte header, PRG ROM (banks in order, the fixed bank
-    /// last), then CHR ROM.
-    /// </summary>
-    public static readonly OutputFormat Ines = new InesFormat();
-    /// <summary>The bytes from the lowest to the highest address, with no header: the Apple II's overlays and binaries (".bin").</summary>
-    public static readonly OutputFormat Raw = new RawFormat();
-
-    /// <summary>The writers by the name <c>platform.json</c>'s <c>file</c> and <c>plain</c> give them.</summary>
-    internal static IReadOnlyDictionary<string, OutputFormat> ByName { get; } =
-        new Dictionary<string, OutputFormat> { ["prg"] = Prg, ["xex"] = Xex, ["prodos"] = ProDosSystem, ["ines"] = Ines, ["raw"] = Raw };
-
-    private sealed class PrgFormat : OutputFormat
+    public OutputBuild Begin(OutputBuild.Inputs inputs) => writer.Name switch
     {
-        public override string Extension => ".prg";
-        internal override bool HoldsGaps => true;
-
-        internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) =>
-            [(byte)first, (byte)(first >> 8), .. image];
-    }
-
-    private sealed class XexFormat : OutputFormat
-    {
-        /// <summary>The Atari's run address vector, RUNAD.</summary>
-        private const int Runad = 0x02E0;
-
-        public override string Extension => ".xex";
-
-        /// <summary>One load segment per run of bytes and, with <paramref name="run"/>, a last segment that writes it to RUNAD.</summary>
-        internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run)
-        {
-            var file = new List<byte> { 0xFF, 0xFF };
-            void Segment(int address, byte[] bytes)
-            {
-                int last = address + bytes.Length - 1;
-                file.AddRange([(byte)address, (byte)(address >> 8), (byte)last, (byte)(last >> 8)]);
-                file.AddRange(bytes);
-            }
-            foreach (var (address, bytes) in segments.OrderBy(s => s.Address)) Segment(address, bytes);
-            if (run is int at) Segment(Runad, [(byte)at, (byte)(at >> 8)]);
-            return file.ToArray();
-        }
-    }
-
-    private sealed class RawFormat : OutputFormat
-    {
-        public override string Extension => ".bin";
-
-        internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) => image;
-    }
+        "ines" => new InesBuild(inputs),
+        "prodos" => new ProDosSystemBuild(inputs),
+        _ => new OutputBuild(inputs),
+    };
 }
 
 /// <summary>
@@ -107,6 +59,7 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
 
     protected CheckedProgram Program => inputs.Program;
     protected Platform Platform => inputs.Platform;
+    protected OutputFormat Format => inputs.Format;
     protected Label Start => inputs.Start;
     protected Func<FunctionSymbol, Label> LabelOf => inputs.LabelOf;
 
