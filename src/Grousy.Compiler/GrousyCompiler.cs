@@ -65,17 +65,10 @@ public sealed class CompileResult
     public IReadOnlyDictionary<string, VariableInfo> Variables { get; init; } = new Dictionary<string, VariableInfo>();
     /// <summary>Every function declared in the program and its modules ("module.name"), compiled or not.</summary>
     public IReadOnlySet<string> DeclaredFunctions { get; init; } = new HashSet<string>();
-    /// <summary>The window where banks are switched (UxROM's $8000-$BFFF), or null: code there is told apart by the selected bank.</summary>
-    public AddressRange? BankWindow { get; init; }
-    /// <summary>The place (<see cref="CodePlace"/>) of the code at <paramref name="address"/>, with <paramref name="selectedBank"/> shown in <see cref="BankWindow"/>.</summary>
-    public int PlaceOf(int address, int selectedBank) =>
-        BankWindow is { } w && address >= w.First && address <= w.Last ? CodePlace.Of(address, selectedBank) : address;
-    /// <summary>The encoding of the program's literals without a prefix, for showing its screen as text (NES: its nametable); null when it has none.</summary>
-    public CharEncoding? TextEncoding { get; init; }
+    /// <summary>What <c>grousy run</c>'s machines read of the build beyond its image (architecture review finding 14).</summary>
+    public RunFacts Run { get; init; } = new();
     /// <summary>The warnings (spec 13), sorted by place; none with <see cref="WarningMode.Off"/>.</summary>
     public IReadOnlyList<CompileError> Warnings { get; internal set; } = [];
-    /// <summary>On a cartridge: the program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
-    public bool SetsIrqVector { get; init; }
     /// <summary>The files the compile read: the main file and every module it imports, the library's included. No output may replace one.</summary>
     public IReadOnlyList<string> SourceFiles { get; init; } = [];
 }
@@ -547,4 +540,22 @@ public static partial class GrousyCompiler
         for (int i = 0; i < bytes.Length; i++) split[LayoutIndex(v, i)] = bytes[i];
         return split;
     }
+}
+
+/// <summary>
+/// What <c>grousy run</c>'s machines read of a build beyond its image and entry (architecture review finding 14): the
+/// bank window, the encoding its screen shows in, and whether it sets the IRQ vector. A machine's new need goes here,
+/// not onto <see cref="CompileResult"/>.
+/// </summary>
+public sealed record RunFacts
+{
+    /// <summary>The window where banks are switched (UxROM's $8000-$BFFF), or null: code there is told apart by the selected bank.</summary>
+    public AddressRange? BankWindow { get; init; }
+    /// <summary>The place (<see cref="CodePlace"/>) of the code at <paramref name="address"/>, with <paramref name="selectedBank"/> shown in <see cref="BankWindow"/>.</summary>
+    public int PlaceOf(int address, int selectedBank) =>
+        BankWindow is { } w && address >= w.First && address <= w.Last ? CodePlace.Of(address, selectedBank) : address;
+    /// <summary>The encoding of the program's literals without a prefix, for showing its screen as text (NES: its nametable); null when it has none.</summary>
+    public CharEncoding? TextEncoding { get; init; }
+    /// <summary>On a cartridge: the program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
+    public bool SetsIrqVector { get; init; }
 }

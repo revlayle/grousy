@@ -269,13 +269,13 @@ public class NesMmc1Tests : TempFolderTest
         Assert.InRange(cells, 0x6000, 0x7FFF);
         var run = Runner.Run(program, new RunOptions { MaxCycles = 120 * NesBus.FrameCycles });
         Assert.Empty(run.IndexErrors);
-        Assert.Equal(1, run.Nes!.SelectedBank);
-        Assert.Equal(0x1E, run.Nes.Mask);
+        Assert.Equal(1, run.Chips<NesBus>()!.SelectedBank);
+        Assert.Equal(0x1E, run.Chips<NesBus>()!.Mask);
         // Mesen's hash of both maps ($6000-$6EFF).
         Assert.Equal(358562, run.Ram.Bytes[0x6000..0x6F00].Aggregate(0, (hash, b) => (hash * 31 + b) % 1000003));
         // The map is on the two nametables, 32 columns each.
         for (int row = 0; row < 30; row++)
-            Assert.Equal(run.Ram.Bytes[(cells + row * 64)..][..64], run.Nes.Nametable(0)[row].Concat(run.Nes.Nametable(1)[row]));
+            Assert.Equal(run.Ram.Bytes[(cells + row * 64)..][..64], run.Chips<NesBus>()!.Nametable(0)[row].Concat(run.Chips<NesBus>()!.Nametable(1)[row]));
     }
 
     [Fact]

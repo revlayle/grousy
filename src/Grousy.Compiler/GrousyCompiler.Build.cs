@@ -71,7 +71,6 @@ public static partial class GrousyCompiler
                 Platform = platform,
                 Entry = Output.Entry,
                 HaltAddress = halt.Address,
-                SetsIrqVector = Output.SetsIrqVector,
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),
                 Listing = code.Listing,
                 Symbols = symbols,
@@ -86,8 +85,12 @@ public static partial class GrousyCompiler
                 Instructions = code.Instructions,
                 Variables = variables,
                 DeclaredFunctions = program.Modules.SelectMany(m => m.Scope.Values.OfType<FunctionSymbol>()).Select(f => f.Name).ToHashSet(),
-                TextEncoding = program.TextEncoding,
-                BankWindow = layout.Banks.Count > 0 ? layout.Cartridge?.Board.BankArea : null,
+                Run = new RunFacts
+                {
+                    TextEncoding = program.TextEncoding,
+                    BankWindow = layout.Banks.Count > 0 ? layout.Cartridge?.Board.BankArea : null,
+                    SetsIrqVector = Output.SetsIrqVector,
+                },
             };
         }
 

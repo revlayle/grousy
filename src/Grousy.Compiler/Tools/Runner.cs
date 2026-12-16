@@ -16,8 +16,8 @@ internal sealed record RunOptions
     public string MainFile { get; init; } = "program.grousy";
     /// <summary>Bytes written into memory after the program is loaded, before it starts (<c>--set</c>).</summary>
     public IReadOnlyList<MemorySet> Sets { get; init; } = [];
-    /// <summary>On the NES: the buttons of pad 1 or 2 in a frame (<see cref="NesBus.Buttons"/>); null for none.</summary>
-    public Func<long, int, byte>? Buttons { get; init; }
+    /// <summary>The input the machine reads (the NES's pads, <see cref="NesPads"/>); null for none pressed.</summary>
+    public MachineInput? Input { get; init; }
 }
 
 /// <summary>
@@ -64,8 +64,8 @@ internal sealed record RunResult(
     public required Platform Platform { get; init; }
     /// <summary>The machine the program ran on, which holds its screen and chips.</summary>
     internal Machine Machine { get; init; } = null!;
-    /// <summary>On the NES: the PPU's memory, OAM and frames (<see cref="NesBus"/>); null elsewhere.</summary>
-    public NesBus? Nes => (Machine as NesMachine)?.Bus;
+    /// <summary>The machine's chips of type <typeparamref name="T"/> (the NES's <see cref="NesBus"/>), or null.</summary>
+    public T? Chips<T>() where T : class => Machine.Chips<T>();
 }
 
 
@@ -155,7 +155,7 @@ internal static class Runner
         var ram = new Ram();
         StartState.Fill(ram);
         machine.Start(ram);
-        var bus = machine.Load(program, ram, options.Buttons);
+        var bus = machine.Load(program, ram, options.Input);
         foreach (var set in options.Sets) ram.Bytes[set.Address] = set.Value;
         var cpu = new Cpu6502(bus, program.Platform.Cpu) { PC = (ushort)program.Entry, SP = 0xFF, I = true };
         StartState.Set(cpu);

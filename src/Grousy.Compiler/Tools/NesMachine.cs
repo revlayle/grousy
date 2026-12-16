@@ -19,8 +19,11 @@ internal sealed class NesMachine : Machine
     public NesBus? Bus { get; private set; }
 
     /// <summary>The .nes file: PRG ROM into the CPU's view, CHR ROM into the PPU's (<see cref="NesBus"/>).</summary>
-    protected override IBus LoadFile(CompileResult program, Ram ram, Func<long, int, byte>? buttons) =>
-        Bus = new NesBus(ram, program.File) { Buttons = buttons };
+    protected override IBus LoadFile(CompileResult program, Ram ram, MachineInput? input) =>
+        Bus = new NesBus(ram, program.File) { Buttons = (input as NesPads)?.Buttons };
+
+    /// <summary>The PPU, APU, controllers and banks (<see cref="NesBus"/>), once a program is loaded.</summary>
+    public override T? Chips<T>() where T : class => Bus as T;
 
     public override bool AfterStep(Cpu6502 cpu)
     {
@@ -30,12 +33,12 @@ internal sealed class NesMachine : Machine
     }
 
     /// <summary>By the bank selected now: code in two banks may share an address (spec 8.5).</summary>
-    public override int PlaceOf(int pc) => Program!.PlaceOf(pc, Bus!.SelectedBank);
+    public override int PlaceOf(int pc) => Program!.Run.PlaceOf(pc, Bus!.SelectedBank);
 
     /// <summary>The RAM is mirrored up to $1FFF.</summary>
     public override byte Peek(Ram ram, int address) => ram.Bytes[address < 0x2000 ? address & 0x07FF : address];
 
-    public override bool RunsBrk => Program!.SetsIrqVector;
+    public override bool RunsBrk => Program!.Run.SetsIrqVector;
 
     /// <summary>Nametable 0, in PPU memory.</summary>
     public override (int Address, int Columns, int Rows) Screen(Ram ram) => (0x2000, 32, 30);
@@ -49,7 +52,7 @@ internal sealed class NesMachine : Machine
     public override IReadOnlyList<string> ScreenText(Ram ram)
     {
         var chars = new Dictionary<int, char>();
-        if (Program?.TextEncoding is { } encoding)
+        if (Program?.Run.TextEncoding is { } encoding)
             for (char c = '~'; c >= ' '; c--)
                 if (encoding.Encode(c) is int b) chars[b] = c;
         return Bus!.Nametable(0).Select(row => new string(row.Select(b => chars.TryGetValue(b, out var c) ? c : ScreenChar(b)).ToArray()).TrimEnd()).ToList();

@@ -179,9 +179,9 @@ public class NesLibraryTests
         var run = Runner.Run(program);
         Assert.True(run.Returned, run.Stop);
         Assert.Equal("           HELLO NES!", Runner.ScreenText(run)[14]);
-        Assert.Equal(0x1E, run.Nes!.Mask);
+        Assert.Equal(0x1E, run.Chips<NesBus>()!.Mask);
         // The font is in CHR ROM: 'H' is tile 1, its first row $66.
-        Assert.Equal(0x66, run.Nes.Ppu[16]);
+        Assert.Equal(0x66, run.Chips<NesBus>()!.Ppu[16]);
     }
 
     [Fact]
@@ -196,20 +196,21 @@ public class NesLibraryTests
         // Ten frames, then ten more.
         var first = Runner.Run(program, new RunOptions { MaxCycles = 12 * NesBus.FrameCycles });
         var later = Runner.Run(program, new RunOptions { MaxCycles = 22 * NesBus.FrameCycles });
+        var (nes, firstNes) = (later.Chips<NesBus>()!, first.Chips<NesBus>()!);
         Assert.False(later.Returned);
-        Assert.Equal(1, later.Nes!.SelectedBank);
-        Assert.Equal(0x1E, later.Nes.Mask);
-        Assert.Equal(later.Nes.ScrollX, first.Nes!.ScrollX + 10);
+        Assert.Equal(1, nes.SelectedBank);
+        Assert.Equal(0x1E, nes.Mask);
+        Assert.Equal(nes.ScrollX, firstNes.ScrollX + 10);
         // The tiles in CHR RAM, the ground of bricks (tile 1) from row 22, the balls on the ball tile (3).
-        Assert.Equal(0xFF, later.Nes.Ppu[16]);
-        Assert.All(later.Nes.Nametable(0)[22], t => Assert.Equal(1, t));
-        Assert.All(later.Nes.Nametable(1)[29], t => Assert.Equal(1, t));
+        Assert.Equal(0xFF, nes.Ppu[16]);
+        Assert.All(nes.Nametable(0)[22], t => Assert.Equal(1, t));
+        Assert.All(nes.Nametable(1)[29], t => Assert.Equal(1, t));
         for (int i = 0; i < 4; i++)
         {
-            Assert.Equal(3, later.Nes.Oam[4 * i + 1]);
-            Assert.NotEqual(first.Nes.Oam[4 * i + 3], later.Nes.Oam[4 * i + 3]);
+            Assert.Equal(3, nes.Oam[4 * i + 1]);
+            Assert.NotEqual(firstNes.Oam[4 * i + 3], nes.Oam[4 * i + 3]);
         }
-        Assert.Equal(0xFF, later.Nes.Oam[4 * 4]);       // the other sprites hidden
+        Assert.Equal(0xFF, nes.Oam[4 * 4]);       // the other sprites hidden
         // Banks share $8000-$BFFF: the index check and the profile tell their code apart by the selected bank (review M27, finding 3).
         Assert.Empty(later.IndexErrors);
         Assert.Equal(1, later.Functions.Single(f => f.Name == "art.load").Calls);

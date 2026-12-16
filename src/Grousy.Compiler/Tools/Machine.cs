@@ -111,18 +111,24 @@ internal partial class Machine
     /// on: the RAM itself, unless the machine has chips on its bus (the NES). By default the image goes
     /// to its load address.
     /// </summary>
-    /// <param name="buttons">The controllers' buttons in a frame, on a machine that models them (<see cref="NesBus.Buttons"/>).</param>
-    public IBus Load(CompileResult program, Ram ram, Func<long, int, byte>? buttons = null)
+    /// <param name="input">The input, for a machine that reads it (the NES's pads, <see cref="NesPads"/>); others ignore it.</param>
+    public IBus Load(CompileResult program, Ram ram, MachineInput? input = null)
     {
         Program = program;
-        return LoadFile(program, ram, buttons);
+        return LoadFile(program, ram, input);
     }
+
+    /// <summary>
+    /// The machine's chips of type <typeparamref name="T"/> (the NES's <see cref="NesBus"/>), or null when it has none
+    /// (architecture review finding 10): one accessor, where callers cast the machine.
+    /// </summary>
+    public virtual T? Chips<T>() where T : class => null;
 
     /// <summary>
     /// See <see cref="Load"/>. With the run section's <c>load</c> "file", the whole file goes to the platform's load
     /// address: the Apple II's system file is one block at $2000, which its startup code moves into place (spec 12.2).
     /// </summary>
-    protected virtual IBus LoadFile(CompileResult program, Ram ram, Func<long, int, byte>? buttons)
+    protected virtual IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
         if (_run.LoadsFile) ram.Load((ushort)program.Platform.LoadAddress, program.File);
         else ram.Load((ushort)program.LoadAddress, program.Image);
@@ -183,3 +189,9 @@ internal partial class Machine
             .Select(c => ScreenChar(ram.Bytes[(RowAddress(ram, r) + c) & 0xFFFF])).ToArray()).TrimEnd()).ToList();
     }
 }
+
+/// <summary>Input a run gives its machine, which the machine that reads that kind takes (architecture review finding 10).</summary>
+public abstract record MachineInput;
+
+/// <summary>The NES's controllers: the buttons of pad 1 or 2 (0 or 1) in a frame (<see cref="NesBus.Buttons"/>).</summary>
+public sealed record NesPads(Func<long, int, byte> Buttons) : MachineInput;

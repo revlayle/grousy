@@ -450,7 +450,7 @@ public sealed class ProjectFileTests : TempFolderTest
             """);
         var result = Build(project);
         Assert.Same(Targets.Nes, result.Platform);
-        Assert.Equal(new Semantics.AddressRange(0x8000, 0xBFFF), result.BankWindow);
+        Assert.Equal(new Semantics.AddressRange(0x8000, 0xBFFF), result.Run.BankWindow);
     }
 
     [Fact]

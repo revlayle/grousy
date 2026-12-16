@@ -23,7 +23,7 @@ internal sealed class Run
     public int Interrupts => _loop.Interrupts;
 
     /// <summary>On the NES: the PPU's memory, OAM, frames and banks (<see cref="Tools.NesBus"/>); null elsewhere.</summary>
-    public Tools.NesBus? Nes => (_machine as NesMachine)?.Bus;
+    public Tools.NesBus? Nes => _machine.Chips<Tools.NesBus>();
 
     /// <summary>Array indexes and indexed match values outside their tables (M20). A run with any fails, unless checkIndexes is false.</summary>
     public IReadOnlyList<Tools.IndexError> IndexErrors { get; }
@@ -51,7 +51,7 @@ internal sealed class Run
         _machine = Machine.For(Result.Platform, Result);
         bool standIns = s.StandIns || _machine.StartupCallsRom;
         if (standIns) _machine.Start(Ram);
-        IBus bus = _machine.Load(Result, Ram, s.Buttons);
+        IBus bus = _machine.Load(Result, Ram, s.Buttons is { } buttons ? new NesPads(buttons) : null);
         s.Setup?.Invoke(Ram);
         if (s.Bus is not null) bus = s.Bus(bus);
         var irqSource = bus as IIrqSource;
