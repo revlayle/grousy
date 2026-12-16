@@ -317,7 +317,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 
     /// <summary>
     /// A label's place (<see cref="LabelPlace"/>, which Mesen's labels name): <c>ram</c>, the console's RAM, at its address;
-    /// <c>work</c>, the board's RAM, at its offset into that; <c>prg</c>, ROM, at its offset into PRG ROM; registers have none. With banks, the fixed bank is the last, and a label of a module in a
+    /// <c>work</c>, the board's RAM, at its offset into that; <c>prg</c>, ROM, at its offset into PRG ROM and in its 16 KB bank; registers have none. With banks, the fixed bank is the last, and a label of a module in a
     /// bank is in that module's bank. Tile data (in a chr area) has a PPU address, which is its offset into CHR ROM.
     /// </summary>
     public override Func<string, int, LabelPlace?>? LabelPlaces(IReadOnlyList<Module> banks)
@@ -331,11 +331,14 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             if (address < RamMirrorsEnd) return new LabelPlace("ram", address & Platform.RamEnd);
             if (Board.WorkRam is { } work && address >= work.First && address <= work.Last) return new LabelPlace("work", address - work.First);
             if (address < RomFirst) return null;
-            if (bankCount == 0) return address >= prgFirst ? new LabelPlace("prg", address - prgFirst) : null;
-            if (address >= Fixed.First) return new LabelPlace("prg", (bankCount - 1) * PrgBank + address - Fixed.First);
+            if (bankCount == 0) return address >= prgFirst ? Prg(address - prgFirst) : null;
+            if (address >= Fixed.First) return Prg((bankCount - 1) * PrgBank + address - Fixed.First);
             int dot = name.IndexOf('.');
-            return dot > 0 && moduleBanks.TryGetValue(name[..dot], out int bank) ? new LabelPlace("prg", bank * PrgBank + address - window!.Value.First) : null;
+            return dot > 0 && moduleBanks.TryGetValue(name[..dot], out int bank) ? Prg(bank * PrgBank + address - window!.Value.First) : null;
         };
+
+        // The bank is the 16 KB bank of PRG ROM the offset is in, as FCEUX numbers its label files (NROM-256's second half is bank 1).
+        static LabelPlace Prg(int offset) => new("prg", offset) { Bank = offset / PrgBank };
     }
 
     public override IEnumerable<string> ReportLines(RamPlan plan)

@@ -44,8 +44,10 @@ public sealed class CompileResult
     public required IReadOnlyDictionary<string, int> Symbols { get; init; }
     /// <summary>The label file's format: the platform's (<see cref="Platform.Labels"/>), or the one <see cref="CompileOptions.Labels"/> chose.</summary>
     public required LabelFormat LabelFormat { get; init; }
-    /// <summary>The label file, in <see cref="LabelFormat"/>.</summary>
+    /// <summary>The label file, in <see cref="LabelFormat"/>; for a format with a file per place, every file's text, one after another.</summary>
     public required string Labels { get; init; }
+    /// <summary>The label files, each with its name (<see cref="LabelFile.PathFor"/>): one, unless the format names a file per place (FCEUX's).</summary>
+    public IReadOnlyList<LabelFile> LabelFiles { get; init; } = [];
     public required string Report { get; init; }
     /// <summary>Every function, data item and the startup code, with the address it was placed at.</summary>
     public required IReadOnlyList<PlacedSection> Sections { get; init; }

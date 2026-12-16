@@ -11,10 +11,10 @@ namespace Grousy.Compiler.Tests;
 public sealed class LabelFormatTests : TempFolderTest
 {
     [Fact]
-    public void The_built_in_formats_are_the_four_files()
+    public void The_built_in_formats_are_the_five_files()
     {
-        Assert.Equal(["applewin", "mads", "mesen", "vice"], LabelFormat.BuiltIn.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal([".sym", ".lbl", ".mlb", ".vs"], LabelFormat.BuiltIn.Values.OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => f.Extension));
+        Assert.Equal(["applewin", "fceux", "mads", "mesen", "vice"], LabelFormat.BuiltIn.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal([".sym", "", ".lbl", ".mlb", ".vs"], LabelFormat.BuiltIn.Values.OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => f.Extension));
     }
 
     [Fact]
@@ -65,6 +65,10 @@ public sealed class LabelFormatTests : TempFolderTest
     [InlineData("""{ "extension": ".lbl" }""", "E0850")]
     [InlineData("""{ "extension": ".lbl", "line": "{address} {name}" }""", "E0851")]
     [InlineData("""{ "extension": ".lbl", "line": "{addr:X9} {name}" }""", "E0851")]
+    [InlineData("""{ "extension": ".lbl", "line": "{image} {name}" }""", "E0851")]
+    [InlineData("""{ "files": { "prg": "{image}.{name}.nl" }, "line": "{name}" }""", "E0851")]
+    [InlineData("""{ "line": "{name}" }""", "E0850")]
+    [InlineData("""{ "files": [], "line": "{name}" }""", "E0849")]
     public void Each_error_has_its_code(string json, string code)
     {
         var e = Assert.Throws<CompileError>(() => Read(json));
@@ -102,7 +106,24 @@ public sealed class LabelFormatTests : TempFolderTest
         Assert.Contains(lines, l => l.EndsWith("\tmain"));
 
         error = new StringWriter();
-        Assert.Equal(1, Grousy.Compiler.Tools.Cli.Run(["--target", "c64", "--labels", "fceux", source], new StringWriter(), error));
-        Assert.Equal("The C64 has no label format 'fceux'. Use applewin, mads, mesen, vice", error.ToString().Trim());
+        Assert.Equal(1, Grousy.Compiler.Tools.Cli.Run(["--target", "c64", "--labels", "nesasm", source], new StringWriter(), error));
+        Assert.Equal("The C64 has no label format 'nesasm'. Use applewin, fceux, mads, mesen, vice", error.ToString().Trim());
+    }
+
+    /// <summary>A format with a file per place writes each beside the program file, named after it (FCEUX's game.nes.0.nl).</summary>
+    [Fact]
+    public void Fceux_labels_are_written_beside_the_image_a_file_per_bank()
+    {
+        string source = Path.Combine(_dir.FullName, "game.grousy");
+        File.WriteAllText(source, "var x: u8\nfn main() { x = 1 }\n");
+        File.WriteAllText(Path.Combine(_dir.FullName, "grousy.json"), """{ "builds": { "game": { "target": "nes", "main": "game.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }""");
+        var (output, error) = (new StringWriter(), new StringWriter());
+        Assert.True(Grousy.Compiler.Tools.Cli.Run(["--target", "nes", "--labels", "fceux", source], output, error) == 0, error.ToString());
+        string folder = Path.Combine(_dir.FullName, "build", "game");
+        var names = Directory.GetFiles(folder, "*.nl").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
+        Assert.Contains("game.nes.ram.nl", names);
+        Assert.Contains(names, n => n is "game.nes.0.nl" or "game.nes.1.nl");
+        Assert.Contains(File.ReadAllLines(Path.Combine(folder, "game.nes.ram.nl")), l => l.EndsWith("#x#", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(folder, "game.mlb")));
     }
 }

@@ -17,6 +17,12 @@ memory it is in, not the CPU address: code and data by their place in the PRG RO
 works in every bank), variables in the NES's RAM or the cartridge's, tiles in CHR ROM. A module's
 names have `_` where Grousy writes a dot: `ship.move` is `ship_move`, `nes.scroll` is `nes_scroll`.
 
+**FCEUX instead.** `--labels fceux` writes FCEUX's labels in place of `game.mlb`: `game.nes.0.nl`,
+`game.nes.1.nl`, ... (one per 16 KB bank of PRG ROM, the bank in hex; on NROM-256 the half at $8000 is
+0, the half at $C000 is 1; on UxROM the fixed bank is the last) and `game.nes.ram.nl` (RAM, the
+cartridge's included). FCEUX's debugger loads them from beside the image by itself (Symbolic debug on),
+with the dots kept: `ship.move`.
+
 Settings are in `settings.json`, beside the program when Mesen runs in portable mode, otherwise in the
 user's folder (`Documents\Mesen2` on Windows, `~/.config/Mesen2` on Linux).
 

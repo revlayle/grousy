@@ -64,9 +64,10 @@ public static partial class Cli
             {
                 (outputPath, p => File.WriteAllBytes(p, result.File)),
                 (Path.ChangeExtension(outputPath, ".lst"), p => File.WriteAllText(p, result.Listing)),
-                (Path.ChangeExtension(outputPath, result.LabelFormat.Extension), p => File.WriteAllText(p, result.Labels)),
                 (Path.ChangeExtension(outputPath, ".lines"), p => File.WriteAllText(p, LineTable.Format(LineTable.Rows(result, Path.GetFileName(input))))),
             };
+            // The label files after the listing: one, or one per place for a format that names them (FCEUX's).
+            program.InsertRange(2, result.LabelFiles.Select(labels => (labels.PathFor(outputPath, result.LabelFormat), (Action<string>)(p => File.WriteAllText(p, labels.Text)))));
             // The overlays and the API module, which the text output names one by one.
             var extra = new List<(string Path, Action<string> Write)>();
             string directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;

@@ -330,7 +330,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"memory": { "program": [ "$1DFF..=$1001" ] }|""", "E0845", 0, 0)]
     [InlineData("""|"cpu": "z80"|""", "E0832", 0, 0)]
     [InlineData("""|"encoding": "ebcdic"|""", "E0832", 0, 0)]
-    [InlineData("""|"labels": "fceux"|""", "E0832", 0, 0)]
+    [InlineData("""|"labels": "nesasm"|""", "E0832", 0, 0)]
     [InlineData("""|"boards": [ "magicdesk" ]|""", "E0832", 0, 0)]
     [InlineData("""|"run": { "machine": "nes" }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "load": "disk" }|""", "E0832", 0, 0)]

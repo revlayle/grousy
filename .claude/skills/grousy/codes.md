@@ -837,10 +837,10 @@ message has one, follows the problem.
 | E0845 | The range "{}" ends before it starts. Write the lower address first |
 | E0846 | '{}' is {}, and it must be {}. Write {} there |
 | E0847 | A label format holds {}, and it must hold an object. Write an object with 'extension' and 'line' |
-| E0848 | A label format has no field '{}'. Use 'extension', 'header', 'line', 'places' or 'replace' |
+| E0848 | A label format has no field '{}'. Use 'extension', 'files', 'header', 'line', 'places' or 'replace' |
 | E0849 | '{}' is {}, and it must be {}. Write {} there |
-| E0850 | A label format gives its 'extension' and its 'line'. Add "extension": ".lbl" and "line": "{addr:X4} {name}" |
-| E0851 | The line has {}, which is not a label's field. Use {name}, {addr}, {offset} or {place}, with :X4 or :x4 for hex digits |
+| E0850 | A label format gives its 'line', and its 'extension' or its 'files'. Add "extension": ".lbl" and "line": "{addr:X4} {name}" |
+| E0851 | '{}' has {}, which is not one of its fields. Use {}, with :X4 or :x4 for hex digits |
 | E0852 | 'platforms' is {}, and it must be a list of package folders. Write it as [ "vendor/f256" ] |
 | E0853 | The package folder '{}' has no platform.json ({}). Give the package's folder, relative to the project file's |
 | E0854 | The package in '{}' is named '{}', a platform that ships with Grousy. Rename the package, and give its platform.json "name" the folder's new name |

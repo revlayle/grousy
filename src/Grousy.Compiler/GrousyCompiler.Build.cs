@@ -62,7 +62,7 @@ public static partial class GrousyCompiler
             var file = WriteFile(assembled);
             var (symbols, variables) = SymbolTables();
             // The emulators accept dots inside labels, so names stay as in the listing and cannot clash (util.bump, util_bump).
-            string labels = labelFormat.Write(symbols, Output.LabelPlaces(file.Banks));
+            var labelFiles = labelFormat.WriteFiles(symbols, Output.LabelPlaces(file.Banks));
             var (entries, apiName, apiModule) = InterfaceModule(binaryTable, assembled, file);
             var overlayFiles = OverlayFiles(assembled.Code);
             var code = assembled.Code;
@@ -78,7 +78,7 @@ public static partial class GrousyCompiler
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),
                 Listing = code.Listing,
                 Symbols = symbols,
-                Labels = labels, LabelFormat = labelFormat,
+                Labels = string.Concat(labelFiles.Select(f => f.Text)), LabelFiles = labelFiles, LabelFormat = labelFormat,
                 Report = Report(assembled, file, entries, overlayFiles),
                 Sections = code.Sections,
                 Areas = code.Areas,

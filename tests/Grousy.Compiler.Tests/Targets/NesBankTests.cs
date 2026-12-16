@@ -66,6 +66,27 @@ public class NesBankTests : TempFolderTest
         }
         """;
 
+    /// <summary>
+    /// FCEUX's labels (decision 2026-12-16, question 238 (h)): a file per 16 KB bank of PRG ROM, named with the bank in hex, and one
+    /// for the addresses below $8000; each label at its address as the CPU sees it while its bank is mapped.
+    /// </summary>
+    [Fact]
+    public void Fceux_labels_go_in_a_file_per_bank_and_one_for_ram()
+    {
+        var path = Write(TwoBanks);
+        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Targets.Nes, SourcePath = path, Build = TestTarget.Build(TwoBanks, Targets.Nes, Levels, path), Labels = LabelFormat.BuiltIn["fceux"] });
+        var files = r.LabelFiles.ToDictionary(f => f.Name!, f => f.Text.ReplaceLineEndings("\n"));
+        // level1 in bank 0, level2 and music in bank 1, the resident program in the fixed bank, the last.
+        Assert.Contains($"${r.Symbols["level1.run"]:X4}#level1.run#\n", files["{image}.0.nl"]);
+        Assert.Contains($"${r.Symbols["music.tune"]:X4}#music.tune#\n", files["{image}.1.nl"]);
+        Assert.DoesNotContain("level1.", files["{image}.1.nl"]);
+        string last = $"{{image}}.{r.File[4] - 1:X}.nl";
+        Assert.Contains($"${r.Symbols["main"]:X4}#main#\n", files[last]);
+        Assert.Contains($"${r.Symbols["level1.count"]:X4}#level1.count#\n", files["{image}.ram.nl"]);
+        Assert.DoesNotContain("#PPU", r.Labels);   // registers have no file
+        Assert.Equal(string.Concat(r.LabelFiles.Select(f => f.Text)), r.Labels);
+    }
+
     [Fact]
     public void Modules_in_two_banks_run_once_their_bank_is_selected()
     {

@@ -1,0 +1,9 @@
+// FCEUX's label files for the NES (.nl): one per 16 KB bank of PRG ROM, named with the bank in hex
+// (game.nes.0.nl, game.nes.1.nl, ...), and one for the addresses below $8000 (game.nes.ram.nl), the
+// console's RAM and the board's. Each line is "$address#name#comment", the address as the CPU sees
+// it while the bank is mapped. Tiles in CHR ROM and registers have no file, so their labels are left out.
+{
+  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "files": { "ram": "{image}.ram.nl", "work": "{image}.ram.nl", "prg": "{image}.{bank:X}.nl" },
+  "line": "${addr:X4}#{name}#"
+}
