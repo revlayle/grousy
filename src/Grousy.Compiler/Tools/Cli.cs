@@ -163,7 +163,7 @@ public static partial class Cli
     private static string OptionHelp(Command command, PlatformCatalog platforms)
     {
         string targets = Joined(platforms.All.Select(p => $"{p.Name} ({p.Description})"));
-        string screens = string.Join("; ", platforms.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp).OfType<string>());
+        string screens = string.Join("; ", platforms.All.Where(Machine.HasModel).Select(p => Machine.For(p).ScreenHelp).OfType<string>());
         const string indent = "                   ";
         var lines = new List<string>();
         foreach (var option in Options.Where(o => o.Commands[0] == command))
@@ -209,7 +209,7 @@ public static partial class Cli
     /// </summary>
     private static string RunModelHelp(PlatformCatalog platforms)
     {
-        var machines = platforms.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
+        var machines = platforms.All.Where(Machine.HasModel).Select(p => Machine.For(p)).ToList();
         string text =
             "grousy run <file.grousy> compiles the program and runs it in the built-in emulator until main returns, then prints the cycles taken and the registers. " +
             $"Memory is plain RAM (no {string.Join("; no ", machines.Select(m => m.UnmodelledChips).OfType<string>())}); a few ROM routines have stand-ins, which take no cycles, and other ROM calls stop the run. " +

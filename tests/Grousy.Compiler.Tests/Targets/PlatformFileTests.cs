@@ -43,7 +43,10 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Same(OutputFormat.Prg, c64.Format);
         Assert.Equal((".prg", ".prg"), (c64.FileExtension, c64.BinaryExtension));
         Assert.Equal("vice", c64.Labels.Name);
-        Assert.Equal("c64", c64.MachineName);
+        Assert.Null(c64.MachineName);
+        Assert.Equal((false, false), (c64.Run.LoadsFile, c64.Run.StartupCallsRom));
+        Assert.Equal((true, true), (Targets.Apple2.Run.LoadsFile, Targets.Apple2.Run.StartupCallsRom));
+        Assert.Equal("nes", Targets.Nes.MachineName);
         Assert.Null(c64.VariableRam);
 
         var atari = Targets.Atari;
@@ -107,7 +110,6 @@ public sealed class PlatformFileTests : TempFolderTest
         var p = Read(Valid.Replace("\"labels\": \"vice\"", """
             "labels": "vice",
             "run": {
-              "machine": "c64",
               "start": { "$1000..=$1002": "$AA", "$2000": [ "$01", "$02" ], "$3000": "$01" },
               "idle": { "$3000": "$05" },
               "help": { "screen": "$1E00 on the VIC-20", "idle": "nothing pressed", "unmodelled": "VIC" }
@@ -131,7 +133,7 @@ public sealed class PlatformFileTests : TempFolderTest
     public void The_run_section_gives_the_text_screen()
     {
         Platform WithScreen(string screen) => Read(Valid.Replace("\"labels\": \"vice\"", $$"""
-            "labels": "vice", "run": { "machine": "c64", "screen": {{screen}} }
+            "labels": "vice", "run": { "screen": {{screen}} }
             """));
         var ram = new Grousy.Cpu.Ram();
         "AB C".Select((c, i) => (c, i)).ToList().ForEach(x => ram.Bytes[0x1E00 + x.i] = (byte)(x.c == ' ' ? 0x20 : x.c - 'A' + 1));
@@ -178,7 +180,7 @@ public sealed class PlatformFileTests : TempFolderTest
 
     /// <summary>A package of <paramref name="run"/> as its run section, on the C64's machine.</summary>
     private Tools.Machine WithRun(string run) => Tools.Machine.For(Read(Valid.Replace("\"labels\": \"vice\"", $$"""
-        "labels": "vice", "run": { "machine": "c64", {{run}} }
+        "labels": "vice", "run": { {{run}} }
         """)));
 
     private static string Printed(Tools.Machine machine, Grousy.Cpu.Ram ram, params byte[] codes)
@@ -300,6 +302,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"labels": "fceux"|""", "E0832", 0, 0)]
     [InlineData("""|"boards": [ "magicdesk" ]|""", "E0832", 0, 0)]
     [InlineData("""|"run": { "machine": "vic20" }|""", "E0832", 0, 0)]
+    [InlineData("""|"run": { "load": "disk" }|""", "E0832", 0, 0)]
     [InlineData("""|"name": "VIC20"|""", "E0833", 0, 0)]
     [InlineData("""|"name": "vic"|""", "E0843", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1001..=$1DFF" ], "chr": [ "$0000..=$1FFF" ] }|""", "E0834", 0, 0)]

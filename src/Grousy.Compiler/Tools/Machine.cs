@@ -7,22 +7,27 @@ namespace Grousy.Compiler.Tools;
 /// <summary>
 /// What <c>grousy run</c> knows of one platform beyond the CPU (review code-quality-tools 1): memory as the
 /// machine starts, how a program file loads and the bus it runs on, what happens between instructions,
-/// stand-ins for a few ROM routines, and the text screen. Each platform names its machine
-/// (<see cref="Platform.MachineName"/>, in <see cref="For"/>'s table); the runners (<see cref="Runner"/>, the tests' run) have no test
-/// on the platform.
+/// stand-ins for a few ROM routines, and the text screen. A platform's package describes it in its run section
+/// (<see cref="RunSection"/>), from which this class makes the machine; a package whose machine has chips names it
+/// (<see cref="Platform.MachineName"/>, the NES's, in <see cref="For"/>'s table). The runners (<see cref="Runner"/>, the
+/// tests' run) have no test on the platform.
 /// </summary>
-internal abstract partial class Machine
+internal partial class Machine
 {
     /// <summary>The platform's machine, for a run of <paramref name="program"/> (whose overlay files the machine's disk holds).</summary>
     /// <exception cref="RunError">The platform has no model in <c>grousy run</c>.</exception>
     public static Machine For(Platform platform, CompileResult? program = null)
     {
-        if (platform.MachineName is not { } name || !Machines.TryGetValue(name, out var make))
+        if (!HasModel(platform))
             throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
-        var machine = make();
+        var machine = platform.MachineName is { } name ? Machines[name]() : new Machine();
         (machine._run, machine.Platform, machine.Overlays) = (platform.Run, platform, program?.Overlays ?? []);
         return machine;
     }
+
+    /// <summary>Whether <c>grousy run</c> models the platform: its package has a run section, or names a machine.</summary>
+    public static bool HasModel(Platform platform) =>
+        platform.MachineName is { } name ? Machines.ContainsKey(name) : !ReferenceEquals(platform.Run, RunSection.None);
 
     /// <summary>The platform's run section (<c>platform.json</c>).</summary>
     private RunSection _run = RunSection.None;
@@ -30,12 +35,9 @@ internal abstract partial class Machine
     /// <summary>The names <c>platform.json</c>'s <c>run.machine</c> may give.</summary>
     internal static IEnumerable<string> Names => Machines.Keys;
 
-    /// <summary>The machines by name (<see cref="Platform.MachineName"/>), each made from the platform and the build's overlay files.</summary>
+    /// <summary>The machines with chips, by name (<see cref="Platform.MachineName"/>); until the plug-in interface (P1 step 11), the NES's.</summary>
     private static readonly Dictionary<string, Func<Machine>> Machines = new()
     {
-        ["c64"] = () => new C64Machine(),
-        ["atari"] = () => new AtariMachine(),
-        ["apple2"] = () => new Apple2Machine(),
         ["nes"] = () => new NesMachine(),
     };
 
@@ -87,9 +89,9 @@ internal abstract partial class Machine
 
     /// <summary>
     /// The program's own startup code calls ROM routines (the Apple II's), so a run needs the stand-ins
-    /// even where a test leaves them out.
+    /// even where a test leaves them out (the run section's <c>startupCallsRom</c>).
     /// </summary>
-    public virtual bool StartupCallsRom => false;
+    public bool StartupCallsRom => _run.StartupCallsRom;
 
     /// <summary>
     /// Sets up memory as after the machine starts, before the program is loaded: the run section's <c>start</c>, then its
@@ -116,10 +118,14 @@ internal abstract partial class Machine
         return LoadFile(program, ram, buttons);
     }
 
-    /// <summary>See <see cref="Load"/>.</summary>
+    /// <summary>
+    /// See <see cref="Load"/>. With the run section's <c>load</c> "file", the whole file goes to the platform's load
+    /// address: the Apple II's system file is one block at $2000, which its startup code moves into place (spec 12.2).
+    /// </summary>
     protected virtual IBus LoadFile(CompileResult program, Ram ram, Func<long, int, byte>? buttons)
     {
-        ram.Load((ushort)program.LoadAddress, program.Image);
+        if (_run.LoadsFile) ram.Load((ushort)program.Platform.LoadAddress, program.File);
+        else ram.Load((ushort)program.LoadAddress, program.Image);
         return ram;
     }
 

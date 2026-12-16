@@ -2,7 +2,7 @@ namespace Grousy.Compiler;
 
 /// <summary>
 /// The Apple II's ROM routines and ProDOS's MLI entry, which the startup code calls (<see cref="ProDosSystemBuild"/>)
-/// and <c>grousy run</c> stands in for (<see cref="Tools.Apple2Machine"/>): one list of their addresses.
+/// and <c>grousy run</c> stands in for (the Apple II package's <c>run.routines</c>): one list of their addresses.
 /// </summary>
 internal static class Apple2Rom
 {

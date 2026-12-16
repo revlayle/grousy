@@ -42,7 +42,6 @@
   "file": { "writer": "prg", "extension": ".prg" },
   "labels": "vice",
   "run": {
-    "machine": "c64",
     "start": {
       "$0400..=$07E7": "$20",       // the screen, cleared
       "$D800..=$DBE7": "$0E",       // color RAM, light blue

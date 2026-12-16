@@ -129,6 +129,10 @@ public sealed record RunSection
     public RunConsole? Console { get; init; }
     /// <summary>The ROM routines, in the order the help lists them.</summary>
     public IReadOnlyList<RunRoutine> Routines { get; init; } = [];
+    /// <summary>The whole file loads at the platform's load address (<c>load</c> "file"), not the image at its own.</summary>
+    public bool LoadsFile { get; init; }
+    /// <summary>The program's startup code calls ROM routines (the Apple II's), so tests' runs need them too.</summary>
+    public bool StartupCallsRom { get; init; }
 }
 
 /// <summary>

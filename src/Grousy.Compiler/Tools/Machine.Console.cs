@@ -3,7 +3,7 @@ using Grousy.Cpu;
 
 namespace Grousy.Compiler.Tools;
 
-internal abstract partial class Machine
+internal partial class Machine
 {
     /// <summary>The run section's console, which the ROM's printing writes to: there when a routine prints (the package's reader checks it).</summary>
     private RunConsole Console => _run.Console!;

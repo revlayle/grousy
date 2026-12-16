@@ -46,7 +46,9 @@
       "additionalProperties": false,
       "description": "How grousy run models the machine.",
       "properties": {
-        "machine": { "type": "string", "description": "The machine grousy run models.", "examples": ["c64", "atari", "apple2", "nes"] },
+        "machine": { "type": "string", "description": "A machine with chips that grousy run models in C#, for a package whose run section cannot describe it.", "examples": ["nes"] },
+        "startupCallsRom": { "type": "boolean", "description": "The program's startup code calls ROM routines, so the compiler's tests run them even where a test leaves the routines out." },
+        "load": { "enum": ["image", "file"], "description": "How the program loads: the image at its load address (the default), or the whole file at the platform's load address." },
         "start": { "$ref": "#/$defs/bytes", "description": "Memory as the machine starts, before the program loads." },
         "idle": { "$ref": "#/$defs/bytes", "description": "The input registers and OS variables as nothing pressed, written after start." },
         "screen": {

@@ -25,7 +25,6 @@
   "file": { "writer": "xex", "extension": ".xex" },
   "labels": "mads",
   "run": {
-    "machine": "atari",
     "start": {
       "$BC40..=$BFFF": "$00",       // the screen, cleared
       "$58": [ "$40", "$BC" ],      // SAVMSC: the screen's address

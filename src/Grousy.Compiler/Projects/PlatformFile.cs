@@ -288,7 +288,9 @@ internal static partial class PlatformFile
                 else if (name == "screen") run = run with { Screen = Screen(item) };
                 else if (name == "console") run = run with { Console = Console(item) };
                 else if (name == "routines") run = run with { Routines = Routines(item) };
-                else throw NoField("run", pos, name, "'machine', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
+                else if (name == "load") run = run with { LoadsFile = Choice("run.load", item, LoadKinds) };
+                else if (name == "startupCallsRom") run = run with { StartupCallsRom = Bool("run.startupCallsRom", item) };
+                else throw NoField("run", pos, name, "'machine', 'load', 'startupCallsRom', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
             }
             if (run.Console is not null && run.Screen is null)
                 throw new CompileError(value.Fields.First(f => f.Name == "console").NamePos, "'run.console' prints to the text screen, and 'run' has no 'screen'.", "Add \"screen\" to 'run'", "E0869");
@@ -351,6 +353,9 @@ internal static partial class PlatformFile
 
         private static CompileError Missing(string field, SourcePos pos, string missing) =>
             new(pos, $"'{field}' needs '{missing}'.", $"Add \"{missing}\"", "E0874");
+
+        /// <summary><c>run.load</c>: the image at its load address, or the whole file at the platform's.</summary>
+        private static readonly Dictionary<string, bool> LoadKinds = new() { ["image"] = false, ["file"] = true };
 
         /// <summary>The names of <c>run.console.controls</c>' actions.</summary>
         private static readonly Dictionary<string, ConsoleControl> Controls = Enum.GetValues<ConsoleControl>()

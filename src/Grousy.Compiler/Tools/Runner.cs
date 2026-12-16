@@ -97,8 +97,8 @@ internal sealed class RunTimes(Profile profile, Runner.CallTimes calls, int main
 /// limit: <c>grousy run</c> and <c>grousy bench</c>. Memory is plain RAM: the chips (the C64's VIC-II, SID
 /// and CIAs, the Atari's ANTIC, GTIA, POKEY and PIA) are not emulated, so their registers read back
 /// what was written. Memory and registers start as <see cref="StartState"/> sets them, not zero; the
-/// text screen starts blank. A few ROM routines have stand-ins that take no cycles (<see cref="C64Machine"/>,
-/// <see cref="AtariMachine"/>); text they print goes to the screen and to <see cref="RunResult.Output"/>.
+/// text screen starts blank. A few ROM routines have stand-ins that take no cycles (<see cref="RomRoutines"/>,
+/// named in each package's run section); text they print goes to the screen and to <see cref="RunResult.Output"/>.
 /// Reaching any other ROM address stops the run. Array indexes and <c>indexed match</c> values are
 /// checked (<see cref="IndexChecker"/>); a match value outside its span stops the run, since its jump
 /// goes to an address no one chose.

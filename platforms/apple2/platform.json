@@ -27,7 +27,8 @@
   "plain": { "writer": "raw", "extension": ".bin" },
   "labels": "applewin",
   "run": {
-    "machine": "apple2",
+    "load": "file",                 // the system file at $2000, which its startup code moves into place
+    "startupCallsRom": true,        // SETNORM, INIT, SETVID, SETKBD and HOME
     "start": {
       "$20": [ "$00", "$28", "$00", "$18" ],   // WNDLFT, WNDWDTH, WNDTOP, WNDBTM: the whole screen
       "$0400..=$0477": "$A0",       // text page 1, cleared: rows 0, 8 and 16
