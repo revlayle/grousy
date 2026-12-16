@@ -68,6 +68,67 @@
             }
           }
         },
+        "console": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cursor", "blank"],
+          "description": "The text console that the ROM's printing writes to, on the screen. A printed code is masked, then is a control or stores a screen code at the cursor; other codes do nothing.",
+          "properties": {
+            "cursor": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["row", "column"],
+              "description": "The bytes that hold the cursor.",
+              "properties": {
+                "row": { "$ref": "#/$defs/address" },
+                "column": { "$ref": "#/$defs/address" },
+                "columnHigh": { "$ref": "#/$defs/address", "description": "A byte set to 0 with the column (the Atari's COLCRS is two bytes)." },
+                "line": { "$ref": "#/$defs/address", "description": "Two bytes that point to the cursor's row, which characters are stored through (the Apple II's BASL)." }
+              }
+            },
+            "window": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The bytes that hold the window that lines wrap and scroll in; an edge without a byte is the screen's.",
+              "not": { "required": ["right", "width"] },
+              "properties": {
+                "left": { "$ref": "#/$defs/address" },
+                "right": { "$ref": "#/$defs/address", "description": "The right column, inclusive." },
+                "width": { "$ref": "#/$defs/address", "description": "The width from column 0, instead of 'right'." },
+                "top": { "$ref": "#/$defs/address" },
+                "bottom": { "$ref": "#/$defs/address", "description": "The row below the window." }
+              }
+            },
+            "rowsWrap": { "type": "boolean", "description": "Up from the top row goes to the bottom row, and down from the bottom to the top." },
+            "blank": { "$ref": "#/$defs/byte", "description": "The screen code that clearing and scrolling write." },
+            "mask": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["address", "from"],
+              "description": "Codes from 'from' on are ANDed with the byte at 'address' (the Apple II's INVFLG).",
+              "properties": { "address": { "$ref": "#/$defs/address" }, "from": { "$ref": "#/$defs/byte" } }
+            },
+            "color": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from", "to"],
+              "description": "Each character also writes the byte at 'from' to color memory at 'to', a byte per cell.",
+              "properties": { "from": { "$ref": "#/$defs/address" }, "to": { "$ref": "#/$defs/address" } }
+            },
+            "controls": {
+              "type": "object",
+              "description": "From a code to what it does.",
+              "propertyNames": { "$ref": "#/$defs/byte" },
+              "additionalProperties": { "enum": ["newLine", "lineFeed", "clear", "home", "up", "down", "left", "right", "erase", "back"] }
+            },
+            "codes": {
+              "type": "object",
+              "description": "From a code, or a range of codes, to the screen code it stores (the first of the range's).",
+              "propertyNames": { "pattern": "^\\$[0-9A-Fa-f]{1,2}(\\.\\.=\\$[0-9A-Fa-f]{1,2})?$" },
+              "additionalProperties": { "$ref": "#/$defs/byte" }
+            }
+          }
+        },
         "help": {
           "type": "object",
           "additionalProperties": false,

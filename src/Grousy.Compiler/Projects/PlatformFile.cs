@@ -286,9 +286,116 @@ internal static partial class PlatformFile
                 else if (name == "idle") run = run with { Idle = Bytes("run.idle", item) };
                 else if (name == "help") run = RunHelp(item, run);
                 else if (name == "screen") run = run with { Screen = Screen(item) };
-                else throw NoField("run", pos, name, "'machine', 'start', 'idle', 'screen' or 'help'");
+                else if (name == "console") run = run with { Console = Console(item) };
+                else throw NoField("run", pos, name, "'machine', 'start', 'idle', 'screen', 'console' or 'help'");
             }
+            if (run.Console is not null && run.Screen is null)
+                throw new CompileError(value.Fields.First(f => f.Name == "console").NamePos, "'run.console' prints to the text screen, and 'run' has no 'screen'.", "Add \"screen\" to 'run'", "E0869");
             return (machine, run);
+        }
+
+        /// <summary>The names of <c>run.console.controls</c>' actions.</summary>
+        private static readonly Dictionary<string, ConsoleControl> Controls = Enum.GetValues<ConsoleControl>()
+            .ToDictionary(c => char.ToLowerInvariant(c.ToString()[0]) + c.ToString()[1..]);
+
+        /// <summary>
+        /// The text console (<see cref="RunConsole"/>): <c>cursor</c> (<c>row</c>, <c>column</c>, <c>columnHigh</c>,
+        /// <c>line</c>), <c>window</c> (<c>left</c>, <c>right</c> or <c>width</c>, <c>top</c>, <c>bottom</c>),
+        /// <c>rowsWrap</c>, <c>blank</c>, <c>mask</c> (<c>address</c>, <c>from</c>), <c>color</c> (<c>from</c>, <c>to</c>),
+        /// <c>controls</c> (a code to an action) and <c>codes</c> (a code or a range of codes to the first screen code).
+        /// </summary>
+        private static RunConsole Console(JsonValue value)
+        {
+            Expect("run.console", value, JsonKind.Object, "an object");
+            Dictionary<string, int> cursor = [], window = [];
+            bool rowsWrap = false;
+            byte? blank = null;
+            (int, int)? mask = null, color = null;
+            var controls = new Dictionary<int, ConsoleControl>();
+            var codes = Enumerable.Repeat(-1, 256).ToArray();
+            void Taken(int code, SourcePos pos)
+            {
+                if (codes[code] >= 0 || controls.ContainsKey(code))
+                    throw new CompileError(pos, $"'run.console' gives code ${code:X2} twice.", "Remove one of them", "E0870");
+            }
+            foreach (var (name, pos, item) in value.Fields)
+            {
+                switch (name)
+                {
+                    case "cursor": cursor = Addresses("run.console.cursor", item, ["row", "column", "columnHigh", "line"], ["row", "column"]); break;
+                    case "window":
+                        window = Addresses("run.console.window", item, ["left", "right", "width", "top", "bottom"], []);
+                        if (window.ContainsKey("right") && window.ContainsKey("width"))
+                            throw new CompileError(item.Pos, "'run.console.window' gives its right edge twice, as 'right' and as 'width'.", "Remove one of them", "E0871");
+                        break;
+                    case "rowsWrap": rowsWrap = Bool("run.console.rowsWrap", item); break;
+                    case "blank": blank = Byte(item); break;
+                    case "mask":
+                    {
+                        var m = Addresses("run.console.mask", item, ["address", "from"], ["address", "from"]);
+                        mask = (m["address"], m["from"]);
+                        break;
+                    }
+                    case "color":
+                    {
+                        var c = Addresses("run.console.color", item, ["from", "to"], ["from", "to"]);
+                        color = (c["from"], c["to"]);
+                        break;
+                    }
+                    case "controls":
+                        Expect("run.console.controls", item, JsonKind.Object, "an object from codes to actions");
+                        foreach (var (code, codePos, action) in item.Fields)
+                        {
+                            int c = Byte(new JsonValue(JsonKind.String, codePos) { Text = code });
+                            Taken(c, codePos);
+                            controls[c] = Choice("run.console.controls action", action, Controls);
+                        }
+                        break;
+                    case "codes":
+                        Expect("run.console.codes", item, JsonKind.Object, "an object from codes to screen codes");
+                        foreach (var (place, codePos, first) in item.Fields)
+                        {
+                            var key = new JsonValue(JsonKind.String, codePos) { Text = place };
+                            var (from, to) = RangePattern().IsMatch(place) ? Range(key) : (Byte(key), Byte(key));
+                            if (to > 0xFF) Byte(new JsonValue(JsonKind.String, codePos) { Text = $"${to:X}" });
+                            int screen = Byte(first);
+                            if (screen + to - from > 0xFF)
+                                throw new CompileError(first.Pos, $"The screen codes for \"{place}\" go past $FF: {to - from + 1} from ${screen:X2}.", "Write a lower first screen code, or a shorter range", "E0873");
+                            for (int c = from; c <= to; c++)
+                            {
+                                Taken(c, codePos);
+                                codes[c] = screen + c - from;
+                            }
+                        }
+                        break;
+                    default: throw NoField("run.console", pos, name, "'cursor', 'window', 'rowsWrap', 'blank', 'mask', 'color', 'controls' or 'codes'");
+                }
+            }
+            if (cursor.Count == 0 || blank is null)
+                throw new CompileError(value.Pos, "'run.console' gives the cursor's bytes and the blank screen code.", "Add \"cursor\" and \"blank\"", "E0872");
+            return new RunConsole
+            {
+                Row = cursor["row"], Column = cursor["column"], ColumnHigh = Get(cursor, "columnHigh"), Line = Get(cursor, "line"),
+                Left = Get(window, "left"), Right = Get(window, "right"), Width = Get(window, "width"), Top = Get(window, "top"), Bottom = Get(window, "bottom"),
+                RowsWrap = rowsWrap, Blank = blank.Value, Mask = mask, Color = color, Controls = controls, Codes = codes,
+            };
+
+            static int? Get(Dictionary<string, int> fields, string name) => fields.TryGetValue(name, out var v) ? v : null;
+        }
+
+        /// <summary>An object of <paramref name="names"/>, each an address; <paramref name="required"/> must be there.</summary>
+        private static Dictionary<string, int> Addresses(string field, JsonValue value, string[] names, string[] required)
+        {
+            Expect(field, value, JsonKind.Object, "an object");
+            var found = new Dictionary<string, int>();
+            foreach (var (name, pos, item) in value.Fields)
+            {
+                if (!names.Contains(name)) throw NoField(field, pos, name, List(names));
+                found[name] = Address($"{field}.{name}", item);
+            }
+            if (required.FirstOrDefault(r => !found.ContainsKey(r)) is { } missing)
+                throw new CompileError(value.Pos, $"'{field}' gives '{string.Join("' and '", required)}', and '{missing}' is missing.", $"Add \"{missing}\"", "E0874");
+            return found;
         }
 
         /// <summary>

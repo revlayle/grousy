@@ -60,6 +60,19 @@
         "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
       }
     },
+    "console": {                    // CHROUT in the upper-case set
+      "cursor": { "row": "$D6", "column": "$D3" },  // TBLX, PNTR
+      "blank": "$20",
+      "color": { "from": "$0286", "to": "$D800" },  // COLOR into color RAM
+      "controls": {
+        "$0D": "newLine", "$93": "clear", "$13": "home",
+        "$11": "down", "$91": "up", "$1D": "right", "$9D": "left"
+      },
+      "codes": {                    // PETSCII to screen codes; others do nothing
+        "$20..=$3F": "$20", "$40..=$5F": "$00", "$60..=$7F": "$40",
+        "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
+      }
+    },
     "help": {
       "screen": "$0400 on the C64",
       "idle": "the C64's $DC00 and $DC01 are $FF",

@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tools;
 /// (<see cref="Platform.MachineName"/>, in <see cref="For"/>'s table); the runners (<see cref="Runner"/>, the tests' run) have no test
 /// on the platform.
 /// </summary>
-internal abstract class Machine
+internal abstract partial class Machine
 {
     /// <summary>The platform's machine, for a run of <paramref name="program"/> (whose overlay files the machine's disk holds).</summary>
     /// <exception cref="RunError">The platform has no model in <c>grousy run</c>.</exception>

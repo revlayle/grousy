@@ -176,6 +176,95 @@ public sealed class PlatformFileTests : TempFolderTest
             Assert.Equal(Enumerable.Range(0, 256).Select(chars), platform.Run.Screen!.Chars);
     }
 
+    /// <summary>A package of <paramref name="run"/> as its run section, on the C64's machine.</summary>
+    private Tools.Machine WithRun(string run) => Tools.Machine.For(Read(Valid.Replace("\"labels\": \"vice\"", $$"""
+        "labels": "vice", "run": { "machine": "c64", {{run}} }
+        """)));
+
+    private static string Printed(Tools.Machine machine, Grousy.Cpu.Ram ram, params byte[] codes)
+    {
+        var output = new System.Text.StringBuilder();
+        foreach (var code in codes) machine.Print(code, ram, output);
+        return output.ToString();
+    }
+
+    /// <summary>
+    /// The run section's text console (P1 step 10), as a VIC-20's: characters stored at the cursor's bytes with their
+    /// color, a new line that scrolls at the bottom, a cursor move that stops at the edge, a clear, and codes the package
+    /// does not map, which do nothing.
+    /// </summary>
+    [Fact]
+    public void The_run_section_gives_the_text_console()
+    {
+        var machine = WithRun("""
+            "screen": { "address": "$1E00", "columns": 22, "rows": 2, "chars": { "$01": "ABC", "$20": " " } },
+            "console": {
+              "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "color": { "from": "$0286", "to": "$9600" },
+              "controls": { "$0D": "newLine", "$93": "clear", "$91": "up" },
+              "codes": { "$41..=$5A": "$01", "$20": "$20" }
+            }
+            """);
+        var ram = new Grousy.Cpu.Ram();
+        ram.Bytes[0x0286] = 5;
+        Assert.Equal("AB", Printed(machine, ram, 0x93, 0x41, 0x42));
+        Assert.Equal([1, 2, 0x20], ram.Bytes[0x1E00..0x1E03]);
+        Assert.Equal([5, 5, 0], ram.Bytes[0x9600..0x9603]);
+        Assert.Equal((0, 2), (ram.Bytes[0xD6], ram.Bytes[0xD3]));
+
+        Assert.Equal("\nC\n", Printed(machine, ram, 0x0D, 0x43, 0x0D, 0x07));   // $07 does nothing
+        Assert.Equal(["C", ""], machine.ScreenText(ram));                        // "AB" scrolled off
+        Assert.Equal((1, 0), (ram.Bytes[0xD6], ram.Bytes[0xD3]));
+        Assert.Equal("", Printed(machine, ram, 0x91, 0x91));
+        Assert.Equal((0, 0), (ram.Bytes[0xD6], ram.Bytes[0xD3]));
+
+        Printed(machine, ram, 0x93);
+        Assert.Equal(["", ""], machine.ScreenText(ram));
+    }
+
+    /// <summary>
+    /// The console's window, its rows that wrap, its mask, its line pointer and the column's high byte (the Atari's and
+    /// the Apple II's kinds): a masked code stored through the line, a line that wraps at the right margin to the left
+    /// one, a backspace that goes back to the row above, an erase, and up from the top row to the bottom one.
+    /// </summary>
+    [Fact]
+    public void The_console_has_a_window_a_mask_and_a_line_pointer()
+    {
+        var machine = WithRun("""
+            "screen": { "address": "$1E00", "columns": 4, "rows": 3 },
+            "console": {
+              "cursor": { "row": "$10", "column": "$11", "columnHigh": "$12", "line": "$14" },
+              "window": { "left": "$20", "right": "$21", "top": "$22", "bottom": "$23" },
+              "rowsWrap": true, "blank": "$00", "mask": { "address": "$30", "from": "$80" },
+              "controls": { "$1C": "up", "$7E": "erase", "$08": "back" },
+              "codes": { "$20..=$7D": "$20", "$80..=$FF": "$80" }
+            }
+            """);
+        var ram = new Grousy.Cpu.Ram();
+        (ram.Bytes[0x20], ram.Bytes[0x21], ram.Bytes[0x22], ram.Bytes[0x23]) = (1, 2, 0, 3);
+        (ram.Bytes[0x11], ram.Bytes[0x12], ram.Bytes[0x15], ram.Bytes[0x30]) = (1, 9, 0x1E, 0x7F);
+        Printed(machine, ram, 0xC1, 0x42);
+        Assert.Equal([0, 0x41, 0x42, 0], ram.Bytes[0x1E00..0x1E04]);
+        Assert.Equal([1, 1, 0, 0, 0x04, 0x1E], ram.Bytes[0x10..0x16]);   // row 1 at the left margin; the line at $1E04
+
+        Printed(machine, ram, 0x08);
+        Assert.Equal((0, 2), (ram.Bytes[0x10], ram.Bytes[0x11]));        // the right margin of the row above
+        Printed(machine, ram, 0x7E);
+        Assert.Equal([0, 0, 0x42, 0], ram.Bytes[0x1E00..0x1E04]);
+        Printed(machine, ram, 0x1C);
+        Assert.Equal((2, 1), (ram.Bytes[0x10], ram.Bytes[0x11]));
+    }
+
+    /// <summary>A platform whose package gives no console stops a run that prints.</summary>
+    [Fact]
+    public void Printing_without_a_console_stops_the_run()
+    {
+        var machine = WithRun("""
+            "screen": { "address": "$1E00", "columns": 22, "rows": 23 }
+            """);
+        var e = Assert.Throws<Tools.RunError>(() => Printed(machine, new Grousy.Cpu.Ram(), 0x41));
+        Assert.Equal("E0875", e.Parts.Code);
+    }
+
     /// <summary>Each error of platform.json, with its code and the place it names (a field's value, or its name).</summary>
     [Theory]
     [InlineData("[]", "E0826", 1, 1)]
@@ -215,6 +304,15 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 2, "rowAddresses": [ "$1E00" ] } }|""", "E0867", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 0, "rows": 23 } }|""", "E0868", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22.5, "rows": 23 } }|""", "E0868", 0, 0)]
+    [InlineData("""|"run": { "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20" } }|""", "E0869", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "controls": { "$41": "newLine" }, "codes": { "$40..=$5F": "$00" } } }|""", "E0870", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "window": { "right": "$21", "width": "$22" } } }|""", "E0871", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" } } }|""", "E0872", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "codes": { "$00..=$1F": "$F0" } } }|""", "E0873", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6" }, "blank": "$20" } }|""", "E0874", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "controls": { "$07": "beep" } } }|""", "E0832", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "font": 1 } }|""", "E0841", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "codes": { "$20..=$100": "$20" } } }|""", "E0837", 0, 0)]
     public void Each_error_has_its_code(string text, string code, int line, int column)
     {
         // "|field: value|" replaces that field of the valid description, or adds it.

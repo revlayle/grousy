@@ -51,6 +51,20 @@
         "$FC": "|"
       }
     },
+    "console": {                    // the screen editor, IOCB 0
+      "cursor": { "row": "$54", "column": "$55", "columnHigh": "$56" },   // ROWCRS, COLCRS
+      "window": { "left": "$52", "right": "$53" },  // LMARGN, RMARGN
+      "rowsWrap": true,
+      "blank": "$00",
+      "controls": {
+        "$9B": "newLine", "$7D": "clear", "$1C": "up", "$1D": "down",
+        "$1E": "left", "$1F": "right", "$7E": "erase"
+      },
+      "codes": {                    // ATASCII to internal codes; others do nothing
+        "$00..=$1B": "$40", "$20..=$5F": "$00", "$60..=$7C": "$60",
+        "$80..=$9A": "$C0", "$A0..=$DF": "$80", "$E0..=$FC": "$E0"
+      }
+    },
     "help": {
       "screen": "SAVMSC on the Atari",
       "idle": "the Atari's CH ($2FC) is $FF, STICK0-3 $0F, STRIG0-3 1 and CONSOL 7",

@@ -21,11 +21,8 @@ namespace Grousy.Compiler.Tools;
 /// </summary>
 internal sealed class Apple2Machine(OverlayDisk disk) : Machine
 {
-    public const int ScreenAddress = 0x0400, Columns = 40, Rows = 24;
-    private const int Wndlft = 0x20, Wndwdth = 0x21, Wndtop = 0x22, Wndbtm = 0x23, Ch = 0x24, Cv = 0x25, Basl = 0x28, Invflg = 0x32, Csw = 0x36, Ksw = 0x38;
-    private const byte Blank = 0xA0;
-    /// <summary>The control codes COUT1 acts on.</summary>
-    private const byte Return = 0x8D, Linefeed = 0x8A, Backspace = 0x88;
+    private const int Columns = 40, Rows = 24;
+    private const int Wndlft = 0x20, Wndwdth = 0x21, Wndtop = 0x22, Wndbtm = 0x23, Invflg = 0x32, Csw = 0x36, Ksw = 0x38;
 
     /// <summary>The startup code calls SETNORM, INIT, SETVID, SETKBD, HOME and the MLI's GET_PREFIX.</summary>
     public override bool StartupCallsRom => true;
@@ -42,14 +39,9 @@ internal sealed class Apple2Machine(OverlayDisk disk) : Machine
     protected override IReadOnlyList<StandIn> Routines =>
     [
         new(Apple2Rom.Cout, "COUT", (cpu, ram, output) => { Print(cpu.A, ram, output); return null; }),
-        new(Apple2Rom.Home, "HOME", (_, ram, _) =>
-        {
-            Window(ram).Clear();
-            Cursor(ram, ram.Bytes[Wndtop], 0);
-            return null;
-        }),
+        new(Apple2Rom.Home, "HOME", (_, ram, _) => { ClearConsole(ram); return null; }),
         new(Apple2Rom.SetNorm, "SETNORM", (cpu, ram, _) => { ram.Bytes[Invflg] = 0xFF; cpu.Y = 0xFF; return null; }),
-        new(Apple2Rom.Init, "INIT", (_, ram, _) => { SetWindow(ram); Cursor(ram, Rows - 1, 0); return null; }),
+        new(Apple2Rom.Init, "INIT", (_, ram, _) => { SetWindow(ram); MoveCursor(ram, Rows - 1, 0); return null; }),
         new(Apple2Rom.SetVid, "SETVID", (_, ram, _) => { (ram.Bytes[Csw], ram.Bytes[Csw + 1]) = (0xF0, 0xFD); return null; }),
         new(Apple2Rom.SetKbd, "SETKBD", (_, ram, _) => { (ram.Bytes[Ksw], ram.Bytes[Ksw + 1]) = (0x1B, 0xFD); return null; }),
         new(Apple2Rom.Mli, "MLI", Mli, "for QUIT, CLOSE, GET_PREFIX, SET_PREFIX, and for reading the build's overlay files"),
@@ -63,17 +55,6 @@ internal sealed class Apple2Machine(OverlayDisk disk) : Machine
     private const int MaxOpen = 8;
     /// <summary>GET_FILE_INFO's access byte (destroy, rename, write and read enabled) and file type (BIN).</summary>
     private const int FullAccess = 0xC3, BinFile = 0x06;
-
-    /// <summary>The address of text page 1's row <paramref name="row"/>.</summary>
-    public static int Row(int row) => ScreenAddress + 128 * (row % 8) + 40 * (row / 8);
-
-    /// <summary>The text window (WNDTOP, WNDBTM, WNDWDTH) that COUT1 and HOME work in.</summary>
-    private static TextScreen Window(Ram ram) => new(ram, Row, Columns, Rows, Blank)
-    {
-        Top = ram.Bytes[Wndtop],
-        Bottom = Math.Min((int)ram.Bytes[Wndbtm], Rows),
-        Right = Math.Min((int)ram.Bytes[Wndwdth], Columns) - 1,
-    };
 
     /// <summary>The MLI: QUIT, the prefix calls, and reading the build's overlay files.</summary>
     private string? Mli(Cpu6502 cpu, Ram ram, StringBuilder output)
@@ -96,39 +77,6 @@ internal sealed class Apple2Machine(OverlayDisk disk) : Machine
         cpu.Z = error == 0;
         cpu.N = error >= 0x80;
         return null;
-    }
-
-    /// <summary>COUT1: the character at the cursor, through INVFLG; return, line feed and backspace.</summary>
-    private void Print(byte code, Ram ram, StringBuilder output)
-    {
-        var screen = Window(ram);
-        (screen.Row, screen.Column) = (Math.Min((int)ram.Bytes[Cv], screen.Bottom - 1), ram.Bytes[Ch]);
-        if (code >= 0xA0) code &= ram.Bytes[Invflg];
-        if (code is >= 0x80 and < 0xA0)
-        {
-            switch (code)
-            {
-                case Return: output.Append('\n'); screen.NewLine(); break;
-                case Linefeed: screen.LineFeed(); break;
-                case Backspace:
-                    if (screen.Column > 0) screen.Column--;
-                    else
-                    {
-                        screen.Column = screen.Right;
-                        if (screen.Row > screen.Top) screen.Row--;
-                    }
-                    break;
-            }
-        }
-        else
-        {
-            output.Append(ScreenChar(code));
-            // Through BASL, as COUT1 stores it, which a program may have moved from CV's row.
-            int basl = ram.Bytes[Basl] | ram.Bytes[Basl + 1] << 8;
-            ram.Bytes[(basl + screen.Column) & 0xFFFF] = code;
-            screen.Advance();
-        }
-        Cursor(ram, screen.Row, screen.Column);
     }
 
     /// <summary>The MLI call <paramref name="command"/> with its parameter list at <paramref name="list"/>: its error code, 0 for success, or null when it has no stand-in.</summary>
@@ -206,14 +154,5 @@ internal sealed class Apple2Machine(OverlayDisk disk) : Machine
         ram.Bytes[Wndwdth] = Columns;
         ram.Bytes[Wndtop] = 0;
         ram.Bytes[Wndbtm] = Rows;
-    }
-
-    /// <summary>Sets CV and CH, and BASL to the row's address, as VTAB does.</summary>
-    private static void Cursor(Ram ram, int row, int column)
-    {
-        ram.Bytes[Cv] = (byte)row;
-        ram.Bytes[Ch] = (byte)column;
-        int address = Row(row);
-        (ram.Bytes[Basl], ram.Bytes[Basl + 1]) = ((byte)address, (byte)(address >> 8));
     }
 }

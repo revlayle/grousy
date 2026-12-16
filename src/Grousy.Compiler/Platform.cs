@@ -125,6 +125,66 @@ public sealed record RunSection
     public string? IdleHelp { get; init; }
     /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null.</summary>
     public string? Unmodelled { get; init; }
+    /// <summary>The text console that the ROM's printing writes to, on <see cref="Screen"/>, or null.</summary>
+    public RunConsole? Console { get; init; }
+}
+
+/// <summary>
+/// The text console of <c>platform.json</c>'s <c>run.console</c> (field names provisional, question 238 (j)): the bytes
+/// that hold the cursor, the window that lines wrap and scroll in, the control codes, and the screen code each printed
+/// code stores. A printed code is masked first (<see cref="Mask"/>), then is a control or stores a screen code; other
+/// codes do nothing. Addresses are of the bytes; a window's edge without a byte is the screen's.
+/// </summary>
+public sealed record RunConsole
+{
+    /// <summary>The cursor's row and column.</summary>
+    public required int Row { get; init; }
+    public required int Column { get; init; }
+    /// <summary>A byte set to 0 with the column (the Atari's COLCRS is two bytes).</summary>
+    public int? ColumnHigh { get; init; }
+    /// <summary>Two bytes that point to the cursor's row, which characters are stored through (the Apple II's BASL).</summary>
+    public int? Line { get; init; }
+    /// <summary>The window's left column and right column (inclusive), or its width from column 0.</summary>
+    public int? Left { get; init; }
+    public int? Right { get; init; }
+    public int? Width { get; init; }
+    /// <summary>The window's top row and the row below its bottom.</summary>
+    public int? Top { get; init; }
+    public int? Bottom { get; init; }
+    /// <summary>Up from the window's top row goes to its bottom row, and down from the bottom to the top (the Atari's).</summary>
+    public bool RowsWrap { get; init; }
+    /// <summary>The screen code that clearing and scrolling write.</summary>
+    public byte Blank { get; init; }
+    /// <summary>Codes from <c>From</c> on are ANDed with the byte at <c>Address</c> (the Apple II's INVFLG).</summary>
+    public (int Address, int From)? Mask { get; init; }
+    /// <summary>Each character also writes the byte at <c>From</c> to color memory at <c>To</c>, a byte per cell (the C64's).</summary>
+    public (int From, int To)? Color { get; init; }
+    public required IReadOnlyDictionary<int, ConsoleControl> Controls { get; init; }
+    /// <summary>The screen code each of the 256 codes stores, or -1.</summary>
+    public required int[] Codes { get; init; }
+}
+
+/// <summary>What a control code does to the console's cursor and window.</summary>
+public enum ConsoleControl
+{
+    /// <summary>The left edge of the next line (scrolling at the bottom), and a new line in the run's output.</summary>
+    NewLine,
+    /// <summary>The next line, the column unchanged (scrolling at the bottom).</summary>
+    LineFeed,
+    /// <summary>Blanks the window and puts the cursor at its top left.</summary>
+    Clear,
+    /// <summary>The cursor to the window's top left.</summary>
+    Home,
+    /// <summary>A row up or down, stopping at the window's edge or wrapping (<see cref="RunConsole.RowsWrap"/>).</summary>
+    Up,
+    Down,
+    /// <summary>A column left or right, stopping at the window's edge.</summary>
+    Left,
+    Right,
+    /// <summary>A column left (stopping at the edge), then blanks the cell there (the Atari's backspace).</summary>
+    Erase,
+    /// <summary>A column left; from the left edge, the right edge of the row above (the Apple II's backspace).</summary>
+    Back,
 }
 
 /// <summary>

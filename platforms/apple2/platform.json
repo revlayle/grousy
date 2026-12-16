@@ -58,6 +58,14 @@
         "$A0": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
       }
     },
+    "console": {                    // COUT1
+      "cursor": { "row": "$25", "column": "$24", "line": "$28" },   // CV, CH, BASL
+      "window": { "top": "$22", "bottom": "$23", "width": "$21" },  // WNDTOP, WNDBTM, WNDWDTH
+      "blank": "$A0",
+      "mask": { "address": "$32", "from": "$A0" },  // INVFLG
+      "controls": { "$8D": "newLine", "$8A": "lineFeed", "$88": "back" },
+      "codes": { "$00..=$7F": "$00", "$A0..=$FF": "$A0" }   // stored as they are; $80-$9F do nothing else
+    },
     "help": {
       "screen": "$0400 on the Apple II",
       "idle": "the Apple II's $C000 and $C061-$C063 are 0"

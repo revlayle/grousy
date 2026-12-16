@@ -18,8 +18,6 @@ namespace Grousy.Compiler.Tools;
 /// </summary>
 internal sealed class AtariMachine(OverlayDisk disk) : Machine
 {
-    public const int ScreenAddress = 0xBC40, Columns = 40, Rows = 24;
-    private const int Savmsc = 0x58, Lmargn = 0x52, Rmargn = 0x53, Rowcrs = 0x54, Colcrs = 0x55;
     private const int Iccom = 0x0342, Icsta = 0x0343, Icbal = 0x0344, Icbll = 0x0348, Icax1 = 0x034A;
     private const int Ok = 1, Eof = 0x88, NotFound = 0xAA, AlreadyOpen = 0x81, NotOpen = 0x85, BadName = 0xA5;
     /// <summary>CIO's commands (ICCOM) that have stand-ins.</summary>
@@ -28,8 +26,8 @@ internal sealed class AtariMachine(OverlayDisk disk) : Machine
     private const int ForReading = 4;
     /// <summary>The immediate and deferred VBI vectors (VVBLKI, VVBLKD), which SETVBV sets for A = 6 and A = 7.</summary>
     private const int Vvblki = 0x0222, Vvblkd = 0x0224;
-    /// <summary>ATASCII's end of line, and the screen editor's control codes that have stand-ins.</summary>
-    private const byte EndOfLine = 0x9B, ClearScreen = 0x7D, CursorUp = 0x1C, CursorDown = 0x1D, CursorLeft = 0x1E, CursorRight = 0x1F, Backspace = 0x7E;
+    /// <summary>ATASCII's end of line, which ends a file name.</summary>
+    private const byte EndOfLine = 0x9B;
 
     public override string Help => $"On the Atari: {StandIns}.";
 
@@ -55,9 +53,9 @@ internal sealed class AtariMachine(OverlayDisk disk) : Machine
         int status = Ok;
         if (x == 0 && command == PutBytes)
         {
-            if (length == 0) Put(cpu.A, ram, output);
+            if (length == 0) Print(cpu.A, ram, output);
             else
-                for (int i = 0; i < length; i++) Put(ram.Bytes[(buffer + i) & 0xFFFF], ram, output);
+                for (int i = 0; i < length; i++) Print(ram.Bytes[(buffer + i) & 0xFFFF], ram, output);
         }
         else if (x is > 0 and < 0x80 && (x & 0x0F) == 0 && command is Open or GetBytes or Close)
         {
@@ -114,46 +112,5 @@ internal sealed class AtariMachine(OverlayDisk disk) : Machine
             }
             return null;
         }
-    }
-
-    /// <summary>
-    /// The screen editor: the end-of-line code, clear, the four cursor moves and backspace; other control
-    /// codes are ignored. Lines go from the left to the right margin and scroll at the bottom.
-    /// </summary>
-    private void Put(byte ch, Ram ram, StringBuilder output)
-    {
-        var (address, _, _) = Screen(ram);
-        int left = ram.Bytes[Lmargn], right = Math.Min((int)ram.Bytes[Rmargn], Columns - 1);
-        var screen = new TextScreen(ram, r => address + r * Columns, Columns, Rows, 0)
-        {
-            Left = left,
-            Right = right,
-            Row = Math.Min((int)ram.Bytes[Rowcrs], Rows - 1),
-            Column = Math.Min((int)ram.Bytes[Colcrs], right),
-        };
-        switch (ch)
-        {
-            case EndOfLine: output.Append('\n'); screen.NewLine(); break;
-            case ClearScreen: screen.Clear(); (screen.Row, screen.Column) = (0, left); break;
-            // Up and down wrap from the top row to the bottom one and back, as in the screen editor.
-            case CursorUp: screen.Row = screen.Row > 0 ? screen.Row - 1 : Rows - 1; break;
-            case CursorDown: screen.Row = screen.Row < Rows - 1 ? screen.Row + 1 : 0; break;
-            case CursorLeft: if (screen.Column > left) screen.Column--; break;
-            case CursorRight: if (screen.Column < right) screen.Column++; break;
-            case Backspace:
-                if (screen.Column > left) screen.Column--;
-                ram.Bytes[(screen.RowAddress(screen.Row) + screen.Column) & 0xFFFF] = 0;
-                break;
-            case 0x7F or (>= 0x9C and <= 0x9F) or (>= 0xFD): break;
-            default:
-                int a = ch & 0x7F;
-                int code = (a < 0x20 ? a + 0x40 : a < 0x60 ? a - 0x20 : a) | (ch & 0x80);
-                output.Append(ScreenChar((byte)code));
-                screen.Put((byte)code);
-                break;
-        }
-        ram.Bytes[Rowcrs] = (byte)screen.Row;
-        ram.Bytes[Colcrs] = (byte)screen.Column;
-        ram.Bytes[Colcrs + 1] = 0;
     }
 }

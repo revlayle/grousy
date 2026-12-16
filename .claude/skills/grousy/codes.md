@@ -857,6 +857,13 @@ message has one, follows the problem.
 | E0866 | 'run.screen' gives the screen's address (or a pointer to it), its columns and its rows. Add "address", "columns" and "rows" |
 | E0867 | 'run.screen.rowAddresses' has {} addresses, and the screen {} rows. Write an address for each row |
 | E0868 | '{}' is a whole number from {} to {}, and this is {}. Write a number from {} to {} |
+| E0869 | 'run.console' prints to the text screen, and 'run' has no 'screen'. Add "screen" to 'run' |
+| E0870 | 'run.console' gives code ${} twice. Remove one of them |
+| E0871 | 'run.console.window' gives its right edge twice, as 'right' and as 'width'. Remove one of them |
+| E0872 | 'run.console' gives the cursor's bytes and the blank screen code. Add "cursor" and "blank" |
+| E0873 | The screen codes for "{}" go past $FF: {} from ${}. Write a lower first screen code, or a shorter range |
+| E0874 | '{}' gives '{}', and '{}' is missing. Add "{}" |
+| E0875 | The platform's package gives no 'run.console' to print to. Add "console" to the run section of its platform.json |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
