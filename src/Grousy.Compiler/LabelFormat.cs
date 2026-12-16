@@ -1,83 +1,151 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
+using Grousy.Compiler.Projects;
+using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler;
 
 /// <summary>
-/// A label file's format: the one the platform's main emulator loads (spec 13, decision 2026-11-13,
-/// question 138). The platform description names the one it uses.
+/// Where a label is, for an emulator that names a byte by its place in the image rather than its address (Mesen on
+/// the NES): a kind of memory the output names (<c>prg</c>, <c>chr</c>, <c>ram</c>, <c>work</c>) and the offset in it
+/// (architecture review finding 9).
 /// </summary>
-public sealed class LabelFormat
+public readonly record struct LabelPlace(string Memory, int Offset);
+
+/// <summary>
+/// A label file's format, read from a small JSON file (decision 2026-12-15, "label files as data; no emulator
+/// profiles"): the extension, header lines, and a line template. The platform's <c>platform.json</c> names its
+/// default format (question 138); the built-in formats are the files in <c>labels/</c> next to the compiler.
+/// </summary>
+public sealed partial class LabelFormat
 {
+    /// <summary>The format's name: its file's name without <c>.json</c> (<c>vice</c>, <c>mesen</c>).</summary>
+    public required string Name { get; init; }
     /// <summary>The label file's extension, such as ".vs".</summary>
     public required string Extension { get; init; }
     /// <summary>Lines before the labels.</summary>
-    public string[] Header { get; init; } = [];
-    /// <summary>One label's line.</summary>
-    public required Func<int, string, string> Line { get; init; }
+    public IReadOnlyList<string> Header { get; init; } = [];
+    /// <summary>
+    /// One label's line: text with <c>{name}</c>, <c>{addr}</c> (the address), and for a format with
+    /// <see cref="Places"/> <c>{place}</c> and <c>{offset}</c>; a number may give its digits, <c>{addr:X4}</c> or <c>{addr:x4}</c>.
+    /// </summary>
+    public required string Line { get; init; }
+    /// <summary>
+    /// The prefix <c>{place}</c> writes for each kind of memory the output places labels in (<see cref="LabelPlace"/>);
+    /// a label in no kind listed is left out. Empty: every label, at its address.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Places { get; init; } = new Dictionary<string, string>();
+    /// <summary>Characters the emulator's names cannot hold, each with what is written instead.</summary>
+    public IReadOnlyDictionary<string, string> Replace { get; init; } = new Dictionary<string, string>();
 
     /// <summary>The label file for <paramref name="labels"/>, in address order.</summary>
-    /// <param name="map">
-    /// Turns a label and its address into the value the line names (Mesen: an offset into PRG ROM or RAM, see
-    /// <see cref="Mesen"/>), or -1 to leave the label out. Null: the address itself.
-    /// </param>
-    public string Write(IEnumerable<KeyValuePair<string, int>> labels, Func<string, int, int>? map = null)
+    /// <param name="place">A label's place given its name and address, or null where it has none (a register). Null: no places.</param>
+    public string Write(IEnumerable<KeyValuePair<string, int>> labels, Func<string, int, LabelPlace?>? place = null)
     {
         var text = new StringBuilder();
         foreach (var line in Header) text.AppendLine(line);
         foreach (var (name, address) in labels.OrderBy(s => s.Value))
         {
-            int value = map is null ? address : map(name, address);
-            if (value >= 0) text.AppendLine(Line(value, name));
+            string? prefix = null;
+            int offset = address;
+            if (Places.Count > 0)
+            {
+                if (place?.Invoke(name, address) is not { } at || !Places.TryGetValue(at.Memory, out prefix)) continue;
+                offset = at.Offset;
+            }
+            text.AppendLine(Render(name, address, prefix, offset));
         }
         return text.ToString();
     }
 
-    /// <summary>In a value for <see cref="Mesen"/>: the label is in PRG ROM, at the offset below this bit.</summary>
-    public const int PrgRom = 0x100000;
-    /// <summary>In a value for <see cref="Mesen"/>: the label is in CHR ROM, at the offset below this bit.</summary>
-    public const int ChrRom = 0x200000;
-    /// <summary>Added to an offset into the board's RAM, for <see cref="Mesen"/>.</summary>
-    public const int WorkRam = 0x400000;
-
-    /// <summary>VICE's monitor commands: "al C:0810 .main".</summary>
-    public static readonly LabelFormat Vice = new() { Extension = ".vs", Line = (address, name) => $"al C:{address:x4} .{name}" };
-
-    /// <summary>MADS's label table, which Altirra loads by itself with the program of the same name.</summary>
-    public static readonly LabelFormat Mads = new()
+    private string Render(string name, int address, string? place, int offset) => Placeholder().Replace(Line, m =>
     {
-        Extension = ".lbl",
-        Header = ["mads label table, written by Grousy", "Label table:"],
-        Line = (address, name) => $"00\t{address:X4}\t{name}",
-    };
+        string? digits = m.Groups[2].Success ? m.Groups[2].Value : null;
+        string Number(int value) => digits is null ? value.ToString(CultureInfo.InvariantCulture) : value.ToString(digits, CultureInfo.InvariantCulture);
+        return m.Groups[1].Value switch
+        {
+            "name" => Replace.Aggregate(name, (n, r) => n.Replace(r.Key, r.Value, StringComparison.Ordinal)),
+            "addr" => Number(address),
+            "offset" => Number(offset),
+            _ => place!,
+        };
+    });
 
-    /// <summary>
-    /// AppleWin's symbol tables: "ADDRESS NAME", ';' starts a comment. Loaded in AppleWin's debugger with
-    /// symuser load "..\path\game.sym": the path in quotes, relative to AppleWin's folder (checked in 1.32).
-    /// </summary>
-    public static readonly LabelFormat AppleWin = new()
+    [GeneratedRegex(@"\{(name|addr|offset|place)(?::([xX][1-8]))?\}")]
+    private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"\{[^}]*\}")]
+    private static partial Regex AnyPlaceholder();
+
+    /// <summary>The formats in the <c>.json</c> files of <paramref name="folder"/>, by name; none if it does not exist.</summary>
+    /// <exception cref="CompileError">A file has errors: every error in it.</exception>
+    public static IReadOnlyDictionary<string, LabelFormat> In(string folder) =>
+        Directory.Exists(folder)
+            ? Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal).Select(Read).ToDictionary(f => f.Name)
+            : new Dictionary<string, LabelFormat>();
+
+    /// <summary>The built-in formats: the files in <c>labels/</c> next to the compiler.</summary>
+    public static IReadOnlyDictionary<string, LabelFormat> BuiltIn => _builtIn.Value;
+
+    private static readonly Lazy<IReadOnlyDictionary<string, LabelFormat>> _builtIn = new(() => In(Path.Combine(AppContext.BaseDirectory, "labels")));
+
+    /// <summary>Reads the format in the file at <paramref name="path"/>, named after the file.</summary>
+    /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
+    public static LabelFormat Read(string path)
     {
-        Extension = ".sym",
-        Header = ["; AppleWin symbols, written by Grousy"],
-        Line = (address, name) => $"{address:X4} {name}",
-    };
+        var root = JsonTree.Read(File.ReadAllText(path), path);
+        var errors = new ErrorList();
+        string? extension = null, line = null;
+        List<string> header = [];
+        Dictionary<string, string> places = [], replace = [];
+        if (root.Kind != JsonKind.Object)
+            errors.Add(new CompileError(root.Pos, $"A label format holds {root.Describe}, and it must hold an object.", "Write an object with 'extension' and 'line'", "E0847"));
+        else
+            foreach (var (field, pos, value) in root.Fields)
+            {
+                try
+                {
+                    switch (field)
+                    {
+                        case "$schema": Text(field, value); break;
+                        case "extension": extension = Text(field, value); break;
+                        case "header": header = [.. Items(field, value).Select(v => Text("header", v))]; break;
+                        case "line": line = Template(value); break;
+                        case "places": places = Pairs(field, value); break;
+                        case "replace": replace = Pairs(field, value); break;
+                        default: throw new CompileError(pos, $"A label format has no field '{field}'.", "Use 'extension', 'header', 'line', 'places' or 'replace'", "E0848");
+                    }
+                }
+                catch (CompileError e) { errors.Add(e); }
+            }
+        if (root.Kind == JsonKind.Object && (extension is null || line is null) && errors.Count == 0)
+            errors.Add(new CompileError(root.Pos, "A label format gives its 'extension' and its 'line'.", "Add \"extension\": \".lbl\" and \"line\": \"{addr:X4} {name}\"", "E0850"));
+        errors.ThrowIfAny();
+        return new LabelFormat { Name = Path.GetFileNameWithoutExtension(path), Extension = extension!, Header = header, Line = line!, Places = places, Replace = replace };
+    }
 
-    /// <summary>
-    /// Mesen's label files (.mlb): "NesPrgRom:offset:name" for an offset into PRG ROM (the value has
-    /// <see cref="PrgRom"/> set), "NesChrRom:offset:name" for tile data (<see cref="ChrRom"/> set),
-    /// "NesWorkRam:offset:name" for the board's RAM (<see cref="WorkRam"/> set),
-    /// "NesInternalRam:address:name" for RAM. Mesen's labels have no dots, so a dot is written as '_'.
-    /// </summary>
-    public static readonly LabelFormat Mesen = new()
+    private static string Template(JsonValue value)
     {
-        Extension = ".mlb",
-        Line = (value, name) =>
-            (value & PrgRom) != 0 ? $"NesPrgRom:{value & ~PrgRom:X4}:{name.Replace('.', '_')}"
-            : (value & ChrRom) != 0 ? $"NesChrRom:{value & ~ChrRom:X4}:{name.Replace('.', '_')}"
-            : (value & WorkRam) != 0 ? $"NesWorkRam:{value & ~WorkRam:X4}:{name.Replace('.', '_')}"
-            : $"NesInternalRam:{value:X4}:{name.Replace('.', '_')}",
-    };
+        string line = Text("line", value);
+        foreach (Match m in AnyPlaceholder().Matches(line))
+            if (!Placeholder().IsMatch(m.Value) || Placeholder().Match(m.Value).Length != m.Length)
+                throw new CompileError(value.Pos, $"The line has {m.Value}, which is not a label's field.", "Use {name}, {addr}, {offset} or {place}, with :X4 or :x4 for hex digits", "E0851");
+        return line;
+    }
 
-    /// <summary>The formats by the name <c>platform.json</c>'s <c>labels</c> gives them.</summary>
-    internal static IReadOnlyDictionary<string, LabelFormat> ByName { get; } =
-        new Dictionary<string, LabelFormat> { ["vice"] = Vice, ["mads"] = Mads, ["applewin"] = AppleWin, ["mesen"] = Mesen };
+    private static Dictionary<string, string> Pairs(string field, JsonValue value)
+    {
+        if (value.Kind != JsonKind.Object) throw Wrong(field, value, "an object of strings");
+        return value.Fields.ToDictionary(f => f.Name, f => Text($"'{field}.{f.Name}'", f.Value));
+    }
+
+    private static List<JsonValue> Items(string field, JsonValue value) =>
+        value.Kind == JsonKind.Array ? value.Items : throw Wrong(field, value, "a list of strings");
+
+    private static string Text(string field, JsonValue value) =>
+        value.Kind == JsonKind.String ? value.Text : throw Wrong(field, value, "a string");
+
+    private static CompileError Wrong(string field, JsonValue value, string what) =>
+        new(value.Pos, $"'{field}' is {value.Describe}, and it must be {what}.", $"Write {what} there", "E0849");
 }

@@ -47,7 +47,7 @@ On nine benchmark tasks, Grousy's code is about 2% larger and 5% slower than han
 
 ## Getting started
 
-The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET: unzip it and run `grousy` from its folder, keeping `lib/` and `platforms/` beside it (`grousy --target c64 examples/c64/hello.grousy`, with the [examples](examples/) from the repository). On macOS the binaries are not signed: run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
+The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET: unzip it and run `grousy` from its folder, keeping `lib/`, `platforms/` and `labels/` beside it (`grousy --target c64 examples/c64/hello.grousy`, with the [examples](examples/) from the repository). On macOS the binaries are not signed: run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
 
 Each download also holds the Grousy skill in `skills/grousy/`: it teaches coding agents the language, what each construct costs and the compiler's tools, and its bytes and cycles are those of the compiler beside it. A second skill, in `skills/grousy-emulators/`, runs a program in VICE, Altirra, AppleWin or Mesen, with its labels, and takes screenshots to check it. For Claude Code, copy the folders into `~/.claude/skills/` (or a project's `.claude/skills/`); any agent that reads skill folders (a folder with `SKILL.md`) can use it. Claude Code can also install it as a plugin, which follows the latest release, not `main`: `/plugin marketplace add revlayle/grousy`, then `/plugin install grousy@grousy`.
 
@@ -129,6 +129,7 @@ src/Grousy.Cli/        the `grousy` command-line tool, and `grousy lsp`, the lan
 editors/vscode/      the VS Code extension
 lib/                 standard library (.grousy)
 platforms/           the built-in platform packages, each a folder with its modules
+labels/              the built-in label file formats (VICE, MADS for Altirra, AppleWin, Mesen)
 tests/               CPU tests, end-to-end compiler tests run in the emulator, benchmarks
 examples/            example programs, in examples/<platform>/
 ```

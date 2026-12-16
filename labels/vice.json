@@ -1,0 +1,6 @@
+// VICE's monitor commands, which its monitor loads with -moncommands: "al C:0810 .main".
+{
+  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "extension": ".vs",
+  "line": "al C:{addr:x4} .{name}"
+}

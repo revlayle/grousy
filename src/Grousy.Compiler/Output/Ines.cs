@@ -333,25 +333,25 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// A label's place for Mesen (<see cref="LabelFormat.Mesen"/>): RAM as itself, the board's RAM as its offset into that, ROM as its offset into
-    /// PRG ROM, registers left out. With banks, the fixed bank is the last, and a label of a module in a
+    /// A label's place (<see cref="LabelPlace"/>, which Mesen's labels name): <c>ram</c>, the console's RAM, at its address;
+    /// <c>work</c>, the board's RAM, at its offset into that; <c>prg</c>, ROM, at its offset into PRG ROM; registers have none. With banks, the fixed bank is the last, and a label of a module in a
     /// bank is in that module's bank. Tile data (in a chr area) has a PPU address, which is its offset into CHR ROM.
     /// </summary>
-    public override Func<string, int, int>? LabelPlaces(IReadOnlyList<Module> banks)
+    public override Func<string, int, LabelPlace?>? LabelPlaces(IReadOnlyList<Module> banks)
     {
         var moduleBanks = banks.ToDictionary(m => m.Name, m => m.Bank!.Value);
         var chr = Program.Globals.Where(g => g.InChr).Select(g => g.Name).ToHashSet();
         var window = Board.BankArea;
         return (name, address) =>
         {
-            if (chr.Contains(name)) return LabelFormat.ChrRom | address;
-            if (address < RamMirrorsEnd) return address & Platform.RamEnd;
-            if (Board.WorkRam is { } work && address >= work.First && address <= work.Last) return LabelFormat.WorkRam | (address - work.First);
-            if (address < RomFirst) return -1;
-            if (bankCount == 0) return address >= prgFirst ? LabelFormat.PrgRom | (address - prgFirst) : -1;
-            if (address >= Fixed.First) return LabelFormat.PrgRom | ((bankCount - 1) * PrgBank + address - Fixed.First);
+            if (chr.Contains(name)) return new LabelPlace("chr", address);
+            if (address < RamMirrorsEnd) return new LabelPlace("ram", address & Platform.RamEnd);
+            if (Board.WorkRam is { } work && address >= work.First && address <= work.Last) return new LabelPlace("work", address - work.First);
+            if (address < RomFirst) return null;
+            if (bankCount == 0) return address >= prgFirst ? new LabelPlace("prg", address - prgFirst) : null;
+            if (address >= Fixed.First) return new LabelPlace("prg", (bankCount - 1) * PrgBank + address - Fixed.First);
             int dot = name.IndexOf('.');
-            return dot > 0 && moduleBanks.TryGetValue(name[..dot], out int bank) ? LabelFormat.PrgRom | (bank * PrgBank + address - window!.Value.First) : -1;
+            return dot > 0 && moduleBanks.TryGetValue(name[..dot], out int bank) ? new LabelPlace("prg", bank * PrgBank + address - window!.Value.First) : null;
         };
     }
 

@@ -1,0 +1,8 @@
+// AppleWin's symbol tables: "ADDRESS NAME", ';' starts a comment. Loaded in AppleWin's debugger with
+// symuser load "..\path\game.sym": the path in quotes, relative to AppleWin's folder (checked in 1.32).
+{
+  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "extension": ".sym",
+  "header": [ "; AppleWin symbols, written by Grousy" ],
+  "line": "{addr:X4} {name}"
+}

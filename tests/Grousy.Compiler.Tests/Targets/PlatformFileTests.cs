@@ -42,7 +42,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Same(CharEncoding.Petscii, c64.DefaultEncoding);
         Assert.Same(OutputFormat.Prg, c64.Format);
         Assert.Equal((".prg", ".prg"), (c64.FileExtension, c64.BinaryExtension));
-        Assert.Same(LabelFormat.Vice, c64.Labels);
+        Assert.Equal("vice", c64.Labels.Name);
         Assert.Equal("c64", c64.MachineName);
         Assert.Null(c64.VariableRam);
 
@@ -50,7 +50,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal((0x2000, 0, 0xBC1F, ".xex"), (atari.LoadAddress, atari.Header.Length, atari.RamEnd, atari.FileExtension));
         Assert.Equal([(0x80, 0xFF)], atari.ZeroPage);
         Assert.Same(CharEncoding.Atascii, atari.DefaultEncoding);
-        Assert.Same(LabelFormat.Mads, atari.Labels);
+        Assert.Equal("mads", atari.Labels.Name);
         Assert.Equal([(0xC000, 0xFFFF)], atari.Rom);
 
         var apple2 = Targets.Apple2;
@@ -58,7 +58,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal([(0x50, 0xFF), (0x00, 0x1F)], apple2.ZeroPage);
         Assert.Same(OutputFormat.ProDosSystem, apple2.Format);
         Assert.Same(OutputFormat.Raw, apple2.PlainFormat);
-        Assert.Same(LabelFormat.AppleWin, apple2.Labels);
+        Assert.Equal("applewin", apple2.Labels.Name);
 
         var nes = Targets.Nes;
         Assert.Equal((Grousy.Cpu.CpuVariant.Ricoh2A03, 0x8000, 0x07FF, true), (nes.Cpu, nes.LoadAddress, nes.RamEnd, nes.CartridgeRequired));
@@ -67,7 +67,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Empty(nes.Rom);
         Assert.Equal(["nrom", "uxrom", "mmc1"], nes.Boards.Select(b => b.Name));
         Assert.Same(OutputFormat.Ines, nes.Format);
-        Assert.Same(LabelFormat.Mesen, nes.Labels);
+        Assert.Equal("mesen", nes.Labels.Name);
     }
 
     private const string Valid = """

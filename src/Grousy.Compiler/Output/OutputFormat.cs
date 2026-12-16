@@ -154,8 +154,8 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     public virtual byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks) =>
         inputs.Format.FileOf(first, image, code.Segments, Program.IsBinary ? null : Start.Address);
 
-    /// <summary>A label's place in the label file given its name and address, or null for the address itself (<see cref="LabelFormat.Write"/>).</summary>
-    public virtual Func<string, int, int>? LabelPlaces(IReadOnlyList<Module> banks) => null;
+    /// <summary>A label's place given its name and address, for a label format that names places (<see cref="LabelFormat.Write"/>); null where the file has none.</summary>
+    public virtual Func<string, int, LabelPlace?>? LabelPlaces(IReadOnlyList<Module> banks) => null;
 
     /// <summary>The report's lines about the file, after the line of the code and data.</summary>
     public virtual IEnumerable<string> ReportLines(RamPlan plan) => [];

@@ -9,6 +9,11 @@
     <None Include="..\..\lib\**\*" Link="lib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The built-in label formats, copied to labels/ next to the compiler (LabelFormat.BuiltIn). -->
+  <ItemGroup>
+    <None Include="..\..\labels\**\*" Link="labels\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The built-in platform packages, copied to platforms/ next to the compiler (PlatformCatalog.BuiltIn, spec 13). -->
   <ItemGroup>
     <None Include="..\..\platforms\**\*" Link="platforms\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

@@ -111,7 +111,7 @@ internal static partial class PlatformFile
             var (plain, plainExtension) = v.TryGetValue("plain", out var p) ? Try(() => File("plain", p)) : (format, extension);
             var boards = v.TryGetValue("boards", out var b) ? Try(() => Boards(b)) : [];
             bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
-            var labels = Field("labels", l => Choice("labels", l, LabelFormat.ByName));
+            var labels = Field("labels", l => Choice("labels", l, LabelFormats()));
             string? machine = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
             if (name is null || title is null || description is null || format is null || labels is null) return null;
@@ -131,6 +131,14 @@ internal static partial class PlatformFile
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
                 Labels = labels, MachineName = machine, Folder = folder,
             };
+        }
+
+        /// <summary>The label formats the package may name: its own, in its <c>labels/</c> folder, then the built-in ones.</summary>
+        private Dictionary<string, LabelFormat> LabelFormats()
+        {
+            var formats = new Dictionary<string, LabelFormat>(LabelFormat.BuiltIn);
+            foreach (var (name, format) in LabelFormat.In(Path.Combine(folder, "labels"))) formats[name] = format;
+            return formats;
         }
 
         /// <summary>Runs <paramref name="read"/>; an error goes to the list and the result is the default.</summary>

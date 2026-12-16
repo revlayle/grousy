@@ -25,7 +25,7 @@ public sealed class PublishedBuildTests : TempFolderTest
         Assert.DoesNotContain("warning IL", output); // a trim warning: something the trimmed build may lack
 
         string exe = Path.Combine(publish, OperatingSystem.IsWindows() ? "grousy.exe" : "grousy");
-        Assert.Equal(["lib", "platforms"], Directory.GetDirectories(publish).Select(Path.GetFileName).Order());
+        Assert.Equal(["labels", "lib", "platforms"], Directory.GetDirectories(publish).Select(Path.GetFileName).Order());
         Assert.True(File.Exists(Path.Combine(publish, "lib", "math.grousy")), "lib/ is beside the executable");
         Assert.True(File.Exists(Path.Combine(publish, "platforms", "c64", "c64.grousy")), "platforms/ is beside the executable");
 

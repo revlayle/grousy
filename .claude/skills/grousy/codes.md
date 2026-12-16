@@ -836,6 +836,11 @@ message has one, follows the problem.
 | E0844 | 'program' is one range that starts at the load address, ${}. Write "program": [ "${}..=last" ] |
 | E0845 | The range "{}" ends before it starts. Write the lower address first |
 | E0846 | '{}' is {}, and it must be {}. Write {} there |
+| E0847 | A label format holds {}, and it must hold an object. Write an object with 'extension' and 'line' |
+| E0848 | A label format has no field '{}'. Use 'extension', 'header', 'line', 'places' or 'replace' |
+| E0849 | '{}' is {}, and it must be {}. Write {} there |
+| E0850 | A label format gives its 'extension' and its 'line'. Add "extension": ".lbl" and "line": "{addr:X4} {name}" |
+| E0851 | The line has {}, which is not a label's field. Use {name}, {addr}, {offset} or {place}, with :X4 or :x4 for hex digits |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
