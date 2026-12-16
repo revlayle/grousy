@@ -314,7 +314,7 @@ public sealed class CliTests : TempFolderTest
         foreach (var p in Targets.All)
             Assert.Contains($"{p.Name} ({p.Description})", help);
         foreach (var p in Targets.All.Where(p => p.MachineName is not null))
-            Assert.Contains(Machine.For(p).ScreenHelp, help);
+            Assert.Contains(Machine.For(p).ScreenHelp!, help);
         Assert.Contains("exits with 4 on an internal error", help);
     }
 

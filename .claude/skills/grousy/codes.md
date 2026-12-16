@@ -830,7 +830,7 @@ message has one, follows the problem.
 | E0838 | The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables. Add "program": [ "first..=last" ], from the load address |
 | E0839 | The header has no field '{}'. Use 'name' or 'bytes' |
 | E0840 | '{}' has no field '{}'. Use 'writer' or 'extension' |
-| E0841 | 'run' has no field '{}'. Use 'machine' |
+| E0841 | 'run' has no field '{}'. Use 'machine', 'start', 'idle' or 'help' |
 | E0842 | '{}' names its writer and its extension. Write "{}": { "writer": "prg", "extension": ".prg" } |
 | E0843 | The platform is named '{}', and its package's folder '{}'. Write "name": "{}", or rename the folder |
 | E0844 | 'program' is one range that starts at the load address, ${}. Write "program": [ "${}..=last" ] |
@@ -851,6 +851,9 @@ message has one, follows the problem.
 | E0859 | '{}' ships with Grousy, and cannot be uninstalled. Remove only packages that grousy platform list shows as installed |
 | E0860 | No platform '{}' is installed. Write grousy platform list to see the installed platforms |
 | E0861 | The {} has no label format '{}'. Use {} |
+| E0862 | A list of bytes in '{}' goes at an address, and "{}" is a range. Write "${}" for the list, or one byte for the range |
+| E0863 | A place in '{}' is an address or a range, and this is "{}". Write it as "$0400" or "$0400..=$07E7" |
+| E0864 | 'run.help' has no field '{}'. Use 'screen', 'idle' or 'unmodelled' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

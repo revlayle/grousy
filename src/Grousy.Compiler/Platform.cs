@@ -70,6 +70,8 @@ public sealed class Platform
     /// platform it has no model of, which <c>grousy run</c> then reports.
     /// </summary>
     internal string? MachineName { get; init; }
+    /// <summary>The rest of <c>platform.json</c>'s run section: memory at start, idle input and the help's texts.</summary>
+    public RunSection Run { get; init; } = RunSection.None;
     /// <summary>ROM and I/O, where <c>grousy run</c> finds no program code: first and last address, inclusive.</summary>
     public required (int First, int Last)[] Rom { get; init; }
 
@@ -99,4 +101,26 @@ public enum PackageSource
     Installed,
     /// <summary>A folder the project file's <c>platforms</c> names.</summary>
     Project,
+}
+
+/// <summary>Bytes <c>grousy run</c> writes at an address: one byte filling a range, or a list of bytes from an address.</summary>
+public sealed record MemoryBytes(int Address, byte[] Bytes);
+
+/// <summary>
+/// What <c>platform.json</c>'s <c>run</c> section says of the machine <c>grousy run</c> models (spec 13 "Platform packages";
+/// field names provisional, question 238): memory as the machine starts (<c>start</c>), the input registers and OS
+/// variables as nothing pressed (<c>idle</c>, written after <c>start</c>), and the help's texts on where <c>--screen</c>
+/// reads, what idle input reads and which chips are not modelled.
+/// </summary>
+public sealed record RunSection
+{
+    public static readonly RunSection None = new();
+    public IReadOnlyList<MemoryBytes> Start { get; init; } = [];
+    public IReadOnlyList<MemoryBytes> Idle { get; init; } = [];
+    /// <summary>Where <c>--screen</c> reads the text screen, for the help: "$0400 on the C64".</summary>
+    public string? ScreenHelp { get; init; }
+    /// <summary>What the machine's input reads at the start of a run, for the help, or null.</summary>
+    public string? IdleHelp { get; init; }
+    /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null.</summary>
+    public string? Unmodelled { get; init; }
 }

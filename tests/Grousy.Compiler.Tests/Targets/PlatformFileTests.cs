@@ -97,6 +97,32 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Null(p.Version);
     }
 
+    /// <summary>
+    /// The run section's memory at start and idle input (spec 13 "Platform packages"): a range filled with a byte, a list
+    /// of bytes from an address, idle input written after the start; and the help's texts.
+    /// </summary>
+    [Fact]
+    public void The_run_section_gives_memory_at_start_idle_input_and_the_help()
+    {
+        var p = Read(Valid.Replace("\"labels\": \"vice\"", """
+            "labels": "vice",
+            "run": {
+              "machine": "c64",
+              "start": { "$1000..=$1002": "$AA", "$2000": [ "$01", "$02" ], "$3000": "$01" },
+              "idle": { "$3000": "$05" },
+              "help": { "screen": "$1E00 on the VIC-20", "idle": "nothing pressed", "unmodelled": "VIC" }
+            }
+            """));
+        Assert.Equal(("$1E00 on the VIC-20", "nothing pressed", "VIC"), (p.Run.ScreenHelp, p.Run.IdleHelp, p.Run.Unmodelled));
+        var ram = new Grousy.Cpu.Ram();
+        var machine = Tools.Machine.For(p);
+        machine.Start(ram);
+        Assert.Equal([0xAA, 0xAA, 0xAA, 0x00], ram.Bytes[0x1000..0x1004]);
+        Assert.Equal([0x01, 0x02], ram.Bytes[0x2000..0x2002]);
+        Assert.Equal(0x05, ram.Bytes[0x3000]);
+        Assert.Equal(("$1E00 on the VIC-20", "nothing pressed", "VIC"), (machine.ScreenHelp, machine.IdleInput, machine.UnmodelledChips));
+    }
+
     /// <summary>Each error of platform.json, with its code and the place it names (a field's value, or its name).</summary>
     [Theory]
     [InlineData("[]", "E0826", 1, 1)]
@@ -124,6 +150,12 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"file": { "writer": "prg", "extension": ".prg", "mode": 1 }|""", "E0840", 0, 0)]
     [InlineData("""|"run": { "rom": { } }|""", "E0841", 0, 0)]
     [InlineData("""|"file": { "writer": "prg" }|""", "E0842", 0, 0)]
+    [InlineData("""|"run": { "start": [ "$01" ] }|""", "E0846", 0, 0)]
+    [InlineData("""|"run": { "start": { "$0400": "$100" } }|""", "E0837", 0, 0)]
+    [InlineData("""|"run": { "idle": { "$0401..=$0400": "$00" } }|""", "E0845", 0, 0)]
+    [InlineData("""|"run": { "start": { "$0400..=$0401": [ "$01", "$02" ] } }|""", "E0862", 0, 0)]
+    [InlineData("""|"run": { "start": { "0400": "$01" } }|""", "E0863", 0, 0)]
+    [InlineData("""|"run": { "help": { "colour": "blue" } }|""", "E0864", 0, 0)]
     public void Each_error_has_its_code(string text, string code, int line, int column)
     {
         // "|field: value|" replaces that field of the valid description, or adds it.

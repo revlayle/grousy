@@ -26,5 +26,31 @@
   // Overlays and binaries without main are plain binary files, not system files.
   "plain": { "writer": "raw", "extension": ".bin" },
   "labels": "applewin",
-  "run": { "machine": "apple2" }
+  "run": {
+    "machine": "apple2",
+    "start": {
+      "$20": [ "$00", "$28", "$00", "$18" ],   // WNDLFT, WNDWDTH, WNDTOP, WNDBTM: the whole screen
+      "$0400..=$0477": "$A0",       // text page 1, cleared: rows 0, 8 and 16
+      "$0480..=$04F7": "$A0",
+      "$0500..=$0577": "$A0",
+      "$0580..=$05F7": "$A0",
+      "$0600..=$0677": "$A0",
+      "$0680..=$06F7": "$A0",
+      "$0700..=$0777": "$A0",
+      "$0780..=$07F7": "$A0",       // rows 7, 15 and 23
+      "$32": "$FF",                 // INVFLG: normal
+      "$24": [ "$00", "$00" ],      // CH, CV: the top left
+      "$28": [ "$00", "$04" ],      // BASL: row 0
+      "$36": [ "$F0", "$FD" ],      // CSW: COUT1
+      "$38": [ "$1B", "$FD" ]       // KSW: KEYIN
+    },
+    "idle": {
+      "$C000": "$00",               // no key strobe
+      "$C061..=$C063": "$00"        // buttons 0-2 up
+    },
+    "help": {
+      "screen": "$0400 on the Apple II",
+      "idle": "the Apple II's $C000 and $C061-$C063 are 0"
+    }
+  }
 }

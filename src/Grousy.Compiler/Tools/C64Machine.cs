@@ -18,7 +18,7 @@ internal sealed class C64Machine(OverlayDisk disk) : Machine
     private const int CursorRow = 0xD6, CursorColumn = 0xD3;
     /// <summary>The color CHROUT writes into color RAM (COLOR).</summary>
     private const int TextColor = 0x0286;
-    private const byte Space = 32, LightBlue = 14;
+    private const byte Space = 32;
     /// <summary>The KERNAL's "file not found".</summary>
     private const byte FileNotFound = 4;
 
@@ -27,12 +27,6 @@ internal sealed class C64Machine(OverlayDisk disk) : Machine
     private int _secondary;
 
     public override string Help => $"On the C64: {StandIns}; LOAD loads the program's own overlay files (\"LEVEL1\" is level1.prg).";
-
-    public override string ScreenHelp => "$0400 on the C64";
-
-    public override string UnmodelledChips => "VIC-II, SID or CIA";
-
-    public override string IdleInput => "the C64's $DC00 and $DC01 are $FF";
 
     protected override IReadOnlyList<StandIn> Routines =>
     [
@@ -47,18 +41,6 @@ internal sealed class C64Machine(OverlayDisk disk) : Machine
         new(0xFFBA, "SETLFS", (cpu, _, _) => { _secondary = cpu.Y; return null; }),
         new(0xFFD5, "LOAD", (cpu, ram, _) => Load(cpu, ram)),
     ];
-
-    public override void Start(Ram ram)
-    {
-        Text(ram).Clear();
-        ram.Bytes.AsSpan(ColorRam, Columns * Rows).Fill(LightBlue);
-        ram.Bytes[TextColor] = LightBlue;     // the KERNAL's light blue
-        ram.Bytes[CursorRow] = 0;
-        ram.Bytes[CursorColumn] = 0;
-        // Idle input (decision 2026-11-21, question 175): CIA 1's ports read no joystick and no key.
-        ram.Bytes[0xDC00] = 0xFF;
-        ram.Bytes[0xDC01] = 0xFF;
-    }
 
     public override (int Address, int Columns, int Rows) Screen(Ram ram) => (ScreenAddress, Columns, Rows);
 

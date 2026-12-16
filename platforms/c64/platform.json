@@ -41,5 +41,22 @@
   "encoding": "petscii",
   "file": { "writer": "prg", "extension": ".prg" },
   "labels": "vice",
-  "run": { "machine": "c64" }
+  "run": {
+    "machine": "c64",
+    "start": {
+      "$0400..=$07E7": "$20",       // the screen, cleared
+      "$D800..=$DBE7": "$0E",       // color RAM, light blue
+      "$0286": "$0E",               // COLOR: CHROUT's color, light blue
+      "$D6": "$00",                 // TBLX: the cursor's row
+      "$D3": "$00"                  // PNTR: the cursor's column
+    },
+    "idle": {
+      "$DC00..=$DC01": "$FF"        // CIA 1's ports: no joystick, no key
+    },
+    "help": {
+      "screen": "$0400 on the C64",
+      "idle": "the C64's $DC00 and $DC01 are $FF",
+      "unmodelled": "VIC-II, SID or CIA"
+    }
+  }
 }

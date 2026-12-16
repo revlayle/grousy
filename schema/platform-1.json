@@ -46,11 +46,34 @@
       "additionalProperties": false,
       "description": "How grousy run models the machine.",
       "properties": {
-        "machine": { "type": "string", "description": "The machine grousy run models.", "examples": ["c64", "atari", "apple2", "nes"] }
+        "machine": { "type": "string", "description": "The machine grousy run models.", "examples": ["c64", "atari", "apple2", "nes"] },
+        "start": { "$ref": "#/$defs/bytes", "description": "Memory as the machine starts, before the program loads." },
+        "idle": { "$ref": "#/$defs/bytes", "description": "The input registers and OS variables as nothing pressed, written after start." },
+        "help": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The help's texts on grousy run for this machine.",
+          "properties": {
+            "screen": { "type": "string", "description": "Where --screen reads the text screen: \"$0400 on the C64\"." },
+            "idle": { "type": "string", "description": "What idle input reads." },
+            "unmodelled": { "type": "string", "description": "The chips grousy run does not model: \"VIC-II, SID or CIA\"." }
+          }
+        }
       }
     }
   },
   "$defs": {
+    "bytes": {
+      "type": "object",
+      "description": "From an address or a range to a byte (a range is filled with it), or from an address to a list of bytes written from there.",
+      "propertyNames": { "pattern": "^\\$[0-9A-Fa-f]{1,4}(\\.\\.=\\$[0-9A-Fa-f]{1,4})?$" },
+      "additionalProperties": {
+        "if": { "type": "array" },
+        "then": { "items": { "$ref": "#/$defs/byte" } },
+        "else": { "$ref": "#/$defs/byte" }
+      }
+    },
+    "byte": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,2}$" },
     "address": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$" },
     "ranges": { "type": "array", "items": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}\\.\\.=\\$[0-9A-Fa-f]{1,4}$" } },
     "file": {

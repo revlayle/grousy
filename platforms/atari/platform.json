@@ -24,5 +24,26 @@
   "encoding": "atascii",
   "file": { "writer": "xex", "extension": ".xex" },
   "labels": "mads",
-  "run": { "machine": "atari" }
+  "run": {
+    "machine": "atari",
+    "start": {
+      "$BC40..=$BFFF": "$00",       // the screen, cleared
+      "$58": [ "$40", "$BC" ],      // SAVMSC: the screen's address
+      "$52": "$02",                 // LMARGN
+      "$53": "$27",                 // RMARGN: column 39
+      "$54": "$00",                 // ROWCRS
+      "$55": [ "$02", "$00" ]       // COLCRS: the left margin
+    },
+    "idle": {
+      "$02FC": "$FF",               // CH: no key
+      "$0278..=$027B": "$0F",       // STICK0-3: centred
+      "$0284..=$0287": "$01",       // STRIG0-3: up
+      "$D01F": "$07"                // CONSOL: no console key
+    },
+    "help": {
+      "screen": "SAVMSC on the Atari",
+      "idle": "the Atari's CH ($2FC) is $FF, STICK0-3 $0F, STRIG0-3 1 and CONSOL 7",
+      "unmodelled": "ANTIC, GTIA, POKEY or PIA"
+    }
+  }
 }

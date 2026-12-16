@@ -163,7 +163,7 @@ public static partial class Cli
     private static string OptionHelp(Command command, PlatformCatalog platforms)
     {
         string targets = Joined(platforms.All.Select(p => $"{p.Name} ({p.Description})"));
-        string screens = string.Join("; ", platforms.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp));
+        string screens = string.Join("; ", platforms.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp).OfType<string>());
         const string indent = "                   ";
         var lines = new List<string>();
         foreach (var option in Options.Where(o => o.Commands[0] == command))

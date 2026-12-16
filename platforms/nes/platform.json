@@ -21,5 +21,10 @@
   "boards": [ "nrom", "uxrom", "mmc1" ],
   "cartridgeRequired": true,
   "labels": "mesen",
-  "run": { "machine": "nes" }
+  "run": {
+    "machine": "nes",
+    "help": {
+      "screen": "on the NES nametable 0, each tile as the character the program's default encoding gives it"
+    }
+  }
 }

@@ -15,9 +15,17 @@ internal abstract class Machine
 {
     /// <summary>The platform's machine, for a run of <paramref name="program"/> (whose overlay files the machine's disk holds).</summary>
     /// <exception cref="RunError">The platform has no model in <c>grousy run</c>.</exception>
-    public static Machine For(Platform platform, CompileResult? program = null) =>
-        platform.MachineName is { } name && Machines.TryGetValue(name, out var make) ? make(platform, program?.Overlays ?? [])
-        : throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
+    public static Machine For(Platform platform, CompileResult? program = null)
+    {
+        if (platform.MachineName is not { } name || !Machines.TryGetValue(name, out var make))
+            throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
+        var machine = make(platform, program?.Overlays ?? []);
+        machine._run = platform.Run;
+        return machine;
+    }
+
+    /// <summary>The platform's run section (<c>platform.json</c>).</summary>
+    private RunSection _run = RunSection.None;
 
     /// <summary>The names <c>platform.json</c>'s <c>run.machine</c> may give.</summary>
     internal static IEnumerable<string> Names => Machines.Keys;
@@ -47,14 +55,14 @@ internal abstract class Machine
     /// </summary>
     public abstract string Help { get; }
 
-    /// <summary>Where <c>--screen</c> reads the text screen on this machine, for the help: "$0400 on the C64".</summary>
-    public abstract string ScreenHelp { get; }
+    /// <summary>Where <c>--screen</c> reads the text screen on this machine, for the help: "$0400 on the C64" (<c>run.help.screen</c>).</summary>
+    public string? ScreenHelp => _run.ScreenHelp;
 
-    /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null.</summary>
-    public virtual string? UnmodelledChips => null;
+    /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null (<c>run.help.unmodelled</c>).</summary>
+    public string? UnmodelledChips => _run.Unmodelled;
 
-    /// <summary>What the machine's input reads at the start of a run, for the help ("the C64's $DC00 and $DC01 are $FF"), or null.</summary>
-    public virtual string? IdleInput => null;
+    /// <summary>What the machine's input reads at the start of a run, for the help ("the C64's $DC00 and $DC01 are $FF"), or null (<c>run.help.idle</c>).</summary>
+    public string? IdleInput => _run.IdleHelp;
 
     /// <summary>The routines with stand-ins, for the message when the run reaches another ROM address and for the help.</summary>
     public string StandIns => Routines.Count == 0 ? "none" : string.Join(", ", Routines.Select(s => $"{s.Name} ${s.Address:X4}{(s.Note == "" ? "" : " " + s.Note)}"));
@@ -65,8 +73,15 @@ internal abstract class Machine
     /// </summary>
     public virtual bool StartupCallsRom => false;
 
-    /// <summary>Sets up memory as after the machine starts, before the program is loaded.</summary>
-    public abstract void Start(Ram ram);
+    /// <summary>
+    /// Sets up memory as after the machine starts, before the program is loaded: the run section's <c>start</c>, then its
+    /// <c>idle</c> input (decision 2026-11-21, question 175).
+    /// </summary>
+    public void Start(Ram ram)
+    {
+        foreach (var bytes in _run.Start.Concat(_run.Idle))
+            for (int i = 0; i < bytes.Bytes.Length; i++) ram.Bytes[(bytes.Address + i) & 0xFFFF] = bytes.Bytes[i];
+    }
 
     /// <summary>The program that was loaded (<see cref="Load"/>).</summary>
     protected CompileResult? Program { get; private set; }

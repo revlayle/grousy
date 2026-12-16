@@ -114,7 +114,7 @@ internal static partial class PlatformFile
             bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
             var formats = LabelFormats();
             var labels = Field("labels", l => Choice("labels", l, formats));
-            string? machine = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
+            var (machine, run) = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : (null, null);
             if (memoryRead) Try(() => CheckProgram(memory!, load));
             if (name is null || title is null || description is null || format is null || labels is null) return null;
             var program = _memory.GetValueOrDefault("program");
@@ -131,7 +131,7 @@ internal static partial class PlatformFile
                 DefaultEncoding = encoding,
                 Format = format, FileExtension = extension!, PlainFormat = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
-                Labels = labels, LabelFormats = formats, MachineName = machine, Folder = folder, Source = source,
+                Labels = labels, LabelFormats = formats, MachineName = machine, Run = run ?? RunSection.None, Folder = folder, Source = source,
             };
         }
 
@@ -274,16 +274,67 @@ internal static partial class PlatformFile
             return [.. value.Items.Select(item => Choice("board", item, Board.ByName))];
         }
 
-        private static string? Run(JsonValue value)
+        private static (string? Machine, RunSection Run) Run(JsonValue value)
         {
             Expect("run", value, JsonKind.Object, "an object");
             string? machine = null;
+            var run = new RunSection();
             foreach (var (name, pos, item) in value.Fields)
             {
                 if (name == "machine") machine = Choice("run.machine", item, Tools.Machine.Names.ToDictionary(n => n));
-                else throw new CompileError(pos, $"'run' has no field '{name}'.", "Use 'machine'", "E0841");
+                else if (name == "start") run = run with { Start = Bytes("run.start", item) };
+                else if (name == "idle") run = run with { Idle = Bytes("run.idle", item) };
+                else if (name == "help") run = RunHelp(item, run);
+                else throw new CompileError(pos, $"'run' has no field '{name}'.", "Use 'machine', 'start', 'idle' or 'help'", "E0841");
             }
-            return machine;
+            return (machine, run);
+        }
+
+        /// <summary>
+        /// Memory as an object from places to bytes: an address or a range to one byte (the range filled with it), or an
+        /// address to a list of bytes, written from there.
+        /// </summary>
+        private static List<MemoryBytes> Bytes(string field, JsonValue value)
+        {
+            Expect(field, value, JsonKind.Object, "an object from addresses and ranges to bytes");
+            var list = new List<MemoryBytes>();
+            foreach (var (place, pos, item) in value.Fields)
+            {
+                var key = new JsonValue(JsonKind.String, pos) { Text = place };
+                bool range = RangePattern().IsMatch(place);
+                if (!range && !AddressPattern().IsMatch(place))
+                    throw new CompileError(pos, $"A place in '{field}' is an address or a range, and this is \"{place}\".", "Write it as \"$0400\" or \"$0400..=$07E7\"", "E0863");
+                var (first, last) = range ? Range(key) : (Address(field, key), -1);
+                if (item.Kind == JsonKind.Array)
+                {
+                    if (range)
+                        throw new CompileError(pos, $"A list of bytes in '{field}' goes at an address, and \"{place}\" is a range.", $"Write \"${first:X4}\" for the list, or one byte for the range", "E0862");
+                    list.Add(new(first, [.. item.Items.Select(Byte)]));
+                }
+                else
+                {
+                    byte b = Byte(item);
+                    list.Add(new(first, [.. Enumerable.Repeat(b, range ? last - first + 1 : 1)]));
+                }
+            }
+            return list;
+        }
+
+        private static RunSection RunHelp(JsonValue value, RunSection run)
+        {
+            Expect("run.help", value, JsonKind.Object, "an object with 'screen', 'idle' and 'unmodelled'");
+            foreach (var (name, pos, item) in value.Fields)
+            {
+                string text = String($"run.help.{name}", item);
+                run = name switch
+                {
+                    "screen" => run with { ScreenHelp = text },
+                    "idle" => run with { IdleHelp = text },
+                    "unmodelled" => run with { Unmodelled = text },
+                    _ => throw new CompileError(pos, $"'run.help' has no field '{name}'.", "Use 'screen', 'idle' or 'unmodelled'", "E0864"),
+                };
+            }
+            return run;
         }
 
         private static T Choice<T>(string field, JsonValue value, IReadOnlyDictionary<string, T> choices)
