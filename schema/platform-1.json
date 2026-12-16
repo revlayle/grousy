@@ -40,6 +40,7 @@
     "plain": { "$ref": "#/$defs/file", "description": "The writer and extension of overlays and binaries without main, when they differ from the program's." },
     "boards": { "type": "array", "items": { "type": "string" }, "description": "The cartridge boards a build may name, the default first.", "examples": [["nrom", "uxrom", "mmc1"]] },
     "cartridgeRequired": { "type": "boolean", "description": "Every program is a cartridge, so every build names a board (the NES)." },
+    "plugin": { "type": "string", "pattern": "^[^/\\\\]+\\.[Dd][Ll][Ll]$", "description": "The package's plug-in: a DLL in the package's folder, its dependencies beside it. It runs inside the compiler when a program is built or run for the platform.", "examples": ["vic20.dll"] },
     "labels": { "type": "string", "description": "The label file's format: the one the machine's main emulator loads.", "examples": ["vice", "mads", "applewin", "mesen"] },
     "run": {
       "type": "object",

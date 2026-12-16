@@ -86,8 +86,14 @@ public sealed class Platform
     /// <summary>Where the package was found (spec 13, "Platform packages").</summary>
     public PackageSource Source { get; init; }
 
+    /// <summary>
+    /// The package's plug-in, the DLL its <c>platform.json</c>'s <c>plugin</c> field names in its folder (decision 2026-12-16,
+    /// question 239), its path as the field's name; null when the package has none.
+    /// </summary>
+    public PluginName? Plugin { get; init; }
+
     /// <summary>The package carries a DLL, a plug-in, which runs when you build (spec 13).</summary>
-    public bool HasPlugin => Directory.Exists(Folder) && Directory.EnumerateFiles(Folder, "*.dll", SearchOption.AllDirectories).Any();
+    public bool HasPlugin => Plugin is not null;
 
     /// <summary>Where <c>import</c> looks for the platform's modules, before the standard library: the package's folder.</summary>
     public IReadOnlyList<string> LibraryFolders => [Folder];

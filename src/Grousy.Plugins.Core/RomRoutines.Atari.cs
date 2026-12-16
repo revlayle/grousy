@@ -82,7 +82,7 @@ internal static partial class RomRoutines
                         for (int i = 0; i < 128 && ram[(buffer + i) & 0xFFFF] != EndOfLine; i++) name.Append((char)ram[(buffer + i) & 0xFFFF]);
                         var text = name.ToString();
                         string fileName = text[(text.IndexOf(':') + 1)..];
-                        bool dosName = text.Contains(':') && System.Text.RegularExpressions.Regex.IsMatch(fileName, @"^[A-Z][A-Z0-9]{0,7}(\.[A-Z0-9]{0,3})?$");
+                        bool dosName = text.Contains(':') && IsDosName(fileName);
                         var file = dosName ? disk.Find(fileName) : null;
                         disk.Open(x, file?.File ?? []);     // as in CIO, the IOCB stays taken after a failed open
                         if (file is null) status = text.Contains(':') && !dosName ? BadName : NotFound;
@@ -111,5 +111,17 @@ internal static partial class RomRoutines
                 return null;
             }
         }
+    }
+
+    /// <summary>
+    /// A DOS 2 file name: a letter, up to seven more letters or digits, then optionally a dot and up to three. Written without
+    /// regular expressions, a part of .NET the release keeps for plug-ins only where the compiler uses it (question 239 (d)).
+    /// </summary>
+    private static bool IsDosName(string name)
+    {
+        static bool Alnum(char c) => c is >= 'A' and <= 'Z' or >= '0' and <= '9';
+        int dot = name.IndexOf('.');
+        string stem = dot < 0 ? name : name[..dot], extension = dot < 0 ? "" : name[(dot + 1)..];
+        return stem.Length is >= 1 and <= 8 && stem[0] is >= 'A' and <= 'Z' && stem.All(Alnum) && extension.Length <= 3 && extension.All(Alnum);
     }
 }

@@ -16,7 +16,7 @@ public sealed class PlatformInstallTests : TempFolderTest
     private string Home => Path.Combine(_dir.FullName, "home");
 
     /// <summary>A data-only package in <paramref name="folder"/>: a VIC-20 with a library module of its own.</summary>
-    private string Package(string folder = "vic20", string name = "vic20", string version = "1.0.0", string module = "const SCREEN = $1E00")
+    private string Package(string folder = "vic20", string name = "vic20", string version = "1.0.0", string module = "const SCREEN = $1E00", string writer = "prg", string more = "")
     {
         var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, folder));
         File.WriteAllText(Path.Combine(dir.FullName, "platform.json"), $$"""
@@ -25,7 +25,7 @@ public sealed class PlatformInstallTests : TempFolderTest
               "name": "{{name}}", "version": "{{version}}", "title": "VIC-20", "description": "Commodore VIC-20, unexpanded",
               "cpu": "nmos6502", "load": "$1001",
               "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ], "volatile": [ "$9000..=$9FFF" ] },
-              "encoding": "petscii", "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice"
+              "encoding": "petscii", "file": { "writer": "{{writer}}", "extension": ".prg" }, "labels": "vice"{{more}}
             }
             """);
         File.WriteAllText(Path.Combine(dir.FullName, "vic.grousy"), $"//! The VIC-20's screen.\n/// The screen's address.\n{module}\n");
@@ -98,12 +98,58 @@ public sealed class PlatformInstallTests : TempFolderTest
     [Fact]
     public void A_package_with_a_dll_is_installed_with_a_notice()
     {
-        string package = Package();
-        File.WriteAllBytes(Path.Combine(package, "Vic20.Devices.dll"), [0]);
-        var (code, output, _) = Grousy("platform", "install", package);
-        Assert.Equal(0, code);
+        string package = WithSamplePlugin(Package(writer: "sample.tagged", more: Plugin));
+        var (code, output, error) = Grousy("platform", "install", package);
+        Assert.True(code == 0, error);
         Assert.Contains("vic20 carries a DLL, which runs inside the compiler when you build for it", output);
         Assert.Contains("installed, carries a DLL", Grousy("platform", "list").Output);
+    }
+
+    private const string Plugin = """, "plugin": "Grousy.TestPlugin.dll" """;
+
+    /// <summary>Copies PackagePluginTests' sample plug-in into <paramref name="package"/>, or <paramref name="dll"/> as its file when given.</summary>
+    private static string WithSamplePlugin(string package, string? dll = null)
+    {
+        File.Copy(dll ?? Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll"), Path.Combine(package, "Grousy.TestPlugin.dll"));
+        return package;
+    }
+
+    /// <summary>
+    /// Install loads the package's plug-in and checks each writer and routine the description names, with its settings, and the
+    /// parts of .NET the plug-in uses (decision 2026-12-16, question 239 (b), (d)); a refused package is not copied.
+    /// </summary>
+    [Theory]
+    [InlineData("tap", "", false, "E0877", "Unknown file.writer 'tap'.")]
+    [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "sample.beep" } } }""", true, "E0878", "Unknown run.routines.$FFD2.routine 'sample.beep'.")]
+    [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "sample.answer", "message": "no" } } }""", true, "E0841", "")]
+    [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "stop" } } }""", false, "E0874", "")]
+    public void Install_checks_the_names_the_plugins_provide(string writer, string run, bool dll, string code, string problem)
+    {
+        string package = Package(writer: writer, more: run + (dll ? Plugin : ""));
+        if (dll) WithSamplePlugin(package);
+        var (exit, output, _) = Grousy("platform", "install", package, "--json");
+        Assert.Equal(1, exit);
+        var d = JsonDocument.Parse(output).RootElement.GetProperty("diagnostics").EnumerateArray().First();
+        Assert.Equal(code, d.GetProperty("code").GetString());
+        if (problem != "") Assert.StartsWith(problem, d.GetProperty("message").GetString());
+        Assert.False(Directory.Exists(Path.Combine(Home, "platforms", "vic20")));
+    }
+
+    [Fact]
+    public void Install_refuses_a_plugin_that_does_not_load_or_uses_parts_of_net_the_release_does_not_keep()
+    {
+        // The compiler's own DLL as a plug-in: it uses files, among much else; read, not run.
+        string package = WithSamplePlugin(Package(more: Plugin), Path.Combine(AppContext.BaseDirectory, "Grousy.Compiler.dll"));
+        var (code, _, error) = Grousy("platform", "install", package);
+        Assert.Equal(1, code);
+        Assert.Matches(@"platform\.json:6:\d+: error: The plug-in Grousy\.TestPlugin\.dll uses .+, which the released compiler does not keep\.", error);
+
+        package = Package("broken", more: Plugin);
+        File.WriteAllText(Path.Combine(package, "Grousy.TestPlugin.dll"), "not a DLL");
+        (code, _, error) = Grousy("platform", "install", package);
+        Assert.Equal(1, code);
+        Assert.Contains("error: The plug-in Grousy.TestPlugin.dll in ", error);
+        Assert.False(Directory.Exists(Path.Combine(Home, "platforms", "vic20")));
     }
 
     [Fact]

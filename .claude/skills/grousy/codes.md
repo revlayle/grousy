@@ -864,9 +864,11 @@ message has one, follows the problem.
 | E0873 | The screen codes for "{}" go past $FF: {} from ${}. Write a lower first screen code, or a shorter range |
 | E0874 | '{}' needs '{}'. Add "{}" |
 | E0875 | The routine '{}' at ${} prints to the text console, and 'run' has no 'console'. Add "console" to 'run' |
-| E0876 | {} Remove the DLL from the package, or replace it with one built for this compiler |
+| E0876 | {} Replace the plug-in with one built for this compiler that uses only {} |
 | E0877 | Unknown {} '{}'. Use {} |
 | E0878 | Unknown {}.routine '{}'. Use {} |
+| E0879 | 'plugin' names a DLL in the package's folder, and '{}' is not a DLL's file name. Write the file's name alone, such as "vic20.dll" |
+| E0880 | The package's folder holds no '{}'. Put the plug-in's DLL in the package's folder, or remove 'plugin' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

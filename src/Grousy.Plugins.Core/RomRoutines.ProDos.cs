@@ -116,7 +116,11 @@ internal static partial class RomRoutines
             string Path(int at) => new([.. Enumerable.Range(1, b[at & 0xFFFF]).Select(i => (char)(b[(at + i) & 0xFFFF] & 0x7F))]);
             string Name(int at) => Path(at)[(Path(at).LastIndexOf('/') + 1)..];
             RunFile? Find(int at) => disk.Find(Name(at).ToUpperInvariant());
-            int Missing(int at) => System.Text.RegularExpressions.Regex.IsMatch(Name(at), @"^[A-Za-z][A-Za-z0-9.]{0,14}$") ? NotFound : BadPath;
+            int Missing(int at) => IsProDosName(Name(at)) ? NotFound : BadPath;
         }
     }
+
+    /// <summary>A ProDOS file name: a letter, then up to 14 letters, digits and dots (without regular expressions, as <see cref="IsDosName"/>).</summary>
+    private static bool IsProDosName(string name) =>
+        name.Length is >= 1 and <= 15 && char.IsAsciiLetter(name[0]) && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '.');
 }

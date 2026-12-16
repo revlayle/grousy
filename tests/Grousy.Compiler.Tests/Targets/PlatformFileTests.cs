@@ -337,6 +337,9 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "Q": 0 } } } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "C": 2 } } } }|""", "E0868", 0, 0)]
     [InlineData("""|"run": { "routines": { "FFD2": { "routine": "return" } } }|""", "E0830", 0, 0)]
+    [InlineData("""|"plugin": "lib/vic20.dll"|""", "E0879", 0, 0)]
+    [InlineData("""|"plugin": "vic20.so"|""", "E0879", 0, 0)]
+    [InlineData("""|"plugin": "vic20.dll"|""", "E0880", 0, 0)]
     public void Each_error_has_its_code(string text, string code, int line, int column)
     {
         // "|field: value|" replaces that field of the valid description, or adds it.

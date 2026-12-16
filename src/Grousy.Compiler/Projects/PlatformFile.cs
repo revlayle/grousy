@@ -57,7 +57,7 @@ internal static partial class PlatformFile
 
     private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "file", "labels"];
     private static readonly string[] Fields =
-        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "run"];
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "run"];
 
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
@@ -118,6 +118,7 @@ internal static partial class PlatformFile
             var formats = LabelFormats();
             var labels = Field("labels", l => Choice("labels", l, formats));
             var (machine, run) = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : (null, null);
+            var plugin = v.TryGetValue("plugin", out var pl) ? Try(() => Plugin(pl)) : null;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
             if (name is null || title is null || description is null || format is null || labels is null) return null;
             var program = _memory.GetValueOrDefault("program");
@@ -135,6 +136,7 @@ internal static partial class PlatformFile
                 Writer = format, FileExtension = extension!, PlainWriter = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
                 Labels = labels, LabelFormats = formats, MachineName = machine, Run = run ?? RunSection.None, Folder = folder, Source = source,
+                Plugin = plugin,
             };
         }
 
@@ -269,6 +271,18 @@ internal static partial class PlatformFile
             if (writer is null || extension is null)
                 throw new CompileError(value.Pos, $"'{field}' names its writer and its extension.", $"Write \"{field}\": {{ \"writer\": \"prg\", \"extension\": \".prg\" }}", "E0842");
             return (writer, extension);
+        }
+
+        /// <summary>The package's plug-in: a DLL's file name, the file in the package's folder (decision 2026-12-16, question 239).</summary>
+        private PluginName Plugin(JsonValue value)
+        {
+            string name = String("plugin", value);
+            if (Path.GetFileName(name) != name || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                throw new CompileError(value.Pos, $"'plugin' names a DLL in the package's folder, and '{name}' is not a DLL's file name.", "Write the file's name alone, such as \"vic20.dll\"", "E0879");
+            string path = Path.Combine(folder, name);
+            if (!System.IO.File.Exists(path))
+                throw new CompileError(value.Pos, $"The package's folder holds no '{name}'.", "Put the plug-in's DLL in the package's folder, or remove 'plugin'", "E0880");
+            return new PluginName("plugin", path, value.Pos);
         }
 
         private static IReadOnlyList<Board> Boards(JsonValue value)

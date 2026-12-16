@@ -15,7 +15,7 @@ public sealed class PackagePluginTests : TempFolderTest
     private const string Program = "var out: u8\nfn main() { out = 7 }\n";
 
     /// <summary>A VIC-20-like package whose program file is written by <paramref name="writer"/>, with the sample plug-in's DLL when <paramref name="dll"/>.</summary>
-    private Platform Package(string writer, bool dll = false, string run = "")
+    private Platform Package(string writer, bool dll = false, string run = "", string plugin = "")
     {
         var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
         File.WriteAllText(Path.Combine(dir.FullName, PlatformFile.FileName), $$"""
@@ -23,7 +23,7 @@ public sealed class PackagePluginTests : TempFolderTest
               "$schema": "https://grousy.dev/schema/platform-1.json",
               "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
               "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ], "rom": [ "$E000..=$FFFF" ] },
-              "file": { "writer": "{{writer}}", "extension": ".prg" }, "labels": "vice"{{run}}
+              "file": { "writer": "{{writer}}", "extension": ".prg" }, "labels": "vice"{{run}}{{(dll ? ", \"plugin\": \"Grousy.TestPlugin.dll\"" : plugin)}}
             }
             """);
         if (dll) File.Copy(Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll"), Path.Combine(dir.FullName, "Grousy.TestPlugin.dll"));
@@ -93,13 +93,38 @@ public sealed class PackagePluginTests : TempFolderTest
     }
 
     [Fact]
-    public void A_dll_that_does_not_load_is_an_error_of_the_build()
+    public void A_dll_that_does_not_load_is_an_error_of_the_build_at_the_plugin_field()
     {
-        var platform = Package("prg");
-        File.WriteAllText(Path.Combine(platform.Folder, "broken.dll"), "not a DLL");
+        var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
+        File.WriteAllText(Path.Combine(dir.FullName, "broken.dll"), "not a DLL");
+        var platform = Package("prg", plugin: ",\n\"plugin\": \"broken.dll\"");
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(Program, new() { Platform = platform }));
         Assert.Equal("E0876", e.Parts.Code);
         Assert.StartsWith("The plug-in broken.dll in ", e.Parts.Problem);
+        Assert.Equal((6, 11), (e.Pos.Line, e.Pos.Column));
+    }
+
+    [Fact]
+    public void Only_the_dll_the_plugin_field_names_is_loaded()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
+        File.WriteAllText(Path.Combine(dir.FullName, "notes.dll"), "not a DLL, and not the plug-in");
+        var platform = Package("prg");
+        Assert.False(platform.HasPlugin);
+        var result = GrousyCompiler.Compile(Program, new() { Platform = platform });
+        Assert.Equal([0x01, 0x10], result.File[..2]);
+    }
+
+    [Fact]
+    public void The_shipped_and_sample_plugins_use_only_the_parts_of_net_the_release_keeps()
+    {
+        Assert.Null(PluginReferences.NotKept(Path.Combine(PluginLoader.BuiltInFolder, "Grousy.Plugins.Core.dll")));
+        Assert.Null(PluginReferences.NotKept(Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll")));
+        Assert.Equal("System.IO (System.Runtime)", PluginReferences.Problem("System.Runtime", "System.IO", "File"));
+        Assert.Equal("System.Reflection (System.Runtime)", PluginReferences.Problem("System.Runtime", "System.Reflection", "Assembly"));
+        Assert.Null(PluginReferences.Problem("System.Runtime", "System.Reflection", "AssemblyVersionAttribute"));
+        Assert.Null(PluginReferences.Problem("System.Runtime", "System.Text", "StringBuilder"));
+        Assert.Null(PluginReferences.Problem("System.Collections", "System.Collections.Generic", "Stack`1"));
     }
 
     private sealed class Fake(string name, int version, params string[] writers) : IPlugin

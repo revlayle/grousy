@@ -46,7 +46,7 @@ public sealed class PublishedBuildTests : TempFolderTest
               "$schema": "https://grousy.dev/schema/platform-1.json",
               "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
               "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] },
-              "file": { "writer": "sample.tagged", "extension": ".prg" }, "labels": "vice"
+              "file": { "writer": "sample.tagged", "extension": ".prg" }, "labels": "vice", "plugin": "Grousy.TestPlugin.dll"
             }
             """);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll"), Path.Combine(vic20, "Grousy.TestPlugin.dll"));

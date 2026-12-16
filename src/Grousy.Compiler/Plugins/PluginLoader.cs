@@ -10,10 +10,10 @@ namespace Grousy.Compiler;
 
 /// <summary>
 /// Loads plug-ins (decision 2026-12-14, "file writers are C# plug-ins"): the built-in ones in <c>plugins/</c> next to the
-/// compiler (the core plug-in), and a platform package's own, the DLLs in its folder. Each folder's DLLs load into a
+/// compiler (the core plug-in), and a platform package's own, the DLL its <c>platform.json</c> names in its <c>plugin</c> field. Each folder's DLLs load into a
 /// context of their own, which takes the interface (<c>Grousy.Plugins</c>) from the compiler and the rest from the folder,
-/// so two packages may carry DLLs of the same name. A folder is loaded once per process, when the output step or a run
-/// first asks for a name from it; checking a program and the language server never ask.
+/// so two packages may carry DLLs of the same name. A plug-in is loaded once per process, when the output step, a run or
+/// <c>grousy platform install</c> first asks for a name from it; checking a program and the language server never ask.
 /// </summary>
 internal static class PluginLoader
 {
@@ -45,29 +45,67 @@ internal static class PluginLoader
     public static IReadOnlyDictionary<string, IRomRoutine> Routines(Platform platform, SourcePos at) =>
         PluginsFor(platform, at).SelectMany(p => p.Routines).GroupBy(r => r.Name).ToDictionary(g => g.Key, g => g.First());
 
-    /// <summary>The built-in plug-ins, then the package's own when its folder holds DLLs.</summary>
-    private static List<IPlugin> PluginsFor(Platform platform, SourcePos at)
+    /// <summary>
+    /// <c>grousy platform install</c>'s checks of <paramref name="package"/>'s plug-ins (decision 2026-12-16, question 239 (b),
+    /// (d)): its own plug-in uses only the parts of .NET the release keeps, read before it is loaded; it loads; and every
+    /// writer and routine the description names, with its settings, is one the plug-ins provide.
+    /// </summary>
+    /// <exception cref="CompileError">The first problem, at its place in <c>platform.json</c>.</exception>
+    public static void CheckForInstall(Platform package)
+    {
+        if (package.Plugin is { } own)
+        {
+            string file = Path.GetFileName(own.Name);
+            string? part;
+            try { part = PluginReferences.NotKept(own.Name); }
+            catch (BadImageFormatException e) { throw Refused(own.At, $"The plug-in {file} in {package.Folder} does not load: {e.Message}"); }
+            if (part is not null) throw Refused(own.At, $"The plug-in {file} uses {part}, which the released compiler does not keep.");
+        }
+        Writer(package, package.Writer);
+        Writer(package, package.PlainWriter);
+        PlatformFile.CheckRoutines(package.Run, Routines(package, package.Plugin?.At ?? default));
+    }
+
+    /// <summary>
+    /// The built-in plug-ins, then the package's own when its <c>platform.json</c> names one. A built-in plug-in that does not
+    /// load is an error at <paramref name="at"/>; the package's, at its <c>plugin</c> field (decision 2026-12-16, question 239 (e)).
+    /// </summary>
+    internal static List<IPlugin> PluginsFor(Platform platform, SourcePos at)
     {
         var plugins = new List<IPlugin>();
-        foreach (var (folder, builtIn) in new[] { (BuiltInFolder, true), (platform.Folder, false) })
-        {
-            if (!Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*.dll").Any()) continue;
-            var loaded = _folders.GetOrAdd(Path.GetFullPath(folder), f => new Lazy<Loaded>(() => Load(f, builtIn))).Value;
-            if (loaded.Problem is not null) throw new CompileError(at, loaded.Problem, "Remove the DLL from the package, or replace it with one built for this compiler", "E0876");
-            plugins.AddRange(loaded.Plugins);
-        }
+        if (Directory.Exists(BuiltInFolder))
+            plugins.AddRange(Get(BuiltInFolder, Directory.EnumerateFiles(BuiltInFolder, "*.dll").Order(StringComparer.Ordinal), true, at));
+        if (platform.Plugin is { } own)
+            plugins.AddRange(Get(own.Name, [own.Name], false, own.At));
         return plugins;
     }
 
-    /// <summary>The plug-ins of the DLLs in <paramref name="folder"/>: each public class that implements <see cref="IPlugin"/>, checked.</summary>
+    /// <summary>The plug-ins of <paramref name="dlls"/>, loaded once per process under <paramref name="key"/>.</summary>
+    private static IReadOnlyList<IPlugin> Get(string key, IEnumerable<string> dlls, bool builtIn, SourcePos at)
+    {
+        var loaded = _folders.GetOrAdd(Path.GetFullPath(key), _ => new Lazy<Loaded>(() => Load(dlls, builtIn))).Value;
+        if (loaded.Problem is not null) throw Refused(at, loaded.Problem);
+        return loaded.Plugins;
+    }
+
+    /// <summary>A plug-in that does not load or is refused (decision 2026-12-16, question 239 (e)): E0876, at the <c>plugin</c> field.</summary>
+    private static CompileError Refused(SourcePos at, string problem) =>
+        new(at, problem, $"Replace the plug-in with one built for this compiler that uses only {PluginReferences.Kept}", "E0876");
+
+    /// <summary>
+    /// The plug-ins of <paramref name="dlls"/>, each loaded in a context of its folder: each public class that implements
+    /// <see cref="IPlugin"/>, checked. Another DLL in the folder is loaded only as a dependency of these.
+    /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A plug-in is not trimmed, and the published compiler keeps the interface and the parts of .NET plug-ins use (Grousy.Cli's PluginRoots.xml).")]
     [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "A plug-in's own types are not trimmed.")]
-    private static Loaded Load(string folder, bool builtIn)
+    private static Loaded Load(IEnumerable<string> dlls, bool builtIn)
     {
-        var context = new FolderContext(folder);
         var plugins = new List<IPlugin>();
-        foreach (string dll in Directory.EnumerateFiles(folder, "*.dll").Order(StringComparer.Ordinal))
+        FolderContext? context = null;
+        foreach (string dll in dlls)
         {
+            string folder = Path.GetDirectoryName(Path.GetFullPath(dll))!;
+            context ??= new FolderContext(folder);
             IPlugin[] found;
             try
             {
@@ -76,10 +114,12 @@ internal static class PluginLoader
                     .Where(t => t.IsClass && !t.IsAbstract && typeof(IPlugin).IsAssignableFrom(t))
                     .Select(t => (IPlugin)Activator.CreateInstance(t)!)];
             }
-            catch (Exception e) when (e is BadImageFormatException or FileLoadException or ReflectionTypeLoadException or TargetInvocationException or MissingMethodException)
+            catch (Exception e) when (e is BadImageFormatException or FileLoadException or FileNotFoundException or ReflectionTypeLoadException or TargetInvocationException or MissingMethodException or TypeLoadException)
             {
                 return new([], $"The plug-in {Path.GetFileName(dll)} in {folder} does not load: {e.Message}");
             }
+            if (!builtIn && found.Length == 0)
+                return new([], $"The plug-in {Path.GetFileName(dll)} in {folder} has no public class that implements IPlugin.");
             foreach (var plugin in found)
             {
                 if (Problem(plugin, builtIn, Path.GetFileName(dll)) is { } problem) return new([], problem);

@@ -79,6 +79,7 @@ public static partial class Cli
                 if (catalog.ByName(package.Name) is { Source: PackageSource.BuiltIn })
                     return Fail(new Message($"'{package.Name}' is a platform that ships with Grousy.", "Rename the package: a changed copy of a built-in platform is a package of its own name", "E0857"));
                 if (LibraryErrors(package, catalog) is { } broken) return broken;
+                PluginLoader.CheckForInstall(package);
                 var old = catalog.ByName(package.Name);
                 string to = Path.Combine(Installed, package.Name);
                 if (Directory.Exists(to)) Directory.Delete(to, recursive: true);
