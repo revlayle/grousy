@@ -6,7 +6,7 @@
 //!     io.load(addr(NAME), len(NAME), addr(scores), 16)
 //!
 //! Names are ProDOS paths, passed as a pointer and a length: a partial name ("SCORES", "DATA/LEVEL1")
-//! is relative to the prefix, the program's own folder, and a full one starts with the volume
+//! is relative to the prefix, the program's own folder (set_prefix() makes sure of it), and a full one starts with the volume
 //! ("/GAMES/SCORES"). At most 64 characters; the program's strings are in the apple2 encoding, and
 //! bit 7 of each character is cleared for the MLI.
 //!
@@ -41,6 +41,8 @@ private const MLI_WRITE = $CB
 private const MLI_CLOSE = $CC
 private const MLI_SET_EOF = $D0
 private const MLI_GET_EOF = $D1
+private const MLI_SET_PREFIX = $C6
+private const MLI_GET_PREFIX = $C7
 private const DUPLICATE = $47           // CREATE: the file exists
 private const FORMAT = $4A              // load_bin: not a BIN file, or no load address
 private const TOO_LARGE = $4D           // load_bin: the file is 64 KB or more
@@ -70,6 +72,47 @@ private var eof_list = EofList { count = 2 }
 /// Read, write, rename and destroy allowed; a standard file; the date and time from ProDOS's clock.
 private var create_list = CreateList { count = 7, path = addr(path), access = $C3, file_type = BIN, storage = 1 }
 private var info = InfoList { path = addr(path) }
+
+/// GET_PREFIX's and SET_PREFIX's parameter list: one parameter, the path in the input buffer at $0200.
+private data PREFIX_LIST: [u8; 3] = [1, $00, $02]
+
+/// Make the program's folder the prefix when ProDOS started the program with an empty one, so that
+/// partial names find files next to the program; a prefix already set is left alone. The folder is
+/// the path ProDOS started the program with, at $0280, up to its last '/'. ProDOS's boot and Bitsy Bye
+/// set the prefix themselves, so this matters under a launcher that leaves it empty. Call it first in
+/// main: reading a line (GETLN) overwrites the path. Writes the input buffer ($0200-$0240).
+asm fn set_prefix() {
+    lda #MLI_GET_PREFIX
+    ldx #PREFIX_LIST.lo
+    ldy #PREFIX_LIST.hi
+    jsr apple2.mli
+    lda $0200                       // the prefix's length: 0 when it is empty
+    bne .done
+    ldx $0280                       // the path's length
+    beq .done
+.find:
+    lda $0280,x                     // back to the last '/'; Bitsy Bye leaves bit 7 set
+    and #$7F
+    cmp #$2F
+    beq .found
+    dex
+    bne .find
+    rts                             // a name without a folder
+.found:
+    stx $0200
+.copy:
+    lda $0280,x
+    and #$7F
+    sta $0200,x
+    dex
+    bne .copy
+    lda #MLI_SET_PREFIX
+    ldx #PREFIX_LIST.lo
+    ldy #PREFIX_LIST.hi
+    jsr apple2.mli
+.done:
+    rts
+}
 
 /// Makes an MLI call and keeps its code for status(). Returns true on failure.
 private fn call(command: u8, list: u16) -> bool {

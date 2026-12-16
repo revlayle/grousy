@@ -1,4 +1,4 @@
-// Device I/O (lib/c64/io.grousy): saves a high-score line to disk, loads it back into another buffer,
+// Device I/O (platforms/c64/io.grousy): saves a high-score line to disk, loads it back into another buffer,
 // prints it and shows the drive's status message.
 //
 // To try it in VICE (a disk image, so the KERNAL uses drive 8):

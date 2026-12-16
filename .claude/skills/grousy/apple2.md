@@ -962,6 +962,7 @@ data NAME = "LEVEL1.BIN"
 data FAILED = "INSERT THE DISK\n"
 
 fn main() {
+    io.set_prefix()                     // an empty prefix becomes the program's folder
     while io.load_bin(addr(NAME), len(NAME)) {
         apple2.print(addr(FAILED), len(FAILED))
         var _k: u8 = apple2.read_key()
@@ -977,8 +978,8 @@ fn main() {
 
 ```console
 $ grousy run --target apple2 overlays.grousy --dump level1.started
-Main returned: 15431 cycles (943 in main)
-A=$00 X=$D3 Y=$0A SP=$FF PC=$089C
+Main returned: 15631 cycles (2066 in main)
+A=$00 X=$D9 Y=$0A SP=$FF PC=$086A
 level1.started $4004 u8 = 1 ($01)
 ```
 

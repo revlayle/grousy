@@ -494,9 +494,9 @@ public class Apple2IoTests
         Assert.Contains($"Aligned io.buffer: ${buffer:X4} (@ align(256)), ", result.Report);
     }
 
-    // ---------- The startup's prefix ----------
+    // ---------- The prefix: io.set_prefix() ----------
 
-    /// <summary>Runs a program whose startup finds <paramref name="prefix"/> as the prefix and <paramref name="started"/> at $0280.</summary>
+    /// <summary>Runs a program that calls io.set_prefix() and finds <paramref name="prefix"/> as the prefix and <paramref name="started"/> at $0280.</summary>
     private static (Run Run, List<string> Prefixes) StartWith(string prefix, string started, int bit7 = 0)
     {
         var set = new List<string>();
@@ -517,8 +517,8 @@ public class Apple2IoTests
             run.Cpu.A = 0;
             run.Cpu.C = false;
         }
-        // The prefix code comes with io (question 150).
-        var run = Run.Program("import io\nvar x: u8\nfn main() { x = io.status() + 1 }", platform: Targets.Apple2,
+        // The program sets the prefix itself (decision 2026-12-15, "the program sets the Apple II's prefix").
+        var run = Run.Program("import io\nvar x: u8\nfn main() { io.set_prefix(); x = io.status() + 1 }", platform: Targets.Apple2,
             traps: new Dictionary<int, Action<Run>> { [0xBF00] = Mli },
             setup: ram =>
             {
@@ -555,38 +555,23 @@ public class Apple2IoTests
 
     [Trait("Shape", "nmos6502")]
     [Fact]
-    public void A_program_without_io_has_no_prefix_code()
+    public void The_startup_code_sets_no_prefix_and_set_prefix_costs_only_where_it_is_called()
     {
-        var result = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", new() { Platform = Targets.Apple2 });
-        Assert.DoesNotContain("prefix", Listing.Text(result, Listing.Startup));
-        Assert.DoesNotContain("prefix", Listing.Outside(result));
-        // The MLI is called only by the quit routine: CLOSE and QUIT.
-        Assert.Equal(2, Listing.Count(Listing.Instructions(result, Listing.Startup), "jsr $BF00"));
-        Assert.DoesNotContain("io:", result.Report);
-    }
-
-    [Trait("Shape", "nmos6502")]
-    [Fact]
-    public void A_program_with_io_has_the_prefix_code_and_the_report_counts_it_under_io()
-    {
+        // Before the decision of 2026-12-15 the startup code of a program that imported io set the prefix (53 bytes).
         var without = GrousyCompiler.Compile("var x: u8\nfn main() { x = 1 }", new() { Platform = Targets.Apple2 });
-        var with = GrousyCompiler.Compile("import io\nvar x: u8\nfn main() { x = 1; if io.close() { x = 2 } }", new() { Platform = Targets.Apple2 });
-        var listing = Listing.Lines(with, Listing.Startup).ToArray();
-        // GET_PREFIX ($C7) and SET_PREFIX ($C6), each after a jsr $BF00.
-        int get = Array.FindIndex(listing, l => l.Contains("an empty prefix becomes the program's folder"));
-        Assert.True(get > 0);
-        Assert.Contains("jsr $BF00", listing[get + 1]);
-        Assert.Contains("C7", listing[get + 2]);
-        Assert.Contains("io: 53 bytes of startup code, which set an empty prefix to the program's folder", with.Report);
-        // 50 bytes of code, from the comment to prefix_done, and the 3-byte parameter list.
-        static int At(string line) => Convert.ToInt32(line[1..5], 16);
-        int done = Array.FindIndex(listing, l => l.StartsWith("prefix_done:"));
-        Assert.Equal(50, At(listing[done + 1]) - At(listing[get + 1]));
-        var data = Listing.Outside(with).Split('\n');
-        int parameters = Array.FindIndex(data, l => l.StartsWith("prefix_parameters:"));
-        Assert.Contains("01 00 02", data[parameters + 1]);
-        Assert.DoesNotContain("prefix", Listing.Text(without, Listing.Startup));
-        Assert.DoesNotContain("prefix", Listing.Outside(without));
+        var io = GrousyCompiler.Compile("import io\nvar x: u8\nfn main() { x = 1; if io.close() { x = 2 } }", new() { Platform = Targets.Apple2 });
+        var called = GrousyCompiler.Compile("import io\nvar x: u8\nfn main() { io.set_prefix(); x = 1; if io.close() { x = 2 } }", new() { Platform = Targets.Apple2 });
+        foreach (var result in new[] { without, io, called })
+        {
+            Assert.DoesNotContain("prefix", Listing.Text(result, Listing.Startup));
+            // The MLI is called only by the quit routine: CLOSE and QUIT.
+            Assert.Equal(2, Listing.Count(Listing.Instructions(result, Listing.Startup), "jsr $BF00"));
+            Assert.DoesNotContain("io:", result.Report);
+        }
+        Assert.DoesNotContain("set_prefix", io.Listing);
+        Assert.Contains("io.set_prefix:", called.Listing);
+        // The call (3 bytes), the function (56 bytes) and its parameter list (3 bytes).
+        Assert.Equal(62, called.File.Length - io.File.Length);
     }
 
     [Fact]

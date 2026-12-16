@@ -1,9 +1,9 @@
-// Files on the Apple II (lib/apple2/io): save a file, load it back, and load an overlay from a file.
+// Files on the Apple II (platforms/apple2/io): save a file, load it back, and load an overlay from a file.
 //
 // The program saves 8 bytes as SCORES, loads them back into another array and prints them in hex,
 // then loads the overlay greet (greet.bin, written next to files.system by the same build) into
-// $6000 with io.load_bin and calls it. The names are partial, so the files are found next to the
-// program.
+// $6000 with io.load_bin and calls it. The names are partial, and io.set_prefix() makes the prefix
+// the program's folder, so the files are found next to the program.
 //
 // To try it in AppleWin:
 //   dotnet run --project src/Grousy.Cli -- --target apple2 examples/apple2/files.grousy
@@ -37,6 +37,7 @@ var loaded: [u8; 8]
 var hex: [u8; 2]
 
 fn main() {
+    io.set_prefix()                     // files next to the program, whatever started it
     if io.save(addr(NAME), len(NAME), addr(scores), len(scores)) {
         failed(addr(SAVE), len(SAVE))
         return

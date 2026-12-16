@@ -28,9 +28,7 @@ internal sealed class ProDosSystemFormat : OutputFormat
 /// </summary>
 internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 {
-    private const int MliClose = 0xCC, MliQuit = 0x65, MliGetPrefix = 0xC7, MliSetPrefix = 0xC6;
-    /// <summary>The path ProDOS started the program with (a length, then the characters), and the input buffer, where the prefix is read.</summary>
-    private const int StartPath = 0x0280, InputBuffer = 0x0200;
+    private const int MliClose = 0xCC, MliQuit = 0x65;
     /// <summary>The output hook's high byte (CSWH): $C3 while the 80-column firmware prints.</summary>
     private const int Cswh = 0x37;
     /// <summary>The reset vector (SOFTEV) and its power-up byte (PWREDUP), which must be the vector's high byte EOR $A5.</summary>
@@ -40,8 +38,6 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     internal readonly record struct AreaMove(int From, int To, int Count);
 
     private readonly Label moved = new("moved"), quit = new("quit");
-    // The prefix code comes with the platform's prefix module, io (question 150).
-    private readonly Label? prefix = inputs.Program.Modules.Any(m => m.IsLibrary && m.Name == inputs.Platform.PrefixModule) ? new Label("prefix_parameters") : null;
     private List<AreaMove> moves = [];
     private int passes;
     private byte[]? systemFile;
@@ -56,9 +52,9 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     /// <summary>
     /// The startup code's first part on the Apple II. The copies run from the file at $2000, before
     /// the code is in its place, so they use only relative branches, then jump to <c>moved</c>.
-    /// Then: 40-column text, page 1, full window, the ROM's hooks, the reset vector to <c>quit</c>,
-    /// and, when the program imports io, the prefix (<see cref="Prefix"/>). While the copies settle in a
-    /// few passes, each has only the loops its count needs (see <see cref="Copy"/>).
+    /// Then: 40-column text, page 1, full window, the ROM's hooks and the reset vector to <c>quit</c>.
+    /// The program sets the prefix itself, with <c>io.set_prefix()</c> (decision 2026-12-15). While the copies
+    /// settle in a few passes, each has only the loops its count needs (see <see cref="Copy"/>).
     /// </summary>
     public override IEnumerable<AsmItem> Prelude()
     {
@@ -89,59 +85,8 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
         items.Add(new Instr(Sta, Absolute, new AddrOperand(SoftEv + 1)));
         items.Add(new Instr(Eor, Immediate, new Imm(0xA5)));
         items.Add(new Instr(Sta, Absolute, new AddrOperand(PwrEdUp)));
-        if (prefix is not null) items.AddRange(Prefix(prefix));
         return items;
     }
-
-    /// <summary>
-    /// When ProDOS started the program with an empty prefix, the prefix becomes the folder of the path
-    /// at $0280 (up to its last '/'), so that io's partial names find files next to the program (spec
-    /// 12.2). Only in a program that imports io, which counts its bytes (<see cref="PrefixSize"/>;
-    /// question 150). The prefix is read into the input buffer at $0200; a partial path at $0280 leaves it empty.
-    /// Bit 7 of the path's characters is cleared: Bitsy Bye leaves it set (AppleWin, M26 follow-up).
-    /// <paramref name="parameters"/> is the list for GET_PREFIX and SET_PREFIX (<see cref="AfterHalt"/>).
-    /// </summary>
-    private static List<AsmItem> Prefix(Label parameters)
-    {
-        Label find = new("prefix_find"), found = new("prefix_found"), copy = new("prefix_copy"), done = new("prefix_done");
-        var items = new List<AsmItem> { new Comment("an empty prefix becomes the program's folder") };
-        items.AddRange(MliCall(MliGetPrefix, parameters));
-        items.Add(new Instr(Lda, Absolute, new AddrOperand(InputBuffer)));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(done)));
-        items.Add(new Instr(Ldx, Absolute, new AddrOperand(StartPath)));
-        items.Add(new Instr(Beq, Relative, new LabelOperand(done)));
-        items.Add(new LabelDef(find));
-        items.Add(new Instr(Lda, AbsoluteX, new AddrOperand(StartPath)));
-        items.Add(new Instr(And, Immediate, new Imm(0x7F)));
-        items.Add(new Instr(Cmp, Immediate, new Imm('/')));
-        items.Add(new Instr(Beq, Relative, new LabelOperand(found)));
-        items.Add(new Instr(Dex));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(find)));
-        items.Add(new Instr(Beq, Relative, new LabelOperand(done)));
-        items.Add(new LabelDef(found));
-        items.Add(new Instr(Stx, Absolute, new AddrOperand(InputBuffer)));
-        items.Add(new LabelDef(copy));
-        items.Add(new Instr(Lda, AbsoluteX, new AddrOperand(StartPath)));
-        items.Add(new Instr(And, Immediate, new Imm(0x7F)));
-        items.Add(new Instr(Sta, AbsoluteX, new AddrOperand(InputBuffer)));
-        items.Add(new Instr(Dex));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(copy)));
-        items.AddRange(MliCall(MliSetPrefix, parameters));
-        items.Add(new LabelDef(done));
-        return items;
-    }
-
-    /// <summary>The bytes of the prefix code and its parameter list, which the report counts under io.</summary>
-    private static int PrefixSize => Prefix(new Label("size")).Sum(item => item switch
-    {
-        Instr i => 1 + Grousy.Cpu.InstructionSet.OperandSize(i.Mode),
-        DataBytes d => d.Bytes.Length,
-        AddressByte => 1,
-        _ => 0,
-    }) + PrefixParameters.Length;
-
-    /// <summary>GET_PREFIX's and SET_PREFIX's parameter list: one parameter, the input buffer.</summary>
-    private static readonly byte[] PrefixParameters = [1, InputBuffer & 0xFF, InputBuffer >> 8];
 
     /// <summary><c>jsr $BF00</c>, then the command and the parameter list's address, where the MLI returns past them.</summary>
     private static IEnumerable<AsmItem> MliCall(int command, Label parameters) =>
@@ -250,7 +195,7 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     /// <summary>
     /// Where reset goes, after the startup code: close all files (MLI CLOSE with reference 0), make the
     /// power-up byte invalid so that a second reset does not come back here, and quit (MLI QUIT). The
-    /// parameter lists follow, with the prefix's when the program imports io (the input buffer).
+    /// parameter lists follow.
     /// </summary>
     public override IEnumerable<AsmItem> AfterHalt()
     {
@@ -264,9 +209,6 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
         items.Add(new DataBytes([1, 0]));
         items.Add(new LabelDef(quitParameters));
         items.Add(new DataBytes([4, 0, 0, 0, 0, 0, 0]));
-        if (prefix is null) return items;
-        items.Add(new LabelDef(prefix));
-        items.Add(new DataBytes(PrefixParameters));
         return items;
     }
 
@@ -291,8 +233,6 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     {
         yield return $"System file: {systemFile!.Length} bytes, loaded at ${Platform.LoadAddress:X4}-${Platform.LoadAddress + systemFile.Length - 1:X4}"
             + (moves.Count > 0 ? $"; the startup code copies {GrousyCompiler.Plural(moves.Count, "area", "areas")} into place: {string.Join(", ", moves.Select(m => $"${m.From:X4} to ${m.To:X4}, {m.Count} bytes"))}" : "");
-        if (prefix is not null)
-            yield return $"io: {PrefixSize} bytes of startup code, which set an empty prefix to the program's folder";
     }
 
     /// <summary>

@@ -114,6 +114,7 @@ fn read_back() -> bool {
 }
 
 fn main() {
+    io.set_prefix()                     // files next to the program, whatever started it
     apple2.draw_page = PAGE >> 8
     apple2.clear()
     apple2.home()
