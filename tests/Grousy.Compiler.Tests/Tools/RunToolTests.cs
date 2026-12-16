@@ -151,7 +151,7 @@ public class RunToolTests
     {
         var (_, run) = RunSource("import io\nfn main() { io.clrchn() }");
         Assert.False(run.Returned);
-        Assert.Equal("reached $FFCC in ROM, which the emulator does not have (stand-ins: CHROUT $FFD2, GETIN $FFE4, PLOT $FFF0, SETNAM $FFBD, SETLFS $FFBA, LOAD $FFD5)", run.Stop);
+        Assert.Equal("reached $FFCC in ROM, which the emulator does not have (stand-ins: CHROUT $FFD2, GETIN $FFE4, PLOT $FFF0, SETNAM $FFBD, SETLFS $FFBA, LOAD $FFD5 for the program's own overlay files (\"LEVEL1\" is level1.prg))", run.Stop);
     }
 
     /// <summary>A program with one overlay, level1, at $6000, built in a temporary folder and run.</summary>

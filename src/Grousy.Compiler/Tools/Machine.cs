@@ -19,8 +19,8 @@ internal abstract partial class Machine
     {
         if (platform.MachineName is not { } name || !Machines.TryGetValue(name, out var make))
             throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
-        var machine = make(platform, program?.Overlays ?? []);
-        machine._run = platform.Run;
+        var machine = make();
+        (machine._run, machine.Platform, machine.Overlays) = (platform.Run, platform, program?.Overlays ?? []);
         return machine;
     }
 
@@ -31,13 +31,28 @@ internal abstract partial class Machine
     internal static IEnumerable<string> Names => Machines.Keys;
 
     /// <summary>The machines by name (<see cref="Platform.MachineName"/>), each made from the platform and the build's overlay files.</summary>
-    private static readonly Dictionary<string, Func<Platform, IReadOnlyList<OverlayFile>, Machine>> Machines = new()
+    private static readonly Dictionary<string, Func<Machine>> Machines = new()
     {
-        ["c64"] = (_, overlays) => new C64Machine(new OverlayDisk(overlays, "")),
-        ["atari"] = (p, overlays) => new AtariMachine(new OverlayDisk(overlays, p.BinaryExtension)),
-        ["apple2"] = (p, overlays) => new Apple2Machine(new OverlayDisk(overlays, p.BinaryExtension)),
-        ["nes"] = (_, _) => new NesMachine(),
+        ["c64"] = () => new C64Machine(),
+        ["atari"] = () => new AtariMachine(),
+        ["apple2"] = () => new Apple2Machine(),
+        ["nes"] = () => new NesMachine(),
     };
+
+    /// <summary>The platform the machine runs.</summary>
+    public Platform Platform { get; private set; } = null!;
+
+    /// <summary>The build's overlay files, which the file routines read as the disk.</summary>
+    public IReadOnlyList<OverlayFile> Overlays { get; private set; } = [];
+
+    /// <summary>State that routines share for a run (the KERNAL's file name), made on first use.</summary>
+    private readonly Dictionary<Type, object> _shared = [];
+
+    public T Shared<T>(Func<T> make) where T : class
+    {
+        if (!_shared.TryGetValue(typeof(T), out var found)) _shared[typeof(T)] = found = make();
+        return (T)found;
+    }
 
     /// <summary>
     /// A ROM routine with a stand-in (review code-quality-tools 6): its address, its name, what it
@@ -46,14 +61,17 @@ internal abstract partial class Machine
     /// </summary>
     protected sealed record StandIn(int Address, string Name, Func<Cpu6502, Ram, StringBuilder, string?> Run, string Note = "");
 
-    /// <summary>The machine's stand-ins, in the order the help lists them.</summary>
-    protected abstract IReadOnlyList<StandIn> Routines { get; }
+    /// <summary>The machine's stand-ins, in the order the help lists them: <c>run.routines</c>, bound to the library's routines.</summary>
+    private IReadOnlyList<StandIn> Routines => _routines ??=
+        [.. _run.Routines.Select(r => new StandIn(r.Address, r.Name, RomRoutines.Library[r.Routine].Bind(r, this), r.Note))];
+
+    private IReadOnlyList<StandIn>? _routines;
 
     /// <summary>
     /// The help's sentence on this machine in <c>grousy run</c> (review R6, suggestion 3): its stand-ins and what
     /// else it models, as "On the C64: ...".
     /// </summary>
-    public abstract string Help { get; }
+    public virtual string Help => $"On the {Platform.Title}: {StandIns}.";
 
     /// <summary>Where <c>--screen</c> reads the text screen on this machine, for the help: "$0400 on the C64" (<c>run.help.screen</c>).</summary>
     public string? ScreenHelp => _run.ScreenHelp;

@@ -5,10 +5,8 @@ namespace Grousy.Compiler.Tools;
 
 internal abstract partial class Machine
 {
-    /// <summary>The run section's console, which the ROM's printing writes to.</summary>
-    /// <exception cref="RunError">The platform's package describes no console.</exception>
-    private RunConsole Console => _run.Console
-        ?? throw new RunError(new Syntax.Message("The platform's package gives no 'run.console' to print to.", "Add \"console\" to the run section of its platform.json", "E0875"));
+    /// <summary>The run section's console, which the ROM's printing writes to: there when a routine prints (the package's reader checks it).</summary>
+    private RunConsole Console => _run.Console!;
 
     /// <summary>
     /// Prints <paramref name="code"/> on the text console (<c>run.console</c>) and, for a character or a new line, to
@@ -41,7 +39,7 @@ internal abstract partial class Machine
     }
 
     /// <summary>Writes the cursor's bytes: its row and column, the column's high byte 0, the row's address in <c>line</c>.</summary>
-    protected void MoveCursor(Ram ram, int row, int column)
+    public void MoveCursor(Ram ram, int row, int column)
     {
         var console = Console;
         ram.Bytes[console.Row] = (byte)row;
@@ -53,6 +51,9 @@ internal abstract partial class Machine
             (ram.Bytes[line], ram.Bytes[(line + 1) & 0xFFFF]) = ((byte)address, (byte)(address >> 8));
         }
     }
+
+    /// <summary>The cursor's row and column, from its bytes.</summary>
+    public (int Row, int Column) Cursor(Ram ram) => (ram.Bytes[Console.Row], ram.Bytes[Console.Column]);
 
     /// <summary>The screen with the console's window as its bytes give it now, and the cursor in it.</summary>
     private TextScreen ConsoleScreen(Ram ram, RunConsole console)

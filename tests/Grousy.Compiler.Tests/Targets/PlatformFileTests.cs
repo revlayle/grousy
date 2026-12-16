@@ -254,15 +254,34 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal((2, 1), (ram.Bytes[0x10], ram.Bytes[0x11]));
     }
 
-    /// <summary>A platform whose package gives no console stops a run that prints.</summary>
+    /// <summary>
+    /// The run section's ROM routines by name (P1 step 10): <c>print</c> with registers set, <c>return</c> with memory
+    /// written and flags set, <c>stop</c> with its message; the help lists them by their ROM names, with their notes.
+    /// </summary>
     [Fact]
-    public void Printing_without_a_console_stops_the_run()
+    public void The_run_section_names_its_rom_routines()
     {
         var machine = WithRun("""
-            "screen": { "address": "$1E00", "columns": 22, "rows": 23 }
+            "screen": { "address": "$1E00", "columns": 22, "rows": 23, "chars": { "$01": "AB" } },
+            "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "codes": { "$41..=$5A": "$01" } },
+            "routines": {
+              "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0, "X": 7 } },
+              "$FFE4": { "routine": "return", "write": { "$C5": "$40", "$02A0": [ "$01", "$02" ] }, "set": { "A": 255, "Z": 1 } },
+              "$FFCC": { "routine": "stop", "name": "CLRCHN", "message": "CLRCHN is not modelled", "note": "(it stops)" }
+            }
             """);
-        var e = Assert.Throws<Tools.RunError>(() => Printed(machine, new Grousy.Cpu.Ram(), 0x41));
-        Assert.Equal("E0875", e.Parts.Code);
+        var (cpu, ram, output) = (new Grousy.Cpu.Cpu6502(new Grousy.Cpu.Ram()), new Grousy.Cpu.Ram(), new System.Text.StringBuilder());
+        Assert.False(machine.Has(0xFFD5));
+        (cpu.A, cpu.C) = (0x42, true);
+        Assert.Null(machine.Call(0xFFD2, cpu, ram, output));
+        Assert.Equal(("B", false, 7), (output.ToString(), cpu.C, (int)cpu.X));
+        Assert.Equal(2, ram.Bytes[0x1E00]);
+
+        Assert.Null(machine.Call(0xFFE4, cpu, ram, output));
+        Assert.Equal((0x40, 1, 2, 255, true), (ram.Bytes[0xC5], ram.Bytes[0x02A0], ram.Bytes[0x02A1], (int)cpu.A, cpu.Z));
+
+        Assert.Equal("CLRCHN is not modelled", machine.Call(0xFFCC, cpu, ram, output));
+        Assert.Equal("On the VIC-20: CHROUT $FFD2, return $FFE4, CLRCHN $FFCC (it stops).", machine.Help);
     }
 
     /// <summary>Each error of platform.json, with its code and the place it names (a field's value, or its name).</summary>
@@ -313,6 +332,14 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "controls": { "$07": "beep" } } }|""", "E0832", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "font": 1 } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "codes": { "$20..=$100": "$20" } } }|""", "E0837", 0, 0)]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "routines": { "$FFD2": { "routine": "print" } } }|""", "E0875", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "name": "CHROUT" } } }|""", "E0874", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop" } } }|""", "E0874", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "beep" } } }|""", "E0832", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop", "message": "no", "set": { "A": 0 } } } }|""", "E0841", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "Q": 0 } } } }|""", "E0841", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "C": 2 } } } }|""", "E0868", 0, 0)]
+    [InlineData("""|"run": { "routines": { "FFD2": { "routine": "return" } } }|""", "E0830", 0, 0)]
     public void Each_error_has_its_code(string text, string code, int line, int column)
     {
         // "|field: value|" replaces that field of the valid description, or adds it.

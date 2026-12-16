@@ -287,12 +287,70 @@ internal static partial class PlatformFile
                 else if (name == "help") run = RunHelp(item, run);
                 else if (name == "screen") run = run with { Screen = Screen(item) };
                 else if (name == "console") run = run with { Console = Console(item) };
-                else throw NoField("run", pos, name, "'machine', 'start', 'idle', 'screen', 'console' or 'help'");
+                else if (name == "routines") run = run with { Routines = Routines(item) };
+                else throw NoField("run", pos, name, "'machine', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
             }
             if (run.Console is not null && run.Screen is null)
                 throw new CompileError(value.Fields.First(f => f.Name == "console").NamePos, "'run.console' prints to the text screen, and 'run' has no 'screen'.", "Add \"screen\" to 'run'", "E0869");
+            if (run.Console is null && run.Routines.FirstOrDefault(r => Tools.RomRoutines.Library[r.Routine].Console) is { } printing)
+                throw new CompileError(value.Fields.First(f => f.Name == "routines").NamePos, $"The routine '{printing.Routine}' at ${printing.Address:X4} prints to the text console, and 'run' has no 'console'.", "Add \"console\" to 'run'", "E0875");
             return (machine, run);
         }
+
+        /// <summary>
+        /// The ROM routines: an object from each routine's address to <c>{ "routine": name, ... }</c>, with <c>name</c> and
+        /// <c>note</c> for the help, and the settings the routine takes (<see cref="Tools.RomRoutines.Kind"/>): <c>set</c>,
+        /// registers and flags to numbers; <c>write</c>, memory as <c>start</c>'s; <c>message</c>, why the run stops.
+        /// </summary>
+        private static List<RunRoutine> Routines(JsonValue value)
+        {
+            Expect("run.routines", value, JsonKind.Object, "an object from addresses to routines");
+            var list = new List<RunRoutine>();
+            foreach (var (place, pos, item) in value.Fields)
+            {
+                string field = $"run.routines.{place}";
+                int address = Address("run.routines", new JsonValue(JsonKind.String, pos) { Text = place });
+                Expect(field, item, JsonKind.Object, "an object with 'routine'");
+                if (item.Fields.FirstOrDefault(f => f.Name == "routine") is not { Value: { } named })
+                    throw Missing(field, item.Pos, "routine");
+                var kind = Choice($"{field}.routine", named, Tools.RomRoutines.Library);
+                var routine = new RunRoutine(address, named.Text);
+                string[] fields = ["routine", "name", "note", .. kind.Settings];
+                foreach (var (name, namePos, setting) in item.Fields)
+                {
+                    routine = name switch
+                    {
+                        _ when !fields.Contains(name) => throw NoField(field, namePos, name, List(fields)),
+                        "routine" => routine,
+                        "name" => routine with { Name = String($"{field}.name", setting) },
+                        "note" => routine with { Note = String($"{field}.note", setting) },
+                        "message" => routine with { Message = String($"{field}.message", setting) },
+                        "write" => routine with { Write = Bytes($"{field}.write", setting) },
+                        _ => routine with { Set = Registers($"{field}.set", setting) },
+                    };
+                }
+                if (kind.Required.FirstOrDefault(r => !item.Fields.Any(f => f.Name == r)) is { } missing)
+                    throw Missing(field, item.Pos, missing);
+                list.Add(routine);
+            }
+            return list;
+        }
+
+        /// <summary>Registers to bytes and flags to 0 or 1, as numbers.</summary>
+        private static List<(string, byte)> Registers(string field, JsonValue value)
+        {
+            Expect(field, value, JsonKind.Object, "an object from registers and flags to numbers");
+            var set = new List<(string, byte)>();
+            foreach (var (name, pos, number) in value.Fields)
+            {
+                if (!Tools.RomRoutines.Registers.Contains(name)) throw NoField(field, pos, name, List(Tools.RomRoutines.Registers));
+                set.Add((name, (byte)Number($"{field}.{name}", number, 0, name.Length == 1 && "AXY".Contains(name) ? 255 : 1)));
+            }
+            return set;
+        }
+
+        private static CompileError Missing(string field, SourcePos pos, string missing) =>
+            new(pos, $"'{field}' needs '{missing}'.", $"Add \"{missing}\"", "E0874");
 
         /// <summary>The names of <c>run.console.controls</c>' actions.</summary>
         private static readonly Dictionary<string, ConsoleControl> Controls = Enum.GetValues<ConsoleControl>()
@@ -394,7 +452,7 @@ internal static partial class PlatformFile
                 found[name] = Address($"{field}.{name}", item);
             }
             if (required.FirstOrDefault(r => !found.ContainsKey(r)) is { } missing)
-                throw new CompileError(value.Pos, $"'{field}' gives '{string.Join("' and '", required)}', and '{missing}' is missing.", $"Add \"{missing}\"", "E0874");
+                throw Missing(field, value.Pos, missing);
             return found;
         }
 

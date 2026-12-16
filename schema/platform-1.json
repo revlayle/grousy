@@ -129,6 +129,38 @@
             }
           }
         },
+        "routines": {
+          "type": "object",
+          "description": "From the address where the ROM has a routine to the library's routine that grousy run runs there instead, in the order the help lists them.",
+          "propertyNames": { "$ref": "#/$defs/address" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["routine"],
+            "properties": {
+              "routine": {
+                "type": "string",
+                "description": "The routine: print (A to the console), return, stop, clear (the console), or a file protocol.",
+                "examples": ["print", "return", "stop", "clear", "cbm.plot", "cbm.setnam", "cbm.setlfs", "cbm.load", "atari.cio", "atari.setvbv", "prodos.mli"]
+              },
+              "name": { "type": "string", "description": "The ROM's name for it, for the help and messages: \"CHROUT\"." },
+              "note": { "type": "string", "description": "What the help says after the name and address." },
+              "set": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Registers (0-255) and flags (0 or 1) set as the routine returns (print, return).",
+                "properties": {
+                  "A": { "type": "integer", "minimum": 0, "maximum": 255 },
+                  "X": { "type": "integer", "minimum": 0, "maximum": 255 },
+                  "Y": { "type": "integer", "minimum": 0, "maximum": 255 },
+                  "N": { "enum": [0, 1] }, "V": { "enum": [0, 1] }, "D": { "enum": [0, 1] },
+                  "I": { "enum": [0, 1] }, "Z": { "enum": [0, 1] }, "C": { "enum": [0, 1] }
+                }
+              },
+              "write": { "$ref": "#/$defs/bytes", "description": "Memory written as the routine returns (return)." },
+              "message": { "type": "string", "description": "Why the run stops (stop)." }
+            }
+          }
+        },
         "help": {
           "type": "object",
           "additionalProperties": false,

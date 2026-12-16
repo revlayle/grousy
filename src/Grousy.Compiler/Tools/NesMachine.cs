@@ -10,9 +10,6 @@ namespace Grousy.Compiler.Tools;
 /// </summary>
 internal sealed class NesMachine : Machine
 {
-    /// <summary>None: the NES has no ROM routines.</summary>
-    protected override IReadOnlyList<StandIn> Routines => [];
-
     public override string Help =>
         "On the NES: PPU memory and sprite memory (not pixels); the vblank flag, set at the start of vblank and cleared by a read of $2002 or at the end of vblank; " +
         "an NMI every frame when bit 7 of $2000 is set, and at once when it is set during vblank; the UxROM bank latch; MMC1 with its PRG RAM; the controllers read as no buttons; " +

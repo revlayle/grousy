@@ -73,6 +73,14 @@
         "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
       }
     },
+    "routines": {                   // the KERNAL's, in the order the help lists them
+      "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0 } },
+      "$FFE4": { "routine": "return", "name": "GETIN", "set": { "A": 0, "Z": 1, "N": 0, "C": 0 } },   // no key
+      "$FFF0": { "routine": "cbm.plot", "name": "PLOT" },
+      "$FFBD": { "routine": "cbm.setnam", "name": "SETNAM" },
+      "$FFBA": { "routine": "cbm.setlfs", "name": "SETLFS" },
+      "$FFD5": { "routine": "cbm.load", "name": "LOAD", "note": "for the program's own overlay files (\"LEVEL1\" is level1.prg)" }
+    },
     "help": {
       "screen": "$0400 on the C64",
       "idle": "the C64's $DC00 and $DC01 are $FF",

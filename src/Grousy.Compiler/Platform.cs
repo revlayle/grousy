@@ -127,6 +127,27 @@ public sealed record RunSection
     public string? Unmodelled { get; init; }
     /// <summary>The text console that the ROM's printing writes to, on <see cref="Screen"/>, or null.</summary>
     public RunConsole? Console { get; init; }
+    /// <summary>The ROM routines, in the order the help lists them.</summary>
+    public IReadOnlyList<RunRoutine> Routines { get; init; } = [];
+}
+
+/// <summary>
+/// A ROM routine of <c>platform.json</c>'s <c>run.routines</c> (decision 2026-12-15, "a library of named ROM routines";
+/// field names provisional, question 238 (j)): at <paramref name="Address"/>, the library's routine
+/// <paramref name="Routine"/> (<c>Tools.RomRoutines</c>), with its settings.
+/// </summary>
+public sealed record RunRoutine(int Address, string Routine)
+{
+    /// <summary>The ROM's name for it, which the help and messages give ("CHROUT"); the routine's name by default.</summary>
+    public string Name { get; init; } = Routine;
+    /// <summary>What the help says after the name and address, or "".</summary>
+    public string Note { get; init; } = "";
+    /// <summary>Registers (a byte) and flags (0 or 1) set as the routine returns (<c>print</c>, <c>return</c>).</summary>
+    public IReadOnlyList<(string Register, byte Value)> Set { get; init; } = [];
+    /// <summary>Memory written (<c>return</c>), as <see cref="RunSection.Start"/>'s.</summary>
+    public IReadOnlyList<MemoryBytes> Write { get; init; } = [];
+    /// <summary>Why the run stops (<c>stop</c>).</summary>
+    public string? Message { get; init; }
 }
 
 /// <summary>

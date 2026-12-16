@@ -66,6 +66,19 @@
       "controls": { "$8D": "newLine", "$8A": "lineFeed", "$88": "back" },
       "codes": { "$00..=$7F": "$00", "$A0..=$FF": "$A0" }   // stored as they are; $80-$9F do nothing else
     },
+    "routines": {
+      "$FDED": { "routine": "print", "name": "COUT" },
+      "$FC58": { "routine": "clear", "name": "HOME" },
+      "$FE84": { "routine": "return", "name": "SETNORM", "write": { "$32": "$FF" }, "set": { "Y": 255 } },   // INVFLG: normal
+      "$FB2F": { "routine": "return", "name": "INIT", "write": {
+        "$20": [ "$00", "$28", "$00", "$18" ],  // the window: the whole screen
+        "$24": [ "$00", "$17" ],                // CH, CV: the bottom row
+        "$28": [ "$D0", "$07" ]                 // BASL: row 23
+      } },
+      "$FE93": { "routine": "return", "name": "SETVID", "write": { "$36": [ "$F0", "$FD" ] } },   // CSW: COUT1
+      "$FE89": { "routine": "return", "name": "SETKBD", "write": { "$38": [ "$1B", "$FD" ] } },   // KSW: KEYIN
+      "$BF00": { "routine": "prodos.mli", "name": "MLI", "note": "for QUIT, CLOSE, GET_PREFIX, SET_PREFIX, and for reading the build's overlay files" }
+    },
     "help": {
       "screen": "$0400 on the Apple II",
       "idle": "the Apple II's $C000 and $C061-$C063 are 0"
