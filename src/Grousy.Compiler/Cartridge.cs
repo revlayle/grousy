@@ -73,6 +73,9 @@ public sealed class Board
         WorkRam = new(0x6000, 0x7FFF),
         SerialRegisters = true,
     };
+
+    /// <summary>The boards by the name <c>platform.json</c>'s <c>boards</c> gives them.</summary>
+    internal static IReadOnlyDictionary<string, Board> ByName { get; } = new[] { Nrom, Uxrom, Mmc1 }.ToDictionary(b => b.Name);
 }
 
 /// <summary>The board a build is for and its options, from the <c>cartridge</c> line.</summary>

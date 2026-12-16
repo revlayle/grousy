@@ -1,0 +1,305 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Grousy.Compiler.Syntax;
+using Grousy.Cpu;
+
+namespace Grousy.Compiler.Projects;
+
+/// <summary>
+/// Reads a platform package's description, <c>platform.json</c> (roadmap "Platform packages: design", decision
+/// 2026-12-14): JSON with comments, addresses as <c>$</c> hex strings, its map a <c>memory</c> object of literal ranges.
+/// Every error in the file is reported at its line and column, as for a project file (spec 12.4).
+/// </summary>
+internal static partial class PlatformFile
+{
+    public const string FileName = "platform.json";
+
+    /// <summary>The interface versions this compiler reads: <c>platform-1.json</c> in <c>$schema</c>.</summary>
+    public const int Version = 1;
+
+    /// <summary>Reads the package in <paramref name="folder"/>.</summary>
+    /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
+    public static Platform Read(string folder)
+    {
+        string path = Path.Combine(folder, FileName);
+        return Parse(File.ReadAllText(path), path);
+    }
+
+    /// <summary>Reads <paramref name="text"/> as the <c>platform.json</c> at <paramref name="path"/>, whose folder is the package's.</summary>
+    /// <exception cref="CompileError">Every error in the text, sorted by place.</exception>
+    public static Platform Parse(string text, string path)
+    {
+        var root = JsonTree.Read(text, path);
+        var errors = new ErrorList();
+        var platform = new Reader(Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(path))!), errors).Read(root);
+        errors.ThrowIfAny();
+        return platform!;
+    }
+
+    [GeneratedRegex(@"\A\$([0-9A-Fa-f]{1,4})\z")]
+    private static partial Regex AddressPattern();
+
+    [GeneratedRegex(@"\A\$([0-9A-Fa-f]{1,4})\.\.=\$([0-9A-Fa-f]{1,4})\z")]
+    private static partial Regex RangePattern();
+
+    [GeneratedRegex(@"\A\$([0-9A-Fa-f]{1,2})\z")]
+    private static partial Regex BytePattern();
+
+    [GeneratedRegex(@"platform-(\d+)\.json\z")]
+    private static partial Regex SchemaVersion();
+
+    /// <summary>A platform's name (decision 2026-12-15, question 236): a lowercase letter, then lowercase letters, digits, '_' and '-'.</summary>
+    [GeneratedRegex(@"\A[a-z][a-z0-9_-]*\z")]
+    public static partial Regex NamePattern();
+
+    private static readonly Dictionary<string, CpuVariant> Cpus = new() { ["nmos6502"] = CpuVariant.Nmos6502, ["ricoh2a03"] = CpuVariant.Ricoh2A03 };
+
+    private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "file", "labels"];
+    private static readonly string[] Fields =
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "run"];
+
+    /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
+    private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
+
+    private static string List(IEnumerable<string> items)
+    {
+        var all = items.Select(i => $"'{i}'").ToList();
+        return all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " or " + all[^1];
+    }
+
+    private sealed class Reader(string folder, ErrorList errors)
+    {
+        private readonly Dictionary<string, (int First, int Last)[]> _memory = [];
+
+        public Platform? Read(JsonValue root)
+        {
+            if (root.Kind != JsonKind.Object)
+            {
+                errors.Add(new CompileError(root.Pos, $"platform.json holds {root.Describe}, and it must hold an object.", "Write an object with the platform's fields", "E0826"));
+                return null;
+            }
+            var values = new Dictionary<string, JsonValue>();
+            foreach (var (field, pos, value) in root.Fields)
+            {
+                if (!Fields.Contains(field))
+                    errors.Add(new CompileError(pos, $"platform.json has no field '{field}'.", $"Use {List(Fields)}", "E0827"));
+                else values[field] = value;
+            }
+            foreach (var field in Required.Where(f => !values.ContainsKey(f)))
+                errors.Add(new CompileError(root.Pos, $"platform.json has no '{field}'.", $"Add \"{field}\", which every platform gives", "E0828"));
+            int before = errors.Count;
+            var platform = Try(() => Build(values));
+            return errors.Count > before ? null : platform;
+        }
+
+        private Platform? Build(Dictionary<string, JsonValue> v)
+        {
+            if (v.TryGetValue("$schema", out var schema)) Try(() => CheckSchema(schema));
+            T? Field<T>(string field, Func<JsonValue, T> read) => v.TryGetValue(field, out var value) ? Try(() => read(value)) : default;
+            string? name = Field("name", Name);
+            string? version = v.TryGetValue("version", out var ver) ? Try(() => String("version", ver)) : null;
+            string? title = Field("title", t => String("title", t));
+            string? description = Field("description", d => String("description", d));
+            CpuVariant cpu = Field("cpu", c => Choice("cpu", c, Cpus));
+            int load = Field("load", l => Address("load", l));
+            var (headerName, header) = v.TryGetValue("header", out var h) ? Try(() => Header(h)) : (null, []);
+            int memoryErrors = errors.Count;
+            if (v.TryGetValue("memory", out var memory)) Try(() => Memory(memory));
+            bool memoryRead = memory is not null && errors.Count == memoryErrors;
+            var encoding = v.TryGetValue("encoding", out var e) ? Try(() => Choice("encoding", e, CharEncoding.ByName)) : null;
+            var (format, extension) = Field("file", f => File("file", f));
+            var (plain, plainExtension) = v.TryGetValue("plain", out var p) ? Try(() => File("plain", p)) : (format, extension);
+            var boards = v.TryGetValue("boards", out var b) ? Try(() => Boards(b)) : [];
+            bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
+            var labels = Field("labels", l => Choice("labels", l, LabelFormat.ByName));
+            string? machine = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
+            if (memoryRead) Try(() => CheckProgram(memory!, load));
+            if (name is null || title is null || description is null || format is null || labels is null) return null;
+            var program = _memory.GetValueOrDefault("program");
+            var ram = _memory.GetValueOrDefault("ram");
+            return new Platform
+            {
+                Name = name, Version = version, Title = title, Description = description, Cpu = cpu,
+                LoadAddress = load, Header = header ?? [], HeaderName = headerName,
+                ZeroPage = _memory.GetValueOrDefault("zeropage") ?? [],
+                RamEnd = program is { Length: > 0 } ? program[^1].Last : ram is { Length: > 0 } ? ram[^1].Last : load,
+                VariableRam = program is null && ram is { Length: > 0 } ? ram[0] : null,
+                VolatileAreas = _memory.GetValueOrDefault("volatile") ?? [],
+                Rom = _memory.GetValueOrDefault("rom") ?? [],
+                DefaultEncoding = encoding,
+                Format = format, FileExtension = extension!, PlainFormat = plain!, BinaryExtension = plainExtension!,
+                Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
+                Labels = labels, MachineName = machine, Folder = folder,
+            };
+        }
+
+        /// <summary>Runs <paramref name="read"/>; an error goes to the list and the result is the default.</summary>
+        private T? Try<T>(Func<T> read)
+        {
+            try { return read(); }
+            catch (CompileError err) { errors.Add(err); return default; }
+        }
+
+        private void Try(Action read)
+        {
+            try { read(); }
+            catch (CompileError err) { errors.Add(err); }
+        }
+
+        private static void CheckSchema(JsonValue value)
+        {
+            string address = String("$schema", value);
+            var match = SchemaVersion().Match(address);
+            if (!match.Success || match.Groups[1].Value != Version.ToString(CultureInfo.InvariantCulture))
+                throw new CompileError(value.Pos, $"'$schema' names {(match.Success ? $"version {match.Groups[1].Value} of the platform format" : "no version of the platform format")}, and this compiler reads version {Version}.",
+                    $"Write \"https://grousy.dev/schema/platform-{Version}.json\"", "E0835");
+        }
+
+        private string Name(JsonValue value)
+        {
+            string name = String("name", value);
+            if (!NamePattern().IsMatch(name))
+                throw new CompileError(value.Pos, $"'{name}' is not a platform name.", "Use a lowercase letter, then lowercase letters, digits, '_' and '-'", "E0833");
+            string folderName = Path.GetFileName(folder);
+            if (name != folderName)
+                throw new CompileError(value.Pos, $"The platform is named '{name}', and its package's folder '{folderName}'.", $"Write \"name\": \"{folderName}\", or rename the folder", "E0843");
+            return name;
+        }
+
+        private static (string? Name, byte[] Bytes) Header(JsonValue value)
+        {
+            Expect("header", value, JsonKind.Object, "an object with 'name' and 'bytes'");
+            string? name = null;
+            byte[] bytes = [];
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "name") name = String("header.name", item);
+                else if (field == "bytes")
+                {
+                    Expect("header.bytes", item, JsonKind.Array, "a list of bytes");
+                    bytes = [.. item.Items.Select(Byte)];
+                }
+                else throw new CompileError(pos, $"The header has no field '{field}'.", "Use 'name' or 'bytes'", "E0839");
+            }
+            return (name, bytes);
+        }
+
+        private static byte Byte(JsonValue value)
+        {
+            var match = value.Kind == JsonKind.String ? BytePattern().Match(value.Text) : Match.Empty;
+            if (!match.Success)
+                throw new CompileError(value.Pos, $"A byte is a string, '$' and one or two hex digits, and this is {(value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe)}.", "Write it as \"$0B\"", "E0837");
+            return byte.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        }
+
+        private void Memory(JsonValue value)
+        {
+            Expect("memory", value, JsonKind.Object, "an object from each kind of memory to its ranges");
+            foreach (var (kind, pos, ranges) in value.Fields)
+            {
+                if (!MemoryKinds.Contains(kind))
+                {
+                    errors.Add(new CompileError(pos, $"A platform's map has no kind '{kind}'.", $"Use {List(MemoryKinds)}", "E0834"));
+                    continue;
+                }
+                Try(() =>
+                {
+                    Expect(kind, ranges, JsonKind.Array, "a list of ranges");
+                    _memory[kind] = [.. ranges.Items.Select(Range)];
+                });
+            }
+        }
+
+        /// <summary>The program area is one range from the load address; a platform whose code is in ROM (the NES) gives its variables' <c>ram</c> instead.</summary>
+        private void CheckProgram(JsonValue memory, int load)
+        {
+            var program = _memory.GetValueOrDefault("program");
+            var pos = memory.Fields.Where(f => f.Name == "program").Select(f => f.NamePos).DefaultIfEmpty(memory.Pos).First();
+            if (program is null && !_memory.ContainsKey("ram"))
+                throw new CompileError(memory.Pos, "The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables.", "Add \"program\": [ \"first..=last\" ], from the load address", "E0838");
+            if (program is not null && (program.Length != 1 || program[0].First != load))
+                throw new CompileError(pos, $"'program' is one range that starts at the load address, ${load:X4}.", $"Write \"program\": [ \"${load:X4}..=last\" ]", "E0844");
+        }
+
+        private static (int First, int Last) Range(JsonValue value)
+        {
+            var match = value.Kind == JsonKind.String ? RangePattern().Match(value.Text) : Match.Empty;
+            if (!match.Success)
+                throw new CompileError(value.Pos, $"A range in platform.json is a string of two addresses, \"$first..=$last\", and this is {(value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe)}.", "Write it as \"$C000..=$CFFF\"", "E0831");
+            int first = Hex(match.Groups[1].Value), last = Hex(match.Groups[2].Value);
+            if (first > last)
+                throw new CompileError(value.Pos, $"The range \"{value.Text}\" ends before it starts.", "Write the lower address first", "E0845");
+            return (first, last);
+        }
+
+        private static int Address(string field, JsonValue value)
+        {
+            var match = value.Kind == JsonKind.String ? AddressPattern().Match(value.Text) : Match.Empty;
+            if (!match.Success)
+                throw new CompileError(value.Pos, $"'{field}' is an address, a string of '$' and up to four hex digits, and this is {(value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe)}.", "Write it as \"$0801\"", "E0830");
+            return Hex(match.Groups[1].Value);
+        }
+
+        private static int Hex(string digits) => int.Parse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+        private static (OutputFormat Writer, string Extension) File(string field, JsonValue value)
+        {
+            Expect(field, value, JsonKind.Object, "an object with 'writer' and 'extension'");
+            OutputFormat? writer = null;
+            string? extension = null;
+            foreach (var (name, pos, item) in value.Fields)
+            {
+                if (name == "writer") writer = Choice($"{field}.writer", item, OutputFormat.ByName);
+                else if (name == "extension") extension = String($"{field}.extension", item);
+                else throw new CompileError(pos, $"'{field}' has no field '{name}'.", "Use 'writer' or 'extension'", "E0840");
+            }
+            if (writer is null || extension is null)
+                throw new CompileError(value.Pos, $"'{field}' names its writer and its extension.", $"Write \"{field}\": {{ \"writer\": \"prg\", \"extension\": \".prg\" }}", "E0842");
+            return (writer, extension);
+        }
+
+        private static IReadOnlyList<Board> Boards(JsonValue value)
+        {
+            Expect("boards", value, JsonKind.Array, "a list of board names");
+            return [.. value.Items.Select(item => Choice("board", item, Board.ByName))];
+        }
+
+        private static string? Run(JsonValue value)
+        {
+            Expect("run", value, JsonKind.Object, "an object");
+            string? machine = null;
+            foreach (var (name, pos, item) in value.Fields)
+            {
+                if (name == "machine") machine = Choice("run.machine", item, Tools.Machine.Names.ToDictionary(n => n));
+                else throw new CompileError(pos, $"'run' has no field '{name}'.", "Use 'machine'", "E0841");
+            }
+            return machine;
+        }
+
+        private static T Choice<T>(string field, JsonValue value, IReadOnlyDictionary<string, T> choices)
+        {
+            string name = String(field, value);
+            return choices.TryGetValue(name, out var found) ? found
+                : throw new CompileError(value.Pos, $"Unknown {field} '{name}'.", $"Use {List(choices.Keys)}", "E0832");
+        }
+
+        private static bool Bool(string field, JsonValue value)
+        {
+            if (value.Kind is not (JsonKind.True or JsonKind.False))
+                throw new CompileError(value.Pos, $"'{field}' is {value.Describe}, and it must be true or false.", "Write true or false", "E0829");
+            return value.Kind == JsonKind.True;
+        }
+
+        private static string String(string field, JsonValue value)
+        {
+            Expect(field, value, JsonKind.String, "a string");
+            return value.Text;
+        }
+
+        private static void Expect(string field, JsonValue value, JsonKind kind, string what)
+        {
+            if (value.Kind != kind)
+                throw new CompileError(value.Pos, $"'{field}' is {value.Describe}, and it must be {what}.", $"Write {what} there", "E0846");
+        }
+    }
+}

@@ -12,4 +12,19 @@ public static class Targets
     public static Platform? ByName(string name) => Catalog.ByName(name);
     public static string Choices => Catalog.Choices;
     public static Platform Default => Catalog.Default;
+
+    /// <summary>
+    /// The built-in platforms with their packages in <paramref name="root"/> (<c>root/c64/</c>, ...): each package's
+    /// <c>platform.json</c> copied there and none of its modules, so that a test writes the platform's modules itself.
+    /// </summary>
+    public static PlatformCatalog In(string root)
+    {
+        foreach (var p in All)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, p.Name));
+            File.Copy(Path.Combine(p.Folder, Projects.PlatformFile.FileName), Path.Combine(folder.FullName, Projects.PlatformFile.FileName), overwrite: true);
+        }
+        File.Copy(Path.Combine(Path.GetDirectoryName(Catalog.Default.Folder)!, "order.json"), Path.Combine(root, "order.json"), overwrite: true);
+        return PlatformCatalog.From(root);
+    }
 }

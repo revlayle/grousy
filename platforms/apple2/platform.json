@@ -1,0 +1,30 @@
+// The Apple II with 64 KB under ProDOS 8 (spec 12.2): a system file loaded and started at $2000;
+// variables up to $BEFF, below ProDOS's global page. The zero page leaves the monitor's, the disk
+// drivers' and the MLI's bytes ($20-$4F) alone.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "apple2",
+  "version": "1.0.0",
+  "title": "Apple II",
+  "description": "Apple II with 64 KB under ProDOS 8",
+  "cpu": "nmos6502",
+  "load": "$2000",
+  "memory": {
+    "program": [ "$2000..=$BEFF" ],
+    // Filled from $50, so a variable meets the gap only after 176 bytes.
+    "zeropage": [ "$50..=$FF", "$00..=$1F" ],
+    "volatile": [
+      "$C000..=$CFFF"       // soft switches, I/O and slot ROMs: a read alone can have an effect
+    ],
+    "rom": [
+      "$BF00..=$BFFF",      // ProDOS's global page: the MLI's entry at $BF00
+      "$C000..=$FFFF"       // I/O, slot ROMs, BASIC and the monitor
+    ]
+  },
+  "encoding": "apple2",
+  "file": { "writer": "prodos", "extension": ".system" },
+  // Overlays and binaries without main are plain binary files, not system files.
+  "plain": { "writer": "raw", "extension": ".bin" },
+  "labels": "applewin",
+  "run": { "machine": "apple2" }
+}

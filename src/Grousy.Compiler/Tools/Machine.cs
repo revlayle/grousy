@@ -19,6 +19,9 @@ internal abstract class Machine
         platform.MachineName is { } name && Machines.TryGetValue(name, out var make) ? make(platform, program?.Overlays ?? [])
         : throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
 
+    /// <summary>The names <c>platform.json</c>'s <c>run.machine</c> may give.</summary>
+    internal static IEnumerable<string> Names => Machines.Keys;
+
     /// <summary>The machines by name (<see cref="Platform.MachineName"/>), each made from the platform and the build's overlay files.</summary>
     private static readonly Dictionary<string, Func<Platform, IReadOnlyList<OverlayFile>, Machine>> Machines = new()
     {

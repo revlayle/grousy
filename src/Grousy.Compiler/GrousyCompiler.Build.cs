@@ -42,8 +42,8 @@ public static partial class GrousyCompiler
         /// What the program's kind of file adds to the build (<see cref="OutputFormat"/>): the platform's, or for a
         /// binary without main the plain one, with no startup code of its own.
         /// </summary>
-        private OutputBuild Output => output ??= (binary ? platform.Format.Plain : platform.Format)
-            .Begin(new OutputBuild.Inputs(program, platform, binary ? platform.Format.Plain : platform.Format, gen.LabelOf, start));
+        private OutputBuild Output => output ??= (binary ? platform.PlainFormat : platform.Format)
+            .Begin(new OutputBuild.Inputs(program, platform, binary ? platform.PlainFormat : platform.Format, gen.LabelOf, start));
 
         private RegisterUse? use;
         /// <summary>The registers each function changes, made once the code is generated.</summary>
@@ -431,7 +431,7 @@ public static partial class GrousyCompiler
                 var overlayImage = new byte[segments.Max(s => s.Address + s.Bytes.Length) - first];
                 foreach (var (address, bytes) in segments) bytes.CopyTo(overlayImage, address - first);
                 overlayFiles.Add(new OverlayFile(module.Name, module.OverlayArea!, first, overlayImage,
-                    platform.Format.Plain.FileOf(first, overlayImage, [(first, overlayImage)], null)));
+                    platform.PlainFormat.FileOf(first, overlayImage, [(first, overlayImage)], null)));
             }
             return overlayFiles;
         }

@@ -317,10 +317,10 @@ public class NesTests : TempFolderTest
     }
 
     [Fact]
-    public void Other_targets_have_no_cartridges_yet()
+    public void Other_targets_have_no_cartridges()
     {
         var c64 = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, Cartridge("nrom")));
-        Assert.Equal("'cartridge' is not supported yet for the C64. Remove the build's \"cartridge\"", c64.Description);
+        Assert.Equal("The C64 has no cartridges. Remove the build's \"cartridge\"", c64.Description);   // 'not supported yet' (E0563) until P1: CartridgesPlanned went with platform.json
         var apple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.Apple2, Cartridge("nrom")));
         Assert.Equal("The Apple II has no cartridges. Remove the build's \"cartridge\"", apple.Description);
         var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }"""));

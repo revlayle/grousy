@@ -1,0 +1,25 @@
+// The NES (spec 12.2): every program is a cartridge image (.nes) for the board its build names. Code
+// and data in ROM, variables in the 2 KB of RAM above the stack, all of zero page free; the PPU, APU
+// and controller registers are volatile. No default encoding: text is tile numbers, which each game
+// chooses.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "nes",
+  "version": "1.0.0",
+  "title": "NES",
+  "description": "NES; the build names the board",
+  "cpu": "ricoh2a03",
+  "load": "$8000",
+  "memory": {
+    "zeropage": [ "$00..=$FF" ],
+    "ram": [ "$0200..=$07FF" ],
+    "volatile": [
+      "$2000..=$401F"       // PPU, APU, controller and OAM DMA registers
+    ]
+  },
+  "file": { "writer": "ines", "extension": ".nes" },
+  "boards": [ "nrom", "uxrom", "mmc1" ],
+  "cartridgeRequired": true,
+  "labels": "mesen",
+  "run": { "machine": "nes" }
+}

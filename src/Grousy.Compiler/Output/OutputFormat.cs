@@ -14,9 +14,6 @@ public abstract class OutputFormat
     /// <summary>The file's extension: ".prg", ".xex", ".system", ".nes", ".bin".</summary>
     public abstract string Extension { get; }
 
-    /// <summary>The kind of an overlay's file and of a binary without main: this one, except on the Apple II, where they are plain binary files, not system files.</summary>
-    internal virtual OutputFormat Plain => this;
-
     /// <summary>
     /// The report's first line lists one range from the lowest to the highest address, since the file
     /// holds the gaps between the areas (a .prg); otherwise each run of bytes.
@@ -51,6 +48,10 @@ public abstract class OutputFormat
     public static readonly OutputFormat Ines = new InesFormat();
     /// <summary>The bytes from the lowest to the highest address, with no header: the Apple II's overlays and binaries (".bin").</summary>
     public static readonly OutputFormat Raw = new RawFormat();
+
+    /// <summary>The writers by the name <c>platform.json</c>'s <c>file</c> and <c>plain</c> give them.</summary>
+    internal static IReadOnlyDictionary<string, OutputFormat> ByName { get; } =
+        new Dictionary<string, OutputFormat> { ["prg"] = Prg, ["xex"] = Xex, ["prodos"] = ProDosSystem, ["ines"] = Ines, ["raw"] = Raw };
 
     private sealed class PrgFormat : OutputFormat
     {

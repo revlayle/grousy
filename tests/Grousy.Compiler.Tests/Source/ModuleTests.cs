@@ -24,7 +24,8 @@ public sealed class ModuleTests : TempFolderTest
     }
 
     /// <summary>The platforms with their packages in the library folder (<c>lib/c64/</c>), so a test writes a platform's modules there.</summary>
-    private PlatformCatalog Catalog => PlatformCatalog.From(Lib);
+    private PlatformCatalog Catalog => _catalog ??= Targets.In(Lib);
+    private PlatformCatalog? _catalog;
 
     private Run RunMain(string source, string? build = null) =>
         Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, build: build, platform: Catalog.ByName(TestTarget.Default.Name));

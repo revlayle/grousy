@@ -10,7 +10,6 @@ namespace Grousy.Compiler;
 internal sealed class ProDosSystemFormat : OutputFormat
 {
     public override string Extension => ".system";
-    internal override OutputFormat Plain => Raw;
 
     /// <summary>A program's system file is made by its build, with its startup code (<see cref="ProDosSystemBuild.File"/>).</summary>
     internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) => image;

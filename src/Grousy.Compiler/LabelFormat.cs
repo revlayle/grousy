@@ -76,4 +76,8 @@ public sealed class LabelFormat
             : (value & WorkRam) != 0 ? $"NesWorkRam:{value & ~WorkRam:X4}:{name.Replace('.', '_')}"
             : $"NesInternalRam:{value:X4}:{name.Replace('.', '_')}",
     };
+
+    /// <summary>The formats by the name <c>platform.json</c>'s <c>labels</c> gives them.</summary>
+    internal static IReadOnlyDictionary<string, LabelFormat> ByName { get; } =
+        new Dictionary<string, LabelFormat> { ["vice"] = Vice, ["mads"] = Mads, ["applewin"] = AppleWin, ["mesen"] = Mesen };
 }

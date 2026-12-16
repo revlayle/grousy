@@ -14,7 +14,7 @@ namespace Grousy.Compiler.Tests;
 [Trait("EveryOs", "true")]
 public sealed class ProjectSchemaTests : TempFolderTest
 {
-    private static string Root()
+    internal static string Root()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "schema", "project-1.json"))) return dir.FullName;
@@ -120,13 +120,13 @@ public sealed class ProjectSchemaTests : TempFolderTest
     {
         // A target no platform has.
         { $$"""{ "builds": { "a": { "target": "vic20", {{Main}} } } }""", "E0794" },
-        // A cartridge on a NES build, its own target or the top's, and on no other (E0563 on the C64 and Atari, whose
-        // cartridges are not supported yet; E0562 on the Apple II, which has none).
+        // A cartridge on a NES build, its own target or the top's, and on no other (E0562: no board in the platform's
+        // platform.json; the C64's and the Atari's come with Cartridges 1).
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}} } } }""", "E0798" },
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { } } }""", "E0798" },
         { $$"""{ "target": "c64", {{Main}}, "builds": { "a": { "target": "nes" } } }""", "E0798" },
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, {{Cart}} } } }""", "E0563" },
-        { $$"""{ "target": "atari", {{Main}}, "builds": { "a": { {{Cart}} } } }""", "E0563" },
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, {{Cart}} } } }""", "E0562" },
+        { $$"""{ "target": "atari", {{Main}}, "builds": { "a": { {{Cart}} } } }""", "E0562" },
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { "target": "apple2", {{Cart}} } } }""", "E0562" },
         // Bank and CHR areas belong to a cartridge, so to the NES.
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }""", "E0569" },

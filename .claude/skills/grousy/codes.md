@@ -564,7 +564,6 @@ message has one, follows the problem.
 | E0560 | '{}' (called from {}) and '{}' (called from {}) both use '{}', a private variable of its module. An interrupt could change it while the other is using it. Call functions of this module from only main or only one interrupt handler |
 | E0561 | Recursion is not allowed: {}. Use a loop instead, with an array as the stack if needed |
 | E0562 | The {} has no cartridges. Remove the build's "cartridge" |
-| E0563 | 'cartridge' is not supported yet for the {}. Remove the build's "cartridge" |
 | E0564 | The {} has no board '{}'. Use one of: {} |
 | E0565 | The board '{}' has no option '{}'. Use one of: {} |
 | E0566 | The board has one mirroring, and the options name {}. Remove '{}' |
@@ -817,6 +816,26 @@ message has one, follows the problem.
 | E0823 | The project file has a comma after its last field or item, and JSON allows none there. Remove the comma |
 | E0824 | The builds '{}' and '{}' would write the same interface module, {}.grousy, next to their main file {}. Give the binary a main file for each target |
 | E0825 | The builds '{}' and '{}' differ only in case, and would share one folder on Windows and macOS. Rename one of them |
+| E0826 | platform.json holds {}, and it must hold an object. Write an object with the platform's fields |
+| E0827 | platform.json has no field '{}'. Use {} |
+| E0828 | platform.json has no '{}'. Add "{}", which every platform gives |
+| E0829 | '{}' is {}, and it must be true or false. Write true or false |
+| E0830 | '{}' is an address, a string of '$' and up to four hex digits, and this is {}. Write it as "$0801" |
+| E0831 | A range in platform.json is a string of two addresses, "$first..=$last", and this is {}. Write it as "$C000..=$CFFF" |
+| E0832 | Unknown {} '{}'. Use {} |
+| E0833 | '{}' is not a platform name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
+| E0834 | A platform's map has no kind '{}'. Use {} |
+| E0835 | '$schema' names {}, and this compiler reads version {}. Write "https://grousy.dev/schema/platform-{}.json" |
+| E0837 | A byte is a string, '$' and one or two hex digits, and this is {}. Write it as "$0B" |
+| E0838 | The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables. Add "program": [ "first..=last" ], from the load address |
+| E0839 | The header has no field '{}'. Use 'name' or 'bytes' |
+| E0840 | '{}' has no field '{}'. Use 'writer' or 'extension' |
+| E0841 | 'run' has no field '{}'. Use 'machine' |
+| E0842 | '{}' names its writer and its extension. Write "{}": { "writer": "prg", "extension": ".prg" } |
+| E0843 | The platform is named '{}', and its package's folder '{}'. Write "name": "{}", or rename the folder |
+| E0844 | 'program' is one range that starts at the load address, ${}. Write "program": [ "${}..=last" ] |
+| E0845 | The range "{}" ends before it starts. Write the lower address first |
+| E0846 | '{}' is {}, and it must be {}. Write {} there |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

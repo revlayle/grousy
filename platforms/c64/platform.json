@@ -1,0 +1,45 @@
+// The Commodore 64 (spec 12.2): a .prg loaded at $0801 that starts with the BASIC line "10 SYS 2061".
+// The program uses BASIC's zero page ($02-$8F), so it does not return to BASIC, and $FB-$FE.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "c64",
+  "version": "1.0.0",
+  "title": "C64",
+  "description": "Commodore 64",
+  "cpu": "nmos6502",
+  "load": "$0801",
+  "header": {
+    "name": "BASIC line",
+    "bytes": [
+      "$0B", "$08",                 // address of the next BASIC line
+      "$0A", "$00",                 // line number 10
+      "$9E",                        // SYS
+      "$32", "$30", "$36", "$31",   // "2061" = $080D
+      "$00",                        // end of line
+      "$00", "$00"                  // end of program
+    ]
+  },
+  "memory": {
+    "program": [ "$0801..=$9FFF" ],
+    "zeropage": [ "$02..=$8F", "$FB..=$FE" ],     // $FB-$FE is free in the KERNAL too
+    "volatile": [
+      "$00..=$01",          // CPU port
+      "$91..=$91",          // STOP key flag
+      "$A0..=$A2",          // jiffy clock
+      "$C5..=$C6",          // last key, number of keys in the buffer
+      "$CB..=$CF",          // current key, cursor blink
+      "$F5..=$F6",          // keyboard decode table
+      "$0277..=$0280",      // keyboard buffer
+      "$028D..=$028E",      // shift keys
+      "$D000..=$DFFF"       // VIC-II, SID, color RAM, CIAs, cartridge I/O
+    ],
+    "rom": [
+      "$A000..=$BFFF",      // BASIC
+      "$D000..=$FFFF"       // I/O and the KERNAL
+    ]
+  },
+  "encoding": "petscii",
+  "file": { "writer": "prg", "extension": ".prg" },
+  "labels": "vice",
+  "run": { "machine": "c64" }
+}

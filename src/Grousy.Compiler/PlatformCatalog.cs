@@ -36,9 +36,21 @@ public sealed class PlatformCatalog
 
     private static readonly Lazy<PlatformCatalog> _builtIn = new(() => From(Path.Combine(AppContext.BaseDirectory, "platforms")));
 
-    /// <summary>The platforms whose packages are the folders in <paramref name="root"/>, each named after its platform.</summary>
-    public static PlatformCatalog From(string root) =>
-        new([.. Platform.Descriptions.Select(p => p with { Folder = Path.GetFullPath(Path.Combine(root, p.Name)) })]);
+    /// <summary>
+    /// The platforms whose packages are the folders in <paramref name="root"/> that hold a <c>platform.json</c>: first those
+    /// that <c>order.json</c> there lists, in its order, then the others by name.
+    /// </summary>
+    /// <exception cref="CompileError">A package's description has errors: every error in its file.</exception>
+    public static PlatformCatalog From(string root)
+    {
+        var folders = Directory.Exists(root)
+            ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, Projects.PlatformFile.FileName))).Order(StringComparer.Ordinal).ToList()
+            : [];
+        string orderFile = Path.Combine(root, "order.json");
+        var order = File.Exists(orderFile) ? Projects.JsonTree.Read(File.ReadAllText(orderFile), orderFile).Items.Select(i => i.Text).ToList() : [];
+        int Rank(string folder) => order.IndexOf(Path.GetFileName(folder)) is var i and >= 0 ? i : order.Count;
+        return new([.. folders.OrderBy(Rank).Select(Projects.PlatformFile.Read)]);
+    }
 
     /// <summary>The platform a program's folder is named after (a platform folder, spec 2.2), or null.</summary>
     public Platform? OfProgramFolder(string folder) =>

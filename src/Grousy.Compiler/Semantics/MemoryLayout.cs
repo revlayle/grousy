@@ -74,7 +74,7 @@ internal sealed class MemoryLayout
     private static Cartridge BuildCartridge(Platform platform, CartridgeLine line)
     {
         if (platform.Boards.Count == 0)
-            throw new CompileError(line.Pos, !platform.CartridgesPlanned ? new Message($"The {platform.Title} has no cartridges.", "Remove the build's \"cartridge\"", "E0562") : new Message($"'cartridge' is not supported yet for the {platform.Title}.", "Remove the build's \"cartridge\"", "E0563"));
+            throw new CompileError(line.Pos, $"The {platform.Title} has no cartridges.", "Remove the build's \"cartridge\"", "E0562");
         var board = platform.Boards.FirstOrDefault(b => b.Name == line.Board)
             ?? throw new CompileError(line.BoardPos,
                 $"The {platform.Title} has no board '{line.Board}'.", $"Use one of: {string.Join(", ", platform.Boards.Select(b => b.Name))}", "E0564");

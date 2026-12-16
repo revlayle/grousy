@@ -18,7 +18,8 @@ public sealed class ModuleParameterTests : TempFolderTest
     private void Write(string name, string text) => File.WriteAllText(Path.Combine(Src, name), text);
 
     /// <summary>The platforms with their packages in the library folder, which has none of their modules, so the test's own modules are the only ones.</summary>
-    private PlatformCatalog Catalog => PlatformCatalog.From(Lib);
+    private PlatformCatalog Catalog => _catalog ??= Targets.In(Lib);
+    private PlatformCatalog? _catalog;
 
     private Run RunMain(string source) =>
         Run.Program(source, sourcePath: Path.Combine(Src, "main.grousy"), libraryDirectory: Lib, platform: Catalog.ByName(TestTarget.Default.Name));

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "platform-1.json",
+  "title": "Grousy platform package description (platform.json), version 1",
+  "description": "A platform package's machine facts (roadmap \"Platform packages\"). The compiler reads only the version at the end of \"$schema\" and never fetches this file. Comments (// and /* */) are allowed in the file. Addresses are \"$\" and hex digits.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "title", "description", "cpu", "load", "memory", "file", "labels"],
+  "properties": {
+    "$schema": { "type": "string", "pattern": "platform-1\\.json$", "description": "The address of this schema; its name ends in the interface's version." },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "The name --target and a build's \"target\" take; the same as the package's folder." },
+    "version": { "type": "string", "description": "The package's own version, apart from the interface's." },
+    "title": { "type": "string", "description": "The machine's name in messages: \"C64\", \"Apple II\"." },
+    "description": { "type": "string", "description": "What the target is, for the help of --target." },
+    "cpu": { "type": "string", "description": "The CPU variant (spec 12.1).", "examples": ["nmos6502", "ricoh2a03"] },
+    "load": { "$ref": "#/$defs/address", "description": "Where the program file is loaded; the header, then the code, start there." },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bytes at the load address before the code, such as a BASIC line.",
+      "properties": {
+        "name": { "type": "string", "description": "What the header is, in messages: \"BASIC line\"." },
+        "bytes": { "type": "array", "items": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,2}$" } }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The platform's map (spec 8.4): each kind of memory to its ranges, \"$first..=$last\".",
+      "properties": {
+        "program": { "$ref": "#/$defs/ranges", "description": "One range from the load address: code, data and variables." },
+        "zeropage": { "$ref": "#/$defs/ranges", "description": "Zero page the program may use, in the order the compiler fills it." },
+        "volatile": { "$ref": "#/$defs/ranges", "description": "Memory that changes behind the program's back: I/O, bytes the system's interrupt changes." },
+        "rom": { "$ref": "#/$defs/ranges", "description": "ROM as the machine starts, where grousy run finds no program code." },
+        "ram": { "$ref": "#/$defs/ranges", "description": "RAM for variables when the code is in ROM (the NES), instead of 'program'." }
+      }
+    },
+    "encoding": { "type": "string", "description": "The encoding of text without a prefix (spec 2.1); without it, the program declares one.", "examples": ["petscii", "atascii", "apple2"] },
+    "file": { "$ref": "#/$defs/file", "description": "The program file's writer and extension." },
+    "plain": { "$ref": "#/$defs/file", "description": "The writer and extension of overlays and binaries without main, when they differ from the program's." },
+    "boards": { "type": "array", "items": { "type": "string" }, "description": "The cartridge boards a build may name, the default first.", "examples": [["nrom", "uxrom", "mmc1"]] },
+    "cartridgeRequired": { "type": "boolean", "description": "Every program is a cartridge, so every build names a board (the NES)." },
+    "labels": { "type": "string", "description": "The label file's format: the one the machine's main emulator loads.", "examples": ["vice", "mads", "applewin", "mesen"] },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How grousy run models the machine.",
+      "properties": {
+        "machine": { "type": "string", "description": "The machine grousy run models.", "examples": ["c64", "atari", "apple2", "nes"] }
+      }
+    }
+  },
+  "$defs": {
+    "address": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$" },
+    "ranges": { "type": "array", "items": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}\\.\\.=\\$[0-9A-Fa-f]{1,4}$" } },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["writer", "extension"],
+      "properties": {
+        "writer": { "type": "string", "examples": ["prg", "xex", "prodos", "ines", "raw"] },
+        "extension": { "type": "string", "pattern": "^\\.[A-Za-z0-9]+$" }
+      }
+    }
+  }
+}
