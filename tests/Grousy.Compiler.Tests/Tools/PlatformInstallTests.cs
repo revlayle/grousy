@@ -47,6 +47,9 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.Contains("Installed vic20 1.0.0 (VIC-20)", output);
         Assert.True(File.Exists(Path.Combine(Home, "platforms", "vic20", "platform.json")));
 
+        // The help lists it with the built-in platforms (spec 13: the help uses the same lookup).
+        Assert.Contains("nes (NES; the build names the board) or vic20 (Commodore VIC-20, unexpanded)", System.Text.RegularExpressions.Regex.Replace(Grousy("--help").Output, @"\s+", " "));
+
         (_, output, _) = Grousy("platform", "list");
         Assert.Contains("c64", output);
         Assert.Matches(@"vic20\s+VIC-20\s+1\.0\.0\s+installed", output);

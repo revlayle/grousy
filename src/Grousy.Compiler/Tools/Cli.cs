@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tools;
 public static partial class Cli
 {
     /// <summary>The help, with each command's options from <see cref="Options"/>.</summary>
-    internal static string Usage => Help();
+    internal static string Usage => Help(PlatformCatalog.BuiltIn);
 
     /// <summary>
     /// The version, as <c>grousy --version</c> prints it: the assembly's informational version (src/Directory.Build.props;
@@ -28,7 +28,7 @@ public static partial class Cli
     {
         if (args.Length < 1 || args[0] is "-h" or "--help")
         {
-            output.WriteLine(Usage);
+            output.WriteLine(Help(HelpPlatforms(userFolder)));
             return args.Length < 1 ? 1 : 0;
         }
         if (args is ["--version"])
@@ -61,7 +61,14 @@ public static partial class Cli
         }
     }
 
-    private static string Help()
+    /// <summary>The platforms the help lists: the installed ones, or the built-in ones when an installed package is broken (its error comes with a command).</summary>
+    private static PlatformCatalog HelpPlatforms(string? userFolder)
+    {
+        try { return PlatformCatalog.Installed(userFolder); }
+        catch (CompileError) { return PlatformCatalog.BuiltIn; }
+    }
+
+    private static string Help(PlatformCatalog platforms)
     {
         string target = OptionNamed("--target").Synopsis;
         var text = new System.Text.StringBuilder($"""
@@ -109,7 +116,7 @@ public static partial class Cli
 
 
             """);
-        text.Append(OptionHelp(Command.Compile));
+        text.Append(OptionHelp(Command.Compile, platforms));
         text.Append("""
 
             Errors are listed by place (the main file first, then modules in the order first
@@ -123,7 +130,7 @@ public static partial class Cli
 
 
             """);
-        text.AppendLine(RunModelHelp());
+        text.AppendLine(RunModelHelp(platforms));
         text.Append("""
             The emulator reports an array index outside its array and an 'indexed match' value
             outside its span, with the source line (a match value outside stops the run). Exit
@@ -131,7 +138,7 @@ public static partial class Cli
             1 when the program did not compile. Every command exits with 4 on an internal error.
 
             """);
-        text.Append(OptionHelp(Command.Run));
+        text.Append(OptionHelp(Command.Run, platforms));
         text.Append("""
 
             grousy bench compiles and runs each variant (as grousy run does) and compares them:
@@ -144,7 +151,7 @@ public static partial class Cli
               <file.grousy>      a variant: a whole program
 
             """);
-        text.Append(OptionHelp(Command.Bench));
+        text.Append(OptionHelp(Command.Bench, platforms));
         return text.ToString().TrimEnd();
     }
 
@@ -152,13 +159,16 @@ public static partial class Cli
     /// The option lines of one command's help: each option the command is the first to take, then one line
     /// naming the rest by the command that describes them.
     /// </summary>
-    private static string OptionHelp(Command command)
+    /// <summary>The options of <paramref name="command"/>; <c>{targets}</c> and <c>{screens}</c> in their text name the platforms (spec 13: the help lists the installed ones).</summary>
+    private static string OptionHelp(Command command, PlatformCatalog platforms)
     {
+        string targets = Joined(platforms.All.Select(p => $"{p.Name} ({p.Description})"));
+        string screens = string.Join("; ", platforms.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp));
         const string indent = "                   ";
         var lines = new List<string>();
         foreach (var option in Options.Where(o => o.Commands[0] == command))
         {
-            string help = option.Help + (option.Many ? "; may be given more than once" : "");
+            string help = option.Help.Replace("{targets}", targets).Replace("{screens}", screens) + (option.Many ? "; may be given more than once" : "");
             string left = "  " + option.Synopsis;
             if (left.Length >= indent.Length) { lines.Add(left); lines.AddRange(Wrap(help, indent, indent)); }
             else lines.AddRange(Wrap(help, left.PadRight(indent.Length), indent));
@@ -197,9 +207,9 @@ public static partial class Cli
     /// with its stand-ins from its own list, review code-quality-tools 14), listed from <see cref="PlatformCatalog.All"/>,
     /// so a new machine is in the help without an edit here (review R6, suggestion 3).
     /// </summary>
-    private static string RunModelHelp()
+    private static string RunModelHelp(PlatformCatalog platforms)
     {
-        var machines = PlatformCatalog.BuiltIn.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
+        var machines = platforms.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
         string text =
             "grousy run <file.grousy> compiles the program and runs it in the built-in emulator until main returns, then prints the cycles taken and the registers. " +
             $"Memory is plain RAM (no {string.Join("; no ", machines.Select(m => m.UnmodelledChips).OfType<string>())}); a few ROM routines have stand-ins, which take no cycles, and other ROM calls stop the run. " +
