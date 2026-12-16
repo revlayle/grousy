@@ -15,7 +15,7 @@ public sealed partial class LspServerTests : IDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("grousy-lsp-");
     private readonly List<JsonObject> _sent = [];
-    private readonly LanguageServer _server;
+    private LanguageServer _server;
     private int _id;
 
     public LspServerTests()
@@ -575,6 +575,51 @@ public sealed partial class LspServerTests : IDisposable
         Change(uri, "import screen\nimport c64\nconst TOP = screen.BASE\n");
         var d = Assert.Single(Diagnostics(uri));
         Assert.Equal("'c64' is a module for the c64 platform; this program is compiled for vic20. Remove the import, or use a module for vic20", (string)d["message"]!);
+    }
+
+    /// <summary>
+    /// The server reads the installed platforms again when their folder changes (spec 13, "Platform packages": "the
+    /// server reads it at start and when the folders change"): a package installed while it runs can be chosen, its
+    /// modules found, and the editor's menu gets the new list of targets; uninstalled, it goes again.
+    /// </summary>
+    [Fact]
+    public void The_server_reads_the_installed_platforms_again_when_they_change()
+    {
+        string home = Path.Combine(_dir.FullName, "home");
+        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, PlatformCatalog.ForServer(home), home);
+        Request("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = -1 } });
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "src"));
+        string uri = Open("src/hello.grousy", "import vic\nvar at: u16\nfn main() { at = vic.SCREEN }\n");
+        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["target"] = "vic20" });
+        Assert.NotEmpty(Diagnostics(uri));     // no vic20 yet: checked for the C64, which has no module vic
+        Assert.Equal("c64", (string)Status(uri)["target"]!);
+
+        string package = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20")).FullName;
+        Write("vic20/platform.json", """
+            { "name": "vic20", "version": "1.0.0", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] }, "encoding": "petscii",
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice" }
+            """);
+        Write("vic20/vic.grousy", "//! The VIC-20's screen.\n/// The screen's address.\nconst SCREEN = $1E00\n");
+        Assert.Equal(0, Tools.Cli.Run(["platform", "install", package], new StringWriter(), new StringWriter(), home));
+
+        _server.RunPendingChecks();
+        Assert.Empty(Diagnostics(uri));
+        Assert.Equal("vic20", (string)Status(uri)["target"]!);
+        Assert.Contains("vic20", TargetsSent()[^1]);
+
+        Assert.Equal(0, Tools.Cli.Run(["platform", "uninstall", "vic20"], new StringWriter(), new StringWriter(), home));
+        _server.RunPendingChecks();
+        Assert.NotEmpty(Diagnostics(uri));
+        Assert.Equal(["c64", "atari", "apple2", "nes"], TargetsSent()[^1]);
+    }
+
+    /// <summary>The lists of targets the server sent (<c>grousy/targets</c>), oldest first.</summary>
+    private List<List<string>> TargetsSent()
+    {
+        lock (_sent)
+            return _sent.Where(m => (string?)m["method"] == "grousy/targets")
+                .Select(m => m["params"]!["targets"]!.AsArray().Select(t => (string)t!).ToList()).ToList();
     }
 
     private string Open(string name, string text)

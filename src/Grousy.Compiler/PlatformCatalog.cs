@@ -63,10 +63,26 @@ public sealed class PlatformCatalog
     }
 
     /// <summary>The installed platforms for the language server, which must start even when an installed package is broken: then the built-in ones.</summary>
-    public static PlatformCatalog ForServer()
+    /// <param name="userFolder">The user's folder; <see cref="UserFolder"/> if null.</param>
+    public static PlatformCatalog ForServer(string? userFolder = null)
     {
-        try { return Installed(); }
+        try { return Installed(userFolder); }
         catch (Syntax.CompileError) { return BuiltIn; }
+    }
+
+    /// <summary>
+    /// What the installed packages' folder holds, for the language server to see when it changes (spec 13: "the server
+    /// reads it at start and when the folders change"): each package folder's name, and its <c>platform.json</c>'s time
+    /// and size. Equal stamps: <see cref="Installed"/> would read the same platforms.
+    /// </summary>
+    /// <param name="userFolder">The user's folder; <see cref="UserFolder"/> if null.</param>
+    public static string InstalledStamp(string? userFolder = null)
+    {
+        string root = Path.Combine(userFolder ?? UserFolder, "platforms");
+        if (!Directory.Exists(root)) return "";
+        var files = Directory.GetDirectories(root).Order(StringComparer.Ordinal)
+            .Select(d => new FileInfo(Path.Combine(d, Projects.PlatformFile.FileName))).Where(f => f.Exists);
+        return string.Join("\n", files.Select(f => $"{f.FullName} {f.LastWriteTimeUtc.Ticks} {f.Length}"));
     }
 
     /// <summary>

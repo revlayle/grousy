@@ -34,10 +34,16 @@ public sealed class LanguageServer
     /// <param name="send">Takes each message the server sends.</param>
     /// <param name="libraryDirectory">The standard library's folder.</param>
     /// <param name="platforms">The platforms installed (spec 13, "Platform packages").</param>
-    internal LanguageServer(Action<JsonObject> send, string libraryDirectory, PlatformCatalog platforms)
+    /// <param name="userFolder">
+    /// The user's folder whose installed packages <paramref name="platforms"/> holds, read again before a check when they
+    /// change (spec 13); null: the platforms stay.
+    /// </param>
+    internal LanguageServer(Action<JsonObject> send, string libraryDirectory, PlatformCatalog platforms, string? userFolder = null)
     {
         _send = send;
         _platforms = platforms;
+        _userFolder = userFolder;
+        if (userFolder is not null) _installed = PlatformCatalog.InstalledStamp(userFolder);
         _workspace = new(libraryDirectory, platforms) { ProjectRead = ProjectRead };
     }
 
@@ -48,7 +54,10 @@ public sealed class LanguageServer
 
     private readonly object _gate = new();
     private readonly Workspace _workspace;
-    private readonly PlatformCatalog _platforms;
+    private PlatformCatalog _platforms;
+    private readonly string? _userFolder;
+    /// <summary>The installed packages' folder as <see cref="_platforms"/> was read from it (<see cref="PlatformCatalog.InstalledStamp"/>).</summary>
+    private string? _installed;
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
     private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
@@ -62,11 +71,24 @@ public sealed class LanguageServer
     /// <summary><c>exit</c> came: the server stops reading.</summary>
     internal bool Exited { get; private set; }
 
-    /// <summary>Reads messages from <paramref name="rpc"/> until <c>exit</c> or the end of the input.</summary>
-    public static int Run(Stream input, Stream output, string libraryDirectory, PlatformCatalog platforms)
+    /// <summary>
+    /// Reads messages from <paramref name="input"/> until <c>exit</c> or the end of the input. With a
+    /// <paramref name="userFolder"/>, a change in it checks the open files again, which reads the installed packages again.
+    /// </summary>
+    public static int Run(Stream input, Stream output, string libraryDirectory, PlatformCatalog platforms, string? userFolder = null)
     {
         var rpc = new JsonRpc(input, output);
-        var server = new LanguageServer(rpc.Write, libraryDirectory, platforms);
+        var server = new LanguageServer(rpc.Write, libraryDirectory, platforms, userFolder);
+        using var watcher = userFolder is not null && Directory.Exists(userFolder)
+            ? new FileSystemWatcher(userFolder) { IncludeSubdirectories = true, EnableRaisingEvents = true } : null;
+        if (watcher is not null)
+        {
+            FileSystemEventHandler changed = (_, _) => server.CheckOpenFiles();
+            watcher.Changed += changed;
+            watcher.Created += changed;
+            watcher.Deleted += changed;
+            watcher.Renamed += (_, _) => server.CheckOpenFiles();
+        }
         while (!server.Exited)
         {
             JsonObject? message;
@@ -106,11 +128,37 @@ public sealed class LanguageServer
         }
     }
 
+    /// <summary>Checks every open file again, after the usual pause.</summary>
+    private void CheckOpenFiles()
+    {
+        lock (_gate)
+            foreach (var d in _workspace.OpenDocuments) Changed(d.Path);
+    }
+
+    /// <summary>
+    /// Reads the installed platforms again when their folder changed (spec 13), tells the editor the new list of targets
+    /// (<c>grousy/targets</c>, for the status-bar menu), and checks every open file again.
+    /// </summary>
+    private void ReadPlatformsIfChanged()
+    {
+        if (_userFolder is null) return;
+        string installed = PlatformCatalog.InstalledStamp(_userFolder);
+        if (installed == _installed) return;
+        _installed = installed;
+        _platforms = PlatformCatalog.ForServer(_userFolder);
+        _workspace.UsePlatforms(_platforms);
+        _send(Notification("grousy/targets", new JsonObject { ["targets"] = Targets() }));
+        foreach (var d in _workspace.OpenDocuments) _pending.Add(d.Path);
+    }
+
+    private JsonArray Targets() => [.. _platforms.All.Select(t => (JsonNode)t.Name)];
+
     /// <summary>Runs the checks that changes asked for, now.</summary>
     internal void RunPendingChecks()
     {
         lock (_gate)
         {
+            ReadPlatformsIfChanged();
             var paths = _pending.ToList();
             _pending.Clear();
             var programs = new List<ProgramRef>();
@@ -230,7 +278,7 @@ public sealed class LanguageServer
                 ["signatureHelpProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("(", ",") },
                 ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
                 ["documentSymbolProvider"] = true,
-                ["experimental"] = new JsonObject { ["targets"] = new JsonArray([.. _platforms.All.Select(t => (JsonNode)t.Name)]) },
+                ["experimental"] = new JsonObject { ["targets"] = Targets() },
             },
             ["serverInfo"] = new JsonObject { ["name"] = "grousy", ["version"] = Tools.Cli.Version },
         };
