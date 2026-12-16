@@ -60,7 +60,7 @@ On this machine:
 - **AppleWin** 1.32.1.0: `C:\AppleWin\AppleWin-x64.exe`, with `-conf C:\AppleWin\AppleWin.ini` (portable; the `.ini` leaves slot 0 empty, so a II+ needs `-s0 languagecard`). The ProDOS 2.4.3 boot disk is `C:\AppleWin\ProDOS_2_4_3.po`.
 - **CiderPress II**: `C:\Program Files\CiderPress\cp2.exe` (ProDOS disk images; `Manual-cp2.md` beside it).
 - **Mesen** 2.1.1: `C:\Mesen\Mesen.exe`, in portable mode (settings in `C:\Mesen\settings.json`, with scripts' file access on).
-- **FCEUX** 2.8.1: `C:\FCEUX\fceux64.exe` (the NES; for checking its `.nl` label files, decision 2026-12-16). Its settings go in `fceux.cfg` beside it.
+- **FCEUX** 2.8.1: `C:\FCEUX\fceux64.exe` (the NES; for checking its `.nl` label files, decision 2026-12-16).
 
 The scripts find these on `PATH` or take their path (`-Altirra`, `-AppleWin`, `-Mesen`, `-Cp2`, `-Prodos`); the `GROUSY_REAL` checks put these folders on the scripts' `PATH`. From Git Bash, put `MSYS_NO_PATHCONV=1` in front of a command with `/` switches (Altirra's), or run it from PowerShell.
 
