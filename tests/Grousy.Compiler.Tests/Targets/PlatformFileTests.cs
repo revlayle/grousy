@@ -90,6 +90,37 @@ public sealed class PlatformFileTests : TempFolderTest
         return PlatformFile.Read(dir.FullName);
     }
 
+    /// <summary>
+    /// Every address, byte and range is a Grousy number literal (decision 2026-12-16, "number strings in platform.json"): each
+    /// built-in package reads the same written in decimal and in binary with '_' as in its '$' hex.
+    /// </summary>
+    [Theory]
+    [InlineData("c64")]
+    [InlineData("atari")]
+    [InlineData("apple2")]
+    [InlineData("nes")]
+    public void Numbers_may_be_written_in_decimal_and_in_binary(string name)
+    {
+        string hex = File.ReadAllText(Path.Combine(Targets.ByName(name)!.Folder, PlatformFile.FileName));
+        // Only strings that are numbers or ranges: the help's texts keep their '$'.
+        string Rewrite(Func<int, string> write) => System.Text.RegularExpressions.Regex.Replace(hex, @"""\$([0-9A-Fa-f]+)(\.\.=\$([0-9A-Fa-f]+))?""",
+            m => "\"" + write(Convert.ToInt32(m.Groups[1].Value, 16)) + (m.Groups[3].Success ? "..=" + write(Convert.ToInt32(m.Groups[3].Value, 16)) : "") + "\"");
+        string decimalText = Rewrite(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        string binaryText = Rewrite(n => "0b" + string.Join("_", System.Text.RegularExpressions.Regex.Matches(Convert.ToString(n, 2).PadLeft((Convert.ToString(n, 2).Length + 3) / 4 * 4, '0'), "....").Select(g => g.Value)));
+        Assert.NotEqual(hex, decimalText);
+        Assert.Contains("..=0b", binaryText);
+        string expected = Numbers(Read(hex, name));
+        Assert.Equal(expected, Numbers(Read(decimalText, name)));
+        Assert.Equal(expected, Numbers(Read(binaryText, name)));
+    }
+
+    /// <summary>The numbers a package's description gives, as text.</summary>
+    private static string Numbers(Platform p) => JsonSerializer.Serialize(new
+    {
+        p.LoadAddress, p.ZeroPage, p.RamEnd, p.VariableRam, p.VolatileAreas, p.Rom, p.Header, p.Run.Start, p.Run.Idle, p.Run.Screen, p.Run.Console,
+        Routines = p.Run.Routines.Select(r => new { r.Address, r.Set, r.Write }),
+    }, new JsonSerializerOptions { IncludeFields = true });
+
     [Fact]
     public void A_package_of_data_alone_is_a_platform()
     {
@@ -268,8 +299,8 @@ public sealed class PlatformFileTests : TempFolderTest
             "screen": { "address": "$1E00", "columns": 22, "rows": 23, "chars": { "$01": "AB" } },
             "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "codes": { "$41..=$5A": "$01" } },
             "routines": {
-              "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0, "X": 7 } },
-              "$FFE4": { "routine": "return", "write": { "$C5": "$40", "$02A0": [ "$01", "$02" ] }, "set": { "A": 255, "Z": 1 } },
+              "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0, "X": "7" } },
+              "$FFE4": { "routine": "return", "write": { "$C5": "$40", "$02A0": [ "$01", "$02" ] }, "set": { "A": "0b1111_1111", "Z": 1 } },
               "$FFCC": { "routine": "stop", "name": "CLRCHN", "message": "CLRCHN is not modelled", "note": "(it stops)" }
             }
             """);
@@ -294,7 +325,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""{ "name": "vic20" }""", "E0828", 1, 1)]
     [InlineData("""|"title": 5|""", "E0846", 0, 0)]
     [InlineData("""|"cartridgeRequired": "yes"|""", "E0829", 0, 0)]
-    [InlineData("""|"load": "0801"|""", "E0830", 0, 0)]
+    [InlineData("""|"load": "0x0801"|""", "E0830", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1001..$1DFF" ] }|""", "E0831", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1DFF..=$1001" ] }|""", "E0845", 0, 0)]
     [InlineData("""|"cpu": "z80"|""", "E0832", 0, 0)]
@@ -318,7 +349,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "start": { "$0400": "$100" } }|""", "E0837", 0, 0)]
     [InlineData("""|"run": { "idle": { "$0401..=$0400": "$00" } }|""", "E0845", 0, 0)]
     [InlineData("""|"run": { "start": { "$0400..=$0401": [ "$01", "$02" ] } }|""", "E0862", 0, 0)]
-    [InlineData("""|"run": { "start": { "0400": "$01" } }|""", "E0863", 0, 0)]
+    [InlineData("""|"run": { "start": { "0x0400": "$01" } }|""", "E0863", 0, 0)]
     [InlineData("""|"run": { "help": { "colour": "blue" } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23, "colour": 1 } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23, "chars": { "$F0": "ABCDEFGHIJKLMNOPQ" } } }|""", "E0865", 0, 0)]
@@ -366,7 +397,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "routines": { "$FFD2": { "routine": "print" } } }|""", "E0875", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop" } } }|""", "E0874", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "beep" } } }|""", "E0878", 0, 0)]
-    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop", "message": "no", "set": { "A": 0 } } } }|""", "E0841", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop", "message": "no", "set": { "A": "$00" } } } }|""", "E0841", 0, 0)]
     public void Each_routine_error_comes_when_a_run_binds_the_routines(string text, string code, int line, int column)
     {
         var field = JsonNode.Parse("{" + text.Trim('|') + "}")!.AsObject().First();
@@ -398,7 +429,7 @@ public sealed class PlatformFileTests : TempFolderTest
             Assert.True(errors.Count == 0, $"{folder}: {string.Join(", ", errors)}");
         }
         Assert.True(new JsonSchema(schema).Accepts(JsonNode.Parse(Valid)));
-        Assert.False(new JsonSchema(schema).Accepts(JsonNode.Parse(Valid.Replace("\"$1001\"", "\"0801\""))));
+        Assert.False(new JsonSchema(schema).Accepts(JsonNode.Parse(Valid.Replace("\"$1001\"", "\"0x0801\""))));
         Assert.EndsWith($"platform-{PlatformFile.Version}.json", (string)schema["$id"]!);
     }
 }

@@ -74,7 +74,7 @@
     },
     "routines": {                   // the KERNAL's, in the order the help lists them
       "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0 } },
-      "$FFE4": { "routine": "return", "name": "GETIN", "set": { "A": 0, "Z": 1, "N": 0, "C": 0 } },   // no key
+      "$FFE4": { "routine": "return", "name": "GETIN", "set": { "A": "$00", "Z": 1, "N": 0, "C": 0 } },   // no key
       "$FFF0": { "routine": "cbm.plot", "name": "PLOT" },
       "$FFBD": { "routine": "cbm.setnam", "name": "SETNAM" },
       "$FFBA": { "routine": "cbm.setlfs", "name": "SETLFS" },

@@ -70,7 +70,7 @@
     "routines": {
       "$FDED": { "routine": "print", "name": "COUT" },
       "$FC58": { "routine": "clear", "name": "HOME" },
-      "$FE84": { "routine": "return", "name": "SETNORM", "write": { "$32": "$FF" }, "set": { "Y": 255 } },   // INVFLG: normal
+      "$FE84": { "routine": "return", "name": "SETNORM", "write": { "$32": "$FF" }, "set": { "Y": "$FF" } },   // INVFLG: normal
       "$FB2F": { "routine": "return", "name": "INIT", "write": {
         "$20": [ "$00", "$28", "$00", "$18" ],  // the window: the whole screen
         "$24": [ "$00", "$17" ],                // CH, CV: the bottom row

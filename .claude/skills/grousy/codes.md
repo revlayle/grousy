@@ -820,13 +820,13 @@ message has one, follows the problem.
 | E0827 | platform.json has no field '{}'. Use {} |
 | E0828 | platform.json has no '{}'. Add "{}", which every platform gives |
 | E0829 | '{}' is {}, and it must be true or false. Write true or false |
-| E0830 | '{}' is an address, a string of '$' and up to four hex digits, and this is {}. Write it as "$0801" |
-| E0831 | A range in platform.json is a string of two addresses, "$first..=$last", and this is {}. Write it as "$C000..=$CFFF" |
+| E0830 | '{}' is an address, a string of one number from 0 to $FFFF, and this is {}. Write it as "$0801" or "2049" |
+| E0831 | A range in platform.json is a string of two addresses, "first..=last", and this is {}. Write it as "$C000..=$CFFF" or "49152..=53247" |
 | E0832 | Unknown {} '{}'. Use {} |
 | E0833 | '{}' is not a platform name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
 | E0834 | A platform's map has no kind '{}'. Use {} |
 | E0835 | '$schema' names {}, and this compiler reads version {}. Write "https://grousy.dev/schema/platform-{}.json" |
-| E0837 | A byte is a string, '$' and one or two hex digits, and this is {}. Write it as "$0B" |
+| E0837 | A byte is a string of one number from 0 to 255, and this is {}. Write it as "$0B", "11" or "0b1011" |
 | E0838 | The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables. Add "program": [ "first..=last" ], from the load address |
 | E0839 | The header has no field '{}'. Use 'name' or 'bytes' |
 | E0840 | '{}' has no field '{}'. Use 'writer' or 'extension' |

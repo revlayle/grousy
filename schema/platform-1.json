@@ -20,7 +20,7 @@
       "description": "Bytes at the load address before the code, such as a BASIC line.",
       "properties": {
         "name": { "type": "string", "description": "What the header is, in messages: \"BASIC line\"." },
-        "bytes": { "type": "array", "items": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,2}$" } }
+        "bytes": { "type": "array", "items": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" } }
       }
     },
     "memory": {
@@ -66,7 +66,7 @@
             "chars": {
               "type": "object",
               "description": "From a screen code to the characters of that code and the ones after it; other codes show as '#'.",
-              "propertyNames": { "pattern": "^\\$[0-9A-Fa-f]{1,2}$" },
+              "propertyNames": { "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" },
               "additionalProperties": { "type": "string" }
             }
           }
@@ -127,7 +127,7 @@
             "codes": {
               "type": "object",
               "description": "From a code, or a range of codes, to the screen code it stores (the first of the range's).",
-              "propertyNames": { "pattern": "^\\$[0-9A-Fa-f]{1,2}(\\.\\.=\\$[0-9A-Fa-f]{1,2})?$" },
+              "propertyNames": { "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)(\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*))?$" },
               "additionalProperties": { "$ref": "#/$defs/byte" }
             }
           }
@@ -150,11 +150,11 @@
               "set": {
                 "type": "object",
                 "additionalProperties": false,
-                "description": "Registers (0-255) and flags (0 or 1) set as the routine returns (print, return).",
+                "description": "Registers (bytes, as strings) and flags (0 or 1) set as the routine returns (print, return).",
                 "properties": {
-                  "A": { "type": "integer", "minimum": 0, "maximum": 255 },
-                  "X": { "type": "integer", "minimum": 0, "maximum": 255 },
-                  "Y": { "type": "integer", "minimum": 0, "maximum": 255 },
+                  "A": { "$ref": "#/$defs/byte" },
+                  "X": { "$ref": "#/$defs/byte" },
+                  "Y": { "$ref": "#/$defs/byte" },
                   "N": { "enum": [0, 1] }, "V": { "enum": [0, 1] }, "D": { "enum": [0, 1] },
                   "I": { "enum": [0, 1] }, "Z": { "enum": [0, 1] }, "C": { "enum": [0, 1] }
                 }
@@ -182,16 +182,16 @@
     "bytes": {
       "type": "object",
       "description": "From an address or a range to a byte (a range is filled with it), or from an address to a list of bytes written from there.",
-      "propertyNames": { "pattern": "^\\$[0-9A-Fa-f]{1,4}(\\.\\.=\\$[0-9A-Fa-f]{1,4})?$" },
+      "propertyNames": { "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)(\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*))?$" },
       "additionalProperties": {
         "if": { "type": "array" },
         "then": { "items": { "$ref": "#/$defs/byte" } },
         "else": { "$ref": "#/$defs/byte" }
       }
     },
-    "byte": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,2}$" },
-    "address": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}$" },
-    "ranges": { "type": "array", "items": { "type": "string", "pattern": "^\\$[0-9A-Fa-f]{1,4}\\.\\.=\\$[0-9A-Fa-f]{1,4}$" } },
+    "byte": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$", "description": "A byte: one Grousy number literal from 0 to 255, decimal, $ hex or 0b binary." },
+    "address": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$", "description": "An address: one Grousy number literal from 0 to $FFFF, decimal, $ hex or 0b binary." },
+    "ranges": { "type": "array", "items": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" } },
     "file": {
       "type": "object",
       "additionalProperties": false,

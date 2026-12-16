@@ -7,7 +7,8 @@ namespace Grousy.Compiler.Projects;
 
 /// <summary>
 /// Reads a platform package's description, <c>platform.json</c> (roadmap "Platform packages: design", decision
-/// 2026-12-14): JSON with comments, addresses as <c>$</c> hex strings, its map a <c>memory</c> object of literal ranges.
+/// 2026-12-14): JSON with comments, addresses and bytes as strings of one Grousy number literal (decision 2026-12-16, "number
+/// strings in <c>platform.json</c>"), its map a <c>memory</c> object of literal ranges.
 /// Every error in the file is reported at its line and column, as for a project file (spec 12.4).
 /// </summary>
 internal static partial class PlatformFile
@@ -36,15 +37,6 @@ internal static partial class PlatformFile
         errors.ThrowIfAny();
         return platform!;
     }
-
-    [GeneratedRegex(@"\A\$([0-9A-Fa-f]{1,4})\z")]
-    private static partial Regex AddressPattern();
-
-    [GeneratedRegex(@"\A\$([0-9A-Fa-f]{1,4})\.\.=\$([0-9A-Fa-f]{1,4})\z")]
-    private static partial Regex RangePattern();
-
-    [GeneratedRegex(@"\A\$([0-9A-Fa-f]{1,2})\z")]
-    private static partial Regex BytePattern();
 
     [GeneratedRegex(@"platform-(\d+)\.json\z")]
     private static partial Regex SchemaVersion();
@@ -201,11 +193,34 @@ internal static partial class PlatformFile
 
         private static byte Byte(JsonValue value)
         {
-            var match = value.Kind == JsonKind.String ? BytePattern().Match(value.Text) : Match.Empty;
-            if (!match.Success)
-                throw new CompileError(value.Pos, $"A byte is a string, '$' and one or two hex digits, and this is {(value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe)}.", "Write it as \"$0B\"", "E0837");
-            return byte.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            if (Numbers(value) is not [var b] || b > 0xFF)
+                throw new CompileError(value.Pos, $"A byte is a string of one number from 0 to 255, and this is {Shown(value)}.", "Write it as \"$0B\", \"11\" or \"0b1011\"", "E0837");
+            return (byte)b;
         }
+
+        /// <summary>
+        /// The numbers of a string of Grousy number literals (spec 2.1: decimal, <c>$</c> hex, <c>0b</c> binary, with <c>_</c>),
+        /// read by the lexer's rule: one number, or two joined by <c>..=</c> (a range); null for anything else.
+        /// </summary>
+        private static long[]? Numbers(JsonValue value)
+        {
+            if (value.Kind != JsonKind.String) return null;
+            List<Token> tokens;
+            try { tokens = Lexer.Tokenize(value.Text); }
+            catch (CompileError) { return null; }
+            return tokens.Where(t => t.Kind is not (TokenKind.Newline or TokenKind.Eof)).ToList() switch
+            {
+                [{ Kind: TokenKind.Number } n] => [n.Value],
+                [{ Kind: TokenKind.Number } first, { Kind: TokenKind.DotDotEq }, { Kind: TokenKind.Number } last] => [first.Value, last.Value],
+                _ => null,
+            };
+        }
+
+        /// <summary>A value as an error shows it: a string in quotes, else its kind.</summary>
+        private static string Shown(JsonValue value) => value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe;
+
+        /// <summary>Whether <paramref name="place"/> is a range, two numbers joined by <c>..=</c>.</summary>
+        private static bool IsRange(string place) => Numbers(new JsonValue(JsonKind.String, default) { Text = place }) is [_, _];
 
         private void Memory(JsonValue value)
         {
@@ -238,10 +253,9 @@ internal static partial class PlatformFile
 
         private static (int First, int Last) Range(JsonValue value)
         {
-            var match = value.Kind == JsonKind.String ? RangePattern().Match(value.Text) : Match.Empty;
-            if (!match.Success)
-                throw new CompileError(value.Pos, $"A range in platform.json is a string of two addresses, \"$first..=$last\", and this is {(value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe)}.", "Write it as \"$C000..=$CFFF\"", "E0831");
-            int first = Hex(match.Groups[1].Value), last = Hex(match.Groups[2].Value);
+            if (Numbers(value) is not [var low, var high] || high > 0xFFFF)
+                throw new CompileError(value.Pos, $"A range in platform.json is a string of two addresses, \"first..=last\", and this is {Shown(value)}.", "Write it as \"$C000..=$CFFF\" or \"49152..=53247\"", "E0831");
+            int first = (int)low, last = (int)high;
             if (first > last)
                 throw new CompileError(value.Pos, $"The range \"{value.Text}\" ends before it starts.", "Write the lower address first", "E0845");
             return (first, last);
@@ -249,13 +263,10 @@ internal static partial class PlatformFile
 
         private static int Address(string field, JsonValue value)
         {
-            var match = value.Kind == JsonKind.String ? AddressPattern().Match(value.Text) : Match.Empty;
-            if (!match.Success)
-                throw new CompileError(value.Pos, $"'{field}' is an address, a string of '$' and up to four hex digits, and this is {(value.Kind == JsonKind.String ? $"\"{value.Text}\"" : value.Describe)}.", "Write it as \"$0801\"", "E0830");
-            return Hex(match.Groups[1].Value);
+            if (Numbers(value) is not [var address] || address > 0xFFFF)
+                throw new CompileError(value.Pos, $"'{field}' is an address, a string of one number from 0 to $FFFF, and this is {Shown(value)}.", "Write it as \"$0801\" or \"2049\"", "E0830");
+            return (int)address;
         }
-
-        private static int Hex(string digits) => int.Parse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
         private static (PluginName Writer, string Extension) File(string field, JsonValue value)
         {
@@ -377,7 +388,7 @@ internal static partial class PlatformFile
             }
         }
 
-        /// <summary>Registers to bytes and flags to 0 or 1, as numbers.</summary>
+        /// <summary>Registers to bytes, as number strings, and flags to 0 or 1, as JSON numbers.</summary>
         private static List<(string, byte)> Registers(string field, JsonValue value)
         {
             Expect(field, value, JsonKind.Object, "an object from registers and flags to numbers");
@@ -385,7 +396,8 @@ internal static partial class PlatformFile
             foreach (var (name, pos, number) in value.Fields)
             {
                 if (!SetRegisters.Contains(name)) throw NoField(field, pos, name, List(SetRegisters));
-                set.Add((name, (byte)Number($"{field}.{name}", number, 0, name.Length == 1 && "AXY".Contains(name) ? 255 : 1)));
+                // A register is a byte, a number string; a flag is the JSON number 0 or 1.
+                set.Add((name, "AXY".Contains(name) ? Byte(number) : (byte)Number($"{field}.{name}", number, 0, 1)));
             }
             return set;
         }
@@ -458,7 +470,7 @@ internal static partial class PlatformFile
                         foreach (var (place, codePos, first) in item.Fields)
                         {
                             var key = new JsonValue(JsonKind.String, codePos) { Text = place };
-                            var (from, to) = RangePattern().IsMatch(place) ? Range(key) : (Byte(key), Byte(key));
+                            var (from, to) = IsRange(place) ? Range(key) : (Byte(key), Byte(key));
                             if (to > 0xFF) Byte(new JsonValue(JsonKind.String, codePos) { Text = $"${to:X}" });
                             int screen = Byte(first);
                             if (screen + to - from > 0xFF)
@@ -511,8 +523,8 @@ internal static partial class PlatformFile
             foreach (var (place, pos, item) in value.Fields)
             {
                 var key = new JsonValue(JsonKind.String, pos) { Text = place };
-                bool range = RangePattern().IsMatch(place);
-                if (!range && !AddressPattern().IsMatch(place))
+                bool range = IsRange(place);
+                if (!range && Numbers(key) is not [_])
                     throw new CompileError(pos, $"A place in '{field}' is an address or a range, and this is \"{place}\".", "Write it as \"$0400\" or \"$0400..=$07E7\"", "E0863");
                 var (first, last) = range ? Range(key) : (Address(field, key), -1);
                 if (item.Kind == JsonKind.Array)
