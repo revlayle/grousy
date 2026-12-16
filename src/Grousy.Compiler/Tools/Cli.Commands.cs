@@ -140,6 +140,12 @@ public static partial class Cli
             RunResult run;
             try { run = Runner.Run(program, RunOptionsOf(args) with { MainFile = Path.GetFileName(input) }); }
             catch (RunError e) { return Fail(json, input, e.Parts); }
+            catch (CompileError e)          // the package's routines, checked against its plug-ins as the run starts
+            {
+                if (json) Json(false, [], null, Diagnostic.All(e, input));
+                else Print(e.WithWarnings, e.MoreNotReported, input, 0);
+                return 1;
+            }
             bool screen = args.Has("--screen");
             var lines = args.Has("--profile") ? LineTable.Rows(program, Path.GetFileName(input), run.Profile) : null;
             output.Write(json ? RunReport.Json(run, dumps, screen, lines, Warnings(program, input)) + Environment.NewLine : RunReport.Text(run, dumps, screen, lines));

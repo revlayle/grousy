@@ -1,4 +1,6 @@
+using Grousy.Compiler.Projects;
 using Grousy.Compiler.Syntax;
+using Grousy.Plugins;
 using System.Text;
 using Grousy.Cpu;
 
@@ -22,6 +24,7 @@ internal partial class Machine
             throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
         var machine = platform.MachineName is { } name ? Machines[name]() : new Machine();
         (machine._run, machine.Platform, machine.Overlays) = (platform.Run, platform, program?.Overlays ?? []);
+        if (program is not null) machine.BindRoutines();     // a run loads the plug-ins and checks the routines before it starts
         return machine;
     }
 
@@ -56,18 +59,29 @@ internal partial class Machine
         return (T)found;
     }
 
-    /// <summary>
-    /// A ROM routine with a stand-in (review code-quality-tools 6): its address, its name, what it
-    /// does (returning why the run stops, or null), and a note for the list. <see cref="Has"/>,
-    /// <see cref="Call"/> and <see cref="StandIns"/>, which the help prints, all come from <see cref="Routines"/>.
-    /// </summary>
-    protected sealed record StandIn(int Address, string Name, Func<Cpu6502, Ram, StringBuilder, string?> Run, string Note = "");
+    /// <summary>A ROM routine at its address, bound to its settings.</summary>
+    private sealed record StandIn(int Address, RoutineCall Run);
 
-    /// <summary>The machine's stand-ins, in the order the help lists them: <c>run.routines</c>, bound to the library's routines.</summary>
-    private IReadOnlyList<StandIn> Routines => _routines ??=
-        [.. _run.Routines.Select(r => new StandIn(r.Address, r.Name, RomRoutines.Library[r.Routine].Bind(r, this), r.Note))];
+    /// <summary>
+    /// The routines at the run section's addresses, bound: loaded from the plug-ins (<see cref="PluginLoader.Routines"/>)
+    /// and checked against them (<see cref="PlatformFile.CheckRoutines"/>) the first time a run needs them. An unknown
+    /// name, a setting the routine does not take, or a plug-in that does not load is an error at its place in <c>platform.json</c>.
+    /// </summary>
+    private IReadOnlyList<StandIn> Routines => _routines ??= Bind();
 
     private IReadOnlyList<StandIn>? _routines;
+
+    /// <summary>Binds the routines now (<see cref="Routines"/>), so that their errors come before the run starts.</summary>
+    internal void BindRoutines() => _ = Routines;
+
+    private List<StandIn> Bind()
+    {
+        if (_run.Routines.Count == 0) return [];
+        var library = PluginLoader.Routines(Platform, _run.Routines[0].At);
+        PlatformFile.CheckRoutines(_run, library);
+        return [.. _run.Routines.Select(r => new StandIn(r.Address, library[r.Routine].Bind(new RoutineSettings(
+            [.. r.Set.Select(s => new KeyValuePair<string, int>(s.Register, s.Value))], [.. r.Write.Select(w => new Segment(w.Address, w.Bytes))], r.Message))))];
+    }
 
     /// <summary>
     /// The help's sentence on this machine in <c>grousy run</c> (review R6, suggestion 3): its stand-ins and what
@@ -85,7 +99,7 @@ internal partial class Machine
     public string? IdleInput => _run.IdleHelp;
 
     /// <summary>The routines with stand-ins, for the message when the run reaches another ROM address and for the help.</summary>
-    public string StandIns => Routines.Count == 0 ? "none" : string.Join(", ", Routines.Select(s => $"{s.Name} ${s.Address:X4}{(s.Note == "" ? "" : " " + s.Note)}"));
+    public string StandIns => _run.Routines.Count == 0 ? "none" : string.Join(", ", _run.Routines.Select(s => $"{s.Name} ${s.Address:X4}{(s.Note == "" ? "" : " " + s.Note)}"));
 
     /// <summary>
     /// The program's own startup code calls ROM routines (the Apple II's), so a run needs the stand-ins
@@ -155,13 +169,13 @@ internal partial class Machine
     public virtual bool RunsBrk => false;
 
     /// <summary>Whether <paramref name="pc"/> is a routine with a stand-in.</summary>
-    public bool Has(int pc) => Routines.Any(s => s.Address == pc);
+    public bool Has(int pc) => _run.Routines.Any(s => s.Address == pc);
 
     /// <summary>
     /// Does the work of the routine at <paramref name="pc"/> (the caller then returns as rts would). Text
     /// printed goes to <paramref name="output"/>. Returns why the run stops, or null.
     /// </summary>
-    public string? Call(int pc, Cpu6502 cpu, Ram ram, StringBuilder output) => Routines.Single(s => s.Address == pc).Run(cpu, ram, output);
+    public string? Call(int pc, Cpu6502 cpu, Ram ram, StringBuilder output) => Routines.Single(s => s.Address == pc).Run(new RunView(this, cpu, ram, output));
 
     /// <summary>
     /// The text screen's address in <paramref name="ram"/> (in PPU memory on the NES), columns and rows: <c>run.screen</c>'s,

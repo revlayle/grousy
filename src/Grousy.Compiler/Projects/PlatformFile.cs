@@ -62,6 +62,9 @@ internal static partial class PlatformFile
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
 
+    /// <summary>Checks a run section's routines against the plug-ins' (<see cref="Reader.CheckRoutines"/>), when a run binds them.</summary>
+    internal static void CheckRoutines(RunSection run, IReadOnlyDictionary<string, Grousy.Plugins.IRomRoutine> library) => Reader.CheckRoutines(run, library);
+
     internal static string List(IEnumerable<string> items)
     {
         var all = items.Select(i => $"'{i}'").ToList();
@@ -294,15 +297,14 @@ internal static partial class PlatformFile
             }
             if (run.Console is not null && run.Screen is null)
                 throw new CompileError(value.Fields.First(f => f.Name == "console").NamePos, "'run.console' prints to the text screen, and 'run' has no 'screen'.", "Add \"screen\" to 'run'", "E0869");
-            if (run.Console is null && run.Routines.FirstOrDefault(r => Tools.RomRoutines.Library[r.Routine].Console) is { } printing)
-                throw new CompileError(value.Fields.First(f => f.Name == "routines").NamePos, $"The routine '{printing.Routine}' at ${printing.Address:X4} prints to the text console, and 'run' has no 'console'.", "Add \"console\" to 'run'", "E0875");
             return (machine, run);
         }
 
         /// <summary>
         /// The ROM routines: an object from each routine's address to <c>{ "routine": name, ... }</c>, with <c>name</c> and
-        /// <c>note</c> for the help, and the settings the routine takes (<see cref="Tools.RomRoutines.Kind"/>): <c>set</c>,
-        /// registers and flags to numbers; <c>write</c>, memory as <c>start</c>'s; <c>message</c>, why the run stops.
+        /// <c>note</c> for the help, and the settings a routine may take: <c>set</c>, registers and flags to numbers;
+        /// <c>write</c>, memory as <c>start</c>'s; <c>message</c>, why the run stops. Which routine the name is, and so which
+        /// settings it takes, is known only from the plug-ins, which a run loads (<see cref="RoutineSettings"/>).
         /// </summary>
         private static List<RunRoutine> Routines(JsonValue value)
         {
@@ -315,11 +317,12 @@ internal static partial class PlatformFile
                 Expect(field, item, JsonKind.Object, "an object with 'routine'");
                 if (item.Fields.FirstOrDefault(f => f.Name == "routine") is not { Value: { } named })
                     throw Missing(field, item.Pos, "routine");
-                var kind = Choice($"{field}.routine", named, Tools.RomRoutines.Library);
-                var routine = new RunRoutine(address, named.Text);
-                string[] fields = ["routine", "name", "note", .. kind.Settings];
+                var routine = new RunRoutine(address, String($"{field}.routine", named)) { At = named.Pos, Pos = item.Pos };
+                string[] fields = ["routine", "name", "note", .. RoutineSettingNames];
+                var given = new List<(string, SourcePos)>();
                 foreach (var (name, namePos, setting) in item.Fields)
                 {
+                    if (RoutineSettingNames.Contains(name)) given.Add((name, namePos));
                     routine = name switch
                     {
                         _ when !fields.Contains(name) => throw NoField(field, namePos, name, List(fields)),
@@ -331,11 +334,36 @@ internal static partial class PlatformFile
                         _ => routine with { Set = Registers($"{field}.set", setting) },
                     };
                 }
-                if (kind.Required.FirstOrDefault(r => !item.Fields.Any(f => f.Name == r)) is { } missing)
-                    throw Missing(field, item.Pos, missing);
-                list.Add(routine);
+                list.Add(routine with { Given = given });
             }
             return list;
+        }
+
+        /// <summary>The settings a routine may take beyond <c>routine</c>, <c>name</c> and <c>note</c>.</summary>
+        private static readonly string[] RoutineSettingNames = ["set", "write", "message"];
+
+        /// <summary>The registers and flags that <c>set</c> may give: a register a byte, a flag 0 or 1.</summary>
+        private static readonly string[] SetRegisters = ["A", "X", "Y", "N", "V", "D", "I", "Z", "C"];
+
+        /// <summary>
+        /// The checks of the routines at <paramref name="run"/>'s addresses against the routines the plug-ins provide
+        /// (<paramref name="library"/>), made when a run binds them: each name is one of them, it is given only the settings it
+        /// takes and those it requires, and a routine that prints has a console to print on.
+        /// </summary>
+        internal static void CheckRoutines(RunSection run, IReadOnlyDictionary<string, Grousy.Plugins.IRomRoutine> library)
+        {
+            foreach (var routine in run.Routines)
+            {
+                string field = $"run.routines.${routine.Address:X4}";
+                if (!library.TryGetValue(routine.Routine, out var kind))
+                    throw new CompileError(routine.At, $"Unknown {field}.routine '{routine.Routine}'.", $"Use {List(library.Keys)}", "E0878");
+                if (routine.Given.FirstOrDefault(g => !kind.Settings.Contains(g.Name)) is { Name: not null } extra)
+                    throw NoField(field, extra.At, extra.Name, List(["routine", "name", "note", .. kind.Settings]));
+                if (kind.Required.FirstOrDefault(r => !routine.Given.Any(g => g.Name == r)) is { } missing)
+                    throw Missing(field, routine.Pos, missing);
+                if (kind.Prints && run.Console is null)
+                    throw new CompileError(routine.At, $"The routine '{routine.Routine}' at ${routine.Address:X4} prints to the text console, and 'run' has no 'console'.", "Add \"console\" to 'run'", "E0875");
+            }
         }
 
         /// <summary>Registers to bytes and flags to 0 or 1, as numbers.</summary>
@@ -345,7 +373,7 @@ internal static partial class PlatformFile
             var set = new List<(string, byte)>();
             foreach (var (name, pos, number) in value.Fields)
             {
-                if (!Tools.RomRoutines.Registers.Contains(name)) throw NoField(field, pos, name, List(Tools.RomRoutines.Registers));
+                if (!SetRegisters.Contains(name)) throw NoField(field, pos, name, List(SetRegisters));
                 set.Add((name, (byte)Number($"{field}.{name}", number, 0, name.Length == 1 && "AXY".Contains(name) ? 255 : 1)));
             }
             return set;

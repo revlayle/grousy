@@ -1,7 +1,7 @@
 using System.Text;
-using Grousy.Cpu;
+using Grousy.Plugins;
 
-namespace Grousy.Compiler.Tools;
+namespace Grousy.Plugins.Core;
 
 internal static partial class RomRoutines
 {
@@ -20,37 +20,38 @@ internal static partial class RomRoutines
         private string _fileName = "";
         private int _secondary;
 
-        public static Cbm Of(Machine machine) => machine.Shared(() => new Cbm(new OverlayDisk(machine.Overlays, "")));
+        public static Cbm Of(IRun run) => run.Shared(() => new Cbm(new OverlayDisk(run.Files, withExtension: false)));
 
         /// <summary>PLOT: reads the cursor with carry set, sets it with carry clear (kept on the screen).</summary>
-        public static void Plot(Machine machine, Cpu6502 cpu, Ram ram)
+        public static string? Plot(IRun run)
         {
-            var (row, column) = machine.Cursor(ram);
+            var (cpu, console) = (run.Registers, run.Console);
+            var (row, column) = console.Cursor;
             if (cpu.C) (cpu.X, cpu.Y) = ((byte)row, (byte)column);
-            else
-            {
-                var (_, columns, rows) = machine.Screen(ram);
-                machine.MoveCursor(ram, Math.Min((int)cpu.X, rows - 1), Math.Min((int)cpu.Y, columns - 1));
-            }
+            else console.MoveCursor(Math.Min((int)cpu.X, console.Rows - 1), Math.Min((int)cpu.Y, console.Columns - 1));
+            return null;
         }
 
         /// <summary>SETNAM: the name's length in A, its address in X (low) and Y (high).</summary>
-        public string? SetNam(Cpu6502 cpu, Ram ram, StringBuilder output)
+        public string? SetNam(IRun run)
         {
-            _fileName = string.Concat(Enumerable.Range(0, cpu.A).Select(i => (char)ram.Bytes[(cpu.X | cpu.Y << 8) + i & 0xFFFF]));
+            var (cpu, ram) = (run.Registers, run.Memory);
+            _fileName = string.Concat(Enumerable.Range(0, cpu.A).Select(i => (char)ram[(cpu.X | cpu.Y << 8) + i & 0xFFFF]));
             return null;
         }
 
         /// <summary>SETLFS: the secondary address in Y.</summary>
-        public string? SetLfs(Cpu6502 cpu, Ram ram, StringBuilder output)
+        public string? SetLfs(IRun run)
         {
+            var cpu = run.Registers;
             _secondary = cpu.Y;
             return null;
         }
 
         /// <summary>LOAD: the build's overlays are the disk. Secondary address 0 loads to X/Y; X/Y return the end.</summary>
-        public string? Load(Cpu6502 cpu, Ram ram, StringBuilder output)
+        public string? Load(IRun run)
         {
+            var (cpu, ram) = (run.Registers, run.Memory);
             var file = disk.Find(_fileName);
             cpu.C = file is null;
             if (file is null)
@@ -61,7 +62,7 @@ internal static partial class RomRoutines
             int at = _secondary == 0 ? cpu.X | cpu.Y << 8 : file.LoadAddress;
             if (at + file.Image.Length > 0x10000)
                 return $"LOAD of '{_fileName}' at ${at:X4} goes past $FFFF ({file.Image.Length} bytes)";
-            ram.Load((ushort)at, file.Image);
+            for (int i = 0; i < file.Image.Length; i++) ram[at + i] = file.Image[i];
             int end = at + file.Image.Length;
             (cpu.X, cpu.Y) = ((byte)end, (byte)(end >> 8));
             return null;

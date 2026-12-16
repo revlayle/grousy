@@ -15,8 +15,8 @@ public static class PluginInterface
 /// A plug-in: a DLL in a platform package's folder, or in <c>plugins/</c> next to the compiler (the core plug-in), with one
 /// public class that implements this interface and has a public constructor without parameters. The compiler loads it in
 /// the build's output step, <c>grousy run</c> and the test harness only, never while checking a program or in the language
-/// server. Its names are what <c>platform.json</c> names: a package's plug-in names each of its writers with its own name
-/// first (<c>vic20.tap</c>), so that two plug-ins cannot provide the same name.
+/// server. Its names are what <c>platform.json</c> names: a package's plug-in names each of its writers and routines with
+/// its own name first (<c>vic20.tap</c>, <c>oric.cload</c>), so that two plug-ins cannot provide the same name.
 /// </summary>
 public interface IPlugin
 {
@@ -28,6 +28,9 @@ public interface IPlugin
 
     /// <summary>The file writers the plug-in provides, which <c>platform.json</c>'s <c>file</c> and <c>plain</c> name.</summary>
     IReadOnlyList<IFileWriter> Writers { get; }
+
+    /// <summary>The ROM routines the plug-in provides, which <c>platform.json</c>'s <c>run.routines</c> name.</summary>
+    IReadOnlyList<IRomRoutine> Routines { get; }
 }
 
 /// <summary>A writer of one kind of program file (spec 12.2): it turns the bytes the compiler laid out into the file.</summary>

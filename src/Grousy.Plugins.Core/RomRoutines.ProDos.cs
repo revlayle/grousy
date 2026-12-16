@@ -1,7 +1,7 @@
 using System.Text;
-using Grousy.Cpu;
+using Grousy.Plugins;
 
-namespace Grousy.Compiler.Tools;
+namespace Grousy.Plugins.Core;
 
 internal static partial class RomRoutines
 {
@@ -25,24 +25,25 @@ internal static partial class RomRoutines
         /// <summary>GET_FILE_INFO's access byte (destroy, rename, write and read enabled) and file type (BIN).</summary>
         private const int FullAccess = 0xC3, BinFile = 0x06;
 
-        public static Mli Of(Machine machine) => machine.Shared(() => new Mli(new OverlayDisk(machine.Overlays, machine.Platform.BinaryExtension)));
+        public static Mli Of(IRun run) => run.Shared(() => new Mli(new OverlayDisk(run.Files, withExtension: true)));
 
         /// <summary>The MLI: QUIT, the prefix calls, and reading the build's overlay files.</summary>
-        public string? Call(Cpu6502 cpu, Ram ram, StringBuilder output)
+        public string? Call(IRun run)
         {
+            var (cpu, ram) = (run.Registers, run.Memory);
             // jsr $BF00 is followed by the command byte and the parameters' address; the MLI returns after them.
             // The return address's bytes, on the stack page: SP + 2 wraps to $0100 as on the CPU.
             int low = 0x100 + (byte)(cpu.SP + 1), high = 0x100 + (byte)(cpu.SP + 2);
-            int at = (ram.Bytes[low] | ram.Bytes[high] << 8) + 1;
-            int command = ram.Bytes[at & 0xFFFF];
-            int list = ram.Bytes[(at + 1) & 0xFFFF] | ram.Bytes[(at + 2) & 0xFFFF] << 8;
+            int at = (ram[low] | ram[high] << 8) + 1;
+            int command = ram[at & 0xFFFF];
+            int list = ram[(at + 1) & 0xFFFF] | ram[(at + 2) & 0xFFFF] << 8;
             if (command == Quit) return "the program quit (MLI QUIT)";
             if (FileCall(command, list, ram) is not int error)
                 return command is Create or Destroy or Rename or SetFileInfo or Write or SetEof
                     ? $"MLI call ${command:X2}, which writes to the disk; the emulator only reads the build's overlay files"
                     : $"MLI call ${command:X2}, which the emulator does not have (stand-ins: QUIT ${Quit:X2}, GET_PREFIX ${GetPrefix:X2}, SET_PREFIX ${SetPrefix:X2}, and GET_FILE_INFO ${GetFileInfo:X2}, OPEN ${Open:X2}, GET_EOF ${GetEof:X2}, READ ${Read:X2} and CLOSE ${Close:X2} for the build's overlay files)";
             int back = at + 2;
-            (ram.Bytes[low], ram.Bytes[high]) = ((byte)back, (byte)(back >> 8));
+            (ram[low], ram[high]) = ((byte)back, (byte)(back >> 8));
             cpu.A = (byte)error;
             cpu.C = error != 0;
             cpu.Z = error == 0;
@@ -51,9 +52,8 @@ internal static partial class RomRoutines
         }
 
         /// <summary>The MLI call <paramref name="command"/> with its parameter list at <paramref name="list"/>: its error code, 0 for success, or null when it has no stand-in.</summary>
-        private int? FileCall(int command, int list, Ram ram)
+        private int? FileCall(int command, int list, IMemory b)
         {
-            var b = ram.Bytes;
             int Word(int offset) => b[(list + offset) & 0xFFFF] | b[(list + offset + 1) & 0xFFFF] << 8;
             void Put(int offset, int value, int size = 2)
             {
@@ -115,7 +115,7 @@ internal static partial class RomRoutines
             // A path: a length byte, then the characters; the file is its last part.
             string Path(int at) => new([.. Enumerable.Range(1, b[at & 0xFFFF]).Select(i => (char)(b[(at + i) & 0xFFFF] & 0x7F))]);
             string Name(int at) => Path(at)[(Path(at).LastIndexOf('/') + 1)..];
-            OverlayFile? Find(int at) => disk.Find(Name(at).ToUpperInvariant());
+            RunFile? Find(int at) => disk.Find(Name(at).ToUpperInvariant());
             int Missing(int at) => System.Text.RegularExpressions.Regex.IsMatch(Name(at), @"^[A-Za-z][A-Za-z0-9.]{0,14}$") ? NotFound : BadPath;
         }
     }

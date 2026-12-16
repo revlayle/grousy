@@ -139,7 +139,7 @@ public sealed record RunSection
 /// <summary>
 /// A ROM routine of <c>platform.json</c>'s <c>run.routines</c> (decision 2026-12-15, "a library of named ROM routines";
 /// field names provisional, question 238 (j)): at <paramref name="Address"/>, the library's routine
-/// <paramref name="Routine"/> (<c>Tools.RomRoutines</c>), with its settings.
+/// <paramref name="Routine"/> (a plug-in's, <see cref="Grousy.Plugins.IRomRoutine"/>), with its settings.
 /// </summary>
 public sealed record RunRoutine(int Address, string Routine)
 {
@@ -153,6 +153,11 @@ public sealed record RunRoutine(int Address, string Routine)
     public IReadOnlyList<MemoryBytes> Write { get; init; } = [];
     /// <summary>Why the run stops (<c>stop</c>).</summary>
     public string? Message { get; init; }
+    /// <summary>Where <c>platform.json</c> gives the routine's name, and its object.</summary>
+    public SourcePos At { get; init; }
+    public SourcePos Pos { get; init; }
+    /// <summary>The settings given (<c>set</c>, <c>write</c>, <c>message</c>) and where, checked against the routine when a run binds it.</summary>
+    public IReadOnlyList<(string Name, SourcePos At)> Given { get; init; } = [];
 }
 
 /// <summary>

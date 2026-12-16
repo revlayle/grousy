@@ -3,8 +3,9 @@ using Grousy.Plugins;
 namespace Grousy.Plugins.Core;
 
 /// <summary>
-/// The core plug-in: the file writers of the four built-in platforms, named without a prefix (<c>prg</c>, <c>xex</c>,
-/// <c>prodos</c>, <c>ines</c>, <c>raw</c>), which any package may name.
+/// The core plug-in: the file writers of the four built-in platforms (<c>prg</c>, <c>xex</c>, <c>prodos</c>, <c>ines</c>,
+/// <c>raw</c>) and the core library of ROM routines (<see cref="RomRoutines"/>), named without a plug-in's prefix, which any
+/// package may name.
 /// </summary>
 public sealed class CorePlugin : IPlugin
 {
@@ -16,6 +17,9 @@ public sealed class CorePlugin : IPlugin
 
     /// <inheritdoc/>
     public IReadOnlyList<IFileWriter> Writers { get; } = [new PrgWriter(), new XexWriter(), new ProDosWriter(), new InesWriter(), new RawWriter()];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<IRomRoutine> Routines => RomRoutines.Library;
 }
 
 /// <summary>Commodore: a 2-byte load address, then every byte from the lowest to the highest address used, gaps as zeros.</summary>

@@ -15,15 +15,15 @@ public sealed class PackagePluginTests : TempFolderTest
     private const string Program = "var out: u8\nfn main() { out = 7 }\n";
 
     /// <summary>A VIC-20-like package whose program file is written by <paramref name="writer"/>, with the sample plug-in's DLL when <paramref name="dll"/>.</summary>
-    private Platform Package(string writer, bool dll = false)
+    private Platform Package(string writer, bool dll = false, string run = "")
     {
         var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
         File.WriteAllText(Path.Combine(dir.FullName, PlatformFile.FileName), $$"""
             {
               "$schema": "https://grousy.dev/schema/platform-1.json",
               "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
-              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] },
-              "file": { "writer": "{{writer}}", "extension": ".prg" }, "labels": "vice"
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ], "rom": [ "$E000..=$FFFF" ] },
+              "file": { "writer": "{{writer}}", "extension": ".prg" }, "labels": "vice"{{run}}
             }
             """);
         if (dll) File.Copy(Path.Combine(AppContext.BaseDirectory, "test-plugin", "Grousy.TestPlugin.dll"), Path.Combine(dir.FullName, "Grousy.TestPlugin.dll"));
@@ -59,6 +59,27 @@ public sealed class PackagePluginTests : TempFolderTest
     }
 
     [Fact]
+    public void A_packages_own_plugin_provides_a_rom_routine_that_grousy_run_calls()
+    {
+        var platform = Package("prg", dll: true, run: """, "run": { "routines": { "$FFD2": { "routine": "sample.answer", "name": "ANSWER" } } }""");
+        var result = GrousyCompiler.Compile("var out: u8\nfn main() {\n asm {\n jsr $FFD2\n jsr $FFD2\n sta out\n }\n}\n", new() { Platform = platform });
+        var run = Tools.Runner.Run(result);
+        Assert.True(run.Returned, run.Stop);
+        Assert.Equal(42, run.Ram.Bytes[result.Variables["out"].Address]);
+        Assert.Equal(2, run.Ram.Bytes[0x03FF]);
+    }
+
+    [Fact]
+    public void The_built_in_platforms_routines_come_from_the_core_plugin()
+    {
+        foreach (var platform in Targets.Catalog.All.Where(p => p.Run.Routines.Count > 0))
+        {
+            var routines = PluginLoader.Routines(platform, default);
+            Assert.All(platform.Run.Routines, r => Assert.Equal("Grousy.Plugins.Core", routines[r.Routine].GetType().Assembly.GetName().Name));
+        }
+    }
+
+    [Fact]
     public void A_writer_no_plugin_provides_is_an_error_of_the_build_at_its_name_and_not_of_a_check()
     {
         var platform = Package("tap");
@@ -86,6 +107,7 @@ public sealed class PackagePluginTests : TempFolderTest
         public string Name => name;
         public int InterfaceVersion => version;
         public IReadOnlyList<IFileWriter> Writers { get; } = [.. writers.Select(w => new FakeWriter(w))];
+        public IReadOnlyList<IRomRoutine> Routines { get; init; } = [];
     }
 
     private sealed class FakeWriter(string name) : IFileWriter

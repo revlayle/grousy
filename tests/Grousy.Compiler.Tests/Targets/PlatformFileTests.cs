@@ -333,11 +333,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "controls": { "$07": "beep" } } }|""", "E0832", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "font": 1 } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "console": { "cursor": { "row": "$D6", "column": "$D3" }, "blank": "$20", "codes": { "$20..=$100": "$20" } } }|""", "E0837", 0, 0)]
-    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "routines": { "$FFD2": { "routine": "print" } } }|""", "E0875", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "name": "CHROUT" } } }|""", "E0874", 0, 0)]
-    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop" } } }|""", "E0874", 0, 0)]
-    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "beep" } } }|""", "E0832", 0, 0)]
-    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop", "message": "no", "set": { "A": 0 } } } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "Q": 0 } } } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "C": 2 } } } }|""", "E0868", 0, 0)]
     [InlineData("""|"run": { "routines": { "FFD2": { "routine": "return" } } }|""", "E0830", 0, 0)]
@@ -352,6 +348,28 @@ public sealed class PlatformFileTests : TempFolderTest
             text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         }
         var e = Assert.Throws<CompileError>(() => Read(text));
+        Assert.Equal(code, e.Parts.Code);
+        Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
+        if (line > 0) Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
+    }
+
+    /// <summary>
+    /// What a routine takes is known from the plug-in that provides it, which only a run loads (decision 2026-12-14): a name
+    /// no plug-in provides, a setting the routine does not take or one it needs, and a routine that prints with no console
+    /// are errors at their place in platform.json when a run binds the routines, and the package reads without them.
+    /// </summary>
+    [Theory]
+    [InlineData("""|"run": { "screen": { "address": "$1E00", "columns": 22, "rows": 23 }, "routines": { "$FFD2": { "routine": "print" } } }|""", "E0875", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop" } } }|""", "E0874", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "beep" } } }|""", "E0878", 0, 0)]
+    [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "stop", "message": "no", "set": { "A": 0 } } } }|""", "E0841", 0, 0)]
+    public void Each_routine_error_comes_when_a_run_binds_the_routines(string text, string code, int line, int column)
+    {
+        var field = JsonNode.Parse("{" + text.Trim('|') + "}")!.AsObject().First();
+        var json = JsonNode.Parse(Valid)!.AsObject();
+        json[field.Key] = field.Value?.DeepClone();
+        var platform = Read(json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        var e = Assert.Throws<CompileError>(() => Tools.Machine.For(platform).BindRoutines());
         Assert.Equal(code, e.Parts.Code);
         Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
         if (line > 0) Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
