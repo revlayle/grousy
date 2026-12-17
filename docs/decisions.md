@@ -2014,3 +2014,11 @@ Roadmap "V2: Programs from the wild". The developer's task; the spec session's r
 - **Written by people: a named author and source dated before 2022.** Reason: a check anyone can repeat, from before AI-written code was common.
 - **2 or 3 programs per machine, at most about 2 KB of code each**, chosen in a first step that only makes a candidate list (URL, author, date, license, size, what it does, how its result is taken), which the developer approves. Reason: small enough for one batch per machine; the license and authorship check happens before anyone writes a port.
 - **The original is measured from its binary**, published or built with its own assembler, in the test suite's emulator. The repository keeps the binary where allowed and the numbers, not the assembler. Reason: no new tools in the suite, and the original's code is measured exactly as its author built it.
+
+## 2026-12-17: no claims against other languages
+
+The developer's. `README.md`, edited by the spec session at the developer's request, though it is outside the session's list of files.
+
+- **User-facing text does not compare Grousy with other languages or compilers** (Prog8, cc65, llvm-mos and others): no "smaller and faster than" claims and no tables that rank them. The README's sentence and its Prog8, cc65 and llvm-mos columns are removed. Reason: such claims dismiss the work of those projects and point people away from good alternatives.
+- **The comparison with hand-written assembly stays**: it measures Grousy against its own goal (CLAUDE.md, design rules), not against another project.
+- **Kept:** neutral history that names other tools without ranking them (the README's "How Grousy was made": the benchmark tasks were also written in Prog8 and C, Galaxy Stars and smashy smashy started in Prog8), and the measurements in `tests/benchmarks/`, which are test data the suite reads (M8). Release notes, the guide, the skill and later READMEs follow the same rule.

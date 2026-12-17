@@ -49,12 +49,12 @@ $0816  8D 20 D0  sta c64.vic+32        ; 4
   - plug-ins
   - ROM banks on NES cartridges
 
-On nine benchmark tasks, Grousy's code is about 2% larger and 5% slower than hand-written assembly. It is smaller and faster than Prog8, cc65 and llvm-mos (`tests/benchmarks/comparison.md`):
+On nine benchmark tasks, Grousy's code is about 2% larger and 5% slower than hand-written assembly:
 
-| | Grousy | Assembly | Prog8 | cc65 | llvm-mos |
-|---|--:|--:|--:|--:|--:|
-| Bytes | 963 | 947 | 2,102 | 2,822 | 1,359 |
-| Cycles | 341,619 | 324,419 | 698,705 | 1,453,115 | 493,092 |
+| | Grousy | Assembly |
+|---|--:|--:|
+| Bytes | 963 | 947 |
+| Cycles | 341,619 | 324,419 |
 
 ## Getting started
 
