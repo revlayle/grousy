@@ -2,7 +2,7 @@
 
 [![Release](https://github.com/revlayle/grousy/actions/workflows/release.yml/badge.svg)](https://github.com/revlayle/grousy/actions/workflows/release.yml)
 
-*A small language for 6502 machines. Its name was Tern during development.*
+*A small language for 6502 machines. Its name was Tern until the first release (2026-12-08).*
 
 <img src="docs/logo.svg" alt="Grousy logo: a bird made of five purple triangles" width="120">
 
