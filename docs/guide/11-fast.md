@@ -2,11 +2,11 @@
 
 [Guide index](README.md) · previous: [10. How Grousy programs behave](10-behavior.md) · next: [12. Running and measuring](12-run-and-bench.md)
 
-Each rule here was measured with `grousy bench` ([11.11](#1111-measuring)) on the current compiler; the percentages are cycles saved in the example or benchmark named (`tests/benchmarks/variants.md` has the benchmark pairs). They describe this compiler, not the language: as the optimizer improves, a rule may stop paying, so measure when it matters. The rules hold on every target, since all four have the same 6502 instruction set.
+Each rule here was measured with `grousy bench` ([11.11](#1111-measuring)) on the current compiler. The percentages are the cycles saved in the example or benchmark that the rule names. `tests/benchmarks/variants.md` has the benchmark pairs. The rules describe this compiler, not the language. When the optimizer improves, a rule can stop giving a gain, so measure when speed is important. The rules apply to every target, because all four have the same 6502 instruction set.
 
 ## 11.1 Arrays before pointers
 
-An array indexed by a `u8` is `lda a,x`; a pointer access is `lda (p),y`, with the pointer to set up first. When the data fits in 256 elements, use an array, and for records an array of structs (one table per field) rather than a pointer to records:
+An array with a `u8` index is `lda a,x`. A pointer access is `lda (p),y`, and the program must set up the pointer first. When the data fits in 256 elements, use an array. For records, use an array of structs (one table for each field), not a pointer to records:
 
 ```
 struct Enemy { x: u8, y: u8, hp: u8 }
@@ -15,11 +15,11 @@ var enemies: [Enemy; 32]
 for i in 0..32 { enemies[i].x += enemies[i].y }   // 45% faster than stepping a ptr Enemy
 ```
 
-Copying 200 bytes, `dst[i] = src[i]` is 12% faster than `q[i] = p[i]` through pointers. Pointers are for blocks longer than 256 bytes and for data whose address is known only at runtime.
+To copy 200 bytes, `dst[i] = src[i]` is 12% faster than `q[i] = p[i]` through pointers. Use pointers for blocks longer than 256 bytes, and for data whose address is known only at runtime.
 
 ## 11.2 Through a pointer, index with Y and step by pages
 
-Keep the pointer fixed while Y walks a page, then step the pointer by 256 (`p += 256` is `inc p+1`):
+Keep the pointer fixed while Y goes through a page. Then move the pointer by 256 (`p += 256` is `inc p+1`):
 
 ```
 fn same(a: ptr u8, b: ptr u8, pages: u8) -> bool {
@@ -34,11 +34,11 @@ fn same(a: ptr u8, b: ptr u8, pages: u8) -> bool {
 }
 ```
 
-Stepping the pointer for every byte (`p[0]`, then `p += 1`) takes nearly twice the cycles of `p[i]` in a `using Y` loop. Walking memory in small records (`p += 4`) instead of pages costs 15% in the `copy` benchmark (`copy.pages`).
+To move the pointer for every byte (`p[0]`, then `p += 1`) takes almost twice the cycles of `p[i]` in a `using Y` loop. To go through memory in small records (`p += 4`) instead of pages costs 15% in the `copy` benchmark (`copy.pages`).
 
-## 11.3 Store a result before testing it
+## 11.3 Store a result before you test it
 
-After `enemies[i].x = x`, A still holds `x`, so the tests that follow need no load. Testing first and storing afterwards loads it again: storing first saves 17% in the `enemies` benchmark (`enemies.first`).
+After `enemies[i].x = x`, A still holds `x`, so the tests that follow need no load. If you test first and store after the tests, the program loads the value again. To store first saves 17% in the `enemies` benchmark (`enemies.first`).
 
 ```
 var x: u8 = enemies[i].x + (enemies[i].dx as u8)
@@ -48,66 +48,66 @@ if x < 8 || x > 200 { enemies[i].dx = -enemies[i].dx }
 
 ## 11.4 Leave a loop with `break` or `return`, not a flag
 
-A `running` flag costs a store where it is set and a load and test on every pass. `while true` with `break` or `return` has neither: 5% in the `interp` benchmark (`interp.return`). `break` and `return` give the same code, also from inside a `match` arm (`HALT => break`).
+A `running` flag costs a store where the program sets it, and a load and test on every pass. `while true` with `break` or `return` has neither cost. This saves 5% in the `interp` benchmark (`interp.return`). `break` and `return` give the same code, also from inside a `match` arm (`HALT => break`).
 
 ## 11.5 Small functions in a hot loop: `inline fn`
 
-A call costs `jsr` / `rts` (12 cycles) and a store for each argument. An `inline fn` puts the body in the caller, where the arguments often are already in registers, and a `bool` result becomes the caller's branch. Making three small functions inline saves 35% in the `calls` benchmark (`calls.inline`), and bytes too, since each is called once. Every call site gets its own copy, so a large function called from many places makes the program bigger.
+A call costs `jsr` / `rts` (12 cycles) and a store for each argument. An `inline fn` puts the body in the caller, where the arguments are frequently already in registers. A `bool` result becomes the caller's branch. To make three small functions inline saves 35% in the `calls` benchmark (`calls.inline`). It also saves bytes, because the program calls each function only one time. Each call site gets its own copy. Thus a large function called from many places makes the program bigger.
 
 ## 11.6 `using` on a parameter, only where the body needs that register
 
-A plain parameter is fixed memory in the function, and the caller stores the argument straight into it. `using` pays when the body needs the value in that register anyway: as an index, or used once in A.
+A plain parameter is fixed memory in the function, and the caller stores the argument directly into it. `using` gives a gain when the body needs the value in that register anyway: as an index, or used one time in A.
 
 ```
 var t: [u8; 200]
 fn bump(i: u8 using X) { t[i] += 1 }     // inc t,x / rts: 9% faster than a plain i
 ```
 
-A parameter used once in A (`n = n ^ v` with `v: u8 using A`) saves 16%. When the body compares or combines two parameters, one of them has to go to memory anyway, and plain parameters are as fast or faster: `fn bigger(a: u8 using A, b: u8 using X) -> bool { return a > b }` is 4% slower than with plain parameters.
+A parameter used one time in A (`n = n ^ v` with `v: u8 using A`) saves 16%. When the body compares or combines two parameters, one of them must go to memory anyway. Then plain parameters are as fast or faster. `fn bigger(a: u8 using A, b: u8 using X) -> bool { return a > b }` is 4% slower than with plain parameters.
 
 ## 11.7 Multiplying by a constant
 
-`*` takes only constants; at runtime write shifts and adds, or use a table. Compute in `u8` while the value fits, then widen:
+`*` takes only constants. At runtime, write shifts and adds, or use a table. Calculate in `u8` while the value fits, then widen:
 
 ```
 var w: u16 = (row << 2) + row          // row * 5 in 8 bits (row <= 51)
 var offset: u16 = w << 3               // * 8 in 16 bits: row * 40
 ```
 
-For `row * 40` over 25 rows, this is 58% faster than widening first (`(w << 5) + (w << 3)` with `w = row`) and 65% faster than `math.mul8(row, 40)`. A `data` table of the 25 results is faster still (`offset = rows[row]`, 57% faster than the shifts above), at two bytes per entry.
+For `row * 40` over 25 rows, this is 58% faster than to widen first (`(w << 5) + (w << 3)` with `w = row`). It is 65% faster than `math.mul8(row, 40)`. A `data` table of the 25 results is faster again (`offset = rows[row]`, 57% faster than the shifts above), at two bytes for each entry.
 
 ## 11.8 `match` or `indexed match`
 
-A plain `match` tests its values in source order, so put the most common first. `indexed match` costs the same for every value (subtract the lowest value, then the table jump, about 25 cycles). With values spread evenly, a plain `match` is faster up to about 8 values (4 values: 26% faster than `indexed match`; 8 values: 7%); at 16 dense values `indexed match` is 26% faster and smaller. In the `interp` benchmark (10 opcodes) `indexed match` is 2% faster.
+A plain `match` tests its values in source order, so put the most frequent value first. `indexed match` costs the same for every value: it subtracts the lowest value, then does the table jump, in about 25 cycles. With values spread evenly, a plain `match` is faster up to about 8 values. With 4 values it is 26% faster than `indexed match`, and with 8 values it is 7% faster. With 16 dense values, `indexed match` is 26% faster and smaller. In the `interp` benchmark (10 opcodes), `indexed match` is 2% faster.
 
-`indexed match` does not check its value ([10.14](10-behavior.md#1014-indexed-match-does-not-check-its-value)): list every value that can occur, or mask it into the span (`indexed match op & 15` with patterns 0 to 15). `_` catches only the values inside the span that no pattern lists.
+`indexed match` does not check its value ([10.14](10-behavior.md#1014-indexed-match-does-not-check-its-value)). List every value that can occur, or mask the value into the span (`indexed match op & 15` with patterns 0 to 15). `_` catches only the values inside the span that no pattern lists.
 
 ## 11.9 Unroll a per-frame loop with a generator
 
-The compiler never unrolls a loop by itself. When a loop must finish within a frame and does not, a generator ([4.3](04-compile-time.md#43-generators)) can write it out: the work stays the same, and the loop counters, pointer setup and `(p),y` go. In `examples/c64/speedcode.grousy`, moving 22 rows of colour RAM one column left:
+The compiler never unrolls a loop by itself. Sometimes a loop must finish within a frame, and does not. Then a generator ([4.3](04-compile-time.md#43-generators)) can write out the loop. The work stays the same, but the loop counters, the pointer setup and `(p),y` go. `examples/c64/speedcode.grousy` moves 22 rows of color RAM one column left:
 
 | Version | Bytes | Cycles |
 |---|--:|--:|
-| `_cycle_plain`: loops over rows and columns, through a pointer (kept for comparison; main does not call it, hence the `_`) | 66 | 29,537 |
-| `cycle_unrolled`: a generator, one `lda` / `sta` pair per row in one column loop | 422 | 8,697 |
+| `_cycle_plain`: loops over rows and columns, through a pointer (kept for comparison. Main does not call it, thus the `_`) | 66 | 29,537 |
+| `cycle_unrolled`: a generator, with one `lda` / `sta` pair for each row in one column loop | 422 | 8,697 |
 
-A PAL frame leaves the CPU about 19,000 cycles, so only the unrolled version moves the colours every frame, for 356 more bytes. Unroll only what must be fast: the bytes grow with every row. A branch reaches at most 128 bytes back, so the example emits a column loop for each group of up to 20 rows.
+A PAL frame leaves about 19,000 cycles to the CPU. Thus only the unrolled version moves the colors in every frame, for 356 more bytes. Unroll only what must be fast, because the bytes increase with every row. A branch can go back at most 128 bytes. Thus the example emits a column loop for each group of up to 20 rows.
 
 ## 11.10 What not to rewrite
 
-The optimizer already does these, so write the plain form:
+The optimizer already does these things, so write the plain form:
 
-- A local copy of an element (`var a: u8 = values[i]`, then `if values[i + 1] < a`) costs nothing: the compare reads the element directly (`cmp values,x`).
-- `a[i + 1]` in a `for` loop whose bounds prove the sum does not wrap is `lda a+1,x`, with no add.
-- Loop counters, and globals used by one function in its loop, stay in free registers across the loop.
-- Variables used most go in zero page; arrays are placed so their indexed range does not cross a page when there is room.
+- A local copy of an element (`var a: u8 = values[i]`, then `if values[i + 1] < a`) costs nothing. The compare reads the element directly (`cmp values,x`).
+- `a[i + 1]` in a `for` loop is `lda a+1,x`, with no add, when the loop bounds prove that the sum does not wrap.
+- Loop counters, and globals that one function uses in its loop, stay in free registers across the loop.
+- The most-used variables go in zero page. When there is space, the compiler puts arrays where their indexed range does not cross a page.
 - `return a > b` from a `-> bool` function is `lda a / clc / sbc b / rts`.
 
-The `bubble.direct` (comparing the elements, no locals) and `bubble.minus` (`i - 1` instead of `i + 1`) forms of the `bubble` benchmark are not faster than the plain one.
+The `bubble.direct` form of the `bubble` benchmark (compare the elements, no locals) is not faster than the plain form. The `bubble.minus` form (`i - 1` instead of `i + 1`) is also not faster.
 
 ## 11.11 Measuring
 
-`grousy bench` runs two or more versions in the built-in emulator and prints the bytes and cycles of each ([12. Running and measuring](12-run-and-bench.md) has every option, the output explained, and using a run as a test):
+`grousy bench` runs two or more versions in the built-in emulator, and prints the bytes and cycles of each. [12. Running and measuring](12-run-and-bench.md) gives every option, explains the output, and tells how to use a run as a test:
 
 ```
 grousy bench --target c64 --decl "var n: u8" --code "for i in 0..200 { n += i }" --code "for i in 0..200 using X { n += i }" --dump n
@@ -115,23 +115,29 @@ grousy bench --target c64 old.grousy new.grousy --dump result        // whole pr
 grousy run --target c64 game.grousy --profile                      // the cycles of each function and source line
 ```
 
-`--dump` shows a value after each run, to check that the versions agree. `--set $DC00=$7B` writes a byte before the run starts, for inputs such as the joystick; it takes addresses only, since the program's startup sets its own globals after loading and would overwrite a variable set by name.
+`--dump` shows a value after each run, so that you can check that the versions agree. `--set $DC00=$7B` writes a byte before the run starts, for inputs such as the joystick. It takes only addresses, because the program's startup code sets its own globals after the load, and would write over a variable set by name.
 
-`grousy run` also checks every variable array index ([10.2](10-behavior.md#102-indexes-are-not-checked)). An index outside its array is printed with the source line, and the run goes on, so one run shows every bad access. An `indexed match` value outside its span is printed and stops the run. The exit code is 0 when `main` returned with no error, 3 when `main` returned but the check reported an error, and 2 when `main` did not return (the cycle limit, or a stop after a bad `indexed match` value). Pointer accesses and `asm` are not checked.
+`grousy run` also checks every variable array index ([10.2](10-behavior.md#102-indexes-are-not-checked)). It prints an index outside its array with the source line, and the run continues. Thus one run shows every bad access. It prints an `indexed match` value outside its span and stops the run. The exit code is:
 
-The emulator is a 6502 with plain RAM and stand-ins for a few ROM routines on each machine; the chips are not emulated. What each target has: [C64](06-c64.md#67-grousy-run-on-the-c64), [Atari](07-atari.md#76-grousy-run-on-the-atari), [Apple II](08-apple2.md#85-grousy-run-on-the-apple-ii), [NES](09-nes.md#97-grousy-run-on-the-nes). `--screen` shows the text screen (on the NES, nametable 0).
+- 0 when `main` returned with no error
+- 3 when `main` returned, but the check reported an error
+- 2 when `main` did not return (the cycle limit, or a stop after a bad `indexed match` value)
 
-A run does not start from a cleared machine. Memory outside the program is filled with bytes from a fixed seed, and A, X, Y and the carry, overflow and negative flags are not zero (decimal mode is off), so a program that reads memory it never wrote, or a register it never loaded, goes wrong in `grousy run` as it would on the machine, rather than getting a lucky 0. The seed is fixed, so every run repeats exactly. The text screen starts blank, and input reads as idle: no key pressed, joysticks centered, buttons up (each machine's section lists the values). Give input with `--set`. Other I/O registers and OS variables hold the seeded bytes.
+It does not check pointer accesses and `asm`.
+
+The emulator is a 6502 with plain RAM and stand-ins for a few ROM routines on each machine. It does not emulate the chips. For what each target has, see [C64](06-c64.md#67-grousy-run-on-the-c64), [Atari](07-atari.md#76-grousy-run-on-the-atari), [Apple II](08-apple2.md#85-grousy-run-on-the-apple-ii) and [NES](09-nes.md#97-grousy-run-on-the-nes). `--screen` shows the text screen (on the NES, nametable 0).
+
+A run does not start from a cleared machine. The emulator fills memory outside the program with bytes from a fixed seed. A, X, Y and the carry, overflow and negative flags are not zero (decimal mode is off). Thus a program that reads memory that it never wrote, or a register that it never loaded, goes wrong in `grousy run` as it would on the machine. It does not get a lucky 0. The seed is fixed, so every run repeats exactly. The text screen starts blank, and input reads as idle: no key pressed, joysticks centered, buttons up. Each machine's section lists the values. Give input with `--set`. Other I/O registers and OS variables hold the seeded bytes.
 
 ## 11.12 Build a 16-bit value or a pointer from two bytes, one half at a time
 
-Shifting one byte and combining it with the other makes the compiler widen both bytes and use a 16-bit temporary:
+If you shift one byte and combine it with the other, the compiler widens both bytes and uses a 16-bit temporary:
 
 ```
 p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8     // 34 bytes, 53 cycles
 ```
 
-Set each half of a local `u16` instead, and each byte goes straight to its place:
+Set each half of a local `u16` instead. Then each byte goes directly to its location:
 
 ```
 data lo: [u8; 4] = [1, 2, 3, 4]
@@ -149,22 +155,22 @@ fn set_row() {
 }
 ```
 
-Both counts include the function's `rts`, with the tables not crossing a page. Use a local for `t`: with a global `u16`, which must also be stored, it is 26 bytes and 43 cycles. When the addresses can be in a table of pointers, `p = rows[y] + base` (with a `u16` `base`) costs the same: 18 bytes and 31 cycles.
+Both counts include the function's `rts`, with tables that do not cross a page. Use a local for `t`. A global `u16` must also be stored, so it costs 26 bytes and 43 cycles. When the addresses can be in a table of pointers, `p = rows[y] + base` (with a `u16` `base`) costs the same: 18 bytes and 31 cycles.
 
 ## 11.13 An index used next to `p[k]`: compare with an `inline fn` with `using X`
 
-`d[0]` through a pointer needs Y. If a loop's counter is in X, another index in the same statement needs Y too, so Y is loaded again and again. An `inline fn` that takes the index `using X` leaves Y for the pointer:
+`d[0]` through a pointer needs Y. If the loop's counter is in X, a different index in the same statement also needs Y. Thus the program loads Y again and again. An `inline fn` that takes the index `using X` leaves Y for the pointer:
 
 ```
 inline fn put(b: u8 using X) { d[0] = (d[0] | opaque[b]) ^ flip[b] }
 ```
 
-The loop's counter then moves to memory, which costs cycles on every pass. So the helper can make the loop faster or slower. Each of these loops makes 14 passes:
+The loop's counter then moves to memory, which costs cycles on every pass. Thus the helper can make the loop faster or slower. Each of these loops makes 14 passes:
 
 | Loop | Without the helper | With it |
 |---|---|---|
-| One byte per pass, index straight from an array (`image[i]`) | 678 cycles | 793 |
-| One byte per pass, another loop | 769 | 744 |
-| Three bytes per pass (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.grousy`) | 2,565 | 2,326 |
+| One byte for each pass, index directly from an array (`image[i]`) | 678 cycles | 793 |
+| One byte for each pass, a different loop | 769 | 744 |
+| Three bytes for each pass (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.grousy`) | 2,565 | 2,326 |
 
-In the first loop the helper is slower. Without it, the index is loaded straight into Y and never stored, so the helper has little to save, and the counter in memory still costs cycles. In the other two loops it saves about 2 and 17 cycles per pass. More work per pass does not always mean that the helper is faster, so compare both versions of your loop with `grousy bench`.
+In the first loop, the helper is slower. Without it, the program loads the index directly into Y and never stores it. Thus the helper has little to save, and the counter in memory still costs cycles. In the other two loops, the helper saves about 2 and 17 cycles for each pass. More work in each pass does not always make the helper faster. Thus compare the two versions of your loop with `grousy bench`.

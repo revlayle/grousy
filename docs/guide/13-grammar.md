@@ -2,9 +2,19 @@
 
 [Guide index](README.md) · previous: [12. Running and measuring](12-run-and-bench.md) · next: [14. A game for several machines](14-several-machines.md)
 
-Grousy's whole syntax in one place, for reference: the spec's sections 2 to 9 collected as a grammar. It describes the language as built; planned forms are listed in 13.7. The grammar gives the shape of a program only: types, constant rules, where each declaration may appear and what each form means are in the spec sections it names (`docs/spec-v0.md`). Where the grammar and the spec disagree, one of them is wrong, and the difference is fixed in both.
+This chapter gives Grousy's full syntax in one place, for reference. It collects the spec's sections 2 to 9 as a grammar. It describes the language as built. 13.7 lists the planned forms. The grammar gives only the shape of a program. The spec sections that it names (`docs/spec-v0.md`) give the types, the constant rules, where each declaration can occur, and what each form means. Where the grammar and the spec disagree, one of them is wrong, and the difference gets a fix in both.
 
-**Notation** (EBNF): `Rule = ...` defines a rule; `"x"` is the text `x`; `|` separates choices; `[ x ]` is optional; `{ x }` repeats zero or more times; `( x )` groups; `(* ... *)` is a comment. Rules in capitals (`IDENT`, `NUMBER`, `NL`, `END`) are tokens, defined in 13.1.
+**Notation** (EBNF):
+
+- `Rule = ...` defines a rule.
+- `"x"` is the text `x`.
+- `|` separates choices.
+- `[ x ]` is optional.
+- `{ x }` repeats zero or more times.
+- `( x )` groups.
+- `(* ... *)` is a comment.
+
+Rules in capitals (`IDENT`, `NUMBER`, `NL`, `END`) are tokens. 13.1 defines them.
 
 ## 13.1 Tokens
 
@@ -26,19 +36,19 @@ prefix   = IDENT [ "." IDENT ]                             (* an encoding, right
 escape   = "\0" | "\n" | "\\" | '\"' | "\'" | "\$" hexdigit hexdigit
 ```
 
-- A number has no sign: `-5` is unary `-` and `5` (spec 2.1). `0..25` is a range, not a `REAL`.
-- **Comments** are `// to the end of the line` and `/* block */`; they are not tokens. A line break inside a block comment counts as one line break.
+- A number has no sign. `-5` is unary `-` and `5` (spec 2.1). `0..25` is a range, not a `REAL`.
+- **Comments** are `// to the end of the line` and `/* block */`. They are not tokens. A line break inside a block comment counts as one line break.
 - **Line breaks.** `NL` is a line break that ends a statement. A line break is an `NL` only when both are true:
-  - the token before it can end a statement: an `IDENT`, `NUMBER`, `REAL`, `CHAR` or `STRING`, `)`, `]`, `}`, `true`, `false`, `zp`, `return`, `break` or `continue`;
-  - it is not inside `( )` or `[ ]` opened since the last `{` or `}`. A `{` or `}` ends that rule, so inside a struct literal in a list, a line break separates fields again (spec 2, 3.3).
+  - The token before it can end a statement: an `IDENT`, `NUMBER`, `REAL`, `CHAR` or `STRING`, `)`, `]`, `}`, `true`, `false`, `zp`, `return`, `break` or `continue`.
+  - It is not inside a `( )` or `[ ]` opened after the last `{` or `}`. A `{` or `}` ends that rule. Thus, inside a struct literal in a list, a line break separates fields again (spec 2, 3.3).
 
-  Any other line break is a space. A line that ends with a binary operator, `,`, `=` or `(` therefore continues on the next line, and a line that starts with a binary operator is an error (spec 2).
-- **Statement ends.** `END` is an `NL`, a `;`, or nothing before the `}` that closes the enclosing block (or the end of the file). Wherever a list of statements or declarations is read, extra `NL`s and `;`s are skipped, so an empty statement (`;;`) is ignored.
-- Where a block follows a header (`fn`, `if`, `else`, `while`, `for`, `match`, `struct`, `encoding`, `asm`, `emit`), `NL`s before its `{` are skipped, and an `else` may start the line after the `}` (spec 2).
+  All other line breaks are spaces. Thus a line that ends with a binary operator, `,`, `=` or `(` continues on the next line. A line that starts with a binary operator is an error (spec 2).
+- **Statement ends.** `END` is an `NL`, a `;`, or nothing before the `}` that closes the block around it (or the end of the file). Where the parser reads a list of statements or declarations, it skips extra `NL`s and `;`s. Thus it ignores an empty statement (`;;`).
+- Where a block follows a header (`fn`, `if`, `else`, `while`, `for`, `match`, `struct`, `encoding`, `asm`, `emit`), the parser skips `NL`s before its `{`. An `else` can start the line after the `}` (spec 2).
 
 ## 13.2 Keywords and words
 
-**Keywords** are reserved everywhere and are never names:
+**Keywords** are reserved in all places and are never names:
 
 ```
 as         asm        assert     break      const      continue   data       else
@@ -47,7 +57,7 @@ inline     interrupt  keeps      linear     match      module     noinit     pri
 return     struct     true       using      var        volatile   while      zp
 ```
 
-**Words with a meaning in one place** are names everywhere else (spec 13):
+**Words with a meaning in one place** are names in all other places (spec 13):
 
 | Word | Meaning only where |
 |---|---|
@@ -58,7 +68,7 @@ return     struct     true       using      var        volatile   while      zp
 | `ptr` | at the start of a type, before a type |
 | `encoding`, `default` | at the start of a top-level declaration: `encoding name`, `default encoding` |
 | `_` | the loop variable of `for`, the last arm of `match`, an array length `[T; _]`, a padding field |
-| `A`, `X`, `Y`, `AX`, `AY`, `XY`, `carry`, `zero`, `negative`, `overflow` | after `using` and `keeps` (case-sensitive); `a`, `x`, `y` in either case in assembly |
+| `A`, `X`, `Y`, `AX`, `AY`, `XY`, `carry`, `zero`, `negative`, `overflow` | after `using` and `keeps` (case-sensitive). `a`, `x`, `y` in either case in assembly |
 
 The type names (`u8`, `i8`, `u16`, `i16`, `bool`, and `int`, `real`, `label` in compile-time code) and the built-ins (`addr`, `sizeof`, `len`, `offset`, `include_bytes`, `repeat`, `label`, the math functions of 4.1) are names that the checker resolves, not keywords.
 
@@ -113,7 +123,7 @@ Type          = IDENT [ "." IDENT ]                      (* u8, Enemy, c64.Vic *
               | "[" Type ";" ( Expr | "_" ) "]"
 ```
 
-- A build's memory map, cartridge and target are not syntax: they are in the project file ([1.2](01-getting-started.md#12-targets-and-project-files), spec 12.4). A `memory` block or a `default target` line, from before project files, is an error that says to move it there.
+- A build's memory map, cartridge and target are not syntax. They are in the project file ([1.2](01-getting-started.md#12-targets-and-project-files), spec 12.4). A `memory` block or a `default target` line, from before project files, is an error that tells you to move it there.
 
 ## 13.4 Statements
 
@@ -145,7 +155,7 @@ AssignOp      = "=" | "+=" | "-=" | "&=" | "|=" | "^=" | "<<=" | ">>="
 
 ## 13.5 Expressions
 
-Loosest first; the levels are those of 3.6:
+Loosest first. The levels are those of spec 3.6:
 
 ```
 Expr          = AndExpr { "||" AndExpr }
@@ -172,10 +182,10 @@ Name          = IDENT [ "." IDENT ]                        (* module.name: text.
 FieldValue    = IDENT "=" Expr
 ```
 
-- `a.b` is a qualified name when `a` is a module the file imports (or when `(` follows `a.b`, so the checker can suggest the import); otherwise it is `a` with the member `b`. Only a name or a qualified name can be called: there are no calls through values (spec 6.5).
+- `a.b` is a qualified name when `a` is a module that the file imports. It is also a qualified name when `(` follows `a.b`, so that the checker can suggest the import. Otherwise it is `a` with the member `b`. Only a name or a qualified name can be called. There are no calls through values (spec 6.5).
 - Binary operators are left associative: `a - b - c` is `(a - b) - c`.
 - Built-ins are calls: `addr(x)`, `len(t)`, `sizeof(Enemy)`, `offset(Enemy.hp)`, `include_bytes("ship.bin")`, `repeat(0, 40)`.
-- A `STRING` is only an initial value (spec 2.1); the checker reports it elsewhere.
+- A `STRING` is only an initial value (spec 2.1). The checker reports it in all other places.
 
 ## 13.6 Assembly
 
@@ -195,12 +205,12 @@ Operand       = "#" Expr                               (* immediate *)
               | Expr [ "," ( "x" | "y" ) ]             (* zp, abs, zp,x, abs,x, abs,y; x and y in either case *)
 ```
 
-- One instruction per line; a `;` is an error in assembly (spec 9). An operand's `Expr` may name a local label (`.loop`, 13.5) and uses `.lo` / `.hi` for the bytes of an address.
+- One instruction on each line. A `;` is an error in assembly (spec 9). An operand's `Expr` can name a local label (`.loop`, 13.5), and uses `.lo` / `.hi` for the bytes of an address.
 - An `asm { }` statement has no `var` lines, and an `asm fn` has none after its first instruction.
 
 ## 13.7 Planned forms
 
-Not built; each gives "not supported yet" or another error today:
+These are not built. Today, each one gives "not supported yet" or a different error:
 
 - `linear` before an array field of structs: `linear parts: [Point; 4]` (spec 3.3).
 - Calls through pointers: `var handler: fn() targets [idle, walk, attack] = idle`, then `handler()` (spec 6.5).
