@@ -6,7 +6,7 @@ A guide to the Grousy language and compiler as built for the first release: the 
 
 ## What Grousy is
 
-Grousy is a small language for the 6502 that compiles to compact, predictable machine code. Careful hand-written assembly is still a little smaller and faster. On the benchmarks, Grousy's code is about 2% larger and 5% slower. Grousy makes it cheap to write in assembly the routines that need it. It builds programs for the Commodore 64, the Atari 8-bit computers, the Apple II and the NES.
+Grousy is a small language for the 6502 that compiles to compact, predictable machine code. On nine small benchmark tasks, Grousy's code is about 2% larger and 5% slower than assembly written for the comparison. Claude wrote that assembly, and the optimizer was tuned against these same nine programs. Thus the figure shows how near Grousy gets to a known target, not how it compares with the code of an experienced assembly programmer. Grousy makes it cheap to write in assembly the routines that need it. It builds programs for the Commodore 64, the Atari 8-bit computers, the Apple II and the NES.
 
 A few rules give the shape of everything else:
 

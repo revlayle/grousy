@@ -6,7 +6,7 @@
 
 <img src="docs/logo.svg" alt="Grousy logo: a bird made of five purple triangles" width="120">
 
-Grousy is a small, readable programming language for 6502 processors. It compiles to compact, predictable machine code. Its code is almost as good as careful hand-written assembly, and it makes it easy to use assembly where a routine needs it. The compiler is written in C#, and has its own assembler and cycle-exact 6502 emulator. It builds programs for the Commodore 64, the Atari 8-bit computers, the Apple II and the NES. One developer built it, with Claude as a coding agent ([How Grousy was made](#how-grousy-was-made)).
+Grousy is a small, readable programming language for 6502 processors. It compiles to compact, predictable machine code. Its aim is code near what an assembly programmer writes by hand, and it makes it easy to use assembly where a routine needs it. The compiler is written in C#, and has its own assembler and cycle-exact 6502 emulator. It builds programs for the Commodore 64, the Atari 8-bit computers, the Apple II and the NES. One developer built it, with Claude as a coding agent ([How Grousy was made](#how-grousy-was-made)).
 
 ```
 import c64
@@ -49,7 +49,7 @@ $0816  8D 20 D0  sta c64.vic+32        ; 4
   - plug-ins
   - ROM banks on NES cartridges
 
-On nine benchmark tasks, Grousy's code is about 2% larger and 5% slower than hand-written assembly:
+On nine small benchmark tasks, Grousy's code is about 2% larger and 5% slower than assembly written for the comparison. Claude wrote that assembly, and the compiler's optimizer was tuned against these same nine programs. Thus the figure shows how near Grousy gets to a known target, not how it compares with the code of an experienced assembly programmer. Milestone V2 measures Grousy against assembly that people wrote ([roadmap](docs/roadmap.md)).
 
 | | Grousy | Assembly |
 |---|--:|--:|
@@ -98,6 +98,7 @@ x64sc -autostart examples/c64/hello.prg
 | [`docs/spec-v0.md`](docs/spec-v0.md) | The language specification |
 | [`docs/decisions.md`](docs/decisions.md) | Design decisions and their reasons |
 | [`docs/roadmap.md`](docs/roadmap.md) | Milestones done and planned |
+| [`tests/benchmarks/comparison.md`](tests/benchmarks/comparison.md) | The benchmark tasks in Grousy, assembly and other compilers: a dated snapshot |
 | [`examples/`](examples) | Example programs for each machine: raster interrupts, a sprite multiplexer with eight-way scrolling, overlays, display-list interrupts, hi-res graphics, files, a scrolling NES game with code in two ROM banks |
 
 ## Standard library
@@ -142,9 +143,9 @@ The files are the project's memory. A new session reads the spec, the decisions,
 **The road to the first release:**
 
 - **The core language** (M1-M6): expressions and control flow, pointers and data, inline assembly and KERNAL calls, modules and the first standard library, structs, `match`, interrupts.
-- **Measurements against assembly** (M7-M9): an optimizer, then the same nine tasks in Grousy, hand-written assembly, Prog8 and C, all run and checked in the emulator. In the first README (2026-11-03), Grousy's code was about 30% larger and 54% slower than the assembly.
+- **Measurements against assembly** (M7-M9): an optimizer, then the same nine tasks in Grousy, assembly written for the comparison, Prog8 and C, all run and checked in the emulator. In the first README (2026-11-03), Grousy's code was about 30% larger and 54% slower than the assembly.
 - **The full machine** (M10-M16): a cross-platform library, a C64 sprite multiplexer and scroller, the memory layout and binaries without `main`, overlays, disk I/O.
-- **Closing the gap** (M17-M18): an analysis of every difference from the hand-written versions. It sorted each difference into one of three groups: what the optimizer could fix, what needed a different code shape, and what needed assembly. The fixes brought Grousy to within a few percent of the assembly.
+- **Closing the gap** (M17-M18): an analysis of every difference from the assembly versions. It sorted each difference into one of three groups: what the optimizer could fix, what needed a different code shape, and what needed assembly. The fixes brought Grousy to within a few percent of the assembly.
 - **Tools for coding agents** (M19-M20): JSON diagnostics, `grousy run` and `grousy bench` to run and measure code in the emulator, a skill that teaches Grousy to Claude, and index checks in test runs.
 - **A real game** (from M20): the developer designed Galaxy Stars, a C64 game, and had it built in Prog8 in the same way ([its story](https://github.com/revlayle/galaxy-stars)). It was then ported to Grousy. The port found gaps that the roadmap's examples did not find. A spec session settled each gap, and a follow-up milestone built it.
 - **More language** (M21-M24): plug-ins against a fixed interface, compile-time functions and assembly generators, several errors for each compile, warnings, overlay interfaces, encodings that the program declares, and floats as a library.

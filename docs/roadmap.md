@@ -1355,6 +1355,16 @@ The Apple II's prefix code becomes `io.set_prefix()`, which the program calls (d
 
 Done when: the four platforms load as packages through the published interface only, with no platform-specific C# left in the compiler except what the design session puts in a plug-in tier; the whole suite passes on all four platforms (`GROUSY_TARGET`), and `grousy run` gives the same results; the four label formats load as data and give the same label files, and a second format for one platform works through `--labels`: FCEUX's `.nl` files for the NES, a file per PRG bank and one for RAM, as a data file (`labels/fceux.json`, decision 2026-12-16), checked by loading it in FCEUX with an NROM and a banked program; the benchmarks and `SkillTests` are unchanged; a sample package for a target not built in (chosen by the design session) is written from the guide alone and passes the portable suite, with builds for two of its variants that differ in their map and in a parameter the program reads (decision 2026-12-15, "platform variants"); the guide documents the interface and its version; `src/` holds no Grousy source, and the language server checks a package folder's modules against its own files.
 
+### Benchmark comparison as a dated snapshot (small, after P1, before the guide proofreading)
+
+Decision 2026-12-17, "the benchmark comparison as a dated snapshot". `ComparisonTests` writes `tests/benchmarks/comparison.md`; the report it generates gains:
+
+- **A header with the date of the run and each tool's version and options** (64tass, Prog8, cc65, llvm-mos, and the Grousy commit), read from the tools where they report it.
+- **One neutral line:** the other compilers have their own goals, and the numbers are from the versions named.
+- **A section "What these numbers are"**, before "How the numbers are taken": Claude wrote the assembly versions (M8, 2026-11-02), and no experienced 6502 programmer has reviewed them; M17 and M18 tuned the optimizer against these nine programs, so the Grousy-to-assembly figure measures a known target; the tasks are nine small ones chosen for the suite; the numbers come from Grousy's emulator, from `main` to its `rts`, without startup code or the machines' DMA. V2 measures against assembly that people wrote.
+
+Done when: `GROUSY_COMPARE=1 dotnet test` writes the report with the header, the line and the section, and the refreshed `comparison.md` is committed.
+
 ### Guide proofreading (spec session, after P1, before V2)
 
 Decision 2026-12-15, "the guide's project files now, a proofreading pass after P1". The guide was rewritten for project files right after that milestone, before Build folders and project defaults, the emulators skill and P1, each of which changes what the guide shows. One pass after P1 reads the whole guide against the compiler as built:
@@ -1382,7 +1392,7 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 
 Layout: `validation/<platform>/<program>/`, as V1.
 
-Done when: every approved program has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed.
+Done when: every approved program has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed; and the README's and the guide's figure against assembly comes from these programs, or names both sets (the spec session updates the text).
 
 ### Cartridges 1: standard C64 and Atari cartridges (after V2)
 

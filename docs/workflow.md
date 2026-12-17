@@ -82,6 +82,10 @@ pwsh tools/cycle.ps1 v1-apple2 -Task "V1 batch 4"          # a new milestone: th
 
 The loop is an addition: the manual cycle above stays the reference, and you can switch between the two at any step, since every handoff is in the files. Never run a manual session and the loop on the same branch at the same time.
 
+## Releases
+
+Before each minor release (`0.x.0`; not a patch release), a coding session refreshes the benchmark comparison: it updates 64tass, Prog8, cc65 and llvm-mos to their latest versions, runs `GROUSY_COMPARE=1 dotnet test`, and commits the new `tests/benchmarks/comparison.md` (decision 2026-12-17). A change in the other compilers' numbers fails nothing; the report is a dated snapshot.
+
 ## Session handoff rules
 
 - Each coding session ends with: tests passing, work committed, `docs/status.md` updated. No uncommitted work is left behind.
