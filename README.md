@@ -150,7 +150,7 @@ The files are the project's memory. A new session reads the spec, the decisions,
 - **A real game** (from M20): the developer designed Galaxy Stars, a C64 game, and had it built in Prog8 in the same way ([its story](https://github.com/revlayle/galaxy-stars)). It was then ported to Grousy. The port found gaps that the roadmap's examples did not find. A spec session settled each gap, and a follow-up milestone built it.
 - **More language** (M21-M24): plug-ins against a fixed interface, compile-time functions and assembly generators, several errors for each compile, warnings, overlay interfaces, encodings that the program declares, and floats as a library.
 - **New platforms** (M25-M27): the Atari 8-bit, the Apple II under ProDOS, and the NES with ROM banks. Each was checked in Altirra, AppleWin and Mesen, and in the built-in emulator. Two games kept the platforms honest: Smashy Smashy, a platformer written in Grousy for all four machines (`examples/smashy-smashy/`), and Galaxy Stars on each machine.
-- **The release** (2026-12-08): GitHub Actions builds downloads for Windows, Linux and macOS that need no .NET (`v0.1.0`).
+- **The release** (2026-12-08): Tern became Grousy. GitHub Actions builds downloads for Windows, Linux and macOS that need no .NET (`v0.1.0`).
 
 **After the first release:**
 
