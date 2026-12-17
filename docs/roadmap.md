@@ -1355,7 +1355,7 @@ The Apple II's prefix code becomes `io.set_prefix()`, which the program calls (d
 
 Done when: the four platforms load as packages through the published interface only, with no platform-specific C# left in the compiler except what the design session puts in a plug-in tier; the whole suite passes on all four platforms (`GROUSY_TARGET`), and `grousy run` gives the same results; the four label formats load as data and give the same label files, and a second format for one platform works through `--labels`: FCEUX's `.nl` files for the NES, a file per PRG bank and one for RAM, as a data file (`labels/fceux.json`, decision 2026-12-16), checked by loading it in FCEUX with an NROM and a banked program; the benchmarks and `SkillTests` are unchanged; a sample package for a target not built in (chosen by the design session) is written from the guide alone and passes the portable suite, with builds for two of its variants that differ in their map and in a parameter the program reads (decision 2026-12-15, "platform variants"); the guide documents the interface and its version; `src/` holds no Grousy source, and the language server checks a package folder's modules against its own files.
 
-### Guide proofreading (spec session, after P1, before Cartridges 1)
+### Guide proofreading (spec session, after P1, before V2)
 
 Decision 2026-12-15, "the guide's project files now, a proofreading pass after P1". The guide was rewritten for project files right after that milestone, before Build folders and project defaults, the emulators skill and P1, each of which changes what the guide shows. One pass after P1 reads the whole guide against the compiler as built:
 
@@ -1367,7 +1367,24 @@ Decision 2026-12-15, "the guide's project files now, a proofreading pass after P
 
 Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
 
-### Cartridges 1: standard C64 and Atari cartridges (after P1)
+### V2: Programs from the wild (after the guide proofreading, before Cartridges 1)
+
+Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs written for it; V2 checks it against assembly that people wrote for their own reasons. Small assembly programs found "in the wild", with their source, are written again in Grousy, and each Grousy version must give the original's result. V1's rules for others' code hold (the license check, the developer's approval, a port in natural Grousy written from the `grousy` skill in a session that does not change the compiler, a known result, a `gaps.md`), with these additions:
+
+- **Step 1, a candidate list** (a search session, before any port): 2 or 3 programs for each of the C64, the Atari, the Apple II and the NES, in `validation/wild/candidates.md`. For each: the URL, the author, the date, the license, the size, what the program does, and how its known result is taken. The developer approves the list; only approved programs are ported.
+- **Small:** an effect, a utility or a small game, with at most about 2 KB of code.
+- **Written by people:** a named author and source dated before 2022.
+- **Licenses:** public domain, CC0, CC BY, or a permissive software license (MIT, BSD, zlib, Unlicense). Not ShareAlike or GPL (the Grousy version would have to take that license), not NonCommercial, and not code with no license stated. The original's source is in the repository only where its license allows it; the `README` names the source, the author and the license.
+- **The original is measured as it is:** its published binary, or one built with its own assembler, runs in the test suite's emulator for its known result, bytes and cycles. The repository keeps the binary (where its license allows) and the numbers, not the assembler; the `README` names the assembler and version used.
+- **"Matches" means the same known result:** memory or the text screen after a set number of frames or cycles, the same for the original and the Grousy version, checked by the suite, and a screenshot on the platform's emulator with `GROUSY_REAL=1`. Bytes and cycles are recorded beside the original's in the `README`; they are not pass or fail.
+- **Differences are sorted:** where Grousy is more than 5% larger or slower than the original (V1's threshold, question 181), the difference is classified as in M17 (optimizer, how the Grousy is written, language, assembly only) in the program's `gaps.md`, and a spec session sorts the gaps as for V1.
+- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one.
+
+Layout: `validation/<platform>/<program>/`, as V1.
+
+Done when: every approved program has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed.
+
+### Cartridges 1: standard C64 and Atari cartridges (after V2)
 
 Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `cartridge` line on the C64 and the Atari, for the plain board of each: `cartridge standard`. Built after P1, as additions to the C64 and Atari platform packages through the published interface (decision 2026-12-13, "platform packages first"): the first feature added to a package after P1, so it shows whether a package can grow without a compiler change. What the interface cannot express is reported to the spec session, not worked around in the compiler.
 
