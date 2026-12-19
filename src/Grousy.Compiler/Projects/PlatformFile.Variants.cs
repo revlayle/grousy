@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Projects;
 internal static partial class PlatformFile
 {
     /// <summary>Fields a variant may not change: who the package is, and the variants themselves.</summary>
-    private static readonly string[] FixedFields = ["$schema", "name", "version", "variants"];
+    private static readonly string[] FixedFields = ["$schema", "name", "version", "variants", "extends"];
     /// <summary>Fields a variant changes member by member.</summary>
     private static readonly string[] MergedFields = ["memory", "run"];
     /// <summary>More combinations than this are checked one variant at a time, not all together.</summary>

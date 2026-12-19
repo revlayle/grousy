@@ -167,7 +167,16 @@ internal sealed partial class Project
             // The project's packages first: the targets of the top and of the builds are looked up among them.
             foreach (var (field, _, value) in root.Fields.Where(f => f.Name == "platforms"))
             {
-                try { platforms = installed.WithProject(Packages(value)); }
+                try
+                {
+                    var packages = Packages(value);
+                    platforms = installed.WithProject(packages);
+                    // A project package's parent is installed or another of the project's packages.
+                    if (platforms.BrokenParent() is ({ } child, var cycle) && packages.Contains(child))
+                        errors.Add(new CompileError(child.ExtendsAt, cycle
+                            ? PlatformCatalog.ExtendsItself(child)
+                            : new Message($"The package {child.Name} extends '{child.Extends}', which is neither installed nor one of the project's packages.", $"Install {child.Extends}, or add its folder to \"platforms\"", "E0910")));
+                }
                 catch (CompileError e) { errors.Add(e); }
             }
             foreach (var (field, namePos, value) in root.Fields)

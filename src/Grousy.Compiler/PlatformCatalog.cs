@@ -119,6 +119,39 @@ public sealed class PlatformCatalog
         return new(all);
     }
 
+    /// <summary>
+    /// Where <c>import</c> looks for <paramref name="platform"/>'s modules, before the standard library: its package's folder,
+    /// then the folders of the packages it extends (decision 2026-12-15, "<c>extends</c> inherits the library only"), as far as
+    /// they are in this catalog.
+    /// </summary>
+    public IReadOnlyList<string> LibraryFolders(Platform platform)
+    {
+        var folders = new List<string> { platform.Folder };
+        for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next && !folders.Contains(next.Folder); p = next)
+            folders.Add(next.Folder);
+        return folders;
+    }
+
+    /// <summary>The error for a package whose <c>extends</c> leads back to it (<see cref="BrokenParent"/>).</summary>
+    internal static Syntax.Message ExtendsItself(Platform package) =>
+        new($"The package {package.Name} extends '{package.Extends}', which leads back to {package.Name} through the packages it extends.", "Remove \"extends\" from one of them", "E0908");
+
+    /// <summary>
+    /// The first package whose <c>extends</c> names a package this catalog lacks (<c>Cycle</c> false), or leads back to a
+    /// package already on the way (<c>Cycle</c> true); null when every parent is there.
+    /// </summary>
+    internal (Platform Package, bool Cycle)? BrokenParent()
+    {
+        foreach (var platform in All.Where(p => p.Extends is not null))
+        {
+            if (ByName(platform.Extends!) is null) return (platform, false);
+            var seen = new HashSet<string> { platform.Name };
+            for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next; p = next)
+                if (!seen.Add(next.Name)) return (platform, true);
+        }
+        return null;
+    }
+
     /// <summary>The platform a program's folder is named after (a platform folder, spec 2.2), or null.</summary>
     public Platform? OfProgramFolder(string folder) =>
         ByName(Path.GetFileName(Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));

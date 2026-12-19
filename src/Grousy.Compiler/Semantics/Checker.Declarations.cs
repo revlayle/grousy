@@ -277,7 +277,7 @@ internal sealed partial class Checker
 
     /// <summary>The value the build's variants give a parameter of one of the platform's own modules, or null.</summary>
     private VariantParameter? VariantSetting(Module module, string name) =>
-        module.IsLibrary && _platform.LibraryFolders.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(module.Directory), StringComparison.OrdinalIgnoreCase))
+        module.IsLibrary && string.Equals(Path.GetFullPath(_platform.Folder), Path.GetFullPath(module.Directory), StringComparison.OrdinalIgnoreCase)
         && _platform.Parameters.TryGetValue(module.Name, out var set) && set.TryGetValue(name, out var setting) ? setting : null;
 
     private Module ParameterScope(Module main)

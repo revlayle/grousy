@@ -45,6 +45,7 @@
       "description": "The cartridge boards a build may name in its \"cartridge\", from each board's name to the board, the default first."
     },
     "cartridgeRequired": { "type": "boolean", "description": "Every program is a cartridge, so every build names a board (the NES)." },
+    "extends": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "A platform whose library this package's extends: import looks in this package's folder, then the parent's. Only the library: this description is complete in itself. Install needs the parent installed.", "examples": ["c64"] },
     "variants": {
       "type": "object",
       "description": "Platform variants in groups: from each group to an object from each variant's name to the variant. A build names at most one variant of each group; a group's first variant is the base, the description as written, and gives only a title. A variant's field replaces the description's (memory and run member by member); two variants of different groups may not change the same field. Names are unique in the package.",
@@ -52,7 +53,7 @@
         "type": "object",
         "additionalProperties": {
           "type": "object",
-          "propertyNames": { "not": { "enum": ["$schema", "name", "version", "variants"] } },
+          "propertyNames": { "not": { "enum": ["$schema", "name", "version", "variants", "extends"] } },
           "properties": {
             "title": { "type": "string", "description": "What the variant is." },
             "parameters": {

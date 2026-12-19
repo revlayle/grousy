@@ -139,7 +139,8 @@ internal static class ModuleLoader
         bool inLibrary = InLibrary(importer.Directory, library, platforms);
         string program = !inLibrary && platforms.OfProgramFolder(importer.Directory) is not null
             ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(importer.Directory))! : importer.Directory;
-        var candidates = platform.LibraryFolders.Select(f => System.IO.Path.Combine(f, file)).Append(System.IO.Path.Combine(library, file)).ToList();
+        var packageFolders = platforms.LibraryFolders(platform);
+        var candidates = packageFolders.Select(f => System.IO.Path.Combine(f, file)).Append(System.IO.Path.Combine(library, file)).ToList();
         int libraryCandidates = candidates.Count;
         if (!inLibrary) candidates.Add(System.IO.Path.Combine(program, platform.Name, file));
         candidates.Add(System.IO.Path.Combine(program, file));
@@ -165,8 +166,8 @@ internal static class ModuleLoader
             return full;
         }
 
-        foreach (var other in platforms.All.Where(p => p.Name != platform.Name))
-            if (other.LibraryFolders.Any(f => files.Exists(System.IO.Path.Combine(f, file))))
+        foreach (var other in platforms.All.Where(p => p.Name != platform.Name && !packageFolders.Contains(p.Folder)))
+            if (files.Exists(System.IO.Path.Combine(other.Folder, file)))
                 throw new CompileError(import,
                     $"'{import.Name}' is a module for the {other.Name} platform; this program is compiled for {platform.Name}.", $"Remove the import, or use a module for {platform.Name}", "E0596");
         if (!inLibrary)

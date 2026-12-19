@@ -111,8 +111,13 @@ public sealed class Platform
     /// <summary>The package carries a DLL, a plug-in, which runs when you build (spec 13).</summary>
     public bool HasPlugin => Plugin is not null;
 
-    /// <summary>Where <c>import</c> looks for the platform's modules, before the standard library: the package's folder.</summary>
-    public IReadOnlyList<string> LibraryFolders => [Folder];
+    /// <summary>
+    /// The package whose library this one's extends (<c>extends</c>, decision 2026-12-15): <c>import</c> looks in this package's
+    /// folder, then the parent's (<see cref="PlatformCatalog.LibraryFolders"/>). Null for a package that extends none.
+    /// </summary>
+    public string? Extends { get; init; }
+    /// <summary>Where <c>platform.json</c> gives <see cref="Extends"/>, for errors about the parent.</summary>
+    public SourcePos ExtendsAt { get; init; }
 }
 
 /// <summary>Where a platform package was found (spec 13, "Platform packages").</summary>

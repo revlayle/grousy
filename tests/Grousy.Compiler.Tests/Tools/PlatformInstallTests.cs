@@ -105,6 +105,52 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.Contains("installed, carries a DLL", Grousy("platform", "list").Output);
     }
 
+    /// <summary>
+    /// <c>extends</c> (decision 2026-12-15, "extends inherits the library only"): a program for the package finds the package's
+    /// own modules first, then its parent's; install needs the parent installed, and uninstall keeps a parent while a package
+    /// extends it.
+    /// </summary>
+    [Fact]
+    public void A_package_extends_its_parents_library_and_install_and_uninstall_check_the_parent()
+    {
+        string parent = Package();
+        File.WriteAllText(Path.Combine(parent, "colours.grousy"), "//! Colours.\n/// Black.\nconst BLACK = 6\n");
+        string child = Package("vicplus", "vicplus", module: "const SCREEN = $1000", more: """, "extends": "vic20" """);
+        var (code, output, _) = Grousy("platform", "install", child, "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("E0907", output);
+
+        Assert.Equal(0, Grousy("platform", "install", parent).Code);
+        var (installed, _, error) = Grousy("platform", "install", child);
+        Assert.True(installed == 0, error);
+        var catalog = PlatformCatalog.Installed(Home);
+        var result = GrousyCompiler.Compile("import vic\nimport colours\ndata d: [u8; 2] = [(vic.SCREEN >> 8) as u8, colours.BLACK]\nfn main() { }\n",
+            new() { Platform = catalog.ByName("vicplus")!, Platforms = catalog });
+        int at = result.Symbols["d"];
+        var (start, bytes) = result.Segments.First(s => s.Address <= at && at < s.Address + s.Bytes.Length);
+        // The package's own vic (SCREEN $1000, not the parent's $1E00), and the parent's colours.
+        Assert.Equal((0x10, 6), ((int)bytes[at - start], (int)bytes[at - start + 1]));
+
+        (code, output, _) = Grousy("platform", "uninstall", "vic20", "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("E0909", output);
+        Assert.Equal(0, Grousy("platform", "uninstall", "vicplus").Code);
+        Assert.Equal(0, Grousy("platform", "uninstall", "vic20").Code);
+    }
+
+    /// <summary>A project's package that extends a package neither installed nor the project's is an error at its <c>extends</c>.</summary>
+    [Fact]
+    public void A_project_package_needs_its_parent()
+    {
+        Package("vicplus", "vicplus", more: """, "extends": "vic21" """);
+        File.WriteAllText(Path.Combine(_dir.FullName, "main.grousy"), "fn main() { }\n");
+        string path = Path.Combine(_dir.FullName, "grousy.json");
+        File.WriteAllText(path, """{ "platforms": [ "vicplus" ], "builds": { "a": { "target": "vicplus", "main": "main.grousy" } } }""");
+        var e = Assert.Throws<CompileError>(() => Projects.Project.Read(path));
+        Assert.Equal("E0910", e.Parts.Code);
+        Assert.EndsWith("platform.json", e.Pos.File);
+    }
+
     private const string Plugin = """, "plugin": "Grousy.TestPlugin.dll" """;
 
     /// <summary>Copies PackagePluginTests' sample plug-in into <paramref name="package"/>, or <paramref name="dll"/> as its file when given.</summary>

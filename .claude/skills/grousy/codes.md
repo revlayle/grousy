@@ -893,6 +893,11 @@ message has one, follows the problem.
 | E0903 | Two variants are named '{}', and a build names a variant alone. Rename one of them |
 | E0904 | 'variants' is {}, and it must be a list of the target's variants. Write it as [ "8k", "ntsc" ] |
 | E0905 | The {} has no variants, so a build names none. Remove "variants" |
+| E0906 | The package '{}' extends itself. Remove "extends", or name the platform whose library this package adds to |
+| E0907 | The package {} extends '{}', which is not installed. Install {} first, then {} |
+| E0908 | The package {} extends '{}', which leads back to {} through the packages it extends. Remove "extends" from one of them |
+| E0909 | The installed package {} extends '{}', so {} stays installed while {} is. Remove {} first, with grousy platform uninstall {} |
+| E0910 | The package {} extends '{}', which is neither installed nor one of the project's packages. Install {}, or add its folder to "platforms" |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

@@ -78,6 +78,10 @@ public static partial class Cli
                 var catalog = PlatformCatalog.Installed(userFolder);
                 if (catalog.ByName(package.Name) is { Source: PackageSource.BuiltIn })
                     return Fail(new Message($"'{package.Name}' is a platform that ships with Grousy.", "Rename the package: a changed copy of a built-in platform is a package of its own name", "E0857"));
+                if (catalog.WithProject([package]).BrokenParent() is ({ } child, var cycle) && child.Name == package.Name)
+                    return Fail(cycle
+                        ? PlatformCatalog.ExtendsItself(package)
+                        : new Message($"The package {package.Name} extends '{package.Extends}', which is not installed.", $"Install {package.Extends} first, then {package.Name}", "E0907"));
                 if (LibraryErrors(package, catalog) is { } broken) return broken;
                 PluginLoader.CheckForInstall(package);
                 var old = catalog.ByName(package.Name);
@@ -138,6 +142,8 @@ public static partial class Cli
                 return Fail(new Message($"'{name}' ships with Grousy, and cannot be uninstalled.", "Remove only packages that grousy platform list shows as installed", "E0859"));
             if (package is null)
                 return Fail(new Message($"No platform '{name}' is installed.", "Write grousy platform list to see the installed platforms", "E0860"));
+            if (catalog.All.FirstOrDefault(p => p.Extends == name && p.Source == PackageSource.Installed) is { } child)
+                return Fail(new Message($"The installed package {child.Name} extends '{name}', so {name} stays installed while {child.Name} is.", $"Remove {child.Name} first, with grousy platform uninstall {child.Name}", "E0909"));
             Directory.Delete(package.Folder, recursive: true);
             output.WriteLine($"Uninstalled {name} {package.Version ?? ""}".TrimEnd());
             return 0;

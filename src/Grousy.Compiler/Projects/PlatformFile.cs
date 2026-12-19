@@ -49,7 +49,7 @@ internal static partial class PlatformFile
 
     private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "file", "labels"];
     private static readonly string[] Fields =
-        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "run", "variants"];
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "run", "variants", "extends"];
 
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
@@ -115,6 +115,7 @@ internal static partial class PlatformFile
             var labels = Field("labels", l => Choice("labels", l, formats));
             var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             var plugin = v.TryGetValue("plugin", out var pl) ? Try(() => Plugin(pl)) : null;
+            string? extends = v.TryGetValue("extends", out var ex) ? Try(() => Extends(ex, name)) : null;
             var texts = _variantTexts ?? (v.TryGetValue("variants", out var vs) ? Try(() => ReadVariants(vs)) ?? [] : []);
             _readTexts = texts;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
@@ -139,6 +140,7 @@ internal static partial class PlatformFile
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
                 Plugin = plugin,
                 Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
+                Extends = extends, ExtendsAt = ex?.Pos ?? default,
             };
         }
 
@@ -174,9 +176,7 @@ internal static partial class PlatformFile
 
         private string Name(JsonValue value)
         {
-            string name = String("name", value);
-            if (!NamePattern().IsMatch(name))
-                throw new CompileError(value.Pos, $"'{name}' is not a platform name.", "Use a lowercase letter, then lowercase letters, digits, '_' and '-'", "E0833");
+            string name = PlatformName("name", value);
             string folderName = Path.GetFileName(folder);
             if (name != folderName && !anyFolder)
                 throw new CompileError(value.Pos, $"The platform is named '{name}', and its package's folder '{folderName}'.", $"Write \"name\": \"{folderName}\", or rename the folder", "E0843");
@@ -292,6 +292,24 @@ internal static partial class PlatformFile
             if (writer is null || extension is null)
                 throw new CompileError(value.Pos, $"'{field}' names its writer and its extension.", $"Write \"{field}\": {{ \"writer\": \"prg\", \"extension\": \".prg\" }}", "E0842");
             return (writer, extension);
+        }
+
+        /// <summary>A platform's name in <paramref name="field"/>, which follows the rule for platform names.</summary>
+        private static string PlatformName(string field, JsonValue value)
+        {
+            string name = String(field, value);
+            if (!NamePattern().IsMatch(name))
+                throw new CompileError(value.Pos, $"'{name}' is not a platform name.", "Use a lowercase letter, then lowercase letters, digits, '_' and '-'", "E0833");
+            return name;
+        }
+
+        /// <summary><c>extends</c>: the platform whose library this package's extends, by name (decision 2026-12-15).</summary>
+        private static string Extends(JsonValue value, string? own)
+        {
+            string parent = PlatformName("extends", value);
+            if (parent == own)
+                throw new CompileError(value.Pos, $"The package '{parent}' extends itself.", "Remove \"extends\", or name the platform whose library this package adds to", "E0906");
+            return parent;
         }
 
         /// <summary>The package's plug-in: a DLL's file name, in the package's folder (decision 2026-12-16, question 239).</summary>
