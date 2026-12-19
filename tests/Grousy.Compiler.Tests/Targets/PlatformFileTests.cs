@@ -74,6 +74,19 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal("mesen", nes.Labels.Name);
     }
 
+    /// <summary>The NES's boards from its platform.json (P1 item 12): the values the boards had as C# objects before.</summary>
+    [Fact]
+    public void The_nes_boards_are_read_from_its_description()
+    {
+        var boards = Targets.Nes.Boards.ToDictionary(b => b.Name);
+        string Facts(Board b) => $"{string.Join(" ", b.CodeAreas)}; {b.BankArea} x{b.MaxBanks}; ram {b.WorkRam}; module {b.BankModule}; tail {b.BankTail}; " +
+            $"mapper {b.FileSettings["mapper"]}; chr {(b.Rules.ForbiddenKind("chr") is null ? "rom" : "ram")}; writer {b.Writer?.Name ?? "-"}; " +
+            string.Join(" ", b.Options.Select(g => $"{g.Name}{(g.Required ? "!" : "")}: " + string.Join(",", g.Options.Select(o => $"{o.Name}={o.Settings["mirroring"]}"))));
+        Assert.Equal("$C000-$FFFF $8000-$BFFF;  x1; ram ; module ; tail 0; mapper 0; chr rom; writer -; mirroring!: vertical=1,horizontal=0", Facts(boards["nrom"]));
+        Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram ; module uxrom; tail 0; mapper 2; chr ram; writer -; mirroring!: vertical=1,horizontal=0", Facts(boards["uxrom"]));
+        Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram $6000-$7FFF; module mmc1; tail 16; mapper 1; chr ram; writer -; mirroring!: vertical=1,horizontal=0", Facts(boards["mmc1"]));
+    }
+
     private const string Valid = """
         {
           "$schema": "https://grousy.dev/schema/platform-1.json",
@@ -331,7 +344,24 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"cpu": "z80"|""", "E0832", 0, 0)]
     [InlineData("""|"encoding": "ebcdic"|""", "E0832", 0, 0)]
     [InlineData("""|"labels": "nesasm"|""", "E0832", 0, 0)]
-    [InlineData("""|"boards": [ "magicdesk" ]|""", "E0832", 0, 0)]
+    [InlineData("""|"boards": [ "magicdesk" ]|""", "E0846", 0, 0)]
+    [InlineData("""|"boards": { "MagicDesk": { "rom": [ "$8000..=$9FFF" ] } }|""", "E0882", 0, 0)]
+    [InlineData("""|"boards": { "md": { } }|""", "E0883", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "mapper": 1 } }|""", "E0884", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "banks": { "max": 4 } } }|""", "E0885", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "banks": { "area": "$8000..=$9FFF", "max": 1 } } }|""", "E0868", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "eachBank": { "last": 16 } } }|""", "E0886", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "options": { "a": { "x": { } }, "b": { "x": { } } } } }|""", "E0887", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "options": { "a": { "x": { "mode": 1 } } } } }|""", "E0884", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "required": [ "size" ] } }|""", "E0888", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "file": { "writer": "crt" } } }|""", "E0889", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "file": { "settings": { "type": -1 } } } }|""", "E0868", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "rules": { "forbid": [ { "kind": "bank", "reason": "r", "fix": "Remove it" } ] } } }|""", "E0890", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "rules": { "forbid": [ { "import": "io", "reason": "r", "fix": "It goes" } ] } } }|""", "E0891", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "rules": { "forbid": [ { "kind": "chr", "import": "io", "reason": "r", "fix": "Remove it" } ] } } }|""", "E0892", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "rules": { "needs": true } } }|""", "E0884", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "banks": { "area": "$8000..=$9FFF", "max": 4 }, "eachBank": { } } }|""", "E0894", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "rules": { "needsMain": "yes" } } }|""", "E0829", 0, 0)]
     [InlineData("""|"run": { "machine": "nes" }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "load": "disk" }|""", "E0832", 0, 0)]
     [InlineData("""|"name": "VIC20"|""", "E0833", 0, 0)]

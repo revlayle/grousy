@@ -21,6 +21,12 @@ internal static class MemoryMap
         ("chr", MemoryKind.Chr, true),
     ];
 
+    /// <summary>The field of a build's map that holds <paramref name="kind"/>'s ranges: "regions" for a region.</summary>
+    public static string FieldOf(MemoryKind kind) => Kinds.First(k => k.Kind == kind).Field;
+
+    /// <summary>Every field of a build's map, in order.</summary>
+    public static IEnumerable<string> Fields => Kinds.Select(k => k.Field);
+
     /// <summary>The fields only a platform's own map has (roadmap "Platform packages").</summary>
     private static readonly string[] PlatformOnly = ["rom", "ram"];
 

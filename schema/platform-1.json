@@ -38,7 +38,12 @@
     "encoding": { "type": "string", "description": "The encoding of text without a prefix (spec 2.1); without it, the program declares one.", "examples": ["petscii", "atascii", "apple2"] },
     "file": { "$ref": "#/$defs/file", "description": "The program file's writer and extension." },
     "plain": { "$ref": "#/$defs/file", "description": "The writer and extension of overlays and binaries without main, when they differ from the program's." },
-    "boards": { "type": "array", "items": { "type": "string" }, "description": "The cartridge boards a build may name, the default first.", "examples": [["nrom", "uxrom", "mmc1"]] },
+    "boards": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/board" },
+      "description": "The cartridge boards a build may name in its \"cartridge\", from each board's name to the board, the default first."
+    },
     "cartridgeRequired": { "type": "boolean", "description": "Every program is a cartridge, so every build names a board (the NES)." },
     "plugin": { "type": "string", "pattern": "^[^/\\\\]+\\.[Dd][Ll][Ll]$", "description": "The package's plug-in: a DLL in the package's folder, its dependencies beside it. It runs inside the compiler when a program is built or run for the platform.", "examples": ["vic20.dll"] },
     "labels": { "type": "string", "description": "The label file's format: the one the machine's main emulator loads.", "examples": ["vice", "mads", "applewin", "mesen"] },
@@ -192,6 +197,82 @@
     "byte": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$", "description": "A byte: one Grousy number literal from 0 to 255, decimal, $ hex or 0b binary." },
     "address": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$", "description": "An address: one Grousy number literal from 0 to $FFFF, decimal, $ hex or 0b binary." },
     "ranges": { "type": "array", "items": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" } },
+    "range": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" },
+    "settings": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 65535 }, "description": "A file writer's settings, each a whole number." },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rom"],
+      "properties": {
+        "title": { "type": "string", "description": "What the board is, in the help and messages." },
+        "rom": { "$ref": "#/$defs/ranges", "description": "The ROM the resident program fills, in the order the compiler fills it." },
+        "banks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["area", "max"],
+          "description": "The bank window, and the most banks an image may have, the fixed one included.",
+          "properties": {
+            "area": { "$ref": "#/$defs/range" },
+            "max": { "type": "integer", "minimum": 2, "maximum": 256 }
+          }
+        },
+        "ram": { "$ref": "#/$defs/range", "description": "RAM on the board, for the variables that do not fit in the machine's; the startup code clears it." },
+        "module": { "type": "string", "description": "The package's library module that selects banks; a program for another board cannot import it.", "examples": ["uxrom", "mmc1"] },
+        "options": {
+          "type": "object",
+          "description": "The options a build names in its cartridge's \"options\": groups, each from an option's name to the option. A build names at most one option of a group; names are unique in a board.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "settings": { "$ref": "#/$defs/settings", "description": "The file writer's settings the option gives." } }
+            }
+          }
+        },
+        "required": { "type": "array", "items": { "type": "string" }, "description": "The option groups a build must name an option of: they have no default." },
+        "eachBank": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["last"],
+          "description": "Bytes at the end of every bank that the compiler fills (MMC1's reset stub and vectors).",
+          "properties": { "last": { "type": "integer", "minimum": 1, "maximum": 255 } }
+        },
+        "file": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The board's program file: a writer and its extension when they are not the platform's, and the writer's settings.",
+          "properties": {
+            "writer": { "type": "string", "examples": ["ines"] },
+            "extension": { "type": "string", "pattern": "^\\.[A-Za-z0-9]+$" },
+            "settings": { "$ref": "#/$defs/settings", "examples": [{ "mapper": 1 }] }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "needsMain": { "type": "boolean", "description": "A program for the board has main: it cannot be a binary for another program to call." },
+            "selectOnlyInMain": { "type": "string", "description": "Why no interrupt handler may reach the board module's select, after \", and \" in the message (MMC1: an interrupt between its writes breaks them)." },
+            "forbid": {
+              "type": "array",
+              "description": "Map kinds and library modules a build for the board may not use. The message is \"The board 'name' \" and the reason.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["reason", "fix"],
+                "properties": {
+                  "kind": { "type": "string", "description": "A field of a build's map.", "examples": ["chr", "overlays"] },
+                  "import": { "type": "string", "description": "A library module's name." },
+                  "reason": { "type": "string", "description": "What the board is or lacks, after \"The board 'name' \"." },
+                  "fix": { "type": "string", "description": "A sentence that starts with a verb: Remove, Use, Write, ..." }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "file": {
       "type": "object",
       "additionalProperties": false,

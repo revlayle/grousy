@@ -35,6 +35,8 @@ public sealed class CompileResult
     public required int LoadAddress { get; init; }
     /// <summary>The machine the program was compiled for.</summary>
     public required Platform Platform { get; init; }
+    /// <summary>The program file's extension: the cartridge board's (<see cref="Board.FileExtension"/>), else the platform's.</summary>
+    public required string FileExtension { get; init; }
     /// <summary>Where execution starts.</summary>
     public required int Entry { get; init; }
     /// <summary>The address main returns to; -1 for a binary, which has no main.</summary>

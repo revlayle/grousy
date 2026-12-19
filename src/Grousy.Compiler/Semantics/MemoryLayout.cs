@@ -78,18 +78,22 @@ internal sealed class MemoryLayout
         var board = platform.Boards.FirstOrDefault(b => b.Name == line.Board)
             ?? throw new CompileError(line.BoardPos,
                 $"The {platform.Title} has no board '{line.Board}'.", $"Use one of: {string.Join(", ", platform.Boards.Select(b => b.Name))}", "E0564");
+        var chosen = new List<(BoardOption Option, SourcePos Pos)>();
         foreach (var (name, pos) in line.Options)
-            if (!Board.Mirroring.Contains(name))
-                throw new CompileError(pos, $"The board '{board.Name}' has no option '{name}'.", $"Use one of: {string.Join(", ", Board.Mirroring)}", "E0565");
-        var mirroring = line.Options.Where(o => Board.Mirroring.Contains(o.Name)).ToList();
-        if (mirroring.Count == 0)
-            throw new CompileError(line.BoardPos,
-                board.SerialRegisters ? $"The startup code sets the mirroring of the board '{board.Name}', which the build's options must name."
-                    : $"The board '{board.Name}' is wired for one mirroring, which the build's options must name.",
-                "Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", "E0727");
-        if (mirroring.Count > 1)
-            throw new CompileError(mirroring[1].Pos, $"The board has one mirroring, and the options name {mirroring.Count}.", $"Remove '{mirroring[1].Name}'", "E0566");
-        return new Cartridge(board, mirroring[0].Name == "vertical");
+            chosen.Add((board.AllOptions.FirstOrDefault(o => o.Name == name)
+                ?? throw new CompileError(pos, $"The board '{board.Name}' has no option '{name}'.",
+                    board.Options.Count == 0 ? "Remove the build's \"options\"" : $"Use one of: {string.Join(", ", board.AllOptions.Select(o => o.Name))}", "E0565"), pos));
+        foreach (var group in board.Options)
+        {
+            var named = chosen.Where(c => c.Option.Group == group.Name).ToList();
+            if (named.Count == 0 && group.Required)
+                throw new CompileError(line.BoardPos,
+                    $"The board '{board.Name}' has no default {group.Name}, so the build's options name one: {string.Join(" or ", group.Options.Select(o => o.Name))}.",
+                    "Write " + string.Join(" or ", group.Options.Select(o => $"\"options\": [ \"{o.Name}\" ]")), "E0727");
+            if (named.Count > 1)
+                throw new CompileError(named[1].Pos, $"The build chooses one {group.Name}, and its options name {named.Count}.", $"Remove '{named[1].Option.Name}'", "E0566");
+        }
+        return new Cartridge(board, [.. chosen.Select(c => c.Option)]);
     }
 
     private static List<AddressRange> PlatformZeroPage(Platform platform) => platform.ZeroPage.Select(z => new AddressRange(z.First, z.Last)).ToList();
@@ -113,6 +117,8 @@ internal sealed class MemoryLayout
             var range = new AddressRange((int)first, (int)last);
             if (line.Kind is MemoryKind.Bank or MemoryKind.Chr && cartridge is null)
                 throw new CompileError(line, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {platform.Title} does not have.", "Remove the range", "E0569");
+            if (cartridge?.Board.Rules.ForbiddenKind(Projects.MemoryMap.FieldOf(line.Kind)) is { } forbidden)
+                throw new CompileError(line, $"The board '{cartridge.Board.Name}' {forbidden.Reason}.", forbidden.Fix, "E0577");
             if (line.Kind == MemoryKind.Bank) AddBank(areas, cartridge!, line, range);
             if (line.Kind == MemoryKind.Chr)
             {
@@ -179,9 +185,6 @@ internal sealed class MemoryLayout
     private static void AddChr(BlockAreas areas, Cartridge cartridge, MemoryLine line, AddressRange range)
     {
         // The PPU's addresses: not checked against the CPU's ranges.
-        if (!cartridge.Board.ChrRom)
-            throw new CompileError(line,
-                $"The board '{cartridge.Board.Name}' has CHR RAM, empty at power-on, not CHR ROM.", "Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", "E0577");
         if (range.Last > 0x1FFF)
             throw new CompileError(line, $"A chr area lies in the PPU's pattern tables, $0000-$1FFF; {range} does not.", "Use addresses in that range", "E0578");
         if (areas.Chr.Count > 0)
@@ -252,7 +255,20 @@ internal sealed class MemoryLayout
     /// <summary>The error for a NES program without a <c>cartridge</c> line.</summary>
     public static Message NeedsCartridge(Platform platform) => new(
         $"A {platform.Title} program is a cartridge image, so its build in grousy.json names the board.",
-        $"Add \"cartridge\": {{ \"board\": \"{platform.Boards[0].Name}\", \"options\": [ \"vertical\" ] }} to the build (boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}; mirroring: vertical or horizontal)", "E0729");
+        $"Add {CartridgeExample(platform)} to the build ({CartridgeChoices(platform)})", "E0729");
+
+    /// <summary>A build's <c>cartridge</c> for the platform's first board, naming the first option of each group it requires.</summary>
+    public static string CartridgeExample(Platform platform)
+    {
+        var board = platform.Boards[0];
+        var options = board.Options.Where(g => g.Required).Select(g => $"\"{g.Options[0].Name}\"").ToList();
+        return $"\"cartridge\": {{ \"board\": \"{board.Name}\"" + (options.Count > 0 ? $", \"options\": [ {string.Join(", ", options)} ]" : "") + " }";
+    }
+
+    /// <summary>The platform's boards and the first board's required groups, for a message: "boards: nrom, uxrom; mirroring: vertical or horizontal".</summary>
+    public static string CartridgeChoices(Platform platform) =>
+        string.Join("; ", platform.Boards[0].Options.Where(g => g.Required).Select(g => $"{g.Name}: {string.Join(" or ", g.Options.Select(o => o.Name))}")
+            .Prepend($"boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}"));
 
     private static string Describe(MemoryLine line) => line.Name is null ? line.Kind.Word() : $"{line.Kind.Word()} {line.Name}";
 

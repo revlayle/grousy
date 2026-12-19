@@ -120,6 +120,7 @@ public sealed class PlatformInstallTests : TempFolderTest
     /// </summary>
     [Theory]
     [InlineData("tap", "", false, "E0877", "Unknown file.writer 'tap'.")]
+    [InlineData("prg", """, "boards": { "md": { "rom": [ "$8000..=$9FFF" ], "file": { "writer": "crt", "extension": ".crt" } } }""", false, "E0877", "Unknown boards.md.file.writer 'crt'.")]
     [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "sample.beep" } } }""", true, "E0878", "Unknown run.routines.$FFD2.routine 'sample.beep'.")]
     [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "sample.answer", "message": "no" } } }""", true, "E0841", "")]
     [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "stop" } } }""", false, "E0874", "")]

@@ -75,6 +75,7 @@ internal static class PluginLoader
         }
         Writer(package, package.Writer);
         Writer(package, package.PlainWriter);
+        foreach (var board in package.Boards.Where(b => b.Writer is not null)) Writer(package, board.Writer!);
         PlatformFile.CheckRoutines(package.Run, Routines(package, package.Plugin?.At ?? default));
         if (package.Run.Devices is { } devices) Devices(package, devices);
     }

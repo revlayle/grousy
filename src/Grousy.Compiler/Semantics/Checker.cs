@@ -181,6 +181,12 @@ internal sealed partial class Checker
         module.Declared = true;
     }
 
+    /// <summary>
+    /// A program for the build's board has <c>main</c> (the board's <c>rules.needsMain</c>); without a board, on a platform where
+    /// every program is a cartridge, it will have one, since the build's missing board is an error of its own.
+    /// </summary>
+    private bool NeedsMain => _layout.Cartridge is { } cartridge ? cartridge.Board.Rules.NeedsMain : _platform.CartridgeRequired;
+
     /// <summary>The main file's memory block: a NES program needs one, and a region's name must not be another name of the file (spec 8.4).</summary>
     private void CheckMemoryNames(Module mainModule)
     {
@@ -246,7 +252,7 @@ internal sealed partial class Checker
             // A main whose declaration had an error: the checks below would report it missing.
             if (mainModule.Scope.GetValueOrDefault("main") is ErrorSymbol) throw new FollowOnError();
             bool hasMain = mainModule.Scope.TryGetValue("main", out var mainSymbol) && mainSymbol is FunctionSymbol;
-            if (_platform.CartridgeRequired && !hasMain && mainModule.Syntax.Exports.Count > 0)
+            if (NeedsMain && !hasMain && mainModule.Syntax.Exports.Count > 0)
                 throw NoMainOnCartridge(mainModule);
             if (mainModule.Syntax.ExportTable is { } table)
             {
@@ -278,7 +284,7 @@ internal sealed partial class Checker
                     // main may be in a declaration the parser dropped.
                     if (mainModule.Syntax.HasSyntaxErrors) throw new FollowOnError();
                     throw new CompileError(new SourcePos(1, 1, mainModule.Path),
-                        "The program has no 'fn main()'.", "Add 'fn main() { }'" + (_platform.CartridgeRequired ? "" : ", or an 'export' line for a binary that another program calls"), "E0721");
+                        "The program has no 'fn main()'.", "Add 'fn main() { }'" + (NeedsMain ? "" : ", or an 'export' line for a binary that another program calls"), "E0721");
                 }
                 main = realMain;
                 if (main.Parameters.Count > 0 || main.ReturnType.Kind != TypeKind.Void)
@@ -334,8 +340,8 @@ internal sealed partial class Checker
     {
         var exports = mainModule.Syntax.Exports;
         if (ModuleOnExportLine(mainModule) is { } api)
-            return ModuleWithMain(mainModule, api, orRemoveMain: exports.Count == 1 && !_platform.CartridgeRequired);
-        return new CompileError(exports[0], _platform.CartridgeRequired ? new Message("A program with 'main' cannot export functions without an address.", "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line", "E0277") : new Message("A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'.", "Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'", "E0278"));
+            return ModuleWithMain(mainModule, api, orRemoveMain: exports.Count == 1 && !NeedsMain);
+        return new CompileError(exports[0], NeedsMain ? new Message("A program with 'main' cannot export functions without an address.", "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line", "E0277") : new Message("A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'.", "Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'", "E0278"));
     }
 
     /// <summary>The error for <c>export level_api</c> in a program with <c>main</c>.</summary>

@@ -18,7 +18,60 @@
     ]
   },
   "file": { "writer": "ines", "extension": ".nes" },
-  "boards": [ "nrom", "uxrom", "mmc1" ],
+  "boards": {
+    // NROM (mapper 0): 16 or 32 KB of PRG ROM, filled from $C000 so that a program of up to 16 KB is NROM-128, and 8 KB of CHR ROM.
+    "nrom": {
+      "title": "NROM: 16 or 32 KB of PRG ROM, 8 KB of CHR ROM",
+      "rom": [ "$C000..=$FFFF", "$8000..=$BFFF" ],
+      "options": {
+        "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
+      },
+      "required": [ "mirroring" ],   // the board is wired for one
+      "file": { "settings": { "mapper": 0 } },
+      "rules": { "needsMain": true }   // a cartridge starts in main; there is nothing to load a binary from
+    },
+    // UxROM (mapper 2): 16 KB banks at $8000-$BFFF, the last bank fixed at $C000-$FFFF; CHR RAM.
+    "uxrom": {
+      "title": "UxROM: up to 16 banks of 16 KB, CHR RAM",
+      "rom": [ "$C000..=$FFFF" ],
+      "banks": { "area": "$8000..=$BFFF", "max": 16 },
+      "module": "uxrom",
+      "options": {
+        "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
+      },
+      "required": [ "mirroring" ],   // the board is wired for one
+      "file": { "settings": { "mapper": 2 } },
+      "rules": {
+        "needsMain": true,
+        "forbid": [
+          { "kind": "chr", "reason": "has CHR RAM, empty at power-on, not CHR ROM", "fix": "Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy" }
+        ]
+      }
+    },
+    // MMC1 (mapper 1), SNROM-like: UxROM's banks, 8 KB of PRG RAM at $6000-$7FFF and 8 KB of CHR RAM. The startup
+    // code sets it up once; only the bank changes after that. Its state at power-on is not known, so every bank ends
+    // with a reset stub and the vectors.
+    "mmc1": {
+      "title": "MMC1: up to 16 banks of 16 KB, 8 KB of PRG RAM, CHR RAM",
+      "rom": [ "$C000..=$FFFF" ],
+      "banks": { "area": "$8000..=$BFFF", "max": 16 },
+      "ram": "$6000..=$7FFF",
+      "module": "mmc1",
+      "options": {
+        "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
+      },
+      "required": [ "mirroring" ],   // the startup code sets it
+      "eachBank": { "last": 16 },
+      "file": { "settings": { "mapper": 1 } },
+      "rules": {
+        "needsMain": true,
+        "selectOnlyInMain": "an interrupt between the five writes of a bank switch in main would break the switch",
+        "forbid": [
+          { "kind": "chr", "reason": "has CHR RAM, empty at power-on, not CHR ROM", "fix": "Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy" }
+        ]
+      }
+    }
+  },
   "cartridgeRequired": true,
   "labels": "mesen",
   "plugin": "Grousy.Plugins.Nes.dll",   // its devices: the PPU, the controllers, the mappers

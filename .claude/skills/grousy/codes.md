@@ -167,8 +167,8 @@ message has one, follows the problem.
 | E0159 | The bank's number must be known at compile time. Use a number or a constant |
 | E0160 | Bank {} is the fixed bank when the image has {} banks, and it holds the resident program at {}. Use a bank from 0 to {} |
 | E0161 | The board '{}' has at most {} banks, the last one fixed, so a module goes in bank 0 to {}, not {}. Use a number in that range |
-| E0162 | The vector '{}' names '{}', and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only |
-| E0163 | The interrupt handler '{}' reaches '{}' ({}), and an interrupt between the five writes of a bank switch in main would break the switch. Select banks in main only |
+| E0162 | The vector '{}' names '{}', and {}. Select banks in main only |
+| E0163 | The interrupt handler '{}' reaches '{}' ({}), and {}. Select banks in main only |
 | E0164 | '{}' in an inline asm fn would end the function that calls it, since the code is copied there. Remove it: the code simply runs on after the copy |
 | E0165 | '{}' can reach its end without returning a value. Add a 'return' at the end |
 | E0166 | Only a function call can be used as a statement. Assign the value to a variable, or remove it |
@@ -565,8 +565,8 @@ message has one, follows the problem.
 | E0561 | Recursion is not allowed: {}. Use a loop instead, with an array as the stack if needed |
 | E0562 | The {} has no cartridges. Remove the build's "cartridge" |
 | E0564 | The {} has no board '{}'. Use one of: {} |
-| E0565 | The board '{}' has no option '{}'. Use one of: {} |
-| E0566 | The board has one mirroring, and the options name {}. Remove '{}' |
+| E0565 | The board '{}' has no option '{}'. Remove the build's "options" |
+| E0566 | The build chooses one {}, and its options name {}. Remove '{}' |
 | E0567 | The range ${}..=${} is outside memory ($0000-$FFFF). Use addresses in that range |
 | E0568 | The range starts at ${} and ends at ${}, before its start. Write the lower address first |
 | E0569 | A '{}' area is part of a cartridge board, which the {} does not have. Remove the range |
@@ -577,7 +577,7 @@ message has one, follows the problem.
 | E0574 | The board '{}' switches banks at {}, not at {}. Write '${}..=${} bank {}' |
 | E0575 | The board '{}' has one bank area, and the map already declares it as '{}'. Remove the range |
 | E0576 | The area '{}' is declared twice. Give each area its own name |
-| E0577 | The board '{}' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy |
+| E0577 | The board '{}' {}. {} |
 | E0578 | A chr area lies in the PPU's pattern tables, $0000-$1FFF; {} does not. Use addresses in that range |
 | E0579 | The board '{}' has one CHR ROM, and the map already declares it as '{}'. Remove the range, or join the two |
 | E0580 | The area '{}' is declared twice. Give each area its own name |
@@ -720,9 +720,9 @@ message has one, follows the problem.
 | E0724 | 'export {}' takes the entries and their addresses from {}, so the export line names nothing else. Remove the second '{}' |
 | E0725 | {} does not fit in {} ({} to {}), the type of the constant '{}' in it, which sets the operation's type. Use a smaller value |
 | E0726 | {} does not fit in {} ({} to {}), the type of '{}', which it is combined with. Use a smaller value |
-| E0727 | The startup code sets the mirroring of the board '{}', which the build's options must name. Write "options": [ "vertical" ] or "options": [ "horizontal" ] |
+| E0727 | The board '{}' has no default {}, so the build's options name one: {}. Write {} |
 | E0728 | A cartridge has no disk to load an overlay from. Remove the range, and place modules in banks: "banks": { "{}": "${}..=${}" } and 'import m @ {}[0]' |
-| E0729 | A {} program is a cartridge image, so its build in grousy.json names the board. Add "cartridge": { "board": "{}", "options": [ "vertical" ] } to the build (boards: {}; mirroring: vertical or horizontal) |
+| E0729 | A {} program is a cartridge image, so its build in grousy.json names the board. Add {} to the build ({}) |
 | E0730 | Expected ',' or ']' after this element, found {}. Write ']' to end the list |
 | E0731 | '{}' (U+{}) cannot be in a name: names use A-Z, a-z, 0-9 and '_'. Write the name with these |
 | E0732 | '{}' is not declared. Add 'import {}' at the top of the file to use the module {} |
@@ -791,7 +791,7 @@ message has one, follows the problem.
 | E0795 | A build has no field '{}'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description' |
 | E0796 | The build '{}' has no 'target', and the project gives none at the top. Add "target" to the build or to the top of the project: one of {} |
 | E0797 | The build '{}' has no 'main', and the project gives none at the top. Add "main" to the build or to the top of the project: the program's main file, relative to the project file |
-| E0798 | A {} program is a cartridge image, so the build names its board. Add "cartridge": { "board": "{}", "options": [ "vertical" ] } (boards: {}; mirroring: vertical or horizontal) |
+| E0798 | A {} program is a cartridge image, so the build names its board. Add {} ({}) |
 | E0799 | The main file '{}' does not exist ({}). Give the main file's path relative to the project file's folder |
 | E0800 | Unknown variant '{}': no target has variants yet. Remove 'variant' |
 | E0801 | 'output' is the name of the build's files, without a folder or an extension, and '{}' is not. Write a name such as "game_cart" |
@@ -869,6 +869,19 @@ message has one, follows the problem.
 | E0878 | Unknown {}.routine '{}'. Use {} |
 | E0879 | 'plugin' names a DLL in the package's folder, and '{}' is not a DLL's file name. Write the file's name alone, such as "vic20.dll" |
 | E0881 | Unknown {} '{}'. Remove 'run.devices', or name the plug-in that provides it in 'plugin' |
+| E0882 | '{}' is not a board name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
+| E0883 | The board '{}' has no 'rom': the compiler has nowhere to put the program. Add "rom": [ "first..=last" ], the ROM the program fills |
+| E0884 | '{}' has no field '{}'. Use {} |
+| E0885 | '{}.banks' gives the bank window and the most banks an image may have. Add "area" and "max" |
+| E0886 | '{}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'. Remove "eachBank", or add "banks" |
+| E0887 | The board has two options named '{}', and a build names an option alone. Rename one of them |
+| E0888 | '{}.required' names the group '{}', which the board's options do not have. Remove it, or add the group to "options" |
+| E0889 | '{}.file' names a writer and its extension together, or neither for the platform's. Add the one that is missing |
+| E0890 | A build's map has no kind '{}'. Use {} |
+| E0891 | A fix is a sentence that starts with a verb such as Use, Remove or Write, and "{}" does not. Start the fix with one of the verbs of the guide's chapter on platform packages |
+| E0892 | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
+| E0893 | The board '{}' {}. {} |
+| E0894 | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

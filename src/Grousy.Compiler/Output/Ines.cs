@@ -32,15 +32,25 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     private int prgSize, prgFirst, bankCount;
 
     private Board Board => cartridge.Board;
+    /// <summary>
+    /// The board's registers are set one bit at a time (MMC1): its state at power-on is not known, so every bank ends with a
+    /// reset stub (<see cref="Board.BankTail"/>), and the startup code sets the mirroring. Interim, until the board's startup and
+    /// per-bank files (P1 item 12 (b)): a board whose every bank ends with bytes the compiler fills is MMC1.
+    /// </summary>
+    private bool SerialRegisters => Board.BankTail > 0;
+    /// <summary>The build's mirroring, from its options' writer settings (iNES: 1 vertical, 0 horizontal). Interim, until the board's startup file (P1 item 12 (b)).</summary>
+    private bool VerticalMirroring => cartridge.Settings.GetValueOrDefault("mirroring") == 1;
+    /// <summary>The board has CHR ROM: it takes a <c>chr</c> area.</summary>
+    private bool ChrRom => Board.Rules.ForbiddenKind("chr") is null;
     /// <summary>The fixed ROM, last in the image: the board's first code area ($C000-$FFFF).</summary>
     private AddressRange Fixed => Board.CodeAreas[0];
     /// <summary>The ROM's first address: the lowest of the board's code areas and bank window ($8000).</summary>
     private int RomFirst => Board.CodeAreas.Append(Board.BankArea ?? Fixed).Min(a => a.First);
 
-    /// <summary>Where the reset stub is in the fixed bank, on a board that needs one (<see cref="Board.SerialRegisters"/>).</summary>
+    /// <summary>Where the reset stub is in the fixed bank, on a board that needs one (<see cref="SerialRegisters"/>).</summary>
     private int StubAddress => Fixed.Last + 1 - Board.BankTail;
 
-    public override int Entry => Board.SerialRegisters ? stub.Address : base.Entry;
+    public override int Entry => SerialRegisters ? stub.Address : base.Entry;
     public override byte Padding => 0xFF;
     public override bool RamCleared => true;
     public override bool SetsIrqVector => vectors.Irq;
@@ -71,7 +81,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             new Instr(Stx, Absolute, new AddrOperand(PpuMask)),
             new Instr(Stx, Absolute, new AddrOperand(DmcFreq)),
         };
-        if (Board.SerialRegisters) items.AddRange(SetUpMmc1());
+        if (SerialRegisters) items.AddRange(SetUpMmc1());
         else if (Board.BankArea is not null)
         {
             items.Add(new Comment("bank 0"));
@@ -111,10 +121,10 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// </summary>
     private IEnumerable<AsmItem> SetUpMmc1()
     {
-        int control = Mmc1Setup | (cartridge.VerticalMirroring ? Mmc1Vertical : Mmc1Horizontal);
+        int control = Mmc1Setup | (VerticalMirroring ? Mmc1Vertical : Mmc1Horizontal);
         foreach (var (register, value, name, what) in new[]
         {
-            (Mmc1Control, control, "control", $"MMC1: the last bank fixed, 8 KB CHR, {(cartridge.VerticalMirroring ? "vertical" : "horizontal")} mirroring"),
+            (Mmc1Control, control, "control", $"MMC1: the last bank fixed, 8 KB CHR, {(VerticalMirroring ? "vertical" : "horizontal")} mirroring"),
             (Mmc1Chr, 0, "chr", "MMC1: CHR bank 0, the RAM on"),
             (Mmc1Prg, 0, "prg", "MMC1: bank 0, the RAM on"),
         })
@@ -160,7 +170,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// </summary>
     public override IEnumerable<AsmItem> AfterHalt()
     {
-        if (Board.SerialRegisters) yield break;
+        if (SerialRegisters) yield break;
         yield return new Comment("an interrupt vector the program does not set");
         yield return new LabelDef(rti);
         yield return new Instr(Rti);
@@ -178,7 +188,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// </summary>
     public override IEnumerable<AsmItem> AfterCode()
     {
-        if (Board.SerialRegisters)
+        if (SerialRegisters)
         {
             yield return new SectionStart("reset stub", StubAddress);
             yield return new LabelDef(stub);
@@ -189,7 +199,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             yield return new LabelDef(rti);
             yield return new Instr(Rti);
         }
-        var reset = Board.SerialRegisters ? stub : Start;
+        var reset = SerialRegisters ? stub : Start;
         foreach (var (vector, name, target, own) in new[] { (NmiVector, "nmi vector", rti, vectors.Nmi), (ResetVector, "reset vector", reset, false), (IrqVector, "irq vector", rti, vectors.Irq) })
         {
             if (own) continue;
@@ -232,7 +242,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             if (range.Overlaps(new AddressRange(ResetVector, ResetVector + 1)))
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} covers the reset vector (${ResetVector:X4}), which belongs to the startup code: reset sets up the machine and then calls main.", "Remove the data, and start the program in main", "E0113");
-            if (Board.SerialRegisters && new AddressRange(StubAddress, NmiVector - 1) is var stubRange && range.Overlaps(stubRange))
+            if (SerialRegisters && new AddressRange(StubAddress, NmiVector - 1) is var stubRange && range.Overlaps(stubRange))
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} covers the reset stub ({stubRange}), which the board '{Board.Name}' needs at the end of every bank.", "Move the data below it", "E0114");
             foreach (var (vector, what) in new[] { (NmiVector, "NMI"), (IrqVector, "IRQ") })
@@ -280,7 +290,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             foreach (var (unit, n) in units)
                 if (code.Overlays.TryGetValue(unit, out var bankSegments))
                     foreach (var (address, bytes) in bankSegments) bytes.CopyTo(prg, n * PrgBank + address - window.First);
-            if (Board.SerialRegisters)
+            if (SerialRegisters)
                 for (int n = 0; n < bankCount - 1; n++) WriteStub(prg, n * PrgBank);
         }
         else
@@ -291,11 +301,11 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             foreach (var (address, bytes) in rom) bytes.CopyTo(prg, address - prgFirst);
         }
         prgSize = prg.Length;
-        var chr = Board.ChrRom ? new byte[ChrBank] : [];
+        var chr = ChrRom ? new byte[ChrBank] : [];
         foreach (var g in plan.ChrGlobals) GrousyCompiler.ByteLayout(g, g.InitialBytes ?? new byte[g.Type.Size]).CopyTo(chr, g.Address);
         return Format.Write(new FileImage(prgFirst, prg, [], null)
         {
-            Settings = new Dictionary<string, int> { ["mapper"] = Board.Mapper, ["mirroring"] = cartridge.VerticalMirroring ? 1 : 0 },
+            Settings = cartridge.Settings,
             Parts = new Dictionary<string, byte[]> { ["chr"] = chr },
         });
     }
@@ -343,10 +353,10 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 
     public override IEnumerable<string> ReportLines(RamPlan plan)
     {
-        yield return $"Cartridge: {Board.Name} (mapper {Board.Mapper}), {(cartridge.VerticalMirroring ? "vertical" : "horizontal")} mirroring, " +
+        yield return $"Cartridge: {Board.Name} (mapper {cartridge.Settings.GetValueOrDefault("mapper")}), {(VerticalMirroring ? "vertical" : "horizontal")} mirroring, " +
             (Board.BankArea is null ? $"{prgSize / 1024} KB of PRG ROM at ${prgFirst:X4}-${Fixed.Last:X4}, "
                 : $"{prgSize / 1024} KB of PRG ROM in {GrousyCompiler.Plural(bankCount, "bank", "banks")} of {PrgBank / 1024} KB, the last fixed at {Fixed}, ") +
-            (Board.ChrRom ? $"{ChrBank / 1024} KB of CHR ROM" : "CHR RAM") +
+            (ChrRom ? $"{ChrBank / 1024} KB of CHR ROM" : "CHR RAM") +
             (Board.WorkRam is { } work ? $", {work.Size / 1024} KB of PRG RAM at {work}" : "") +
             (plan.CopiedSize > 0 ? $"; the startup code copies {GrousyCompiler.Plural(plan.CopiedSize, "byte", "bytes")} of initial values to RAM" : "");
     }

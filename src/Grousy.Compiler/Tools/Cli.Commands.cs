@@ -54,7 +54,7 @@ public static partial class Cli
                 return 1;
             }
             var platform = result.Platform;
-            string extension = result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension;
+            string extension = result.HaltAddress < 0 ? platform.BinaryExtension : result.FileExtension;
             // A build's files are in its folder, build/<name>/, named after its "output" or the main file (spec 12.4).
             outputPath ??= how.Build is { } build ? BuildFolderAsGiven(input, build) + Path.DirectorySeparatorChar + Path.GetFileName(build.OutputBase) + extension
                 : Path.ChangeExtension(input, extension);

@@ -840,7 +840,7 @@ public sealed class RepositoryWarningTests
                 string name = Path.GetFileNameWithoutExtension(file);
                 // A NES program names its board (spec 8.4).
                 // A board's own module (uxrom) is built for that board.
-                var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + name) == true) ?? platform.Boards.FirstOrDefault();
+                var board = platform.Boards.FirstOrDefault(b => b.BankModule == name) ?? platform.Boards.FirstOrDefault();
                 string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
                 var result = GrousyCompiler.Compile($"import {name}\nfn main() {{ }}\n", new() { Platform = platform, WarnLibrary = true, Build = TestTarget.Build("", platform, build) });
                 warnings.AddRange(result.Warnings.Where(w => w.Pos.File is not null).Select(Line));

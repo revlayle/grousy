@@ -46,7 +46,7 @@ public static partial class GrousyCompiler
 
         private OutputFormat? format, plainFormat;
         /// <summary>The program file's writer and the plain files' (overlays, a binary without main), from the plug-ins.</summary>
-        private OutputFormat Format => format ??= PluginLoader.Writer(platform, platform.Writer);
+        private OutputFormat Format => format ??= PluginLoader.Writer(platform, layout.Cartridge?.Board.Writer ?? platform.Writer);
         private OutputFormat PlainFormat => plainFormat ??= PluginLoader.Writer(platform, platform.PlainWriter);
 
         private RegisterUse? use;
@@ -73,6 +73,7 @@ public static partial class GrousyCompiler
                 Segments = code.Segments,
                 LoadAddress = file.LoadAddress,
                 Platform = platform,
+                FileExtension = layout.Cartridge?.Board.FileExtension ?? platform.FileExtension,
                 Entry = Output.Entry,
                 HaltAddress = halt.Address,
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),

@@ -63,7 +63,7 @@ internal static partial class PlatformFile
         return all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " or " + all[^1];
     }
 
-    private sealed class Reader(string folder, ErrorList errors, PackageSource source, bool anyFolder)
+    private sealed partial class Reader(string folder, ErrorList errors, PackageSource source, bool anyFolder)
     {
         private readonly Dictionary<string, (int First, int Last)[]> _memory = [];
 
@@ -105,7 +105,7 @@ internal static partial class PlatformFile
             var encoding = v.TryGetValue("encoding", out var e) ? Try(() => Choice("encoding", e, CharEncoding.ByName)) : null;
             var (format, extension) = Field("file", f => File("file", f));
             var (plain, plainExtension) = v.TryGetValue("plain", out var p) ? Try(() => File("plain", p)) : (format, extension);
-            var boards = v.TryGetValue("boards", out var b) ? Try(() => Boards(b)) : [];
+            var boards = v.TryGetValue("boards", out var b) ? Boards(b) : [];
             bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
             var formats = LabelFormats();
             var labels = Field("labels", l => Choice("labels", l, formats));
@@ -292,12 +292,6 @@ internal static partial class PlatformFile
                 throw new CompileError(value.Pos, $"'plugin' names a DLL in the package's folder, and '{name}' is not a DLL's file name.", "Write the file's name alone, such as \"vic20.dll\"", "E0879");
             // Whether the file is there is found when it loads (E0876): a package's folder is read and checked before its DLL is built.
             return new PluginName("plugin", Path.Combine(folder, name), value.Pos);
-        }
-
-        private static IReadOnlyList<Board> Boards(JsonValue value)
-        {
-            Expect("boards", value, JsonKind.Array, "a list of board names");
-            return [.. value.Items.Select(item => Choice("board", item, Board.ByName))];
         }
 
         private static RunSection Run(JsonValue value)

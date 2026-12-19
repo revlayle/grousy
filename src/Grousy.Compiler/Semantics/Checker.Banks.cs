@@ -24,14 +24,20 @@ internal sealed partial class Checker
         return (int)bank;
     }
 
-    /// <summary>A board's library module (nes/uxrom) selects banks on that board only, so importing another board's is an error.</summary>
+    /// <summary>
+    /// A board's library module (uxrom) selects banks on that board only, so importing another board's is an error; and a
+    /// library module the build's board forbids (its <c>rules.forbid</c>) is one.
+    /// </summary>
     private void CheckBoardModules(List<Module> modules)
     {
         var board = _layout.Cartridge?.Board;
+        foreach (var importer in modules)
+            foreach (var import in importer.Syntax.Imports.Where(i => importer.Imports.GetValueOrDefault(i.Name)?.IsLibrary == true))
+                if (board?.Rules.ForbiddenImport(import.Name) is { } forbidden)
+                    Recover(() => throw new CompileError(import, $"The board '{board.Name}' {forbidden.Reason}.", forbidden.Fix, "E0893"));
         foreach (var other in _platform.Boards.Where(b => b.BankModule is not null && b != board))
         {
-            string module = other.BankModule!;
-            string name = module[(module.LastIndexOf('/') + 1)..];
+            string name = other.BankModule!;
             foreach (var importer in modules)
                 foreach (var import in importer.Syntax.Imports.Where(i => i.Name == name && importer.Imports.GetValueOrDefault(name)?.IsLibrary == true))
                     Recover(() => throw new CompileError(import,
@@ -41,14 +47,13 @@ internal sealed partial class Checker
     }
 
     /// <summary>
-    /// On a board with <see cref="Board.SerialRegisters"/> (MMC1), no interrupt handler may reach the function that
+    /// On a board with <see cref="BoardRules.SelectOnlyInMain"/> (MMC1), no interrupt handler may reach the function that
     /// selects banks: an interrupt between its writes in main would break them (spec 12.2). The handlers are
     /// the interrupt roots (spec 8.1) and the asm fns the vectors name.
     /// </summary>
     private void CheckBankSelection(List<Module> modules, List<FunctionSymbol> reachable)
     {
-        if (_layout.Cartridge?.Board is not { SerialRegisters: true, BankModule: { } path }) return;
-        string name = path[(path.LastIndexOf('/') + 1)..];
+        if (_layout.Cartridge?.Board is not { Rules.SelectOnlyInMain: { } reason, BankModule: { } name }) return;
         if (modules.Find(m => m.Name == name)?.Scope.GetValueOrDefault("select") is not FunctionSymbol select) return;
         var vectors = _globals.Where(g => g.IsData && g.FixedAddress is int at && at + g.Type.Size > InterruptVectors).ToList();
         var handlers = reachable.Where(f => f.IsInterrupt && !f.IsPart).Concat(vectors.SelectMany(g => g.FunctionAddresses)).Distinct();
@@ -61,10 +66,10 @@ internal sealed partial class Checker
                 var vector = vectors.First(g => g.FunctionAddresses.Contains(select));
                 string declared = vector.Name[(vector.Name.LastIndexOf('.') + 1)..];
                 throw new CompileError(vector.Pos,
-                    $"The vector '{declared}' names '{select.Name}', " + "and an interrupt between the five writes of a bank switch in main would break the switch.", "Select banks in main only", "E0162");
+                    $"The vector '{declared}' names '{select.Name}', and {reason}.", "Select banks in main only", "E0162");
             }
             throw new CompileError(handler.Pos,
-                $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), " + "and an interrupt between the five writes of a bank switch in main would break the switch.", "Select banks in main only", "E0163");
+                $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), and {reason}.", "Select banks in main only", "E0163");
         }
     }
 

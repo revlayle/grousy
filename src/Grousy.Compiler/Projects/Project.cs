@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler.Projects;
@@ -283,7 +284,7 @@ internal sealed partial class Project
             if (cartridgeLine is null && cartridge is null && platform.CartridgeRequired)
                 errors.Add(new CompileError(namePos,
                     $"A {platform.Title} program is a cartridge image, so the build names its board.",
-                    $"Add \"cartridge\": {{ \"board\": \"{platform.Boards[0].Name}\", \"options\": [ \"vertical\" ] }} (boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}; mirroring: vertical or horizontal)", "E0798"));
+                    $"Add {MemoryLayout.CartridgeExample(platform)} ({MemoryLayout.CartridgeChoices(platform)})", "E0798"));
             if (errors.Count > before || main is null) return null;
             return new ProjectBuild
             {

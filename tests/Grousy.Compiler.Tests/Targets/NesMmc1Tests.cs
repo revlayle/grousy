@@ -647,7 +647,7 @@ public class NesMmc1Tests : TempFolderTest
     // ---------- Errors ----------
 
     [Theory]
-    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The startup code sets the mirroring of the board 'mmc1', which the build's options must name. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The board 'mmc1' has no default mirroring, so the build's options name one: vertical or horizontal. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "battery" ] } }""", "The board 'mmc1' has no option 'battery'. Use one of: vertical, horizontal", 1, 48)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'mmc1' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 94)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFEF" } } }""", "The board 'mmc1' switches banks at $8000-$BFFF, not at $8000-$BFEF. Write '$8000..=$BFFF bank levels'", 1, 97)]

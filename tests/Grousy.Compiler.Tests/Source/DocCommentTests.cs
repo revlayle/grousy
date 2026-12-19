@@ -319,7 +319,7 @@ public sealed class DocCommentTests
             foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(platform.Folder, "*.grousy")))
             {
                 string moduleName = Path.GetFileNameWithoutExtension(file);
-                var board = platform.Boards.FirstOrDefault(b => b.BankModule?.EndsWith("/" + moduleName) == true) ?? platform.Boards.FirstOrDefault();
+                var board = platform.Boards.FirstOrDefault(b => b.BankModule == moduleName) ?? platform.Boards.FirstOrDefault();
                 string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
                 var result = GrousyCompiler.Check($"import {moduleName}\nfn main() {{ }}\n", new() { Platform = platform, Build = TestTarget.Build("", platform, build) });
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));

@@ -1,0 +1,238 @@
+using Grousy.Compiler.Semantics;
+using Grousy.Compiler.Syntax;
+
+namespace Grousy.Compiler.Projects;
+
+/// <summary>
+/// <c>platform.json</c>'s <c>boards</c> (decision 2026-12-15, "boards in platform.json"): an object from each board's
+/// name to the board, the default first.
+/// </summary>
+internal static partial class PlatformFile
+{
+    private static readonly string[] BoardFields = ["title", "rom", "banks", "ram", "module", "options", "required", "eachBank", "file", "rules"];
+
+    private sealed partial class Reader
+    {
+        /// <summary>The boards; a board with an error is left out, and its errors are reported.</summary>
+        private IReadOnlyList<Board> Boards(JsonValue value)
+        {
+            if (value.Kind != JsonKind.Object)
+            {
+                Try(() => Expect("boards", value, JsonKind.Object, "an object from each board's name to the board"));
+                return [];
+            }
+            var boards = new List<Board>();
+            foreach (var (name, _, item) in value.Fields)
+                if (Try(() => Board(name, item)) is { } board) boards.Add(board);
+            return boards;
+        }
+
+        private static AddressRange BoardRange(JsonValue value)
+        {
+            var (first, last) = Range(value);
+            return new AddressRange(first, last);
+        }
+
+        private Board Board(string name, JsonValue value)
+        {
+            string at = $"boards.{name}";
+            Expect(at, value, JsonKind.Object, "an object with the board's fields");
+            if (!NamePattern().IsMatch(name))
+                throw new CompileError(value.Pos, $"'{name}' is not a board name.", "Use a lowercase letter, then lowercase letters, digits, '_' and '-'", "E0882");
+            var fields = new Dictionary<string, JsonValue>();
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (!BoardFields.Contains(field)) throw NoBoardField(at, pos, field, List(BoardFields));
+                fields[field] = item;
+            }
+            if (!fields.TryGetValue("rom", out var rom))
+                throw new CompileError(value.Pos, $"The board '{name}' has no 'rom': the compiler has nowhere to put the program.", "Add \"rom\": [ \"first..=last\" ], the ROM the program fills", "E0883");
+            Expect($"{at}.rom", rom, JsonKind.Array, "a list of ranges");
+            var (bankArea, maxBanks) = fields.TryGetValue("banks", out var banks) ? Banks(at, banks) : (null, 1);
+            int tail = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, bankArea) : 0;
+            var groups = fields.TryGetValue("options", out var options) ? Options(at, options) : [];
+            if (fields.TryGetValue("required", out var required)) groups = RequiredGroups(at, required, groups);
+            var (writer, extension, settings) = fields.TryGetValue("file", out var file) ? BoardFile(at, file) : (null, null, new Dictionary<string, int>());
+            return new Board
+            {
+                Name = name,
+                Title = fields.TryGetValue("title", out var title) ? String($"{at}.title", title) : null,
+                CodeAreas = [.. rom.Items.Select(BoardRange)],
+                BankArea = bankArea,
+                MaxBanks = maxBanks,
+                BankModule = fields.TryGetValue("module", out var module) ? String($"{at}.module", module) : null,
+                WorkRam = fields.TryGetValue("ram", out var ram) ? BoardRange(ram) : null,
+                Options = groups,
+                BankTail = tail,
+                Writer = writer, FileExtension = extension, FileSettings = settings,
+                Rules = fields.TryGetValue("rules", out var rules) ? Rules(at, rules) : new BoardRules(),
+            };
+        }
+
+        /// <summary>An unknown field in a board, or in one of its objects.</summary>
+        private static CompileError NoBoardField(string where, SourcePos pos, string name, string choices) =>
+            new(pos, $"'{where}' has no field '{name}'.", $"Use {choices}", "E0884");
+
+        /// <summary><c>banks</c>: the bank window (<c>area</c>) and the most banks an image may have (<c>max</c>), the fixed one included.</summary>
+        private static (AddressRange? Area, int Max) Banks(string at, JsonValue value)
+        {
+            Expect($"{at}.banks", value, JsonKind.Object, "an object with 'area' and 'max'");
+            AddressRange? area = null;
+            int max = 0;
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "area") area = BoardRange(item);
+                else if (field == "max") max = Number($"{at}.banks.max", item, 2, 256);
+                else throw NoBoardField($"{at}.banks", pos, field, "'area' or 'max'");
+            }
+            if (area is null || max == 0)
+                throw new CompileError(value.Pos, $"'{at}.banks' gives the bank window and the most banks an image may have.", "Add \"area\" and \"max\"", "E0885");
+            return (area, max);
+        }
+
+        /// <summary><c>eachBank</c>: the last bytes of every bank that the compiler fills (<c>last</c>, a count).</summary>
+        private static int EachBank(string at, JsonValue value, AddressRange? bankArea)
+        {
+            Expect($"{at}.eachBank", value, JsonKind.Object, "an object with 'last'");
+            int last = 0;
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "last") last = Number($"{at}.eachBank.last", item, 1, 255);
+                else throw NoBoardField($"{at}.eachBank", pos, field, "'last'");
+            }
+            if (bankArea is null)
+                throw new CompileError(value.Pos, $"'{at}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'.", "Remove \"eachBank\", or add \"banks\"", "E0886");
+            if (last == 0)
+                throw new CompileError(value.Pos, $"'{at}.eachBank' gives how many bytes at the end of every bank the compiler fills.", "Add \"last\": 16, or the board's count", "E0894");
+            return last;
+        }
+
+        /// <summary>
+        /// <c>options</c>: an object from each group to an object from each option's name to the option, whose
+        /// <c>settings</c> are the file writer's. Names are unique in a board, since a build lists names alone.
+        /// </summary>
+        private static List<BoardOptionGroup> Options(string at, JsonValue value)
+        {
+            Expect($"{at}.options", value, JsonKind.Object, "an object from each group to its options");
+            var groups = new List<BoardOptionGroup>();
+            var seen = new HashSet<string>();
+            foreach (var (group, _, options) in value.Fields)
+            {
+                Expect($"{at}.options.{group}", options, JsonKind.Object, "an object from each option's name to the option");
+                var list = new List<BoardOption>();
+                foreach (var (name, pos, option) in options.Fields)
+                {
+                    if (!seen.Add(name))
+                        throw new CompileError(pos, $"The board has two options named '{name}', and a build names an option alone.", "Rename one of them", "E0887");
+                    list.Add(Option($"{at}.options.{group}.{name}", name, group, option));
+                }
+                groups.Add(new BoardOptionGroup(group, list, Required: false));
+            }
+            return groups;
+        }
+
+        private static BoardOption Option(string at, string name, string group, JsonValue value)
+        {
+            Expect(at, value, JsonKind.Object, "an object with 'settings'");
+            var settings = new Dictionary<string, int>();
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "settings") settings = Settings($"{at}.settings", item);
+                else throw NoBoardField(at, pos, field, "'settings'");
+            }
+            return new BoardOption(name, group, settings);
+        }
+
+        /// <summary><c>required</c>: the groups a build must name an option of, since they have no default.</summary>
+        private static List<BoardOptionGroup> RequiredGroups(string at, JsonValue value, List<BoardOptionGroup> groups)
+        {
+            Expect($"{at}.required", value, JsonKind.Array, "a list of option groups");
+            foreach (var item in value.Items)
+            {
+                string name = String($"{at}.required", item);
+                int i = groups.FindIndex(g => g.Name == name);
+                if (i < 0)
+                    throw new CompileError(item.Pos, $"'{at}.required' names the group '{name}', which the board's options do not have.",
+                        groups.Count == 0 ? "Remove it, or add the group to \"options\"" : $"Use {List(groups.Select(g => g.Name))}", "E0888");
+                groups[i] = groups[i] with { Required = true };
+            }
+            return groups;
+        }
+
+        /// <summary>The board's <c>file</c>: its <c>writer</c> and <c>extension</c> when they are not the platform's, and the writer's <c>settings</c>.</summary>
+        private static (PluginName? Writer, string? Extension, Dictionary<string, int> Settings) BoardFile(string at, JsonValue value)
+        {
+            Expect($"{at}.file", value, JsonKind.Object, "an object with 'writer', 'extension' and 'settings'");
+            PluginName? writer = null;
+            string? extension = null;
+            var settings = new Dictionary<string, int>();
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "writer") writer = new PluginName($"{at}.file.writer", String($"{at}.file.writer", item), item.Pos);
+                else if (field == "extension") extension = String($"{at}.file.extension", item);
+                else if (field == "settings") settings = Settings($"{at}.file.settings", item);
+                else throw NoBoardField($"{at}.file", pos, field, "'writer', 'extension' or 'settings'");
+            }
+            if ((writer is null) != (extension is null))
+                throw new CompileError(value.Pos, $"'{at}.file' names a writer and its extension together, or neither for the platform's.", "Add the one that is missing", "E0889");
+            return (writer, extension, settings);
+        }
+
+        /// <summary>A file writer's settings: an object from each name to a whole number.</summary>
+        private static Dictionary<string, int> Settings(string at, JsonValue value)
+        {
+            Expect(at, value, JsonKind.Object, "an object from each setting to a number");
+            return value.Fields.ToDictionary(f => f.Name, f => Number($"{at}.{f.Name}", f.Value, 0, 0xFFFF));
+        }
+
+        /// <summary>
+        /// <c>rules</c>: <c>needsMain</c>; <c>selectOnlyInMain</c>, why an interrupt handler may not reach the board module's
+        /// <c>select</c>; and <c>forbid</c>, a list of map kinds and imports, each with the reason the message gives and its fix.
+        /// </summary>
+        private static BoardRules Rules(string at, JsonValue value)
+        {
+            Expect($"{at}.rules", value, JsonKind.Object, "an object with 'needsMain', 'selectOnlyInMain' or 'forbid'");
+            var rules = new BoardRules();
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "needsMain") rules = rules with { NeedsMain = Bool($"{at}.rules.needsMain", item) };
+                else if (field == "selectOnlyInMain") rules = rules with { SelectOnlyInMain = String($"{at}.rules.selectOnlyInMain", item) };
+                else if (field == "forbid")
+                {
+                    Expect($"{at}.rules.forbid", item, JsonKind.Array, "a list of objects with 'kind' or 'import', 'reason' and 'fix'");
+                    rules = rules with { Forbid = [.. item.Items.Select(f => Forbid($"{at}.rules.forbid", f))] };
+                }
+                else throw NoBoardField($"{at}.rules", pos, field, "'needsMain', 'selectOnlyInMain' or 'forbid'");
+            }
+            return rules;
+        }
+
+        private static BoardForbid Forbid(string at, JsonValue value)
+        {
+            Expect(at, value, JsonKind.Object, "an object with 'kind' or 'import', 'reason' and 'fix'");
+            string? kind = null, import = null, reason = null, fix = null;
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                switch (field)
+                {
+                    case "kind":
+                        kind = String($"{at}.kind", item);
+                        if (!MemoryMap.Fields.Contains(kind))
+                            throw new CompileError(item.Pos, $"A build's map has no kind '{kind}'.", $"Use {List(MemoryMap.Fields)}", "E0890");
+                        break;
+                    case "import": import = String($"{at}.import", item); break;
+                    case "reason": reason = String($"{at}.reason", item); break;
+                    case "fix":
+                        fix = String($"{at}.fix", item);
+                        if (!Tools.Diagnostic.StartsWithFixVerb(fix))
+                            throw new CompileError(item.Pos, $"A fix is a sentence that starts with a verb such as Use, Remove or Write, and \"{fix}\" does not.", "Start the fix with one of the verbs of the guide's chapter on platform packages", "E0891");
+                        break;
+                    default: throw NoBoardField(at, pos, field, "'kind', 'import', 'reason' or 'fix'");
+                }
+            }
+            if ((kind is null) == (import is null) || reason is null || fix is null)
+                throw new CompileError(value.Pos, $"Each entry of '{at}' names a map kind or an import, with the reason and the fix its message gives.", "Write { \"kind\": \"chr\", \"reason\": \"...\", \"fix\": \"...\" }", "E0892");
+            return new BoardForbid(kind, import, reason, fix);
+        }
+    }
+}
