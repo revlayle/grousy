@@ -5,7 +5,7 @@
 ## 2.1 Source text
 
 - Files are UTF-8 with the extension `.grousy`. Comments are `//` and `/* */`.
-- Doc comments are `///` lines directly before a declaration: a function, `const`, `var`, `data`, `struct`, a struct field, an `encoding`. `//!` lines before a file's first declaration (other than its `module` line and imports) describe the module. The text is Markdown, and the editor shows it when you hover over the name. In a function's comment, `@param name text` describes a parameter and `@returns text` the result; each tag starts a line and runs to the next tag. The compiler warns about a tag it does not know, an `@param` that names no parameter or names one twice, and `@returns` on a function that returns nothing. A `///` that documents nothing, or after code on its line, is a plain comment.
+- Doc comments are `///` lines directly before a declaration: a function, `const`, `var`, `data`, `struct`, a struct field, an `encoding`. `//!` lines before a file's first declaration describe the module. The `module` line and imports do not count as declarations here. The text is Markdown, and the editor shows it when you hover over the name. In a function's comment, `@param name text` describes a parameter and `@returns text` describes the result. Each tag starts a line and continues to the next tag. The compiler warns about these mistakes: a tag that it does not know, an `@param` that names no parameter or names one twice, and `@returns` on a function that returns nothing. A `///` that documents nothing, or that follows code on its line, is a plain comment.
 
 ```
 //! Text in memory. Texts are a pointer plus a length.
@@ -16,8 +16,8 @@
 fn dec8z(dst: ptr u8, value: u8, width: u8) { ... }
 ```
 
-- A statement ends at a newline; `;` is optional. A newline inside `( )` or `[ ]` does not end a statement, so argument lists and tables can span lines. A line that ends with a binary operator continues on the next one, so split a long condition after `&&` or `||`, not before.
-- Indentation has no meaning. A block's `{` may go on the same line as its header or on the next line, so both brace styles work:
+- A statement ends at a newline. `;` is optional. A newline inside `( )` or `[ ]` does not end a statement, so argument lists and tables can continue over several lines. A line that ends with a binary operator continues on the next line. Thus, split a long condition after `&&` or `||`, not before.
+- Indentation has no meaning. A block's `{` can go on the same line as its header or on the next line, so both brace styles work:
 
 ```
 fn main() {
@@ -38,18 +38,18 @@ fn main()
 | Type | Size | Notes |
 |---|---|---|
 | `u8`, `i8` | 1 | The default numeric types |
-| `u16`, `i16` | 2 | Little endian; `.lo` and `.hi` give the bytes |
+| `u16`, `i16` | 2 | Little endian. `.lo` and `.hi` give the bytes |
 | `bool` | 1 | Can also live in a CPU flag ([2.8](#28-flags-as-values)) |
 | `ptr T` | 2 | Pointer to `T` |
 | `[T; N]` | | Array, up to 256 elements |
 
-Compile-time code has two more types, `int` and `real`, which never reach the 6502 ([4. Compile-time code](04-compile-time.md)). Larger numbers and floats are library structs: `wide.U32`, `float.F32` ([5. Standard library](05-library.md)).
+Compile-time code has two more types, `int` and `real`, which never get to the 6502 ([4. Compile-time code](04-compile-time.md)). Larger numbers and floats are library structs: `wide.U32`, `float.F32` ([5. Standard library](05-library.md)).
 
 - All arithmetic **wraps**, and there is no integer promotion: `u8 + u8` is a `u8` ([10.1](10-behavior.md#101-everything-wraps)).
-- `u8` mixed with `u16` widens to `u16`. Narrowing needs `as`: `x = big as u8` keeps the low byte.
-- Mixing signed and unsigned is an error; cast one side.
-- A `bool` is not a number: `b as u8` gives 0 or 1, and a literal is written as the number (`1`, not `true`). A number is not a `bool` either: an `if` or `while` condition must be a `bool`, and `u8 as bool` is an error. Write the compare, `if x != 0`, which costs the same as a C-style test (`lda x` / `beq skip`). For signed types `x > 0` is not the same test, since a negative `x` is not zero.
-- Constants follow their own rules: they are exact, and they take a type only where they are used ([2.4](#24-constants)).
+- A `u8` mixed with a `u16` widens to `u16`. To make a value narrower, use `as`: `x = big as u8` keeps the low byte.
+- Mixing signed and unsigned is an error. Cast one side.
+- A `bool` is not a number. `b as u8` gives 0 or 1, and you write a literal as the number (`1`, not `true`). A number is also not a `bool`. An `if` or `while` condition must be a `bool`, and `u8 as bool` is an error. Write the compare, `if x != 0`. It costs the same as a C-style test (`lda x` / `beq skip`). For signed types, `x > 0` is not the same test, because a negative `x` is not zero.
+- Constants have their own rules. They are exact, and they get a type only where you use them ([2.4](#24-constants)).
 - `*`, `/` and `%` work only on constants (`const SIZE = 40 * 25`). At runtime, use shifts or the `math` library:
 
 ```
@@ -68,10 +68,10 @@ fn main() {
 ```
 
 - Shifts need a constant count. `>>` on a signed value keeps the sign and rounds down (`-3 >> 1` is `-2`).
-- Literals: `200`, `$C000`, `0b1010_0101`, `'A'`, `"TEXT"`, `true`. A literal takes its type from where it is used, and one that does not fit is an error. Real numbers (`1.5`, `2e3`) exist only in compile-time code.
-- Strings and characters are in the target's encoding by default: PETSCII on the C64, ATASCII on the Atari, `apple2` (ASCII with bit 7 set) on the Apple II; the NES has none, so a NES program declares one ([2.12](#212-encodings)). A prefix picks another encoding: `screen"HELLO"` gives C64 screen codes for writing straight to screen memory, `petscii_mixed"Hello"` the lower-case set, `atari_screen"HELLO"` the Atari's screen codes. Strings have no terminator unless you write one (`"HI\0"`).
+- Literals: `200`, `$C000`, `0b1010_0101`, `'A'`, `"TEXT"`, `true`. A literal gets its type from where you use it. A literal that does not fit is an error. Real numbers (`1.5`, `2e3`) exist only in compile-time code.
+- By default, strings and characters are in the target's encoding: PETSCII on the C64, ATASCII on the Atari, and `apple2` (ASCII with bit 7 set) on the Apple II. The NES has no default, so a NES program declares an encoding ([2.12](#212-encodings)). A prefix selects a different encoding. `screen"HELLO"` gives C64 screen codes, to write directly to screen memory. `petscii_mixed"Hello"` gives the lower-case set, and `atari_screen"HELLO"` gives the Atari's screen codes. Strings have no terminator unless you write one (`"HI\0"`).
 
-**Operator precedence**, tightest first; operators of one level group left to right:
+**Operator precedence**, tightest first. Operators of one level group from left to right:
 
 | Level | Operators |
 |---|---|
@@ -87,10 +87,11 @@ fn main() {
 | 10 | `&&` |
 | 11 | `\|\|` |
 
-- **Unlike C,** `&`, `^` and `|` bind tighter than the compares, so `flags & 4 != 0` means `(flags & 4) != 0`, as you would want.
+- **Unlike C,** `&`, `^` and `|` bind tighter than the compares. Thus `flags & 4 != 0` means `(flags & 4) != 0`, which is what you want.
 - **As in C,** shifts bind looser than `+`: `w << 5 + 3` is `w << 8`. Write `(w << 5) + 3`.
-- `as` binds tighter than unary `-`: `-x as i16` is `-(x as i16)`, which differs from `(-x) as i16` when `x` is -128.
-- Compares do not chain: `a < b < c` is an error; write `a < b && b < c`. Assignment (`=`, `+=`, `-=`, `&=`, `|=`, `^=`, `<<=`, `>>=`) is a statement, not an expression, and there is no `++` or `--`: write `x += 1`.
+- `as` binds tighter than unary `-`. `-x as i16` is `-(x as i16)`, which is different from `(-x) as i16` when `x` is -128.
+- Compares do not chain. `a < b < c` is an error. Write `a < b && b < c`.
+- Assignment (`=`, `+=`, `-=`, `&=`, `|=`, `^=`, `<<=`, `>>=`) is a statement, not an expression. There is no `++` or `--`. Write `x += 1`.
 
 ## 2.3 Declarations
 
@@ -107,14 +108,14 @@ data msg = screen"GAME OVER"       // read-only bytes in the program
 data ship = include_bytes("ship.bin")
 ```
 
-- `@` only ever means "located at": an address, `zp`, `align(n)`, or a named region ([3.2](03-memory.md#32-a-builds-memory-map)).
-- `@ align(n)`, with `n` a power of two from 2 to 32768, places a global `var` or `data` where the compiler would, but aligned: 256 for a page-sized buffer, so no indexed read crosses a page, 64 bytes for C64 sprite data, 2 KB for a character set. It costs no code; the padding before it shows in the report ([10.16](10-behavior.md#1016-alignment-leaves-padding)).
-- Locals (other than arrays) need an initial value: their memory is shared with other functions, so it holds leftovers on entry.
-- Volatile memory (I/O, `volatile` variables, anything shared with an interrupt, anything through a pointer) is read and written exactly as written; ordinary memory may be kept in registers by the optimizer ([10.13](10-behavior.md#1013-a-fixed-address-is-ordinary-memory-unless-it-is-io)).
+- `@` always means "located at": an address, `zp`, `align(n)`, or a named region ([3.2](03-memory.md#32-a-builds-memory-map)).
+- `@ align(n)` puts a global `var` or `data` where the compiler would put it, but aligned. `n` is a power of two from 2 to 32768. Use 256 for a page-sized buffer, so that no indexed read crosses a page. Use 64 bytes for C64 sprite data and 2 KB for a character set. Alignment costs no code. The report shows the padding before the item ([10.16](10-behavior.md#1016-alignment-leaves-padding)).
+- Locals (other than arrays) need an initial value. Their memory is shared with other functions, so it holds old values when the function starts.
+- The compiler reads and writes volatile memory exactly as the source says. Volatile memory is I/O, `volatile` variables, all memory shared with an interrupt, and all memory accessed through a pointer. The optimizer can keep ordinary memory in registers ([10.13](10-behavior.md#1013-a-fixed-address-is-ordinary-memory-unless-it-is-io)).
 
 ## 2.4 Constants
 
-A `const` is a number the compiler knows. It takes no memory and has no code of its own: wherever it is used, the compiler puts the number in, as if you had written it there. A `const` may also be declared inside a function; it is visible to the end of its block.
+A `const` is a number that the compiler knows. It takes no memory and has no code of its own. Where you use it, the compiler puts the number in, as if you wrote the number there. You can also declare a `const` inside a function. It is visible to the end of its block.
 
 ```
 const SCREEN = $0400            // no type: a plain number
@@ -124,28 +125,28 @@ const SECS: u8 = 400 / 50       // 8, though 400 does not fit in u8
 const AREA = BOX * 30           // 390, a plain number
 ```
 
-**Between constants, arithmetic is exact.** Literals and constants are computed at compile time as whole numbers of any size, with no wrapping, whatever types the parts have. Only the final value is checked, where it is used:
+**Between constants, arithmetic is exact.** The compiler calculates literals and constants at compile time as whole numbers of any size, with no wrapping, whatever types the parts have. It checks only the final value, where you use it:
 
-- `const B: u8 = BOX + 250` is an error: 263 does not fit in `u8`. Write `(BOX + 250) as u8` to keep the low byte on purpose.
-- `*`, `/` and `%` are allowed here, since the compiler does the work.
-- A constant built from typed constants is a plain number unless you write a type: `AREA` above is 390, not a `u8`.
+- `const B: u8 = BOX + 250` is an error, because 263 does not fit in `u8`. To keep the low byte on purpose, write `(BOX + 250) as u8`.
+- `*`, `/` and `%` are allowed here, because the compiler does the work.
+- A constant made from typed constants is a plain number unless you write a type. `AREA` above is 390, not a `u8`.
 
 **A constant gets a runtime type only where code needs one:**
 
-1. **From where it goes**: a variable, an argument, an array element, a pointer. The value must fit there: `var s: u16 = AREA`, `p = SCREEN + 40` (no `as` needed for a pointer), `var t: i8 = BOX` (13 fits in `i8`).
-2. **From the operand next to it**: with `x: u8`, `x + 3` is a `u8` addition, and `x + AREA` is an error because 390 does not fit in `u8`. With `w: u16`, `w + AREA` adds 390.
-3. **With nothing to go by** (`var v = AREA`, a `for` bound): the smallest type that holds it, as for a literal: `u8` for 0 to 255, `u16` up to 65535, `i8` or `i16` for negative values. So `var v = AREA` is a `u16`.
+1. **From its destination**: a variable, an argument, an array element, a pointer. The value must fit there: `var s: u16 = AREA`, `p = SCREEN + 40` (a pointer needs no `as`), `var t: i8 = BOX` (13 fits in `i8`).
+2. **From the operand next to it**: with `x: u8`, `x + 3` is a `u8` addition. `x + AREA` is an error, because 390 does not fit in `u8`. With `w: u16`, `w + AREA` adds 390.
+3. **When nothing gives a type** (`var v = AREA`, a `for` bound): the smallest type that holds it, as for a literal. This is `u8` for 0 to 255, `u16` up to 65535, and `i8` or `i16` for negative values. Thus `var v = AREA` is a `u16`.
 
-**What a written type adds.** `const BOX: u8 = 13` is checked to fit in `u8` where it is declared, and then counts as a `u8` wherever a variable's type would matter:
+**What a written type adds.** The compiler checks `const BOX: u8 = 13` at its declaration, to make sure that the value fits in `u8`. After that, the constant counts as a `u8` in all places where a variable's type has an effect:
 
-- next to a runtime value, it takes part in choosing the operation's type: `x + BIG` with `x: u8` and `const BIG: u16 = 200` is a 16-bit addition, where `x + 200` would be an 8-bit one,
-- signed and unsigned do not mix: with `const N: i8 = 5`, `x + N` is an error for `x: u8`, as with a variable,
-- with nothing to go by, it is its type: `var v = BOX` is a `u8`, and an `i8` constant as a `for` bound makes an `i8` counter.
-- **an address you add a variable to is best declared as a pointer**: with `const SCREEN: ptr u8 = $0400`, `SCREEN + col` (`col: u8`) is a pointer to that byte of the screen. With `const SCREEN = $0400`, the constant takes `col`'s type, and 1024 does not fit in a `u8`. `SCREEN + 40`, with a constant offset, works either way.
+- Next to a runtime value, it helps to select the operation's type. With `x: u8` and `const BIG: u16 = 200`, `x + BIG` is a 16-bit addition. `x + 200` is an 8-bit addition.
+- Signed and unsigned do not mix. With `const N: i8 = 5`, `x + N` is an error for `x: u8`, as with a variable.
+- When nothing gives a type, the constant has its written type. `var v = BOX` is a `u8`, and an `i8` constant as a `for` bound makes an `i8` counter.
+- **Declare an address as a pointer when you add a variable to it.** With `const SCREEN: ptr u8 = $0400`, `SCREEN + col` (`col: u8`) is a pointer to that byte of the screen. With `const SCREEN = $0400`, the constant gets the type of `col`, and 1024 does not fit in a `u8`. `SCREEN + 40`, with a constant offset, works in both cases.
 
-A written type never cuts a constant down. Next to a wider value, the operation is wide, and the constant is computed at that width.
+A written type never makes a constant smaller. Next to a wider value, the operation is wide, and the compiler calculates the constant at that width.
 
-**`~` and negative values take the width they are used at.** `~$0F` is "all bits except the low four", as wide as needed: `x & ~$0F` on a `u8` is `and #$F0`, and `w & ~$0F` on a `u16` clears the low four bits of both bytes. A typed constant behaves the same way, and a compound assignment is the operation it stands for:
+**`~` and negative values get the width at which you use them.** `~$0F` means "all bits except the low four", as wide as necessary. `x & ~$0F` on a `u8` is `and #$F0`, and `w & ~$0F` on a `u16` clears the low four bits of both bytes. A typed constant does the same. A compound assignment is the same as the operation that it is short for:
 
 ```
 const M: u8 = $0F
@@ -159,15 +160,15 @@ fn main() {
 }
 ```
 
-The last line is the one place where a constant and a variable of the same type differ: a runtime `~` works on its operand's 8 bits and then widens. To clear bits of a `u16` with a variable mask, widen the mask first: `w & ~(m as u16)`.
+The last line is the only place where a constant and a variable of the same type are different. A runtime `~` works on the 8 bits of its operand, and then widens the result. To clear bits of a `u16` with a variable mask, widen the mask first: `w & ~(m as u16)`.
 
-A constant may also hold a real number (`const SCALE = 1.5`, `const K = PI / 128`), with no type written, for use in compile-time code only. A constant never holds an array: a table the program reads is `data`.
+A constant can also hold a real number (`const SCALE = 1.5`, `const K = PI / 128`), with no written type. You can use it only in compile-time code. A constant never holds an array. A table that the program reads is `data`.
 
 ## 2.5 Arrays, structs and pointers
 
-**Arrays** are indexed with a `u8`, which compiles to `abs,X` or `abs,Y`. An array of 16-bit values is stored as two tables, low bytes and high bytes, so `a[i]` stays one `lda a_lo,x` / `lda a_hi,x`. Write `linear var` for the usual interleaved layout when hardware or assembly needs it. An index is not checked ([10.2](10-behavior.md#102-indexes-are-not-checked)).
+**Arrays** take a `u8` index, which compiles to `abs,X` or `abs,Y`. The compiler keeps an array of 16-bit values as two tables, one of low bytes and one of high bytes. Thus `a[i]` stays one `lda a_lo,x` / `lda a_hi,x`. Write `linear var` for the usual interleaved layout when hardware or assembly needs it. The compiler does not check an index ([10.2](10-behavior.md#102-indexes-are-not-checked)).
 
-**Structs** describe a memory layout and are always used in place. They are never copied, passed or compared: pass a pointer or an index instead.
+**Structs** describe a memory layout, and the program always uses them in place. Structs are never copied, passed or compared. Pass a pointer or an index instead.
 
 ```
 struct Vic {
@@ -186,7 +187,7 @@ var e: ptr Enemy @ zp
 e.hp -= 1                          // ldy #2 / lda (e),y / sec / sbc #1 / sta (e),y
 ```
 
-**Nested structs, padding and array fields.** A field may be another struct, an array, or `_`, which takes space but has no name. The compiler adds the offsets at compile time, so nesting costs nothing:
+**Nested structs, padding and array fields.** A field can be another struct, an array, or `_`. A `_` field takes space but has no name. The compiler adds the offsets at compile time, so nesting costs nothing:
 
 ```
 struct Point { x: u8, y: u8 }
@@ -197,19 +198,19 @@ boss.pos.y = 5                     // sta boss+1
 boss.name[j] = 1                   // ldx j / sta boss+3,x
 ```
 
-A field with `@` gives its own offset, which leaves gaps for unused hardware registers, as in `Vic` above; fields may not overlap. A struct may hold a pointer to its own type (`next: ptr Enemy`), not itself.
+A field with `@` gives its own offset. This leaves gaps for unused hardware registers, as in `Vic` above. Fields cannot overlap. A struct can hold a pointer to its own type (`next: ptr Enemy`), but not itself.
 
-**Arrays of structs** have three layouts. Choose by how the array is used:
+**Arrays of structs** have three layouts. Choose one by how the program uses the array:
 
 | Declaration | Layout | `list[i].field` |
 |---|---|---|
-| `var enemies: [Enemy; 16]` | One table per byte of the record (the default) | `ldx i` / `lda enemies_pos_x,x`: the fastest. `addr(enemies)` is an error, and an array field takes only a constant index |
-| `linear var shots: [Enemy; 16]` | Whole records one after another, so a `ptr Enemy` can step through them | The index is shifted, so a variable index needs a record size of 1, 2, 4 or 8 (pad with `_`) and the whole array at most 256 bytes |
-| `indexed var boxes: [Box; 20]` | As `linear`, with a table of record offsets | `ldx i` / `ldy boxes.offsets,x` / `lda boxes+2,y`, for any record size: one byte of table per element |
+| `var enemies: [Enemy; 16]` | One table for each byte of the record (the default) | `ldx i` / `lda enemies_pos_x,x`: the fastest. `addr(enemies)` is an error, and an array field takes only a constant index |
+| `linear var shots: [Enemy; 16]` | Whole records one after another, so a `ptr Enemy` can step through them | The compiler shifts the index. Thus a variable index needs a record size of 1, 2, 4 or 8 (pad with `_`), and the whole array must be at most 256 bytes |
+| `indexed var boxes: [Box; 20]` | As `linear`, with a table of record offsets | `ldx i` / `ldy boxes.offsets,x` / `lda boxes+2,y`, for any record size. The table takes one byte for each element |
 
-Use the default unless hardware, assembly or a pointer needs whole records. A `linear` array of any size still works through a pointer and with constant indexes; a variable index that cannot work is an error that says what to change.
+Use the default unless hardware, assembly or a pointer needs whole records. A `linear` array of any size still works through a pointer and with constant indexes. When a variable index cannot work, the compiler gives an error that says what to change.
 
-**Struct literals** give a global struct, a global array of structs or `data` its initial bytes: the struct's name, then `field = value` for the fields to set; the others are 0. The tables are built at compile time in the array's layout, so a list of records costs the same as parallel arrays. `[T; _]` takes the length from the list, and `[u8; _]` from a string (`var text: [u8; _] = screen"GALAXY 00\0"` has 10 bytes). In code, assign the fields one by one.
+**Struct literals** give the initial bytes of a global struct, a global array of structs, or `data`. Write the struct's name, then `field = value` for each field to set. The other fields are 0. The compiler makes the tables at compile time in the array's layout, so a list of records costs the same as parallel arrays. `[T; _]` gets the length from the list, and `[u8; _]` gets it from a string. For example, `var text: [u8; _] = screen"GALAXY 00\0"` has 10 bytes. In code, assign the fields one at a time.
 
 ```
 struct Line { row: u8, col: u8, text: ptr u8 }
@@ -220,7 +221,7 @@ data lines: [Line; _] = [
 ]
 ```
 
-**Pointers**: `addr(x)` gives a pointer to a variable, array or field; `p[i]` reads through it with `(zp),Y` (there is no `*p`, write `p[0]`). Arithmetic is in bytes: `p + sizeof(Enemy)` steps one record. Any pointer converts to any other pointer type with `as`, at no cost. A pointer becomes a `u16` by itself where a `u16` is expected (`var a: u16 = addr(map)`, an argument, a `[u16; n]` table), but not inside an operator: write `p as u16 == w`. A `u16` variable needs `as` to become a pointer (`w as ptr u8`); a number or constant does not. Pointers that are dereferenced are placed in zero page automatically.
+**Pointers.** `addr(x)` gives a pointer to a variable, array or field. `p[i]` reads through the pointer with `(zp),Y`. There is no `*p`. Write `p[0]`. Pointer arithmetic is in bytes: `p + sizeof(Enemy)` moves one record. `as` converts any pointer to any other pointer type, at no cost. A pointer becomes a `u16` automatically where a `u16` is expected: `var a: u16 = addr(map)`, an argument, a `[u16; n]` table. This does not occur inside an operator, so write `p as u16 == w`. A `u16` variable needs `as` to become a pointer (`w as ptr u8`). A number or constant does not. The compiler automatically puts pointers that the program dereferences in zero page.
 
 ## 2.6 Control flow
 
@@ -253,11 +254,11 @@ indexed match op & 3 {             // a jump table: the value is not checked
 }
 ```
 
-- `for` bounds are evaluated once, and the loop variable is read-only in the body. The compiler picks the loop shape (counting down with `dex` / `bne` when it can).
-- **A loop counts up unless it has a negative `step`.** The bounds never decide the direction, so `for i in 9..=0` is an error ("'9..=0' counts up, so it never runs. Write 'step -1' to count down"), as is an unsigned `n..0`, which can never run either. A loop whose variables decide whether it runs is allowed: `for i in n..=0` runs once when `n` is 0, and not at all otherwise.
-- The counter is a `u8` unless the values it takes need more (`0..256` counts 0 to 255 with a `u8`): `u16` for larger values, `i8` or `i16` when a bound is negative or signed. A step may be a `u8` variable when the counter is a `u8` that counts up (`for m in (n << 1)..=255 step n`); a step that is 0 at runtime never ends the loop ([10.4](10-behavior.md#104-loops-with-a-step)).
-- `match` works on `u8` and `i8`. A plain `match` is a chain of compares, tested in source order. `indexed match` is a jump table over the span from the lowest pattern value to the highest; a value outside the span is not checked, so list every value that can occur or mask the value (`op & 3`). There is no fall-through. Which to choose: [11.8](11-fast.md#118-match-or-indexed-match).
-- `&&`, `||`, `!` are logical (on `bool`, short-circuit); `&`, `|`, `^`, `~` are bitwise. `x += 1` on memory is `inc x`.
+- The program calculates the `for` bounds one time, and the body cannot change the loop variable. The compiler selects the loop shape. When it can, it counts down with `dex` / `bne`.
+- **A loop counts up unless it has a negative `step`.** The bounds never decide the direction. Thus `for i in 9..=0` is an error ("'9..=0' counts up, so it never runs. Write 'step -1' to count down"). An unsigned `n..0` is also an error, because it also can never run. A loop whose variables decide whether it runs is allowed. `for i in n..=0` runs one time when `n` is 0, and does not run otherwise.
+- The counter is a `u8` unless its values need more. `0..256` counts 0 to 255 with a `u8`. The counter is a `u16` for larger values, and an `i8` or `i16` when a bound is negative or signed. A step can be a `u8` variable when the counter is a `u8` that counts up (`for m in (n << 1)..=255 step n`). A step that is 0 at runtime never ends the loop ([10.4](10-behavior.md#104-loops-with-a-step)).
+- `match` works on `u8` and `i8`. A plain `match` is a chain of compares, tested in source order. `indexed match` is a jump table over the span from the lowest pattern value to the highest. It does not check a value outside the span. Thus, list every value that can occur, or mask the value (`op & 3`). There is no fall-through. For how to choose, see [11.8](11-fast.md#118-match-or-indexed-match).
+- `&&`, `||` and `!` are logical: they work on `bool` and stop early when the result is known. `&`, `|`, `^` and `~` are bitwise. `x += 1` on memory is `inc x`.
 
 ## 2.7 Functions
 
@@ -267,12 +268,12 @@ fn plot(x: u8 using X, y: u8 using Y) { ... }
 inline fn acknowledge() { c64.vic.irq_status = 1 }
 ```
 
-- Parameters without `using` are fixed memory in the function; the caller stores the arguments straight into them and calls. `using A`, `X`, `Y` (or a pair `AX`, `AY`, `XY` for 16 bits) passes them in registers.
-- Results come back in A (8 bits), A and X (16 bits) or the carry (`bool`). Other placements can be written: `-> u8 using Y`, `-> u16 using XY`, `-> bool using zero` or `negative`. `-> bool using overflow` (the V flag) is for `asm fn`s and routines at a fixed address only, since no instruction sets V on its own.
+- Parameters without `using` are fixed memory in the function. The caller stores the arguments directly into them, then calls. `using A`, `X` or `Y` passes a parameter in a register. A pair, `AX`, `AY` or `XY`, passes 16 bits.
+- Results come back in A (8 bits), A and X (16 bits) or the carry (`bool`). You can write other placements: `-> u8 using Y`, `-> u16 using XY`, `-> bool using zero` or `negative`. `-> bool using overflow` (the V flag) is only for `asm fn`s and routines at a fixed address. The reason is that no instruction sets V by itself.
 - `inline fn` copies the body into each caller.
-- Recursion is a compile error. Naturally recursive algorithms use an array as an explicit stack.
+- Recursion is a compile error. For a recursive algorithm, use an array as an explicit stack.
 
-**Routines that already exist**, such as ROM calls, are declared without a body at their address. A call is a direct `jsr`:
+**Routines that already exist**, such as ROM calls, have a declaration without a body, at their address. A call is a direct `jsr`:
 
 ```
 fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y
@@ -281,11 +282,11 @@ fn get_cursor(true using carry) -> u16 using XY @ $FFF0   // the carry is a fixe
 chrout('A')                        // lda #$41 / jsr $FFD2
 ```
 
-`keeps` lists the registers the routine leaves alone; the compiler trusts it ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
+`keeps` lists the registers that the routine does not change. The compiler trusts it ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
 
-**Function addresses.** `addr(f)` is a function's address, a `u16` constant: for installing a handler (`c64.set_irq(addr(raster))`), or for a jump table in `data`. It works for functions whose parameters are all in registers, since a call through the address cannot set memory parameters, and not for an `inline fn`. The compiler cannot see calls through an address, so such a function's memory overlaps no other's, and calling it from two roots is your responsibility ([10.6](10-behavior.md#106-promises-the-compiler-trusts)). A call through a variable (`jmp (v)`) is written in assembly; calls through function variables in Grousy are planned, not scheduled.
+**Function addresses.** `addr(f)` is a function's address, a `u16` constant. Use it to install a handler (`c64.set_irq(addr(raster))`), or for a jump table in `data`. It works for functions whose parameters are all in registers, because a call through the address cannot set memory parameters. It does not work for an `inline fn`. The compiler cannot see calls through an address. Thus the memory of such a function overlaps no other function's memory, and you must make sure that two roots do not call it at the same time ([10.6](10-behavior.md#106-promises-the-compiler-trusts)). Write a call through a variable (`jmp (v)`) in assembly. Calls through function variables in Grousy are planned, but not scheduled.
 
-A loop with its counter in a register (`for ... using Y`) may call only functions that keep that register. A function with a body says so after its return type, and the compiler checks it: the body indexes with the other register, and a statement that needs Y (`p[i]`), a call to a function that does not keep Y, or a result in Y is an error at that statement.
+A loop with its counter in a register (`for ... using Y`) can call only functions that keep that register. A function with a body says so after its return type, and the compiler checks it. The body indexes with the other register. These are errors at the statement: a statement that needs Y (`p[i]`), a call to a function that does not keep Y, and a result in Y.
 
 ```
 fn hits(o: u8) -> bool using carry keeps Y {
@@ -297,11 +298,11 @@ for s in 0..SLOTS using Y {
 }
 ```
 
-On an `asm fn`, `keeps` is a promise, as on a routine at a fixed address. An `interrupt fn` restores its registers anyway, so `keeps` on one is an error.
+On an `asm fn`, `keeps` is a promise, as on a routine at a fixed address. An `interrupt fn` always restores its registers, so `keeps` on one is an error.
 
 ## 2.8 Flags as values
 
-A `bool` can live in a CPU flag, which removes the "load 0 or 1, then compare" step:
+A `bool` can live in a CPU flag. This removes the step "load 0 or 1, then compare":
 
 ```
 fn below_line(y: u8 using A) -> bool using carry {
@@ -316,7 +317,7 @@ inline asm fn fire_pressed() -> bool using zero {
 if fire_pressed() { shoot() }      // lda #$10 / bit $DC00 / bne skip
 ```
 
-An empty body reads the flag that the code before it left, at no cost. That is defined only right after an `asm` block: the `cpu` module has `carry()`, `zero()`, `negative()` and `overflow()` for it ([10.3](10-behavior.md#103-flags-after-an-asm-block)).
+An empty body reads the flag that the code before it left, at no cost. This is defined only directly after an `asm` block. The `cpu` module has `carry()`, `zero()`, `negative()` and `overflow()` for this ([10.3](10-behavior.md#103-flags-after-an-asm-block)).
 
 ```
 asm { jsr read_byte }              // carry set at the end of the file
@@ -325,12 +326,12 @@ if cpu.carry() { finish() }        // bcc skip, nothing more
 
 ## 2.9 Interrupts
 
-`interrupt fn` saves only the registers it changes and ends with `rti`. It is its own root: its memory never overlaps main's.
+`interrupt fn` saves only the registers that it changes, and ends with `rti`. It is its own root: its memory never overlaps the memory of main.
 
-**Functions called from main and from a handler.** The compiler allows this, but the function has one set of variables, not one per caller. If the interrupt arrives while main is inside the function, the handler's call overwrites main's parameters, locals and the compiler's hidden temporaries (a 16-bit sum needs one); when the handler returns, main's call goes on with the handler's values. Nothing fails at once: the bug shows only when the interrupt lands inside that function, perhaps once a minute, so plan for it when you write the code. A function with no memory of its own (like `acknowledge` above) is always safe. Otherwise pick one of these:
+**Functions called from main and from a handler.** The compiler allows this, but the function has one set of variables, not one for each caller. Main can be inside the function when the interrupt occurs. Then the handler's call writes over main's parameters, locals and the compiler's hidden temporaries (a 16-bit sum needs one). When the handler returns, main's call continues with the handler's values. Nothing fails immediately. The bug shows only when the interrupt occurs inside that function, possibly once a minute. Thus, plan for it when you write the code. A function with no memory of its own (such as `acknowledge` above) is always safe. Otherwise, use one of these solutions:
 
-- **Interrupts off around main's calls.** `asm { sei }`, the call, `asm { cli }`. Simple, but the interrupt waits until `cli`; a raster interrupt delayed this way shows on screen.
-- **`inline fn`.** Each caller gets its own copy of the code, and its variables go in that caller's frame, so main's copy and the handler's never touch each other. Best for small helpers:
+- **Interrupts off around main's calls.** `asm { sei }`, the call, `asm { cli }`. This is simple, but the interrupt waits until `cli`. A raster interrupt that waits in this way shows on the screen.
+- **`inline fn`.** Each caller gets its own copy of the code, and its variables go in that caller's frame. Thus main's copy and the handler's copy never touch. This is best for small helpers:
   ```
   inline fn next_x(x: u8) -> u8 {      // one copy in main, one in the handler
       var t = x + 1
@@ -338,14 +339,14 @@ if cpu.carry() { finish() }        // bcc skip, nothing more
       return t
   }
   ```
-- **No memory of its own.** Parameters in registers (`using A`), loop counters with `using X` or `using Y`, no locals: the handler saves the registers, so sharing is safe.
-- **A second function for the handler.** For anything larger. The handler's version is often shorter, since it rarely needs everything main does.
+- **No memory of its own.** Parameters in registers (`using A`), loop counters with `using X` or `using Y`, and no locals. The handler saves the registers, so it is safe to share the function.
+- **A second function for the handler.** Use this for all larger functions. The handler's version is often shorter, because it seldom needs everything that main needs.
 
-The listing's frame map shows what memory a function has. One `interrupt fn` called from another becomes a *part* (no saving, ends with `rts`), which is how the library's raster and vblank code is combined into one handler you install.
+The listing's frame map shows the memory that a function has. When one `interrupt fn` calls another, the called function becomes a *part*: it saves nothing and ends with `rts`. The library uses parts to combine its raster and vblank code into one handler that you install.
 
-A handler starts with `cld` only when it can do decimal arithmetic: when its code or asm blocks have `adc` or `sbc`, or it calls anything (`jsr`). A handler without them leaves decimal mode alone, which is safe since nothing in it depends on it ([10.7](10-behavior.md#107-decimal-mode-in-handlers)).
+A handler starts with `cld` only when it can do decimal arithmetic. That is, when its code or asm blocks have `adc` or `sbc`, or when it calls anything (`jsr`). A handler without them does not change decimal mode. This is safe, because nothing in the handler depends on the mode ([10.7](10-behavior.md#107-decimal-mode-in-handlers)).
 
-How a handler is installed depends on the machine: `c64.set_irq` ([C64](06-c64.md#64-interrupts)), `atari.set_dli` and `atari.set_vbi` ([Atari](07-atari.md#74-interrupts)), and on the NES `data` at the vector's address ([NES](09-nes.md#93-interrupt-vectors)). The Apple II has no interrupt source of its own, and its library has no interrupt helpers yet.
+The way to install a handler depends on the machine: `c64.set_irq` ([C64](06-c64.md#64-interrupts)), `atari.set_dli` and `atari.set_vbi` ([Atari](07-atari.md#74-interrupts)), and on the NES, `data` at the vector's address ([NES](09-nes.md#93-interrupt-vectors)). The Apple II has no interrupt source of its own, and its library has no interrupt helpers yet.
 
 ## 2.10 Inline assembly
 
@@ -368,11 +369,11 @@ asm fn fill(value: u8 using A, count: u8 using X) {
 }
 ```
 
-- Operands may name Grousy variables, constants, arrays, struct fields (`sta c64.vic.border`) and functions. `#name.lo` / `#name.hi` take the bytes of an address (not `<` / `>`). Through a pointer, `ldy #offset(Enemy.hp)` / `lda (e),y` names the field's offset instead of hard-coding it.
-- A line may call a generator, a `const fn` that writes instructions in its place ([4.3](04-compile-time.md#43-generators)).
-- Labels starting with `.` are local to the block. `;` is not a comment here; use `//`.
-- The compiler works out which registers and variables a block uses and works around it. It never changes your instructions.
-- An `asm fn` (or `inline asm fn`) body may start with `var` lines for its work bytes, with no initial value and no `@`. They are the function's own locals, in its frame, so they share memory with functions that never run at the same time; a pointer used as `(p),y` goes in zero page. An `asm { }` statement has none: declare the variable before the block.
+- Operands can name Grousy variables, constants, arrays, struct fields (`sta c64.vic.border`) and functions. `#name.lo` and `#name.hi` get the bytes of an address (not `<` and `>`). Through a pointer, `ldy #offset(Enemy.hp)` / `lda (e),y` names the field's offset, so you do not write the number.
+- A line can call a generator, a `const fn` that writes instructions in its place ([4.3](04-compile-time.md#43-generators)).
+- Labels that start with `.` are local to the block. `;` is not a comment here. Use `//`.
+- The compiler finds which registers and variables a block uses, and works around them. It never changes your instructions.
+- An `asm fn` (or `inline asm fn`) body can start with `var` lines for its work bytes, with no initial value and no `@`. They are the function's own locals, in its frame. Thus they share memory with functions that never run at the same time. A pointer used as `(p),y` goes in zero page. An `asm { }` statement cannot have `var` lines. Declare the variable before the block.
 
 ```
 asm fn clear_row(row: ptr u8 using AY) {
@@ -400,13 +401,13 @@ fn main() {
 }
 ```
 
-- `import name` loads `name.grousy` from the target's library folder (`lib/c64/` in a C64 build), the standard library (`lib/`), then your program's folder. So `import io` is the C64's `io` in a C64 build and the Apple II's in an Apple II build. Names are always used with the module name: `text.put`.
-- Your own module may not have a library module's name: a `random.grousy` or `io.grousy` next to your program is an error when you import it, naming both files. Rename yours. (A main file may have any name, since it is never imported.)
+- `import name` loads `name.grousy`. It looks in the target's library folder first (`lib/c64/` in a C64 build), then in the standard library (`lib/`), then in your program's folder. Thus `import io` is the C64's `io` in a C64 build and the Apple II's in an Apple II build. You always use a name with its module name: `text.put`.
+- Your own module cannot have the name of a library module. A `random.grousy` or `io.grousy` next to your program is an error when you import it, and the error names both files. Rename your module. (A main file can have any name, because no file imports it.)
 - `private` before a declaration hides it from other modules.
-- Modules may import each other, and declarations may be used in any order, also across modules: `const KINDS: u8 = len(star_char)` works wherever `star_char` is declared. Only a constant that depends on itself is an error.
-- The main file cannot be imported. Put what other modules need from it in a module that both import.
-- Only what your program reaches is compiled: an unused import adds no bytes.
-- An `if` on a constant compiles only the branch taken, and a function called only from the other branch is left out entirely, with no code and no memory. So a module option that is off costs nothing:
+- Modules can import each other. You can use declarations in any order, also across modules. For example, `const KINDS: u8 = len(star_char)` works wherever `star_char` is declared. Only a constant that depends on itself is an error.
+- You cannot import the main file. Put what other modules need from it in a module that they both import.
+- The compiler compiles only what your program gets to. An unused import adds no bytes.
+- An `if` on a constant compiles only the branch that the program takes. The compiler leaves out a function that only the other branch calls, with no code and no memory. Thus a module option that is off costs nothing:
 
 ```
 const DEBUG = false
@@ -415,9 +416,9 @@ fn main() {
     if DEBUG { show_timings() }    // no code, and show_timings is not compiled
 }
 ```
-- A module can take parameters in a header line, `module sprites(COUNT: u8 = 32, FLICKER: bool = false)`, and check them with `assert COUNT >= 8, "message"` at compile time.
+- A module can take parameters in a header line, `module sprites(COUNT: u8 = 32, FLICKER: bool = false)`. It can check them at compile time with `assert COUNT >= 8, "message"`.
 
-**Programs for several machines.** Keep the shared modules in one folder, and each machine's own modules in a subfolder named after the target (`c64`, `atari`, `apple2`, `nes`):
+**Programs for several machines.** Keep the shared modules in one folder. Put each machine's own modules in a subfolder with the target's name (`c64`, `atari`, `apple2`, `nes`):
 
 ```
 game/
@@ -426,8 +427,8 @@ game/
   apple2/    video.grousy  main.grousy
 ```
 
-- `import video` in a shared file finds `c64/video.grousy` in a C64 build and `apple2/video.grousy` in an Apple II build. A file in a platform folder imports as if it were in the folder above, so `apple2/main.grousy` can `import game`. Another platform's folder is never searched. Build every target you support, since a function missing from one machine's module shows only in that build.
-- **Put the program in a shared module, with a small main file.** The main file cannot be imported, and only the main file can place modules in overlays or banks. `main.grousy` calls the shared game:
+- In a shared file, `import video` finds `c64/video.grousy` in a C64 build and `apple2/video.grousy` in an Apple II build. A file in a platform folder imports as if it were in the folder above. Thus `apple2/main.grousy` can `import game`. The compiler never searches the folder of a different platform. Build every target that you support, because a function missing from one machine's module shows only in that build.
+- **Put the program in a shared module, with a small main file.** You cannot import the main file, and only the main file can put modules in overlays or banks. `main.grousy` calls the shared game:
 
 ```
 import game
@@ -437,7 +438,7 @@ fn main() {
 }
 ```
 
-Each machine is a build in the project file ([1.2](01-getting-started.md#12-targets-and-project-files)). The memory map is the build's, so machines that differ only in their maps share the main file; here the Apple II build keeps the program off the hi-res pages:
+Each machine is a build in the project file ([1.2](01-getting-started.md#12-targets-and-project-files)). The memory map belongs to the build. Thus machines that differ only in their maps share the main file. Here the Apple II build keeps the program off the hi-res pages:
 
 ```jsonc
 "builds": {
@@ -447,11 +448,11 @@ Each machine is a build in the project file ([1.2](01-getting-started.md#12-targ
 }
 ```
 
-A machine whose main file places modules in overlays or banks has its own, `apple2/main.grousy` or `nes/main.grousy`, named by its build. `grousy grousy.json` builds every machine. `examples/smashy-smashy/` is a complete game built this way; its Apple II main file places an overlay, and its NES main file places banks. [14. A game for several machines](14-several-machines.md) shows the whole approach: what is shared, what each machine's modules provide, and keeping the game's speed on every machine.
+A machine whose main file puts modules in overlays or banks has its own main file, `apple2/main.grousy` or `nes/main.grousy`, which its build names. `grousy grousy.json` builds every machine. `examples/smashy-smashy/` is a complete game built in this way. Its Apple II main file puts a module in an overlay, and its NES main file puts modules in banks. [14. A game for several machines](14-several-machines.md) shows the full method: what to share, what each machine's modules supply, and how to keep the game's speed on every machine.
 
 ## 2.12 Encodings
 
-A game with its own character set says which byte each character is, and its text stays readable. The name of the encoding is then a prefix, like `screen`:
+A game with its own character set says which byte each character is, and its text stays readable. The name of the encoding is then a prefix, such as `screen`:
 
 ```
 encoding hud {
@@ -465,34 +466,34 @@ data LABEL = hud"SCORE"         // 11, 12, 13, 14, 15
 screen_row[i] = hud'0' + digit
 ```
 
-- `encoding hud: screen { '♥' = $53 }` starts from another encoding, built in or your own, and changes or adds the characters listed.
-- A character the encoding does not list is an error that suggests `\$NN`, a raw byte. A range is written with `..=` and goes up.
-- `default encoding hud` in the main file makes it the encoding of every literal without a prefix, in the main file and your own modules. Library modules keep the platform's encoding, so a program's default never changes their text.
-- An encoding in a module is used with the module's name: `font.hud"HI"`, so a font and its encoding can live in one file (`examples/c64/hudfont.grousy`, used by `statusline.grousy`). `private encoding` keeps one inside its module.
-- An encoding's name may not be used for anything else in the file, a `chr` area included.
-- The NES has no character set, so a NES program always declares one ([NES](09-nes.md)). An encoding takes no memory and costs nothing at runtime.
+- `encoding hud: screen { '♥' = $53 }` starts from a different encoding, built in or your own, and changes or adds the characters that it lists.
+- A character that the encoding does not list is an error. The error suggests `\$NN`, a raw byte. Write a range with `..=`. A range always goes up.
+- `default encoding hud` in the main file makes it the encoding of every literal without a prefix, in the main file and in your own modules. Library modules keep the platform's encoding, so a program's default never changes their text.
+- To use an encoding from a module, write the module's name: `font.hud"HI"`. Thus a font and its encoding can be in one file (`examples/c64/hudfont.grousy`, used by `statusline.grousy`). `private encoding` keeps an encoding inside its module.
+- You cannot use an encoding's name for anything else in the file. This includes a `chr` area.
+- The NES has no character set, so a NES program always declares an encoding ([NES](09-nes.md)). An encoding takes no memory and costs nothing at runtime.
 
 The built-in encodings:
 
 | Encoding | Machine | Notes |
 |---|---|---|
-| `petscii` | C64 | The C64's default. Upper case and graphics; `a`-`z` give the same codes as `A`-`Z` |
+| `petscii` | C64 | The C64's default. Upper case and graphics. `a`-`z` give the same codes as `A`-`Z` |
 | `petscii_mixed` | C64 | The lower/upper-case character set |
-| `screen`, `screen_mixed` | C64 | Screen codes, for writing straight to screen memory |
+| `screen`, `screen_mixed` | C64 | Screen codes, to write directly to screen memory |
 | `atascii` | Atari | The Atari's default |
 | `atari_screen` | Atari | The Atari's screen (internal) codes |
-| `apple2` | Apple II | The Apple II's default: ASCII with bit 7 set, what COUT prints and screen memory shows |
+| `apple2` | Apple II | The Apple II's default: ASCII with bit 7 set, which COUT prints and screen memory shows |
 | `ascii` | any | Plain 7-bit ASCII |
 
 ## 2.13 Built-ins
 
 | Built-in | Meaning |
 |---|---|
-| `addr(x)` | Pointer to a variable, field or array; address of a function |
+| `addr(x)` | Pointer to a variable, field or array. Address of a function |
 | `sizeof(T)` | Size of a type in bytes |
 | `len(a)` | Length of an array or string, a constant |
 | `offset(T.field)` | Offset of a field from the start of a struct, a constant: `offset(Enemy.pos.x)` |
-| `include_bytes("file")` | A file's bytes as the initial value of `data`, path relative to the source |
-| `repeat(v, n)` | An array of `n` copies of `v`, in compile-time code only: `data spaces: [u8; 40] = repeat($20, 40)` |
+| `include_bytes("file")` | A file's bytes as the initial value of `data`. The path is relative to the source |
+| `repeat(v, n)` | An array of `n` copies of `v`, only in compile-time code: `data spaces: [u8; 40] = repeat($20, 40)` |
 
 The math functions of compile-time code are in [4.1](04-compile-time.md#41-const-fn).

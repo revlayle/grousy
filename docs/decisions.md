@@ -2003,3 +2003,33 @@ Question 239, from P1 step 11. The spec session's recommendations, accepted by t
 - **(c) The interface as built**: `IPlugin` listing writers and routines; a writer gets one `FileImage`, a routine is bound once per address to its settings and called with an `IRun`; a package plug-in's names are `<plugin>.<name>`, the core's unprefixed. The version check is equality while version 1 is the only one; the compiler keeps a list of versions it supports when a second comes (spec 13: "one the compiler supports").
 - **(d) The trimmed release keeps the short list of .NET parts for plug-ins** (as built: collections, text, LINQ, +0.3 MB), **and install enforces it**: it reads the DLL's references with .NET's metadata reader, without running it, and refuses a plug-in that uses a part the release does not keep, naming the part. The guide's chapter lists what a plug-in may use. Reason: a plug-in that works under `dotnet run` and fails in the release is a trap; the interface gives routines the build's files and writers return bytes, so a plug-in needs no more. Rejected: keeping all of .NET's core (3.2 MB, and trim warnings from .NET itself) for a need no plug-in has shown.
 - **(e) E0876** (a plug-in that does not load or is refused) points at the `plugin` field.
+
+## 2026-12-17: programs from the wild
+
+Roadmap "V2: Programs from the wild". The developer's task; the spec session's recommendations, accepted by the developer.
+
+- **A milestone, V2, after the guide proofreading and before Cartridges 1.** Small assembly programs that people wrote, with their source, for the C64, the Atari, the Apple II and the NES, written again in Grousy. Reason: V1's programs were written for Grousy or by the developer; assembly written for other reasons tests the compiler against code nobody shaped for the comparison. After P1, since P1 changes how programs build; before Cartridges 1 and M29, so optimizer findings come before the 65C02 work. V1's "ports of others' programs only where the developer names and approves one" had no program; V2 is where they go.
+- **Matching means the same known result**; bytes and cycles are recorded beside the original's and are not pass or fail. A difference over 5% (V1's threshold, question 181) is classified as in M17. Reason: the result says the port is right; the numbers, sorted, give the optimizer work without failing a program the language cannot yet match.
+- **Licenses: public domain, CC0, CC BY, MIT, BSD, zlib, Unlicense.** Not ShareAlike or GPL, not NonCommercial, not code with no license. Reason: a Grousy version is a changed copy published in this MIT repository; ShareAlike and GPL would bind it to their license, NonCommercial restricts users, and no license gives no right to copy.
+- **Written by people: a named author and source dated before 2022.** Reason: a check anyone can repeat, from before AI-written code was common.
+- **2 or 3 programs per machine, at most about 2 KB of code each**, chosen in a first step that only makes a candidate list (URL, author, date, license, size, what it does, how its result is taken), which the developer approves. Reason: small enough for one batch per machine; the license and authorship check happens before anyone writes a port.
+- **The original is measured from its binary**, published or built with its own assembler, in the test suite's emulator. The repository keeps the binary where allowed and the numbers, not the assembler. Reason: no new tools in the suite, and the original's code is measured exactly as its author built it.
+
+## 2026-12-17: no claims against other languages
+
+The developer's. `README.md`, edited by the spec session at the developer's request, though it is outside the session's list of files.
+
+- **User-facing text does not compare Grousy with other languages or compilers** (Prog8, cc65, llvm-mos and others): no "smaller and faster than" claims and no tables that rank them. The README's sentence and its Prog8, cc65 and llvm-mos columns are removed. Reason: such claims dismiss the work of those projects and point people away from good alternatives.
+- **The comparison with hand-written assembly stays**: it measures Grousy against its own goal (CLAUDE.md, design rules), not against another project.
+- **Kept:** neutral history that names other tools without ranking them (the README's "How Grousy was made": the benchmark tasks were also written in Prog8 and C, Galaxy Stars and smashy smashy started in Prog8), and the measurements in `tests/benchmarks/`, which are test data the suite reads (M8). Release notes, the guide, the skill and later READMEs follow the same rule.
+
+## 2026-12-17: the benchmark comparison as a dated snapshot, and caveats on the figure against assembly
+
+The developer's, on the spec session's recommendations. Refines "no claims against other languages" (above). `README.md` edited by the spec session at the developer's request. Roadmap "Benchmark comparison as a dated snapshot"; V2's done-when; `docs/workflow.md`, "Releases".
+
+- **Comparisons with other compilers live only in `tests/benchmarks/comparison.md`**, a dated snapshot, linked from one row of the README's documentation table and nowhere in its opening text. Reason: the developer wants Grousy to be the best there is, but the other compilers change, and a headline comparison becomes a race to keep benchmarking against them.
+- **The report names its date and each tool's version and options**, and says in one line that the other compilers have their own goals. Built by a coding session (the report is generated by `ComparisonTests`).
+- **It is refreshed before each minor release**, with the other compilers at their latest versions; a patch release does not refresh it, and no number in it fails a test.
+- **The figure against assembly carries its caveats wherever it appears** (the README, the guide's index, the report): the nine assembly versions were written by Claude in M8 (`1cd7ba28`, 2026-11-02), not by a person, and no experienced 6502 programmer has reviewed them; M17 and M18 tuned the optimizer against these same nine programs, so the figure measures how near Grousy gets to a known target; the tasks are small and chosen for the suite; the numbers come from Grousy's emulator without startup code. Reason: "hand-written" meant "not compiler-generated", and read as "written by a person", which they were not.
+- **User-facing text says "assembly written for the comparison"**, not "hand-written assembly", for these programs. Internal records (decisions, reviews, the roadmap's done milestones) keep their history as written.
+- **V2 replaces or joins the figure:** when V2 is done, the README's and the guide's figure against assembly comes from the programs people wrote, or names both.

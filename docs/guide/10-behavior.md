@@ -2,11 +2,11 @@
 
 [Guide index](README.md) · previous: [9. NES](09-nes.md) · next: [11. Writing fast Grousy](11-fast.md)
 
-This is the developer guide: what the machine does with your code where a 6502 programmer might expect something else, or might rely on it. Grousy trusts you and adds no hidden checks. None of these behaviors is warned about, because each is often exactly what you want; this chapter says how each one works so that none of them is a surprise.
+This is the developer guide. It tells what the machine does with your code in the places where a 6502 programmer can expect something different, or can depend on it. Grousy trusts you and adds no hidden checks. The compiler gives no warnings for these behaviors, because each one is frequently exactly what you want. This chapter tells how each one works, so that none of them is a surprise.
 
 ## 10.1 Everything wraps
 
-All arithmetic wraps at the width of its type, with no error and no flag you can test afterwards: the 6502's own behavior, and the cheapest.
+All arithmetic wraps at the width of its type. There is no error, and no flag that you can test after the operation. This is the 6502's own behavior, and the cheapest.
 
 ```
 var buf: [u8; 256]
@@ -21,14 +21,18 @@ fn main() {
 }
 ```
 
-- **Index expressions wrap too.** `buf[head + 1]` computes `head + 1` as a `u8`, so a 256-element ring buffer needs no `& $FF`. The same holds for `a[i - 1]` with `i = 0`: it is `a[255]`.
-- **When the optimizer folds an offset into the address.** `a[i + 1]` can be `lda a+1,x`, with no add, but only where that gives the same result as wrapping: when the bounds of a `for` loop prove that `i + 1` does not pass 255 (`for i in 0..last` with `last: u8` gives `i <= 254`), or when a wrapped index would be outside the array anyway. The proof comes from the loop header only, never from other lines, so the cost of an access can be read from the loop it is in. Otherwise the index is computed first (`lda i` / `clc` / `adc #1` / `tax`).
-- **No promotion.** `u8 + u8` is a `u8` even when it is stored in a `u16`: `var t: u16 = x + y` adds in 8 bits, then widens. Widen one side first to add in 16 bits: `var t: u16 = (x as u16) + y`.
-- **Constants do not wrap** (10.18): `const B: u8 = 200 + 100` is an error, not 44.
+- **Index expressions also wrap.** `buf[head + 1]` calculates `head + 1` as a `u8`, so a 256-element ring buffer needs no `& $FF`. The same applies to `a[i - 1]` with `i = 0`: it is `a[255]`.
+- **When the optimizer puts an offset into the address.** `a[i + 1]` can be `lda a+1,x`, with no add. But this occurs only where it gives the same result as wrapping:
+  - when the bounds of a `for` loop prove that `i + 1` does not go past 255 (`for i in 0..last` with `last: u8` gives `i <= 254`)
+  - when a wrapped index would be outside the array anyway
+
+  The proof comes only from the loop header, never from other lines. Thus you can read the cost of an access from its loop. Otherwise the program calculates the index first (`lda i` / `clc` / `adc #1` / `tax`).
+- **No promotion.** `u8 + u8` is a `u8` even when the program stores it in a `u16`. `var t: u16 = x + y` adds in 8 bits, then widens. To add in 16 bits, widen one side first: `var t: u16 = (x as u16) + y`.
+- **Constants do not wrap** (10.18). `const B: u8 = 200 + 100` is an error, not 44.
 
 ## 10.2 Indexes are not checked
 
-An index past the end of an array reads or writes whatever is there, as in C. The program never checks it, and the optimizer assumes it does not happen: it treats `a[i] = v` as changing only `a`, so a value of another variable it holds in a register is not reloaded after such a write.
+An index past the end of an array reads or writes the memory that is there, as in C. The program never checks it, and the optimizer assumes that it does not occur. The optimizer treats `a[i] = v` as a change to `a` only. Thus, after such a write, it does not load again a value of a different variable that it holds in a register.
 
 ```
 var a: [u8; 4]
@@ -40,9 +44,9 @@ fn main() {
 }
 ```
 
-- A constant index past the end is a compile error, and so is a `for` loop with constant bounds that goes past it (`for i in 0..20 { a[i] }` on a `[u8; 10]`).
-- **To reach other memory on purpose, use a pointer.** A write through a pointer makes the optimizer forget what it holds for every variable, so nothing is read stale.
-- **`grousy run` checks every variable index** as a debugging aid, and the program runs the same with or without it. The run goes on after a bad index, so one run shows every bad access:
+- A constant index past the end is a compile error. A `for` loop with constant bounds that goes past the end is also an error (`for i in 0..20 { a[i] }` on a `[u8; 10]`).
+- **To get to other memory on purpose, use a pointer.** After a write through a pointer, the optimizer forgets all the values that it holds. Thus it reads no old values.
+- **`grousy run` checks every variable index** to help you debug. The program runs the same with or without the check. The run continues after a bad index, so one run shows every bad access:
 
 ```
 Index check (the program has no check; the emulator found these):
@@ -50,11 +54,11 @@ Index check (the program has no check; the emulator found these):
       a[i] = 1
 ```
 
-Pointer accesses and `asm` blocks are not checked.
+It does not check pointer accesses and `asm` blocks.
 
 ## 10.3 Flags after an `asm` block
 
-A function with an empty body that returns `bool using carry` (or `zero`, `negative`, `overflow`) reads the flag the code before it left. The `cpu` module has one for each flag. That is defined only right after an `asm` block; after compiled Grousy code the flags are unspecified, since the compiler may have reordered or removed the instructions you expect.
+A function with an empty body that returns `bool using carry` (or `zero`, `negative`, `overflow`) reads the flag that the code before it left. The `cpu` module has one such function for each flag. This is defined only directly after an `asm` block. After compiled Grousy code, the flags are unspecified, because the compiler can change the order of the instructions that you expect, or remove them.
 
 ```
 import cpu
@@ -76,29 +80,29 @@ fn main() {
 }
 ```
 
-- `if cpu.carry()` right after the block is a single `bcc`.
-- In `while cpu.carry()`, the first test reads the flag of the block before the loop, and each later test reads the flag of the block that ends the body. If the body does not end with an `asm` block, the later tests are unspecified.
+- `if cpu.carry()` directly after the block is a single `bcc`.
+- In `while cpu.carry()`, the first test reads the flag of the block before the loop. Each later test reads the flag of the block that ends the body. If the body does not end with an `asm` block, the later tests are unspecified.
 - `var done: bool = cpu.carry()` stores the flag as a value.
 
 ## 10.4 Loops with a step
 
-- **A step of 0 never ends the loop.** A `for` loop may take a `u8` variable as its step; if the value is 0 at runtime, the counter never moves.
-- **A stepped loop stops when the step carries past the end of the type**, not only at the bound: `for t in 0..=255 step 16` runs for 0, 16, ..., 240 (16 times), then 240 + 16 carries past 255 and the loop ends, instead of wrapping to 0 and running for ever.
-- **The direction comes from the step, never the bounds**: `for i in n..=0` counts up, so it runs once when `n` is 0 and not at all otherwise.
+- **A step of 0 never ends the loop.** A `for` loop can take a `u8` variable as its step. If the value is 0 at runtime, the counter never moves.
+- **A loop with a step stops when the step carries past the end of the type**, not only at the bound. `for t in 0..=255 step 16` runs for 0, 16, ..., 240 (16 times). Then 240 + 16 carries past 255, and the loop ends. It does not wrap to 0 and run for ever.
+- **The step gives the direction, never the bounds.** `for i in n..=0` counts up. Thus it runs one time when `n` is 0, and does not run otherwise.
 
 ## 10.5 Signed shifts and division round differently
 
-`>>` on a signed value rounds down, toward minus infinity: `-3 >> 1` is `-2`, `-1 >> 1` is `-1`. Division of negative constants, and `math.divs8` at runtime, round toward zero, and `%` takes the sign of the left operand: `-7 / 2` is -3, `-7 % 2` is -1, while `-7 >> 1` is -4. So `>> 1` is not "divide by 2" for negative numbers.
+`>>` on a signed value rounds down, toward minus infinity: `-3 >> 1` is `-2`, and `-1 >> 1` is `-1`. Division of negative constants, and `math.divs8` at runtime, round toward zero. `%` takes the sign of the left operand. Thus `-7 / 2` is -3 and `-7 % 2` is -1, but `-7 >> 1` is -4. For negative numbers, `>> 1` is not "divide by 2".
 
 ## 10.6 Promises the compiler trusts
 
-- **`keeps` on a routine at a fixed address** (`fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y`) says which registers the routine leaves alone. The compiler cannot see the routine's code, so it believes the promise and keeps values in those registers across the call. Take it from the routine's documentation; a wrong `keeps` breaks the caller. The same holds for `keeps` on an `asm fn`. On a `fn` or `inline fn` the compiler checks `keeps` against the body, so it is not a promise there ([2.7](02-language.md#27-functions)).
-- **A function reached only through `addr()`** has no known root: the compiler cannot see when it runs. Its frame shares memory with no other, and globals it shares with other code are volatile. Calling it from main and from a handler is your responsibility (10.8).
-- **An address passed as a handler is a plain `u16`**: `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. (On the NES, vectors are checked: [9.3](09-nes.md#93-interrupt-vectors).)
+- **`keeps` on a routine at a fixed address** (`fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y`) tells which registers the routine does not change. The compiler cannot see the routine's code. Thus it trusts the promise, and keeps values in those registers across the call. Get the registers from the routine's documentation, because a wrong `keeps` breaks the caller. The same applies to `keeps` on an `asm fn`. On a `fn` or `inline fn`, the compiler checks `keeps` against the body, so it is not a promise there ([2.7](02-language.md#27-functions)).
+- **A function that the program gets to only through `addr()`** has no known root. The compiler cannot see when it runs. Its frame shares memory with no other frame, and the globals that it shares with other code are volatile. You must make sure that main and a handler do not both call it (10.8).
+- **An address passed as a handler is a plain `u16`.** `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. (On the NES, the compiler checks vectors: [9.3](09-nes.md#93-interrupt-vectors).)
 
 ## 10.7 Decimal mode in handlers
 
-The interrupted code may be in decimal mode (the `bcd` library, or an `asm` block with `sed`). A handler starts with `cld` only when it can be affected: when its code or asm blocks have `adc` or `sbc`, or it calls anything (`jsr`).
+The interrupted code can be in decimal mode (the `bcd` library, or an `asm` block with `sed`). A handler starts with `cld` only when decimal mode can have an effect on it. That is, when its code or asm blocks have `adc` or `sbc`, or when it calls anything (`jsr`).
 
 An asm `jmp` out of a handler does not count as a call:
 
@@ -111,13 +115,13 @@ interrupt fn irq() {
 }
 ```
 
-The code it jumps to runs in decimal mode if main was in it. If that code adds or subtracts, put `cld` in the asm block before the `jmp`. The same block also restores registers itself, since the compiler cannot follow it.
+If main was in decimal mode, the code at the `jmp` destination runs in decimal mode. If that code adds or subtracts, put `cld` in the asm block before the `jmp`. The same block must also restore the registers itself, because the compiler cannot follow the jump.
 
 ## 10.8 A function called from main and a handler
 
-The compiler allows it, but the function has one set of variables. An interrupt that arrives while main is inside the function overwrites its parameters, locals and temporaries, and main's call goes on with the handler's values. The report lists each such function with its roots; [2.9](02-language.md#29-interrupts) gives four ways to make it safe.
+The compiler allows it, but the function has one set of variables. An interrupt that occurs while main is inside the function writes over its parameters, locals and temporaries. Then main's call continues with the handler's values. The report lists each such function with its roots. [2.9](02-language.md#29-interrupts) gives four ways to make it safe.
 
-**Loop counters are in memory unless you say otherwise.** The optimizer may happen to keep a counter in a register, but only `using X` or `using Y` guarantees it, and a function shared with a handler may rely only on that:
+**Loop counters are in memory unless you say otherwise.** The optimizer can possibly keep a counter in a register. But only `using X` or `using Y` makes sure of it, and a function shared with a handler can depend only on that:
 
 ```
 var bar: [u8; 40]
@@ -127,34 +131,40 @@ fn clear_bar() {                       // no memory of its own: safe from both r
 }
 ```
 
-A pointer parameter is not such a case, even with `using AY`: to read through it, the function copies it to zero page, which is memory of its own.
+A pointer parameter is not safe in this way, even with `using AY`. To read through it, the function copies it to zero page, which is memory of its own.
 
-A module's `private` variable used from two roots is an error, since the library's work bytes would be overwritten (`random`, `float`): the exception is a module whose own `interrupt fn` shares it on purpose.
+A module's `private` variable used from two roots is an error, because the roots would write over the library's work bytes (`random`, `float`). The exception is a module whose own `interrupt fn` shares the variable on purpose.
 
 ## 10.9 Overlays and banks
 
-- **A call into an overlay that is not loaded runs whatever is in the area.** The compiler cannot know which file is loaded, and a check on every call would cost every call. Load first, then call.
-- **Which ROM bank is selected is not checked either.** On the NES, `level1.start()` with bank 1 selected jumps into bank 1's bytes at `level1.start`'s address. Select the bank before calling into it; a named constant used on the import and in `uxrom.select` or `mmc1.select` keeps them in step.
-- **On MMC1, a handler must not select a bank**, since an interrupt in the middle of `main`'s switch would break it. A handler that reaches `mmc1.select` is an error, but the compiler cannot see where a call through an address goes. If a handler jumps through a variable (`jmp (v)` in assembly), make sure no function it can reach selects a bank. A table of functions that only `main` calls may select banks.
-- **Loading an overlay resets its variables** to their initial values, since they are in its file. Keep anything that must survive in resident memory.
-- **An overlay's zero-page bytes at a fixed address** (`var p: ptr u8 @ $FB`) are not in its file: they hold whatever was there before it loaded, and the overlay sets them itself.
-- **An interrupt handler installed from an overlay** must be removed before another overlay replaces it; otherwise the interrupt jumps into the new overlay's bytes.
-- **A `volatile` fixed-address variable over an overlay** reads whatever overlay is loaded at that address. Addresses inside an overlay's file move when its code or data change, so such a variable is for data the overlays place on purpose, such as a level header at the area's start.
+- **A call into an overlay that is not loaded runs the bytes that are in the area.** The compiler cannot know which file is loaded, and a check on every call would make every call cost more. Load first, then call.
+- **The compiler also does not check which ROM bank is selected.** On the NES, `level1.start()` with bank 1 selected jumps into the bytes of bank 1 at the address of `level1.start`. Select the bank before you call into it. Use a named constant on the import and in `uxrom.select` or `mmc1.select`, so that the two always agree.
+- **On MMC1, a handler must not select a bank.** An interrupt in the middle of `main`'s switch would break the switch. A handler that gets to `mmc1.select` is an error, but the compiler cannot see where a call through an address goes. If a handler jumps through a variable (`jmp (v)` in assembly), make sure that no function it can get to selects a bank. A table of functions that only `main` calls can select banks.
+- **When the program loads an overlay, the overlay's variables go back** to their initial values, because they are in its file. Keep all data that must stay in resident memory.
+- **An overlay's zero-page bytes at a fixed address** (`var p: ptr u8 @ $FB`) are not in its file. They hold the values from before the load, and the overlay sets them itself.
+- **Remove an interrupt handler installed from an overlay** before a different overlay replaces it. If you do not, the interrupt jumps into the bytes of the new overlay.
+- **A `volatile` fixed-address variable over an overlay** reads the overlay that is loaded at that address. Addresses inside an overlay's file move when its code or data change. Thus use such a variable only for data that the overlays put there on purpose, such as a level header at the start of the area.
 
 ## 10.10 Binaries, plug-ins and exports
 
-- **A binary's entries are one root.** `init` and `play` of a music player may share private state, so the host must not call one entry from an interrupt while another is running.
-- **A plug-in's memory is checked only against its own `memory` block**, not against the game's or another slot's. Keep each slot, and each slot's zero page, apart in the interface modules, and reserve them in the game.
-- **A game's export table has gaps of zeros** when its routines are not packed: a call into a gap stops at a `brk`.
-- **The game's exported functions are called from outside**, so the compiler cannot see when they run (an unknown root, as for `addr()`). Globals they share with the rest of the game are always read from memory, and a plug-in must not call them from an interrupt while the game is in one of them.
+- **The entries of a binary are one root.** `init` and `play` of a music player can share private state. Thus the host must not call one entry from an interrupt while a different entry runs.
+- **The compiler checks a plug-in's memory only against its own `memory` block**, not against the game's or a different slot's. Keep each slot, and the zero page of each slot, separate in the interface modules, and reserve them in the game.
+- **A game's export table has gaps of zeros** when its routines are not packed. A call into a gap stops at a `brk`.
+- **Code outside the game calls the game's exported functions**, so the compiler cannot see when they run (an unknown root, as for `addr()`). The program always reads from memory the globals that these functions share with the rest of the game. A plug-in must not call them from an interrupt while the game is in one of them.
 
 ## 10.11 Functions that never run together share memory
 
-Every variable has a fixed address, and functions that can never be active at the same time (neither calls the other, directly or through others) share the same bytes. So a function's locals hold leftovers from another function on entry, which is why a local needs an initial value. A local array or struct has none, so set it before reading it. The report's frame map and the listing show which functions share.
+Every variable has a fixed address. Functions that can never be active at the same time share the same bytes. Such functions do not call each other, directly or through other functions. Thus, when a function starts, its locals hold old values from a different function. This is why a local needs an initial value. A local array or struct has no initial value, so set it before you read it. The report's frame map and the listing show which functions share memory.
 
 ## 10.12 Evaluation order
 
-Function calls and reads of `volatile` memory in one statement happen left to right: in `(rand() + 1) << 2 | rand()` the left `rand()` runs first, in `f(g(), h())` `g` runs before `h`, and in `a[f()] = g()` the index's call runs first. One case is left open: a variable that a call in the same statement changes. In `x = seed + next()` where `next` changes `seed`, either value of `seed` may be added; put the call or the variable in a local first:
+In one statement, function calls and reads of `volatile` memory occur from left to right:
+
+- In `(rand() + 1) << 2 | rand()`, the left `rand()` runs first.
+- In `f(g(), h())`, `g` runs before `h`.
+- In `a[f()] = g()`, the call in the index runs first.
+
+One case is not defined: a variable that a call in the same statement changes. In `x = seed + next()`, where `next` changes `seed`, the program can add either value of `seed`. Put the call or the variable in a local first:
 
 ```
 var n = next()
@@ -163,44 +173,44 @@ x = seed + n
 
 ## 10.13 A fixed address is ordinary memory unless it is I/O
 
-`var reg: u8 @ $C000` outside the platform's I/O areas is ordinary memory: the optimizer may keep it in a register, and remove a read whose value is not used or that repeats. Each machine's chapter lists its volatile areas. Hardware the platform does not list, or RAM that something else changes (another program, a DMA, a card), needs `volatile`:
+Outside the platform's I/O areas, `var reg: u8 @ $C000` is ordinary memory. The optimizer can keep it in a register. It can also remove a read whose value is not used, or a read that repeats. Each machine's chapter lists its volatile areas. Use `volatile` for hardware that the platform does not list, or for RAM that something else changes (a different program, a DMA, a card):
 
 ```
 volatile var mailbox: u8 @ $C000   // RAM a loaded binary writes: every read and write happens
 ```
 
-A global used by main and by an interrupt handler is volatile by itself, so a main loop that waits for a flag the handler sets reads it on every pass.
+A global that main and an interrupt handler both use is automatically volatile. Thus a main loop that waits for a flag that the handler sets reads the flag on every pass.
 
 ## 10.14 `indexed match` does not check its value
 
-`indexed match` is a jump table over the span from its lowest pattern to its highest. A value outside that span jumps through whatever bytes follow the tables; `_` catches only the values inside the span that no pattern lists. Mask the value into the span (`indexed match op & 15` with patterns 0 to 15), or list every value that can occur. A plain `match` skips values it does not list. `grousy run` reports a value outside the span and stops the run.
+`indexed match` is a jump table over the span from its lowest pattern to its highest. A value outside that span jumps through the bytes that follow the tables. `_` catches only the values inside the span that no pattern lists. Mask the value into the span (`indexed match op & 15` with patterns 0 to 15), or list every value that can occur. A plain `match` skips values that it does not list. `grousy run` reports a value outside the span and stops the run.
 
 ## 10.15 When `main` returns
 
-The program stops in an endless loop (`jmp` to itself), and interrupt handlers keep running. There is no return to BASIC or DOS, whose zero page the program has used; `atari.exit()` and `apple2.exit()` leave on purpose.
+The program stops in an endless loop (`jmp` to itself), and interrupt handlers continue to run. The program does not return to BASIC or DOS, because it used their zero page. `atari.exit()` and `apple2.exit()` leave on purpose.
 
 ## 10.16 Alignment leaves padding
 
-`@ align(n)` can leave up to `n - 1` bytes unused before the declaration. The report shows the padding:
+`@ align(n)` can leave up to `n - 1` unused bytes before the declaration. The report shows the padding:
 
 ```
 Aligned nes.oam: $0200 (@ align(256)), 0 bytes of padding before it
 ```
 
-In `data`, or in an overlay, the padding is part of the file. The compiler puts aligned `noinit` variables at the start of the variables' block, so the variables leave no gaps among themselves; the padding comes once, before the block, and is less than the largest alignment.
+In `data`, or in an overlay, the padding is part of the file. The compiler puts aligned `noinit` variables at the start of the variables' block, so the variables leave no gaps between them. The padding comes one time, before the block, and is less than the largest alignment.
 
 ## 10.17 Fields left out of a struct literal are 0
 
-`Line { row = 3 }` sets `col` and `text` to 0. There is no error for a missing field, since a table of records usually sets only the fields that differ.
+`Line { row = 3 }` sets `col` and `text` to 0. A missing field is not an error, because a table of records usually sets only the fields that are different.
 
 ## 10.18 Compile-time `int` never wraps
 
-The same expression can give different results in a `const fn` and in a function: in a `const fn`, `200 + 100` is 300, and an `int` outside the 64-bit range is an error; in runtime code on `u8`s it is 44. Write `& $FF` in the `const fn` where you want the 8-bit result.
+The same expression can give different results in a `const fn` and in a function. In a `const fn`, `200 + 100` is 300, and an `int` outside the 64-bit range is an error. In runtime code on `u8`s, it is 44. Write `& $FF` in the `const fn` where you want the 8-bit result.
 
 ## 10.19 Division by zero in the library
 
-`math.div8`, `div16`, `divs8` and `wide`'s divisions do not trap on a zero divisor; the result is unspecified. `float.div` gives the largest value with the dividend's sign and sets `float.overflow`.
+`math.div8`, `div16`, `divs8` and the divisions of `wide` do not trap on a zero divisor. The result is unspecified. `float.div` gives the largest value with the sign of the dividend, and sets `float.overflow`.
 
 ## 10.20 `sed` does nothing on the NES
 
-The NES's CPU is a 6502 without decimal mode: `sed` sets the flag, but `adc` and `sbc` still add in binary. Code written for the other machines that adds BCD with `sed` gives wrong digits there, with no error. The compiler warns about a `sed` in an `asm` block (or a generator's `emit`) in a NES build. Use the `bcd` library, which has a NES version with the same results ([5.5](05-library.md#55-bcd)), or keep a NES copy of the module that adds in binary ([2.11](02-language.md#211-modules)).
+The NES's CPU is a 6502 without decimal mode. `sed` sets the flag, but `adc` and `sbc` still add in binary. Code for the other machines that adds BCD with `sed` gives wrong digits on the NES, with no error. The compiler warns about a `sed` in an `asm` block (or in a generator's `emit`) in a NES build. Use the `bcd` library, which has a NES version with the same results ([5.5](05-library.md#55-bcd)). Alternatively, keep a NES copy of the module that adds in binary ([2.11](02-language.md#211-modules)).
