@@ -242,6 +242,15 @@ internal sealed partial class Checker
                 throw new CompileError(p.Type, "A module parameter is an integer type or bool.", "Use u8, i8, u16, i16 or bool", "E0318");
             var arg = import?.Args.FirstOrDefault(a => a.Name == p.Name);
             Expr value = arg?.Value ?? p.Default;
+            if (VariantSetting(module, p.Name) is { } setting)
+            {
+                // The build's variant sets it (decision 2026-12-15, "platform variants"), for every import.
+                if (arg is not null)
+                    throw new CompileError(arg, $"'{module.Name}.{p.Name}' is set by the build's variant '{setting.Variant}', so an import cannot set it.",
+                        "Remove the argument, or name another variant in the build's \"variants\"", "E0901");
+                value = setting.IsBool ? new BoolExpr(setting.Pos, setting.Value != 0) : new NumberExpr(setting.Pos, setting.Value);
+                arg = null;
+            }
             if (arg is not null)
             {
                 // The value may use literals and the main file's constants that need no import.
@@ -265,6 +274,11 @@ internal sealed partial class Checker
             Declare(new ConstSymbol(p.Name, p.Pos, type, v) { UsedParameters = [p.Name] });
         }
     }
+
+    /// <summary>The value the build's variants give a parameter of one of the platform's own modules, or null.</summary>
+    private VariantParameter? VariantSetting(Module module, string name) =>
+        module.IsLibrary && _platform.LibraryFolders.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(module.Directory), StringComparison.OrdinalIgnoreCase))
+        && _platform.Parameters.TryGetValue(module.Name, out var set) && set.TryGetValue(name, out var setting) ? setting : null;
 
     private Module ParameterScope(Module main)
     {

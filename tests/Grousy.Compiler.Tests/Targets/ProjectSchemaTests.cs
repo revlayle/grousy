@@ -29,9 +29,9 @@ public sealed class ProjectSchemaTests : TempFolderTest
     public void The_schema_names_the_fields_the_compiler_reads()
     {
         var schema = Schema();
-        Assert.Equal(["$schema", "builds", "default", "description", "main", "output", "platforms", "target", "warnings"], Names(schema["properties"]));
+        Assert.Equal(["$schema", "builds", "default", "description", "main", "output", "platforms", "target", "variants", "warnings"], Names(schema["properties"]));
         var build = schema["$defs"]!["build"]!;
-        Assert.Equal(["cartridge", "description", "main", "memory", "output", "target", "variant", "warnings"], Names(build["properties"]));
+        Assert.Equal(["cartridge", "description", "main", "memory", "output", "target", "variants", "warnings"], Names(build["properties"]));
         Assert.Equal(["banks", "chr", "overlays", "program", "regions", "reserved", "volatile", "zeropage"], Names(build["properties"]!["memory"]!["properties"]));
         Assert.EndsWith($"project-{Projects.Project.Version}.json", (string)schema["$id"]!);
     }
@@ -90,7 +90,7 @@ public sealed class ProjectSchemaTests : TempFolderTest
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "mapper": 0 } } } }""", "E0804" },
         // The other rules of the reader.
         { """{ "builds": { } }""", "E0791" },
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variant": 1 } } }""", "E0808" },
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variants": 1 } } }""", "E0904" },
         { $$"""{ "description": "a\rb", "builds": { "a": { "target": "c64", {{Main}} } } }""", "E0807" },
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "description": "a\nb" } } }""", "E0807" },
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "output": "game.prg" } } }""", "E0801" },
@@ -142,8 +142,8 @@ public sealed class ProjectSchemaTests : TempFolderTest
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "options": [ ] } } } }""", "E0727" },
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "options": [ "diagonal" ] } } } }""", "E0565" },
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "options": [ "vertical", "horizontal" ] } } } }""", "E0566" },
-        // A variant: no platform has one yet.
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variant": "pal" } } }""", "E0800" },
+        // A variant: no built-in platform has one.
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variants": [ "pal" ] } } }""", "E0905" },
     };
 
     [Theory]

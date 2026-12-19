@@ -778,7 +778,7 @@ message has one, follows the problem.
 | E0782 | '{}' is {}, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ] |
 | E0783 | A range is a string, "first..=last", and this is {}. Write it in quotes, as in "$C000..=$CFFF" |
 | E0784 | The project file holds {}, and it must hold an object. Write an object with 'builds' |
-| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'output', 'warnings' or 'builds' |
+| E0785 | A project file has no field '{}'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds' |
 | E0786 | The project file has no 'builds'. Add 'builds', an object from each build's name to its target and main file |
 | E0787 | 'default' names the build '{}', which the project does not have. Use one of: {} |
 | E0788 | The '$schema' address does not end in the format's version, as in 'project-{}.json'. Write the address of the project format's schema, which ends in 'project-{}.json' |
@@ -788,12 +788,12 @@ message has one, follows the problem.
 | E0792 | '{}' is not a build name. Use letters, digits, '-' and '_' |
 | E0793 | The build '{}' is {}, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" } |
 | E0794 | Unknown target '{}'. Use {} |
-| E0795 | A build has no field '{}'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description' |
+| E0795 | A build has no field '{}'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'output', 'warnings' or 'description' |
 | E0796 | The build '{}' has no 'target', and the project gives none at the top. Add "target" to the build or to the top of the project: one of {} |
 | E0797 | The build '{}' has no 'main', and the project gives none at the top. Add "main" to the build or to the top of the project: the program's main file, relative to the project file |
 | E0798 | A {} program is a cartridge image, so the build names its board. Add {} ({}) |
 | E0799 | The main file '{}' does not exist ({}). Give the main file's path relative to the project file's folder |
-| E0800 | Unknown variant '{}': no target has variants yet. Remove 'variant' |
+| E0800 | The {} has no variant '{}'. Use one of: {} |
 | E0801 | 'output' is the name of the build's files, without a folder or an extension, and '{}' is not. Write a name such as "game_cart" |
 | E0802 | 'cartridge' is {}, and it must be an object. Write it as { "board": "uxrom", "options": [ "vertical" ] } |
 | E0803 | 'options' is {}, and it must be a list of the board's options. Write it as [ "vertical" ] |
@@ -882,6 +882,17 @@ message has one, follows the problem.
 | E0892 | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
 | E0893 | The board '{}' {}. {} |
 | E0894 | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
+| E0895 | A variant cannot change '{}'. Use 'title', 'parameters' or a field of the description but {} |
+| E0896 | '{}' is the group '{}''s first variant, its base, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first |
+| E0897 | The variants '{}' and '{}' both change '{}', and a build may choose both, from the groups '{}' and '{}'. Move the field into one group, or make the two variants change different fields |
+| E0898 | The package has no module '{}' ({}). Use a module of the package, a .grousy file beside platform.json |
+| E0899 | The module '{}' has no parameter '{}'. Declare it in the module's header, 'module {}({}: u8 = ...)' |
+| E0900 | '{}' is {}, and a module parameter's value is a whole number or true or false. Write a number such as 65, or true or false |
+| E0901 | '{}.{}' is set by the build's variant '{}', so an import cannot set it. Remove the argument, or name another variant in the build's "variants" |
+| E0902 | The variants '{}' and '{}' are both of the group '{}', and a build names one variant of each group. Remove '{}' or '{}' |
+| E0903 | Two variants are named '{}', and a build names a variant alone. Rename one of them |
+| E0904 | 'variants' is {}, and it must be a list of the target's variants. Write it as [ "8k", "ntsc" ] |
+| E0905 | The {} has no variants, so a build names none. Remove "variants" |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

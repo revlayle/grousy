@@ -140,8 +140,8 @@ public sealed class ProjectFileTests : TempFolderTest
               "build": { },
               "builds": { "a": { "target": "c64", "main": "main.grousy", "mian": "x" } }
             }
-            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'output', 'warnings' or 'builds'");
-        Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description'", all);
+            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds'");
+        Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'output', 'warnings' or 'description'", all);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void A_variant_is_an_error_while_no_target_has_one() =>
-        Error("""{ "builds": { "a": { "target": "c64", "variant": "pal", "main": "main.grousy" } } }""", 1, 50, "Unknown variant 'pal': no target has variants yet. Remove 'variant'");
+        Error("""{ "builds": { "a": { "target": "c64", "variants": [ "pal" ], "main": "main.grousy" } } }""", 1, 53, "The C64 has no variants, so a build names none. Remove \"variants\"");
 
     [Fact]
     public void A_main_file_that_does_not_exist_is_an_error()

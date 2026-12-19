@@ -49,7 +49,7 @@ internal static partial class PlatformFile
 
     private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "file", "labels"];
     private static readonly string[] Fields =
-        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "run"];
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "run", "variants"];
 
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
@@ -66,6 +66,8 @@ internal static partial class PlatformFile
     private sealed partial class Reader(string folder, ErrorList errors, PackageSource source, bool anyFolder)
     {
         private readonly Dictionary<string, (int First, int Last)[]> _memory = [];
+        /// <summary>The variants as read by <see cref="Build"/>, for <see cref="Read"/> to check their combinations.</summary>
+        private List<List<VariantText>>? _readTexts;
 
         public Platform? Read(JsonValue root)
         {
@@ -85,6 +87,8 @@ internal static partial class PlatformFile
                 errors.Add(new CompileError(root.Pos, $"platform.json has no '{field}'.", $"Add \"{field}\", which every platform gives", "E0828"));
             int before = errors.Count;
             var platform = Try(() => Build(values));
+            // Every combination of variants after the description itself reads: their errors are the package's too.
+            if (errors.Count == before && _readTexts is { Count: > 0 } texts) CheckCombinations(values, texts);
             return errors.Count > before ? null : platform;
         }
 
@@ -111,10 +115,15 @@ internal static partial class PlatformFile
             var labels = Field("labels", l => Choice("labels", l, formats));
             var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             var plugin = v.TryGetValue("plugin", out var pl) ? Try(() => Plugin(pl)) : null;
+            var texts = _variantTexts ?? (v.TryGetValue("variants", out var vs) ? Try(() => ReadVariants(vs)) ?? [] : []);
+            _readTexts = texts;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
             if (name is null || title is null || description is null || format is null || labels is null) return null;
             var program = _memory.GetValueOrDefault("program");
             var ram = _memory.GetValueOrDefault("ram");
+            // A reader that applies variants gives their groups, and applies no more.
+            var (groups, apply) = VariantMembers(v, texts);
+            if (_variantTexts is not null) apply = null;
             return new Platform
             {
                 Name = name, Version = version, Title = title, Description = description, Cpu = cpu,
@@ -129,6 +138,7 @@ internal static partial class PlatformFile
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
                 Plugin = plugin,
+                Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
             };
         }
 

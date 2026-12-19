@@ -56,6 +56,27 @@ public sealed class Platform
     /// <summary>Every program is a cartridge, so the memory block must name a board (the NES).</summary>
     public bool CartridgeRequired { get; init; }
     /// <summary>
+    /// The platform variants (decision 2026-12-15, "platform variants"), by group; each group's first is the base, the
+    /// description as written. Empty for a platform without variants.
+    /// </summary>
+    public IReadOnlyList<VariantGroup> Variants { get; init; } = [];
+    /// <summary>The variants this description was made with (<see cref="WithVariants"/>), one per group; empty for the description as written.</summary>
+    public IReadOnlyList<string> ChosenVariants { get; init; } = [];
+    /// <summary>The module parameters the chosen variants set: from a module of the package to its parameters.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, VariantParameter>> Parameters { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, VariantParameter>>();
+    /// <summary>Makes the description with the variants a build names; set by the reader of a platform with variants.</summary>
+    internal Func<IReadOnlyList<string>, Platform>? ApplyVariants { get; init; }
+
+    /// <summary>
+    /// The description with <paramref name="names"/> applied, at most one variant per group, already checked; a group none
+    /// of them names keeps its base. This description when there are none.
+    /// </summary>
+    public Platform WithVariants(IReadOnlyList<string> names) => names.Count == 0 || ApplyVariants is null ? this : ApplyVariants(names);
+
+    /// <summary>The variant named <paramref name="name"/>, or null.</summary>
+    public PlatformVariant? Variant(string name) => Variants.SelectMany(g => g.Variants).FirstOrDefault(v => v.Name == name);
+    /// <summary>
     /// RAM for variables, when code is in ROM (the NES): the variables' block goes there instead of after
     /// the program, and initial values are copied from ROM. Null: variables follow the program.
     /// </summary>
@@ -238,3 +259,12 @@ public sealed record RunScreen(int Address, bool Pointer, int Columns, int Rows,
 /// <param name="Name">The name.</param>
 /// <param name="At">Where <c>platform.json</c> gives it.</param>
 public sealed record PluginName(string Field, string Name, SourcePos At);
+
+/// <summary>A group of platform variants, of which a build names at most one; the first is the base.</summary>
+public sealed record VariantGroup(string Name, IReadOnlyList<PlatformVariant> Variants);
+
+/// <summary>One platform variant: its name, its group and its title.</summary>
+public sealed record PlatformVariant(string Name, string Group, string? Title);
+
+/// <summary>A module parameter a variant sets: its value (a bool as 1 or 0), the variant, and where platform.json gives it.</summary>
+public sealed record VariantParameter(long Value, bool IsBool, string Variant, SourcePos Pos);

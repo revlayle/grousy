@@ -110,7 +110,7 @@ internal sealed partial class Project
             errors.Add(new CompileError(root.Pos, $"The build is {root.Describe}, and it must be an object.", "Write it as { \"memory\": { ... } }", "E0819"));
         else
         {
-            JsonValue? memory = null, cartridge = null;
+            JsonValue? memory = null, cartridge = null, variants = null;
             CartridgeLine? line = null;
             foreach (var (field, pos, value) in root.Fields)
             {
@@ -147,6 +147,8 @@ internal sealed partial class Project
         /// <summary>The defaults for the builds at the top of the file (decision 2026-12-15), read before the builds.</summary>
         private Platform? _target;
         private string? _main, _output;
+        /// <summary>The top's <c>variants</c>, checked against each build's target.</summary>
+        private JsonValue? _variants;
         /// <summary>The defaults the top gives, with or without an error: a build without its own then has no error of its own.</summary>
         private readonly HashSet<string> _topFields = [];
 
@@ -181,10 +183,11 @@ internal sealed partial class Project
                         case "target": _topFields.Add(field); _target = Target(value); break;
                         case "main": _topFields.Add(field); _main = MainFile(value); break;
                         case "output": _output = Output(value); break;
+                        case "variants": _variants = value; break;
                         case "builds": buildsValue = value; break;
                         case "platforms": break;
                         default:
-                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'output', 'warnings' or 'builds'", "E0785");
+                            throw new CompileError(namePos, $"A project file has no field '{field}'.", "Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds'", "E0785");
                     }
                 }
                 catch (CompileError e) { errors.Add(e); }
@@ -248,7 +251,7 @@ internal sealed partial class Project
             Platform? platform = null;
             string? main = null, output = null, description = null;
             WarningMode? warnings = null;
-            JsonValue? memory = null, cartridge = null;
+            JsonValue? memory = null, cartridge = null, variants = null;
             foreach (var (field, fieldPos, value) in build.Fields)
             {
                 try
@@ -257,14 +260,14 @@ internal sealed partial class Project
                     {
                         case "target": platform = Target(value); break;
                         case "main": main = MainFile(value); break;
-                        case "variant": Variant(value); break;
+                        case "variants": variants = value; break;
                         case "memory": memory = value; break;
                         case "cartridge": cartridge = value; break;
                         case "output": output = Output(value); break;
                         case "warnings": warnings = Warnings(value); break;
                         case "description": description = OneLine(field, value); break;
                         default:
-                            throw new CompileError(fieldPos, $"A build has no field '{field}'.", "Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description'", "E0795");
+                            throw new CompileError(fieldPos, $"A build has no field '{field}'.", "Use 'target', 'main', 'variants', 'memory', 'cartridge', 'output', 'warnings' or 'description'", "E0795");
                     }
                 }
                 catch (CompileError e) { errors.Add(e); }
@@ -279,6 +282,11 @@ internal sealed partial class Project
                 errors.Add(new CompileError(namePos, $"The build '{name}' has no 'main', and the project gives none at the top.",
                     "Add \"main\" to the build or to the top of the project: the program's main file, relative to the project file", "E0797"));
             if (platform is null) return null;
+            if ((variants ?? _variants) is { } chosen)
+            {
+                try { platform = platform.WithVariants(Variants(chosen, platform)); }
+                catch (CompileError e) { errors.Add(e); }
+            }
             var lines = memory is null ? [] : MemoryMap.Read(memory, errors);
             var cartridgeLine = cartridge is null ? null : Cartridge(cartridge);
             if (cartridgeLine is null && cartridge is null && platform.CartridgeRequired)
@@ -333,11 +341,27 @@ internal sealed partial class Project
             return full;
         }
 
-        /// <summary>No platform has variants until P1 (decision 2026-12-14): every variant is unknown.</summary>
-        private static void Variant(JsonValue value)
+        /// <summary>
+        /// <c>variants</c> (decision 2026-12-15, "platform variants"): the platform's variants, at most one of each group; a group
+        /// the list does not name keeps its base.
+        /// </summary>
+        private static List<string> Variants(JsonValue value, Platform platform)
         {
-            string variant = String("variant", value);
-            throw new CompileError(value.Pos, $"Unknown variant '{variant}': no target has variants yet.", "Remove 'variant'", "E0800");
+            if (value.Kind != JsonKind.Array)
+                throw new CompileError(value.Pos, $"'variants' is {value.Describe}, and it must be a list of the target's variants.", "Write it as [ \"8k\", \"ntsc\" ]", "E0904");
+            var names = new List<string>();
+            var groups = new Dictionary<string, string>();
+            foreach (var item in value.Items)
+            {
+                string name = String("a variant", item);
+                var variant = platform.Variant(name) ?? throw new CompileError(item.Pos, platform.Variants.Count == 0
+                    ? new Message($"The {platform.Title} has no variants, so a build names none.", "Remove \"variants\"", "E0905")
+                    : new Message($"The {platform.Title} has no variant '{name}'.", $"Use one of: {string.Join(", ", platform.Variants.SelectMany(g => g.Variants).Select(v => v.Name))}", "E0800"));
+                if (!groups.TryAdd(variant.Group, name))
+                    throw new CompileError(item.Pos, $"The variants '{groups[variant.Group]}' and '{name}' are both of the group '{variant.Group}', and a build names one variant of each group.", $"Remove '{name}' or '{groups[variant.Group]}'", "E0902");
+                names.Add(name);
+            }
+            return names;
         }
 
         private static string Output(JsonValue value)
