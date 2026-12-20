@@ -2084,3 +2084,10 @@ Question 246 (Blocking for P1 item 16, the sample package). The developer asked 
 - **Examples come from the built-in packages** (the NES's boards and startup files, the C64's run section, the Apple II's console) and from the interface's source. The variants example is a C64 PAL/NTSC example that no built-in package has yet, marked so.
 - **The sample package stays a plan in the chapter** (the VIC-20, two groups of variants, a plug-in run in the published compiler). The chapter gives no VIC-20 description, so the check that the chapter is enough stays real. The walk through the sample package is added after it is written.
 - **For plug-in authors, the chapter names the interface's source (`src/Grousy.Plugins/`) as the reference.** How the interface assembly is distributed to people outside this repository (a NuGet package, a DLL in the release) is not decided; it is decided before the first package outside this repository needs it.
+
+## 2026-12-20: guide changes in Simplified Technical English, with the `ste-writing` skill
+
+The developer's rule. `CLAUDE.md` (Coding conventions), `.claude/commands/spec.md`.
+
+- **Every change to the guide, and to the root `README.md`, is written with the `ste-writing` skill**, in ASD-STE100 Simplified Technical English (STE-flavored mode for prose, strict for steps). The session lints the changed text with the skill's linter before and after and gives both scores in the commit message. Reason: the guide's prose moved to STE on 2026-12-17 (`dc9dccea`); a rule keeps new chapters the same, where a writer's own "plain style" drifts back to long sentences and passives (chapter 15's first draft: 4.90 violations per 100 words, 3.80 after the skill, the same as chapter 14).
+- The linter counts possessives ("the C64's") as contractions, and a sentence that starts with inline code is not split from the one before; these hits are ignored. Code, commands and quoted messages are not rewritten.

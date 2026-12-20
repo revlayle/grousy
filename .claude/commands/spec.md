@@ -12,5 +12,6 @@ You are the **spec session** for the Grousy language. You start with no memory o
    - add an entry to `docs/decisions.md` with the date and the reason
    - update `docs/roadmap.md` if it changes scope or order
    - commit these together on `main`, with a message naming the decision
-5. Edit only `docs/spec-v0.md`, `docs/decisions.md`, `docs/roadmap.md`, `docs/guide/` (and the `docs/guide.md` pointer), `docs/workflow.md`, `CLAUDE.md`, `.claude/commands/` and `.gitignore`. Never edit code or `docs/status.md`. Questions answered from `docs/status.md` are recorded in the spec and decisions; the next coding session removes them from its status file.
-6. Keep the session focused. When the conversation gets long, commit, then suggest the user run `/clear` and `/spec` again; nothing is lost because everything is in the files.
+5. Write every guide change with the `ste-writing` skill (Simplified Technical English; `CLAUDE.md`, Coding conventions): invoke the skill, lint the text before and after, and give both scores in the commit message.
+6. Edit only `docs/spec-v0.md`, `docs/decisions.md`, `docs/roadmap.md`, `docs/guide/` (and the `docs/guide.md` pointer), `docs/workflow.md`, `CLAUDE.md`, `.claude/commands/` and `.gitignore`. Never edit code or `docs/status.md`. Questions answered from `docs/status.md` are recorded in the spec and decisions; the next coding session removes them from its status file.
+7. Keep the session focused. When the conversation gets long, commit, then suggest the user run `/clear` and `/spec` again; nothing is lost because everything is in the files.
