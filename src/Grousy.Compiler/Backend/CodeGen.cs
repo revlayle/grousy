@@ -95,7 +95,8 @@ internal sealed partial class CodeGen
     {
         var all = new List<AsmItem>();
         var placedByBuild = _program.EachBank.Append(_program.Reset).ToHashSet();
-        foreach (var f in _program.Functions.Where(f => f.FixedAddress is null && !f.IsInline))
+        // The build's functions last, so that the program's labels are numbered as without a startup file.
+        foreach (var f in _program.Functions.Where(f => f.FixedAddress is null && !f.IsInline).OrderBy(placedByBuild.Contains))
         {
             GenFunction(f);
             if (placedByBuild.Contains(f))

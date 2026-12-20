@@ -1,3 +1,4 @@
+using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>The built-in platforms (<see cref="PlatformCatalog.BuiltIn"/>), by name, for tests that name one.</summary>
@@ -26,7 +27,13 @@ public static class Targets
             if (p.Plugin is { } plugin) File.Copy(plugin.Name, Path.Combine(folder.FullName, Path.GetFileName(plugin.Name)), overwrite: true);
             // The startup and per-bank files: the build's, not modules a test writes.
             foreach (var file in p.BuildFileNames)
+            {
                 File.Copy(Path.Combine(p.Folder, file), Path.Combine(folder.FullName, file), overwrite: true);
+                // And the package's modules it imports (the Apple II's startup imports apple2).
+                foreach (var import in Parser.Parse(File.ReadAllText(Path.Combine(p.Folder, file)), file).Imports)
+                    if (Path.Combine(p.Folder, import.Name + ".grousy") is var module && File.Exists(module))
+                        File.Copy(module, Path.Combine(folder.FullName, import.Name + ".grousy"), overwrite: true);
+            }
         }
         File.Copy(Path.Combine(Path.GetDirectoryName(Catalog.Default.Folder)!, "order.json"), Path.Combine(root, "order.json"), overwrite: true);
         return PlatformCatalog.From(root);
