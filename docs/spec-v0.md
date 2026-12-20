@@ -1329,8 +1329,9 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
 
 - **The file used** is the first that exists of: the build's own `startup` (12.4), the board's, the platform's. With none (the C64 and the Atari without a cartridge), the program starts in the compiler's part.
 - **The entry.** A startup file has an `asm fn reset()`, which the compiler places first. It does the machine's steps in its own order and ends with `jmp build.setup` (the compiler's part) or `jmp build.setup_values` (the same without zeroing the globals, for a startup that cleared all of RAM). The compiler does not change the file's instructions.
-- **The `build` names** are facts the layout decides, usable only as `asm` operands in startup and per-bank files and resolved as labels are: `build.start` (the address of `reset`), `build.setup`, `build.setup_values`, `build.nmi` and `build.irq` (the program's handler when it sets the vector, else the startup file's label the board names), `build.bank_count`, and `build.move_areas` (the compiler's routine that moves areas into place, on the Apple II). An unknown `build` name is an error that lists the valid ones. A board's options reach the file as module parameters.
-- **A per-bank file** (a board's `eachBank`) is assembled once, for its place in the fixed bank, and its bytes are copied to the same place in every other bank. It may name only its own labels and `build` names whose value is the same in every bank (`build.start`, `build.nmi`, `build.irq`); any other name is an error.
+- **The `build` names** are facts the layout decides, usable only as `asm` operands in startup and per-bank files and resolved as labels are: `build.start` (the address of `reset`), `build.setup`, `build.setup_values`, `build.bank_count`, and `build.move_areas` (the compiler's routine that moves areas into place, on the Apple II). An unknown `build` name is an error that lists the valid ones. A board's options reach the file as module parameters.
+- **A per-bank file** (a board's `eachBank`) is assembled once, for its place in the fixed bank, and its bytes are copied to the same place in every other bank. It may name only its own labels and `build.start`; any other name is an error, since its value could differ between banks.
+- **Vectors and headers in ROM** (decision 2026-12-20, question 243) are `data`, placed at compile time. Each side writes the vectors it owns: the startup file sets reset (`data reset_vector: u16 @ $FFFC = addr(reset)`; on `mmc1` the per-bank file sets it to its stub), and the program sets NMI and IRQ (the NES, below). The compiler fills only a vector no `data` sets, with the function the board names (`"vectors": { "default": "ignore" }`). `data` from a startup file and from the program on one vector is the usual overlap error. A cartridge's header (the Atari's at `$BFFA`, the C64's `CBM80`) is `data` in the startup file too.
 - **A build's own startup** replaces the board's or platform's file with the same rules. The compiler checks only these rules; setting up the hardware right is the file's responsibility. There are no partial overrides: the shared steps are library `asm fn`s (the NES's wait for the PPU, clearing RAM) that any startup file calls.
 
 **C64 (first platform)**
@@ -1484,7 +1485,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
   interrupt fn frame() { ... }
   data nmi_vector: u16 @ $FFFA = addr(frame)
   ```
-  - NMI (`$FFFA`, raised by the PPU at the start of vblank when bit 7 of `$2000` is set) and IRQ (`$FFFE`, also `brk`; the APU's frame counter and DMC on these boards) are set by the program. Each must be `addr()` of an `interrupt fn` or an `asm fn` (which ends with `rti` itself); a plain `fn`, which ends with `rts`, is an error. A vector the program does not set points to an `rti` in the fixed area.
+  - NMI (`$FFFA`, raised by the PPU at the start of vblank when bit 7 of `$2000` is set) and IRQ (`$FFFE`, also `brk`; the APU's frame counter and DMC on these boards) are set by the program. Each must be `addr()` of an `interrupt fn` or an `asm fn` (which ends with `rti` itself); a plain `fn`, which ends with `rts`, is an error. A vector the program does not set points to the board's default function, an `rti` in the fixed area.
   - A vector may not point into a bank area: an interrupt can come with any bank selected. The error names the function and its bank, and says to call it from a resident handler through an interface, or to import its module without `@ area[n]`. Different code per bank is an interface routine (8.5) each bank's module implements, called from the resident handler; the handler can then check that a bank with an implementation is selected (decision 2026-11-14):
     ```
     import level1 @ levels[0] implements level_api
@@ -1495,7 +1496,7 @@ A platform description gives: CPU variant, free zero-page ranges, RAM ranges for
         level_api.on_frame()         // jsr $8000: the selected bank's version
     }
     ```
-  - Reset (`$FFFC`) belongs to the startup: it points to the startup file's `reset` (on `mmc1`, to the stub), and `data` there is an error. A handler that changes at run time is the program's own: a fixed handler that jumps through a RAM variable.
+  - Reset (`$FFFC`) belongs to the startup: the startup file's `data` points it to `reset` (on `mmc1`, the per-bank file's to the stub), and the program's `data` there is an error. A handler that changes at run time is the program's own: a fixed handler that jumps through a RAM variable.
 
 **After the first release:** the Commander X16 (`wdc65c02`), then the Commodore 128 in native mode (`.prg` at `$1C01`); roadmap M29 and M30.
 
@@ -1666,6 +1667,7 @@ Each item is decided when the feature it belongs to is built.
 10. **Fixed-address RAM that is not volatile.** Settled 2026-11-02: platform volatile areas plus a `volatile` keyword (section 4).
 11. **Arrays of structs as struct fields.** Settled 2026-11-12: section 3.3 (array fields). Built after the first release, or when a program needs it.
 12. **Memory layout declaration.** Settled 2026-11-02: sections 8.4 (memory layout), 8.5 (overlays) and 12.3 (programs without `main`).
+13. **Bytes in `asm`** (decision 2026-12-20, question 243). Open, decided after P1: a `.byte`/`.word` line in an `asm` block, for the MLI's inline bytes after `jsr $BF00` (the Apple II's startup grows by 22 bytes without it), MLI calls and tables. New syntax with uses beyond startup files.
 
 ## Appendix A. Grammar
 
