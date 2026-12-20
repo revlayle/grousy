@@ -578,6 +578,26 @@ public sealed partial class LspServerTests : IDisposable
     }
 
     /// <summary>
+    /// A package's startup file is no module (spec 12.2, "Startup files"): open in the editor, it is checked in a build
+    /// that uses it, where its build names have values, not as an import.
+    /// </summary>
+    [Fact]
+    public void A_packages_startup_file_is_checked_as_the_startup_of_a_build()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
+        Write("vic20/platform.json", """
+            { "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] }, "encoding": "petscii",
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice", "startup": "startup.grousy" }
+            """);
+        string uri = Open("vic20/startup.grousy", "asm fn reset() {\n    cld\n    jmp build.setup\n}\n");
+        Assert.Empty(Diagnostics(uri));
+        Change(uri, "asm fn reset() {\n    cld\n    jmp build.begin\n}\n");
+        var d = Assert.Single(Diagnostics(uri));
+        Assert.StartsWith("'build.begin' is not a build name", (string)d["message"]!);
+    }
+
+    /// <summary>
     /// The server reads the installed platforms again when their folder changes (spec 13, "Platform packages": "the
     /// server reads it at start and when the folders change"): a package installed while it runs can be chosen, its
     /// modules found, and the editor's menu gets the new list of targets; uninstalled, it goes again.

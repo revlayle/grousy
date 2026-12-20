@@ -294,11 +294,15 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
         string main = program.Main;
         string dir = System.IO.Path.GetDirectoryName(main)!;
         string source, sourcePath;
+        var build = program.Build;
         if (program.Synthetic)
         {
-            // A main file made up to import the module alone, with its parameters' defaults.
+            // A main file made up to import the module alone, with its parameters' defaults; a startup or per-bank file
+            // is no module, and is checked in a build for the board that names it (spec 12.2).
             sourcePath = System.IO.Path.Combine(dir, "grousy-check-" + Guid.NewGuid().ToString("N") + ".grousy");
-            source = $"import {System.IO.Path.GetFileNameWithoutExtension(main)}\nfn main() {{ }}\n";
+            build = BuildFileBuild(program.Platform, main, sourcePath);
+            source = build is not null ? "fn main() { }\n" : $"import {System.IO.Path.GetFileNameWithoutExtension(main)}\nfn main() {{ }}\n";
+            build ??= program.Build;
         }
         else
         {
@@ -308,7 +312,7 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
         var result = GrousyCompiler.Check(source, new()
         {
             // A package read from the folder being edited takes the place of the installed one of its name.
-            Platform = program.Platform, Platforms = _platforms.All.Contains(program.Platform) ? _platforms : _platforms.WithProject([program.Platform]), Build = program.Build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
+            Platform = program.Platform, Platforms = _platforms.All.Contains(program.Platform) ? _platforms : _platforms.WithProject([program.Platform]), Build = build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
             OpenFile = p => Open(Normalize(p))?.Text,
         });
         var check = new ProgramCheck(program, program.Synthetic ? main : sourcePath, result);
@@ -318,6 +322,22 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
     }
 
     private ProgramCheck? Known(ProgramRef program) => Checks(program)?.Latest;
+
+    /// <summary>
+    /// A build that uses <paramref name="file"/> when it is one of its package's startup or per-bank files: for the board
+    /// that names it, with the first option of each group the board requires, else the platform's own; null for a module.
+    /// </summary>
+    private static ProjectBuild? BuildFileBuild(Platform platform, string file, string mainPath)
+    {
+        string name = System.IO.Path.GetFileName(file);
+        if (!platform.BuildFileNames.Contains(name) || !SamePath(System.IO.Path.GetFullPath(System.IO.Path.GetDirectoryName(file)!), System.IO.Path.GetFullPath(platform.Folder).TrimEnd(System.IO.Path.DirectorySeparatorChar))) return null;
+        var board = platform.Boards.FirstOrDefault(b => b.Startup == name || b.EachBankFile == name)
+            ?? platform.Boards.FirstOrDefault(b => b.Startup is null);
+        string json = board is null ? "{ }"
+            : $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ {{string.Join(", ", board.Options.Where(g => g.Required).Select(g => $"\"{g.Options[0].Name}\""))}} ] } }""";
+        try { return Project.ForSource(platform, json, mainPath); }
+        catch (CompileError) { return null; }
+    }
 
     /// <summary>
     /// The library a file is checked with: the compiler's, or the folder the file is in when that is a library

@@ -158,11 +158,11 @@ internal sealed partial class Checker
     {
         string name = b.Member;
         if (_module.Role == ModuleRole.Ordinary)
-            throw new CompileError(b, $"'build.{name}' is a name the layout decides, which only a startup file and a per-bank file may use.", "Use it in the build's startup file, or name something of the program", "E0912");
+            throw new CompileError(b.Target, $"'build.{name}' is a name the layout decides, which only a startup file and a per-bank file may use.", "Use it in the build's startup file, or name something of the program", "E0912");
         if (!BuildNames.Contains(name))
-            throw new CompileError(b, $"'build.{name}' is not a build name: they are {string.Join(", ", BuildNames.Select(n => $"build.{n}"))}.", "Use one of them", "E0913");
+            throw new CompileError(b.Target, $"'build.{name}' is not a build name: they are {string.Join(", ", BuildNames.Select(n => $"build.{n}"))}.", "Use one of them", "E0913");
         if (_module.Role == ModuleRole.EachBank && !SameInEveryBank.Contains(name))
-            throw new CompileError(b, $"A per-bank file is copied to the end of every bank, and 'build.{name}' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq.",
+            throw new CompileError(b.Target, $"A per-bank file is copied to the end of every bank, and 'build.{name}' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq.",
                 "Use one of them, or move the code to the startup file", "E0914");
         _buildNamesUsed.Add(name);
         if (name == "bank_count") return new AsmValue(BankCount());
