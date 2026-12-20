@@ -44,6 +44,8 @@ public sealed class Board
     /// (<c>vectors.default</c>), or null for a board without vectors.
     /// </summary>
     public string? VectorDefault { get; init; }
+    /// <summary>The bank register <c>grousy run</c> models (<c>run</c>); null: none (NROM).</summary>
+    public BankRun? Run { get; init; }
 
     /// <summary>The part of <see cref="BankArea"/> that modules fill.</summary>
     public AddressRange? BankRoom => BankArea is { } area ? area with { Last = area.Last - BankTail } : null;

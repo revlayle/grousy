@@ -268,7 +268,7 @@
           "description": "Bytes at the end of every bank (MMC1's reset stub and vectors): the per-bank file, assembled once at the end of the fixed bank and copied to every bank, then the vectors.",
           "properties": {
             "last": { "type": "integer", "minimum": 1, "maximum": 255 },
-            "file": { "$ref": "#/$defs/sourceFile", "description": "The per-bank file: its functions in order. It names only its own functions and labels, and build.start, build.nmi and build.irq.", "examples": ["mmc1_stub.grousy"] }
+            "file": { "$ref": "#/$defs/sourceFile", "description": "The per-bank file: its functions in order. It names only its own functions and labels, and build.start.", "examples": ["mmc1_stub.grousy"] }
           }
         },
         "startup": { "$ref": "#/$defs/sourceFile", "description": "The board's startup file, which replaces the platform's (spec 12.2).", "examples": ["uxrom_startup.grousy"] },
@@ -276,7 +276,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["default"],
-          "description": "The interrupt vectors (provisional, question 243): the function of the startup or per-bank file that a vector the program does not set points to.",
+          "description": "The interrupt vectors: the function of the startup or per-bank file that a vector no data sets points to (NMI and IRQ when the program sets neither; the startup file sets reset).",
           "properties": { "default": { "type": "string", "examples": ["ignore"] } }
         },
         "file": {
@@ -287,6 +287,16 @@
             "writer": { "type": "string", "examples": ["ines"] },
             "extension": { "type": "string", "pattern": "^\\.[A-Za-z0-9]+$" },
             "settings": { "$ref": "#/$defs/settings", "examples": [{ "mapper": 1 }] }
+          }
+        },
+        "run": {
+          "description": "The bank register grousy run models: { write, mask }, a write to a range selects the bank written under a mask; { access }, an access to a range selects the bank its offset gives; or a model from a plug-in (its name, a dot, the model's). The bank shows in the board's 'banks' area. The compiler requires one form.",
+          "type": ["string", "object"],
+          "examples": ["nes.mmc1", { "write": "$8000..=$FFFF", "mask": "$0F" }, { "access": "$D500..=$D57F" }],
+          "if": { "type": "object" },
+          "then": {
+            "additionalProperties": false,
+            "properties": { "write": { "$ref": "#/$defs/range" }, "mask": { "$ref": "#/$defs/byte" }, "access": { "$ref": "#/$defs/range" } }
           }
         },
         "rules": {

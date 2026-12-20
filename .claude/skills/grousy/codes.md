@@ -912,6 +912,9 @@ message has one, follows the problem.
 | E0923 | platform.json has no 'file' and no 'boards', so a program has no file to be written to. Add "file", the program file's writer and extension, or boards that name theirs |
 | E0924 | The board '{}' names no writer, and the platform has no 'file' of its own. Add "file": { "writer": ..., "extension": ... } to the board '{}' |
 | E0925 | No data sets the reset vector (${}): the startup file sets it, to the function the machine starts in. Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file |
+| E0926 | '{}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives. Write { "write": "first..=last", "mask": "$0F" } or { "access": "first..=last" } |
+| E0927 | '{}.run' selects banks, and the board has no 'banks' to show them in. Add "banks", or remove "run" |
+| E0928 | Unknown bank model '{}' in '{}'. Use a data form, { "write": ..., "mask": ... } or { "access": ... }, or name the plug-in that provides the model in 'plugin' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

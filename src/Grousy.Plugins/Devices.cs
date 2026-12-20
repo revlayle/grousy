@@ -36,6 +36,9 @@ public sealed record DeviceStart(byte[] File, byte[] Memory)
     /// </summary>
     public Func<long, int, byte>? Input { get; init; }
 
+    /// <summary>The cartridge board's bank register (its <c>run</c>), which the chips pass the CPU's accesses to; null: the board has none.</summary>
+    public IBankModel? Banks { get; init; }
+
     /// <summary>The characters the program's default encoding gives to bytes, for a screen of tile numbers (the NES's nametable).</summary>
     public IReadOnlyDictionary<int, char> Characters { get; init; } = new Dictionary<int, char>();
 }

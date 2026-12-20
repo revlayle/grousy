@@ -34,6 +34,9 @@ public interface IPlugin
 
     /// <summary>The machines' chips the plug-in provides, which <c>platform.json</c>'s <c>run.devices</c> names; none unless it says.</summary>
     IReadOnlyList<IDeviceModel> Devices => [];
+
+    /// <summary>The boards' bank registers the plug-in provides, which a board's <c>run</c> names; none unless it says.</summary>
+    IReadOnlyList<IBankModel> BankModels => [];
 }
 
 /// <summary>A writer of one kind of program file (spec 12.2): it turns the bytes the compiler laid out into the file.</summary>

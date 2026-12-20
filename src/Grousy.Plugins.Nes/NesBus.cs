@@ -5,9 +5,9 @@ namespace Grousy.Plugins.Nes;
 /// <summary>
 /// The NES as <c>grousy run</c> models it (spec 12.2): PPU memory and OAM, not pixels. CPU RAM ($0000-$07FF,
 /// mirrored to $1FFF) is the run's memory (<see cref="DeviceStart.Memory"/>), so tests read variables as on the other targets; the
-/// visible PRG ROM is copied there too, at $8000-$FFFF, and a write to the UxROM latch copies the bank it
-/// selects to $8000-$BFFF. MMC1 (<see cref="WriteMmc1"/>) has its shift register, PRG modes, mirroring and the
-/// PRG RAM at $6000-$7FFF with its enable bits, but not CHR banks: CHR RAM is always the same 8 KB. Writes through $2006/$2007 go to <see cref="Ppu"/>, 16 KB with the nametable
+/// visible PRG ROM is copied there too, at $8000-$FFFF, and when the board's bank register (<see cref="DeviceStart.Banks"/>)
+/// selects other banks, they are copied to $8000-$BFFF and $C000-$FFFF; the register may drive the mirroring and turn on the
+/// board's RAM at $6000-$7FFF (its lines <c>mirroring</c> and <c>ram</c>). Writes through $2006/$2007 go to <see cref="Ppu"/>, 16 KB with the nametable
 /// mirroring of the board and the palette's mirrors; OAM DMA ($4014) copies a page to <see cref="Oam"/>.
 /// <see cref="AfterStep"/> starts a frame every 29,781 cycles: it sets the vblank flag that $2002 reports, which
 /// a read clears and the end of vblank (<see cref="VblankCycles"/> later) clears too, and with bit 7 of
@@ -27,16 +27,14 @@ internal sealed class NesBus : IDevices
     private readonly byte[] _ram;
     private readonly byte[] _prg;
     private readonly bool _chrRam;
-    /// <summary>MMC1's numbers: 0 and 1 for one nametable, 2 vertical, 3 horizontal.</summary>
+    /// <summary>The nametables: 0 and 1 for one nametable, 2 vertical, 3 horizontal; the header's, or the bank register's line.</summary>
     private int _mirroring;
-    private readonly int _mapper;
-    // MMC1 at power-on: its state is not known, so it is one in which a program needs the reset stub and the
-    // whole setup: bits left in the shift register, the first bank fixed at $8000 and bank 0 at $C000,
-    // one nametable, and the RAM off.
-    private int _shift = 0x05, _shiftCount = 3;
-    private int _control = 0x08, _chrBank = 0x10, _prgBank = 0x10;
-    /// <summary>The cycle count at the last write to MMC1: of two writes by one instruction, it takes the first.</summary>
-    private long _lastWrite = -1;
+    /// <summary>The board's bank register, or null (NROM).</summary>
+    private readonly IBankRegister? _banks;
+    /// <summary>The bank shown at $C000-$FFFF.</summary>
+    private int _highBank;
+    /// <summary>The board's RAM at $6000-$7FFF answers (the register's line <c>ram</c>).</summary>
+    private bool _workRam;
     private long _nextFrame = FrameCycles;
     private bool _vblank;
     /// <summary>The cycle at which the current vblank ends.</summary>
@@ -64,7 +62,7 @@ internal sealed class NesBus : IDevices
     public byte Mask { get; private set; }
     public byte ScrollX { get; private set; }
     public byte ScrollY { get; private set; }
-    /// <summary>The bank visible at $8000-$BFFF on UxROM and MMC1.</summary>
+    /// <summary>The bank visible at $8000-$BFFF, with a bank register.</summary>
     public int SelectedBank { get; private set; }
     /// <summary>The OAM DMA copies made.</summary>
     public int Dmas { get; private set; }
@@ -80,22 +78,25 @@ internal sealed class NesBus : IDevices
 
     /// <param name="ram">The CPU's 64 KB.</param>
     /// <param name="image">The .nes file: the iNES header, PRG ROM, CHR ROM.</param>
-    /// <exception cref="ProgramNotModelledException">A mapper other than 0 (NROM), 1 (MMC1) and 2 (UxROM), which the model does not have.</exception>
-    public NesBus(byte[] ram, byte[] image)
+    /// <param name="banks">The board's bank register, or null.</param>
+    /// <exception cref="ProgramNotModelledException">A mapper other than 0 (NROM) without a bank register.</exception>
+    public NesBus(byte[] ram, byte[] image, IBankModel? banks = null)
     {
         _ram = ram;
         int prgSize = image[4] * Bank, chrSize = image[5] * 0x2000;
         _prg = image[16..(16 + prgSize)];
         _chrRam = chrSize == 0;
         _mirroring = (image[6] & 1) != 0 ? 2 : 3;
-        _mapper = image[6] >> 4 | (image[7] & 0xF0);
-        if (_mapper is not (0 or 1 or 2))
-            throw new ProgramNotModelledException($"The cartridge has mapper {_mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM).", "Use an emulator such as Mesen to run it");
+        int mapper = image[6] >> 4 | (image[7] & 0xF0);
+        if (mapper != 0 && banks is null)
+            throw new ProgramNotModelledException($"The cartridge has mapper {mapper}, and grousy run has no model of its bank register: the board names none in its \"run\".", "Use an emulator such as Mesen to run it");
         Array.Copy(image, 16 + prgSize, Ppu, 0, chrSize);
         // NROM-128 is seen twice; otherwise the first bank at $8000 and the last at $C000.
         Array.Copy(_prg, 0, ram, 0x8000, Bank);
         Array.Copy(_prg, prgSize - Bank, ram, 0xC000, Bank);
-        if (_mapper == 1) ApplyMmc1();
+        _highBank = prgSize / Bank - 1;
+        _banks = banks?.Start(new BankStart(prgSize / Bank));
+        if (_banks is not null) ShowBanks();
     }
 
     /// <summary>
@@ -156,7 +157,8 @@ internal sealed class NesBus : IDevices
         }
         if (address == 0x4016) return Serial(ref _shift1);
         if (address == 0x4017) return Serial(ref _shift2);
-        // Only MMC1 has PRG RAM, at $6000-$7FFF: elsewhere in $4020-$7FFF nothing answers.
+        if (_banks is not null && address >= _banks.First && address <= _banks.Last && _banks.Read(address, Cpu?.Cycles ?? -1)) ShowBanks();
+        // Only the board's RAM answers in $4020-$7FFF, at $6000-$7FFF when it is on.
         if (address < 0x8000 && !IsWorkRam(address)) return 0;
         return _ram[address];
     }
@@ -206,64 +208,30 @@ internal sealed class NesBus : IDevices
             if (_strobe) Latch();
             return;
         }
-        if (address < 0x8000)
-        {
-            if (IsWorkRam(address)) _ram[address] = value;
-            return;
-        }
-        if (_mapper == 1) WriteMmc1(address, value);
-        // UxROM's latch sees the ROM's byte at the address as well as the CPU's (bus conflicts).
-        else if (_mapper == 2) ShowLow(value & _ram[address]);
+        if (_banks is not null && address >= _banks.First && address <= _banks.Last && _banks.Write(address, value, Cpu?.Cycles ?? -1)) ShowBanks();
+        if (address is >= 0x4020 and < 0x8000 && IsWorkRam(address)) _ram[address] = value;
     }
 
-    /// <summary>Shows a bank at $8000-$BFFF.</summary>
-    private void ShowLow(int bank)
+    /// <summary>The banks, the mirroring and the board's RAM as the bank register sets them: a bank it selects none for stays.</summary>
+    private void ShowBanks()
     {
-        SelectedBank = bank % (_prg.Length / Bank);
-        Array.Copy(_prg, SelectedBank * Bank, _ram, 0x8000, Bank);
-    }
-
-    /// <summary>MMC1's PRG RAM, when bit 4 of the PRG register and (on SNROM) of the CHR register is 0.</summary>
-    private bool IsWorkRam(int address) => _mapper == 1 && address is >= 0x6000 and < 0x8000 && ((_prgBank | _chrBank) & 0x10) == 0;
-
-    /// <summary>
-    /// A write to MMC1's shift register. With bit 7 set it is reset, and the last bank is fixed at $C000; otherwise it
-    /// takes bit 0, and the fifth such write sets the register that its address names: control ($8000),
-    /// CHR bank 0 ($A000), CHR bank 1 ($C000, not modelled) or the PRG bank ($E000).
-    /// </summary>
-    private void WriteMmc1(int address, byte value)
-    {
-        if (Cpu is not null && Cpu.Cycles == _lastWrite) return;
-        _lastWrite = Cpu?.Cycles ?? -1;
-        if ((value & 0x80) != 0)
+        int banks = _prg.Length / Bank;
+        if (_banks!.BankAt(0x8000) is >= 0 and var low && low != SelectedBank)
         {
-            (_shift, _shiftCount) = (0, 0);
-            _control |= 0x0C;
+            SelectedBank = low % banks;
+            Array.Copy(_prg, SelectedBank * Bank, _ram, 0x8000, Bank);
         }
-        else
+        if (_banks.BankAt(0xC000) is >= 0 and var high && high != _highBank)
         {
-            _shift |= (value & 1) << _shiftCount++;
-            if (_shiftCount < 5) return;
-            switch (address >> 13 & 3)
-            {
-                case 0: _control = _shift; break;
-                case 1: _chrBank = _shift; break;
-                case 3: _prgBank = _shift; break;
-            }
-            (_shift, _shiftCount) = (0, 0);
+            _highBank = high % banks;
+            Array.Copy(_prg, _highBank * Bank, _ram, 0xC000, Bank);
         }
-        ApplyMmc1();
+        if (_banks.Line("mirroring") is int mirroring) _mirroring = mirroring;
+        _workRam = _banks.Line("ram") == 1;
     }
 
-    /// <summary>The mirroring and the PRG banks that MMC1's registers give: 32 KB at once (PRG modes 0 and 1), the first bank fixed (2) or the last (3).</summary>
-    private void ApplyMmc1()
-    {
-        _mirroring = _control & 3;
-        int bank = _prgBank & 0x0F, last = _prg.Length / Bank - 1;
-        var (low, high) = (_control >> 2 & 3) switch { 2 => (0, bank), 3 => (bank, last), _ => (bank & ~1, bank | 1) };
-        ShowLow(low);
-        Array.Copy(_prg, high % (last + 1) * Bank, _ram, 0xC000, Bank);
-    }
+    /// <summary>The board's PRG RAM, when the bank register turns it on.</summary>
+    private bool IsWorkRam(int address) => _workRam && address is >= 0x6000 and < 0x8000;
 
     /// <summary>The RAM is mirrored up to $1FFF.</summary>
     public byte Peek(int address) => _ram[address < 0x2000 ? address & 0x07FF : address];

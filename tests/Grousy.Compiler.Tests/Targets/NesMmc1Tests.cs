@@ -722,7 +722,7 @@ public class NesMmc1Tests : TempFolderTest
         image[6] = 0x10;
         for (int i = 0; i < 4 * 0x4000; i++) image[16 + i] = (byte)(10 + i / 0x4000);
         var ram = new Ram();
-        return (new NesBus(ram.Bytes, image), ram);
+        return (new NesBus(ram.Bytes, image, new NesPlugin().BankModels[0]), ram);
     }
 
     private static void Set(NesBus bus, ushort register, int value)

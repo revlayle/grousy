@@ -44,6 +44,7 @@
       "startup": "uxrom_startup.grousy",   // selects bank 0 first
       "vectors": { "default": "ignore" },
       "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 2 } },
+      "run": { "write": "$8000..=$FFFF", "mask": "$0F" },   // the latch: a write anywhere in ROM selects the bank
       "rules": {
         "needsMain": true,
         "forbid": [
@@ -71,6 +72,7 @@
       "eachBank": { "last": 16, "file": "mmc1_stub.grousy" },   // the reset stub, then the vectors
       "vectors": { "default": "ignore" },
       "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 1 } },
+      "run": "nes.mmc1",   // the shift register, its modes, the mirroring and the RAM's enable bits
       "rules": {
         "needsMain": true,
         "selectOnlyInMain": "an interrupt between the five writes of a bank switch in main would break the switch",

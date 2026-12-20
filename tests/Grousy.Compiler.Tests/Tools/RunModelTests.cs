@@ -1,3 +1,4 @@
+using Grousy.Plugins;
 using Grousy.Compiler.Tools;
 using Grousy.Cpu;
 using Grousy.Plugins.Nes;
@@ -38,20 +39,26 @@ public class RunModelTests
 
     // ---------- Mappers (tools 18, R7) ----------
 
+    /// <summary>The NES boards' bank registers, by mapper: none for NROM, the write form for UxROM, nes.mmc1 for MMC1.</summary>
+    private static IBankModel? BankModel(int mapper) =>
+        Targets.Nes.Boards.FirstOrDefault(b => b.FileSettings.GetValueOrDefault("mapper") == mapper) is { } board ? PluginLoader.BankModel(Targets.Nes, board) : null;
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void The_modelled_mappers_run(int mapper) => Assert.NotNull(new NesBus(new Ram().Bytes, Image(mapper)));
+    public void The_boards_mappers_run_with_their_bank_registers(int mapper) => Assert.NotNull(new NesBus(new Ram().Bytes, Image(mapper), BankModel(mapper)));
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
     [InlineData(18)]
     public void Another_mapper_is_an_error_not_a_run_as_nrom(int mapper)
     {
         var e = Assert.Throws<RunError>(() => DeviceMachine.Start(new NesPlugin().Devices[0], new Ram(), Image(mapper)));
-        Assert.Equal($"The cartridge has mapper {mapper}, which grousy run does not model: it runs mappers 0 (NROM), 1 (MMC1) and 2 (UxROM). Use an emulator such as Mesen to run it", e.Message);
+        Assert.Equal($"The cartridge has mapper {mapper}, and grousy run has no model of its bank register: the board names none in its \"run\". Use an emulator such as Mesen to run it", e.Message);
     }
 
     // ---------- Each platform names its machine (tools 1) ----------

@@ -51,6 +51,20 @@ internal static class PluginLoader
     }
 
     /// <summary>
+    /// The bank register a board's <c>run</c> gives (decision 2026-12-20, question 241 (f)): a data form's, or the model a plug-in
+    /// provides; null when the board has none. A name that no plug-in provides is an error at its place in <c>platform.json</c>.
+    /// </summary>
+    public static IBankModel? BankModel(Platform platform, Board board)
+    {
+        if (board.Run is not { } run) return null;
+        if (run.Model is not { } name) return run.DataModel(board.BankArea!.Value);
+        var models = PluginsFor(platform, name.At).SelectMany(p => p.BankModels).ToList();
+        return models.FirstOrDefault(m => m.Name == name.Name)
+            ?? throw new CompileError(name.At, $"Unknown bank model '{name.Name}' in '{name.Field}'.",
+                models.Count == 0 ? "Use a data form, { \"write\": ..., \"mask\": ... } or { \"access\": ... }, or name the plug-in that provides the model in 'plugin'" : $"Use {PlatformFile.List(models.Select(m => m.Name))}, or a data form", "E0928");
+    }
+
+    /// <summary>
     /// The ROM routines the plug-ins provide for <paramref name="platform"/>, by name: the built-in plug-ins' and the
     /// package's own. A plug-in that does not load is an error at <paramref name="at"/>.
     /// </summary>
@@ -78,6 +92,7 @@ internal static class PluginLoader
         foreach (var board in package.Boards.Where(b => b.Writer is not null)) Writer(package, board.Writer!);
         PlatformFile.CheckRoutines(package.Run, Routines(package, package.Plugin?.At ?? default));
         if (package.Run.Devices is { } devices) Devices(package, devices);
+        foreach (var board in package.Boards) BankModel(package, board);
     }
 
     /// <summary>

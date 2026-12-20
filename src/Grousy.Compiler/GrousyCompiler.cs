@@ -583,4 +583,6 @@ public sealed record RunFacts
     public CharEncoding? TextEncoding { get; init; }
     /// <summary>On a cartridge: the program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
     public bool SetsIrqVector { get; init; }
+    /// <summary>The cartridge's board, whose bank register (<see cref="Board.Run"/>) the run models; null without a cartridge.</summary>
+    public Board? Board { get; init; }
 }

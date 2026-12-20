@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Projects;
 /// </summary>
 internal static partial class PlatformFile
 {
-    private static readonly string[] BoardFields = ["title", "rom", "banks", "ram", "module", "options", "required", "startup", "eachBank", "vectors", "file", "rules"];
+    private static readonly string[] BoardFields = ["title", "rom", "banks", "ram", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
 
     private sealed partial class Reader
     {
@@ -69,6 +69,7 @@ internal static partial class PlatformFile
                 Startup = fields.TryGetValue("startup", out var startup) ? SourceFileName($"{at}.startup", startup) : null,
                 EachBankFile = eachBankFile,
                 VectorDefault = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : null,
+                Run = fields.TryGetValue("run", out var run) ? Run(at, run, bankArea) : null,
             };
         }
 
@@ -126,6 +127,31 @@ internal static partial class PlatformFile
                 else throw NoBoardField($"{at}.vectors", pos, field, "'default'");
             }
             return name ?? throw new CompileError(value.Pos, $"'{at}.vectors' names the function a vector the program does not set points to.", "Add \"default\": \"rti\", a function of the startup file", "E0920");
+        }
+
+        /// <summary>
+        /// <c>run</c>: the bank register <c>grousy run</c> models, a plug-in's model by name (<c>"nes.mmc1"</c>) or one of the two
+        /// data forms, <c>{ "write": range, "mask": byte }</c> or <c>{ "access": range }</c> (decision 2026-12-20, question 241 (f)).
+        /// </summary>
+        private static BankRun Run(string at, JsonValue value, AddressRange? bankArea)
+        {
+            if (value.Kind == JsonKind.String) return new BankRun { Model = new PluginName($"{at}.run", String($"{at}.run", value), value.Pos) };
+            Expect($"{at}.run", value, JsonKind.Object, "a model's name, or an object with 'write' and 'mask', or with 'access'");
+            var run = new BankRun();
+            bool mask = false;
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "write") run = run with { Write = BoardRange(item) };
+                else if (field == "access") run = run with { Access = BoardRange(item) };
+                else if (field == "mask") (run, mask) = (run with { Mask = Byte(item) }, true);
+                else throw NoBoardField($"{at}.run", pos, field, "'write', 'mask' or 'access'");
+            }
+            if (run.Write is null == run.Access is null || mask && run.Access is not null)
+                throw new CompileError(value.Pos, $"'{at}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives.",
+                    "Write { \"write\": \"first..=last\", \"mask\": \"$0F\" } or { \"access\": \"first..=last\" }", "E0926");
+            if (bankArea is null)
+                throw new CompileError(value.Pos, $"'{at}.run' selects banks, and the board has no 'banks' to show them in.", "Add \"banks\", or remove \"run\"", "E0927");
+            return run;
         }
 
         /// <summary>

@@ -97,6 +97,7 @@ public static partial class GrousyCompiler
                     TextEncoding = program.TextEncoding,
                     BankWindow = layout.Banks.Count > 0 ? layout.Cartridge?.Board.BankArea : null,
                     SetsIrqVector = Output.SetsIrqVector,
+                    Board = layout.Cartridge?.Board,
                 },
             };
         }

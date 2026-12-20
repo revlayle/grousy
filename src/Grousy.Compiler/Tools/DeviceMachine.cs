@@ -29,7 +29,8 @@ internal sealed class DeviceMachine : Machine
     /// <summary>The program's file goes to the chips, which put what the CPU sees in its memory.</summary>
     protected override IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
-        Devices = Start(Model, ram, program.File, (input as NesPads)?.Buttons, Characters(program));
+        var banks = program.Run.Board is { } board ? PluginLoader.BankModel(Platform, board) : null;
+        Devices = Start(Model, ram, program.File, (input as NesPads)?.Buttons, Characters(program), banks);
         return new DeviceBus(Devices);
     }
 
@@ -37,11 +38,11 @@ internal sealed class DeviceMachine : Machine
     /// The chips of <paramref name="model"/> for a run of <paramref name="file"/> in <paramref name="ram"/>; a program they cannot
     /// run is E0734.
     /// </summary>
-    internal static IDevices Start(IDeviceModel model, Ram ram, byte[] file, Func<long, int, byte>? input = null, IReadOnlyDictionary<int, char>? characters = null)
+    internal static IDevices Start(IDeviceModel model, Ram ram, byte[] file, Func<long, int, byte>? input = null, IReadOnlyDictionary<int, char>? characters = null, IBankModel? banks = null)
     {
         try
         {
-            return model.Start(new DeviceStart(file, ram.Bytes) { Input = input, Characters = characters ?? new Dictionary<int, char>() });
+            return model.Start(new DeviceStart(file, ram.Bytes) { Input = input, Characters = characters ?? new Dictionary<int, char>(), Banks = banks });
         }
         catch (ProgramNotModelledException e)
         {
