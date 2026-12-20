@@ -39,6 +39,9 @@ asm fn reset() {
     jmp build.setup_values
 }
 
+/// The reset vector: the NES starts in reset (spec 12.2; the program sets NMI and IRQ).
+data reset_vector: u16 @ $FFFC = addr(reset)
+
 /// A 0 in the fixed bank, which reset writes 0 over to select bank 0.
 data bank_zero: [u8; 1] = [0]
 

@@ -52,6 +52,8 @@ public class StartupFileTests : TempFolderTest
             asm fn ignore() {
                 rti
             }
+            /// The reset vector.
+            data reset_vector: u16 @ $FFFC = addr(reset)
             """);
         var r = Run.Program(ReadsMarker, sourcePath: path, platform: Targets.Nes, build: Uxrom);
         Assert.Equal(0x5A, r.U8("seen"));
@@ -102,6 +104,8 @@ public class StartupFileTests : TempFolderTest
             asm fn ignore() {
                 rti
             }
+            /// The reset vector.
+            data reset_vector: u16 @ $FFFC = addr(reset)
             """);
         var result = Compile("var a: [u8; 40]\nvar b: u8 = 7\nfn main() { a[1] = b }", path, Targets.Nes, Uxrom);
         var listing = Listing.Text(result, Listing.Startup);
@@ -111,7 +115,7 @@ public class StartupFileTests : TempFolderTest
     }
 
     [Theory]
-    [InlineData("jmp build.begin", "E0913", "'build.begin' is not a build name: they are build.start, build.setup, build.setup_values, build.nmi, build.irq, build.bank_count, build.move_areas. Use one of them")]
+    [InlineData("jmp build.begin", "E0913", "'build.begin' is not a build name: they are build.start, build.setup, build.setup_values, build.bank_count, build.move_areas. Use one of them")]
     [InlineData("jsr build.move_areas\n    jmp build.setup", "E0916", "'build.move_areas' has no value: a NES build moves no areas into place. Remove the call")]
     public void Build_name_errors_in_a_startup_file(string code, string expected, string message)
     {
@@ -158,14 +162,51 @@ public class StartupFileTests : TempFolderTest
         Assert.Equal("The board 'uxrom' points the interrupt vectors the program does not set to 'ignore', and the startup file has no function 'ignore'. Write asm fn ignore() { rti } in the startup file", e.Description);
     }
 
-    [Trait("Platform", "c64")]
+    // ---------- Vectors in ROM (question 243) ----------
+
+    /// <summary>A NES startup with its own reset <c>data</c> and <paramref name="more"/> after it.</summary>
+    private string WithResetData(string more = "") => WithStartup($$"""
+        asm fn reset() {
+            sei
+            jmp build.setup
+        }
+        asm fn ignore() {
+            rti
+        }
+        data reset_vector: u16 @ $FFFC = addr(reset)
+        {{more}}
+        """);
+
     [Fact]
-    public void A_vector_name_with_no_handler_and_no_default_is_an_error()
+    public void A_startup_file_sets_the_reset_vector_with_data_and_the_compiler_fills_the_others()
     {
-        string path = WithStartup("asm fn reset() {\n    lda #build.nmi.lo\n    jmp build.setup\n}");
-        var e = Error(() => Compile("fn main() { }", path, Targets.C64, """{ "startup": "my_startup.grousy" }"""));
-        Assert.Equal("E0921", e.Parts.Code);
-        Assert.Equal("'build.nmi' has no value: the program does not set the NMI vector, and the board names no default handler. Set the vector in the program, or name the board's default in its \"vectors\"", e.Description);
+        var r = Compile("fn main() { }", WithResetData(), Targets.Nes, Uxrom);
+        int reset = r.Symbols["my_startup.reset"], ignore = r.Symbols["my_startup.ignore"];
+        Assert.Equal(new byte[] { (byte)ignore, (byte)(ignore >> 8), (byte)reset, (byte)(reset >> 8), (byte)ignore, (byte)(ignore >> 8) }, r.Image[^6..]);
+    }
+
+    [Fact]
+    public void A_startup_file_that_does_not_set_the_reset_vector_is_an_error()
+    {
+        string path = WithStartup("asm fn reset() {\n    jmp build.setup\n}\nasm fn ignore() {\n    rti\n}");
+        var e = Error(() => Compile("fn main() { }", path, Targets.Nes, Uxrom));
+        Assert.Equal("E0925", e.Parts.Code);
+        Assert.Equal("No data sets the reset vector ($FFFC): the startup file sets it, to the function the machine starts in. Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file", e.Description);
+    }
+
+    [Fact]
+    public void A_startup_files_data_and_the_programs_on_one_vector_overlap()
+    {
+        string path = WithResetData("data nmi_vector: u16 @ $FFFA = addr(ignore)");
+        var e = Error(() => Compile("asm fn frame() {\n    rti\n}\ndata nmi: u16 @ $FFFA = addr(frame)\nfn main() { }", path, Targets.Nes, Uxrom));
+        Assert.Contains("overlap", e.Description);
+    }
+
+    [Fact]
+    public void The_programs_data_on_the_reset_vector_is_an_error_with_a_startup_that_sets_it()
+    {
+        var e = Error(() => Compile("asm fn mine() {\n    rti\n}\ndata v: u16 @ $FFFC = addr(mine)\nfn main() { }", WithResetData(), Targets.Nes, Uxrom));
+        Assert.Equal("E0113", e.Parts.Code);
     }
 
     [Fact]
@@ -190,9 +231,9 @@ public class StartupFileTests : TempFolderTest
         Compile("fn main() { }", null, catalog.ByName("nes")!, """{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] } }""", catalog);
 
     [Theory]
-    [InlineData("jmp build.setup", "E0914", "A per-bank file is copied to the end of every bank, and 'build.setup' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq. Use one of them, or move the code to the startup file")]
-    [InlineData("lda #build.bank_count", "E0914", "A per-bank file is copied to the end of every bank, and 'build.bank_count' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq. Use one of them, or move the code to the startup file")]
-    [InlineData("jsr math.mul8", "E0915", "A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and 'math.mul8' is not the file's. Use build.start, build.nmi or build.irq, or a function of this file")]
+    [InlineData("jmp build.setup", "E0914", "A per-bank file is copied to the end of every bank, and 'build.setup' could point into the wrong bank: a per-bank file names only build.start. Use it, or move the code to the startup file")]
+    [InlineData("lda #build.bank_count", "E0914", "A per-bank file is copied to the end of every bank, and 'build.bank_count' could point into the wrong bank: a per-bank file names only build.start. Use it, or move the code to the startup file")]
+    [InlineData("jsr math.mul8", "E0915", "A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and 'math.mul8' is not the file's. Use build.start, or a function of this file")]
     public void A_per_bank_file_names_only_what_is_the_same_in_every_bank(string code, string expected, string message)
     {
         var catalog = WithStub($$"""
@@ -221,12 +262,13 @@ public class StartupFileTests : TempFolderTest
             asm fn ignore() {
                 rti
             }
+            data reset_vector: u16 @ $FFFC = addr(reset_stub)
             """);
         var r = Mmc1(catalog);
         Assert.Equal(0xFFF0, r.Symbols["mmc1_stub.reset_stub"]);
         Assert.Equal(0xFFF8, r.Symbols["mmc1_stub.ignore"]);
         Assert.Equal(0xFFF0, r.Entry);
-        // The vectors: NMI and IRQ to the board's default, reset to the per-bank file's first function.
+        // The vectors: NMI and IRQ to the board's default, reset as the per-bank file's data sets it.
         Assert.Equal(new byte[] { 0xF8, 0xFF, 0xF0, 0xFF, 0xF8, 0xFF }, r.Image[^6..]);
     }
 

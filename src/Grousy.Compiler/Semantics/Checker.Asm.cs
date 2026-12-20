@@ -72,7 +72,7 @@ internal sealed partial class Checker
                 var symbol = Named(n.Bound, n.Name) ?? Lookup(n.Name);
                 if (_module.Role == ModuleRole.EachBank && symbol is FunctionSymbol or VariableSymbol && !_module.Scope.ContainsValue(symbol))
                     throw new CompileError(n, $"A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and '{n.Name}' is not the file's.",
-                        "Use build.start, build.nmi or build.irq, or a function of this file", "E0915");
+                        "Use build.start, or a function of this file", "E0915");
                 switch (symbol)
                 {
                     case null: throw NotDeclared(n.Name, n.Pos);
@@ -145,10 +145,10 @@ internal sealed partial class Checker
     }
 
     /// <summary>The names the layout decides (spec 12.2, "Startup files"), usable in startup and per-bank files.</summary>
-    internal static readonly string[] BuildNames = ["start", "setup", "setup_values", "nmi", "irq", "bank_count", "move_areas"];
+    internal static readonly string[] BuildNames = ["start", "setup", "setup_values", "bank_count", "move_areas"];
 
     /// <summary>The build names whose value is the same in every bank, the only ones a per-bank file may use.</summary>
-    private static readonly string[] SameInEveryBank = ["start", "nmi", "irq"];
+    private static readonly string[] SameInEveryBank = ["start"];
 
     /// <summary>
     /// <c>build.x</c>: a fact the layout decides, resolved as a label is (spec 12.2); <c>build.bank_count</c> is a number,
@@ -162,8 +162,8 @@ internal sealed partial class Checker
         if (!BuildNames.Contains(name))
             throw new CompileError(b.Target, $"'build.{name}' is not a build name: they are {string.Join(", ", BuildNames.Select(n => $"build.{n}"))}.", "Use one of them", "E0913");
         if (_module.Role == ModuleRole.EachBank && !SameInEveryBank.Contains(name))
-            throw new CompileError(b.Target, $"A per-bank file is copied to the end of every bank, and 'build.{name}' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq.",
-                "Use one of them, or move the code to the startup file", "E0914");
+            throw new CompileError(b.Target, $"A per-bank file is copied to the end of every bank, and 'build.{name}' could point into the wrong bank: a per-bank file names only build.start.",
+                "Use it, or move the code to the startup file", "E0914");
         _buildNamesUsed.Add(name);
         if (name == "bank_count") return new AsmValue(BankCount());
         return new AsmValue(0, Build: name);

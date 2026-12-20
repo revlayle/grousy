@@ -84,9 +84,6 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>The label <c>build.move_areas</c> stands for (spec 12.2), or null where the build moves no areas.</summary>
     public virtual Label? MoveAreas => null;
 
-    /// <summary>The program's handler for the vector <paramref name="name"/> (<c>nmi</c>, <c>irq</c>), when it sets it with <c>data</c>; else null.</summary>
-    public virtual FunctionSymbol? VectorHandler(string name) => null;
-
     /// <summary>What follows the functions: the interrupt vectors of a cartridge.</summary>
     public virtual IEnumerable<AsmItem> AfterCode() => [];
 

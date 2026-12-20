@@ -264,17 +264,14 @@ public static partial class GrousyCompiler
         }
 
         /// <summary>
-        /// The label a <c>build</c> name stands for (spec 12.2): <c>build.start</c> is the startup's first byte, <c>build.nmi</c> and
-        /// <c>build.irq</c> the program's handler or the board's default, <c>build.move_areas</c> the build's routine.
+        /// The label a <c>build</c> name stands for (spec 12.2): <c>build.start</c> is the startup's first byte, <c>build.move_areas</c>
+        /// the build's routine.
         /// </summary>
         private Label BuildLabel(string name, SourcePos pos) => name switch
         {
             "start" => start,
             "setup" => setup,
             "setup_values" => setupValues,
-            "nmi" or "irq" => Output.VectorHandler(name) is { } handler ? gen.LabelOf(handler)
-                : program.VectorDefault is { } fallback ? gen.LabelOf(fallback)
-                : throw new CompileError(pos, $"'build.{name}' has no value: the program does not set the {name.ToUpperInvariant()} vector, and the board names no default handler.", "Set the vector in the program, or name the board's default in its \"vectors\"", "E0921"),
             _ => Output.MoveAreas ?? throw new CompileError(pos, $"'build.move_areas' has no value: a {platform.Title} build moves no areas into place.", "Remove the call", "E0916"),
         };
 

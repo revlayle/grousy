@@ -901,17 +901,17 @@ message has one, follows the problem.
 | E0911 | The startup file {} has no 'asm fn reset()' with no parameters: the compiler places it first, where the machine starts. Write asm fn reset() { ... jmp build.setup } |
 | E0912 | 'build.{}' is a name the layout decides, which only a startup file and a per-bank file may use. Use it in the build's startup file, or name something of the program |
 | E0913 | 'build.{}' is not a build name: they are {}. Use one of them |
-| E0914 | A per-bank file is copied to the end of every bank, and 'build.{}' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq. Use one of them, or move the code to the startup file |
-| E0915 | A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and '{}' is not the file's. Use build.start, build.nmi or build.irq, or a function of this file |
+| E0914 | A per-bank file is copied to the end of every bank, and 'build.{}' could point into the wrong bank: a per-bank file names only build.start. Use it, or move the code to the startup file |
+| E0915 | A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and '{}' is not the file's. Use build.start, or a function of this file |
 | E0916 | 'build.move_areas' has no value: a {} build moves no areas into place. Remove the call |
 | E0917 | The board '{}' points the interrupt vectors the program does not set to '{}', and the startup file has no function '{}'. Write asm fn {}() { rti } in the startup file |
 | E0918 | The startup file '{}' does not exist ({}). Give the startup file's path relative to the project file's folder |
 | E0919 | '{}' names a source file in the package's folder, and '{}' is not a .grousy file's name. Write the file's name alone, such as "startup.grousy" |
 | E0920 | '{}.vectors' names the function a vector the program does not set points to. Add "default": "rti", a function of the startup file |
-| E0921 | 'build.{}' has no value: the program does not set the {} vector, and the board names no default handler. Set the vector in the program, or name the board's default in its "vectors" |
 | E0922 | The build's {} file {} does not exist. Write the file, or correct the name that gives it |
 | E0923 | platform.json has no 'file' and no 'boards', so a program has no file to be written to. Add "file", the program file's writer and extension, or boards that name theirs |
 | E0924 | The board '{}' names no writer, and the platform has no 'file' of its own. Add "file": { "writer": ..., "extension": ... } to the board '{}' |
+| E0925 | No data sets the reset vector (${}): the startup file sets it, to the function the machine starts in. Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

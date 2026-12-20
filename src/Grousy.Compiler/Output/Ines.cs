@@ -47,9 +47,9 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     public override void Planned(RamPlan plan) => vectors = CheckVectors(plan);
 
     /// <summary>
-    /// The vectors the compiler sets (interim, until question 243 settles where a startup file writes them): reset to the
-    /// startup (on MMC1, to the per-bank file's stub), and NMI and IRQ, unless the program sets them, to the board's default.
-    /// The per-bank file is placed at the end of the fixed bank, before the vectors, and <see cref="File"/> copies it to every bank.
+    /// The vectors the compiler sets (spec 12.2, question 243): NMI and IRQ, when no <c>data</c> sets them, to the board's default.
+    /// Reset is the startup file's <c>data</c> (on MMC1, the per-bank file's). The per-bank file is placed at the end of the fixed
+    /// bank, before the vectors, and <see cref="File"/> copies it, with the vectors, to every bank.
     /// </summary>
     public override IEnumerable<AsmItem> AfterCode()
     {
@@ -59,23 +59,13 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             foreach (var f in Program.EachBank)
                 foreach (var item in ItemsOf(f)) yield return item;
         }
-        foreach (var (vector, name, target, own) in new[] { (NmiVector, "nmi vector", Default, vectors.Nmi), (ResetVector, "reset vector", Stub ?? Start, false), (IrqVector, "irq vector", Default, vectors.Irq) })
+        foreach (var (vector, name, target, own) in new[] { (NmiVector, "nmi vector", Default, vectors.Nmi), (IrqVector, "irq vector", Default, vectors.Irq) })
         {
             if (own || target is null) continue;
             yield return new SectionStart(name, vector);
             yield return new AddressByte(target, null, 0, false, target.Name);
             yield return new AddressByte(target, null, 0, true, target.Name);
         }
-    }
-
-    /// <summary>The handler the program's <c>data</c> puts in the NMI or IRQ vector, or null when it does not set it (<c>build.nmi</c>, <c>build.irq</c>).</summary>
-    public override FunctionSymbol? VectorHandler(string name)
-    {
-        int vector = name == "nmi" ? NmiVector : IrqVector;
-        foreach (var g in Program.Globals.Where(g => g.FixedAddress is int a && a <= vector && vector + 1 < a + g.Type.Size))
-            if (g.AddressFills.FirstOrDefault(f => f.Part == AddressPart.Word && GrousyCompiler.LayoutIndex(g, f.Index) == vector - g.FixedAddress) is { Offset: 0, Function: { } handler })
-                return handler;
-        return null;
     }
 
     /// <summary>
@@ -93,14 +83,14 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// The interrupt vectors a program sets with <c>data</c> (spec 12.2): reset is the compiler's, and NMI
+    /// The interrupt vectors <c>data</c> sets (spec 12.2, question 243): reset is the startup file's (or the per-bank file's), and NMI
     /// and IRQ must be the address of an <c>interrupt fn</c> or an <c>asm fn</c>, which return with rti.
-    /// Returns which of NMI and IRQ the program sets. Data outside ROM is an error: the cartridge cannot
+    /// Returns which of NMI and IRQ are set. Data outside ROM is an error: the cartridge cannot
     /// put bytes in RAM.
     /// </summary>
     private (bool Nmi, bool Irq) CheckVectors(RamPlan plan)
     {
-        bool nmi = false, irq = false;
+        bool nmi = false, irq = false, reset = false;
         var rom = new AddressRange(RomFirst, 0xFFFF);
         foreach (var g in plan.FixedImageGlobals)
         {
@@ -108,7 +98,9 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             if (range.First < rom.First)
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} is outside the cartridge's ROM ({rom}), and the image cannot put bytes in RAM.", "Make it a 'var' with an initial value and no fixed address, which the startup code copies to RAM, or place it in ROM", "E0112");
-            if (range.Overlaps(new AddressRange(ResetVector, ResetVector + 1)))
+            if (range.Overlaps(new AddressRange(ResetVector, ResetVector + 1)) && g.Module?.Role is ModuleRole.Startup or ModuleRole.EachBank)
+                reset = true;
+            else if (range.Overlaps(new AddressRange(ResetVector, ResetVector + 1)))
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} covers the reset vector (${ResetVector:X4}), which belongs to the startup code: reset sets up the machine and then calls main.", "Remove the data, and start the program in main", "E0113");
             if (Board.BankTail > 0 && new AddressRange(TailAddress, NmiVector - 1) is var stubRange && range.Overlaps(stubRange))
@@ -133,6 +125,10 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
                 if (vector == NmiVector) nmi = true; else irq = true;
             }
         }
+        // Without a startup file (a binary without main) no data sets reset.
+        if (!reset && (Program.Reset is not null || Program.EachBank.Count > 0))
+            throw new CompileError(new SourcePos(1, 1, (Program.Reset ?? Program.EachBank[0]).Pos.File),
+                $"No data sets the reset vector (${ResetVector:X4}): the startup file sets it, to the function the machine starts in.", "Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file", "E0925");
         return (nmi, irq);
     }
 
@@ -180,14 +176,15 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// The end of the bank at <paramref name="bank"/> in PRG ROM: the fixed bank's per-bank file (the reset stub), and the vectors
-    /// that go with it, NMI and IRQ to the default handler, since the program's handlers are not at $C000 with this bank.
+    /// The end of the bank at <paramref name="bank"/> in PRG ROM: the fixed bank's end, the per-bank file (the reset stub) and the
+    /// vectors, reset as the per-bank file's <c>data</c> sets it, and NMI and IRQ to the default handler, since the program's
+    /// handlers are not at $C000 with this bank.
     /// </summary>
     private void WriteStub(byte[] prg, int bank)
     {
-        int size = NmiVector - TailAddress, to = bank + PrgBank - Board.BankTail;
-        prg.AsSpan(prg.Length - Board.BankTail, size).CopyTo(prg.AsSpan(to));
-        foreach (var (vector, target) in new[] { (NmiVector, Default ?? Start), (ResetVector, Stub ?? Start), (IrqVector, Default ?? Start) })
+        int to = bank + PrgBank - Board.BankTail;
+        prg.AsSpan(prg.Length - Board.BankTail).CopyTo(prg.AsSpan(to));
+        foreach (var (vector, target) in new[] { (NmiVector, Default ?? Start), (IrqVector, Default ?? Start) })
         {
             prg[to + vector - TailAddress] = (byte)target.Address;
             prg[to + vector - TailAddress + 1] = (byte)(target.Address >> 8);
