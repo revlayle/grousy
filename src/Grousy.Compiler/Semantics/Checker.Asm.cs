@@ -69,7 +69,11 @@ internal sealed partial class Checker
                     : throw new CompileError(l, $"Label '{l.Name}' is not defined in this asm block.", $"Define it with '{l.Name}:' on a line of the block", "E0121");
 
             case NameExpr n:
-                switch (Named(n.Bound, n.Name) ?? Lookup(n.Name))
+                var symbol = Named(n.Bound, n.Name) ?? Lookup(n.Name);
+                if (_module.Role == ModuleRole.EachBank && symbol is FunctionSymbol or VariableSymbol && !_module.Scope.ContainsValue(symbol))
+                    throw new CompileError(n, $"A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and '{n.Name}' is not the file's.",
+                        "Use build.start, build.nmi or build.irq, or a function of this file", "E0915");
+                switch (symbol)
                 {
                     case null: throw NotDeclared(n.Name, n.Pos);
                     case ConstSymbol { Real: not null }: throw InRuntime(n);
@@ -84,6 +88,9 @@ internal sealed partial class Checker
                         return new AsmValue(0, Variable: v);
                 }
                 throw new InvalidOperationException();
+
+            case MemberExpr { Target: NameExpr { Name: "build" } } b when b.Member is not ("lo" or "hi") && Lookup("build") is null:
+                return BuildName(b);
 
             case MemberExpr m when m.Member is not ("lo" or "hi"):
             {
@@ -136,6 +143,35 @@ internal sealed partial class Checker
         if (e.ConstValue is long value) return new AsmValue(value);
         throw new CompileError(e, "An assembly operand must be a constant, or the name of a variable, function or .label.", "Declare a constant for a computed value", "E0129");
     }
+
+    /// <summary>The names the layout decides (spec 12.2, "Startup files"), usable in startup and per-bank files.</summary>
+    internal static readonly string[] BuildNames = ["start", "setup", "setup_values", "nmi", "irq", "bank_count", "move_areas"];
+
+    /// <summary>The build names whose value is the same in every bank, the only ones a per-bank file may use.</summary>
+    private static readonly string[] SameInEveryBank = ["start", "nmi", "irq"];
+
+    /// <summary>
+    /// <c>build.x</c>: a fact the layout decides, resolved as a label is (spec 12.2); <c>build.bank_count</c> is a number,
+    /// the banks the image has with the fixed one (provisional, question 243).
+    /// </summary>
+    private AsmValue BuildName(MemberExpr b)
+    {
+        string name = b.Member;
+        if (_module.Role == ModuleRole.Ordinary)
+            throw new CompileError(b, $"'build.{name}' is a name the layout decides, which only a startup file and a per-bank file may use.", "Use it in the build's startup file, or name something of the program", "E0912");
+        if (!BuildNames.Contains(name))
+            throw new CompileError(b, $"'build.{name}' is not a build name: they are {string.Join(", ", BuildNames.Select(n => $"build.{n}"))}.", "Use one of them", "E0913");
+        if (_module.Role == ModuleRole.EachBank && !SameInEveryBank.Contains(name))
+            throw new CompileError(b, $"A per-bank file is copied to the end of every bank, and 'build.{name}' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq.",
+                "Use one of them, or move the code to the startup file", "E0914");
+        _buildNamesUsed.Add(name);
+        if (name == "bank_count") return new AsmValue(BankCount());
+        return new AsmValue(0, Build: name);
+    }
+
+    /// <summary>The banks the image has: the highest bank a module is in, and the fixed bank; 1 on a build without banks (provisional, question 243).</summary>
+    private int BankCount() =>
+        _layout.Cartridge?.Board.BankArea is null ? 1 : _mainModule.Imports.Values.Select(m => m.Bank ?? -1).DefaultIfEmpty(-1).Max() + 2;
 
     private static long FoldAsm(BinaryExpr b, long l, long r) => b.Op switch
     {
@@ -334,7 +370,8 @@ internal sealed partial class Checker
         {
             // On a cartridge, data is ROM: a store leaves it as it is and reaches the board's latch, as
             // uxrom.select's bus-conflict table needs (provisional, question 159).
-            if (variable.IsData && _layout.Cartridge is not null) return;
+            // A startup file's store to data is the board's too: its file is used only with the board.
+            if (variable.IsData && (_layout.Cartridge is not null || _module.Role != ModuleRole.Ordinary)) return;
             if (variable.IsData) throw new CompileError(ins.Operand!, $"'{variable.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0156");
             if (variable.ReadOnly)
                 throw new CompileError(ins.Operand!, $"Loop variable '{variable.Name}' cannot be changed inside the loop.", "Use a 'while' loop to change the counter yourself", "E0157");

@@ -31,7 +31,7 @@ public sealed class ProjectSchemaTests : TempFolderTest
         var schema = Schema();
         Assert.Equal(["$schema", "builds", "default", "description", "main", "output", "platforms", "target", "variants", "warnings"], Names(schema["properties"]));
         var build = schema["$defs"]!["build"]!;
-        Assert.Equal(["cartridge", "description", "main", "memory", "output", "target", "variants", "warnings"], Names(build["properties"]));
+        Assert.Equal(["cartridge", "description", "main", "memory", "output", "startup", "target", "variants", "warnings"], Names(build["properties"]));
         Assert.Equal(["banks", "chr", "overlays", "program", "regions", "reserved", "volatile", "zeropage"], Names(build["properties"]!["memory"]!["properties"]));
         Assert.EndsWith($"project-{Projects.Project.Version}.json", (string)schema["$id"]!);
     }

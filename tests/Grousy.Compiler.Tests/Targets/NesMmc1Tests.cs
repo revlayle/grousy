@@ -153,14 +153,15 @@ public class NesMmc1Tests : TempFolderTest
         Assert.Equal(0, r.Nes.SelectedBank);
         Assert.Equal(
             "sei|cld|ldx #$40|stx $4017|ldx #$FF|txs|inx|stx $2000|stx $2001|stx $4010|" +
-            control + "|ldy #$05|sta $8000|lsr a|dey|bne mmc1_control|" +
-            "lda #$00|ldy #$05|sta $A000|lsr a|dey|bne mmc1_chr|" +
-            "lda #$00|ldy #$05|sta $E000|lsr a|dey|bne mmc1_prg|" +
-            "bit $2002|bit $2002|bpl vblank1|txa|" +
+            control + "|ldy #$05|sta $8000|lsr a|dey|bne control|" +
+            "lda #$00|ldy #$05|sta $A000|lsr a|dey|bne chr|" +
+            "lda #$00|ldy #$05|sta $E000|lsr a|dey|bne prg|" +
+            "bit $2002|bit $2002|bpl vblank|txa|" +
             "sta $00,x|sta $0100,x|sta $0200,x|sta $0300,x|sta $0400,x|sta $0500,x|sta $0600,x|sta $0700,x|inx|bne clear_ram|" +
             "tay|ldx #$60|stx $01|sta ($00),y|iny|bne clear_work_ram|inx|stx $01|bpl clear_work_ram|sta $01|" +
-            "bit $2002|bpl vblank2|jsr main|jmp halt",
-            Listing.Code(r, Listing.Startup));
+            "bit $2002|bpl vblank|jmp setup_values|jsr main|jmp halt",
+            // The package's startup file (spec 12.2): its local labels without their digits (vblank1 and vblank2 are both vblank).
+            System.Text.RegularExpressions.Regex.Replace(Listing.Code(r, Listing.Startup), @"mmc1_startup\.reset\.([a-z_]+)\d+\b", "$1"));
     }
 
     [Fact]

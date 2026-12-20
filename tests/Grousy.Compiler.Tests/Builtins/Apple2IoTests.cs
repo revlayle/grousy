@@ -564,8 +564,8 @@ public class Apple2IoTests
         foreach (var result in new[] { without, io, called })
         {
             Assert.DoesNotContain("prefix", Listing.Text(result, Listing.Startup));
-            // The MLI is called only by the quit routine: CLOSE and QUIT.
-            Assert.Equal(2, Listing.Count(Listing.Instructions(result, Listing.Startup), "jsr $BF00"));
+            // The startup calls no MLI: reset quits through apple2.exit, outside the startup code.
+            Assert.Equal(0, Listing.Count(Listing.Instructions(result, Listing.Startup), "jsr $BF00"));
             Assert.DoesNotContain("io:", result.Report);
         }
         Assert.DoesNotContain("set_prefix", io.Listing);

@@ -150,8 +150,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes frame.grousy --dump passes
-Main returned: 149574 cycles (89994 in main), 3 interrupts
-A=$1E X=$00 Y=$04 SP=$FF PC=$C03F
+Main returned: 149568 cycles (89985 in main), 3 interrupts
+A=$1E X=$00 Y=$04 SP=$FF PC=$C042
 passes $0001 u16 = 1712 ($06B0)
 ```
 
@@ -217,8 +217,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_palettes.grousy --dump palettes.attributes
-Main returned: 60137 cycles (557 in main)
-A=$08 X=$3F Y=$C3 SP=$FF PC=$C03F
+Main returned: 60140 cycles (557 in main)
+A=$08 X=$3F Y=$C3 SP=$FF PC=$C042
 palettes.attributes $0200 [u8; 64] (64 bytes):
   $0200  35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
   $0210  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
@@ -389,8 +389,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_cells.grousy --dump waiting_1 --dump waiting_2 --profile
-Main returned: 120054 cycles (60474 in main), 2 interrupts
-A=$00 X=$03 Y=$C3 SP=$FF PC=$C03F
+Main returned: 120057 cycles (60474 in main), 2 interrupts
+A=$00 X=$03 Y=$C3 SP=$FF PC=$C042
 waiting_1 $0003 u8 = 2 ($02)
 waiting_2 $0004 u8 = 0 ($00)
 Functions (cycles include the functions they call):
@@ -517,8 +517,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_objects.grousy --dump objects.used --dump 'nes.oam:16' --profile
-Main returned: 63965 cycles (4380 in main)
-A=$00 X=$1C Y=$C3 SP=$FF PC=$C043
+Main returned: 63968 cycles (4380 in main)
+A=$00 X=$1C Y=$C3 SP=$FF PC=$C046
 objects.used $0002 u8 = 8 ($08)
 nes.oam $0200 [nes.Sprite; 64] (16 bytes):
   $0200  63 09 02 44 63 0B 02 4C 63 0D 03 84 63 0F 03 8C
@@ -587,8 +587,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_camera.grousy --dump seen
-Main returned: 60124 cycles (544 in main)
-A=$05 X=$04 Y=$C3 SP=$FF PC=$C03F
+Main returned: 60127 cycles (544 in main)
+A=$05 X=$04 Y=$C3 SP=$FF PC=$C042
 seen $0200 [u8; 5] (5 bytes):
   $0200  00 00 01 40 40
 ```
@@ -773,8 +773,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_pace.grousy --dump pace.ticks --dump nes.frames
-Main returned: 1817345 cycles (1757765 in main), 59 interrupts
-A=$01 X=$00 Y=$C3 SP=$FF PC=$C03F
+Main returned: 1817342 cycles (1757759 in main), 59 interrupts
+A=$01 X=$00 Y=$C3 SP=$FF PC=$C042
 pace.ticks $0003 u8 = 50 ($32)
 nes.frames $0000 u8 = 59 ($3B)
 ```
@@ -895,12 +895,12 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_sound.grousy --dump sound.at --dump sound.timers
-Main returned: 209195 cycles (149610 in main), 5 interrupts
-A=$05 X=$00 Y=$C3 SP=$FF PC=$C043
+Main returned: 209191 cycles (149603 in main), 5 interrupts
+A=$05 X=$00 Y=$C3 SP=$FF PC=$C046
 sound.at $0002 u8 = 5 ($05)
-sound.timers $C0F2 [u16; 10] (20 bytes):
-  $C0F2  6C 3B 11 ED CD B1 98 82 6E 5D 02 02 02 01 01 01
-  $C102  01 01 01 01
+sound.timers $C0F5 [u16; 10] (20 bytes):
+  $C0F5  6C 3B 11 ED CD B1 98 82 6E 5D 02 02 02 01 01 01
+  $C105  01 01 01 01
 ```
 
 Nobody has listened to this example. Smashy smashy's sound works the same way. Its developer played
@@ -975,8 +975,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.score
-Main returned: 107241 cycles (47593 in main)
-A=$00 X=$01 Y=$C3 SP=$FF PC=$C052
+Main returned: 107247 cycles (47593 in main)
+A=$00 X=$01 Y=$C3 SP=$FF PC=$C055
 after_right $0004 u8 = 240 ($F0)
 after_up_left $0005 u8 = 32 ($20)
 ship.x $0000 u8 = 140 ($8C)
@@ -1042,12 +1042,12 @@ fn main() {
 ```console
 $ grousy --target nes game.grousy
 Wrote build/game/game.nes
-Code and data: $C000-$C23D, $FFFA-$FFFF (580 bytes)
+Code and data: $C000-$C240, $FFFA-$FFFF (583 bytes)
 Cartridge: nrom (mapper 0), vertical mirroring, 16 KB of PRG ROM at $C000-$FFFF, 8 KB of CHR ROM; the startup code copies 4 bytes of initial values to RAM
 Variables in RAM: 260 bytes, up to $0303, from $0200, placed so that indexed reads do not cross a page: ship.score $0300
 Aligned nes.oam: $0200 (@ align(256)), 0 bytes of padding before it
 Program areas:
-  $C000-$FFF9: 574 of 16378 bytes used
+  $C000-$FFF9: 577 of 16378 bytes used
   $8000-$BFFF: 0 of 16384 bytes used
 Chr area art $0000-$1FFF: 176 of 8192 bytes used
 Zero page:

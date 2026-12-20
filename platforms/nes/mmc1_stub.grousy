@@ -1,0 +1,17 @@
+//! MMC1's end of every bank (spec 12.2, the board's "eachBank"): MMC1's state at power-on is not known, so any bank
+//! may be at $C000 at reset. This file is assembled once, at the end of the fixed bank, and copied to every bank; the
+//! vectors follow it.
+
+/// Where reset points in every bank: resets MMC1's shift register with a value whose bit 7 is set, which also fixes
+/// the last bank at $C000, then jumps to the startup there.
+asm fn reset_stub() {
+    sei
+    ldx #$FF
+    stx $8000
+    jmp build.start
+}
+
+/// Where an interrupt vector the program does not set points (the board's "vectors"), in every bank: it returns at once.
+asm fn ignore() {
+    rti
+}

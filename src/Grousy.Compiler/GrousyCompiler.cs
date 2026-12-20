@@ -255,7 +255,7 @@ public static partial class GrousyCompiler
         public CheckedProgram Run(string source)
         {
             var files = new SourceFiles(options.OpenFile);
-            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.Catalog, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors);
+            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.Catalog, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors, BuildFiles);
             if (options.Build?.Memory is { } map && Modules.Count > 0) UseBuildMap(Modules[^1].Syntax, map);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,
@@ -267,6 +267,25 @@ public static partial class GrousyCompiler
             }
             if (options.Warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
             return program;
+        }
+
+        /// <summary>
+        /// The startup and per-bank files (spec 12.2, "Startup files"): the build's own startup, else the board's, else the
+        /// platform's; and the board's per-bank file. A package's file is found in its folder, then its parents'.
+        /// </summary>
+        private IReadOnlyList<BuildFile> BuildFiles(ProgramSyntax main)
+        {
+            // A binary without main is called by another program, which started the machine (spec 12.3).
+            if (!main.Functions.Any(f => f.Name == "main")) return [];
+            var line = options.Build?.Memory is { } map ? map.Cartridge : main.Memory?.Cartridge;
+            var board = line is null ? null : platform.Boards.FirstOrDefault(b => b.Name == line.Board);
+            var files = new List<BuildFile>();
+            string InPackage(string name) =>
+                options.Catalog.LibraryFolders(platform).Select(f => Path.Combine(f, name)).FirstOrDefault(File.Exists) ?? Path.Combine(platform.Folder, name);
+            var startup = options.Build?.Startup ?? ((board?.Startup ?? platform.Startup) is { } file ? InPackage(file) : null);
+            if (startup is not null) files.Add(new BuildFile(startup, ModuleRole.Startup));
+            if (board?.EachBankFile is { } each) files.Add(new BuildFile(InPackage(each), ModuleRole.EachBank));
+            return files;
         }
 
         /// <summary>The build's map and cartridge are the main file's (spec 8.4, 12.4), its ranges read with the main file's imports.</summary>
@@ -381,10 +400,12 @@ public static partial class GrousyCompiler
     /// globals and clear the uninitialized ones in RAM (except noinit ones).
     /// </summary>
     /// <param name="ramCleared">The prelude cleared all the RAM (the NES's), so zeros are not stored again.</param>
-    private static List<AsmItem> Startup(RamPlan plan, Func<FunctionSymbol, Label> labelOf, IEnumerable<AsmItem> prelude, bool ramCleared = false)
+    /// <param name="ramCleared">The startup file cleared all of RAM (<c>build.setup_values</c>): zeros are not stored again.</param>
+    /// <param name="cld">Starts with <c>cld</c>: there is no startup file, whose own steps clear the decimal flag.</param>
+    private static List<AsmItem> Startup(RamPlan plan, Func<FunctionSymbol, Label> labelOf, bool ramCleared = false, bool cld = true)
     {
-        var items = new List<AsmItem> { new Instr(Cld) };
-        items.AddRange(prelude);
+        var items = new List<AsmItem>();
+        if (cld) items.Add(new Instr(Cld));
 
         int? a = null;
         foreach (var g in plan.ZeroPageGlobals.Where(g => !g.NoInit && !(ramCleared && g.InitialBytes is null)))

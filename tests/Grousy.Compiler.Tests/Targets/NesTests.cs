@@ -87,8 +87,8 @@ public class NesTests : TempFolderTest
         string[] steps =
         [
             "sei", "cld", "ldx #$40", "stx $4017", "ldx #$FF", "txs", "inx", "stx $2000", "stx $2001", "stx $4010",
-            "bit $2002", "vblank1:", "bit $2002", "bpl vblank1", "txa", "clear_ram:", "sta $00,x", "sta $0100,x", "sta $0700,x",
-            "inx", "bne clear_ram", "vblank2:", "bit $2002", "bpl vblank2", "jsr main", "halt:", "jmp halt",
+            "bit $2002", ".vblank1:", "bit $2002", "bpl startup.reset.vblank1", "txa", ".clear_ram:", "sta $00,x", "sta $0100,x", "sta $0700,x",
+            "inx", "bne startup.reset.clear_ram", ".vblank2:", "bit $2002", "bpl startup.reset.vblank2", "jmp setup_values", "setup_values:", "jsr main", "halt:", "jmp halt",
         ];
         int at = 0;
         foreach (var step in steps)
@@ -97,7 +97,7 @@ public class NesTests : TempFolderTest
             Assert.True(found >= 0, $"'{step}' after offset {at} in\n{listing}");
             at = found + step.Length;
         }
-        // The program starts at $C000, and RAM is cleared once: no zeroing of the variables after it.
+        // The program starts at $C000 in the package's startup file (spec 12.2), and RAM is cleared once: no zeroing of the variables after it.
         Assert.Equal(0xC000, r.Result.Entry);
         Assert.DoesNotContain("clear0", listing);
         Assert.DoesNotContain("\nclear:", listing);

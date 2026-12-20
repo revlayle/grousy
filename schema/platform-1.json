@@ -66,6 +66,7 @@
         }
       }
     },
+    "startup": { "$ref": "#/$defs/sourceFile", "description": "The platform's startup file (spec 12.2): a .grousy file in the package's folder whose asm fn reset() the compiler places first. A board's or a build's own replaces it; with none, a program starts in the compiler's part.", "examples": ["startup.grousy"] },
     "plugin": { "type": "string", "pattern": "^[^/\\\\]+\\.[Dd][Ll][Ll]$", "description": "The package's plug-in: a DLL in the package's folder, its dependencies beside it. It runs inside the compiler when a program is built or run for the platform.", "examples": ["vic20.dll"] },
     "labels": { "type": "string", "description": "The label file's format: the one the machine's main emulator loads.", "examples": ["vice", "mads", "applewin", "mesen"] },
     "run": {
@@ -219,6 +220,7 @@
     "address": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$", "description": "An address: one Grousy number literal from 0 to $FFFF, decimal, $ hex or 0b binary." },
     "ranges": { "type": "array", "items": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" } },
     "range": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" },
+    "sourceFile": { "type": "string", "pattern": "^[^/\\\\]+\\.grousy$", "description": "A .grousy file's name, in the package's folder." },
     "settings": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 65535 }, "description": "A file writer's settings, each a whole number." },
     "board": {
       "type": "object",
@@ -247,7 +249,15 @@
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
-              "properties": { "settings": { "$ref": "#/$defs/settings", "description": "The file writer's settings the option gives." } }
+              "properties": {
+                "settings": { "$ref": "#/$defs/settings", "description": "The file writer's settings the option gives." },
+                "parameters": {
+                  "type": "object",
+                  "description": "Module parameters of the package's modules and startup files the option sets: from a module to its parameters, each a whole number or true or false.",
+                  "additionalProperties": { "type": "object", "additionalProperties": { "type": ["integer", "boolean"] } },
+                  "examples": [{ "mmc1_startup": { "MIRRORING": 2 } }]
+                }
+              }
             }
           }
         },
@@ -256,8 +266,19 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["last"],
-          "description": "Bytes at the end of every bank that the compiler fills (MMC1's reset stub and vectors).",
-          "properties": { "last": { "type": "integer", "minimum": 1, "maximum": 255 } }
+          "description": "Bytes at the end of every bank (MMC1's reset stub and vectors): the per-bank file, assembled once at the end of the fixed bank and copied to every bank, then the vectors.",
+          "properties": {
+            "last": { "type": "integer", "minimum": 1, "maximum": 255 },
+            "file": { "$ref": "#/$defs/sourceFile", "description": "The per-bank file: its functions in order. It names only its own functions and labels, and build.start, build.nmi and build.irq.", "examples": ["mmc1_stub.grousy"] }
+          }
+        },
+        "startup": { "$ref": "#/$defs/sourceFile", "description": "The board's startup file, which replaces the platform's (spec 12.2).", "examples": ["uxrom_startup.grousy"] },
+        "vectors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default"],
+          "description": "The interrupt vectors (provisional, question 243): the function of the startup or per-bank file that a vector the program does not set points to.",
+          "properties": { "default": { "type": "string", "examples": ["ignore"] } }
         },
         "file": {
           "type": "object",

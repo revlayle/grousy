@@ -788,7 +788,7 @@ message has one, follows the problem.
 | E0792 | '{}' is not a build name. Use letters, digits, '-' and '_' |
 | E0793 | The build '{}' is {}, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" } |
 | E0794 | Unknown target '{}'. Use {} |
-| E0795 | A build has no field '{}'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'output', 'warnings' or 'description' |
+| E0795 | A build has no field '{}'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'startup', 'output', 'warnings' or 'description' |
 | E0796 | The build '{}' has no 'target', and the project gives none at the top. Add "target" to the build or to the top of the project: one of {} |
 | E0797 | The build '{}' has no 'main', and the project gives none at the top. Add "main" to the build or to the top of the project: the program's main file, relative to the project file |
 | E0798 | A {} program is a cartridge image, so the build names its board. Add {} ({}) |
@@ -810,7 +810,7 @@ message has one, follows the problem.
 | E0817 | {} is the main file of {} in {}, and none is for the {}. Use one of: {}, or add a build for the {} |
 | E0818 | {} is the main file of {} builds in {}: {}. Name one: grousy {} <build> |
 | E0819 | The build is {}, and it must be an object. Write it as { "memory": { ... } } |
-| E0820 | A build given with its source has no field '{}'. Use 'memory' or 'cartridge' |
+| E0820 | A build given with its source has no field '{}'. Use 'memory', 'cartridge' or 'startup' |
 | E0821 | The memory map is given in the project file now, not in a memory block. {} |
 | E0822 | The target is given in the project file now, not with 'default target'. {} |
 | E0823 | The project file has a comma after its last field or item, and JSON allows none there. Remove the comma |
@@ -898,6 +898,18 @@ message has one, follows the problem.
 | E0908 | The package {} extends '{}', which leads back to {} through the packages it extends. Remove "extends" from one of them |
 | E0909 | The installed package {} extends '{}', so {} stays installed while {} is. Remove {} first, with grousy platform uninstall {} |
 | E0910 | The package {} extends '{}', which is neither installed nor one of the project's packages. Install {}, or add its folder to "platforms" |
+| E0911 | The startup file {} has no 'asm fn reset()' with no parameters: the compiler places it first, where the machine starts. Write asm fn reset() { ... jmp build.setup } |
+| E0912 | 'build.{}' is a name the layout decides, which only a startup file and a per-bank file may use. Use it in the build's startup file, or name something of the program |
+| E0913 | 'build.{}' is not a build name: they are {}. Use one of them |
+| E0914 | A per-bank file is copied to the end of every bank, and 'build.{}' could point into the wrong bank: a per-bank file names only build.start, build.nmi and build.irq. Use one of them, or move the code to the startup file |
+| E0915 | A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and '{}' is not the file's. Use build.start, build.nmi or build.irq, or a function of this file |
+| E0916 | 'build.move_areas' has no value: a {} build moves no areas into place. Remove the call |
+| E0917 | The board '{}' points the interrupt vectors the program does not set to '{}', and the startup file has no function '{}'. Write asm fn {}() { rti } in the startup file |
+| E0918 | The startup file '{}' does not exist ({}). Give the startup file's path relative to the project file's folder |
+| E0919 | '{}' names a source file in the package's folder, and '{}' is not a .grousy file's name. Write the file's name alone, such as "startup.grousy" |
+| E0920 | '{}.vectors' names the function a vector the program does not set points to. Add "default": "rti", a function of the startup file |
+| E0921 | 'build.{}' has no value: the program does not set the {} vector, and the board names no default handler. Set the vector in the program, or name the board's default in its "vectors" |
+| E0922 | The build's {} file {} does not exist. Write the file, or correct the name that gives it |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

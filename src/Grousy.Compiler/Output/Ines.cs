@@ -2,19 +2,16 @@ using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
 using Grousy.Plugins;
-using static Grousy.Cpu.AddressingMode;
-using static Grousy.Cpu.Mnemonic;
 
 namespace Grousy.Compiler;
 
 /// <summary>
 /// A NES cartridge (spec 12.2): code and data in the board's ROM, variables in RAM, initial values
-/// copied from ROM. The startup code behind the reset vector, the interrupt vectors, and the iNES file.
+/// copied from ROM. The interrupt vectors, the end of every bank, and the iNES file; the startup code is the package's startup file.
 /// The ROM's places come from the cartridge's <see cref="Board"/>.
 /// </summary>
 internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 {
-    private const int PpuCtrl = 0x2000, PpuMask = 0x2001, PpuStatus = 0x2002, DmcFreq = 0x4010, ApuFrame = 0x4017;
     /// <summary>The RAM's mirrors end here: the PPU's registers follow.</summary>
     private const int RamMirrorsEnd = 0x2000;
     private const int NmiVector = 0xFFFA, ResetVector = 0xFFFC, IrqVector = 0xFFFE;
@@ -22,23 +19,12 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     internal const int PrgBank = 0x4000, ChrBank = 0x2000;
 
     private readonly Cartridge cartridge = inputs.Program.Layout.Cartridge!;
-    /// <summary>MMC1's registers: any address from each one to the next.</summary>
-    private const int Mmc1Control = 0x8000, Mmc1Chr = 0xA000, Mmc1Prg = 0xE000;
-    /// <summary>MMC1's control register: the last bank fixed at $C000 (PRG mode 3) and 8 KB CHR, with the mirroring in bits 0-1.</summary>
-    private const int Mmc1Setup = 0x0C, Mmc1Vertical = 2, Mmc1Horizontal = 3;
 
-    private readonly Label rti = new("rti"), bankZero = new("bank_zero"), stub = new("reset_stub");
     private (bool Nmi, bool Irq) vectors;
     private int prgSize, prgFirst, bankCount;
 
     private Board Board => cartridge.Board;
-    /// <summary>
-    /// The board's registers are set one bit at a time (MMC1): its state at power-on is not known, so every bank ends with a
-    /// reset stub (<see cref="Board.BankTail"/>), and the startup code sets the mirroring. Interim, until the board's startup and
-    /// per-bank files (P1 item 12 (b)): a board whose every bank ends with bytes the compiler fills is MMC1.
-    /// </summary>
-    private bool SerialRegisters => Board.BankTail > 0;
-    /// <summary>The build's mirroring, from its options' writer settings (iNES: 1 vertical, 0 horizontal). Interim, until the board's startup file (P1 item 12 (b)).</summary>
+    /// <summary>The build's mirroring, from its options' writer settings (iNES: 1 vertical, 0 horizontal), for the report.</summary>
     private bool VerticalMirroring => cartridge.Settings.GetValueOrDefault("mirroring") == 1;
     /// <summary>The board has CHR ROM: it takes a <c>chr</c> area.</summary>
     private bool ChrRom => Board.Rules.ForbiddenKind("chr") is null;
@@ -47,166 +33,49 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// <summary>The ROM's first address: the lowest of the board's code areas and bank window ($8000).</summary>
     private int RomFirst => Board.CodeAreas.Append(Board.BankArea ?? Fixed).Min(a => a.First);
 
-    /// <summary>Where the reset stub is in the fixed bank, on a board that needs one (<see cref="SerialRegisters"/>).</summary>
-    private int StubAddress => Fixed.Last + 1 - Board.BankTail;
+    /// <summary>Where the end of every bank starts in the fixed bank (<see cref="Board.BankTail"/>): MMC1's per-bank file, then the vectors.</summary>
+    private int TailAddress => Fixed.Last + 1 - Board.BankTail;
+    /// <summary>The per-bank file's first function, where reset points on a board whose every bank ends with it (MMC1's stub); else null.</summary>
+    private Label? Stub => Program.EachBank.Count > 0 ? LabelOf(Program.EachBank[0]) : null;
+    /// <summary>Where a vector the program does not set points: the board's default function (an rti).</summary>
+    private Label? Default => Program.VectorDefault is { } f ? LabelOf(f) : null;
 
-    public override int Entry => SerialRegisters ? stub.Address : base.Entry;
+    public override int Entry => Stub?.Address ?? base.Entry;
     public override byte Padding => 0xFF;
-    public override bool RamCleared => true;
     public override bool SetsIrqVector => vectors.Irq;
 
     public override void Planned(RamPlan plan) => vectors = CheckVectors(plan);
 
-    public override IEnumerable<AsmItem> BeforeStartup() => [new Instr(Sei)];
-
     /// <summary>
-    /// The first part of the startup code (after <c>sei</c> and <c>cld</c>): APU frame IRQ off, the stack,
-    /// PPU NMI and rendering off, DMC IRQ off; then two waits for vblank, since the PPU ignores writes for
-    /// about two frames after power-on, with all of RAM cleared between them. On a board with banks, bank 0
-    /// is selected first (the bank at power-on is undefined), by writing X (0) over a 0 in the fixed bank;
-    /// MMC1 is set up there (<see cref="SetUpMmc1"/>). The board's RAM is cleared with the machine's.
-    /// </summary>
-    public override IEnumerable<AsmItem> Prelude()
-    {
-        Label wait1 = new("vblank1"), clear = new("clear_ram"), wait2 = new("vblank2");
-        var items = new List<AsmItem>
-        {
-            new Comment("APU frame IRQ off, the stack, NMI and rendering off, DMC IRQ off"),
-            new Instr(Ldx, Immediate, new Imm(0x40)),
-            new Instr(Stx, Absolute, new AddrOperand(ApuFrame)),
-            new Instr(Ldx, Immediate, new Imm(0xFF)),
-            new Instr(Txs),
-            new Instr(Inx),
-            new Instr(Stx, Absolute, new AddrOperand(PpuCtrl)),
-            new Instr(Stx, Absolute, new AddrOperand(PpuMask)),
-            new Instr(Stx, Absolute, new AddrOperand(DmcFreq)),
-        };
-        if (SerialRegisters) items.AddRange(SetUpMmc1());
-        else if (Board.BankArea is not null)
-        {
-            items.Add(new Comment("bank 0"));
-            items.Add(new Instr(Stx, Absolute, new LabelOperand(bankZero)));
-        }
-        items.AddRange(
-        [
-            new Comment("wait for two vblanks, clearing RAM between them"),
-            new Instr(Bit, Absolute, new AddrOperand(PpuStatus)),
-            new LabelDef(wait1),
-            new Instr(Bit, Absolute, new AddrOperand(PpuStatus)),
-            new Instr(Bpl, Relative, new LabelOperand(wait1)),
-            new Instr(Txa),
-            new LabelDef(clear),
-            new Instr(Sta, ZeroPageX, new AddrOperand(0)),
-        ]);
-        for (int page = 1; page <= Platform.RamEnd >> 8; page++) items.Add(new Instr(Sta, AbsoluteX, new AddrOperand(page * 0x100)));
-        items.AddRange(
-        [
-            new Instr(Inx),
-            new Instr(Bne, Relative, new LabelOperand(clear)),
-        ]);
-        if (Board.WorkRam is { } work) items.AddRange(ClearWorkRam(work));
-        items.AddRange(
-        [
-            new LabelDef(wait2),
-            new Instr(Bit, Absolute, new AddrOperand(PpuStatus)),
-            new Instr(Bpl, Relative, new LabelOperand(wait2)),
-        ]);
-        return items;
-    }
-
-    /// <summary>
-    /// MMC1's one setup (spec 12.2), after the reset stub has reset its shift register: each register takes five
-    /// writes, a bit at a time from bit 0. Bit 4 of the CHR register (on SNROM) and of the PRG register turns
-    /// the RAM off, so both are 0: the RAM on, with bank 0.
-    /// </summary>
-    private IEnumerable<AsmItem> SetUpMmc1()
-    {
-        int control = Mmc1Setup | (VerticalMirroring ? Mmc1Vertical : Mmc1Horizontal);
-        foreach (var (register, value, name, what) in new[]
-        {
-            (Mmc1Control, control, "control", $"MMC1: the last bank fixed, 8 KB CHR, {(VerticalMirroring ? "vertical" : "horizontal")} mirroring"),
-            (Mmc1Chr, 0, "chr", "MMC1: CHR bank 0, the RAM on"),
-            (Mmc1Prg, 0, "prg", "MMC1: bank 0, the RAM on"),
-        })
-        {
-            var bit = new Label($"mmc1_{name}");
-            yield return new Comment(what);
-            yield return new Instr(Lda, Immediate, new Imm(value));
-            yield return new Instr(Ldy, Immediate, new Imm(5));
-            yield return new LabelDef(bit);
-            yield return new Instr(Sta, Absolute, new AddrOperand(register));
-            yield return new Instr(Lsr, Accumulator);
-            yield return new Instr(Dey);
-            yield return new Instr(Bne, Relative, new LabelOperand(bit));
-        }
-    }
-
-    /// <summary>
-    /// Clears the board's RAM, which ends at $7FFF, through a pointer at $00, a page at a time. It follows the
-    /// clearing of the machine's RAM, so A is 0 and the pointer's low byte too, and it leaves both 0.
-    /// </summary>
-    private static IEnumerable<AsmItem> ClearWorkRam(AddressRange ram)
-    {
-        var clear = new Label("clear_work_ram");
-        return
-        [
-            new Instr(Tay),
-            new Instr(Ldx, Immediate, new Imm(ram.First >> 8)),
-            new Instr(Stx, ZeroPage, new AddrOperand(1)),
-            new LabelDef(clear),
-            new Instr(Sta, IndirectIndexed, new AddrOperand(0)),
-            new Instr(Iny),
-            new Instr(Bne, Relative, new LabelOperand(clear)),
-            new Instr(Inx),
-            new Instr(Stx, ZeroPage, new AddrOperand(1)),
-            new Instr(Bpl, Relative, new LabelOperand(clear)),      // until X is $80
-            new Instr(Sta, ZeroPage, new AddrOperand(1)),
-        ];
-    }
-
-    /// <summary>
-    /// The rti that a vector the program does not set points to, and on a board with banks the 0 that selects
-    /// bank 0. With a reset stub, the rti is the stub's, and the startup code needs no 0.
-    /// </summary>
-    public override IEnumerable<AsmItem> AfterHalt()
-    {
-        if (SerialRegisters) yield break;
-        yield return new Comment("an interrupt vector the program does not set");
-        yield return new LabelDef(rti);
-        yield return new Instr(Rti);
-        if (Board.BankArea is null) yield break;
-        // The latch also sees this byte (bus conflicts): writing 0 over a 0 selects bank 0.
-        yield return new LabelDef(bankZero);
-        yield return new DataBytes([0]);
-    }
-
-    /// <summary>
-    /// The vectors the compiler sets: reset to the startup code, and NMI and IRQ, unless the program sets them, to an rti.
-    /// With a reset stub, reset goes there first. MMC1 may start with any bank at $C000, so the stub is at the same
-    /// place in every bank (<see cref="File"/>): it resets the shift register by writing a value with bit 7 set,
-    /// which also fixes the last bank at $C000, and jumps to the startup code there.
+    /// The vectors the compiler sets (interim, until question 243 settles where a startup file writes them): reset to the
+    /// startup (on MMC1, to the per-bank file's stub), and NMI and IRQ, unless the program sets them, to the board's default.
+    /// The per-bank file is placed at the end of the fixed bank, before the vectors, and <see cref="File"/> copies it to every bank.
     /// </summary>
     public override IEnumerable<AsmItem> AfterCode()
     {
-        if (SerialRegisters)
+        if (Program.EachBank.Count > 0)
         {
-            yield return new SectionStart("reset stub", StubAddress);
-            yield return new LabelDef(stub);
-            yield return new Instr(Sei);
-            yield return new Instr(Ldx, Immediate, new Imm(0xFF));
-            yield return new Instr(Stx, Absolute, new AddrOperand(Mmc1Control));
-            yield return new Instr(Jmp, Absolute, new LabelOperand(Start));
-            yield return new LabelDef(rti);
-            yield return new Instr(Rti);
+            yield return new SectionStart("each bank", TailAddress);
+            foreach (var f in Program.EachBank)
+                foreach (var item in ItemsOf(f)) yield return item;
         }
-        var reset = SerialRegisters ? stub : Start;
-        foreach (var (vector, name, target, own) in new[] { (NmiVector, "nmi vector", rti, vectors.Nmi), (ResetVector, "reset vector", reset, false), (IrqVector, "irq vector", rti, vectors.Irq) })
+        foreach (var (vector, name, target, own) in new[] { (NmiVector, "nmi vector", Default, vectors.Nmi), (ResetVector, "reset vector", Stub ?? Start, false), (IrqVector, "irq vector", Default, vectors.Irq) })
         {
-            if (own) continue;
+            if (own || target is null) continue;
             yield return new SectionStart(name, vector);
             yield return new AddressByte(target, null, 0, false, target.Name);
             yield return new AddressByte(target, null, 0, true, target.Name);
         }
+    }
+
+    /// <summary>The handler the program's <c>data</c> puts in the NMI or IRQ vector, or null when it does not set it (<c>build.nmi</c>, <c>build.irq</c>).</summary>
+    public override FunctionSymbol? VectorHandler(string name)
+    {
+        int vector = name == "nmi" ? NmiVector : IrqVector;
+        foreach (var g in Program.Globals.Where(g => g.FixedAddress is int a && a <= vector && vector + 1 < a + g.Type.Size))
+            if (g.AddressFills.FirstOrDefault(f => f.Part == AddressPart.Word && GrousyCompiler.LayoutIndex(g, f.Index) == vector - g.FixedAddress) is { Offset: 0, Function: { } handler })
+                return handler;
+        return null;
     }
 
     /// <summary>
@@ -242,7 +111,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             if (range.Overlaps(new AddressRange(ResetVector, ResetVector + 1)))
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} covers the reset vector (${ResetVector:X4}), which belongs to the startup code: reset sets up the machine and then calls main.", "Remove the data, and start the program in main", "E0113");
-            if (SerialRegisters && new AddressRange(StubAddress, NmiVector - 1) is var stubRange && range.Overlaps(stubRange))
+            if (Board.BankTail > 0 && new AddressRange(TailAddress, NmiVector - 1) is var stubRange && range.Overlaps(stubRange))
                 throw new CompileError(g.Pos,
                     $"'{g.Name}' at {range} covers the reset stub ({stubRange}), which the board '{Board.Name}' needs at the end of every bank.", "Move the data below it", "E0114");
             foreach (var (vector, what) in new[] { (NmiVector, "NMI"), (IrqVector, "IRQ") })
@@ -290,7 +159,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             foreach (var (unit, n) in units)
                 if (code.Overlays.TryGetValue(unit, out var bankSegments))
                     foreach (var (address, bytes) in bankSegments) bytes.CopyTo(prg, n * PrgBank + address - window.First);
-            if (SerialRegisters)
+            if (Board.BankTail > 0)
                 for (int n = 0; n < bankCount - 1; n++) WriteStub(prg, n * PrgBank);
         }
         else
@@ -311,17 +180,17 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// The end of the bank at <paramref name="bank"/> in PRG ROM: the fixed bank's reset stub, and the vectors
-    /// that go with it, NMI and IRQ to the stub's rti, since the program's handlers are not at $C000 with this bank.
+    /// The end of the bank at <paramref name="bank"/> in PRG ROM: the fixed bank's per-bank file (the reset stub), and the vectors
+    /// that go with it, NMI and IRQ to the default handler, since the program's handlers are not at $C000 with this bank.
     /// </summary>
     private void WriteStub(byte[] prg, int bank)
     {
-        int size = NmiVector - StubAddress, to = bank + PrgBank - Board.BankTail;
+        int size = NmiVector - TailAddress, to = bank + PrgBank - Board.BankTail;
         prg.AsSpan(prg.Length - Board.BankTail, size).CopyTo(prg.AsSpan(to));
-        foreach (var (vector, target) in new[] { (NmiVector, rti), (ResetVector, stub), (IrqVector, rti) })
+        foreach (var (vector, target) in new[] { (NmiVector, Default ?? Start), (ResetVector, Stub ?? Start), (IrqVector, Default ?? Start) })
         {
-            prg[to + vector - StubAddress] = (byte)target.Address;
-            prg[to + vector - StubAddress + 1] = (byte)(target.Address >> 8);
+            prg[to + vector - TailAddress] = (byte)target.Address;
+            prg[to + vector - TailAddress + 1] = (byte)(target.Address >> 8);
         }
     }
 

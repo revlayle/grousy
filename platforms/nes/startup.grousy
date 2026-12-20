@@ -1,0 +1,44 @@
+//! The NES's startup file (spec 12.2, "Startup files"), for NROM: the machine's part of the startup, which the
+//! reset vector points to. UxROM and MMC1 have their own (uxrom_startup, mmc1_startup).
+
+/// Where the NES starts: interrupts off, the APU's frame IRQ, the stack, the PPU's NMI and rendering and the DMC's IRQ
+/// off (after a reset, unlike a power-on, rendering may be on, and the clearing would show); then two waits for vblank,
+/// since the PPU ignores writes for about two frames after power-on, with all of RAM cleared between them. Then the
+/// compiler's part, which need not clear the variables again.
+asm fn reset() {
+    sei
+    cld
+    ldx #$40
+    stx $4017                       // the APU's frame counter: no IRQ
+    ldx #$FF
+    txs
+    inx
+    stx $2000                       // PPUCTRL: no NMI
+    stx $2001                       // PPUMASK: rendering off
+    stx $4010                       // the DMC: no IRQ
+    bit $2002                       // PPUSTATUS: reading it clears the vblank flag
+.vblank1:
+    bit $2002
+    bpl .vblank1
+    txa
+.clear_ram:
+    sta $00,x
+    sta $0100,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne .clear_ram
+.vblank2:
+    bit $2002
+    bpl .vblank2
+    jmp build.setup_values
+}
+
+/// Where an interrupt vector the program does not set points (the board's "vectors"): it returns at once.
+asm fn ignore() {
+    rti
+}

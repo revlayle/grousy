@@ -111,7 +111,8 @@ public static partial class Cli
         {
             var errors = new List<CompileError>();
             var platforms = catalog.WithProject([package]);
-            foreach (var file in Directory.GetFiles(package.Folder, "*.grousy").Order(StringComparer.Ordinal))
+            // Startup and per-bank files are no modules: a build adds them, and their errors are found when a program is built (provisional).
+            foreach (var file in Directory.GetFiles(package.Folder, "*.grousy").Where(f => !package.BuildFileNames.Contains(Path.GetFileName(f))).Order(StringComparer.Ordinal))
             {
                 var result = GrousyCompiler.Check($"import {Path.GetFileNameWithoutExtension(file)}\nfn main() {{ }}\n", new() { Platform = package, Platforms = platforms });
                 errors.AddRange(result.Errors);

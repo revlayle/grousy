@@ -319,9 +319,12 @@ public sealed class DocCommentTests
             foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(platform.Folder, "*.grousy")))
             {
                 string moduleName = Path.GetFileNameWithoutExtension(file);
-                var board = platform.Boards.FirstOrDefault(b => b.BankModule == moduleName) ?? platform.Boards.FirstOrDefault();
+                // A startup or per-bank file is no module: it is built with the board that names it (spec 12.2).
+                string fileName = Path.GetFileName(file);
+                bool buildFile = platform.BuildFileNames.Contains(fileName);
+                var board = platform.Boards.FirstOrDefault(b => b.BankModule == moduleName || b.Startup == fileName || b.EachBankFile == fileName) ?? platform.Boards.FirstOrDefault();
                 string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
-                var result = GrousyCompiler.Check($"import {moduleName}\nfn main() {{ }}\n", new() { Platform = platform, Build = TestTarget.Build("", platform, build) });
+                var result = GrousyCompiler.Check(buildFile ? "fn main() { }\n" : $"import {moduleName}\nfn main() {{ }}\n", new() { Platform = platform, Build = TestTarget.Build("", platform, build) });
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
                 foreach (var module in result.Modules.Where(m => m.IsLibrary))
                 {

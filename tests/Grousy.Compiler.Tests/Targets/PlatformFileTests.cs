@@ -122,6 +122,10 @@ public sealed class PlatformFileTests : TempFolderTest
         string binaryText = Rewrite(n => "0b" + string.Join("_", System.Text.RegularExpressions.Regex.Matches(Convert.ToString(n, 2).PadLeft((Convert.ToString(n, 2).Length + 3) / 4 * 4, '0'), "....").Select(g => g.Value)));
         Assert.NotEqual(hex, decimalText);
         Assert.Contains("..=0b", binaryText);
+        // A board option's parameters name the package's startup file, which the description's folder then holds.
+        var package = Targets.ByName(name)!;
+        var folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, name));
+        foreach (var file in package.BuildFileNames) File.Copy(Path.Combine(package.Folder, file), Path.Combine(folder.FullName, file), overwrite: true);
         string expected = Numbers(Read(hex, name));
         Assert.Equal(expected, Numbers(Read(decimalText, name)));
         Assert.Equal(expected, Numbers(Read(binaryText, name)));

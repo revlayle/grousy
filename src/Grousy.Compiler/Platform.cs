@@ -56,6 +56,13 @@ public sealed class Platform
     /// <summary>Every program is a cartridge, so the memory block must name a board (the NES).</summary>
     public bool CartridgeRequired { get; init; }
     /// <summary>
+    /// The platform's startup file (<c>startup</c>, spec 12.2 "Startup files"): a file name, found in the package's folder and
+    /// then its parents' (<see cref="PlatformCatalog.LibraryFolders"/>); null when programs start in the compiler's part.
+    /// </summary>
+    public string? Startup { get; init; }
+    /// <summary>The package's startup and per-bank files (its own and its boards'), which a build adds and no import loads.</summary>
+    public IEnumerable<string> BuildFileNames => Boards.SelectMany(b => new[] { b.Startup, b.EachBankFile }).Append(Startup).OfType<string>().Distinct();
+    /// <summary>
     /// The platform variants (decision 2026-12-15, "platform variants"), by group; each group's first is the base, the
     /// description as written. Empty for a platform without variants.
     /// </summary>

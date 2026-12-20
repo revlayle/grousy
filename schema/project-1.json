@@ -74,6 +74,7 @@
           }
         },
         "cartridge": { "$ref": "#/$defs/cartridge" },
+        "startup": { "type": "string", "description": "The build's own startup file, relative to the project file's folder (spec 12.4): it replaces the board's or the platform's. Its asm fn reset() ends with jmp build.setup or jmp build.setup_values.", "examples": ["src/nes-startup.grousy"] },
         "output": { "$ref": "#/$defs/output", "description": "The name of the build's files in build/<name>/, without a folder or an extension; by default the top's, else the main file's." },
         "warnings": { "$ref": "#/$defs/warnings" },
         "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the build starts." }

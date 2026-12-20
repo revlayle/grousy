@@ -55,13 +55,16 @@ internal sealed class OutputFormat(IFileWriter writer)
 internal class OutputBuild(OutputBuild.Inputs inputs)
 {
     /// <summary>What every build step reads: the program, its platform, the functions' labels and the startup code's first label.</summary>
-    internal sealed record Inputs(CheckedProgram Program, Platform Platform, OutputFormat Format, Func<FunctionSymbol, Label> LabelOf, Label Start);
+    internal sealed record Inputs(CheckedProgram Program, Platform Platform, OutputFormat Format, Func<FunctionSymbol, Label> LabelOf, Label Start,
+        Func<FunctionSymbol, IReadOnlyList<AsmItem>> ItemsOf);
 
     protected CheckedProgram Program => inputs.Program;
     protected Platform Platform => inputs.Platform;
     protected OutputFormat Format => inputs.Format;
     protected Label Start => inputs.Start;
     protected Func<FunctionSymbol, Label> LabelOf => inputs.LabelOf;
+    /// <summary>A function's items, for one the build places itself (a per-bank file's).</summary>
+    protected Func<FunctionSymbol, IReadOnlyList<AsmItem>> ItemsOf => inputs.ItemsOf;
 
     /// <summary>Where the program starts: at the startup code, or at the file's load address where the system starts the file there.</summary>
     public virtual int Entry => Start.Address;
@@ -69,23 +72,20 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>Bytes before an aligned global in the image: zeros, or $FF in ROM, as erased ROM reads.</summary>
     public virtual byte Padding => 0;
 
-    /// <summary>The startup code clears all the RAM itself, before the variables are set up: zeros are not stored again.</summary>
-    public virtual bool RamCleared => false;
-
     /// <summary>The program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
     public virtual bool SetsIrqVector => false;
 
     /// <summary>The variables are placed (<paramref name="plan"/>): checks of the image that come before assembly.</summary>
     public virtual void Planned(RamPlan plan) { }
 
-    /// <summary>The startup code's first instructions, before <c>cld</c>.</summary>
-    public virtual IEnumerable<AsmItem> BeforeStartup() => [];
+    /// <summary>What follows the startup file's <c>reset</c>: the Apple II's routine that moves the areas into place.</summary>
+    public virtual IEnumerable<AsmItem> AfterReset() => [];
 
-    /// <summary>The machine's own first steps, after <c>cld</c> and before the variables are set up.</summary>
-    public virtual IEnumerable<AsmItem> Prelude() => [];
+    /// <summary>The label <c>build.move_areas</c> stands for (spec 12.2), or null where the build moves no areas.</summary>
+    public virtual Label? MoveAreas => null;
 
-    /// <summary>What follows the halt loop: code the machine jumps to, and bytes the startup code names.</summary>
-    public virtual IEnumerable<AsmItem> AfterHalt() => [];
+    /// <summary>The program's handler for the vector <paramref name="name"/> (<c>nmi</c>, <c>irq</c>), when it sets it with <c>data</c>; else null.</summary>
+    public virtual FunctionSymbol? VectorHandler(string name) => null;
 
     /// <summary>What follows the functions: the interrupt vectors of a cartridge.</summary>
     public virtual IEnumerable<AsmItem> AfterCode() => [];

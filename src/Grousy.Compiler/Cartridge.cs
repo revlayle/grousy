@@ -35,6 +35,15 @@ public sealed class Board
     public IReadOnlyDictionary<string, int> FileSettings { get; init; } = new Dictionary<string, int>();
     /// <summary>What the board forbids and requires (<c>rules</c>).</summary>
     public BoardRules Rules { get; init; } = new();
+    /// <summary>The board's startup file, which replaces the platform's (<c>startup</c>): a file name in the package; null for the platform's.</summary>
+    public string? Startup { get; init; }
+    /// <summary>The file whose bytes end every bank (<c>eachBank.file</c>, spec 12.2): a file name in the package; null for none.</summary>
+    public string? EachBankFile { get; init; }
+    /// <summary>
+    /// The function of the startup or per-bank file that an interrupt vector the program does not set points to
+    /// (<c>vectors.default</c>), or null for a board without vectors.
+    /// </summary>
+    public string? VectorDefault { get; init; }
 
     /// <summary>The part of <see cref="BankArea"/> that modules fill.</summary>
     public AddressRange? BankRoom => BankArea is { } area ? area with { Last = area.Last - BankTail } : null;
@@ -45,8 +54,15 @@ public sealed class Board
 /// <summary>A group of a board's options (<c>options</c>' member): a build names at most one; with <see cref="Required"/>, exactly one.</summary>
 public sealed record BoardOptionGroup(string Name, IReadOnlyList<BoardOption> Options, bool Required);
 
-/// <summary>One of a board's options: the writer's settings it gives (the iNES mirroring bit).</summary>
-public sealed record BoardOption(string Name, string Group, IReadOnlyDictionary<string, int> Settings);
+/// <summary>
+/// One of a board's options: the writer's settings it gives (the iNES mirroring bit), and the module parameters it sets
+/// (from a module of the package, a startup file's among them, to its parameters).
+/// </summary>
+public sealed record BoardOption(string Name, string Group, IReadOnlyDictionary<string, int> Settings)
+{
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, VariantParameter>> Parameters { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, VariantParameter>>();
+}
 
 /// <summary>
 /// A board's rules (decision 2026-12-15): data with the reason the message gives. <see cref="Forbid"/> lists map kinds

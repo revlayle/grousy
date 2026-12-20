@@ -27,6 +27,7 @@
         "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
       },
       "required": [ "mirroring" ],   // the board is wired for one
+      "vectors": { "default": "ignore" },
       "file": { "settings": { "mapper": 0 } },
       "rules": { "needsMain": true }   // a cartridge starts in main; there is nothing to load a binary from
     },
@@ -40,6 +41,8 @@
         "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
       },
       "required": [ "mirroring" ],   // the board is wired for one
+      "startup": "uxrom_startup.grousy",   // selects bank 0 first
+      "vectors": { "default": "ignore" },
       "file": { "settings": { "mapper": 2 } },
       "rules": {
         "needsMain": true,
@@ -58,10 +61,15 @@
       "ram": "$6000..=$7FFF",
       "module": "mmc1",
       "options": {
-        "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
+        "mirroring": {
+          "vertical": { "settings": { "mirroring": 1 }, "parameters": { "mmc1_startup": { "MIRRORING": 2 } } },
+          "horizontal": { "settings": { "mirroring": 0 }, "parameters": { "mmc1_startup": { "MIRRORING": 3 } } }
+        }
       },
       "required": [ "mirroring" ],   // the startup code sets it
-      "eachBank": { "last": 16 },
+      "startup": "mmc1_startup.grousy",
+      "eachBank": { "last": 16, "file": "mmc1_stub.grousy" },   // the reset stub, then the vectors
+      "vectors": { "default": "ignore" },
       "file": { "settings": { "mapper": 1 } },
       "rules": {
         "needsMain": true,
@@ -72,6 +80,7 @@
       }
     }
   },
+  "startup": "startup.grousy",   // NROM's; UxROM and MMC1 name their own
   "cartridgeRequired": true,
   "labels": "mesen",
   "plugin": "Grousy.Plugins.Nes.dll",   // its devices: the PPU, the controllers, the mappers

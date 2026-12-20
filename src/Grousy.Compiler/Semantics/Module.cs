@@ -35,10 +35,26 @@ internal sealed class Module
     public bool IsLibrary { get; init; }
     /// <summary>Set by the checker once the file's top-level declarations are in <see cref="Scope"/>.</summary>
     public bool Declared { get; set; }
+    /// <summary>What the build uses the file for: an imported module, or a startup or per-bank file (spec 12.2, "Startup files").</summary>
+    public ModuleRole Role { get; init; }
 
     /// <summary>The name a top-level declaration has outside this file: <c>text.put</c>. Names in the main file stay as written.</summary>
     public string Qualify(string name) => IsMain ? name : $"{Name}.{name}";
 }
+
+/// <summary>What the build uses a file for (spec 12.2, "Startup files").</summary>
+internal enum ModuleRole
+{
+    /// <summary>The main file or a module it imports.</summary>
+    Ordinary,
+    /// <summary>The startup file: its <c>asm fn reset()</c> comes first, where the machine starts.</summary>
+    Startup,
+    /// <summary>A board's per-bank file (<c>eachBank</c>): assembled once and copied to the end of every bank.</summary>
+    EachBank,
+}
+
+/// <summary>A startup or per-bank file the build adds to the program: its full path and its role.</summary>
+internal sealed record BuildFile(string Path, ModuleRole Role);
 
 /// <summary>Loads the main file and every module it imports, directly or through other modules.</summary>
 internal static class ModuleLoader
@@ -47,7 +63,9 @@ internal static class ModuleLoader
     /// <param name="errors">Takes every error, and the loader goes on without a module it cannot load (spec 13). Null: the first error is thrown.</param>
     /// <param name="files">Where the modules are read from: the disk, or an editor's buffer for a module open in it.</param>
     /// <param name="platforms">The platforms installed: their package folders, and the names of the program's platform folders.</param>
-    public static List<Module> Load(string source, string? sourcePath, Platform platform, PlatformCatalog platforms, string libraryDirectory, SourceFiles files, ErrorList? errors = null)
+    /// <param name="buildFiles">The startup and per-bank files the build adds (spec 12.2), given the main file's syntax; loaded before the main file with their imports.</param>
+    public static List<Module> Load(string source, string? sourcePath, Platform platform, PlatformCatalog platforms, string libraryDirectory, SourceFiles files, ErrorList? errors = null,
+        Func<ProgramSyntax, IReadOnlyList<BuildFile>>? buildFiles = null)
     {
         errors?.AddFile(sourcePath);
         var main = new Module
@@ -123,9 +141,32 @@ internal static class ModuleLoader
             }
         }
 
+        foreach (var file in buildFiles?.Invoke(main.Syntax) ?? [])
+        {
+            if (!files.Exists(file.Path))
+                throw new CompileError(new SourcePos(1, 1, sourcePath),
+                    $"The build's {(file.Role == ModuleRole.Startup ? "startup" : "per-bank")} file {file.Path} does not exist.", "Write the file, or correct the name that gives it", "E0922");
+            var text = files.Read(file.Path);
+            errors?.AddFile(file.Path);
+            // Not registered by name: no import reaches it, and a module of the same name stays the program's.
+            Visit(new Module
+            {
+                Name = BuildFileModuleName(file.Path),
+                Path = file.Path,
+                Directory = System.IO.Path.GetDirectoryName(file.Path)!,
+                Source = text,
+                Syntax = Parser.Parse(text, file.Path, errors),
+                IsLibrary = InLibrary(System.IO.Path.GetDirectoryName(file.Path)!, libraryDirectory, platforms),
+                Role = file.Role,
+            });
+        }
         Visit(main);
         return order;
     }
+
+    /// <summary>A startup or per-bank file's module name, for its labels: the file's name, with '_' for any character a name cannot have (provisional).</summary>
+    internal static string BuildFileModuleName(string path) =>
+        new([.. System.IO.Path.GetFileNameWithoutExtension(path).Select(c => char.IsAsciiLetterOrDigit(c) || c == '_' ? c : '_')]);
 
     /// <summary>
     /// The file for <c>import name</c>: the target platform's package folders, the library, then the

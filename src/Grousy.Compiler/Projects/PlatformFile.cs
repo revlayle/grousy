@@ -49,7 +49,7 @@ internal static partial class PlatformFile
 
     private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "file", "labels"];
     private static readonly string[] Fields =
-        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "run", "variants", "extends"];
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "startup", "run", "variants", "extends"];
 
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
@@ -115,6 +115,7 @@ internal static partial class PlatformFile
             var labels = Field("labels", l => Choice("labels", l, formats));
             var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             var plugin = v.TryGetValue("plugin", out var pl) ? Try(() => Plugin(pl)) : null;
+            var startup = v.TryGetValue("startup", out var st) ? Try(() => SourceFileName("startup", st)) : null;
             string? extends = v.TryGetValue("extends", out var ex) ? Try(() => Extends(ex, name)) : null;
             var texts = _variantTexts ?? (v.TryGetValue("variants", out var vs) ? Try(() => ReadVariants(vs)) ?? [] : []);
             _readTexts = texts;
@@ -138,7 +139,7 @@ internal static partial class PlatformFile
                 Writer = format, FileExtension = extension!, PlainWriter = plain!, BinaryExtension = plainExtension!,
                 Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
-                Plugin = plugin,
+                Plugin = plugin, Startup = startup,
                 Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
                 Extends = extends, ExtendsAt = ex?.Pos ?? default,
             };
@@ -310,6 +311,18 @@ internal static partial class PlatformFile
             if (parent == own)
                 throw new CompileError(value.Pos, $"The package '{parent}' extends itself.", "Remove \"extends\", or name the platform whose library this package adds to", "E0906");
             return parent;
+        }
+
+        /// <summary>
+        /// A startup or per-bank file (spec 12.2, "Startup files"): a <c>.grousy</c> file's name, in the package's folder or a
+        /// parent's. Whether it is there is found when a build loads it (E0918).
+        /// </summary>
+        private static string SourceFileName(string at, JsonValue value)
+        {
+            string name = String(at, value);
+            if (Path.GetFileName(name) != name || !name.EndsWith(".grousy", StringComparison.Ordinal))
+                throw new CompileError(value.Pos, $"'{at}' names a source file in the package's folder, and '{name}' is not a .grousy file's name.", "Write the file's name alone, such as \"startup.grousy\"", "E0919");
+            return name;
         }
 
         /// <summary>The package's plug-in: a DLL's file name, in the package's folder (decision 2026-12-16, question 239).</summary>

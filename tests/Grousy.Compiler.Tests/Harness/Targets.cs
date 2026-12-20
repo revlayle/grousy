@@ -24,6 +24,9 @@ public static class Targets
             var folder = Directory.CreateDirectory(Path.Combine(root, p.Name));
             File.Copy(Path.Combine(p.Folder, Projects.PlatformFile.FileName), Path.Combine(folder.FullName, Projects.PlatformFile.FileName), overwrite: true);
             if (p.Plugin is { } plugin) File.Copy(plugin.Name, Path.Combine(folder.FullName, Path.GetFileName(plugin.Name)), overwrite: true);
+            // The startup and per-bank files: the build's, not modules a test writes.
+            foreach (var file in p.BuildFileNames)
+                File.Copy(Path.Combine(p.Folder, file), Path.Combine(folder.FullName, file), overwrite: true);
         }
         File.Copy(Path.Combine(Path.GetDirectoryName(Catalog.Default.Folder)!, "order.json"), Path.Combine(root, "order.json"), overwrite: true);
         return PlatformCatalog.From(root);

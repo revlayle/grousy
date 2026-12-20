@@ -17,6 +17,8 @@ internal sealed record ProjectBuild
     public required string Main { get; init; }
     /// <summary>The build's map and cartridge, at their places in the project file; null when it gives neither.</summary>
     public MemoryDecl? Memory { get; init; }
+    /// <summary>The build's own startup file's full path (<c>startup</c>, spec 12.4), used before the board's and the platform's; null for none.</summary>
+    public string? Startup { get; init; }
     /// <summary>The name of the build's files without an extension; null for the main file's.</summary>
     public string? Output { get; init; }
     /// <summary>The build's own <c>warnings</c>, or null for the project's.</summary>
@@ -106,6 +108,7 @@ internal sealed partial class Project
         var root = JsonTree.Read(json, path);
         var errors = new ErrorList();
         MemoryDecl? map = null;
+        string? startup = null;
         if (root.Kind != JsonKind.Object)
             errors.Add(new CompileError(root.Pos, $"The build is {root.Describe}, and it must be an object.", "Write it as { \"memory\": { ... } }", "E0819"));
         else
@@ -115,20 +118,25 @@ internal sealed partial class Project
             foreach (var (field, pos, value) in root.Fields)
             {
                 if (field == "memory") memory = value;
+                else if (field == "startup")
+                {
+                    try { startup = Reader.StartupFile(value, System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(mainFile))!); }
+                    catch (CompileError e) { errors.Add(e); }
+                }
                 else if (field == "cartridge")
                 {
                     cartridge = value;
                     try { line = Reader.Cartridge(value); }
                     catch (CompileError e) { errors.Add(e); }
                 }
-                else errors.Add(new CompileError(pos, $"A build given with its source has no field '{field}'.", "Use 'memory' or 'cartridge'", "E0820"));
+                else errors.Add(new CompileError(pos, $"A build given with its source has no field '{field}'.", "Use 'memory', 'cartridge' or 'startup'", "E0820"));
             }
             var lines = memory is null ? [] : MemoryMap.Read(memory, errors);
             if (memory is not null || cartridge is not null)
                 map = new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = line };
         }
         errors.ThrowIfAny();
-        return new ProjectBuild { Name = "test", Pos = root.Pos, Platform = platform, Main = mainFile, Memory = map,
+        return new ProjectBuild { Name = "test", Pos = root.Pos, Platform = platform, Main = mainFile, Memory = map, Startup = startup,
             Folder = System.IO.Path.GetDirectoryName(mainFile) ?? "" };
     }
 
@@ -258,7 +266,7 @@ internal sealed partial class Project
                 throw new CompileError(build.Pos, $"The build '{name}' is {build.Describe}, and it must be an object.", "Write it as { \"target\": \"c64\", \"main\": \"main.grousy\" }", "E0793");
             int before = errors.Count;
             Platform? platform = null;
-            string? main = null, output = null, description = null;
+            string? main = null, output = null, description = null, startup = null;
             WarningMode? warnings = null;
             JsonValue? memory = null, cartridge = null, variants = null;
             foreach (var (field, fieldPos, value) in build.Fields)
@@ -272,11 +280,12 @@ internal sealed partial class Project
                         case "variants": variants = value; break;
                         case "memory": memory = value; break;
                         case "cartridge": cartridge = value; break;
+                        case "startup": startup = StartupFile(value, _folder); break;
                         case "output": output = Output(value); break;
                         case "warnings": warnings = Warnings(value); break;
                         case "description": description = OneLine(field, value); break;
                         default:
-                            throw new CompileError(fieldPos, $"A build has no field '{field}'.", "Use 'target', 'main', 'variants', 'memory', 'cartridge', 'output', 'warnings' or 'description'", "E0795");
+                            throw new CompileError(fieldPos, $"A build has no field '{field}'.", "Use 'target', 'main', 'variants', 'memory', 'cartridge', 'startup', 'output', 'warnings' or 'description'", "E0795");
                     }
                 }
                 catch (CompileError e) { errors.Add(e); }
@@ -305,7 +314,7 @@ internal sealed partial class Project
             if (errors.Count > before || main is null) return null;
             return new ProjectBuild
             {
-                Name = name, Pos = namePos, Platform = platform, Platforms = platforms, Main = main, Output = output, Warnings = warnings, Description = description,
+                Name = name, Pos = namePos, Platform = platform, Platforms = platforms, Main = main, Startup = startup, Output = output, Warnings = warnings, Description = description,
                 Folder = System.IO.Path.Combine(_folder, BuildFolder, name),
                 Memory = memory is null && cartridgeLine is null ? null
                     : new MemoryDecl(memory?.Pos ?? cartridge!.Pos, lines) { Cartridge = cartridgeLine },
@@ -339,6 +348,16 @@ internal sealed partial class Project
         {
             string target = String("target", value);
             return platforms.ByName(target) ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {platforms.Names}", "E0794");
+        }
+
+        /// <summary>A build's <c>startup</c> (spec 12.4): a file relative to <paramref name="folder"/>, the project file's.</summary>
+        internal static string StartupFile(JsonValue value, string folder)
+        {
+            string file = String("startup", value);
+            string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, file));
+            if (!File.Exists(full))
+                throw new CompileError(value.Pos, $"The startup file '{file}' does not exist ({full}).", "Give the startup file's path relative to the project file's folder", "E0918");
+            return full;
         }
 
         private string MainFile(JsonValue value)

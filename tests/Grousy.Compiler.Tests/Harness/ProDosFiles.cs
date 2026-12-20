@@ -36,7 +36,7 @@ internal sealed class ProDosFiles
     public List<(int Command, int Error)> Calls { get; } = [];
 
     /// <summary>The trap for <c>Run.Of</c>: the MLI at <c>$BF00</c>.</summary>
-    public IReadOnlyDictionary<int, Action<Run>> Traps => new Dictionary<int, Action<Run>> { [Apple2Rom.Mli] = Call };
+    public IReadOnlyDictionary<int, Action<Run>> Traps => new Dictionary<int, Action<Run>> { [0xBF00] = Call };
 
     private void Call(Run run)
     {

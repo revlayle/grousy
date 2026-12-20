@@ -35,14 +35,14 @@ public static partial class GrousyCompiler
         private readonly MemoryLayout layout = program.Layout;
         private readonly bool binary = program.IsBinary;
 
-        private readonly Label start = new("start"), halt = new("halt"), setup = new("setup");
+        private readonly Label start = new("start"), halt = new("halt"), setup = new("setup"), setupValues = new("setup_values");
 
         private OutputBuild? output;
         /// <summary>
         /// What the program's kind of file adds to the build (<see cref="OutputFormat"/>): the platform's, or for a
         /// binary without main the plain one, with no startup code of its own.
         /// </summary>
-        private OutputBuild Output => output ??= (binary ? PlainFormat : Format).Begin(new OutputBuild.Inputs(program, platform, binary ? PlainFormat : Format, gen.LabelOf, start));
+        private OutputBuild Output => output ??= (binary ? PlainFormat : Format).Begin(new OutputBuild.Inputs(program, platform, binary ? PlainFormat : Format, gen.LabelOf, start, f => gen.FunctionItems[f]));
 
         private OutputFormat? format, plainFormat;
         /// <summary>The program file's writer and the plain files' (overlays, a binary without main), from the plug-ins.</summary>
@@ -55,6 +55,7 @@ public static partial class GrousyCompiler
 
         public CompileResult Run()
         {
+            gen.BuildLabel = BuildLabel;
             var functionCode = gen.GenerateFunctions();
             var assembled = AssembleWithRetries(functionCode);
             var binaryTable = binary ? BinaryTable(assembled.Items) : null;
@@ -217,19 +218,64 @@ public static partial class GrousyCompiler
             return (items, imageLabels);
         }
 
-        /// <summary>A program's startup code: the platform's first steps and the variables' setup, then <c>jsr main</c> and the halt loop.</summary>
+        /// <summary>
+        /// A program's startup code (spec 12.2, "Startup files"): the startup file's <c>reset</c> first, with what the build adds
+        /// after it (the Apple II's moves), then the compiler's part, <c>build.setup</c> or <c>build.setup_values</c> or both, as
+        /// the file names them: the variables' setup, <c>jsr main</c> and the halt loop. Without a startup file the program starts
+        /// in the compiler's part, with <c>cld</c>.
+        /// </summary>
         private List<AsmItem> Startup(RamPlan plan)
         {
             var title = platform.HeaderName is { } header ? $"{header} and startup code" : "startup code";
             List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: title), new DataBytes(platform.Header), new LabelDef(start), new Comment("startup")];
-            items.AddRange(Output.BeforeStartup());
-            items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, Output.Prelude(), Output.RamCleared));
-            items.Add(new Instr(Jsr, Absolute, new LabelOperand(gen.LabelOf(program.Main))));
-            items.Add(new LabelDef(halt));
-            items.Add(new Instr(Jmp, Absolute, new LabelOperand(halt)));
-            items.AddRange(Output.AfterHalt());
+            if (program.Reset is not { } reset)
+            {
+                items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf));
+                CallMain(items, first: true);
+                return items;
+            }
+            items.AddRange(gen.FunctionItems[reset]);
+            items.AddRange(Output.AfterReset());
+            bool values = program.BuildNamesUsed.Contains("setup_values"), full = program.BuildNamesUsed.Contains("setup") || !values;
+            if (full)
+            {
+                items.Add(new Comment("the compiler's part: the variables, then main"));
+                items.Add(new LabelDef(setup));
+                items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, cld: false));
+                CallMain(items, first: true);
+            }
+            if (values)
+            {
+                items.Add(new Comment("the compiler's part after a startup that cleared RAM: the initial values, then main"));
+                items.Add(new LabelDef(setupValues));
+                items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, ramCleared: true, cld: false));
+                CallMain(items, first: !full);
+            }
             return items;
         }
+
+        /// <summary><c>jsr main</c>, then the halt loop: the first time it is placed, else a jump to it.</summary>
+        private void CallMain(List<AsmItem> items, bool first)
+        {
+            items.Add(new Instr(Jsr, Absolute, new LabelOperand(gen.LabelOf(program.Main))));
+            if (first) items.Add(new LabelDef(halt));
+            items.Add(new Instr(Jmp, Absolute, new LabelOperand(halt)));
+        }
+
+        /// <summary>
+        /// The label a <c>build</c> name stands for (spec 12.2): <c>build.start</c> is the startup's first byte, <c>build.nmi</c> and
+        /// <c>build.irq</c> the program's handler or the board's default, <c>build.move_areas</c> the build's routine.
+        /// </summary>
+        private Label BuildLabel(string name, SourcePos pos) => name switch
+        {
+            "start" => start,
+            "setup" => setup,
+            "setup_values" => setupValues,
+            "nmi" or "irq" => Output.VectorHandler(name) is { } handler ? gen.LabelOf(handler)
+                : program.VectorDefault is { } fallback ? gen.LabelOf(fallback)
+                : throw new CompileError(pos, $"'build.{name}' has no value: the program does not set the {name.ToUpperInvariant()} vector, and the board names no default handler.", "Set the vector in the program, or name the board's default in its \"vectors\"", "E0921"),
+            _ => Output.MoveAreas ?? throw new CompileError(pos, $"'build.move_areas' has no value: a {platform.Title} build moves no areas into place.", "Remove the call", "E0916"),
+        };
 
         /// <summary>
         /// A binary starts with its jump table: setup, then the exports in the order they were listed,
@@ -251,7 +297,7 @@ public static partial class GrousyCompiler
             }
             items.Add(new SectionStart("setup"));
             items.Add(new LabelDef(setup));
-            items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, []));
+            items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf));
             items.Add(new Instr(Rts));
             return items;
         }

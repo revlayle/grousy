@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Projects;
 /// </summary>
 internal static partial class PlatformFile
 {
-    private static readonly string[] BoardFields = ["title", "rom", "banks", "ram", "module", "options", "required", "eachBank", "file", "rules"];
+    private static readonly string[] BoardFields = ["title", "rom", "banks", "ram", "module", "options", "required", "startup", "eachBank", "vectors", "file", "rules"];
 
     private sealed partial class Reader
     {
@@ -49,7 +49,7 @@ internal static partial class PlatformFile
                 throw new CompileError(value.Pos, $"The board '{name}' has no 'rom': the compiler has nowhere to put the program.", "Add \"rom\": [ \"first..=last\" ], the ROM the program fills", "E0883");
             Expect($"{at}.rom", rom, JsonKind.Array, "a list of ranges");
             var (bankArea, maxBanks) = fields.TryGetValue("banks", out var banks) ? Banks(at, banks) : (null, 1);
-            int tail = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, bankArea) : 0;
+            var (tail, eachBankFile) = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, bankArea) : (0, null);
             var groups = fields.TryGetValue("options", out var options) ? Options(at, options) : [];
             if (fields.TryGetValue("required", out var required)) groups = RequiredGroups(at, required, groups);
             var (writer, extension, settings) = fields.TryGetValue("file", out var file) ? BoardFile(at, file) : (null, null, new Dictionary<string, int>());
@@ -66,6 +66,9 @@ internal static partial class PlatformFile
                 BankTail = tail,
                 Writer = writer, FileExtension = extension, FileSettings = settings,
                 Rules = fields.TryGetValue("rules", out var rules) ? Rules(at, rules) : new BoardRules(),
+                Startup = fields.TryGetValue("startup", out var startup) ? SourceFileName($"{at}.startup", startup) : null,
+                EachBankFile = eachBankFile,
+                VectorDefault = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : null,
             };
         }
 
@@ -90,28 +93,46 @@ internal static partial class PlatformFile
             return (area, max);
         }
 
-        /// <summary><c>eachBank</c>: the last bytes of every bank that the compiler fills (<c>last</c>, a count).</summary>
-        private static int EachBank(string at, JsonValue value, AddressRange? bankArea)
+        /// <summary><c>eachBank</c>: the last bytes of every bank (<c>last</c>, a count), and the file that fills them (<c>file</c>).</summary>
+        private static (int Last, string? File) EachBank(string at, JsonValue value, AddressRange? bankArea)
         {
-            Expect($"{at}.eachBank", value, JsonKind.Object, "an object with 'last'");
+            Expect($"{at}.eachBank", value, JsonKind.Object, "an object with 'last' and 'file'");
             int last = 0;
+            string? file = null;
             foreach (var (field, pos, item) in value.Fields)
             {
                 if (field == "last") last = Number($"{at}.eachBank.last", item, 1, 255);
-                else throw NoBoardField($"{at}.eachBank", pos, field, "'last'");
+                else if (field == "file") file = SourceFileName($"{at}.eachBank.file", item);
+                else throw NoBoardField($"{at}.eachBank", pos, field, "'last' or 'file'");
             }
             if (bankArea is null)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'.", "Remove \"eachBank\", or add \"banks\"", "E0886");
             if (last == 0)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives how many bytes at the end of every bank the compiler fills.", "Add \"last\": 16, or the board's count", "E0894");
-            return last;
+            return (last, file);
+        }
+
+        /// <summary>
+        /// <c>vectors</c>: <c>default</c>, the function of the startup or per-bank file that an interrupt vector the program does
+        /// not set points to.
+        /// </summary>
+        private static string Vectors(string at, JsonValue value)
+        {
+            Expect($"{at}.vectors", value, JsonKind.Object, "an object with 'default'");
+            string? name = null;
+            foreach (var (field, pos, item) in value.Fields)
+            {
+                if (field == "default") name = String($"{at}.vectors.default", item);
+                else throw NoBoardField($"{at}.vectors", pos, field, "'default'");
+            }
+            return name ?? throw new CompileError(value.Pos, $"'{at}.vectors' names the function a vector the program does not set points to.", "Add \"default\": \"rti\", a function of the startup file", "E0920");
         }
 
         /// <summary>
         /// <c>options</c>: an object from each group to an object from each option's name to the option, whose
         /// <c>settings</c> are the file writer's. Names are unique in a board, since a build lists names alone.
         /// </summary>
-        private static List<BoardOptionGroup> Options(string at, JsonValue value)
+        private List<BoardOptionGroup> Options(string at, JsonValue value)
         {
             Expect($"{at}.options", value, JsonKind.Object, "an object from each group to its options");
             var groups = new List<BoardOptionGroup>();
@@ -131,16 +152,23 @@ internal static partial class PlatformFile
             return groups;
         }
 
-        private static BoardOption Option(string at, string name, string group, JsonValue value)
+        private BoardOption Option(string at, string name, string group, JsonValue value)
         {
-            Expect(at, value, JsonKind.Object, "an object with 'settings'");
+            Expect(at, value, JsonKind.Object, "an object with 'settings' and 'parameters'");
             var settings = new Dictionary<string, int>();
+            var parameters = new Dictionary<string, Dictionary<string, VariantParameter>>();
             foreach (var (field, pos, item) in value.Fields)
             {
                 if (field == "settings") settings = Settings($"{at}.settings", item);
-                else throw NoBoardField(at, pos, field, "'settings'");
+                else if (field == "parameters")
+                    foreach (var (module, parameter, setting) in Parameters($"{at}.parameters", name, item))
+                        (parameters.TryGetValue(module, out var set) ? set : parameters[module] = [])[parameter] = setting;
+                else throw NoBoardField(at, pos, field, "'settings' or 'parameters'");
             }
-            return new BoardOption(name, group, settings);
+            return new BoardOption(name, group, settings)
+            {
+                Parameters = parameters.ToDictionary(p => p.Key, p => (IReadOnlyDictionary<string, VariantParameter>)p.Value),
+            };
         }
 
         /// <summary><c>required</c>: the groups a build must name an option of, since they have no default.</summary>

@@ -26,6 +26,7 @@
   // Overlays and binaries without main are plain binary files, not system files.
   "plain": { "writer": "raw", "extension": ".bin" },
   "labels": "applewin",
+  "startup": "startup.grousy",
   "run": {
     "load": "file",                 // the system file at $2000, which its startup code moves into place
     "startupCallsRom": true,        // SETNORM, INIT, SETVID, SETKBD and HOME

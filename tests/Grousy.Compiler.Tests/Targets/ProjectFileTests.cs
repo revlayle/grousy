@@ -141,7 +141,7 @@ public sealed class ProjectFileTests : TempFolderTest
               "builds": { "a": { "target": "c64", "main": "main.grousy", "mian": "x" } }
             }
             """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds'");
-        Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'output', 'warnings' or 'description'", all);
+        Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'startup', 'output', 'warnings' or 'description'", all);
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed class ProjectFileTests : TempFolderTest
     public void A_build_given_with_its_source_has_only_memory_and_cartridge()
     {
         var e = Assert.Throws<CompileError>(() => Project.ForSource(Targets.C64, """{ "target": "c64" }""", "main.grousy"));
-        Expect.Message(e, 1, 3, "A build given with its source has no field 'target'. Use 'memory' or 'cartridge'");
+        Expect.Message(e, 1, 3, "A build given with its source has no field 'target'. Use 'memory', 'cartridge' or 'startup'");
         Assert.Equal("E0820", e.Parts.Code);
     }
 

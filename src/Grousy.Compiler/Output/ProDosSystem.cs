@@ -8,25 +8,23 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler;
 
 /// <summary>
-/// The Apple II's system file and startup code (spec 12.2): ProDOS loads the file at $2000 and starts
-/// it there. The file holds the program's areas one after another, the area with the startup code
-/// first; the startup code copies each area that belongs elsewhere to its place, sets up the text
-/// screen and the reset vector, then continues as on the other targets. The copies are known only once
-/// the program is assembled, and the copying code moves what follows it, so assembly repeats until they
-/// agree (<see cref="Settled"/>).
+/// The Apple II's system file (spec 12.2): ProDOS loads the file at $2000 and starts it there. The file holds
+/// the program's areas one after another, the area with the startup code first; the startup file's reset calls
+/// <c>build.move_areas</c>, which copies each area that belongs elsewhere to its place. The copies are known only
+/// once the program is assembled, and the copying code moves what follows it, so assembly repeats until they agree
+/// (<see cref="Settled"/>).
 /// </summary>
 internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 {
-    private const int MliClose = 0xCC, MliQuit = 0x65;
-    /// <summary>The output hook's high byte (CSWH): $C3 while the 80-column firmware prints.</summary>
-    private const int Cswh = 0x37;
-    /// <summary>The reset vector (SOFTEV) and its power-up byte (PWREDUP), which must be the vector's high byte EOR $A5.</summary>
-    private const int SoftEv = 0x03F2, PwrEdUp = 0x03F4;
-
     /// <summary>One copy the startup code makes: <paramref name="Count"/> bytes from the file at <paramref name="From"/> to the area at <paramref name="To"/>.</summary>
     internal readonly record struct AreaMove(int From, int To, int Count);
 
-    private readonly Label moved = new("moved"), quit = new("quit");
+    /// <summary>
+    /// <c>build.move_areas</c>: the routine where it runs, in the file at $2000, before the areas are in their places. Its address
+    /// is set after each assembly (<see cref="Settled"/>), not by the assembler: the routine is assembled where its area belongs.
+    /// </summary>
+    private readonly Label moveAreas = new("build.move_areas") { Address = 0x2000 };
+    private readonly Label moveRoutine = new("move_areas"), movesEnd = new("move_areas_end");
     private List<AreaMove> moves = [];
     private int passes;
     private byte[]? systemFile;
@@ -38,53 +36,23 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     /// <summary>ProDOS starts a system file at its first byte, where it loads it.</summary>
     public override int Entry => Platform.LoadAddress;
 
+    public override Label? MoveAreas => moveAreas;
+
     /// <summary>
-    /// The startup code's first part on the Apple II. The copies run from the file at $2000, before
-    /// the code is in its place, so they use only relative branches, then jump to <c>moved</c>.
-    /// Then: 40-column text, page 1, full window, the ROM's hooks and the reset vector to <c>quit</c>.
-    /// The program sets the prefix itself, with <c>io.set_prefix()</c> (decision 2026-12-15). While the copies
-    /// settle in a few passes, each has only the loops its count needs (see <see cref="Copy"/>).
+    /// The routine the startup file's <c>reset</c> calls first (<c>jsr build.move_areas</c>, spec 12.2): it copies each area from
+    /// the file at $2000 to its place and returns. It runs from the file, before the code is in its place, so it uses only
+    /// relative branches; so does <c>reset</c> until its <c>jmp build.setup</c>. While the copies settle in a few passes, each
+    /// has only the loops its count needs (see <see cref="Copy"/>).
     /// </summary>
-    public override IEnumerable<AsmItem> Prelude()
+    public override IEnumerable<AsmItem> AfterReset()
     {
         bool exact = passes < 4;
-        var items = new List<AsmItem>();
-        if (moves.Count > 0)
-        {
-            items.Add(new Comment("copy the areas from the file at $2000 to their places"));
-            for (int i = 0; i < moves.Count; i++) items.AddRange(Copy(moves[i], $"move{i}_", exact));
-            items.Add(new Instr(Jmp, Absolute, new LabelOperand(moved)));
-            items.Add(new LabelDef(moved));
-        }
-        // The 80-column firmware, when it prints, is turned off with Ctrl-U.
-        var forty = new Label("text40");
-        items.Add(new Comment("40-column text, page 1, full window, the ROM's hooks"));
-        items.Add(new Instr(Lda, ZeroPage, new AddrOperand(Cswh)));
-        items.Add(new Instr(Cmp, Immediate, new Imm(0xC3)));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(forty)));
-        items.Add(new Instr(Lda, Immediate, new Imm(0x95)));
-        items.Add(new Instr(Jsr, Absolute, new AddrOperand(Apple2Rom.Cout)));
-        items.Add(new LabelDef(forty));
-        foreach (int routine in new[] { Apple2Rom.SetNorm, Apple2Rom.Init, Apple2Rom.SetVid, Apple2Rom.SetKbd, Apple2Rom.Home })
-            items.Add(new Instr(Jsr, Absolute, new AddrOperand(routine)));
-        items.Add(new Comment("reset closes the files and quits"));
-        items.Add(new Instr(Lda, Immediate, new ImmLabelByte(quit, false)));
-        items.Add(new Instr(Sta, Absolute, new AddrOperand(SoftEv)));
-        items.Add(new Instr(Lda, Immediate, new ImmLabelByte(quit, true)));
-        items.Add(new Instr(Sta, Absolute, new AddrOperand(SoftEv + 1)));
-        items.Add(new Instr(Eor, Immediate, new Imm(0xA5)));
-        items.Add(new Instr(Sta, Absolute, new AddrOperand(PwrEdUp)));
+        var items = new List<AsmItem> { new Comment("build.move_areas: copy the areas from the file at $2000 to their places"), new LabelDef(moveRoutine) };
+        for (int i = 0; i < moves.Count; i++) items.AddRange(Copy(moves[i], $"move{i}_", exact));
+        items.Add(new Instr(Rts));
+        items.Add(new LabelDef(movesEnd));
         return items;
     }
-
-    /// <summary><c>jsr $BF00</c>, then the command and the parameter list's address, where the MLI returns past them.</summary>
-    private static IEnumerable<AsmItem> MliCall(int command, Label parameters) =>
-    [
-        new Instr(Jsr, Absolute, new AddrOperand(Apple2Rom.Mli)),
-        new DataBytes([(byte)command]),
-        new AddressByte(parameters, null, 0, false, parameters.Name),
-        new AddressByte(parameters, null, 0, true, parameters.Name),
-    ];
 
     /// <summary>
     /// Copies one area: upwards in memory from its last byte down, otherwise from its first byte up,
@@ -181,35 +149,18 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
         return items;
     }
 
-    /// <summary>
-    /// Where reset goes, after the startup code: close all files (MLI CLOSE with reference 0), make the
-    /// power-up byte invalid so that a second reset does not come back here, and quit (MLI QUIT). The
-    /// parameter lists follow.
-    /// </summary>
-    public override IEnumerable<AsmItem> AfterHalt()
-    {
-        var closeParameters = new Label("close_parameters");
-        var quitParameters = new Label("quit_parameters");
-        var items = new List<AsmItem> { new Comment("reset: close the files and quit"), new LabelDef(quit) };
-        items.AddRange(MliCall(MliClose, closeParameters));
-        items.Add(new Instr(Inc, Absolute, new AddrOperand(PwrEdUp)));
-        items.AddRange(MliCall(MliQuit, quitParameters));
-        items.Add(new LabelDef(closeParameters));
-        items.Add(new DataBytes([1, 0]));
-        items.Add(new LabelDef(quitParameters));
-        items.Add(new DataBytes([4, 0, 0, 0, 0, 0, 0]));
-        return items;
-    }
-
     /// <summary>The system file, once the copies it needs are the ones the startup code was assembled with.</summary>
     public override bool Settled(AssembledCode code)
     {
-        var (built, needed) = SystemFile(code.Segments, Start.Address, moves.Count > 0 ? moved.Address - Start.Address : 0,
+        // The startup file's reset and the moves run from the file until reset's jmp to build.setup: the copies keep off them.
+        var (built, needed) = SystemFile(code.Segments, Start.Address, movesEnd.Address - Start.Address,
             Program.Main.Pos, Program.Modules[^1].Syntax.Memory?.Pos ?? Program.Main.Pos);
-        if (!needed.SequenceEqual(moves))
+        int inFile = Platform.LoadAddress + moveRoutine.Address - Start.Address;
+        if (!needed.SequenceEqual(moves) || moveAreas.Address != inFile)
         {
             if (++passes > 8) throw new InvalidOperationException("The Apple II's startup copies did not settle");
             moves = needed;
+            moveAreas.Address = inFile;
             return false;
         }
         systemFile = built;

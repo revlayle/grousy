@@ -1,0 +1,74 @@
+//! The NES's startup file for MMC1 (spec 12.2, "Startup files"): NROM's (startup.grousy), with MMC1's one setup and
+//! its RAM cleared too. Every bank ends with a stub that resets MMC1's shift register and jumps here (mmc1_stub).
+module mmc1_startup(MIRRORING: u8 = 2)
+
+/// Where the NES starts, from the stub at the end of every bank: interrupts off, the APU's frame IRQ, the stack, the PPU's NMI and rendering and the DMC's IRQ
+/// off (after a reset, unlike a power-on, rendering may be on, and the clearing would show); MMC1's three registers,
+/// each in five writes a bit at a time from bit 0 (the CHR and PRG registers' bit 4 turns the RAM off, so both are 0);
+/// then two waits for vblank, since the PPU ignores writes for about two frames after power-on, with the console's RAM
+/// and the board's ($6000-$7FFF) cleared between them. Then the compiler's part, which need not clear the variables again.
+/// The build's mirroring option sets MIRRORING: 2 vertical, 3 horizontal.
+asm fn reset() {
+    sei
+    cld
+    ldx #$40
+    stx $4017                       // the APU's frame counter: no IRQ
+    ldx #$FF
+    txs
+    inx
+    stx $2000                       // PPUCTRL: no NMI
+    stx $2001                       // PPUMASK: rendering off
+    stx $4010                       // the DMC: no IRQ
+    lda #$0C | MIRRORING            // MMC1: the last bank fixed, 8 KB CHR, the mirroring
+    ldy #5
+.control:
+    sta $8000
+    lsr a
+    dey
+    bne .control
+    lda #0                          // MMC1: CHR bank 0, the RAM on
+    ldy #5
+.chr:
+    sta $A000
+    lsr a
+    dey
+    bne .chr
+    lda #0                          // MMC1: bank 0, the RAM on
+    ldy #5
+.prg:
+    sta $E000
+    lsr a
+    dey
+    bne .prg
+    bit $2002                       // PPUSTATUS: reading it clears the vblank flag
+.vblank1:
+    bit $2002
+    bpl .vblank1
+    txa
+.clear_ram:
+    sta $00,x
+    sta $0100,x
+    sta $0200,x
+    sta $0300,x
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    inx
+    bne .clear_ram
+    tay                             // the board's RAM, a page at a time through a pointer at $00
+    ldx #$60
+    stx $01
+.clear_work_ram:
+    sta ($00),y
+    iny
+    bne .clear_work_ram
+    inx
+    stx $01
+    bpl .clear_work_ram             // until X is $80
+    sta $01
+.vblank2:
+    bit $2002
+    bpl .vblank2
+    jmp build.setup_values
+}

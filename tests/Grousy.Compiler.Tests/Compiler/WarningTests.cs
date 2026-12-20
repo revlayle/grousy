@@ -840,9 +840,12 @@ public sealed class RepositoryWarningTests
                 string name = Path.GetFileNameWithoutExtension(file);
                 // A NES program names its board (spec 8.4).
                 // A board's own module (uxrom) is built for that board.
-                var board = platform.Boards.FirstOrDefault(b => b.BankModule == name) ?? platform.Boards.FirstOrDefault();
+                // A startup or per-bank file is no module: it is built with the board that names it (spec 12.2).
+                string fileName = Path.GetFileName(file);
+                bool buildFile = platform.BuildFileNames.Contains(fileName);
+                var board = platform.Boards.FirstOrDefault(b => b.BankModule == name || b.Startup == fileName || b.EachBankFile == fileName) ?? platform.Boards.FirstOrDefault();
                 string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
-                var result = GrousyCompiler.Compile($"import {name}\nfn main() {{ }}\n", new() { Platform = platform, WarnLibrary = true, Build = TestTarget.Build("", platform, build) });
+                var result = GrousyCompiler.Compile(buildFile ? "fn main() { }\n" : $"import {name}\nfn main() {{ }}\n", new() { Platform = platform, WarnLibrary = true, Build = TestTarget.Build("", platform, build) });
                 warnings.AddRange(result.Warnings.Where(w => w.Pos.File is not null).Select(Line));
             }
         Assert.True(warnings.Count == 0, string.Join("\n", warnings.Distinct()));

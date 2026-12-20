@@ -371,7 +371,7 @@ internal sealed partial class CodeGen
     {
         if (ins.Value is not { } v) return null;
         int offset = (int)v.Number;
-        Label LabelOf() => v.Function is { } f ? _functionLabels[f] : labels[v.Label!];
+        Label LabelOf() => v.Function is { } f ? _functionLabels[f] : v.Build is { } b ? BuildLabel!(b, ins.Operand!.Pos) : labels[v.Label!];
 
         if (v.High is bool high)
             return v.Variable is { } hv ? new ImmVarByte(hv, high, offset) : new ImmLabelByte(LabelOf(), high, offset);
