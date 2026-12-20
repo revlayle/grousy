@@ -30,6 +30,9 @@ internal sealed class OutputFormat(IFileWriter writer)
     public byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) =>
         writer.Write(new FileImage(first, image, [.. segments.Select(s => new Segment(s.Address, s.Bytes))], run));
 
+    /// <summary>The banks of ROM the file holds when the program needs <paramref name="needed"/> (<see cref="IFileWriter.BankCount"/>), at least that many.</summary>
+    public int BankCount(int needed) => Math.Max(needed, writer.BankCount(needed));
+
     /// <summary>The file of an image the build laid out itself (a cartridge's ROM, a system file).</summary>
     public byte[] Write(FileImage image) => writer.Write(image);
 

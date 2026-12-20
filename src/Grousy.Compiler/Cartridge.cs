@@ -16,6 +16,11 @@ public sealed class Board
     public required AddressRange[] CodeAreas { get; init; }
     /// <summary>The window in which one bank at a time is visible, or null for a board without banks (<c>banks.area</c>).</summary>
     public AddressRange? BankArea { get; init; }
+    /// <summary>
+    /// A program that does not fit <see cref="CodeAreas"/> in order is laid out again with adjacent areas joined into one, so
+    /// that a function or table may be larger than one area (<c>joinRom</c>; NROM's $8000-$FFFF, review M27, finding 4).
+    /// </summary>
+    public bool JoinRom { get; init; }
     /// <summary>Most banks of <see cref="BankArea"/>'s size the image may have, with the fixed one (<c>banks.max</c>).</summary>
     public int MaxBanks { get; init; } = 1;
     /// <summary>The library module that selects banks, a module of the platform's package, or null (<c>module</c>).</summary>

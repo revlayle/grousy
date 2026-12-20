@@ -69,12 +69,12 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// NROM fills $C000-$FFFF first, so a small program is NROM-128; one that does not fit there is laid out
-    /// again in one area, $8000-$FFFF, so that a function or table may be larger than 16 KB (review M27, finding 4).
+    /// A board with <see cref="Board.JoinRom"/> (NROM fills $C000-$FFFF first, so a small program is NROM-128): a program that
+    /// does not fit is laid out again with adjacent areas joined, $8000-$FFFF, so that a function or table may be larger than 16 KB.
     /// </summary>
     public override IReadOnlyList<AddressRange>? Rejoined(IReadOnlyList<AddressRange> areas)
     {
-        if (Board.BankArea is not null) return null;
+        if (!Board.JoinRom) return null;
         var joined = new List<AddressRange>();
         foreach (var a in areas.OrderBy(a => a.First))
             if (joined.Count > 0 && joined[^1].Last + 1 == a.First) joined[^1] = joined[^1] with { Last = a.Last };
@@ -144,10 +144,9 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
         byte[] prg;
         if (Board.BankArea is { } window)
         {
-            // The banks by number, then the fixed bank; as many as the highest number needs, a power of two (spec 12.2).
+            // The banks by number, then the fixed bank; as many as the highest number needs, as many as the writer holds (iNES: a power of two).
             var units = banks.GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().Bank!.Value);
-            bankCount = 1;
-            while (bankCount < (units.Count == 0 ? 1 : units.Values.Max() + 2)) bankCount *= 2;
+            bankCount = Format.BankCount(units.Count == 0 ? 1 : units.Values.Max() + 2);
             prg = new byte[bankCount * PrgBank];
             Array.Fill(prg, (byte)0xFF);
             prgFirst = Fixed.First;
@@ -160,8 +159,10 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
         }
         else
         {
-            prgFirst = rom.Count > 0 && rom.Min(s => s.Address) < Fixed.First ? RomFirst : Fixed.First;
-            prg = new byte[Fixed.Last + 1 - prgFirst];
+            // 16 KB units from the lowest byte used to the end, as many as the writer holds (NROM: 16 or 32 KB).
+            int lowest = rom.Count > 0 ? Math.Min(rom.Min(s => s.Address), Fixed.First) : Fixed.First;
+            prg = new byte[Format.BankCount((Fixed.Last + PrgBank - lowest) / PrgBank) * PrgBank];
+            prgFirst = Fixed.Last + 1 - prg.Length;
             Array.Fill(prg, (byte)0xFF);
             foreach (var (address, bytes) in rom) bytes.CopyTo(prg, address - prgFirst);
         }

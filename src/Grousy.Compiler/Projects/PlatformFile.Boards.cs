@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Projects;
 /// </summary>
 internal static partial class PlatformFile
 {
-    private static readonly string[] BoardFields = ["title", "rom", "banks", "ram", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
+    private static readonly string[] BoardFields = ["title", "rom", "joinRom", "banks", "ram", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
 
     private sealed partial class Reader
     {
@@ -58,6 +58,7 @@ internal static partial class PlatformFile
                 Name = name,
                 Title = fields.TryGetValue("title", out var title) ? String($"{at}.title", title) : null,
                 CodeAreas = [.. rom.Items.Select(BoardRange)],
+                JoinRom = fields.TryGetValue("joinRom", out var join) && Bool($"{at}.joinRom", join),
                 BankArea = bankArea,
                 MaxBanks = maxBanks,
                 BankModule = fields.TryGetValue("module", out var module) ? String($"{at}.module", module) : null,

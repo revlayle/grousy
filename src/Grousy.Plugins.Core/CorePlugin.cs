@@ -77,6 +77,14 @@ internal sealed class InesWriter : IFileWriter
     public string Name => "ines";
     public bool HoldsGaps => false;
 
+    /// <summary>A power of two of banks: NROM is 16 or 32 KB, a banked board 2, 4, 8 or 16 banks.</summary>
+    public int BankCount(int needed)
+    {
+        int count = 1;
+        while (count < needed) count *= 2;
+        return count;
+    }
+
     public byte[] Write(FileImage image)
     {
         var chr = image.Parts.GetValueOrDefault("chr") ?? [];

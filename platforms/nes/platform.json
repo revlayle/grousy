@@ -23,6 +23,7 @@
     "nrom": {
       "title": "NROM: 16 or 32 KB of PRG ROM, 8 KB of CHR ROM",
       "rom": [ "$C000..=$FFFF", "$8000..=$BFFF" ],
+      "joinRom": true,   // a program larger than 16 KB is laid out again in $8000-$FFFF, so a table may cross $C000
       "options": {
         "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
       },

@@ -260,6 +260,7 @@
             }
           }
         },
+        "joinRom": { "type": "boolean", "description": "A program that does not fit the 'rom' areas in order is laid out again with adjacent areas joined into one, so that a function or table may be larger than one area." },
         "required": { "type": "array", "items": { "type": "string" }, "description": "The option groups a build must name an option of: they have no default." },
         "eachBank": {
           "type": "object",

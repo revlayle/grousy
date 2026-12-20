@@ -55,6 +55,15 @@ public interface IFileWriter
     /// <param name="image">What the compiler laid out for the file.</param>
     /// <returns>The whole file, as it is written to disk.</returns>
     byte[] Write(FileImage image);
+
+    /// <summary>
+    /// How many banks of ROM a cartridge's file holds when the program needs <paramref name="needed"/>, its sizes being the
+    /// writer's rule (iNES: a power of two). The compiler lays out that many, the fixed bank last, and fills the end of every
+    /// bank the board gives (<c>eachBank</c>) in the ones no code uses too. A program file without banks never asks.
+    /// </summary>
+    /// <param name="needed">The banks the program uses, the fixed one included: 1 or more.</param>
+    /// <returns>The banks the file holds, at least <paramref name="needed"/>.</returns>
+    int BankCount(int needed) => needed;
 }
 
 /// <summary>A run of bytes and the address its first byte loads at.</summary>
