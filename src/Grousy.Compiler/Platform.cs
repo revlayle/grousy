@@ -42,19 +42,22 @@ public sealed class Platform
     public required (int First, int Last)[] VolatileAreas { get; init; }
     /// <summary>Encoding of char and string literals without a prefix; null on the NES, where the program declares one (spec 2.1).</summary>
     public required CharEncoding? DefaultEncoding { get; init; }
-    /// <summary>The writer of the program file (spec 12.2), a plug-in's (<see cref="PluginLoader"/>), resolved by the output step.</summary>
-    public required PluginName Writer { get; init; }
-    /// <summary>The program file's extension: ".prg", ".xex", ".system", ".nes".</summary>
-    public required string FileExtension { get; init; }
-    /// <summary>The kind of an overlay's file and of a binary without main: the program's, except on the Apple II, where they are plain binary files, not system files.</summary>
-    public required PluginName PlainWriter { get; init; }
+    /// <summary>
+    /// The writer of the program file (spec 12.2), a plug-in's (<see cref="PluginLoader"/>), resolved by the output step; null
+    /// for a platform with no program file of its own, whose every build names a board that has one (the NES).
+    /// </summary>
+    public required PluginName? Writer { get; init; }
+    /// <summary>The program file's extension: ".prg", ".xex", ".system"; null with <see cref="Writer"/>.</summary>
+    public required string? FileExtension { get; init; }
+    /// <summary>The kind of an overlay's file and of a binary without main: the program's, except on the Apple II, where they are plain binary files, not system files; null with no program file.</summary>
+    public required PluginName? PlainWriter { get; init; }
     /// <summary>
     /// The cartridge boards a build's <c>cartridge</c> may name (spec 8.4, 12.2), the default first. On the
     /// NES every program is a cartridge (<see cref="CartridgeRequired"/>).
     /// </summary>
     public IReadOnlyList<Board> Boards { get; init; } = [];
-    /// <summary>Every program is a cartridge, so the memory block must name a board (the NES).</summary>
-    public bool CartridgeRequired { get; init; }
+    /// <summary>Every program is a cartridge, so the build names a board: the platform has no program file of its own (the NES; question 242 (c)).</summary>
+    public bool CartridgeRequired => Writer is null;
     /// <summary>
     /// The platform's startup file (<c>startup</c>, spec 12.2 "Startup files"): a file name, found in the package's folder and
     /// then its parents' (<see cref="PlatformCatalog.LibraryFolders"/>); null when programs start in the compiler's part.
@@ -89,7 +92,7 @@ public sealed class Platform
     /// </summary>
     public (int First, int Last)? VariableRam { get; init; }
     /// <summary>The extension of an overlay's file and of a binary without main (<see cref="PlainWriter"/>'s): ".bin" on the Apple II.</summary>
-    public required string BinaryExtension { get; init; }
+    public required string? BinaryExtension { get; init; }
     /// <summary>The label file's format: the one the platform's main emulator loads (question 138).</summary>
     public required LabelFormat Labels { get; init; }
     /// <summary>The label formats a build may choose with <c>--labels</c>: the package's own (its <c>labels/</c> folder) and the built-in ones.</summary>

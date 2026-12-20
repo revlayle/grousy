@@ -431,10 +431,14 @@ public sealed class LanguageServer
         string text = $"build `{build.Name}`{(build.Description is { } d ? $": {d}" : "")}\n"
             + $"- target: {build.Platform.Name}\n"
             + $"- main: {Relative(build.Main)}\n"
-            + $"- files: {Relative(build.OutputBase)}{build.Platform.FileExtension}\n"
+            + $"- files: {Relative(build.OutputBase)}{BoardOf(build)?.FileExtension ?? build.Platform.FileExtension}\n"
             + $"- warnings: {project.WarningsOf(build) switch { WarningMode.Off => "off", WarningMode.AsErrors => "errors", _ => "report" }}";
         return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = text } };
     }
+
+    /// <summary>The board a build names in its cartridge, or null (its file's extension is the board's when it gives one).</summary>
+    private static Board? BoardOf(Projects.ProjectBuild build) =>
+        build.Memory?.Cartridge is { } line ? build.Platform.Boards.FirstOrDefault(b => b.Name == line.Board) : null;
 
     /// <summary>What the name at the place is, with the name itself.</summary>
     private (Declared Found, string Name)? NamedAt(JsonObject p) =>

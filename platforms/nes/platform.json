@@ -1,4 +1,5 @@
-// The NES (spec 12.2): every program is a cartridge image (.nes) for the board its build names. Code
+// The NES (spec 12.2): every program is a cartridge image (.nes) for the board its build names: the platform has no
+// program file of its own, so each board names its writer. Code
 // and data in ROM, variables in the 2 KB of RAM above the stack, all of zero page free; the PPU, APU
 // and controller registers are volatile. No default encoding: text is tile numbers, which each game
 // chooses.
@@ -17,7 +18,6 @@
       "$2000..=$401F"       // PPU, APU, controller and OAM DMA registers
     ]
   },
-  "file": { "writer": "ines", "extension": ".nes" },
   "boards": {
     // NROM (mapper 0): 16 or 32 KB of PRG ROM, filled from $C000 so that a program of up to 16 KB is NROM-128, and 8 KB of CHR ROM.
     "nrom": {
@@ -28,7 +28,7 @@
       },
       "required": [ "mirroring" ],   // the board is wired for one
       "vectors": { "default": "ignore" },
-      "file": { "settings": { "mapper": 0 } },
+      "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 0 } },
       "rules": { "needsMain": true }   // a cartridge starts in main; there is nothing to load a binary from
     },
     // UxROM (mapper 2): 16 KB banks at $8000-$BFFF, the last bank fixed at $C000-$FFFF; CHR RAM.
@@ -43,7 +43,7 @@
       "required": [ "mirroring" ],   // the board is wired for one
       "startup": "uxrom_startup.grousy",   // selects bank 0 first
       "vectors": { "default": "ignore" },
-      "file": { "settings": { "mapper": 2 } },
+      "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 2 } },
       "rules": {
         "needsMain": true,
         "forbid": [
@@ -70,7 +70,7 @@
       "startup": "mmc1_startup.grousy",
       "eachBank": { "last": 16, "file": "mmc1_stub.grousy" },   // the reset stub, then the vectors
       "vectors": { "default": "ignore" },
-      "file": { "settings": { "mapper": 1 } },
+      "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 1 } },
       "rules": {
         "needsMain": true,
         "selectOnlyInMain": "an interrupt between the five writes of a bank switch in main would break the switch",
@@ -81,7 +81,6 @@
     }
   },
   "startup": "startup.grousy",   // NROM's; UxROM and MMC1 name their own
-  "cartridgeRequired": true,
   "labels": "mesen",
   "plugin": "Grousy.Plugins.Nes.dll",   // its devices: the PPU, the controllers, the mappers
   "run": {

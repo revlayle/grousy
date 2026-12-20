@@ -47,9 +47,9 @@ internal static partial class PlatformFile
 
     private static readonly Dictionary<string, CpuVariant> Cpus = new() { ["nmos6502"] = CpuVariant.Nmos6502, ["ricoh2a03"] = CpuVariant.Ricoh2A03 };
 
-    private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "file", "labels"];
+    private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "labels"];
     private static readonly string[] Fields =
-        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "cartridgeRequired", "labels", "plugin", "startup", "run", "variants", "extends"];
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "labels", "plugin", "startup", "run", "variants", "extends"];
 
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
@@ -66,6 +66,8 @@ internal static partial class PlatformFile
     private sealed partial class Reader(string folder, ErrorList errors, PackageSource source, bool anyFolder)
     {
         private readonly Dictionary<string, (int First, int Last)[]> _memory = [];
+        /// <summary>Where the description's object starts, for an error about a field it lacks.</summary>
+        private SourcePos _root;
         /// <summary>The variants as read by <see cref="Build"/>, for <see cref="Read"/> to check their combinations.</summary>
         private List<List<VariantText>>? _readTexts;
 
@@ -76,6 +78,7 @@ internal static partial class PlatformFile
                 errors.Add(new CompileError(root.Pos, $"platform.json holds {root.Describe}, and it must hold an object.", "Write an object with the platform's fields", "E0826"));
                 return null;
             }
+            _root = root.Pos;
             var values = new Dictionary<string, JsonValue>();
             foreach (var (field, pos, value) in root.Fields)
             {
@@ -110,7 +113,9 @@ internal static partial class PlatformFile
             var (format, extension) = Field("file", f => File("file", f));
             var (plain, plainExtension) = v.TryGetValue("plain", out var p) ? Try(() => File("plain", p)) : (format, extension);
             var boards = v.TryGetValue("boards", out var b) ? Boards(b) : [];
-            bool cartridgeRequired = v.TryGetValue("cartridgeRequired", out var c) && Try(() => Bool("cartridgeRequired", c));
+            // A platform without a program file of its own requires a board, each with its writer (question 242 (c)).
+            if (!v.ContainsKey("file"))
+                Try(() => CheckBoardFiles(v.TryGetValue("boards", out var bs) ? bs : null, boards));
             var formats = LabelFormats();
             var labels = Field("labels", l => Choice("labels", l, formats));
             var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
@@ -120,7 +125,7 @@ internal static partial class PlatformFile
             var texts = _variantTexts ?? (v.TryGetValue("variants", out var vs) ? Try(() => ReadVariants(vs)) ?? [] : []);
             _readTexts = texts;
             if (memoryRead) Try(() => CheckProgram(memory!, load));
-            if (name is null || title is null || description is null || format is null || labels is null) return null;
+            if (name is null || title is null || description is null || labels is null || (format is null && v.ContainsKey("file"))) return null;
             var program = _memory.GetValueOrDefault("program");
             var ram = _memory.GetValueOrDefault("ram");
             // A reader that applies variants gives their groups, and applies no more.
@@ -136,8 +141,8 @@ internal static partial class PlatformFile
                 VolatileAreas = _memory.GetValueOrDefault("volatile") ?? [],
                 Rom = _memory.GetValueOrDefault("rom") ?? [],
                 DefaultEncoding = encoding,
-                Writer = format, FileExtension = extension!, PlainWriter = plain!, BinaryExtension = plainExtension!,
-                Boards = boards ?? [], CartridgeRequired = cartridgeRequired,
+                Writer = format, FileExtension = extension, PlainWriter = plain, BinaryExtension = plainExtension,
+                Boards = boards ?? [],
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
                 Plugin = plugin, Startup = startup,
                 Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
@@ -311,6 +316,16 @@ internal static partial class PlatformFile
             if (parent == own)
                 throw new CompileError(value.Pos, $"The package '{parent}' extends itself.", "Remove \"extends\", or name the platform whose library this package adds to", "E0906");
             return parent;
+        }
+
+        /// <summary>Without the platform's <c>file</c>, every program is a board's: there are boards, and each names its writer.</summary>
+        private void CheckBoardFiles(JsonValue? value, IReadOnlyList<Board>? boards)
+        {
+            if (value is null)
+                throw new CompileError(_root, "platform.json has no 'file' and no 'boards', so a program has no file to be written to.", "Add \"file\", the program file's writer and extension, or boards that name theirs", "E0923");
+            foreach (var board in boards ?? [])
+                if (board.Writer is null)
+                    throw new CompileError(value.Pos, $"The board '{board.Name}' names no writer, and the platform has no 'file' of its own.", $"Add \"file\": {{ \"writer\": ..., \"extension\": ... }} to the board '{board.Name}'", "E0924");
         }
 
         /// <summary>

@@ -15,7 +15,7 @@ internal sealed class RunView(Machine machine, Cpu6502 cpu, Ram ram, StringBuild
     public IMemory Memory => this;
     public ITextConsole Console => this;
     public IReadOnlyList<RunFile> Files => machine.Shared(() => new RunFiles(
-        [.. machine.Overlays.Select(o => new RunFile(o.Name, machine.Platform.BinaryExtension, o.LoadAddress, o.Image, o.File))])).Files;
+        [.. machine.Overlays.Select(o => new RunFile(o.Name, machine.Platform.BinaryExtension ?? "", o.LoadAddress, o.Image, o.File))])).Files;
     public T Shared<T>(Func<T> make) where T : class => machine.Shared(make);
 
     /// <summary>The overlay files as the interface gives them, made once per run.</summary>

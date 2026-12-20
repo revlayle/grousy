@@ -910,6 +910,8 @@ message has one, follows the problem.
 | E0920 | '{}.vectors' names the function a vector the program does not set points to. Add "default": "rti", a function of the startup file |
 | E0921 | 'build.{}' has no value: the program does not set the {} vector, and the board names no default handler. Set the vector in the program, or name the board's default in its "vectors" |
 | E0922 | The build's {} file {} does not exist. Write the file, or correct the name that gives it |
+| E0923 | platform.json has no 'file' and no 'boards', so a program has no file to be written to. Add "file", the program file's writer and extension, or boards that name theirs |
+| E0924 | The board '{}' names no writer, and the platform has no 'file' of its own. Add "file": { "writer": ..., "extension": ... } to the board '{}' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

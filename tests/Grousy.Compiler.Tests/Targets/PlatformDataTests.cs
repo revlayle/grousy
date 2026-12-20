@@ -10,14 +10,18 @@ namespace Grousy.Compiler.Tests;
 /// </summary>
 public class PlatformDataTests
 {
+    private static readonly PluginName Ines = new("file.writer", "ines", default);
+
     /// <summary>A copy of <paramref name="p"/> with another name, boards and cartridge rule, and without its machine in grousy run if <paramref name="machine"/> is false.</summary>
     internal static Platform Like(Platform p, string name, IReadOnlyList<Board>? boards = null, bool cartridgeRequired = false,
         bool machine = true, PluginName? writer = null) => new()
     {
         Name = name, Title = name.ToUpperInvariant(), Description = p.Description, Cpu = p.Cpu, LoadAddress = p.LoadAddress, Header = p.Header, HeaderName = p.HeaderName, ZeroPage = p.ZeroPage,
-        RamEnd = p.RamEnd, VolatileAreas = p.VolatileAreas, DefaultEncoding = p.DefaultEncoding, Writer = writer ?? p.Writer, Labels = p.Labels,
-        FileExtension = p.FileExtension, PlainWriter = p.PlainWriter, BinaryExtension = p.BinaryExtension, Folder = p.Folder,
-        Rom = p.Rom, Boards = boards ?? p.Boards, CartridgeRequired = cartridgeRequired, VariableRam = p.VariableRam, Plugin = machine ? p.Plugin : null, Run = machine ? p.Run : RunSection.None,
+        RamEnd = p.RamEnd, VolatileAreas = p.VolatileAreas, DefaultEncoding = p.DefaultEncoding, Labels = p.Labels,
+        // A platform without a writer of its own requires a board (question 242 (c)).
+        Writer = cartridgeRequired ? null : writer ?? p.Writer ?? Ines, FileExtension = cartridgeRequired ? null : p.FileExtension ?? ".nes",
+        PlainWriter = cartridgeRequired ? null : p.PlainWriter ?? Ines, BinaryExtension = cartridgeRequired ? null : p.BinaryExtension ?? ".nes", Folder = p.Folder,
+        Rom = p.Rom, Boards = boards ?? p.Boards, VariableRam = p.VariableRam, Plugin = machine ? p.Plugin : null, Run = machine ? p.Run : RunSection.None,
     };
 
     /// <summary>Boards do not make every program a cartridge: before R6 a platform with boards needed a 'cartridge' line.</summary>
@@ -39,7 +43,7 @@ public class PlatformDataTests
             Name = "nrom", CodeAreas = nrom.CodeAreas, Options = nrom.Options, FileSettings = nrom.FileSettings,
             Writer = new PluginName("boards.nrom.file.writer", "ines", default), FileExtension = ".unf",
         };
-        var platform = Like(Targets.Nes, "nesraw", [board], cartridgeRequired: true, writer: new PluginName("file.writer", "raw", default));
+        var platform = Like(Targets.Nes, "nesraw", [board], writer: new PluginName("file.writer", "raw", default));
         const string source = "fn main() { }";
         var result = GrousyCompiler.Compile(source, new()
         {

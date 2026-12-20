@@ -40,7 +40,7 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal((0xD000, 0xDFFF), c64.VolatileAreas[^1]);
         Assert.Equal([(0xA000, 0xBFFF), (0xD000, 0xFFFF)], c64.Rom);
         Assert.Same(CharEncoding.Petscii, c64.DefaultEncoding);
-        Assert.Equal("prg", c64.Writer.Name);
+        Assert.Equal("prg", c64.Writer!.Name);
         Assert.Equal((".prg", ".prg"), (c64.FileExtension, c64.BinaryExtension));
         Assert.Equal("vice", c64.Labels.Name);
         Assert.Null(c64.Run.Devices);
@@ -61,7 +61,7 @@ public sealed class PlatformFileTests : TempFolderTest
         var apple2 = Targets.Apple2;
         Assert.Equal((0x2000, 0xBEFF, ".system", ".bin"), (apple2.LoadAddress, apple2.RamEnd, apple2.FileExtension, apple2.BinaryExtension));
         Assert.Equal([(0x50, 0xFF), (0x00, 0x1F)], apple2.ZeroPage);
-        Assert.Equal(("prodos", "raw"), (apple2.Writer.Name, apple2.PlainWriter.Name));
+        Assert.Equal(("prodos", "raw"), (apple2.Writer!.Name, apple2.PlainWriter!.Name));
         Assert.Equal("applewin", apple2.Labels.Name);
 
         var nes = Targets.Nes;
@@ -70,7 +70,9 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Null(nes.DefaultEncoding);
         Assert.Empty(nes.Rom);
         Assert.Equal(["nrom", "uxrom", "mmc1"], nes.Boards.Select(b => b.Name));
-        Assert.Equal("ines", nes.Writer.Name);
+        // No program file of its own (question 242 (c)): each board names the iNES writer.
+        Assert.Null(nes.Writer);
+        Assert.All(nes.Boards, b => Assert.Equal(("ines", ".nes"), (b.Writer!.Name, b.FileExtension)));
         Assert.Equal("mesen", nes.Labels.Name);
     }
 
@@ -82,9 +84,9 @@ public sealed class PlatformFileTests : TempFolderTest
         string Facts(Board b) => $"{string.Join(" ", b.CodeAreas)}; {b.BankArea} x{b.MaxBanks}; ram {b.WorkRam}; module {b.BankModule}; tail {b.BankTail}; " +
             $"mapper {b.FileSettings["mapper"]}; chr {(b.Rules.ForbiddenKind("chr") is null ? "rom" : "ram")}; writer {b.Writer?.Name ?? "-"}; " +
             string.Join(" ", b.Options.Select(g => $"{g.Name}{(g.Required ? "!" : "")}: " + string.Join(",", g.Options.Select(o => $"{o.Name}={o.Settings["mirroring"]}"))));
-        Assert.Equal("$C000-$FFFF $8000-$BFFF;  x1; ram ; module ; tail 0; mapper 0; chr rom; writer -; mirroring!: vertical=1,horizontal=0", Facts(boards["nrom"]));
-        Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram ; module uxrom; tail 0; mapper 2; chr ram; writer -; mirroring!: vertical=1,horizontal=0", Facts(boards["uxrom"]));
-        Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram $6000-$7FFF; module mmc1; tail 16; mapper 1; chr ram; writer -; mirroring!: vertical=1,horizontal=0", Facts(boards["mmc1"]));
+        Assert.Equal("$C000-$FFFF $8000-$BFFF;  x1; ram ; module ; tail 0; mapper 0; chr rom; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["nrom"]));
+        Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram ; module uxrom; tail 0; mapper 2; chr ram; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["uxrom"]));
+        Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram $6000-$7FFF; module mmc1; tail 16; mapper 1; chr ram; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["mmc1"]));
     }
 
     private const string Valid = """
@@ -341,7 +343,6 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"colour": 1|""", "E0827", 0, 0)]
     [InlineData("""{ "name": "vic20" }""", "E0828", 1, 1)]
     [InlineData("""|"title": 5|""", "E0846", 0, 0)]
-    [InlineData("""|"cartridgeRequired": "yes"|""", "E0829", 0, 0)]
     [InlineData("""|"load": "0x0801"|""", "E0830", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1001..$1DFF" ] }|""", "E0831", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1DFF..=$1001" ] }|""", "E0845", 0, 0)]
@@ -422,6 +423,23 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal(code, e.Parts.Code);
         Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
         if (line > 0) Assert.Equal((line, column), (e.Pos.Line, e.Pos.Column));
+    }
+
+    /// <summary>
+    /// A platform without a program file of its own requires a board (question 242 (c), which replaced 'cartridgeRequired'):
+    /// it has boards, and each names its writer.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "E0923")]
+    [InlineData("""{ "md": { "rom": [ "$8000..=$9FFF" ] } }""", "E0924")]
+    public void A_platform_without_a_file_requires_boards_that_name_their_writers(string? boards, string code)
+    {
+        var json = JsonNode.Parse(Valid)!.AsObject();
+        json.Remove("file");
+        if (boards is not null) json["boards"] = JsonNode.Parse(boards);
+        var e = Assert.Throws<CompileError>(() => Read(json.ToJsonString()));
+        Assert.Equal(code, e.Parts.Code);
+        Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
     }
 
     /// <summary>

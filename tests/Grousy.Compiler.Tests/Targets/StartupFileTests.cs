@@ -242,7 +242,7 @@ public class StartupFileTests : TempFolderTest
 
     [Theory]
     [InlineData("\"startup\": \"startup.grousy\"", "\"startup\": \"sub/startup.grousy\"", "E0919")]
-    [InlineData("\"vectors\": { \"default\": \"ignore\" },\n      \"file\": { \"settings\": { \"mapper\": 0 } }", "\"vectors\": { },\n      \"file\": { \"settings\": { \"mapper\": 0 } }", "E0920")]
+    [InlineData("\"vectors\": { \"default\": \"ignore\" },\n      \"file\": { \"writer\": \"ines\"", "\"vectors\": { },\n      \"file\": { \"writer\": \"ines\"", "E0920")]
     public void Startup_fields_in_platform_json_are_checked(string from, string to, string expected)
     {
         Targets.In(_dir.FullName);

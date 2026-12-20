@@ -73,8 +73,8 @@ internal static class PluginLoader
             catch (Exception e) when (e is BadImageFormatException or IOException) { throw Refused(own.At, $"The plug-in {file} in {package.Folder} does not load: {e.Message}"); }
             if (part is not null) throw Refused(own.At, $"The plug-in {file} uses {part}, which the released compiler does not keep.");
         }
-        Writer(package, package.Writer);
-        Writer(package, package.PlainWriter);
+        if (package.Writer is { } writer) Writer(package, writer);
+        if (package.PlainWriter is { } plain) Writer(package, plain);
         foreach (var board in package.Boards.Where(b => b.Writer is not null)) Writer(package, board.Writer!);
         PlatformFile.CheckRoutines(package.Run, Routines(package, package.Plugin?.At ?? default));
         if (package.Run.Devices is { } devices) Devices(package, devices);

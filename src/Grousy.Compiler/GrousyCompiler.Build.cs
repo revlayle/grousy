@@ -46,8 +46,9 @@ public static partial class GrousyCompiler
 
         private OutputFormat? format, plainFormat;
         /// <summary>The program file's writer and the plain files' (overlays, a binary without main), from the plug-ins.</summary>
-        private OutputFormat Format => format ??= PluginLoader.Writer(platform, layout.Cartridge?.Board.Writer ?? platform.Writer);
-        private OutputFormat PlainFormat => plainFormat ??= PluginLoader.Writer(platform, platform.PlainWriter);
+        /// A platform without a writer of its own requires a board (question 242 (c)), which the checks found, and each board names its writer.
+        private OutputFormat Format => format ??= PluginLoader.Writer(platform, (layout.Cartridge?.Board.Writer ?? platform.Writer)!);
+        private OutputFormat PlainFormat => plainFormat ??= platform.PlainWriter is { } plain ? PluginLoader.Writer(platform, plain) : Format;
 
         private RegisterUse? use;
         /// <summary>The registers each function changes, made once the code is generated.</summary>
@@ -74,7 +75,7 @@ public static partial class GrousyCompiler
                 Segments = code.Segments,
                 LoadAddress = file.LoadAddress,
                 Platform = platform,
-                FileExtension = layout.Cartridge?.Board.FileExtension ?? platform.FileExtension,
+                FileExtension = (layout.Cartridge?.Board.FileExtension ?? platform.FileExtension)!,
                 Entry = Output.Entry,
                 HaltAddress = halt.Address,
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),

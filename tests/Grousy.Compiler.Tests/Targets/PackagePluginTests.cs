@@ -35,7 +35,7 @@ public sealed class PackagePluginTests : TempFolderTest
     {
         foreach (var platform in Targets.Catalog.All)
         {
-            foreach (var name in new[] { platform.Writer, platform.PlainWriter })
+            foreach (var name in new[] { platform.Writer, platform.PlainWriter }.Concat(platform.Boards.Select(b => b.Writer)).OfType<PluginName>())
             {
                 var writer = PluginLoader.Writer(platform, name).Writer;
                 Assert.Equal(name.Name, writer.Name);

@@ -5,7 +5,7 @@
   "description": "A platform package's machine facts (roadmap \"Platform packages\"). The compiler reads only the version at the end of \"$schema\" and never fetches this file. Comments (// and /* */) are allowed in the file. Addresses are \"$\" and hex digits.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "title", "description", "cpu", "load", "memory", "file", "labels"],
+  "required": ["name", "title", "description", "cpu", "load", "memory", "labels"],
   "properties": {
     "$schema": { "type": "string", "pattern": "platform-1\\.json$", "description": "The address of this schema; its name ends in the interface's version." },
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "The name --target and a build's \"target\" take; the same as the package's folder." },
@@ -36,7 +36,7 @@
       }
     },
     "encoding": { "type": "string", "description": "The encoding of text without a prefix (spec 2.1); without it, the program declares one.", "examples": ["petscii", "atascii", "apple2"] },
-    "file": { "$ref": "#/$defs/file", "description": "The program file's writer and extension." },
+    "file": { "$ref": "#/$defs/file", "description": "The program file's writer and extension. Without it the platform has no program file of its own: every build names a board, and each board names its writer (the NES)." },
     "plain": { "$ref": "#/$defs/file", "description": "The writer and extension of overlays and binaries without main, when they differ from the program's." },
     "boards": {
       "type": "object",
@@ -44,7 +44,6 @@
       "additionalProperties": { "$ref": "#/$defs/board" },
       "description": "The cartridge boards a build may name in its \"cartridge\", from each board's name to the board, the default first."
     },
-    "cartridgeRequired": { "type": "boolean", "description": "Every program is a cartridge, so every build names a board (the NES)." },
     "extends": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "A platform whose library this package's extends: import looks in this package's folder, then the parent's. Only the library: this description is complete in itself. Install needs the parent installed.", "examples": ["c64"] },
     "variants": {
       "type": "object",
