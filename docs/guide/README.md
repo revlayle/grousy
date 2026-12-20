@@ -18,7 +18,7 @@ A few rules give the shape of everything else:
 
 ## Pages
 
-Read chapters 1 to 3 in order, then the chapter for your machine. Read the others when you need them. Chapter 14 is for a game that runs on more than one machine.
+Read chapters 1 to 3 in order, then the chapter for your machine. Read the others when you need them. Chapter 14 is for a game that runs on more than one machine. Chapter 15 is for the author of a new target.
 
 | Chapter | What it covers |
 |---|---|
@@ -36,6 +36,7 @@ Read chapters 1 to 3 in order, then the chapter for your machine. Read the other
 | [12. Running and measuring](12-run-and-bench.md) | `grousy run` and `grousy bench` in full: options, output, input and frames, profiles, the index check, JSON, runs as tests |
 | [13. Grammar](13-grammar.md) | The whole syntax in EBNF, for reference: tokens, keywords, declarations, statements, expressions, assembly |
 | [14. A game for several machines](14-several-machines.md) | Shared rules and a front end per machine, the game's speed in ticks, memory on each machine, one known result for all |
+| [15. Platform packages](15-platform-packages.md) | For package authors: `platform.json` field by field, the library, startup files, boards, variants, the run model, label formats, plug-ins, versions, the NES package, writing a new package |
 
 **More detail.** The Grousy skill for coding agents, in [`.claude/skills/grousy/`](../../.claude/skills/grousy/SKILL.md), is also good for people to read. It has:
 
