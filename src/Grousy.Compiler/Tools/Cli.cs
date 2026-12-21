@@ -11,7 +11,7 @@ namespace Grousy.Compiler.Tools;
 public static partial class Cli
 {
     /// <summary>The help, with each command's options from <see cref="Options"/>.</summary>
-    internal static string Usage => Help();
+    internal static string Usage => Help(PlatformCatalog.BuiltIn);
 
     /// <summary>
     /// The version, as <c>grousy --version</c> prints it: the assembly's informational version (src/Directory.Build.props;
@@ -21,11 +21,14 @@ public static partial class Cli
         typeof(Cli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
     /// <summary>Runs one <c>grousy</c> command; returns the process exit code.</summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error)
+    public static int Run(string[] args, TextWriter output, TextWriter error) => Run(args, output, error, null);
+
+    /// <summary>Runs one <c>grousy</c> command with the installed packages of <paramref name="userFolder"/> (the tests' own); returns the process exit code.</summary>
+    internal static int Run(string[] args, TextWriter output, TextWriter error, string? userFolder)
     {
         if (args.Length < 1 || args[0] is "-h" or "--help")
         {
-            output.WriteLine(Usage);
+            output.WriteLine(Help(PlatformCatalog.Installed(userFolder)));
             return args.Length < 1 ? 1 : 0;
         }
         if (args is ["--version"])
@@ -34,15 +37,20 @@ public static partial class Cli
             return 0;
         }
         bool jsonOut = args.Contains("--json");
-        var commands = new Commands(output, error, jsonOut);
         try
         {
-            return args[0] switch
+            if (args[0] == "platform") return new PlatformCommands(output, error, jsonOut, userFolder ?? PlatformCatalog.UserFolder).Run(args[1..]);
+            var commands = new Commands(output, error, jsonOut, PlatformCatalog.Installed(userFolder));
+            try
             {
-                "run" => commands.Run(args[1..]),
-                "bench" => commands.Bench(args[1..]),
-                _ => commands.Compile(args),
-            };
+                return args[0] switch
+                {
+                    "run" => commands.Run(args[1..]),
+                    "bench" => commands.Bench(args[1..]),
+                    _ => commands.Compile(args),
+                };
+            }
+            catch (CompileError e) { return BrokenPackage(e, output, error, jsonOut); }     // --target names one, or one that extends it
         }
         catch (Exception e)
         {
@@ -54,7 +62,7 @@ public static partial class Cli
         }
     }
 
-    private static string Help()
+    private static string Help(PlatformCatalog platforms)
     {
         string target = OptionNamed("--target").Synopsis;
         var text = new System.Text.StringBuilder($"""
@@ -64,6 +72,7 @@ public static partial class Cli
               grousy run {target} [options] <file.grousy>
               grousy run [options] grousy.json [build]
               grousy bench {target} [options] <file.grousy>... | {OptionNamed("--code").Synopsis}...
+              grousy platform list | install <folder or .zip> | uninstall <name>
               grousy lsp
               grousy --version
 
@@ -90,13 +99,18 @@ public static partial class Cli
             it also writes <name>_api.grousy, the module a Grousy program imports to call it. A program
             with main and 'export f, g @ address' writes <name>_api.grousy for its plug-ins.
 
+            grousy platform manages the platform packages: list shows each platform (--json as
+            data), install copies a package into the user's folder (GROUSY_HOME, or Grousy in the
+            local application data) after checking it, uninstall removes one. A project's own
+            packages are the folders its "platforms" names.
+
             grousy lsp is the language server: an editor starts it and talks to it over
             standard input and output (the Language Server Protocol). It checks as you type,
             as --check does, and answers hover, go to definition, signature help and the outline.
 
 
             """);
-        text.Append(OptionHelp(Command.Compile));
+        text.Append(OptionHelp(Command.Compile, platforms));
         text.Append("""
 
             Errors are listed by place (the main file first, then modules in the order first
@@ -110,7 +124,7 @@ public static partial class Cli
 
 
             """);
-        text.AppendLine(RunModelHelp());
+        text.AppendLine(RunModelHelp(platforms));
         text.Append("""
             The emulator reports an array index outside its array and an 'indexed match' value
             outside its span, with the source line (a match value outside stops the run). Exit
@@ -118,7 +132,7 @@ public static partial class Cli
             1 when the program did not compile. Every command exits with 4 on an internal error.
 
             """);
-        text.Append(OptionHelp(Command.Run));
+        text.Append(OptionHelp(Command.Run, platforms));
         text.Append("""
 
             grousy bench compiles and runs each variant (as grousy run does) and compares them:
@@ -131,21 +145,24 @@ public static partial class Cli
               <file.grousy>      a variant: a whole program
 
             """);
-        text.Append(OptionHelp(Command.Bench));
+        text.Append(OptionHelp(Command.Bench, platforms));
         return text.ToString().TrimEnd();
     }
 
     /// <summary>
     /// The option lines of one command's help: each option the command is the first to take, then one line
-    /// naming the rest by the command that describes them.
+    /// naming the rest by the command that describes them. <c>{targets}</c> and <c>{screens}</c> in their text name the
+    /// platforms (spec 13: the help lists the installed ones).
     /// </summary>
-    private static string OptionHelp(Command command)
+    private static string OptionHelp(Command command, PlatformCatalog platforms)
     {
+        string targets = Joined(platforms.All.Select(p => $"{p.Name} ({p.Description})"));
+        string screens = string.Join("; ", platforms.All.Where(Machine.HasModel).Select(p => Machine.For(p).ScreenHelp).OfType<string>());
         const string indent = "                   ";
         var lines = new List<string>();
         foreach (var option in Options.Where(o => o.Commands[0] == command))
         {
-            string help = option.Help + (option.Many ? "; may be given more than once" : "");
+            string help = option.Help.Replace("{targets}", targets).Replace("{screens}", screens) + (option.Many ? "; may be given more than once" : "");
             string left = "  " + option.Synopsis;
             if (left.Length >= indent.Length) { lines.Add(left); lines.AddRange(Wrap(help, indent, indent)); }
             else lines.AddRange(Wrap(help, left.PadRight(indent.Length), indent));
@@ -181,12 +198,12 @@ public static partial class Cli
 
     /// <summary>
     /// The help's paragraph on what <c>grousy run</c> models. Each machine gives its own part (<see cref="Machine.Help"/>,
-    /// with its stand-ins from its own list, review code-quality-tools 14), listed from <see cref="Platform.All"/>,
+    /// with its stand-ins from its own list, review code-quality-tools 14), listed from <see cref="PlatformCatalog.All"/>,
     /// so a new machine is in the help without an edit here (review R6, suggestion 3).
     /// </summary>
-    private static string RunModelHelp()
+    private static string RunModelHelp(PlatformCatalog platforms)
     {
-        var machines = Platform.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p)).ToList();
+        var machines = platforms.All.Where(Machine.HasModel).Select(p => Machine.For(p)).ToList();
         string text =
             "grousy run <file.grousy> compiles the program and runs it in the built-in emulator until main returns, then prints the cycles taken and the registers. " +
             $"Memory is plain RAM (no {string.Join("; no ", machines.Select(m => m.UnmodelledChips).OfType<string>())}); a few ROM routines have stand-ins, which take no cycles, and other ROM calls stop the run. " +

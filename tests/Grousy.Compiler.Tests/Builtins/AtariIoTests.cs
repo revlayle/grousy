@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Grousy.Compiler.Tests;
 
-/// <summary>The Atari's device I/O library (lib/atari/io.grousy), run against a stand-in for CIO. Spec 10 (built-ins and the standard library).</summary>
+/// <summary>The Atari's device I/O library (platforms/atari/io.grousy), run against a stand-in for CIO. Spec 10 (built-ins and the standard library).</summary>
 public class AtariIoTests
 {
     private const int Ok = 1, Eof = 0x88, NotFound = 0xAA, AlreadyOpen = 0x81, NotOpen = 0x85, DiskFull = 0xA2;
@@ -98,7 +98,7 @@ public class AtariIoTests
         fn main() {
             {{body}}
         }
-        """, traps: cio.Traps, platform: Platform.Atari, setup: ram =>
+        """, traps: cio.Traps, platform: Targets.Atari, setup: ram =>
         {
             ram.Bytes.AsSpan(Buf, 0x2000).Clear();   // so a test can see where a load stopped
             fill?.CopyTo(ram.Bytes, Buf);
@@ -134,7 +134,7 @@ public class AtariIoTests
             data LONG = "{{name}}"
             var failed: bool
             fn main() { failed = io.open(addr(LONG), {{n}}, io.WRITE) }
-            """, traps: cio.Traps, platform: Platform.Atari);
+            """, traps: cio.Traps, platform: Targets.Atari);
         Assert.Equal(0, r.U8("failed"));
         Assert.Equal([$"OPEN 1 {name[..Math.Min(n, 39)]} 8 0"], cio.Calls);
     }

@@ -37,12 +37,12 @@ public class NesBankTests : TempFolderTest
     private Run RunMain(string main, string level1 = Level1, string level2 = Level2)
     {
         var path = Write(main, level1, level2);
-        return Run.Program(main, sourcePath: path, platform: Platform.Nes, build: Levels);
+        return Run.Program(main, sourcePath: path, platform: Targets.Nes, build: Levels);
     }
 
     /// <summary>Compiles <paramref name="main"/> as <paramref name="build"/> on the NES.</summary>
     private static CompileResult Compile(string main, string? path, string build = Levels) =>
-        GrousyCompiler.Compile(main, new() { Platform = Platform.Nes, SourcePath = path, Build = TestTarget.Build(main, Platform.Nes, build, path) });
+        GrousyCompiler.Compile(main, new() { Platform = Targets.Nes, SourcePath = path, Build = TestTarget.Build(main, Targets.Nes, build, path) });
 
     private CompileError Error(string main, string level1 = Level1, string level2 = Level2, string build = Levels)
     {
@@ -65,6 +65,27 @@ public class NesBankTests : TempFolderTest
             b = level2.run()
         }
         """;
+
+    /// <summary>
+    /// FCEUX's labels (decision 2026-12-16, question 238 (h)): a file per 16 KB bank of PRG ROM, named with the bank in hex, and one
+    /// for the addresses below $8000; each label at its address as the CPU sees it while its bank is mapped.
+    /// </summary>
+    [Fact]
+    public void Fceux_labels_go_in_a_file_per_bank_and_one_for_ram()
+    {
+        var path = Write(TwoBanks);
+        var r = GrousyCompiler.Compile(TwoBanks, new() { Platform = Targets.Nes, SourcePath = path, Build = TestTarget.Build(TwoBanks, Targets.Nes, Levels, path), Labels = LabelFormat.BuiltIn["fceux"] });
+        var files = r.LabelFiles.ToDictionary(f => f.Name!, f => f.Text.ReplaceLineEndings("\n"));
+        // level1 in bank 0, level2 and music in bank 1, the resident program in the fixed bank, the last.
+        Assert.Contains($"${r.Symbols["level1.run"]:X4}#level1.run#\n", files["{image}.0.nl"]);
+        Assert.Contains($"${r.Symbols["music.tune"]:X4}#music.tune#\n", files["{image}.1.nl"]);
+        Assert.DoesNotContain("level1.", files["{image}.1.nl"]);
+        string last = $"{{image}}.{r.File[4] - 1:X}.nl";
+        Assert.Contains($"${r.Symbols["main"]:X4}#main#\n", files[last]);
+        Assert.Contains($"${r.Symbols["level1.count"]:X4}#level1.count#\n", files["{image}.ram.nl"]);
+        Assert.DoesNotContain("#PPU", r.Labels);   // registers have no file
+        Assert.Equal(string.Concat(r.LabelFiles.Select(f => f.Text)), r.Labels);
+    }
 
     [Fact]
     public void Modules_in_two_banks_run_once_their_bank_is_selected()
@@ -131,7 +152,7 @@ public class NesBankTests : TempFolderTest
     public void Uxrom_without_banks_is_one_bank()
     {
         const string main = "var x: u8\nfn main() { x = 3 }";
-        var r = Run.Program(main, platform: Platform.Nes, build: """{ "cartridge": { "board": "uxrom", "options": [ "horizontal" ] } }""");
+        var r = Run.Program(main, platform: Targets.Nes, build: """{ "cartridge": { "board": "uxrom", "options": [ "horizontal" ] } }""");
         Assert.Equal(3, r.U8("x"));
         Assert.Equal(1, r.Result.File[4]);
         Assert.Equal(0x20, r.Result.File[6]);
@@ -269,8 +290,8 @@ public class NesBankTests : TempFolderTest
         var path = Write("");
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile("import level1 @ lv[0]\nfn main() { }", new()
         {
-            Platform = Platform.C64, SourcePath = path,
-            Build = TestTarget.Build("", Platform.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "lv": "$6000..=$6FFF" } } }""", path),
+            Platform = Targets.C64, SourcePath = path,
+            Build = TestTarget.Build("", Targets.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "lv": "$6000..=$6FFF" } } }""", path),
         }));
         Assert.Equal("'lv' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]'", e.Description);
     }
@@ -294,7 +315,7 @@ public class NesBankTests : TempFolderTest
 
     // Errors the coverage run of R6 found no test for (review code-quality-tests, finding 4).
     [Theory]
-    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area, and the map already declares it as 'a'. Remove the range")]
+    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area at $8000-$BFFF, and the map already declares it as 'a'. Remove the range")]
     [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "banks": { "a": "$8000..=$BFFF" } } }""", 1, 130, "The area 'a' is declared twice. Give each area its own name")]
     [InlineData("fn main() { }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "chr": { "a": "$0000..=$1FFF" } } }""", 1, 127, "The area 'a' is declared twice. Give each area its own name")]
     [InlineData("data one: u8 @ tiles = 1\nvar n: u8\nfn main() { n = len(one) }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", 3, 17, "len() needs an array. Use sizeof() for the size of a type")]

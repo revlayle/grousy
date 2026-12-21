@@ -24,14 +24,15 @@ $assembly = [Grousy.Compiler.CompileOptions].Assembly
 $any = [Reflection.BindingFlags]'Public, NonPublic, Static, Instance'
 $readProject = $assembly.GetType('Grousy.Compiler.Projects.Project').GetMethod('Read', $any)
 $buildProperty = [Grousy.Compiler.CompileOptions].GetProperty('Build', $any)
+$catalog = [Grousy.Compiler.PlatformCatalog]::From((Join-Path $bin 'platforms'))
 $total = 0.0
 foreach ($game in $games.Keys | Sort-Object) {
-    $project = $readProject.Invoke($null, @("$($games[$game])/grousy.json"))
+    $project = $readProject.Invoke($null, @("$($games[$game])/grousy.json", $catalog))
     foreach ($target in 'c64', 'atari', 'apple2', 'nes') {
         $build = @($project.GetType().GetProperty('Builds').GetValue($project) | Where-Object { $_.Name -eq $target })[0]
         $main = $build.GetType().GetProperty('Main').GetValue($build)
         $source = [IO.File]::ReadAllText($main)
-        $platform = [Grousy.Compiler.Platform]::ByName($target)
+        $platform = $catalog.ByName($target)
         $options = [Grousy.Compiler.CompileOptions]@{ Platform = $platform; SourcePath = $main; LibraryDirectory = $lib }
         $buildProperty.SetValue($options, $build)
         $compile = { [void][Grousy.Compiler.GrousyCompiler]::Compile($source, $options) }

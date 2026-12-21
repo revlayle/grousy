@@ -1,4 +1,6 @@
+using Grousy.Compiler.Projects;
 using Grousy.Compiler.Syntax;
+using Grousy.Plugins;
 using System.Text;
 using Grousy.Cpu;
 
@@ -7,63 +9,103 @@ namespace Grousy.Compiler.Tools;
 /// <summary>
 /// What <c>grousy run</c> knows of one platform beyond the CPU (review code-quality-tools 1): memory as the
 /// machine starts, how a program file loads and the bus it runs on, what happens between instructions,
-/// stand-ins for a few ROM routines, and the text screen. Each platform names its machine
-/// (<see cref="Platform.MachineName"/>, in <see cref="For"/>'s table); the runners (<see cref="Runner"/>, the tests' run) have no test
-/// on the platform.
+/// stand-ins for a few ROM routines, and the text screen. A platform's package describes it in its run section
+/// (<see cref="RunSection"/>), from which this class makes the machine; a package whose machine has chips names a plug-in's
+/// model of them (<see cref="RunSection.Devices"/>, the NES's, run by <see cref="DeviceMachine"/>). The runners
+/// (<see cref="Runner"/>, the tests' run) have no test on the platform.
 /// </summary>
-internal abstract class Machine
+internal partial class Machine
 {
     /// <summary>The platform's machine, for a run of <paramref name="program"/> (whose overlay files the machine's disk holds).</summary>
     /// <exception cref="RunError">The platform has no model in <c>grousy run</c>.</exception>
-    public static Machine For(Platform platform, CompileResult? program = null) =>
-        platform.MachineName is { } name && Machines.TryGetValue(name, out var make) ? make(platform, program?.Overlays ?? [])
-        : throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
-
-    /// <summary>The machines by name (<see cref="Platform.MachineName"/>), each made from the platform and the build's overlay files.</summary>
-    private static readonly Dictionary<string, Func<Platform, IReadOnlyList<OverlayFile>, Machine>> Machines = new()
+    public static Machine For(Platform platform, CompileResult? program = null)
     {
-        ["c64"] = (_, overlays) => new C64Machine(new OverlayDisk(overlays, "")),
-        ["atari"] = (p, overlays) => new AtariMachine(new OverlayDisk(overlays, p.BinaryExtension)),
-        ["apple2"] = (p, overlays) => new Apple2Machine(new OverlayDisk(overlays, p.BinaryExtension)),
-        ["nes"] = (_, _) => new NesMachine(),
-    };
+        if (!HasModel(platform))
+            throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
+        var machine = platform.Run.Devices is null ? new Machine() : new DeviceMachine();
+        (machine._run, machine.Platform, machine.Overlays) = (platform.Run, platform, program?.Overlays ?? []);
+        if (program is not null) machine.BindPlugins();     // a run loads the plug-ins and checks the routines and devices before it starts
+        return machine;
+    }
+
+    /// <summary>Whether <c>grousy run</c> models the platform: its package has a run section.</summary>
+    public static bool HasModel(Platform platform) => !ReferenceEquals(platform.Run, RunSection.None);
+
+    /// <summary>The platform's run section (<c>platform.json</c>).</summary>
+    private RunSection _run = RunSection.None;
+
+    /// <summary>The platform the machine runs.</summary>
+    public Platform Platform { get; private set; } = null!;
+
+    /// <summary>The build's overlay files, which the file routines read as the disk.</summary>
+    public IReadOnlyList<OverlayFile> Overlays { get; private set; } = [];
+
+    /// <summary>State that routines share for a run (the KERNAL's file name), made on first use.</summary>
+    private readonly Dictionary<Type, object> _shared = [];
+
+    public T Shared<T>(Func<T> make) where T : class
+    {
+        if (!_shared.TryGetValue(typeof(T), out var found)) _shared[typeof(T)] = found = make();
+        return (T)found;
+    }
+
+    /// <summary>A ROM routine at its address, bound to its settings.</summary>
+    private sealed record StandIn(int Address, RoutineCall Run);
 
     /// <summary>
-    /// A ROM routine with a stand-in (review code-quality-tools 6): its address, its name, what it
-    /// does (returning why the run stops, or null), and a note for the list. <see cref="Has"/>,
-    /// <see cref="Call"/> and <see cref="StandIns"/>, which the help prints, all come from <see cref="Routines"/>.
+    /// The routines at the run section's addresses, bound: loaded from the plug-ins (<see cref="PluginLoader.Routines"/>)
+    /// and checked against them (<see cref="PlatformFile.CheckRoutines"/>) the first time a run needs them. An unknown
+    /// name, a setting the routine does not take, or a plug-in that does not load is an error at its place in <c>platform.json</c>.
     /// </summary>
-    protected sealed record StandIn(int Address, string Name, Func<Cpu6502, Ram, StringBuilder, string?> Run, string Note = "");
+    private IReadOnlyList<StandIn> Routines => _routines ??= Bind();
 
-    /// <summary>The machine's stand-ins, in the order the help lists them.</summary>
-    protected abstract IReadOnlyList<StandIn> Routines { get; }
+    private IReadOnlyList<StandIn>? _routines;
+
+    /// <summary>Binds the routines now (<see cref="Routines"/>), so that their errors come before the run starts.</summary>
+    internal virtual void BindPlugins() => _ = Routines;
+
+    private List<StandIn> Bind()
+    {
+        if (_run.Routines.Count == 0) return [];
+        var library = PluginLoader.Routines(Platform, _run.Routines[0].At);
+        PlatformFile.CheckRoutines(_run, library);
+        return [.. _run.Routines.Select(r => new StandIn(r.Address, library[r.Routine].Bind(new RoutineSettings(
+            [.. r.Set.Select(s => new KeyValuePair<string, int>(s.Register, s.Value))], [.. r.Write.Select(w => new Segment(w.Address, w.Bytes))], r.Message))))];
+    }
 
     /// <summary>
-    /// The help's sentence on this machine in <c>grousy run</c> (review R6, suggestion 3): its stand-ins and what
-    /// else it models, as "On the C64: ...".
+    /// The help's sentence on this machine in <c>grousy run</c> (review R6, suggestion 3): what its devices model
+    /// (<c>run.help.devices</c>) and its stand-ins, as "On the C64: ...". Read from the data: the help loads no plug-in.
     /// </summary>
-    public abstract string Help { get; }
+    public string Help => $"On the {Platform.Title}: {(_run.DevicesHelp is { } devices ? _run.Routines.Count == 0 ? devices : $"{devices}; {StandIns}" : StandIns)}.";
 
-    /// <summary>Where <c>--screen</c> reads the text screen on this machine, for the help: "$0400 on the C64".</summary>
-    public abstract string ScreenHelp { get; }
+    /// <summary>Where <c>--screen</c> reads the text screen on this machine, for the help: "$0400 on the C64" (<c>run.help.screen</c>).</summary>
+    public string? ScreenHelp => _run.ScreenHelp;
 
-    /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null.</summary>
-    public virtual string? UnmodelledChips => null;
+    /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null (<c>run.help.unmodelled</c>).</summary>
+    public string? UnmodelledChips => _run.Unmodelled;
 
-    /// <summary>What the machine's input reads at the start of a run, for the help ("the C64's $DC00 and $DC01 are $FF"), or null.</summary>
-    public virtual string? IdleInput => null;
+    /// <summary>What the machine's input reads at the start of a run, for the help ("the C64's $DC00 and $DC01 are $FF"), or null (<c>run.help.idle</c>).</summary>
+    public string? IdleInput => _run.IdleHelp;
 
     /// <summary>The routines with stand-ins, for the message when the run reaches another ROM address and for the help.</summary>
-    public string StandIns => Routines.Count == 0 ? "none" : string.Join(", ", Routines.Select(s => $"{s.Name} ${s.Address:X4}{(s.Note == "" ? "" : " " + s.Note)}"));
+    public string StandIns => _run.Routines.Count == 0 ? "none" : string.Join(", ", _run.Routines.Select(s => $"{s.Name} ${s.Address:X4}{(s.Note == "" ? "" : " " + s.Note)}"));
 
     /// <summary>
     /// The program's own startup code calls ROM routines (the Apple II's), so a run needs the stand-ins
-    /// even where a test leaves them out.
+    /// even where a test leaves them out (the run section's <c>startupCallsRom</c>).
     /// </summary>
-    public virtual bool StartupCallsRom => false;
+    public bool StartupCallsRom => _run.StartupCallsRom;
 
-    /// <summary>Sets up memory as after the machine starts, before the program is loaded.</summary>
-    public abstract void Start(Ram ram);
+    /// <summary>
+    /// Sets up memory as after the machine starts, before the program is loaded: the run section's <c>start</c>, then its
+    /// <c>idle</c> input (decision 2026-11-21, question 175).
+    /// </summary>
+    public void Start(Ram ram)
+    {
+        foreach (var bytes in _run.Start.Concat(_run.Idle))
+            for (int i = 0; i < bytes.Bytes.Length; i++) ram.Bytes[(bytes.Address + i) & 0xFFFF] = bytes.Bytes[i];
+    }
 
     /// <summary>The program that was loaded (<see cref="Load"/>).</summary>
     protected CompileResult? Program { get; private set; }
@@ -73,17 +115,27 @@ internal abstract class Machine
     /// on: the RAM itself, unless the machine has chips on its bus (the NES). By default the image goes
     /// to its load address.
     /// </summary>
-    /// <param name="buttons">The controllers' buttons in a frame, on a machine that models them (<see cref="NesBus.Buttons"/>).</param>
-    public IBus Load(CompileResult program, Ram ram, Func<long, int, byte>? buttons = null)
+    /// <param name="input">The input, for a machine that reads it (the NES's pads, <see cref="NesPads"/>); others ignore it.</param>
+    public IBus Load(CompileResult program, Ram ram, MachineInput? input = null)
     {
         Program = program;
-        return LoadFile(program, ram, buttons);
+        return LoadFile(program, ram, input);
     }
 
-    /// <summary>See <see cref="Load"/>.</summary>
-    protected virtual IBus LoadFile(CompileResult program, Ram ram, Func<long, int, byte>? buttons)
+    /// <summary>
+    /// The machine's chips of type <typeparamref name="T"/> (the NES plug-in's <c>NesBus</c>), or null when it has none
+    /// (architecture review finding 10): one accessor, where callers cast the machine.
+    /// </summary>
+    public virtual T? Chips<T>() where T : class => null;
+
+    /// <summary>
+    /// See <see cref="Load"/>. With the run section's <c>load</c> "file", the whole file goes to the platform's load
+    /// address: the Apple II's system file is one block at $2000, which its startup code moves into place (spec 12.2).
+    /// </summary>
+    protected virtual IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
-        ram.Load((ushort)program.LoadAddress, program.Image);
+        if (_run.LoadsFile) ram.Load((ushort)program.Platform.LoadAddress, program.File);
+        else ram.Load((ushort)program.LoadAddress, program.Image);
         return ram;
     }
 
@@ -107,23 +159,28 @@ internal abstract class Machine
     public virtual bool RunsBrk => false;
 
     /// <summary>Whether <paramref name="pc"/> is a routine with a stand-in.</summary>
-    public bool Has(int pc) => Routines.Any(s => s.Address == pc);
+    public bool Has(int pc) => _run.Routines.Any(s => s.Address == pc);
 
     /// <summary>
     /// Does the work of the routine at <paramref name="pc"/> (the caller then returns as rts would). Text
     /// printed goes to <paramref name="output"/>. Returns why the run stops, or null.
     /// </summary>
-    public string? Call(int pc, Cpu6502 cpu, Ram ram, StringBuilder output) => Routines.Single(s => s.Address == pc).Run(cpu, ram, output);
+    public string? Call(int pc, Cpu6502 cpu, Ram ram, StringBuilder output) => Routines.Single(s => s.Address == pc).Run(new RunView(this, cpu, ram, output));
 
-    /// <summary>The text screen's address in <paramref name="ram"/> (in PPU memory on the NES), columns and rows.</summary>
-    public abstract (int Address, int Columns, int Rows) Screen(Ram ram);
+    /// <summary>
+    /// The text screen's address in <paramref name="ram"/> (in PPU memory on the NES), columns and rows: <c>run.screen</c>'s,
+    /// its address read from its pointer when it has one; none (0, 0, 0) without one.
+    /// </summary>
+    public virtual (int Address, int Columns, int Rows) Screen(Ram ram) => _run.Screen is not { } s ? (0, 0, 0)
+        : (s.Pointer ? ram.Bytes[s.Address] | ram.Bytes[(s.Address + 1) & 0xFFFF] << 8 : s.Address, s.Columns, s.Rows);
 
-    /// <summary>A byte of screen memory as text: letters, digits and punctuation as themselves, others as '#'.</summary>
-    protected abstract char ScreenChar(byte code);
+    /// <summary>A byte of screen memory as text: the character <c>run.screen.chars</c> gives it, else '#'.</summary>
+    private char ScreenChar(byte code) => _run.Screen?.Chars[code] ?? '#';
 
-    /// <summary>The address of the screen's row <paramref name="row"/>: rows follow each other, except on the Apple II.</summary>
-    protected virtual int RowAddress(Ram ram, int row)
+    /// <summary>The address of the screen's row <paramref name="row"/>: <c>run.screen.rowAddresses</c>, else rows follow each other.</summary>
+    protected int RowAddress(Ram ram, int row)
     {
+        if (_run.Screen?.RowAddresses is { } rows) return rows[row];
         var (address, columns, _) = Screen(ram);
         return address + row * columns;
     }
@@ -136,3 +193,9 @@ internal abstract class Machine
             .Select(c => ScreenChar(ram.Bytes[(RowAddress(ram, r) + c) & 0xFFFF])).ToArray()).TrimEnd()).ToList();
     }
 }
+
+/// <summary>Input a run gives its machine, which the machine that reads that kind takes (architecture review finding 10).</summary>
+public abstract record MachineInput;
+
+/// <summary>The NES's controllers: the buttons of pad 1 or 2 in a frame (<see cref="Grousy.Plugins.DeviceStart.Input"/>).</summary>
+public sealed record NesPads(Func<long, int, byte> Buttons) : MachineInput;

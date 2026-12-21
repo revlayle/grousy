@@ -39,7 +39,7 @@ public class WideTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Library> Libraries = new();
 
     /// <summary>The library compiled for a target, once. Values passed by pointer go in its scratch RAM.</summary>
-    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import wide", Calls, platform: Platform.ByName(t)!));
+    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import wide", Calls, platform: Targets.ByName(t)!));
 
     /// <summary>The library on the default target, for the tests that run on one target.</summary>
     private static Library Wide => Lib(TestTarget.Default.Name);
@@ -223,7 +223,7 @@ public class WideTests
 
     /// <summary>Every target with each width: the decimal output uses bcd.double_add, which the NES has without decimal mode.</summary>
     public static IEnumerable<object[]> TargetsAndWidths() =>
-        Platform.All.SelectMany(p => new object[][] { [p.Name, 24], [p.Name, 32] });
+        Targets.All.SelectMany(p => new object[][] { [p.Name, 24], [p.Name, 32] });
 
     [Theory, MemberData(nameof(TargetsAndWidths))]
     public void Dec_and_hex(string target, int w)
@@ -277,7 +277,7 @@ public class WideTests
     /// </summary>
     [Theory]
     [InlineData("c64", "dec24 4293-4390, dec24z 4328-4328, dec32 6558-6725, dec32z 6603-6603")]
-    [InlineData("nes", "dec24 5606-5727, dec24z 5648-5671, dec32 8757-8958, dec32z 8811-8855")]
+    [InlineData("nes", "dec24 5606-5728, dec24z 5648-5671, dec32 8757-8960, dec32z 8811-8857")]
     public void Dec_cycle_counts(string target, string expected)
     {
         var lib = Lib(target);

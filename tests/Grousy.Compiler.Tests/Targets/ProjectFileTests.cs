@@ -62,8 +62,8 @@ public sealed class ProjectFileTests : TempFolderTest
         Assert.Equal(["c64", "atari"], project.Builds.Select(b => b.Name));
         Assert.Equal("atari", project.Default!.Name);
         var (c64, atari) = (project.Builds[0], project.Builds[1]);
-        Assert.Same(Platform.C64, c64.Platform);
-        Assert.Same(Platform.Atari, atari.Platform);
+        Assert.Same(Targets.C64, c64.Platform);
+        Assert.Same(Targets.Atari, atari.Platform);
         Assert.Equal(Path.Combine(_dir.FullName, "main.grousy"), c64.Main);
         Assert.Equal(WarningMode.Off, project.WarningsOf(c64));
         Assert.Equal(WarningMode.AsErrors, project.WarningsOf(atari));
@@ -107,7 +107,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void Json_that_does_not_parse_is_an_error_at_its_place() =>
-        Error("{\n  \"builds\": {\n    \"a\" { }\n  }\n}", 3, 9, "The project file is not valid JSON: '{' is invalid after a property name. Expected a ':'. Check the JSON at this place: a missing comma, colon, quote or bracket");
+        Error("{\n  \"builds\": {\n    \"a\" { }\n  }\n}", 3, 9, "grousy.json is not valid JSON: '{' is invalid after a property name. Expected a ':'. Check the JSON at this place: a missing comma, colon, quote or bracket");
 
     [Theory]
     [InlineData("{\n  \"builds\": { \"a\": { \"target\": \"c64\", \"main\": \"main.grousy\", } }\n}", 2, 60)]
@@ -115,7 +115,7 @@ public sealed class ProjectFileTests : TempFolderTest
     public void A_trailing_comma_is_an_error_that_says_to_remove_it(string json, int line, int column)
     {
         var e = Assert.Throws<CompileError>(() => Read(json));
-        Expect.Message(e, line, column, "The project file has a comma after its last field or item, and JSON allows none there. Remove the comma");
+        Expect.Message(e, line, column, "grousy.json has a comma after its last field or item, and JSON allows none there. Remove the comma");
         Assert.Equal("E0823", e.Parts.Code);
     }
 
@@ -130,7 +130,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void An_empty_file_is_an_error() =>
-        Error("", 1, 1, "The project file is empty. Write an object with 'builds'");
+        Error("", 1, 1, "grousy.json is empty. Write an object with 'builds'");
 
     [Fact]
     public void An_unknown_field_is_an_error_that_names_it()
@@ -140,8 +140,8 @@ public sealed class ProjectFileTests : TempFolderTest
               "build": { },
               "builds": { "a": { "target": "c64", "main": "main.grousy", "mian": "x" } }
             }
-            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'target', 'main', 'output', 'warnings' or 'builds'");
-        Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variant', 'memory', 'cartridge', 'output', 'warnings' or 'description'", all);
+            """, 2, 3, "A project file has no field 'build'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds'");
+        Assert.Contains("A build has no field 'mian'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'startup', 'output', 'warnings' or 'description'", all);
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class ProjectFileTests : TempFolderTest
     [Fact]
     public void A_build_given_with_its_source_that_is_not_an_object_is_an_error()
     {
-        var e = Assert.Throws<CompileError>(() => Project.ForSource(Platform.C64, "[]", "main.grousy"));
+        var e = Assert.Throws<CompileError>(() => Project.ForSource(Targets.C64, "[]", "main.grousy"));
         Expect.Message(e, 1, 1, """The build is a list, and it must be an object. Write it as { "memory": { ... } }""");
         Assert.Equal("E0819", e.Parts.Code);
     }
@@ -209,8 +209,8 @@ public sealed class ProjectFileTests : TempFolderTest
     [Fact]
     public void A_build_given_with_its_source_has_only_memory_and_cartridge()
     {
-        var e = Assert.Throws<CompileError>(() => Project.ForSource(Platform.C64, """{ "target": "c64" }""", "main.grousy"));
-        Expect.Message(e, 1, 3, "A build given with its source has no field 'target'. Use 'memory' or 'cartridge'");
+        var e = Assert.Throws<CompileError>(() => Project.ForSource(Targets.C64, """{ "target": "c64" }""", "main.grousy"));
+        Expect.Message(e, 1, 3, "A build given with its source has no field 'target'. Use 'memory', 'cartridge' or 'startup'");
         Assert.Equal("E0820", e.Parts.Code);
     }
 
@@ -220,7 +220,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void A_variant_is_an_error_while_no_target_has_one() =>
-        Error("""{ "builds": { "a": { "target": "c64", "variant": "pal", "main": "main.grousy" } } }""", 1, 50, "Unknown variant 'pal': no target has variants yet. Remove 'variant'");
+        Error("""{ "builds": { "a": { "target": "c64", "variants": [ "pal" ], "main": "main.grousy" } } }""", 1, 53, "The C64 has no variants, so a build names none. Remove \"variants\"");
 
     [Fact]
     public void A_main_file_that_does_not_exist_is_an_error()
@@ -287,7 +287,7 @@ public sealed class ProjectFileTests : TempFolderTest
             }
             """);
         var (c64, atari, nes) = (project.Builds[0], project.Builds[1], project.Builds[2]);
-        Assert.Equal([Platform.C64, Platform.Atari, Platform.Nes], project.Builds.Select(b => b.Platform));
+        Assert.Equal([Targets.C64, Targets.Atari, Targets.Nes], project.Builds.Select(b => b.Platform));
         Assert.Equal(Path.Combine(_dir.FullName, "main.grousy"), c64.Main);
         Assert.Equal(Path.Combine(_dir.FullName, "main.grousy"), atari.Main);
         Assert.Equal(Path.Combine(_dir.FullName, "nes", "main.grousy"), nes.Main);
@@ -303,7 +303,7 @@ public sealed class ProjectFileTests : TempFolderTest
     {
         var project = Read("""{ "target": "atari", "main": "main.grousy", "builds": { "only": { } } }""");
         var result = Build(project);
-        Assert.Same(Platform.Atari, result.Platform);
+        Assert.Same(Targets.Atari, result.Platform);
     }
 
     [Fact]
@@ -387,7 +387,7 @@ public sealed class ProjectFileTests : TempFolderTest
     public void A_build_compiles_for_its_target()
     {
         var project = Read("""{ "builds": { "atari": { "target": "atari", "main": "main.grousy" } } }""");
-        Assert.Same(Platform.Atari, Build(project).Platform);
+        Assert.Same(Targets.Atari, Build(project).Platform);
     }
 
     [Fact]
@@ -449,8 +449,8 @@ public sealed class ProjectFileTests : TempFolderTest
                 "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }
             """);
         var result = Build(project);
-        Assert.Same(Platform.Nes, result.Platform);
-        Assert.Equal(new Semantics.AddressRange(0x8000, 0xBFFF), result.BankWindow);
+        Assert.Same(Targets.Nes, result.Platform);
+        Assert.Equal(new Semantics.AddressRange(0x8000, 0xBFFF), Assert.Single(result.Run.BankWindows));
     }
 
     [Fact]

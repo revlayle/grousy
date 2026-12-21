@@ -1,6 +1,7 @@
 using Grousy.Compiler.Syntax;
 using Grousy.Compiler.Tools;
 using Grousy.Cpu;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 
@@ -26,10 +27,10 @@ public class NesMmc1Tests : TempFolderTest
 
     /// <param name="build">The build's description; MMC1 with vertical mirroring if null.</param>
     private static CompileResult Compile(string source, string? path = null, string? build = null) =>
-        GrousyCompiler.Compile(source, new() { Platform = Platform.Nes, SourcePath = path, Build = TestTarget.Build(source, Platform.Nes, build ?? Mmc1(), path) });
+        GrousyCompiler.Compile(source, new() { Platform = Targets.Nes, SourcePath = path, Build = TestTarget.Build(source, Targets.Nes, build ?? Mmc1(), path) });
 
     private static Run RunNes(string source, string? path = null, string? build = null) =>
-        Run.Program(source, platform: Platform.Nes, sourcePath: path, build: build ?? Mmc1());
+        Run.Program(source, platform: Targets.Nes, sourcePath: path, build: build ?? Mmc1());
 
     private static CompileError Error(string source, string? path = null, string? build = null) => Assert.Throws<CompileError>(() => Compile(source, path, build));
 
@@ -152,14 +153,15 @@ public class NesMmc1Tests : TempFolderTest
         Assert.Equal(0, r.Nes.SelectedBank);
         Assert.Equal(
             "sei|cld|ldx #$40|stx $4017|ldx #$FF|txs|inx|stx $2000|stx $2001|stx $4010|" +
-            control + "|ldy #$05|sta $8000|lsr a|dey|bne mmc1_control|" +
-            "lda #$00|ldy #$05|sta $A000|lsr a|dey|bne mmc1_chr|" +
-            "lda #$00|ldy #$05|sta $E000|lsr a|dey|bne mmc1_prg|" +
-            "bit $2002|bit $2002|bpl vblank1|txa|" +
+            control + "|ldy #$05|sta $8000|lsr a|dey|bne control|" +
+            "lda #$00|ldy #$05|sta $A000|lsr a|dey|bne chr|" +
+            "lda #$00|ldy #$05|sta $E000|lsr a|dey|bne prg|" +
+            "bit $2002|bit $2002|bpl vblank|txa|" +
             "sta $00,x|sta $0100,x|sta $0200,x|sta $0300,x|sta $0400,x|sta $0500,x|sta $0600,x|sta $0700,x|inx|bne clear_ram|" +
             "tay|ldx #$60|stx $01|sta ($00),y|iny|bne clear_work_ram|inx|stx $01|bpl clear_work_ram|sta $01|" +
-            "bit $2002|bpl vblank2|jsr main|jmp halt",
-            Listing.Code(r, Listing.Startup));
+            "bit $2002|bpl vblank|jmp setup_values|jsr main|jmp halt",
+            // The package's startup file (spec 12.2): its local labels without their digits (vblank1 and vblank2 are both vblank).
+            System.Text.RegularExpressions.Regex.Replace(Listing.Code(r, Listing.Startup), @"mmc1_startup\.reset\.([a-z_]+)\d+\b", "$1"));
     }
 
     [Fact]
@@ -262,20 +264,20 @@ public class NesMmc1Tests : TempFolderTest
     {
         // The done-when example of MMC1: code in two banks, and 3,840 bytes of variables past $0800.
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.Nes));
+        var program = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.Nes));
         Assert.InRange(program.Symbols["cavegen.make"], 0x8000, 0xBFEF);
         Assert.InRange(program.Symbols["cavedraw.draw"], 0x8000, 0xBFEF);
         int cells = program.Symbols["cavemap.cells"];
         Assert.InRange(cells, 0x6000, 0x7FFF);
         var run = Runner.Run(program, new RunOptions { MaxCycles = 120 * NesBus.FrameCycles });
         Assert.Empty(run.IndexErrors);
-        Assert.Equal(1, run.Nes!.SelectedBank);
-        Assert.Equal(0x1E, run.Nes.Mask);
+        Assert.Equal(1, run.Chips<NesBus>()!.SelectedBank);
+        Assert.Equal(0x1E, run.Chips<NesBus>()!.Mask);
         // Mesen's hash of both maps ($6000-$6EFF).
         Assert.Equal(358562, run.Ram.Bytes[0x6000..0x6F00].Aggregate(0, (hash, b) => (hash * 31 + b) % 1000003));
         // The map is on the two nametables, 32 columns each.
         for (int row = 0; row < 30; row++)
-            Assert.Equal(run.Ram.Bytes[(cells + row * 64)..][..64], run.Nes.Nametable(0)[row].Concat(run.Nes.Nametable(1)[row]));
+            Assert.Equal(run.Ram.Bytes[(cells + row * 64)..][..64], run.Chips<NesBus>()!.Nametable(0)[row].Concat(run.Chips<NesBus>()!.Nametable(1)[row]));
     }
 
     [Fact]
@@ -286,7 +288,7 @@ public class NesMmc1Tests : TempFolderTest
         // that the caves are ready at different times in the frame.
         const int caves = 9, every = 150;
         var path = AsmTests.FindExample("caves.grousy", "nes");
-        var program = Run.Compile(File.ReadAllText(path), path, platform: Platform.Nes, build: TestTarget.BuildOf(path));
+        var program = Run.Compile(File.ReadAllText(path), path, platform: Targets.Nes, build: TestTarget.BuildOf(path));
         int make = program.Symbols["cavegen.make"], select = program.Symbols["mmc1.select"], setAddress = program.Symbols["nes.ppu_address"];
         int made = 0;
         bool delay = false;
@@ -401,7 +403,7 @@ public class NesMmc1Tests : TempFolderTest
                 for i in 0..100 { sum += other[i] }
             }
             """;
-        var r = Run.Program(source, platform: Platform.Nes, build: Mmc1());
+        var r = Run.Program(source, platform: Targets.Nes, build: Mmc1());
         Assert.Equal((byte)(Enumerable.Range(0, 100).Sum() + 200), r.U8("sum"));
         Assert.Equal(0, r.Address("buffer") & 0xFF);
         Assert.Equal(0, r.Address("page") & 0x7F);
@@ -646,7 +648,7 @@ public class NesMmc1Tests : TempFolderTest
     // ---------- Errors ----------
 
     [Theory]
-    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The startup code sets the mirroring of the board 'mmc1', which the build's options must name. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
+    [InlineData("""{ "cartridge": { "board": "mmc1" } }""", "The board 'mmc1' has no default mirroring, so the build's options name one: vertical or horizontal. Write \"options\": [ \"vertical\" ] or \"options\": [ \"horizontal\" ]", 1, 27)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "battery" ] } }""", "The board 'mmc1' has no option 'battery'. Use one of: vertical, horizontal", 1, 48)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", "The board 'mmc1' has CHR RAM, empty at power-on, not CHR ROM. Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy", 1, 94)]
     [InlineData("""{ "cartridge": { "board": "mmc1", "options": [ "vertical" ] }, "memory": { "banks": { "levels": "$8000..=$BFEF" } } }""", "The board 'mmc1' switches banks at $8000-$BFFF, not at $8000-$BFEF. Write '$8000..=$BFFF bank levels'", 1, 97)]
@@ -720,7 +722,7 @@ public class NesMmc1Tests : TempFolderTest
         image[6] = 0x10;
         for (int i = 0; i < 4 * 0x4000; i++) image[16 + i] = (byte)(10 + i / 0x4000);
         var ram = new Ram();
-        return (new NesBus(ram, image), ram);
+        return (new NesBus(ram.Bytes, image, new NesPlugin().BankModels[0], [new Grousy.Plugins.BankWindow(0x8000, 0xBFFF)]), ram);
     }
 
     private static void Set(NesBus bus, ushort register, int value)
@@ -821,7 +823,7 @@ public class NesMmc1Tests : TempFolderTest
         var (bus, ram) = Bus();
         bus.Write(0x8000, 0x80);
         Set(bus, 0xE000, 0);
-        var cpu = new Cpu6502(bus, Platform.Nes.Cpu) { PC = 0x0200 };
+        var cpu = new Cpu6502(new DeviceBus(bus), Targets.Nes.Cpu) { PC = 0x0200 };
         for (int i = 0; i < 5; i++) new byte[] { 0xEE, 0x00, 0x80 }.CopyTo(ram.Bytes, 0x0200 + 3 * i);
         for (int i = 0; i < 4; i++) cpu.Step();
         Assert.Equal((0, 3), Shown(bus));       // four writes, not eight

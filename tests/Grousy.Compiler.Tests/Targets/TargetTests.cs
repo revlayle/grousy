@@ -19,7 +19,7 @@ public sealed class TargetTests : TempFolderTest
     {
         var (code, _, error) = Command.Grousy([.. command, Write("var n: u8\nfn main() { n = 1 }\n")]);
         Assert.Equal(1, code);
-        Assert.Equal($"No target given. Write {Platform.Choices}. Run 'grousy --help' for the options.", error.Trim());
+        Assert.Equal($"No target given. Write {Targets.Choices}. Run 'grousy --help' for the options.", error.Trim());
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public sealed class TargetTests : TempFolderTest
     {
         var (code, _, error) = Command.Grousy("--target", "vic20", Write("fn main() { }\n"));
         Assert.Equal(1, code);
-        Assert.Equal($"Unknown target 'vic20'. Use {Platform.Choices}. Run 'grousy --help' for the options.", error.Trim());
+        Assert.Equal($"Unknown target 'vic20'. Use {Targets.Choices}. Run 'grousy --help' for the options.", error.Trim());
     }
 
     [Fact]
@@ -52,6 +52,6 @@ public sealed class TargetTests : TempFolderTest
     [Fact]
     public void The_compile_result_names_its_platform()
     {
-        Assert.Same(Platform.C64, GrousyCompiler.Compile("fn main() { }", new() { Platform = Platform.C64 }).Platform);
+        Assert.Same(Targets.C64, GrousyCompiler.Compile("fn main() { }", new() { Platform = Targets.C64 }).Platform);
     }
 }

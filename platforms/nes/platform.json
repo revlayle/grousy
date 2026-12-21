@@ -1,0 +1,96 @@
+// The NES (spec 12.2): every program is a cartridge image (.nes) for the board its build names: the platform has no
+// program file of its own, so each board names its writer. Code
+// and data in ROM, variables in the 2 KB of RAM above the stack, all of zero page free; the PPU, APU
+// and controller registers are volatile. No default encoding: text is tile numbers, which each game
+// chooses.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "nes",
+  "version": "1.0.0",
+  "title": "NES",
+  "description": "NES; the build names the board",
+  "cpu": "ricoh2a03",
+  "load": "$8000",
+  "memory": {
+    "zeropage": [ "$00..=$FF" ],
+    "ram": [ "$0200..=$07FF" ],
+    "volatile": [
+      "$2000..=$401F"       // PPU, APU, controller and OAM DMA registers
+    ]
+  },
+  "boards": {
+    // NROM (mapper 0): 16 or 32 KB of PRG ROM, filled from $C000 so that a program of up to 16 KB is NROM-128, and 8 KB of CHR ROM.
+    "nrom": {
+      "title": "NROM: 16 or 32 KB of PRG ROM, 8 KB of CHR ROM",
+      "rom": [ "$C000..=$FFFF", "$8000..=$BFFF" ],
+      "joinRom": true,   // a program larger than 16 KB is laid out again in $8000-$FFFF, so a table may cross $C000
+      "options": {
+        "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
+      },
+      "required": [ "mirroring" ],   // the board is wired for one
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
+      "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 0 } },
+      "rules": { "needsMain": true }   // a cartridge starts in main; there is nothing to load a binary from
+    },
+    // UxROM (mapper 2): 16 KB banks at $8000-$BFFF, the last bank fixed at $C000-$FFFF; CHR RAM.
+    "uxrom": {
+      "title": "UxROM: up to 16 banks of 16 KB, CHR RAM",
+      "rom": [ "$C000..=$FFFF" ],
+      "banks": { "area": "$8000..=$BFFF", "max": 16 },
+      "module": "uxrom",
+      "options": {
+        "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
+      },
+      "required": [ "mirroring" ],   // the board is wired for one
+      "startup": "uxrom_startup.grousy",   // selects bank 0 first
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
+      "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 2 } },
+      "run": { "write": "$8000..=$FFFF", "mask": "$0F" },   // the latch: a write anywhere in ROM selects the bank
+      "rules": {
+        "needsMain": true,
+        "forbid": [
+          { "kind": "chr", "reason": "has CHR RAM, empty at power-on, not CHR ROM", "fix": "Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy" }
+        ]
+      }
+    },
+    // MMC1 (mapper 1), SNROM-like: UxROM's banks, 8 KB of PRG RAM at $6000-$7FFF and 8 KB of CHR RAM. The startup
+    // code sets it up once; only the bank changes after that. Its state at power-on is not known, so every bank ends
+    // with a reset stub and the vectors.
+    "mmc1": {
+      "title": "MMC1: up to 16 banks of 16 KB, 8 KB of PRG RAM, CHR RAM",
+      "rom": [ "$C000..=$FFFF" ],
+      "banks": { "area": "$8000..=$BFFF", "max": 16 },
+      "ram": "$6000..=$7FFF",
+      "module": "mmc1",
+      "options": {
+        "mirroring": {
+          "vertical": { "settings": { "mirroring": 1 }, "parameters": { "mmc1_startup": { "MIRRORING": 2 } } },
+          "horizontal": { "settings": { "mirroring": 0 }, "parameters": { "mmc1_startup": { "MIRRORING": 3 } } }
+        }
+      },
+      "required": [ "mirroring" ],   // the startup code sets it
+      "startup": "mmc1_startup.grousy",
+      "eachBank": { "last": 16, "file": "mmc1_stub.grousy" },   // the reset stub, then the vectors
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
+      "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 1 } },
+      "run": "nes.mmc1",   // the shift register, its modes, the mirroring and the RAM's enable bits
+      "rules": {
+        "needsMain": true,
+        "selectOnlyInMain": "an interrupt between the five writes of a bank switch in main would break the switch",
+        "forbid": [
+          { "kind": "chr", "reason": "has CHR RAM, empty at power-on, not CHR ROM", "fix": "Remove the range, make the tiles ordinary data and copy them to the PPU with nes.ppu_copy" }
+        ]
+      }
+    }
+  },
+  "startup": "startup.grousy",   // NROM's; UxROM and MMC1 name their own
+  "labels": "mesen",
+  "plugin": "Grousy.Plugins.Nes.dll",   // its devices: the PPU, the controllers, the mappers
+  "run": {
+    "devices": "nes.devices",
+    "help": {
+      "screen": "on the NES nametable 0, each tile as the character the program's default encoding gives it",
+      "devices": "PPU memory and sprite memory (not pixels); the vblank flag, set at the start of vblank and cleared by a read of $2002 or at the end of vblank; an NMI every frame when bit 7 of $2000 is set, and at once when it is set during vblank; the UxROM bank latch; MMC1 with its PRG RAM; the controllers read as no buttons; a brk runs the program's IRQ handler when the program sets the IRQ vector"
+    }
+  }
+}

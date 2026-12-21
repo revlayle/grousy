@@ -16,7 +16,7 @@ public partial class ValidationTests
         private static CompileResult CompileHardware(string platform, string program, string main = "main.grousy")
         {
             string path = Path.Combine(FindValidation(platform, program), "src", main);
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.ByName(platform == "all" ? "c64" : platform)!));
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.ByName(platform == "all" ? "c64" : platform)!));
             Assert.Empty(result.Warnings);
             return result;
         }

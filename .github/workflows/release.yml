@@ -1,6 +1,6 @@
 # The release downloads (roadmap: release package, release follow-up). On a pushed tag v*: the whole suite on
 # Linux and the tests that touch the machine on Windows and macOS, a self-contained, trimmed single file for each
-# machine zipped with lib/, the Grousy skills (skills/grousy/, skills/grousy-emulators/), README.md and LICENSE, each zip
+# machine zipped with lib/, platforms/, labels/ and plugins/, the Grousy skills (skills/grousy/, skills/grousy-emulators/), README.md and LICENSE, each zip
 # unpacked and tried on its own machine, the VS Code extension's .vsix, then a draft release with the zips and the .vsix. Nothing is published: the
 # developer reads the draft and publishes it. Run by hand (workflow_dispatch), it makes the zips (as the
 # run's artifacts) without a release, to try it before tagging.
@@ -92,7 +92,7 @@ jobs:
         run: cd dist && zip -qr "${{ steps.version.outputs.name }}.zip" "${{ steps.version.outputs.name }}"
 
       # The download as a user gets it: unpacked into a new folder, and an example built for the four platforms
-      # from the example's own folder, so lib/ must be found next to the executable.
+      # from the example's own folder, so lib/ and platforms/ must be found next to the executable.
       - name: Unzip (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

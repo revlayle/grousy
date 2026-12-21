@@ -12,8 +12,8 @@ namespace Grousy.Compiler;
 public static partial class GrousyCompiler
 {
     /// <summary>Allocation, code generation and layout, for a program whose checks found no error.</summary>
-    private static CompileResult Build(CheckedProgram program, Platform platform, string? sourcePath, bool optimize) =>
-        new Builder(program, platform, sourcePath, optimize).Run();
+    private static CompileResult Build(CheckedProgram program, Platform platform, string? sourcePath, bool optimize, LabelFormat labelFormat) =>
+        new Builder(program, platform, sourcePath, optimize, labelFormat).Run();
 
     /// <summary>The assembled program: the variables' plan and the items it was assembled from.</summary>
     private sealed record Assembled(RamPlan Plan, List<AsmItem> Items, AssembledCode Code);
@@ -29,21 +29,26 @@ public static partial class GrousyCompiler
     /// The steps of a build, in order (<see cref="Run"/>). What every step reads (the program, the
     /// platform, the startup code's labels) is set once here; what a step makes is its return value.
     /// </summary>
-    private sealed partial class Builder(CheckedProgram program, Platform platform, string? sourcePath, bool optimize)
+    private sealed partial class Builder(CheckedProgram program, Platform platform, string? sourcePath, bool optimize, LabelFormat labelFormat)
     {
         private readonly CodeGen gen = new(program, platform.InstructionSet, optimize);
         private readonly MemoryLayout layout = program.Layout;
         private readonly bool binary = program.IsBinary;
 
-        private readonly Label start = new("start"), halt = new("halt"), setup = new("setup");
+        private readonly Label start = new("start"), halt = new("halt"), setup = new("setup"), setupValues = new("setup_values");
 
         private OutputBuild? output;
         /// <summary>
         /// What the program's kind of file adds to the build (<see cref="OutputFormat"/>): the platform's, or for a
         /// binary without main the plain one, with no startup code of its own.
         /// </summary>
-        private OutputBuild Output => output ??= (binary ? platform.Format.Plain : platform.Format)
-            .Begin(new OutputBuild.Inputs(program, platform, binary ? platform.Format.Plain : platform.Format, gen.LabelOf, start));
+        private OutputBuild Output => output ??= (binary ? PlainFormat : Format).Begin(new OutputBuild.Inputs(program, platform, binary ? PlainFormat : Format, gen.LabelOf, start, f => gen.FunctionItems[f]));
+
+        private OutputFormat? format, plainFormat;
+        /// <summary>The program file's writer and the plain files' (overlays, a binary without main), from the plug-ins.</summary>
+        /// A platform without a writer of its own requires a board (question 242 (c)), which the checks found, and each board names its writer.
+        private OutputFormat Format => format ??= PluginLoader.Writer(platform, (layout.Cartridge?.Board.Writer ?? platform.Writer)!);
+        private OutputFormat PlainFormat => plainFormat ??= platform.PlainWriter is { } plain ? PluginLoader.Writer(platform, plain) : Format;
 
         private RegisterUse? use;
         /// <summary>The registers each function changes, made once the code is generated.</summary>
@@ -51,6 +56,7 @@ public static partial class GrousyCompiler
 
         public CompileResult Run()
         {
+            gen.BuildLabel = BuildLabel;
             var functionCode = gen.GenerateFunctions();
             var assembled = AssembleWithRetries(functionCode);
             var binaryTable = binary ? BinaryTable(assembled.Items) : null;
@@ -58,7 +64,7 @@ public static partial class GrousyCompiler
             var file = WriteFile(assembled);
             var (symbols, variables) = SymbolTables();
             // The emulators accept dots inside labels, so names stay as in the listing and cannot clash (util.bump, util_bump).
-            string labels = platform.Labels.Write(symbols, Output.LabelPlaces(file.Banks));
+            var labelFiles = labelFormat.WriteFiles(symbols, Output.LabelPlaces(file.Banks));
             var (entries, apiName, apiModule) = InterfaceModule(binaryTable, assembled, file);
             var overlayFiles = OverlayFiles(assembled.Code);
             var code = assembled.Code;
@@ -69,13 +75,13 @@ public static partial class GrousyCompiler
                 Segments = code.Segments,
                 LoadAddress = file.LoadAddress,
                 Platform = platform,
+                FileExtension = (layout.Cartridge?.Board.FileExtension ?? platform.FileExtension)!,
                 Entry = Output.Entry,
                 HaltAddress = halt.Address,
-                SetsIrqVector = Output.SetsIrqVector,
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),
                 Listing = code.Listing,
                 Symbols = symbols,
-                Labels = labels,
+                Labels = string.Concat(labelFiles.Select(f => f.Text)), LabelFiles = labelFiles, LabelFormat = labelFormat,
                 Report = Report(assembled, file, entries, overlayFiles),
                 Sections = code.Sections,
                 Areas = code.Areas,
@@ -86,8 +92,13 @@ public static partial class GrousyCompiler
                 Instructions = code.Instructions,
                 Variables = variables,
                 DeclaredFunctions = program.Modules.SelectMany(m => m.Scope.Values.OfType<FunctionSymbol>()).Select(f => f.Name).ToHashSet(),
-                TextEncoding = program.TextEncoding,
-                BankWindow = layout.Banks.Count > 0 ? layout.Cartridge?.Board.BankArea : null,
+                Run = new RunFacts
+                {
+                    TextEncoding = program.TextEncoding,
+                    BankWindows = [.. layout.Banks.Values.Select(b => layout.Cartridge!.Board.WindowOf(b).Area)],
+                    SetsIrqVector = Output.SetsIrqVector,
+                    Board = layout.Cartridge?.Board,
+                },
             };
         }
 
@@ -209,19 +220,61 @@ public static partial class GrousyCompiler
             return (items, imageLabels);
         }
 
-        /// <summary>A program's startup code: the platform's first steps and the variables' setup, then <c>jsr main</c> and the halt loop.</summary>
+        /// <summary>
+        /// A program's startup code (spec 12.2, "Startup files"): the startup file's <c>reset</c> first, with what the build adds
+        /// after it (the Apple II's moves), then the compiler's part, <c>build.setup</c> or <c>build.setup_values</c> or both, as
+        /// the file names them: the variables' setup, <c>jsr main</c> and the halt loop. Without a startup file the program starts
+        /// in the compiler's part, with <c>cld</c>.
+        /// </summary>
         private List<AsmItem> Startup(RamPlan plan)
         {
             var title = platform.HeaderName is { } header ? $"{header} and startup code" : "startup code";
             List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: title), new DataBytes(platform.Header), new LabelDef(start), new Comment("startup")];
-            items.AddRange(Output.BeforeStartup());
-            items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, Output.Prelude(), Output.RamCleared));
-            items.Add(new Instr(Jsr, Absolute, new LabelOperand(gen.LabelOf(program.Main))));
-            items.Add(new LabelDef(halt));
-            items.Add(new Instr(Jmp, Absolute, new LabelOperand(halt)));
-            items.AddRange(Output.AfterHalt());
+            if (program.Reset is not { } reset)
+            {
+                items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf));
+                CallMain(items, first: true);
+                return items;
+            }
+            items.AddRange(gen.FunctionItems[reset]);
+            items.AddRange(Output.AfterReset());
+            bool values = program.BuildNamesUsed.Contains("setup_values"), full = program.BuildNamesUsed.Contains("setup") || !values;
+            if (full)
+            {
+                items.Add(new Comment("the compiler's part: the variables, then main"));
+                items.Add(new LabelDef(setup));
+                items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, cld: false));
+                CallMain(items, first: true);
+            }
+            if (values)
+            {
+                items.Add(new Comment("the compiler's part after a startup that cleared RAM: the initial values, then main"));
+                items.Add(new LabelDef(setupValues));
+                items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, ramCleared: true, cld: false));
+                CallMain(items, first: !full);
+            }
             return items;
         }
+
+        /// <summary><c>jsr main</c>, then the halt loop: the first time it is placed, else a jump to it.</summary>
+        private void CallMain(List<AsmItem> items, bool first)
+        {
+            items.Add(new Instr(Jsr, Absolute, new LabelOperand(gen.LabelOf(program.Main))));
+            if (first) items.Add(new LabelDef(halt));
+            items.Add(new Instr(Jmp, Absolute, new LabelOperand(halt)));
+        }
+
+        /// <summary>
+        /// The label a <c>build</c> name stands for (spec 12.2): <c>build.start</c> is the startup's first byte, <c>build.move_areas</c>
+        /// the build's routine.
+        /// </summary>
+        private Label BuildLabel(string name, SourcePos pos) => name switch
+        {
+            "start" => start,
+            "setup" => setup,
+            "setup_values" => setupValues,
+            _ => Output.MoveAreas ?? throw new CompileError(pos, $"'build.move_areas' has no value: a {platform.Title} build moves no areas into place.", "Remove the call", "E0916"),
+        };
 
         /// <summary>
         /// A binary starts with its jump table: setup, then the exports in the order they were listed,
@@ -243,7 +296,7 @@ public static partial class GrousyCompiler
             }
             items.Add(new SectionStart("setup"));
             items.Add(new LabelDef(setup));
-            items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf, []));
+            items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf));
             items.Add(new Instr(Rts));
             return items;
         }
@@ -431,7 +484,7 @@ public static partial class GrousyCompiler
                 var overlayImage = new byte[segments.Max(s => s.Address + s.Bytes.Length) - first];
                 foreach (var (address, bytes) in segments) bytes.CopyTo(overlayImage, address - first);
                 overlayFiles.Add(new OverlayFile(module.Name, module.OverlayArea!, first, overlayImage,
-                    platform.Format.Plain.FileOf(first, overlayImage, [(first, overlayImage)], null)));
+                    PlainFormat.FileOf(first, overlayImage, [(first, overlayImage)], null)));
             }
             return overlayFiles;
         }

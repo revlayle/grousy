@@ -15,12 +15,12 @@ public sealed partial class LspServerTests : IDisposable
 {
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("grousy-lsp-");
     private readonly List<JsonObject> _sent = [];
-    private readonly LanguageServer _server;
+    private LanguageServer _server;
     private int _id;
 
     public LspServerTests()
     {
-        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory);
+        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog);
         Request("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = -1 } });
         Notify("initialized", []);
     }
@@ -76,7 +76,7 @@ public sealed partial class LspServerTests : IDisposable
     [Fact]
     public void A_check_waits_for_the_pause_after_the_last_change()
     {
-        var server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory);
+        var server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog);
         server.Handle(Message("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = 50 } }, 1));
         string path = Write("timed.grousy", Counter.Replace("add(3)", "add(300)"));
         server.Handle(Message("textDocument/didOpen", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Lsp.UriOf(path), ["text"] = File.ReadAllText(path) } }));
@@ -506,7 +506,7 @@ public sealed partial class LspServerTests : IDisposable
             toServer.Write(body);
         }
         toServer.Flush();
-        Assert.Equal(0, LanguageServer.Run(serverIn, fromServer, GrousyCompiler.DefaultLibraryDirectory));
+        Assert.Equal(0, LanguageServer.Run(serverIn, fromServer, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog));
 
         fromServer.Position = 0;
         var rpc = new JsonRpc(fromServer, Stream.Null);
@@ -531,7 +531,7 @@ public sealed partial class LspServerTests : IDisposable
         }
         input.Position = 0;
         using var output = new MemoryStream();
-        Assert.Equal(0, LanguageServer.Run(input, output, GrousyCompiler.DefaultLibraryDirectory));
+        Assert.Equal(0, LanguageServer.Run(input, output, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog));
 
         output.Position = 0;
         var rpc = new JsonRpc(output, Stream.Null);
@@ -552,6 +552,106 @@ public sealed partial class LspServerTests : IDisposable
         string path = Path.Combine(_dir.FullName, name);
         File.WriteAllText(path, text);
         return path;
+    }
+
+    /// <summary>
+    /// A module in a platform package's folder (one with a platform.json) is checked against that folder's files, for that
+    /// package's platform (decision 2026-12-15, "the library leaves src/"): a package being developed in a project folder,
+    /// or this repository's platforms/.
+    /// </summary>
+    [Fact]
+    public void A_module_in_a_package_folder_is_checked_against_that_folders_modules()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
+        Write("vic20/platform.json", """
+            { "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] }, "encoding": "petscii",
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice" }
+            """);
+        Write("vic20/screen.grousy", "const BASE = $1E00\n");
+        string uri = Open("vic20/vic.grousy", "import screen\nconst TOP = screen.BASE\n");
+        Assert.Empty(Diagnostics(uri));
+        // Checked for the package's platform: the C64's module is another platform's.
+        Change(uri, "import screen\nimport c64\nconst TOP = screen.BASE\n");
+        var d = Assert.Single(Diagnostics(uri));
+        Assert.Equal("'c64' is a module for the c64 platform; this program is compiled for vic20. Remove the import, or use a module for vic20", (string)d["message"]!);
+    }
+
+    /// <summary>A board's module is checked in a build for its board, as install checks it: here in a copy of the NES's package.</summary>
+    [Fact]
+    public void A_boards_module_in_a_package_folder_is_checked_in_a_build_for_its_board()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes2"));
+        foreach (var file in Directory.GetFiles(Targets.Nes.Folder, "*.grousy")) File.Copy(file, Path.Combine(_dir.FullName, "nes2", Path.GetFileName(file)));
+        File.Copy(Targets.Nes.Plugin!.Name, Path.Combine(_dir.FullName, "nes2", Path.GetFileName(Targets.Nes.Plugin.Name)));
+        Write("nes2/platform.json", File.ReadAllText(Path.Combine(Targets.Nes.Folder, "platform.json")).Replace("\"name\": \"nes\"", "\"name\": \"nes2\""));
+        foreach (string module in new[] { "mmc1", "uxrom", "nes", "bcd" })
+            Assert.Empty(Diagnostics(Open($"nes2/{module}.grousy", File.ReadAllText(Path.Combine(Targets.Nes.Folder, module + ".grousy")))));
+    }
+
+    /// <summary>
+    /// A package's startup file is no module (spec 12.2, "Startup files"): open in the editor, it is checked in a build
+    /// that uses it, where its build names have values, not as an import.
+    /// </summary>
+    [Fact]
+    public void A_packages_startup_file_is_checked_as_the_startup_of_a_build()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
+        Write("vic20/platform.json", """
+            { "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] }, "encoding": "petscii",
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice", "startup": "startup.grousy" }
+            """);
+        string uri = Open("vic20/startup.grousy", "asm fn reset() {\n    cld\n    jmp build.setup\n}\n");
+        Assert.Empty(Diagnostics(uri));
+        Change(uri, "asm fn reset() {\n    cld\n    jmp build.begin\n}\n");
+        var d = Assert.Single(Diagnostics(uri));
+        Assert.StartsWith("'build.begin' is not a build name", (string)d["message"]!);
+    }
+
+    /// <summary>
+    /// The server reads the installed platforms again when their folder changes (spec 13, "Platform packages": "the
+    /// server reads it at start and when the folders change"): a package installed while it runs can be chosen, its
+    /// modules found, and the editor's menu gets the new list of targets; uninstalled, it goes again.
+    /// </summary>
+    [Fact]
+    public void The_server_reads_the_installed_platforms_again_when_they_change()
+    {
+        string home = Path.Combine(_dir.FullName, "home");
+        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, PlatformCatalog.Installed(home), home);
+        Request("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = -1 } });
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "src"));
+        string uri = Open("src/hello.grousy", "import vic\nvar at: u16\nfn main() { at = vic.SCREEN }\n");
+        Notify("grousy/setTarget", new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["target"] = "vic20" });
+        Assert.NotEmpty(Diagnostics(uri));     // no vic20 yet: checked for the C64, which has no module vic
+        Assert.Equal("c64", (string)Status(uri)["target"]!);
+
+        string package = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20")).FullName;
+        Write("vic20/platform.json", """
+            { "name": "vic20", "version": "1.0.0", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
+              "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] }, "encoding": "petscii",
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice" }
+            """);
+        Write("vic20/vic.grousy", "//! The VIC-20's screen.\n/// The screen's address.\nconst SCREEN = $1E00\n");
+        Assert.Equal(0, Tools.Cli.Run(["platform", "install", package], new StringWriter(), new StringWriter(), home));
+
+        _server.RunPendingChecks();
+        Assert.Empty(Diagnostics(uri));
+        Assert.Equal("vic20", (string)Status(uri)["target"]!);
+        Assert.Contains("vic20", TargetsSent()[^1]);
+
+        Assert.Equal(0, Tools.Cli.Run(["platform", "uninstall", "vic20"], new StringWriter(), new StringWriter(), home));
+        _server.RunPendingChecks();
+        Assert.NotEmpty(Diagnostics(uri));
+        Assert.Equal(["c64", "atari", "apple2", "nes"], TargetsSent()[^1]);
+    }
+
+    /// <summary>The lists of targets the server sent (<c>grousy/targets</c>), oldest first.</summary>
+    private List<List<string>> TargetsSent()
+    {
+        lock (_sent)
+            return _sent.Where(m => (string?)m["method"] == "grousy/targets")
+                .Select(m => m["params"]!["targets"]!.AsArray().Select(t => (string)t!).ToList()).ToList();
     }
 
     private string Open(string name, string text)

@@ -8,18 +8,18 @@ namespace Grousy.Compiler.Tests;
 public class Apple2Tests
 {
     private static CompileResult Compile(string source, string? build = null) =>
-        GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2, Build = TestTarget.Build(source, Platform.Apple2, build) });
+        GrousyCompiler.Compile(source, new() { Platform = Targets.Apple2, Build = TestTarget.Build(source, Targets.Apple2, build) });
 
-    private static Run RunApple2(string source, string? build = null) => Run.Program(source, platform: Platform.Apple2, build: build);
+    private static Run RunApple2(string source, string? build = null) => Run.Program(source, platform: Targets.Apple2, build: build);
 
     [Fact]
     public void The_memory_map_is_the_specs()
     {
-        var layout = MemoryLayout.Default(Platform.Apple2);
+        var layout = MemoryLayout.Default(Targets.Apple2);
         Assert.Equal([new AddressRange(0x2000, 0xBEFF)], layout.Program);
         Assert.Equal([new AddressRange(0x50, 0xFF), new AddressRange(0x00, 0x1F)], layout.ZeroPage);
-        Assert.Same(CharEncoding.Apple2, Platform.Apple2.DefaultEncoding);
-        Assert.Same(Platform.Apple2, Platform.ByName("apple2"));
+        Assert.Same(CharEncoding.Apple2, Targets.Apple2.DefaultEncoding);
+        Assert.Same(Targets.Apple2, Targets.ByName("apple2"));
     }
 
     [Fact]
@@ -131,13 +131,11 @@ public class Apple2Tests
         Assert.Equal(order.Order(), order);
         int quit = r.Ram.Bytes[0x3F2] | r.Ram.Bytes[0x3F3] << 8;
         Assert.Equal(r.Ram.Bytes[0x3F3] ^ 0xA5, r.Ram.Bytes[0x3F4]);
-        // The routine: MLI CLOSE (all files), the power-up byte made invalid, MLI QUIT.
-        Assert.Equal([0x20, 0x00, 0xBF, 0xCC], r.Ram.Bytes[quit..(quit + 4)]);
-        int close = r.Ram.Bytes[quit + 4] | r.Ram.Bytes[quit + 5] << 8;
-        Assert.Equal([1, 0], r.Ram.Bytes[close..(close + 2)]);
-        Assert.Equal([0xEE, 0xF4, 0x03, 0x20, 0x00, 0xBF, 0x65], r.Ram.Bytes[(quit + 6)..(quit + 13)]);
-        int parameters = r.Ram.Bytes[quit + 13] | r.Ram.Bytes[quit + 14] << 8;
-        Assert.Equal([4, 0, 0, 0, 0, 0, 0], r.Ram.Bytes[parameters..(parameters + 7)]);
+        // The routine is the library's apple2.exit (the startup file's, spec 12.2): MLI CLOSE (all files), the power-up byte made invalid, MLI QUIT.
+        Assert.Equal(r.Address("apple2.exit"), quit);
+        // The startup file calls build.move_areas first, and ends with a jmp to the compiler's part.
+        Assert.Contains("jsr build.move_areas", listing);
+        Assert.Contains("jmp setup", listing);
     }
 
     [Fact]
@@ -170,7 +168,7 @@ public class Apple2Tests
     [InlineData(0xCFFF)]   // slot ROMs off
     public void Soft_switches_and_io_are_volatile(int address)
     {
-        var r = Run.Program($"var v: u8 @ ${address:X4}\nfn main() {{\n    v = 1\n    v = 2\n}}\n", platform: Platform.Apple2,
+        var r = Run.Program($"var v: u8 @ ${address:X4}\nfn main() {{\n    v = 1\n    v = 2\n}}\n", platform: Targets.Apple2,
             watch: _ => [address]);
         Assert.Equal([1, 2], r.Log!.Writes(address));
     }
@@ -183,7 +181,7 @@ public class Apple2Tests
     public void Memory_that_changes_only_inside_a_call_is_not_volatile(int address, bool isVolatile)
     {
         // A volatile variable is read again after it is written.
-        var r = Run.Program($"var v: u8 @ ${address:X4}\nvar n: u8\nfn main() {{\n    v = 1\n    n = v\n}}\n", platform: Platform.Apple2,
+        var r = Run.Program($"var v: u8 @ ${address:X4}\nvar n: u8\nfn main() {{\n    v = 1\n    n = v\n}}\n", platform: Targets.Apple2,
             watch: _ => [address]);
         Assert.Equal(isVolatile ? 1 : 0, r.Log!.Reads(address));
     }
@@ -309,7 +307,7 @@ public class Apple2Tests
                 }
             }
             """));
-        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$203B in the system file. Start the first program area at $2000, or leave $2000-$203B out of the program areas");
+        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$2030 in the system file. Start the first program area at $2000, or leave $2000-$2030 out of the program areas");
     }
 
     [Fact]
@@ -333,7 +331,7 @@ public class Apple2Tests
             }
             """));
         // The build's memory map placed the areas, so the error points at it (review M26, suggestion 6).
-        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEE0 first). Start the first program area at $2000, or place the areas further from $2000-$85E0");
+        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEFD first). Start the first program area at $2000, or place the areas further from $2000-$85FD");
     }
 
     [Fact]
@@ -372,9 +370,9 @@ public class Apple2Tests
             // AppleWin's symbol tables: "ADDRESS NAME", ';' for comments (question 138).
             var labels = File.ReadAllLines(Path.ChangeExtension(path, ".sym"));
             Assert.StartsWith(";", labels[0]);
-            var main = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Apple2 }).Symbols["main"];
+            var main = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Targets.Apple2 }).Symbols["main"];
             Assert.Contains($"{main:X4} main", labels);
-            Assert.All(labels[1..], l => Assert.Matches(@"^[0-9A-F]{4} [a-z_.0-9]+$", l));
+            Assert.All(labels[1..], l => Assert.Matches(@"^[0-9A-F]{4} [A-Za-z_.0-9]+$", l));
             Assert.True(File.Exists(Path.ChangeExtension(path, ".lst")));
         }
         finally { dir.Delete(recursive: true); }
@@ -391,8 +389,8 @@ public class Apple2Tests
             File.WriteAllText(main, "import level1 @ lv\nfn main() { level1.start() }\n");
             var r = GrousyCompiler.Compile(File.ReadAllText(main), new()
             {
-                Platform = Platform.Apple2, SourcePath = main,
-                Build = TestTarget.Build("", Platform.Apple2, """{ "memory": { "overlays": { "lv": "$6000..=$6FFF" } } }""", main),
+                Platform = Targets.Apple2, SourcePath = main,
+                Build = TestTarget.Build("", Targets.Apple2, """{ "memory": { "overlays": { "lv": "$6000..=$6FFF" } } }""", main),
             });
             var overlay = Assert.Single(r.Overlays);
             Assert.Equal(overlay.Image, overlay.File);
@@ -402,7 +400,7 @@ public class Apple2Tests
                 var count: u8
                 fn add(n: u8 using A) { count += n }
                 export add
-                """, new() { Platform = Platform.Apple2, SourcePath = Path.Combine(dir.FullName, "counter.grousy"), Build = TestTarget.Build("", Platform.Apple2, """{ "memory": { "program": [ "$9000..=$90FF" ] } }""") });
+                """, new() { Platform = Targets.Apple2, SourcePath = Path.Combine(dir.FullName, "counter.grousy"), Build = TestTarget.Build("", Targets.Apple2, """{ "memory": { "program": [ "$9000..=$90FF" ] } }""") });
             Assert.Equal(binary.Image, binary.File);
             Assert.Equal(0x9000, binary.LoadAddress);
             Assert.Contains("counter.bin", binary.ApiModule);

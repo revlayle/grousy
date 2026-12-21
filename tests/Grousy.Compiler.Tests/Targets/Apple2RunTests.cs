@@ -15,7 +15,7 @@ public class Apple2RunTests
         """;
 
     private static RunResult RunApple2(string source, string? build = null) =>
-        Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Platform.Apple2, Build = TestTarget.Build(source, Platform.Apple2, build) }));
+        Runner.Run(GrousyCompiler.Compile(source, new() { Platform = Targets.Apple2, Build = TestTarget.Build(source, Targets.Apple2, build) }));
 
     [Fact]
     public void Cout_prints_at_the_cursor_and_the_screen_rows_are_in_the_apple_iis_order()
@@ -154,7 +154,7 @@ public class Apple2RunTests
         (ram.Bytes[0x0304], ram.Bytes[0x0305], ram.Bytes[0x0306]) = (0xCC, 0x20, 0x03);   // CLOSE, parameters at $0320
         (ram.Bytes[0x0320], ram.Bytes[0x0321]) = (1, 0);
         var cpu = new Cpu6502(ram) { SP = 0xFE };
-        Assert.Null(Machine.For(Platform.Apple2).Call(0xBF00, cpu, ram, new System.Text.StringBuilder()));
+        Assert.Null(Machine.For(Targets.Apple2).Call(0xBF00, cpu, ram, new System.Text.StringBuilder()));
         // It returns after the command and the parameters' address: rts goes to $0306 + 1.
         Assert.Equal((0x06, 0x03), (ram.Bytes[0x01FF], ram.Bytes[0x0100]));
     }

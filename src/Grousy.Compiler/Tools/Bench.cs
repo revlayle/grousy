@@ -75,15 +75,16 @@ internal sealed record BenchResult(
 internal static class Bench
 {
     /// <param name="maxErrors">Stop compiling after this many errors (<c>--max-errors</c>); null for no limit.</param>
-    /// <param name="platform">The target (<c>--target</c>); the C64 if null.</param>
-    public static BenchResult Measure(BenchVariant variant, string? function, IReadOnlyList<string> dumps, RunOptions? options = null, int? maxErrors = null, Platform? platform = null)
+    /// <param name="platform">The target (<c>--target</c>); the C64 if null. A variant's build gives its own, with its variants.</param>
+    /// <param name="platforms">The platforms <paramref name="platform"/> is one of; the built-in ones if null.</param>
+    public static BenchResult Measure(BenchVariant variant, string? function, IReadOnlyList<string> dumps, RunOptions? options = null, int? maxErrors = null, Platform? platform = null, PlatformCatalog? platforms = null)
     {
         string measured = function ?? "main";
         CompileResult program;
         try
         {
             // No warnings: compared snippets often leave values unused on purpose (spec 13).
-            program = GrousyCompiler.Compile(variant.Source, new() { Platform = platform, Build = variant.Build, SourcePath = variant.Path, MaxErrors = maxErrors, Warnings = WarningMode.Off });
+            program = GrousyCompiler.Compile(variant.Source, new() { Platform = variant.Build?.Platform ?? platform, Platforms = variant.Build?.Platforms ?? platforms, Build = variant.Build, SourcePath = variant.Path, MaxErrors = maxErrors, Warnings = WarningMode.Off });
         }
         catch (CompileError e)
         {

@@ -36,7 +36,7 @@ public partial class ValidationTests
         {
             // Its own main file, which has the memory block (src/nes/main.grousy).
             string path = Path.Combine(FindExample("smashy-smashy"), "src", "nes", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.ByName("nes")!));
+            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.ByName("nes")!));
         });
 
         private static CompileResult CompileSmashyForTheNes() => SmashyForTheNes.Value;
@@ -596,7 +596,7 @@ public partial class ValidationTests
                 }
                 """;
             string path = Path.Combine(dir, "src", "decimals.grousy");
-            var platform = Platform.ByName(machine)!;
+            var platform = Targets.ByName(machine)!;
             var result = GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = path, Build = TestTarget.Build("", platform, SmashyBuild(machine), path) });
             int doneAt = result.Symbols["done"], calls = 0;
             var wrong = new List<string>();

@@ -1,0 +1,44 @@
+//! The Apple II's startup file (spec 12.2, "Startup files"): ProDOS loads the system file at $2000 and starts it
+//! there. The areas that belong elsewhere are moved into place first; then 40-column text, page 1, the whole window
+//! and the ROM's hooks, and reset closes the files and quits. The program sets the prefix itself (io.set_prefix).
+
+import apple2
+
+/// The output hook's high byte (CSWH): $C3 while the 80-column firmware prints.
+const CSWH = $37
+/// The reset vector (SOFTEV); the power-up byte (PWREDUP) after it must be its high byte EOR $A5.
+const SOFTEV = $03F2
+/// The power-up byte (PWREDUP).
+const PWREDUP = $03F4
+// The ROM's routines: print a character, normal text, the text window, text page 1, the keyboard and screen hooks, and clear the screen.
+private const COUT = $FDED
+private const SETNORM = $FE84
+private const INIT = $FB2F
+private const SETVID = $FE93
+private const SETKBD = $FE89
+private const HOME = $FC58
+
+/// Where ProDOS starts the file. It runs from the file at $2000 until its jmp to build.setup, before the code is in
+/// its place, so it uses only relative branches and the ROM.
+asm fn reset() {
+    cld
+    jsr build.move_areas
+    lda CSWH                        // the 80-column firmware, when it prints, is turned off with Ctrl-U
+    cmp #$C3
+    bne .text40
+    lda #$95
+    jsr COUT
+.text40:
+    jsr SETNORM
+    jsr INIT
+    jsr SETVID
+    jsr SETKBD
+    jsr HOME
+    lda #apple2.exit.lo             // reset closes the files and quits
+    sta SOFTEV
+    lda #apple2.exit.hi
+    sta SOFTEV+1
+    eor #$A5
+    sta PWREDUP
+    jmp build.setup
+}

@@ -33,10 +33,18 @@ public sealed class LanguageServer
 
     /// <param name="send">Takes each message the server sends.</param>
     /// <param name="libraryDirectory">The standard library's folder.</param>
-    internal LanguageServer(Action<JsonObject> send, string libraryDirectory)
+    /// <param name="platforms">The platforms installed (spec 13, "Platform packages").</param>
+    /// <param name="userFolder">
+    /// The user's folder whose installed packages <paramref name="platforms"/> holds, read again before a check when they
+    /// change (spec 13); null: the platforms stay.
+    /// </param>
+    internal LanguageServer(Action<JsonObject> send, string libraryDirectory, PlatformCatalog platforms, string? userFolder = null)
     {
         _send = send;
-        _workspace = new(libraryDirectory) { ProjectRead = ProjectRead };
+        _platforms = platforms;
+        _userFolder = userFolder;
+        if (userFolder is not null) _installed = PlatformCatalog.InstalledStamp(userFolder);
+        _workspace = new(libraryDirectory, platforms) { ProjectRead = ProjectRead };
     }
 
     /// <summary>Takes each message the server sends.</summary>
@@ -46,6 +54,10 @@ public sealed class LanguageServer
 
     private readonly object _gate = new();
     private readonly Workspace _workspace;
+    private PlatformCatalog _platforms;
+    private readonly string? _userFolder;
+    /// <summary>The installed packages' folder as <see cref="_platforms"/> was read from it (<see cref="PlatformCatalog.InstalledStamp"/>).</summary>
+    private string? _installed;
     private readonly HashSet<string> _pending = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     /// <summary>For each program and target, the files it last reported errors or warnings in, to clear them when they are gone.</summary>
     private readonly Dictionary<string, HashSet<string>> _reported = new(Paths);
@@ -59,11 +71,24 @@ public sealed class LanguageServer
     /// <summary><c>exit</c> came: the server stops reading.</summary>
     internal bool Exited { get; private set; }
 
-    /// <summary>Reads messages from <paramref name="rpc"/> until <c>exit</c> or the end of the input.</summary>
-    public static int Run(Stream input, Stream output, string libraryDirectory)
+    /// <summary>
+    /// Reads messages from <paramref name="input"/> until <c>exit</c> or the end of the input. With a
+    /// <paramref name="userFolder"/>, a change in it checks the open files again, which reads the installed packages again.
+    /// </summary>
+    public static int Run(Stream input, Stream output, string libraryDirectory, PlatformCatalog platforms, string? userFolder = null)
     {
         var rpc = new JsonRpc(input, output);
-        var server = new LanguageServer(rpc.Write, libraryDirectory);
+        var server = new LanguageServer(rpc.Write, libraryDirectory, platforms, userFolder);
+        using var watcher = userFolder is not null && Directory.Exists(userFolder)
+            ? new FileSystemWatcher(userFolder) { IncludeSubdirectories = true, EnableRaisingEvents = true } : null;
+        if (watcher is not null)
+        {
+            FileSystemEventHandler changed = (_, _) => server.CheckOpenFiles();
+            watcher.Changed += changed;
+            watcher.Created += changed;
+            watcher.Deleted += changed;
+            watcher.Renamed += (_, _) => server.CheckOpenFiles();
+        }
         while (!server.Exited)
         {
             JsonObject? message;
@@ -103,11 +128,37 @@ public sealed class LanguageServer
         }
     }
 
+    /// <summary>Checks every open file again, after the usual pause.</summary>
+    private void CheckOpenFiles()
+    {
+        lock (_gate)
+            foreach (var d in _workspace.OpenDocuments) Changed(d.Path);
+    }
+
+    /// <summary>
+    /// Reads the installed platforms again when their folder changed (spec 13), tells the editor the new list of targets
+    /// (<c>grousy/targets</c>, for the status-bar menu), and checks every open file again.
+    /// </summary>
+    private void ReadPlatformsIfChanged()
+    {
+        if (_userFolder is null) return;
+        string installed = PlatformCatalog.InstalledStamp(_userFolder);
+        if (installed == _installed) return;
+        _installed = installed;
+        _platforms = PlatformCatalog.Installed(_userFolder);
+        _workspace.UsePlatforms(_platforms);
+        _send(Notification("grousy/targets", new JsonObject { ["targets"] = Targets() }));
+        foreach (var d in _workspace.OpenDocuments) _pending.Add(d.Path);
+    }
+
+    private JsonArray Targets() => [.. _platforms.All.Select(t => (JsonNode)t.Name)];
+
     /// <summary>Runs the checks that changes asked for, now.</summary>
     internal void RunPendingChecks()
     {
         lock (_gate)
         {
+            ReadPlatformsIfChanged();
             var paths = _pending.ToList();
             _pending.Clear();
             var programs = new List<ProgramRef>();
@@ -227,7 +278,7 @@ public sealed class LanguageServer
                 ["signatureHelpProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("(", ",") },
                 ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
                 ["documentSymbolProvider"] = true,
-                ["experimental"] = new JsonObject { ["targets"] = new JsonArray([.. Platform.All.Select(t => (JsonNode)t.Name)]) },
+                ["experimental"] = new JsonObject { ["targets"] = Targets() },
             },
             ["serverInfo"] = new JsonObject { ["name"] = "grousy", ["version"] = Tools.Cli.Version },
         };
@@ -276,7 +327,7 @@ public sealed class LanguageServer
                     ["target"] = check.Platform.Name,
                     ["build"] = check.Program.Build?.Name,
                     // A file in a platform folder is always checked for that platform: the menu cannot change it.
-                    ["fixed"] = Workspace.PlatformOfFolder(Path.GetDirectoryName(file)!) is not null,
+                    ["fixed"] = _workspace.PlatformOfFolder(Path.GetDirectoryName(file)!) is not null,
                     ["main"] = check.Synthetic ? null : check.Main,
                 }));
         }
@@ -356,7 +407,7 @@ public sealed class LanguageServer
         string hover = found.Hover;
         // A name in a module that platform folders replace: the other platforms that have it (spec 13).
         var others = VersionsOf(found, name, PathOf(p)).Select(v => v.Platform).OfType<Platform>()
-            .Where(v => found.File is null || Workspace.PlatformOfFolder(Path.GetDirectoryName(Workspace.Normalize(found.File))!)?.Name != v.Name)
+            .Where(v => found.File is null || _workspace.PlatformOfFolder(Path.GetDirectoryName(Workspace.Normalize(found.File))!)?.Name != v.Name)
             .Select(v => v.Name).ToList();
         if (others.Count > 0) hover += $"\n\nAlso in: {string.Join(", ", others)}";
         return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = hover } };
@@ -380,10 +431,14 @@ public sealed class LanguageServer
         string text = $"build `{build.Name}`{(build.Description is { } d ? $": {d}" : "")}\n"
             + $"- target: {build.Platform.Name}\n"
             + $"- main: {Relative(build.Main)}\n"
-            + $"- files: {Relative(build.OutputBase)}{build.Platform.FileExtension}\n"
+            + $"- files: {Relative(build.OutputBase)}{BoardOf(build)?.FileExtension ?? build.Platform.FileExtension}\n"
             + $"- warnings: {project.WarningsOf(build) switch { WarningMode.Off => "off", WarningMode.AsErrors => "errors", _ => "report" }}";
         return new JsonObject { ["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = text } };
     }
+
+    /// <summary>The board a build names in its cartridge, or null (its file's extension is the board's when it gives one).</summary>
+    private static Board? BoardOf(Projects.ProjectBuild build) =>
+        build.Memory?.Cartridge is { } line ? build.Platform.Boards.FirstOrDefault(b => b.Name == line.Board) : null;
 
     /// <summary>What the name at the place is, with the name itself.</summary>
     private (Declared Found, string Name)? NamedAt(JsonObject p) =>

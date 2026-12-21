@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The core plug-in (decision 2026-12-14, "file writers are C# plug-ins"): the file writers this codebase provides, released
+    with the compiler in plugins/ next to it and loaded through the published interface as another developer's plug-in is.
+    The compiler does not reference it; Grousy.Compiler.csproj copies its DLL to plugins/.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Grousy.Plugins\Grousy.Plugins.csproj" Private="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

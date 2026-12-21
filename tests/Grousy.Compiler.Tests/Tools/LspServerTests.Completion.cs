@@ -63,7 +63,7 @@ public sealed partial class LspServerTests
     public void The_server_offers_completion_after_a_dot()
     {
         JsonNode? result = null;
-        var server = new LanguageServer(m => { if (m["id"] is not null) result = m["result"]; }, GrousyCompiler.DefaultLibraryDirectory);
+        var server = new LanguageServer(m => { if (m["id"] is not null) result = m["result"]; }, GrousyCompiler.DefaultLibraryDirectory, Targets.Catalog);
         server.Handle(Message("initialize", [], 1));
         Assert.Equal(".", (string)result!["capabilities"]!["completionProvider"]!["triggerCharacters"]![0]!);
     }

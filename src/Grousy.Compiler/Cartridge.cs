@@ -3,77 +3,130 @@ using Grousy.Compiler.Semantics;
 namespace Grousy.Compiler;
 
 /// <summary>
-/// A cartridge board, named by the <c>cartridge</c> line of the memory block (spec 8.4, 12.2): where its
-/// ROM is, which bank area it switches, its options and the library module that selects banks.
+/// A cartridge board, an object in <c>platform.json</c>'s <c>boards</c> (decision 2026-12-15, "boards in platform.json"),
+/// named by a build's <c>cartridge</c> (spec 8.4, 12.2): where its ROM is, which bank area it switches, its RAM, its
+/// options, the library module that selects banks, its file and its rules.
 /// </summary>
 public sealed class Board
 {
     public required string Name { get; init; }
-    /// <summary>The iNES mapper number.</summary>
-    public required int Mapper { get; init; }
-    /// <summary>The ROM the resident program fills, in the order the compiler fills it.</summary>
+    /// <summary>What the board is, in the help and messages.</summary>
+    public string? Title { get; init; }
+    /// <summary>The ROM the resident program fills, in the order the compiler fills it (<c>rom</c>).</summary>
     public required AddressRange[] CodeAreas { get; init; }
-    /// <summary>The window in which one bank at a time is visible, or null for a board without banks.</summary>
-    public AddressRange? BankArea { get; init; }
-    /// <summary>Most banks of <see cref="BankArea"/>'s size the image may have, with the fixed one.</summary>
-    public int MaxBanks { get; init; } = 1;
-    /// <summary>The board has CHR ROM, declared as a <c>chr</c> area; without it, CHR RAM.</summary>
-    public bool ChrRom { get; init; }
-    /// <summary>The library module that selects banks, or null.</summary>
+    /// <summary>
+    /// The windows in which one bank at a time is visible (<c>banks</c>), none for a board without banks. Bank n of a window is
+    /// at n times the window's size in the ROM, whose end is the fixed area.
+    /// </summary>
+    public IReadOnlyList<BoardWindow> BankWindows { get; init; } = [];
+    /// <summary>
+    /// A program that does not fit <see cref="CodeAreas"/> in order is laid out again with adjacent areas joined into one, so
+    /// that a function or table may be larger than one area (<c>joinRom</c>; NROM's $8000-$FFFF, review M27, finding 4).
+    /// </summary>
+    public bool JoinRom { get; init; }
+    /// <summary>The library module that selects banks, a module of the platform's package, or null (<c>module</c>).</summary>
     public string? BankModule { get; init; }
 
-    /// <summary>RAM on the board, for the variables that do not fit in the machine's, or null. The startup code clears it.</summary>
+    /// <summary>RAM on the board, for the variables that do not fit in the machine's, or null (<c>ram</c>). The startup code clears it.</summary>
     public AddressRange? WorkRam { get; init; }
+    /// <summary>The options a build chooses from, by group (<c>options</c>): at most one of each group.</summary>
+    public IReadOnlyList<BoardOptionGroup> Options { get; init; } = [];
+    /// <summary>The last bytes of every bank that the compiler fills (<c>eachBank.last</c>): MMC1's reset stub and the vectors.</summary>
+    public int BankTail { get; init; }
+    /// <summary>The program file's writer for the board, or null for the platform's (<c>file.writer</c>).</summary>
+    public PluginName? Writer { get; init; }
+    /// <summary>The program file's extension for the board, or null for the platform's (<c>file.extension</c>).</summary>
+    public string? FileExtension { get; init; }
+    /// <summary>The writer's settings for the board (<c>file.settings</c>): the iNES mapper number.</summary>
+    public IReadOnlyDictionary<string, int> FileSettings { get; init; } = new Dictionary<string, int>();
+    /// <summary>What the board forbids and requires (<c>rules</c>).</summary>
+    public BoardRules Rules { get; init; } = new();
+    /// <summary>The board's startup file, which replaces the platform's (<c>startup</c>): a file name in the package; null for the platform's.</summary>
+    public string? Startup { get; init; }
+    /// <summary>The file whose bytes end every bank (<c>eachBank.file</c>, spec 12.2): a file name in the package; null for none.</summary>
+    public string? EachBankFile { get; init; }
     /// <summary>
-    /// The board's registers are set one bit at a time, by five writes to a shift register (MMC1). Its state at
-    /// power-on is not known, so every bank ends with a reset stub (<see cref="BankTail"/>); the startup code
-    /// sets the mirroring; and an interrupt between the writes breaks them, so only main selects banks.
+    /// The function of the startup or per-bank file that an interrupt vector the program does not set points to
+    /// (<c>vectors.default</c>), or null for a board without vectors.
     /// </summary>
-    public bool SerialRegisters { get; init; }
-    /// <summary>The last bytes of every bank that the compiler fills: with <see cref="SerialRegisters"/>, the reset stub and the vectors.</summary>
-    public int BankTail => SerialRegisters ? 16 : 0;
-    /// <summary>The part of <see cref="BankArea"/> that modules fill.</summary>
-    public AddressRange? BankRoom => BankArea is { } area ? area with { Last = area.Last - BankTail } : null;
+    public string? VectorDefault { get; init; }
+    /// <summary>The vectors some <c>data</c> must set, which the default never fills (<c>vectors.required</c>): <c>reset</c>, <c>nmi</c>, <c>irq</c>.</summary>
+    public IReadOnlyList<string> RequiredVectors { get; init; } = [];
+    /// <summary>The bank register <c>grousy run</c> models (<c>run</c>); null: none (NROM).</summary>
+    public BankRun? Run { get; init; }
 
-    /// <summary>The options of the NES boards: the mirroring, one of the two, required.</summary>
-    public static readonly string[] Mirroring = ["vertical", "horizontal"];
-
-    /// <summary>NROM (mapper 0): 16 or 32 KB of PRG ROM, filled from $C000 so that a program of up to 16 KB is NROM-128, and 8 KB of CHR ROM.</summary>
-    public static readonly Board Nrom = new()
-    {
-        Name = "nrom",
-        Mapper = 0,
-        CodeAreas = [new(0xC000, 0xFFFF), new(0x8000, 0xBFFF)],
-        ChrRom = true,
-    };
-
-    /// <summary>UxROM (mapper 2): 16 KB banks at $8000-$BFFF, the last bank fixed at $C000-$FFFF; CHR RAM.</summary>
-    public static readonly Board Uxrom = new()
-    {
-        Name = "uxrom",
-        Mapper = 2,
-        CodeAreas = [new(0xC000, 0xFFFF)],
-        BankArea = new(0x8000, 0xBFFF),
-        MaxBanks = 16,
-        BankModule = "nes/uxrom",
-    };
-
-    /// <summary>
-    /// MMC1 (mapper 1), SNROM-like: UxROM's banks, 8 KB of PRG RAM at $6000-$7FFF and 8 KB of CHR RAM. The
-    /// startup code sets it up once; only the bank changes after that.
-    /// </summary>
-    public static readonly Board Mmc1 = new()
-    {
-        Name = "mmc1",
-        Mapper = 1,
-        CodeAreas = [new(0xC000, 0xFFFF)],
-        BankArea = new(0x8000, 0xBFFF),
-        MaxBanks = 16,
-        BankModule = "nes/mmc1",
-        WorkRam = new(0x6000, 0x7FFF),
-        SerialRegisters = true,
-    };
+    /// <summary>The part of a window that modules fill: all but the end the per-bank file fills (<see cref="BankTail"/>).</summary>
+    public AddressRange BankRoom(BoardWindow window) => window.Area with { Last = window.Area.Last - BankTail };
+    /// <summary>The window that a bank area of the build's map (<see cref="BankRoom"/>) is in.</summary>
+    public BoardWindow WindowOf(AddressRange area) => BankWindows.Single(w => w.Area.First == area.First);
+    /// <summary>All of the board's ROM the CPU can see: the areas the resident program fills, and the bank windows.</summary>
+    public IEnumerable<AddressRange> RomAreas => CodeAreas.Concat(BankWindows.Select(w => w.Area));
+    /// <summary>The size the image's banks are counted in: the largest window's, or without banks the first ROM area's.</summary>
+    public int BankSize => BankWindows.Select(w => w.Area.Size).DefaultIfEmpty(CodeAreas[0].Size).Max();
+    /// <summary>The size of the ROM areas the resident program fills, which an image with banks ends with.</summary>
+    public int FixedSize => CodeAreas.Sum(a => a.Size);
+    /// <summary>How many banks of <paramref name="size"/> bytes the fixed area takes, at the ROM's end.</summary>
+    public int FixedBanks(int size) => (FixedSize + size - 1) / size;
+    /// <summary>The banks of <see cref="BankSize"/> an image needs for modules in <paramref name="used"/> (a window, a bank in it) and the fixed area.</summary>
+    public int BanksNeeded(IEnumerable<(BoardWindow Window, int Bank)> used) =>
+        (used.Select(u => (u.Bank + 1) * u.Window.Area.Size).DefaultIfEmpty(0).Max() + BankSize - 1) / BankSize + FixedBanks(BankSize);
+    /// <summary>Every option of every group, in order.</summary>
+    public IEnumerable<BoardOption> AllOptions => Options.SelectMany(g => g.Options);
 }
 
-/// <summary>The board a build is for and its options, from the <c>cartridge</c> line.</summary>
-internal sealed record Cartridge(Board Board, bool VerticalMirroring);
+/// <summary>A bank window (<c>banks</c>): its addresses, whose size is a bank's, and the most banks of that size an image may have, the fixed area's included.</summary>
+public sealed record BoardWindow(AddressRange Area, int Max);
+
+/// <summary>A group of a board's options (<c>options</c>' member): a build names at most one; with <see cref="Required"/>, exactly one.</summary>
+public sealed record BoardOptionGroup(string Name, IReadOnlyList<BoardOption> Options, bool Required);
+
+/// <summary>
+/// One of a board's options: the writer's settings it gives (the iNES mirroring bit), and the module parameters it sets
+/// (from a module of the package, a startup file's among them, to its parameters).
+/// </summary>
+public sealed record BoardOption(string Name, string Group, IReadOnlyDictionary<string, int> Settings)
+{
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, VariantParameter>> Parameters { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, VariantParameter>>();
+}
+
+/// <summary>
+/// A board's rules (decision 2026-12-15): data with the reason the message gives. <see cref="Forbid"/> lists map kinds
+/// (<c>chr</c>) and library modules a build for the board may not use.
+/// </summary>
+public sealed record BoardRules
+{
+    public IReadOnlyList<BoardForbid> Forbid { get; init; } = [];
+    /// <summary>A program for the board has <c>main</c>: it cannot be a binary for another program to call (<c>needsMain</c>).</summary>
+    public bool NeedsMain { get; init; }
+    /// <summary>
+    /// Why no interrupt handler may reach the board module's <c>select</c> (<c>selectOnlyInMain</c>, MMC1's: an interrupt
+    /// between its writes breaks them), or null when one may.
+    /// </summary>
+    public string? SelectOnlyInMain { get; init; }
+
+    /// <summary>The rule that forbids importing the library module <paramref name="module"/>, or null.</summary>
+    public BoardForbid? ForbiddenImport(string module) => Forbid.FirstOrDefault(f => f.Import == module);
+
+    /// <summary>The rule that forbids the map kind <paramref name="kind"/>, or null.</summary>
+    public BoardForbid? ForbiddenKind(string kind) => Forbid.FirstOrDefault(f => f.Kind == kind);
+}
+
+/// <summary>A map kind (<see cref="Kind"/>) or an import (<see cref="Import"/>) the board forbids, why, and how to fix it.</summary>
+public sealed record BoardForbid(string? Kind, string? Import, string Reason, string Fix);
+
+/// <summary>The board a build is for and the options it names, from its <c>cartridge</c>.</summary>
+internal sealed record Cartridge(Board Board, IReadOnlyList<BoardOption> Options)
+{
+    /// <summary>The writer's settings: the board's, then its options'.</summary>
+    public IReadOnlyDictionary<string, int> Settings
+    {
+        get
+        {
+            var all = new Dictionary<string, int>(Board.FileSettings);
+            foreach (var option in Options)
+                foreach (var (key, value) in option.Settings) all[key] = value;
+            return all;
+        }
+    }
+}

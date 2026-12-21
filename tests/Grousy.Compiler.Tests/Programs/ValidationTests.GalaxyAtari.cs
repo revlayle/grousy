@@ -22,7 +22,7 @@ public partial class ValidationTests
             // Step 1: no warning, and the front end's aligned memory is where ANTIC can read it: the character sets on a
             // 1 KB boundary, the HUD row and the playfield's 24 rows each inside one 4 KB block, the display list inside
             // one 1 KB block.
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             Assert.Empty(result.Warnings);
             foreach (string set in new[] { "video.set_a", "video.set_b", "video.hud_set" })
                 Assert.Equal(0, result.Symbols[set] % 1024);
@@ -40,7 +40,7 @@ public partial class ValidationTests
             // before the game's first VBI ran dli_body from an unset dli_next and took head_lo[0]/head_hi[0], which
             // update_sets() never writes, as the next vector.
             // Started at every eighth line of the frame, every DLI of the first 12 frames jumps to one of the heads.
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             var heads = new[] { "dli_hud", "dli_fast", "dli_chg", "dli_grad" }
                 .Select(h => result.Symbols["video." + h]).ToHashSet();
             const int JumpThroughVdslst = 0xE7E5;   // AtariChips.Os's jmp (VDSLST)
@@ -77,7 +77,7 @@ public partial class ValidationTests
             // head_hi) is dli_chg when row n has another set than row n - 1, dli_fast otherwise, dli_hud for row 1, dli_grad for rows 3 and 10 on the title (its gradient). The title has every row in set B,
             // so no DLI switches sets. In a game (fire on the title), the GALAXY message's row (9) switches to set B
             // through the DLI at the end of row 8, and back at its own end.
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             AtariChips? chips = null;
             int[]? titleSets = null, titleHeads = null;
             var r = Run.Of(result, maxCycles: 160 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
@@ -121,7 +121,7 @@ public partial class ValidationTests
             // icons: their set B characters hold the same bytes as hud_set's ICON_TIME, ICON_MULT and ICON_LIVES (codes
             // 86, 88 and 90, after the font), and the text after them starts at column 9. Idle input, 20 frames into
             // SCORING.
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             int scoring = result.Symbols["pages.scoring"];
             AtariChips? chips = null;
             long start = -1;
@@ -156,7 +156,7 @@ public partial class ValidationTests
             // and nothing put them back for the next galaxy. A game (fire on the title) whose first galaxy is cleared by
             // setting stars.left to 0 at frame 400; 200 frames into the next galaxy (after its GALAXY message), every
             // playfield row is in set A.
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             AtariChips? chips = null;
             int cleared = 0, next = 0;
             var r = Run.Of(result, maxCycles: 1500 * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
@@ -183,7 +183,7 @@ public partial class ValidationTests
             // Idle input: the title and the two pages, then the demo (from about frame 1,700), with the VBI, the DLIs, VCOUNT and the joystick
             // from AtariChips and the OS's NMI handling from its stub. The frame's timing is the harness's (no ANTIC DMA),
             // so this is the harness's known result, not a real Atari's frame for frame.
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             const int frames = 2400;
             AtariChips? chips = null;
             var r = Run.Of(result, maxCycles: (frames + 10) * (long)AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true,
@@ -211,7 +211,7 @@ public partial class ValidationTests
             // without and with fire (a boost hurls hostiles); the emulator's index check fails the run on a bad index.
             // No slot ever holds two objects on overlapping rows: among the objects the last render() placed (new_page not
             // 0; one the game showed since has its slot and rows from an older render(), as the title's fliers do).
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             byte[] play = [1, 1 | 16, 8, 8 | 16, 2, 2 | 16, 4, 4 | 16];
             byte Joystick(long f) => f < 100 ? (byte)0 : f < 104 ? (byte)16 : play[f / 40 % play.Length];
             AtariChips? chips = null;
@@ -254,7 +254,7 @@ public partial class ValidationTests
         private static void ScoringPageInAltirra(string expectedName, params string[] machine)
         {
             string dir = FindValidation("all", "galaxy-stars");
-            var result = CompileGalaxyStars(Platform.Atari);
+            var result = CompileGalaxyStars(Targets.Atari);
             string work = Directory.CreateTempSubdirectory("grousy-real-").FullName;
             string xex = Path.Combine(work, "galaxy-stars.xex"), shot = Path.Combine(work, "altirra.png");
             File.WriteAllBytes(xex, result.File);

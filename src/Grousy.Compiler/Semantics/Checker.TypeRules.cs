@@ -265,13 +265,15 @@ internal sealed partial class Checker
     /// overlaps no other (spec 8.1).
     /// </summary>
     /// <param name="kept">The globals kept whether or not code uses them (<see cref="KeptGlobals"/>).</param>
-    private static List<FunctionSymbol> OrderRoots(FunctionSymbol main, Module mainModule, List<FunctionSymbol> tableTargets, IReadOnlyList<VariableSymbol> kept)
+    /// <param name="buildRoots">The startup file's reset, the per-bank file's functions and the default vector's function (spec 12.2), roots the build places.</param>
+    private static List<FunctionSymbol> OrderRoots(FunctionSymbol main, Module mainModule, List<FunctionSymbol> tableTargets, IReadOnlyList<VariableSymbol> kept, IEnumerable<FunctionSymbol> buildRoots)
     {
         var all = new List<FunctionSymbol>();
         var seen = new HashSet<FunctionSymbol>();
         var roots = new List<FunctionSymbol> { main };
+        roots.AddRange(buildRoots);
         roots.AddRange(mainModule.Scope.Values.OfType<FunctionSymbol>().Where(f => f.IsInterrupt && !f.IsPart).OrderBy(f => f.Pos.Line));
-        foreach (var h in roots.Skip(1)) CheckInstallable(h);
+        foreach (var h in roots.Where(r => r.IsInterrupt)) CheckInstallable(h);
         var addressTaken = new List<FunctionSymbol>();
 
         void Named(FunctionSymbol f)

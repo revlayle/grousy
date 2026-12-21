@@ -1,0 +1,77 @@
+// The Atari 8-bit with 48 KB or more, any OS version (spec 12.2): a .xex whose code starts at $2000,
+// above DOS; variables up to $BC1F, below the OS's 40-column screen and its display list.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "atari",
+  "version": "1.0.0",
+  "title": "Atari",
+  "description": "Atari 8-bit with 48 KB or more",
+  "cpu": "nmos6502",
+  "load": "$2000",
+  "memory": {
+    "program": [ "$2000..=$BC1F" ],
+    "zeropage": [ "$80..=$FF" ],
+    "volatile": [
+      "$12..=$14",          // RTCLOK, the frame clock
+      "$4D..=$4F",          // ATRACT, DRKMSK, COLRSH: attract mode
+      "$0200..=$02FF",      // OS vectors, frame-interrupt timers, shadow registers, controller copies, keyboard
+      "$D000..=$D7FF"       // GTIA, POKEY, PIA, ANTIC, cartridge control
+    ],
+    "rom": [
+      "$C000..=$FFFF"       // OS ROM (from $C000 on the XL/XE), I/O at $D000-$D7FF
+    ]
+  },
+  "encoding": "atascii",
+  "file": { "writer": "xex", "extension": ".xex" },
+  "labels": "mads",
+  "run": {
+    "start": {
+      "$BC40..=$BFFF": "$00",       // the screen, cleared
+      "$58": [ "$40", "$BC" ],      // SAVMSC: the screen's address
+      "$52": "$02",                 // LMARGN
+      "$53": "$27",                 // RMARGN: column 39
+      "$54": "$00",                 // ROWCRS
+      "$55": [ "$02", "$00" ]       // COLCRS: the left margin
+    },
+    "idle": {
+      "$02FC": "$FF",               // CH: no key
+      "$0278..=$027B": "$0F",       // STICK0-3: centred
+      "$0284..=$0287": "$01",       // STRIG0-3: up
+      "$D01F": "$07"                // CONSOL: no console key
+    },
+    "screen": {
+      "pointer": "$58", "columns": 40, "rows": 24,   // at SAVMSC
+      "chars": {                    // internal codes; inverse as plain
+        "$00": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_",
+        "$61": "abcdefghijklmnopqrstuvwxyz",
+        "$7C": "|",
+        "$80": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_",
+        "$E1": "abcdefghijklmnopqrstuvwxyz",
+        "$FC": "|"
+      }
+    },
+    "console": {                    // the screen editor, IOCB 0
+      "cursor": { "row": "$54", "column": "$55", "columnHigh": "$56" },   // ROWCRS, COLCRS
+      "window": { "left": "$52", "right": "$53" },  // LMARGN, RMARGN
+      "rowsWrap": true,
+      "blank": "$00",
+      "controls": {
+        "$9B": "newLine", "$7D": "clear", "$1C": "up", "$1D": "down",
+        "$1E": "left", "$1F": "right", "$7E": "erase"
+      },
+      "codes": {                    // ATASCII to internal codes; others do nothing
+        "$00..=$1B": "$40", "$20..=$5F": "$00", "$60..=$7C": "$60",
+        "$80..=$9A": "$C0", "$A0..=$DF": "$80", "$E0..=$FC": "$E0"
+      }
+    },
+    "routines": {
+      "$E456": { "routine": "atari.cio", "name": "CIOV", "note": "for put bytes on IOCB 0 (the screen editor) and for reading the build's overlay files on IOCBs 1-7" },
+      "$E45C": { "routine": "atari.setvbv", "name": "SETVBV" }
+    },
+    "help": {
+      "screen": "SAVMSC on the Atari",
+      "idle": "the Atari's CH ($2FC) is $FF, STICK0-3 $0F, STRIG0-3 1 and CONSOL 7",
+      "unmodelled": "ANTIC, GTIA, POKEY or PIA"
+    }
+  }
+}

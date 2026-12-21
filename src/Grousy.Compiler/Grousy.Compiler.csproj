@@ -1,12 +1,35 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\Grousy.Cpu\Grousy.Cpu.csproj" />
+    <ProjectReference Include="..\Grousy.Plugins\Grousy.Plugins.csproj" />
+    <!-- The core plug-in, built first and copied to plugins/ (below), never referenced: it loads through the interface (PluginLoader). -->
+    <ProjectReference Include="..\Grousy.Plugins.Core\Grousy.Plugins.Core.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyCorePlugin" />
+    <!-- The NES package's plug-in (its devices), copied into platforms/nes/ (below), which names it in platform.json. -->
+    <ProjectReference Include="..\Grousy.Plugins.Nes\Grousy.Plugins.Nes.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyNesPlugin" />
   </ItemGroup>
+
+  <!-- The core plug-in's DLL, copied to plugins/ next to the compiler (PluginLoader.BuiltInFolder), and the NES's to its package, in every project that references this one. -->
+  <Target Name="CopyCorePlugin" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="@(GrousyCorePlugin)" Link="plugins\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+      <None Include="@(GrousyNesPlugin)" Link="platforms\nes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 
   <!-- The standard library, copied to lib/ next to the compiler (GrousyCompiler.DefaultLibraryDirectory). -->
   <ItemGroup>
-    <None Include="..\lib\**\*" Link="lib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\lib\**\*" Link="lib\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The built-in label formats, copied to labels/ next to the compiler (LabelFormat.BuiltIn). -->
+  <ItemGroup>
+    <None Include="..\..\labels\**\*" Link="labels\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The built-in platform packages, copied to platforms/ next to the compiler (PlatformCatalog.BuiltIn, spec 13). -->
+  <ItemGroup>
+    <None Include="..\..\platforms\**\*" Link="platforms\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The tests run programs with grousy run's own stand-ins (Tools.Machine), not a second model of each ROM. -->

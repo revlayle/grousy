@@ -1,0 +1,10 @@
+// Mesen's label files (.mlb), which name a byte by its place in the cartridge: an offset into PRG ROM,
+// CHR ROM or the board's RAM, or an address in the console's RAM. Registers have no place, so their
+// labels are left out. Mesen's labels have no dots, so a dot is written as '_'.
+{
+  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "extension": ".mlb",
+  "line": "{place}:{offset:X4}:{name}",
+  "places": { "ram": "NesInternalRam", "prg": "NesPrgRom", "chr": "NesChrRom", "work": "NesWorkRam" },
+  "replace": { ".": "_" }
+}

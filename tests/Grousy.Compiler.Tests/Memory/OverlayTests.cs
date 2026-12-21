@@ -73,7 +73,7 @@ public class OverlayTests
 
     /// <param name="build">The build's description; null for none, the C64's own map.</param>
     private static string Message(string main, IReadOnlyDictionary<string, string>? modules = null, string? build = Areas) =>
-        With(modules ?? Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path, Build = TestTarget.Build(main, Platform.C64, build, path) })).Description);
+        With(modules ?? Modules, path => Assert.Throws<CompileError>(() => GrousyCompiler.Compile(main, new() { SourcePath = path, Build = TestTarget.Build(main, Targets.C64, build, path) })).Description);
 
     // ---------- Loading and running ----------
 
@@ -810,7 +810,7 @@ public class OverlayTests
             import level2
             import level1 @ levels
             fn main() { level1.run() }
-            """, path, platform: Platform.C64, build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6007" } } }""")));
+            """, path, platform: Targets.C64, build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6007" } } }""")));
         Assert.Equal(2, e.Pos.Line);
         Expect.Message(e, 2, 8, "The overlay 'level1' needs 15 bytes but its area $6000-$6007 has 8. Make the area larger, or split the module");
     }
@@ -973,7 +973,7 @@ public class OverlayTests
             ["level2"] = Level2 + "\ndata SHARED: [u8; 2] @ tables = [5, 6]\n",
         };
         string main = Header + "\nvar got: u8\nfn main() {\n load(1)\n got = level1.peek()\n}\n";
-        var result = With(modules, path => Run.Compile(main, path, platform: Platform.C64,
+        var result = With(modules, path => Run.Compile(main, path, platform: Targets.C64,
             build: """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "levels": "$6000..=$6FFF" }, "regions": { "tables": "$7000..=$70FF" } } }"""));
         Assert.Equal(0x7000, result.Symbols["level2.SHARED"]);
         var level1 = result.Overlays.Single(o => o.Name == "level1");

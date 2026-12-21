@@ -61,12 +61,12 @@ On nine small benchmark tasks, Grousy's code is about 2% larger and 5% slower th
 The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET. To use it:
 
 1. Unzip the download.
-2. Keep `lib/` next to `grousy`.
+2. Keep `lib/`, `platforms/` and `labels/` next to `grousy`.
 3. Run `grousy` from its folder. For example, with the [examples](examples/) from the repository: `grousy --target c64 examples/c64/hello.grousy`.
 
 On macOS, the binaries are not signed. Run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
 
-Each download also holds the Grousy skill in `skills/grousy/`. The skill teaches coding agents the language, what each construct costs, and the compiler's tools. Its bytes and cycles are those of the compiler next to it. For Claude Code, copy the folder into `~/.claude/skills/` (or into a project's `.claude/skills/`). Any agent that reads skill folders (a folder with `SKILL.md`) can use it. Claude Code can also install it as a plugin, which follows the latest release, not `main`: `/plugin marketplace add revlayle/grousy`, then `/plugin install grousy@grousy`.
+Each download also holds the Grousy skill in `skills/grousy/`. The skill teaches coding agents the language, what each construct costs, and the compiler's tools. Its bytes and cycles are those of the compiler next to it. A second skill, in `skills/grousy-emulators/`, runs a program in VICE, Altirra, AppleWin or Mesen with its labels, and takes screenshots to check it. For Claude Code, copy the folders into `~/.claude/skills/` (or into a project's `.claude/skills/`). Any agent that reads skill folders (a folder with `SKILL.md`) can use them. Claude Code can also install it as a plugin, which follows the latest release, not `main`: `/plugin marketplace add revlayle/grousy`, then `/plugin install grousy@grousy`.
 
 Each release also has `grousy-<version>.vsix`, the VS Code extension. It gives coloring. From the language server (`grousy lsp`), it also gives errors as you type, hover, go to definition, signature help and the outline. To install it, run **Extensions: Install from VSIX...** in VS Code and pick the file. You can also run `code --install-extension grousy-<version>.vsix`. The extension runs the `grousy` on the `PATH`, or the compiler that the setting `grousy.path` names. The status bar shows the machine for which the server checks the file. Click it to choose a different machine. The extension is not on the Visual Studio Marketplace yet. See [editors/vscode](editors/vscode/README.md).
 
@@ -112,7 +112,7 @@ These modules work on every machine: `math`, `mem`, `text`, `wide` (24/32-bit nu
 | Apple II | `apple2` (text, hi-res graphics, ProDOS calls), `io` |
 | NES | `nes` (PPU, sprites, the frame loop, controllers), `uxrom` |
 
-The library is plain Grousy and assembly in `src/lib/`, so you can read it and change it.
+The library is plain Grousy and assembly in `lib/` and `platforms/`, so you can read it and change it.
 
 ## Status
 
@@ -172,14 +172,16 @@ src/Grousy.Cpu/        instruction set table, encoder, cycle-exact 6502 emulator
 src/Grousy.Compiler/   lexer, parser, checker, compile-time interpreter, code generator, optimizer, assembler
 src/Grousy.Cli/        the `grousy` command-line tool, and `grousy lsp`, the language server
 editors/vscode/      the VS Code extension
-src/lib/             standard library (.grousy), platform modules in src/lib/<platform>/
+lib/                 standard library (.grousy)
+platforms/           the built-in platform packages, each a folder with its modules
+labels/              the built-in label file formats (VICE, MADS for Altirra, AppleWin, Mesen)
 tests/               CPU tests, end-to-end compiler tests run in the emulator, benchmarks
 examples/            example programs, in examples/<platform>/
 ```
 
 ## License
 
-The compiler, its tools and the Grousy skill are under the [MIT license](LICENSE). The standard library (`src/lib/`) and the examples (`examples/`) are under [MIT No Attribution](src/lib/LICENSE) (MIT-0). The compiler puts library code into every program that you build. MIT-0 asks for no notice, so a program built with Grousy has no license conditions.
+The compiler, its tools and the Grousy skill are under the [MIT license](LICENSE). The standard library (`lib/`), the platform packages (`platforms/`) and the examples (`examples/`) are under [MIT No Attribution](lib/LICENSE) (MIT-0). The compiler puts library code into every program that you build. MIT-0 asks for no notice, so a program built with Grousy has no license conditions.
 
 ## Third-party files
 

@@ -1,5 +1,6 @@
 using Grousy.Compiler.Tools;
 using Grousy.Cpu;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 
@@ -31,7 +32,7 @@ public sealed class NesChips(IBus inner, NesChips.Timing timing) : IBus, INmiSou
     public static readonly Timing Ntsc = new(341 / 3.0, 262, 20), Pal = new(341 / 3.2, 312, 70), Dendy = new(341 / 3.0, 312, 20);
 
     private const int Rendering = 0x18;
-    private readonly NesBus _nes = (NesBus)inner;
+    private readonly NesBus _nes = (NesBus)((DeviceBus)inner).Devices;
     private Cpu6502? _cpu;
     private byte _control;
     private bool _vblankRead, _nmiNow;

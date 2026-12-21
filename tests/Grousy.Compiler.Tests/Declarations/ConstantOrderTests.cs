@@ -163,7 +163,7 @@ public sealed class ConstantOrderTests : TempFolderTest
             var r: u8
             fn main() { r = A }
             """;
-        var build = TestTarget.Build(source, Platform.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C000 + SZ" } } }""");
+        var build = TestTarget.Build(source, Targets.C64, """{ "memory": { "regions": { "buffers": "$C000..=$C000 + SZ" } } }""");
         var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = build }));
         Assert.Equal("The build's map depends on itself: a constant it uses needs a variable placed in one of its regions. Give that constant a value that does not use the variable", e.Description);
         Assert.Equal(1, e.Pos.Line);
@@ -205,7 +205,7 @@ public sealed class ConstantOrderTests : TempFolderTest
     [Fact]
     public void The_suggestion_for_a_cycle_is_the_fix()
     {
-        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("const A: u8 = A\nfn main() { }", new() { Platform = Platform.C64 }));
+        var e = Assert.Throws<Syntax.CompileError>(() => GrousyCompiler.Compile("const A: u8 = A\nfn main() { }", new() { Platform = Targets.C64 }));
         Assert.Equal("Give one of them a value that does not use the others", e.Parts.Fix);
     }
 }

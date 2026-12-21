@@ -1,0 +1,2 @@
+// The order in which the help and messages list the built-in platforms; the others follow by name.
+[ "c64", "atari", "apple2", "nes" ]

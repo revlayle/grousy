@@ -41,8 +41,10 @@ public static partial class Cli
     [
         new("--target", "<machine>", Takes.Text, EveryCommand,
             // From each platform's description, so a new one is in the help with no edit here (review R8, finding 4).
-            "the machine to build for: " + Joined(Platform.All.Select(p => $"{p.Name} ({p.Description})"))
-            + ". Without it, the build in the project file names it (grousy bench needs --target)"),
+            "the machine to build for: {targets}. Without it, the build in the project file names it (grousy bench needs --target)"),
+        new("--labels", "<format>", Takes.Text, [Command.Compile],
+            "the label file's format, for another emulator of the same machine: one of the platform's (" + string.Join(", ", LabelFormat.BuiltIn.Keys.Order(StringComparer.Ordinal))
+            + " are built in). Without it, the format of the machine's main emulator"),
         new("-o", "<output>", Takes.Text, [Command.Compile],
             "the program's file; the other files take its name with their own extension. Without it, the source's name"),
         new("--json", "", Takes.Nothing, EveryCommand,
@@ -66,7 +68,7 @@ public static partial class Cli
             "$C000-$C0FF or $C000:16; bench shows it after each run, to check the variants agree")
             { Many = true },
         new("--screen", "", Takes.Nothing, [Command.Run],
-            $"show the text screen ({string.Join("; ", Platform.All.Where(p => p.MachineName is not null).Select(p => Machine.For(p).ScreenHelp))})"),
+            "show the text screen ({screens})"),
         new("--profile", "", Takes.Nothing, [Command.Run], "show the cycles of each function and each source line"),
         new("--code", "<stmts>", Takes.Text, [Command.Bench],
             "a variant: statements run as the body of main (';' or newlines between statements)") { Many = true },
@@ -114,13 +116,15 @@ public static partial class Cli
             Has("--no-warnings") && Has("--warnings-as-errors") ? new("--no-warnings and --warnings-as-errors cannot be given together.", "Remove one of them", "E0749") : null;
 
         /// <summary>The platform of <c>--target</c> (spec 12.2), or null with <paramref name="problem"/> saying what is wrong.</summary>
-        public Platform? Platform(out Message problem)
+        /// <exception cref="CompileError">Its installed package, or one it extends, has errors.</exception>
+        public Platform? Platform(PlatformCatalog platforms, out Message problem)
         {
             var names = All("--target").ToList();
             problem = names.Count > 1 ? new("--target is given more than once.", "Give one target", "E0750")
-                : names.Count == 0 ? new("No target given.", $"Write {Compiler.Platform.Choices}", "E0751")
-                : new($"Unknown target '{names[0]}'.", $"Use {Compiler.Platform.Choices}", "E0752");
-            return names.Count == 1 ? Compiler.Platform.ByName(names[0]) : null;
+                : names.Count == 0 ? new("No target given.", $"Write {platforms.Choices}", "E0751")
+                : new($"Unknown target '{names[0]}'.", $"Use {platforms.Choices}", "E0752");
+            if (names.Count == 1 && platforms.ErrorOf(names[0]) is { } broken) throw broken;
+            return names.Count == 1 ? platforms.ByName(names[0]) : null;
         }
     }
 

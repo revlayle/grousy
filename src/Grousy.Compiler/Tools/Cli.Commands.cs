@@ -9,7 +9,7 @@ public static partial class Cli
     /// The three commands, writing to one output and one error stream. <paramref name="jsonOut"/> is whether
     /// <c>--json</c> was given anywhere, so that a command-line problem is JSON too (review code-quality-tools 13).
     /// </summary>
-    private sealed partial class Commands(TextWriter output, TextWriter error, bool jsonOut)
+    private sealed partial class Commands(TextWriter output, TextWriter error, bool jsonOut, PlatformCatalog platforms)
     {
         // ---------- grousy <file.grousy> ----------
 
@@ -25,20 +25,25 @@ public static partial class Cli
             if (FindBuild(args, input, out var found) is { } failed) return failed;
             Platform? target = found?.Build.Platform;
             if (found is null && !Target(args, input, out target, out var noTarget)) return Usage1(noTarget);
-            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o"), found?.Project));
+            return CompileBuild(args, input, new BuildHow(target, found?.Build, WarningsFor(args, found), args.Value("-o"), found?.Project) { Labels = args.Value("--labels") });
         }
 
         /// <summary>
         /// One compile: its target (null for the build's), the project's build or null, the
         /// warnings, the program file's path (<c>-o</c>) or null for the build's or the source's name, and the build's project.
         /// </summary>
-        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output, Project? Project = null);
+        private sealed record BuildHow(Platform? Target, ProjectBuild? Build, WarningMode Warnings, string? Output, Project? Project = null)
+        {
+            /// <summary>The label format <c>--labels</c> names, or null for the platform's.</summary>
+            public string? Labels { get; init; }
+        }
 
         /// <summary>Compiles <paramref name="input"/> and writes its files; the result, in JSON, goes to <see cref="Json"/>.</summary>
         private int CompileBuild(Arguments args, string input, BuildHow how)
         {
             bool json = args.Has("--json");
             string? outputPath = how.Output;
+            if (LabelsProblem(args, how) is { } badLabels) return Fail(json, input, badLabels);
             if (outputPath is not null && OutputProblem(outputPath) is { } badOutput) return Fail(json, input, badOutput);
             var result = CompileFile(input, how, json, MaxErrors(args));
             if (result is null) return 1;
@@ -49,7 +54,7 @@ public static partial class Cli
                 return 1;
             }
             var platform = result.Platform;
-            string extension = result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension;
+            string extension = result.HaltAddress < 0 ? platform.BinaryExtension ?? result.FileExtension : result.FileExtension;
             // A build's files are in its folder, build/<name>/, named after its "output" or the main file (spec 12.4).
             outputPath ??= how.Build is { } build ? BuildFolderAsGiven(input, build) + Path.DirectorySeparatorChar + Path.GetFileName(build.OutputBase) + extension
                 : Path.ChangeExtension(input, extension);
@@ -59,9 +64,10 @@ public static partial class Cli
             {
                 (outputPath, p => File.WriteAllBytes(p, result.File)),
                 (Path.ChangeExtension(outputPath, ".lst"), p => File.WriteAllText(p, result.Listing)),
-                (Path.ChangeExtension(outputPath, platform.Labels.Extension), p => File.WriteAllText(p, result.Labels)),
                 (Path.ChangeExtension(outputPath, ".lines"), p => File.WriteAllText(p, LineTable.Format(LineTable.Rows(result, Path.GetFileName(input))))),
             };
+            // The label files after the listing: one, or one per place for a format that names them (FCEUX's).
+            program.InsertRange(2, result.LabelFiles.Select(labels => (labels.PathFor(outputPath, result.LabelFormat), (Action<string>)(p => File.WriteAllText(p, labels.Text)))));
             // The overlays and the API module, which the text output names one by one.
             var extra = new List<(string Path, Action<string> Write)>();
             string directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
@@ -135,6 +141,12 @@ public static partial class Cli
             RunResult run;
             try { run = Runner.Run(program, RunOptionsOf(args) with { MainFile = Path.GetFileName(input) }); }
             catch (RunError e) { return Fail(json, input, e.Parts); }
+            catch (CompileError e)          // the package's routines, checked against its plug-ins as the run starts
+            {
+                if (json) Json(false, [], null, Diagnostic.All(e, input));
+                else Print(e.WithWarnings, e.MoreNotReported, input, 0);
+                return 1;
+            }
             bool screen = args.Has("--screen");
             var lines = args.Has("--profile") ? LineTable.Rows(program, Path.GetFileName(input), run.Profile) : null;
             output.Write(json ? RunReport.Json(run, dumps, screen, lines, Warnings(program, input)) + Environment.NewLine : RunReport.Text(run, dumps, screen, lines));
@@ -151,7 +163,10 @@ public static partial class Cli
             var variants = args.Items.Where(x => x.Option is null || x.Option.Name == "--code")
                 .Select(x => x.Option is null ? (Path: x.Text, Code: (string?)null) : (Path: (string?)null, Code: x.Text)).ToList();
             if (variants.Count == 0) return Usage1(new("No variant given.", "Name .grousy files, or give --code", "E0769"));
-            if (args.Platform(out var noTarget) is not { } platform) return Usage1(noTarget);
+            // The target may be a package of the project of one of the files (spec 12.4), which is not installed.
+            var projects = variants.Where(v => v.Path is not null).Select(v => v.Path!).Distinct().ToDictionary(p => p, BenchProject);
+            var catalog = projects.Values.OfType<Project>().Select(p => p.Platforms).Prepend(platforms).FirstOrDefault(c => args.All("--target").Any(t => c.ByName(t) is not null)) ?? platforms;
+            if (args.Platform(catalog, out var noTarget) is not { } platform) return Usage1(noTarget);
 
             var declarations = args.All("--decl").ToList();
             var dumps = args.All("--dump").ToList();
@@ -168,26 +183,31 @@ public static partial class Cli
                 else
                 {
                     string name = duplicateNames.Contains(Path.GetFileName(path!)) ? path! : Path.GetFileName(path!);
-                    try { variant = new BenchVariant(name, File.ReadAllText(path!), path) { Build = BenchBuild(path!, platform) }; }
+                    // The builds the file is the main file of, for the target (spec 12.4, question 233).
+                    var builds = projects[path!]?.BuildsOf(path!).Where(b => b.Platform.Name == platform.Name).ToList() ?? [];
+                    if (builds.Count > 1)
+                        return Fail(json, path!, new($"{path} is the main file of {builds.Count} builds for the {platform.Name} in {projects[path!]!.Path}: {string.Join(", ", builds.Select(b => b.Name))}.",
+                            "Write the variant in a file that is the main file of one build, or of none", "E0938"));
+                    try { variant = new BenchVariant(name, File.ReadAllText(path!), path) { Build = builds.FirstOrDefault() }; }
                     catch (Exception e) when (FileProblem(e) is { } why)
                     {
                         return Fail(json, path!, ReadProblem(path!, why));
                     }
                 }
-                results.Add(Tools.Bench.Measure(variant, args.Value("--fn"), dumps, RunOptionsOf(args), maxErrors, platform));
+                results.Add(Tools.Bench.Measure(variant, args.Value("--fn"), dumps, RunOptionsOf(args), maxErrors, platform, catalog));
             }
             output.Write(json ? Tools.Bench.Json(results) + Environment.NewLine : Tools.Bench.Text(results));
             return results.Any(r => r.Failed) ? 1 : 0;
         }
 
         /// <summary>
-        /// The build a bench variant's file is the main file of, for the target, in the nearest project file (provisional,
-        /// question 233): null when there is none, or when the project has errors, which a build of the file reports.
+        /// The nearest project file above a bench variant's file: null when there is none, or when the project has errors, which
+        /// a build of the file reports.
         /// </summary>
-        private static ProjectBuild? BenchBuild(string path, Platform platform)
+        private Project? BenchProject(string path)
         {
             if (Project.Find(path) is not { } file) return null;
-            try { return Project.Read(file).BuildsOf(path).FirstOrDefault(b => b.Platform == platform); }
+            try { return Project.Read(file, platforms); }
             catch (Exception e) when (e is CompileError || FileProblem(e) is not null) { return null; }
         }
 
@@ -208,9 +228,9 @@ public static partial class Cli
         /// file that cannot be read, or that still has a <c>default target</c> line (decision 2026-12-14, "Project
         /// files"), gives null and true, so that the compile reports it.
         /// </summary>
-        private static bool Target(Arguments args, string input, out Platform? platform, out Message problem)
+        private bool Target(Arguments args, string input, out Platform? platform, out Message problem)
         {
-            platform = args.Platform(out problem);
+            platform = args.Platform(platforms, out problem);
             if (platform is not null || args.Has("--target")) return platform is not null;
             try { return OldDefaultTarget().IsMatch(File.ReadAllText(input)); }
             catch (Exception e) when (FileProblem(e) is not null) { return true; }
@@ -255,8 +275,19 @@ public static partial class Cli
             error.WriteLine(Diagnostic.Count(list.Count(x => !x.IsWarning), more, maxErrors, list.Count(x => x.IsWarning)));
         }
 
-        private static CompileOptions Options(string input, BuildHow how, int maxErrors) =>
-            new() { Platform = how.Target, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
+        /// <summary>
+        /// What is wrong with <c>--labels</c> for the build's platform: a format it does not have. The option chooses
+        /// another emulator's label file for the same machine (decision 2026-12-15, "label files as data").
+        /// </summary>
+        private static Message? LabelsProblem(Arguments args, BuildHow how)
+        {
+            if (args.Value("--labels") is not { } name || (how.Target ?? how.Build?.Platform) is not { } platform) return null;
+            return platform.LabelFormats.ContainsKey(name) ? null
+                : new($"The {platform.Title} has no label format '{name}'.", $"Use {string.Join(", ", platform.LabelFormats.Keys.Order(StringComparer.Ordinal))}", "E0861");
+        }
+
+        private CompileOptions Options(string input, BuildHow how, int maxErrors) =>
+            new() { Labels = how.Labels is { } l && (how.Target ?? how.Build?.Platform)?.LabelFormats.GetValueOrDefault(l) is { } f ? f : null, Platform = how.Target, Platforms = how.Build?.Platforms ?? platforms, Build = how.Build, SourcePath = input, MaxErrors = maxErrors > 0 ? maxErrors : null, Warnings = how.Warnings };
 
         private CompileResult? CompileFile(string input, BuildHow how, bool json, int maxErrors)
         {

@@ -1,27 +1,24 @@
 using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
+using Grousy.Plugins;
 
 namespace Grousy.Compiler;
 
 /// <summary>
-/// The kind of a program file (spec 12.2), chosen by the platform (review code-quality-syntax 6). A kind
-/// knows its extension and how runs of bytes become its file, and makes the build's <see cref="OutputBuild"/>,
-/// which adds what the file needs to the startup code and around the program. The builder asks the
-/// output instead of testing which machine it builds for, so a new kind (a C64 cartridge) is a new class.
+/// The kind of a program file (spec 12.2): a writer from a plug-in (<see cref="IFileWriter"/>, loaded by
+/// <see cref="PluginLoader"/>), and the build that adds what the file needs to the startup code and around the program
+/// (<see cref="Begin"/>). The builder asks the output instead of testing which machine it builds for.
 /// </summary>
-public abstract class OutputFormat
+internal sealed class OutputFormat(IFileWriter writer)
 {
-    /// <summary>The file's extension: ".prg", ".xex", ".system", ".nes", ".bin".</summary>
-    public abstract string Extension { get; }
-
-    /// <summary>The kind of an overlay's file and of a binary without main: this one, except on the Apple II, where they are plain binary files, not system files.</summary>
-    internal virtual OutputFormat Plain => this;
+    /// <summary>The plug-in's writer.</summary>
+    public IFileWriter Writer => writer;
 
     /// <summary>
     /// The report's first line lists one range from the lowest to the highest address, since the file
     /// holds the gaps between the areas (a .prg); otherwise each run of bytes.
     /// </summary>
-    internal virtual bool HoldsGaps => false;
+    public bool HoldsGaps => writer.HoldsGaps;
 
     /// <summary>
     /// The file holding <paramref name="segments"/> (merged runs of bytes), for an overlay, a binary, or a
@@ -30,66 +27,27 @@ public abstract class OutputFormat
     /// <param name="first">The lowest address of the segments.</param>
     /// <param name="image">The segments' bytes from <paramref name="first"/> on, gaps as zeros.</param>
     /// <param name="run">Where a program starts, for a file that names it (a .xex); null for an overlay or a binary.</param>
-    internal abstract byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run);
+    public byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) =>
+        writer.Write(new FileImage(first, image, [.. segments.Select(s => new Segment(s.Address, s.Bytes))], run));
 
-    /// <summary>The build of one program in this kind of file.</summary>
-    internal virtual OutputBuild Begin(OutputBuild.Inputs inputs) => new(inputs);
+    /// <summary>The banks of ROM the file holds when the program needs <paramref name="needed"/> (<see cref="IFileWriter.BankCount"/>), at least that many.</summary>
+    public int BankCount(int needed) => Math.Max(needed, writer.BankCount(needed));
 
-    /// <summary>Commodore: a 2-byte load address, then every byte from the lowest to the highest address used, gaps as zeros.</summary>
-    public static readonly OutputFormat Prg = new PrgFormat();
-    /// <summary>Atari DOS: $FF $FF, then load segments (first address, last address, bytes), then the run address in RUNAD.</summary>
-    public static readonly OutputFormat Xex = new XexFormat();
+    /// <summary>The file of an image the build laid out itself (a cartridge's ROM, a system file).</summary>
+    public byte[] Write(FileImage image) => writer.Write(image);
+
     /// <summary>
-    /// A ProDOS 8 system file: one block of bytes, loaded at $2000 and started there. A program's areas
-    /// follow each other with no gaps; the startup code moves them into place (spec 12.2).
+    /// The build of one program in this kind of file: a cartridge's when the program has a board, whatever its writer (with
+    /// the NES's own facts for <c>ines</c>); the Apple II's system file, whose areas the compiler moves (<c>build.move_areas</c>);
+    /// else the plain build, also a binary's, which no board starts.
     /// </summary>
-    public static readonly OutputFormat ProDosSystem = new ProDosSystemFormat();
-    /// <summary>
-    /// An iNES 1.0 cartridge image (spec 12.2): a 16-byte header, PRG ROM (banks in order, the fixed bank
-    /// last), then CHR ROM.
-    /// </summary>
-    public static readonly OutputFormat Ines = new InesFormat();
-    /// <summary>The bytes from the lowest to the highest address, with no header: the Apple II's overlays and binaries (".bin").</summary>
-    public static readonly OutputFormat Raw = new RawFormat();
-
-    private sealed class PrgFormat : OutputFormat
+    public OutputBuild Begin(OutputBuild.Inputs inputs) => (writer.Name, OnBoard: inputs.Program is { IsBinary: false, Layout.Cartridge: not null }) switch
     {
-        public override string Extension => ".prg";
-        internal override bool HoldsGaps => true;
-
-        internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) =>
-            [(byte)first, (byte)(first >> 8), .. image];
-    }
-
-    private sealed class XexFormat : OutputFormat
-    {
-        /// <summary>The Atari's run address vector, RUNAD.</summary>
-        private const int Runad = 0x02E0;
-
-        public override string Extension => ".xex";
-
-        /// <summary>One load segment per run of bytes and, with <paramref name="run"/>, a last segment that writes it to RUNAD.</summary>
-        internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run)
-        {
-            var file = new List<byte> { 0xFF, 0xFF };
-            void Segment(int address, byte[] bytes)
-            {
-                int last = address + bytes.Length - 1;
-                file.AddRange([(byte)address, (byte)(address >> 8), (byte)last, (byte)(last >> 8)]);
-                file.AddRange(bytes);
-            }
-            foreach (var (address, bytes) in segments.OrderBy(s => s.Address)) Segment(address, bytes);
-            if (run is int at) Segment(Runad, [(byte)at, (byte)(at >> 8)]);
-            return file.ToArray();
-        }
-    }
-
-    private sealed class RawFormat : OutputFormat
-    {
-        public override string Extension => ".bin";
-
-        internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) => image;
-    }
+        ("ines", true) => new InesBuild(inputs),
+        (_, true) => new CartridgeBuild(inputs),
+        ("prodos", _) => new ProDosSystemBuild(inputs),
+        _ => new OutputBuild(inputs),
+    };
 }
 
 /// <summary>
@@ -101,13 +59,20 @@ public abstract class OutputFormat
 /// </summary>
 internal class OutputBuild(OutputBuild.Inputs inputs)
 {
+    /// <summary>The 6502's vectors, which a cartridge's ROM holds, by the names a board's <c>vectors.required</c> uses.</summary>
+    public static readonly IReadOnlyList<(string Name, int Address)> Vectors = [("reset", 0xFFFC), ("nmi", 0xFFFA), ("irq", 0xFFFE)];
+
     /// <summary>What every build step reads: the program, its platform, the functions' labels and the startup code's first label.</summary>
-    internal sealed record Inputs(CheckedProgram Program, Platform Platform, OutputFormat Format, Func<FunctionSymbol, Label> LabelOf, Label Start);
+    internal sealed record Inputs(CheckedProgram Program, Platform Platform, OutputFormat Format, Func<FunctionSymbol, Label> LabelOf, Label Start,
+        Func<FunctionSymbol, IReadOnlyList<AsmItem>> ItemsOf);
 
     protected CheckedProgram Program => inputs.Program;
     protected Platform Platform => inputs.Platform;
+    protected OutputFormat Format => inputs.Format;
     protected Label Start => inputs.Start;
     protected Func<FunctionSymbol, Label> LabelOf => inputs.LabelOf;
+    /// <summary>A function's items, for one the build places itself (a per-bank file's).</summary>
+    protected Func<FunctionSymbol, IReadOnlyList<AsmItem>> ItemsOf => inputs.ItemsOf;
 
     /// <summary>Where the program starts: at the startup code, or at the file's load address where the system starts the file there.</summary>
     public virtual int Entry => Start.Address;
@@ -115,23 +80,17 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>Bytes before an aligned global in the image: zeros, or $FF in ROM, as erased ROM reads.</summary>
     public virtual byte Padding => 0;
 
-    /// <summary>The startup code clears all the RAM itself, before the variables are set up: zeros are not stored again.</summary>
-    public virtual bool RamCleared => false;
-
     /// <summary>The program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
     public virtual bool SetsIrqVector => false;
 
     /// <summary>The variables are placed (<paramref name="plan"/>): checks of the image that come before assembly.</summary>
     public virtual void Planned(RamPlan plan) { }
 
-    /// <summary>The startup code's first instructions, before <c>cld</c>.</summary>
-    public virtual IEnumerable<AsmItem> BeforeStartup() => [];
+    /// <summary>What follows the startup file's <c>reset</c>: the Apple II's routine that moves the areas into place.</summary>
+    public virtual IEnumerable<AsmItem> AfterReset() => [];
 
-    /// <summary>The machine's own first steps, after <c>cld</c> and before the variables are set up.</summary>
-    public virtual IEnumerable<AsmItem> Prelude() => [];
-
-    /// <summary>What follows the halt loop: code the machine jumps to, and bytes the startup code names.</summary>
-    public virtual IEnumerable<AsmItem> AfterHalt() => [];
+    /// <summary>The label <c>build.move_areas</c> stands for (spec 12.2), or null where the build moves no areas.</summary>
+    public virtual Label? MoveAreas => null;
 
     /// <summary>What follows the functions: the interrupt vectors of a cartridge.</summary>
     public virtual IEnumerable<AsmItem> AfterCode() => [];
@@ -153,8 +112,8 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     public virtual byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks) =>
         inputs.Format.FileOf(first, image, code.Segments, Program.IsBinary ? null : Start.Address);
 
-    /// <summary>A label's place in the label file given its name and address, or null for the address itself (<see cref="LabelFormat.Write"/>).</summary>
-    public virtual Func<string, int, int>? LabelPlaces(IReadOnlyList<Module> banks) => null;
+    /// <summary>A label's place given its name and address, for a label format that names places (<see cref="LabelFormat.Write"/>); null where the file has none.</summary>
+    public virtual Func<string, int, LabelPlace?>? LabelPlaces(IReadOnlyList<Module> banks) => null;
 
     /// <summary>The report's lines about the file, after the line of the code and data.</summary>
     public virtual IEnumerable<string> ReportLines(RamPlan plan) => [];

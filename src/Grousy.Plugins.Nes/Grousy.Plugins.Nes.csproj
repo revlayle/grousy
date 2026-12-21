@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The NES package's plug-in (decision 2026-12-14, "three tiers"): grousy run's model of the NES's chips, the PPU, the
+    controllers and the mappers, against the published interface only. The compiler does not reference it;
+    Grousy.Compiler.csproj copies its DLL into platforms/nes/, which names it in platform.json's "plugin".
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Grousy.Plugins\Grousy.Plugins.csproj" Private="false" />
+  </ItemGroup>
+
+  <!-- The tests read the chips' state (NesBus) through the run's typed accessor. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Grousy.Compiler.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

@@ -6,7 +6,7 @@ namespace Grousy.Compiler.Tests;
 /// <summary>The Atari platform (spec 12.2, M25): memory map, encoding, volatile areas and the .xex file.</summary>
 public class AtariTests
 {
-    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Platform.Atari });
+    private static CompileResult Compile(string source) => GrousyCompiler.Compile(source, new() { Platform = Targets.Atari });
 
     /// <summary>A .xex file's load segments: first address and bytes.</summary>
     internal static List<(int First, byte[] Bytes)> Segments(byte[] xex)
@@ -25,10 +25,10 @@ public class AtariTests
     [Fact]
     public void The_memory_map_is_the_specs()
     {
-        var layout = MemoryLayout.Default(Platform.Atari);
+        var layout = MemoryLayout.Default(Targets.Atari);
         Assert.Equal([new AddressRange(0x2000, 0xBC1F)], layout.Program);
         Assert.Equal([new AddressRange(0x80, 0xFF)], layout.ZeroPage);
-        Assert.Same(CharEncoding.Atascii, Platform.Atari.DefaultEncoding);
+        Assert.Same(CharEncoding.Atascii, Targets.Atari.DefaultEncoding);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class AtariTests
                 n = 5
                 big[199] = n
             }
-            """, platform: Platform.Atari);
+            """, platform: Targets.Atari);
         Assert.Equal(5, r.U8("n"));
         Assert.Equal(0x2000, r.Result.Entry);
         Assert.Equal(0x2000, r.Result.LoadAddress);
@@ -82,7 +82,7 @@ public class AtariTests
         var r = Run.Program("""
             var n: u8
             fn main() { n = 9 }
-            """, platform: Platform.Atari, build: """{ "memory": { "program": [ "$3000..=$7FFF" ] } }""");
+            """, platform: Targets.Atari, build: """{ "memory": { "program": [ "$3000..=$7FFF" ] } }""");
         Assert.Equal(9, r.U8("n"));
         Assert.Equal(0x3000, r.Result.Entry);
         Assert.Equal([0x00, 0x30], Segments(r.Result.File)[^1].Bytes);
@@ -95,7 +95,7 @@ public class AtariTests
             data t = "Hi\n"
             var c: u8
             fn main() { c = 'a' }
-            """, platform: Platform.Atari);
+            """, platform: Targets.Atari);
         Assert.Equal([0x48, 0x69, 0x9B], r.Ram.Bytes[r.Address("t")..(r.Address("t") + 3)]);
         Assert.Equal(0x61, r.U8("c"));
     }
@@ -108,7 +108,7 @@ public class AtariTests
     [InlineData(0xD40A)]   // WSYNC
     public void Os_and_chip_addresses_are_volatile(int address)
     {
-        var r = Run.Program($"var v: u8 @ ${address:X4}\nfn main() {{\n    v = 1\n    v = 2\n}}\n", platform: Platform.Atari,
+        var r = Run.Program($"var v: u8 @ ${address:X4}\nfn main() {{\n    v = 1\n    v = 2\n}}\n", platform: Targets.Atari,
             watch: _ => [address]);
         Assert.Equal([1, 2], r.Log!.Writes(address));
     }
@@ -120,7 +120,7 @@ public class AtariTests
             var count: u8
             fn add(n: u8 using A) { count += n }
             export add
-            """, new() { Platform = Platform.Atari, SourcePath = "counter.grousy", Build = TestTarget.Build("", Platform.Atari, """{ "memory": { "program": [ "$9000..=$90FF" ] } }""") });
+            """, new() { Platform = Targets.Atari, SourcePath = "counter.grousy", Build = TestTarget.Build("", Targets.Atari, """{ "memory": { "program": [ "$9000..=$90FF" ] } }""") });
         var segments = Segments(r.File);
         Assert.Single(segments);
         Assert.Equal(0x9000, segments[0].First);
@@ -138,8 +138,8 @@ public class AtariTests
             File.WriteAllText(main, "import level1 @ lv\nfn main() { level1.start() }\n");
             var r = GrousyCompiler.Compile(File.ReadAllText(main), new()
             {
-                Platform = Platform.Atari, SourcePath = main,
-                Build = TestTarget.Build("", Platform.Atari, """{ "memory": { "overlays": { "lv": "$6000..=$6FFF" } } }""", main),
+                Platform = Targets.Atari, SourcePath = main,
+                Build = TestTarget.Build("", Targets.Atari, """{ "memory": { "overlays": { "lv": "$6000..=$6FFF" } } }""", main),
             });
             var overlay = Assert.Single(r.Overlays);
             var segments = Segments(overlay.File);
@@ -202,8 +202,8 @@ public class AtariTests
     [Fact]
     public void Library_modules_that_are_not_c64_only_work_unchanged()
     {
-        var c64 = Run.Program(Modules, platform: Platform.C64);
-        var atari = Run.Program(Modules, platform: Platform.Atari);
+        var c64 = Run.Program(Modules, platform: Targets.C64);
+        var atari = Run.Program(Modules, platform: Targets.Atari);
         foreach (var v in c64.Result.Variables.Values.Where(v => v.Function is null && !v.IsData && !v.Name.Contains('.')))
             Assert.True(c64.Ram.Bytes.AsSpan(v.Address, v.Size).SequenceEqual(atari.Ram.Bytes.AsSpan(atari.Address(v.Name), v.Size)), v.Name);
         Assert.Equal(200 * 123, atari.U16("product"));
@@ -226,7 +226,7 @@ public class AtariTests
             // MADS's label table, which Altirra reads (question 136); VICE's format loads with no labels.
             var labels = File.ReadAllLines(Path.ChangeExtension(path, ".lbl"));
             Assert.Equal(["mads label table, written by Grousy", "Label table:"], labels[..2]);
-            var main = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Platform.Atari }).Symbols["main"];
+            var main = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Targets.Atari }).Symbols["main"];
             Assert.Contains($"00\t{main:X4}\tmain", labels);
             Assert.All(labels[2..], l => Assert.Matches(@"^00\t[0-9A-F]{4}\t[a-z_.0-9]+$", l));
             Assert.True(File.Exists(Path.ChangeExtension(path, ".lst")));
@@ -241,6 +241,6 @@ public class AtariTests
     [InlineData("var w: [u8; 126] @ zp\nvar t: [u8; 2] @ zp\nfn main() { w[0] = 1; asm { jmp (t+1) } }", 2, 1, "'t' is used as jmp (t+1) and was placed so that the vector starts at $FF, where the 6502 reads it wrongly. Place it at a fixed address whose low byte is not $FF")]
     public void Reports_errors_no_other_test_reached(string source, int line, int column, string expected)
     {
-        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = Platform.ByName("atari") }), line, column, expected);
+        Expect.Error(() => GrousyCompiler.Compile(source, new() { Platform = Targets.ByName("atari") }), line, column, expected);
     }
 }

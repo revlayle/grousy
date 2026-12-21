@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The VIC-20 package's plug-in, vic20.dll, against the published interface only. Building it also puts the whole
+       package together, ../vic20/ and the DLL, in ../build/vic20/: the folder to install, or to name in a project's
+       "platforms" (../hello/grousy.json). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Grousy.Plugins\Grousy.Plugins.csproj" Private="false" />
+  </ItemGroup>
+
+  <Target Name="Package" AfterTargets="Build">
+    <ItemGroup>
+      <PackageFile Include="..\vic20\*;$(TargetPath)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PackageFile)" DestinationFolder="..\build\vic20" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -37,10 +37,16 @@ public sealed class JsonSchema(JsonObject root)
                 case "$defs": break;
                 case "then" or "else": break;
                 case "$ref": Check(Ref((string)arg!), value, at, errors); break;
-                case "type": if (TypeOf(value) != (string)arg! && !(TypeOf(value) == "integer" && (string)arg! == "number")) errors.Add($"{at}: type"); break;
+                case "type":
+                    // One type, or a list of them.
+                    var types = arg is JsonArray list ? list.Select(t => (string)t!).ToList() : [(string)arg!];
+                    if (!types.Any(t => TypeOf(value) == t || TypeOf(value) == "integer" && t == "number")) errors.Add($"{at}: type");
+                    break;
                 case "enum": if (!arg!.AsArray().Any(e => JsonNode.DeepEquals(e, value))) errors.Add($"{at}: enum"); break;
                 case "const": if (!JsonNode.DeepEquals(arg, value)) errors.Add($"{at}: const"); break;
                 case "pattern": if (value?.GetValueKind() == JsonValueKind.String && !Regex.IsMatch((string)value!, Ecma((string)arg!))) errors.Add($"{at}: pattern"); break;
+                case "minimum": if (value?.GetValueKind() == JsonValueKind.Number && value.GetValue<double>() < (double)arg!) errors.Add($"{at}: below {arg}"); break;
+                case "maximum": if (value?.GetValueKind() == JsonValueKind.Number && value.GetValue<double>() > (double)arg!) errors.Add($"{at}: above {arg}"); break;
                 case "minProperties": if (value is JsonObject o1 && o1.Count < (int)arg!) errors.Add($"{at}: minProperties"); break;
                 case "required":
                     if (value is JsonObject o2)

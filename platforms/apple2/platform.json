@@ -1,0 +1,89 @@
+// The Apple II with 64 KB under ProDOS 8 (spec 12.2): a system file loaded and started at $2000;
+// variables up to $BEFF, below ProDOS's global page. The zero page leaves the monitor's, the disk
+// drivers' and the MLI's bytes ($20-$4F) alone.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "apple2",
+  "version": "1.0.0",
+  "title": "Apple II",
+  "description": "Apple II with 64 KB under ProDOS 8",
+  "cpu": "nmos6502",
+  "load": "$2000",
+  "memory": {
+    "program": [ "$2000..=$BEFF" ],
+    // Filled from $50, so a variable meets the gap only after 176 bytes.
+    "zeropage": [ "$50..=$FF", "$00..=$1F" ],
+    "volatile": [
+      "$C000..=$CFFF"       // soft switches, I/O and slot ROMs: a read alone can have an effect
+    ],
+    "rom": [
+      "$BF00..=$BFFF",      // ProDOS's global page: the MLI's entry at $BF00
+      "$C000..=$FFFF"       // I/O, slot ROMs, BASIC and the monitor
+    ]
+  },
+  "encoding": "apple2",
+  "file": { "writer": "prodos", "extension": ".system" },
+  // Overlays and binaries without main are plain binary files, not system files.
+  "plain": { "writer": "raw", "extension": ".bin" },
+  "labels": "applewin",
+  "startup": "startup.grousy",
+  "run": {
+    "load": "file",                 // the system file at $2000, which its startup code moves into place
+    "startupCallsRom": true,        // SETNORM, INIT, SETVID, SETKBD and HOME
+    "start": {
+      "$20": [ "$00", "$28", "$00", "$18" ],   // WNDLFT, WNDWDTH, WNDTOP, WNDBTM: the whole screen
+      "$0400..=$0477": "$A0",       // text page 1, cleared: rows 0, 8 and 16
+      "$0480..=$04F7": "$A0",
+      "$0500..=$0577": "$A0",
+      "$0580..=$05F7": "$A0",
+      "$0600..=$0677": "$A0",
+      "$0680..=$06F7": "$A0",
+      "$0700..=$0777": "$A0",
+      "$0780..=$07F7": "$A0",       // rows 7, 15 and 23
+      "$32": "$FF",                 // INVFLG: normal
+      "$24": [ "$00", "$00" ],      // CH, CV: the top left
+      "$28": [ "$00", "$04" ],      // BASL: row 0
+      "$36": [ "$F0", "$FD" ],      // CSW: COUT1
+      "$38": [ "$1B", "$FD" ]       // KSW: KEYIN
+    },
+    "idle": {
+      "$C000": "$00",               // no key strobe
+      "$C061..=$C063": "$00"        // buttons 0-2 up
+    },
+    "screen": {
+      "address": "$0400", "columns": 40, "rows": 24,
+      "rowAddresses": [ "$0400", "$0480", "$0500", "$0580", "$0600", "$0680", "$0700", "$0780", "$0428", "$04A8", "$0528", "$05A8", "$0628", "$06A8", "$0728", "$07A8", "$0450", "$04D0", "$0550", "$05D0", "$0650", "$06D0", "$0750", "$07D0" ],
+      "chars": {                    // inverse and flashing as normal
+        "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?",
+        "$40": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?",
+        "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_",
+        "$A0": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+      }
+    },
+    "console": {                    // COUT1
+      "cursor": { "row": "$25", "column": "$24", "line": "$28" },   // CV, CH, BASL
+      "window": { "top": "$22", "bottom": "$23", "width": "$21" },  // WNDTOP, WNDBTM, WNDWDTH
+      "blank": "$A0",
+      "mask": { "address": "$32", "from": "$A0" },  // INVFLG
+      "controls": { "$8D": "newLine", "$8A": "lineFeed", "$88": "back" },
+      "codes": { "$00..=$7F": "$00", "$A0..=$FF": "$A0" }   // stored as they are; $80-$9F do nothing else
+    },
+    "routines": {
+      "$FDED": { "routine": "print", "name": "COUT" },
+      "$FC58": { "routine": "clear", "name": "HOME" },
+      "$FE84": { "routine": "return", "name": "SETNORM", "write": { "$32": "$FF" }, "set": { "Y": "$FF" } },   // INVFLG: normal
+      "$FB2F": { "routine": "return", "name": "INIT", "write": {
+        "$20": [ "$00", "$28", "$00", "$18" ],  // the window: the whole screen
+        "$24": [ "$00", "$17" ],                // CH, CV: the bottom row
+        "$28": [ "$D0", "$07" ]                 // BASL: row 23
+      } },
+      "$FE93": { "routine": "return", "name": "SETVID", "write": { "$36": [ "$F0", "$FD" ] } },   // CSW: COUT1
+      "$FE89": { "routine": "return", "name": "SETKBD", "write": { "$38": [ "$1B", "$FD" ] } },   // KSW: KEYIN
+      "$BF00": { "routine": "prodos.mli", "name": "MLI", "note": "for QUIT, CLOSE, GET_PREFIX, SET_PREFIX, and for reading the build's overlay files" }
+    },
+    "help": {
+      "screen": "$0400 on the Apple II",
+      "idle": "the Apple II's $C000 and $C061-$C063 are 0"
+    }
+  }
+}

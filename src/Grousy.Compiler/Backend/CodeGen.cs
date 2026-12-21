@@ -84,12 +84,26 @@ internal sealed partial class CodeGen
     /// <summary>The function a label belongs to, or null for a label inside a function.</summary>
     public FunctionSymbol? FunctionOf(Label label) => _functionLabels.FirstOrDefault(p => ReferenceEquals(p.Value, label)).Key;
 
+    /// <summary>The label a <c>build</c> name in a startup or per-bank file stands for (spec 12.2), given the operand's place; set by the build.</summary>
+    public Func<string, SourcePos, Label>? BuildLabel { get; set; }
+
+    /// <summary>
+    /// The functions of every file, in the program's order; those the build places itself (the startup file's reset, the
+    /// per-bank file's functions) are only in <see cref="FunctionItems"/>.
+    /// </summary>
     public List<AsmItem> GenerateFunctions()
     {
         var all = new List<AsmItem>();
-        foreach (var f in _program.Functions.Where(f => f.FixedAddress is null && !f.IsInline))
+        var placedByBuild = _program.EachBank.Append(_program.Reset).ToHashSet();
+        // The build's functions last, so that the program's labels are numbered as without a startup file.
+        foreach (var f in _program.Functions.Where(f => f.FixedAddress is null && !f.IsInline).OrderBy(placedByBuild.Contains))
         {
             GenFunction(f);
+            if (placedByBuild.Contains(f))
+            {
+                FunctionItems[f] = _out.ToList();
+                continue;
+            }
             all.Add(new SectionStart(f.Name, Overlay: f.OverlayUnit, Module: f.Module?.Name));
             // An interrupt handler's body is optimized before its saving code is added.
             // main runs once, right after the startup code has cleared memory.

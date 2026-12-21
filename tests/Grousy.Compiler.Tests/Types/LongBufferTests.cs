@@ -7,7 +7,7 @@ namespace Grousy.Compiler.Tests;
 public class LongBufferTests
 {
     private static string Message(string source, string? build = null) =>
-        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Platform.C64, build) })).Description;
+        Assert.Throws<CompileError>(() => GrousyCompiler.Compile(source, new() { Build = TestTarget.Build(source, Targets.C64, build) })).Description;
 
     private const string Fill = """
         var p: ptr u8

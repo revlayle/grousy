@@ -75,8 +75,10 @@ internal sealed class ProgramCheck(ProgramRef program, string main, CheckResult 
 /// beside it (and above a platform folder), as imports are, and through the builds of the nearest project file, so
 /// the server needs no list of the workspace's folders.
 /// </summary>
-internal sealed class Workspace(string libraryDirectory)
+internal sealed class Workspace(string libraryDirectory, PlatformCatalog platforms)
 {
+    private PlatformCatalog _platforms = platforms;
+
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static readonly Regex MainLine = new(@"^\s*(fn\s+main\s*\(|export\b)", RegexOptions.Multiline);
 
@@ -129,8 +131,19 @@ internal sealed class Workspace(string libraryDirectory)
 
     public bool IsMain(string path) => TextOf(path) is { } text && MainLine.IsMatch(text);
 
-    /// <summary>The platform a folder is named after (a platform folder, spec 2.2), or null.</summary>
-    public static Platform? PlatformOfFolder(string folder) => Platform.ByName(System.IO.Path.GetFileName(folder.TrimEnd('/', '\\')));
+    /// <summary>
+    /// The platform of a folder: a platform package's, read from its <c>platform.json</c>, so that a package being edited is
+    /// checked against its own files; else the platform the folder is named after (a platform folder, spec 2.2); else null.
+    /// </summary>
+    public Platform? PlatformOfFolder(string folder) => PackageAt(folder) ?? _platforms.OfProgramFolder(folder);
+
+    /// <summary>The package whose folder <paramref name="folder"/> is, read as a project's own; null when it is none or its description has errors.</summary>
+    private static Platform? PackageAt(string folder)
+    {
+        if (!File.Exists(System.IO.Path.Combine(folder, PlatformFile.FileName))) return null;
+        try { return PlatformFile.Read(folder, PackageSource.Project); }
+        catch (Exception e) when (e is CompileError or IOException) { return null; }
+    }
 
     // ---------- Project files ----------
 
@@ -144,7 +157,7 @@ internal sealed class Workspace(string libraryDirectory)
         file = Normalize(file);
         if (!_projects.TryGetValue(file, out var read))
         {
-            try { read = (Project.Read(file), []); }
+            try { read = (Project.Read(file, _platforms), []); }
             catch (CompileError e) { read = (null, e.All); }
             catch (IOException) { read = (null, []); }
             _projects[file] = read;
@@ -158,6 +171,17 @@ internal sealed class Workspace(string libraryDirectory)
     {
         _projects.Clear();
         foreach (string key in _checks.Where(c => c.Value.Latest.Program.Build is not null).Select(c => c.Key).ToList()) _checks.Remove(key);
+    }
+
+    /// <summary>
+    /// The installed platforms changed (spec 13): the projects, which name them, are read again when next needed, and
+    /// every check is dropped.
+    /// </summary>
+    public void UsePlatforms(PlatformCatalog platforms)
+    {
+        _platforms = platforms;
+        _projects.Clear();
+        _checks.Clear();
     }
 
     /// <summary>A source file was opened or saved: the projects that had errors are read again when next needed, since a main file they named may exist now.</summary>
@@ -205,9 +229,9 @@ internal sealed class Workspace(string libraryDirectory)
         string fileName = System.IO.Path.GetFileName(file);
         var named = ProjectNear(near) is { } project
             ? project.Builds.Select(b => b.Platform.Name).ToHashSet()
-            : Platform.All.Where(p => Directory.Exists(System.IO.Path.Combine(shared, p.Name))).Select(p => p.Name).ToHashSet();
+            : _platforms.All.Where(p => Directory.Exists(System.IO.Path.Combine(shared, p.Name))).Select(p => p.Name).ToHashSet();
         if (own is not null) named.Add(own.Name);
-        var candidates = Platform.All.Where(p => named.Contains(p.Name))
+        var candidates = _platforms.All.Where(p => named.Contains(p.Name))
             .Select(p => (Path: System.IO.Path.Combine(shared, p.Name, fileName), Platform: (Platform?)p))
             .Append((System.IO.Path.Combine(shared, fileName), null));
         var found = new List<(string, Platform?, System.Text.Json.Nodes.JsonObject)>();
@@ -256,8 +280,8 @@ internal sealed class Workspace(string libraryDirectory)
     /// </summary>
     public Platform TargetOf(string main)
     {
-        if (_chosen.TryGetValue(main, out var chosen) && Platform.ByName(chosen) is { } c) return c;
-        return SettingTarget is not null && Platform.ByName(SettingTarget) is { } s ? s : Platform.Default;
+        if (_chosen.TryGetValue(main, out var chosen) && _platforms.ByName(chosen) is { } c) return c;
+        return SettingTarget is not null && _platforms.ByName(SettingTarget) is { } s ? s : _platforms.Default;
     }
 
     /// <summary>The latest check of the program, and the latest one that found no error.</summary>
@@ -270,11 +294,17 @@ internal sealed class Workspace(string libraryDirectory)
         string main = program.Main;
         string dir = System.IO.Path.GetDirectoryName(main)!;
         string source, sourcePath;
+        var build = program.Build;
         if (program.Synthetic)
         {
-            // A main file made up to import the module alone, with its parameters' defaults.
+            // A main file made up to import the module alone, with its parameters' defaults; a startup or per-bank file
+            // is no module, and is checked in a build for the board that names it (spec 12.2). A package's module is checked in
+            // a build for its board, as install checks it.
             sourcePath = System.IO.Path.Combine(dir, "grousy-check-" + Guid.NewGuid().ToString("N") + ".grousy");
-            source = $"import {System.IO.Path.GetFileNameWithoutExtension(main)}\nfn main() {{ }}\n";
+            string module = System.IO.Path.GetFileNameWithoutExtension(main);
+            build = BuildFileBuild(program.Platform, main, sourcePath);
+            source = build is not null ? "fn main() { }\n" : $"import {module}\nfn main() {{ }}\n";
+            build ??= program.Build ?? (InPackage(program.Platform, main) ? Project.ForModule(program.Platform, module, sourcePath).First() : null);
         }
         else
         {
@@ -283,7 +313,8 @@ internal sealed class Workspace(string libraryDirectory)
         }
         var result = GrousyCompiler.Check(source, new()
         {
-            Platform = program.Platform, Build = program.Build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
+            // A package read from the folder being edited takes the place of the installed one of its name.
+            Platform = program.Platform, Platforms = _platforms.All.Contains(program.Platform) ? _platforms : _platforms.WithProject([program.Platform]), Build = build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
             OpenFile = p => Open(Normalize(p))?.Text,
         });
         var check = new ProgramCheck(program, program.Synthetic ? main : sourcePath, result);
@@ -295,12 +326,33 @@ internal sealed class Workspace(string libraryDirectory)
     private ProgramCheck? Known(ProgramRef program) => Checks(program)?.Latest;
 
     /// <summary>
+    /// A build that uses <paramref name="file"/> when it is one of its package's startup or per-bank files: for the board
+    /// that names it, with the first option of each group the board requires, else the platform's own; null for a module.
+    /// </summary>
+    private static ProjectBuild? BuildFileBuild(Platform platform, string file, string mainPath)
+    {
+        string name = System.IO.Path.GetFileName(file);
+        if (!platform.BuildFileNames.Contains(name) || !InPackage(platform, file)) return null;
+        var board = platform.Boards.FirstOrDefault(b => b.Startup == name || b.EachBankFile == name)
+            ?? platform.Boards.FirstOrDefault(b => b.Startup is null);
+        return Project.ForBoard(platform, board, mainPath);
+    }
+
+    /// <summary>Whether <paramref name="file"/> is in <paramref name="platform"/>'s package folder.</summary>
+    private static bool InPackage(Platform platform, string file) =>
+        SamePath(System.IO.Path.GetFullPath(System.IO.Path.GetDirectoryName(file)!), System.IO.Path.GetFullPath(platform.Folder).TrimEnd(System.IO.Path.DirectorySeparatorChar));
+
+    /// <summary>
     /// The library a file is checked with: the compiler's, or the folder the file is in when that is a library
-    /// folder being edited (<c>lib/</c>, or a platform folder inside one), so that its modules are the ones open.
+    /// folder being edited (<c>lib/</c>), so that its modules are the ones open. For a module in a package folder, a
+    /// <c>lib/</c> beside the folder that holds the packages (this repository's <c>platforms/</c> and <c>lib/</c>).
     /// </summary>
     private string LibraryFor(string path)
     {
         string dir = System.IO.Path.GetDirectoryName(path)!;
+        if (PackageAt(dir) is not null && System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(dir)!) is { } above
+            && System.IO.Path.Combine(above, "lib") is var beside && Directory.Exists(beside))
+            return beside;
         if (PlatformOfFolder(dir) is not null) dir = System.IO.Path.GetDirectoryName(dir)!;
         return System.IO.Path.GetFileName(dir) == "lib" ? dir : libraryDirectory;
     }

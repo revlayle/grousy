@@ -56,7 +56,7 @@ public sealed class PlatformFolderTests : TempFolderTest
     public void Each_target_finds_its_own_modules(string target, int drawn, int kind, int points)
     {
         WriteGame();
-        var r = RunMain(Platform.ByName(target)!, "main.grousy", Imports, Body);
+        var r = RunMain(Targets.ByName(target)!, "main.grousy", Imports, Body);
         Assert.Equal(drawn, r.U8("drawn"));
         // nes/sound.grousy replaces the shared sound.grousy on the NES only.
         Assert.Equal(kind, r.U8("k"));
@@ -69,7 +69,7 @@ public sealed class PlatformFolderTests : TempFolderTest
     public void A_main_file_in_a_platform_folder_imports_as_if_from_the_folder_above()
     {
         WriteGame();
-        var r = RunMain(Platform.Nes, "nes/main.grousy", Imports, Body);
+        var r = RunMain(Targets.Nes, "nes/main.grousy", Imports, Body);
         Assert.Equal(78, r.U8("drawn"));
         Assert.Equal(2, r.U8("k"));
         Assert.Equal(20, r.U8("p"));
@@ -79,20 +79,20 @@ public sealed class PlatformFolderTests : TempFolderTest
     public void Another_platforms_folder_is_never_searched()
     {
         Write("atari/video.grousy", "fn draw() -> u8 { return 1 }");
-        var e = Fails(Platform.Nes, "main.grousy", "import video", "fn main() { var d: u8 = video.draw() }");
+        var e = Fails(Targets.Nes, "main.grousy", "import video", "fn main() { var d: u8 = video.draw() }");
         Expect.Message(e, 1, 8, $"'video' is a module for the atari platform ({Path.Combine(Game, "atari", "video.grousy")}); this program is compiled for nes. Add nes/video.grousy, or remove the import");
         Assert.Equal("Add nes/video.grousy, or remove the import", e.Parts.Fix);
 
         // A file in the atari folder does not reach it either, in another target's build.
         Write("nes/start.grousy", "import video\nfn go() { }");
-        e = Fails(Platform.Nes, "main.grousy", "import start", "fn main() { start.go() }");
+        e = Fails(Targets.Nes, "main.grousy", "import start", "fn main() { start.go() }");
         Assert.StartsWith("'video' is a module for the atari platform", e.Description);
     }
 
     [Fact]
     public void A_main_file_in_another_platforms_folder_is_an_error()
     {
-        var e = Fails(Platform.Nes, "c64/main.grousy", "", "fn main() { }");
+        var e = Fails(Targets.Nes, "c64/main.grousy", "", "fn main() { }");
         Expect.Message(e, 1, 1, $"This file is in the folder for the c64 platform ({Path.Combine(Game, "c64")}); this program is compiled for nes. Use --target c64 for it, or a main file outside c64/");
     }
 
@@ -101,7 +101,7 @@ public sealed class PlatformFolderTests : TempFolderTest
     {
         Write(Path.Combine(Lib, "random.grousy"), "fn seed(s: u8) { }");
         Write("c64/random.grousy", "fn seed(s: u8) { }");
-        var e = Fails(Platform.C64, "main.grousy", "import random", "fn main() { random.seed(1) }");
+        var e = Fails(Targets.C64, "main.grousy", "import random", "fn main() { random.seed(1) }");
         Expect.Message(e, 1, 8, $"'random' is both a library module ({Path.Combine(Lib, "random.grousy")}) and your file {Path.Combine(Game, "c64", "random.grousy")}. Rename your file, e.g. to my_random.grousy, and import it by its new name");
     }
 }

@@ -1,4 +1,5 @@
 using Grousy.Compiler;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 
@@ -15,7 +16,7 @@ public partial class ValidationTests
         {
             // Its own main file, which has the memory block (src/nes/main.grousy).
             string path = Path.Combine(FindValidation("all", "galaxy-stars"), "src", "nes", "main.grousy");
-            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.ByName("nes")!));
+            return GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.ByName("nes")!));
         });
 
         /// <summary>Runs Galaxy Stars on the NES with the buttons of pad 1 in each frame, until it returns true or for the number of frames.</summary>
@@ -356,7 +357,7 @@ public partial class ValidationTests
         /// <summary>A page's screen (nametable 0 and its attributes, the tiles' pixels) at a moment.</summary>
         private sealed record GalaxyNesPage(byte[][] Rows, byte[] Attributes, byte[] Chr)
         {
-            public static GalaxyNesPage Of(Tools.NesBus bus) => new(bus.Nametable(0),
+            public static GalaxyNesPage Of(NesBus bus) => new(bus.Nametable(0),
                 Enumerable.Range(0, 64).Select(i => bus.Ppu[bus.Map(0x23C0 + i)]).ToArray(), bus.Ppu[0..0x1000]);
 
             /// <summary>Whether a line of the screen has a painted pixel in the columns.</summary>

@@ -36,9 +36,11 @@ internal sealed class JsonValue(JsonKind kind, SourcePos pos)
 /// <summary>Reads a JSON file with <c>//</c> and <c>/* */</c> comments into <see cref="JsonValue"/>s.</summary>
 internal static class JsonTree
 {
+    /// <param name="holds">What the file holds, for the message about an empty one: "an object with 'builds'".</param>
     /// <exception cref="CompileError">The text is not JSON, or an object names a field twice.</exception>
-    public static JsonValue Read(string text, string path)
+    public static JsonValue Read(string text, string path, string holds)
     {
+        string file = Path.GetFileName(path);
         var bytes = Encoding.UTF8.GetBytes(text);
         var lineStarts = new List<int> { 0 };
         for (int i = 0; i < bytes.Length; i++)
@@ -56,14 +58,14 @@ internal static class JsonTree
         }
 
         if (string.IsNullOrWhiteSpace(text))
-            throw new CompileError(new SourcePos(1, 1, path), "The project file is empty.", "Write an object with 'builds'", "E0770");
+            throw new CompileError(new SourcePos(1, 1, path), $"{file} is empty.", $"Write {holds}", "E0770");
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip });
         try
         {
             reader.Read();
             var value = ReadValue(ref reader, At);
             if (reader.Read())
-                throw new CompileError(At(reader.TokenStartIndex), "The project file goes on after its object.", "Remove what follows the closing '}'", "E0771");
+                throw new CompileError(At(reader.TokenStartIndex), $"{file} goes on after its object.", "Remove what follows the closing '}'", "E0771");
             return value;
         }
         catch (JsonException e)
@@ -76,9 +78,9 @@ internal static class JsonTree
             {
                 int comma = lineStarts[pos.Line - 1] + pos.Column - 2;
                 while (comma > 0 && char.IsWhiteSpace((char)bytes[comma])) comma--;
-                throw new CompileError(comma >= 0 && bytes[comma] == ',' ? At(comma) : pos, "The project file has a comma after its last field or item, and JSON allows none there.", "Remove the comma", "E0823");
+                throw new CompileError(comma >= 0 && bytes[comma] == ',' ? At(comma) : pos, $"{file} has a comma after its last field or item, and JSON allows none there.", "Remove the comma", "E0823");
             }
-            throw new CompileError(pos, $"The project file is not valid JSON: {Reason(e.Message)}.", "Check the JSON at this place: a missing comma, colon, quote or bracket", "E0772");
+            throw new CompileError(pos, $"{file} is not valid JSON: {Reason(e.Message)}.", "Check the JSON at this place: a missing comma, colon, quote or bracket", "E0772");
         }
     }
 

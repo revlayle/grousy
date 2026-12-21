@@ -61,7 +61,7 @@ public sealed class PluginTests : TempFolderTest
         Write("level_api.grousy", api ?? LevelApi);
         Write("level1.grousy", level);
         string path = PathOf("level1.grousy");
-        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(level, new() { SourcePath = path, Build = TestTarget.Build(level, Platform.C64, build, path) }));
+        return Assert.Throws<CompileError>(() => GrousyCompiler.Compile(level, new() { SourcePath = path, Build = TestTarget.Build(level, Targets.C64, build, path) }));
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class PluginTests : TempFolderTest
     public void A_program_with_main_cannot_export_a_module(string export, string fix)
     {
         Write("level_api.grousy", LevelApi);
-        foreach (var platform in Platform.All.Where(p => !p.CartridgeRequired))
+        foreach (var platform in Targets.All.Where(p => !p.CartridgeRequired))
         {
             var e = Expect.Error(() => GrousyCompiler.Compile("import level_api\nfn main() { }\nfn go() { }\n" + export, new() { Platform = platform, SourcePath = PathOf("host.grousy") }),
                 4, 8, ModuleWithMain + fix);

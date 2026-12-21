@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -21,6 +21,18 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Grousy.Compiler\Grousy.Compiler.csproj" />
     <ProjectReference Include="..\..\src\Grousy.Cpu\Grousy.Cpu.csproj" />
+    <!-- The NES package's plug-in: the tests read its chips (NesBus); the loader then uses this copy (PluginLoader.FromCompiler). -->
+    <ProjectReference Include="..\..\src\Grousy.Plugins.Nes\Grousy.Plugins.Nes.csproj" />
+    <!-- The sample package's plug-in: building it puts the package together in examples/packages/build/vic20/ (Targets.Vic20). -->
+    <ProjectReference Include="..\..\examples\packages\plugin\vic20.csproj" ReferenceOutputAssembly="false" />
+    <!-- A package's plug-in (PluginTests), copied to test-plugin/ and never referenced. -->
+    <ProjectReference Include="..\Grousy.TestPlugin\Grousy.TestPlugin.csproj" ReferenceOutputAssembly="false" OutputItemType="GrousyTestPlugin" />
   </ItemGroup>
+
+  <Target Name="CopyTestPlugin" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="@(GrousyTestPlugin)" Link="test-plugin\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

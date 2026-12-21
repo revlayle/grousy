@@ -1,4 +1,4 @@
-// Files on the Atari (lib/atari/io): save a file, load it back, and load an overlay from a file.
+// Files on the Atari (platforms/atari/io): save a file, load it back, and load an overlay from a file.
 //
 // The program saves 8 bytes as H:SCORES.DAT, loads them back into another array and prints them in
 // hex, then loads the overlay greet (greet.xex, written next to files.xex by the same build) into

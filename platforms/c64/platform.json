@@ -1,0 +1,89 @@
+// The Commodore 64 (spec 12.2): a .prg loaded at $0801 that starts with the BASIC line "10 SYS 2061".
+// The program uses BASIC's zero page ($02-$8F), so it does not return to BASIC, and $FB-$FE.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "c64",
+  "version": "1.0.0",
+  "title": "C64",
+  "description": "Commodore 64",
+  "cpu": "nmos6502",
+  "load": "$0801",
+  "header": {
+    "name": "BASIC line",
+    "bytes": [
+      "$0B", "$08",                 // address of the next BASIC line
+      "$0A", "$00",                 // line number 10
+      "$9E",                        // SYS
+      "$32", "$30", "$36", "$31",   // "2061" = $080D
+      "$00",                        // end of line
+      "$00", "$00"                  // end of program
+    ]
+  },
+  "memory": {
+    "program": [ "$0801..=$9FFF" ],
+    "zeropage": [ "$02..=$8F", "$FB..=$FE" ],     // $FB-$FE is free in the KERNAL too
+    "volatile": [
+      "$00..=$01",          // CPU port
+      "$91..=$91",          // STOP key flag
+      "$A0..=$A2",          // jiffy clock
+      "$C5..=$C6",          // last key, number of keys in the buffer
+      "$CB..=$CF",          // current key, cursor blink
+      "$F5..=$F6",          // keyboard decode table
+      "$0277..=$0280",      // keyboard buffer
+      "$028D..=$028E",      // shift keys
+      "$D000..=$DFFF"       // VIC-II, SID, color RAM, CIAs, cartridge I/O
+    ],
+    "rom": [
+      "$A000..=$BFFF",      // BASIC
+      "$D000..=$FFFF"       // I/O and the KERNAL
+    ]
+  },
+  "encoding": "petscii",
+  "file": { "writer": "prg", "extension": ".prg" },
+  "labels": "vice",
+  "run": {
+    "start": {
+      "$0400..=$07E7": "$20",       // the screen, cleared
+      "$D800..=$DBE7": "$0E",       // color RAM, light blue
+      "$0286": "$0E",               // COLOR: CHROUT's color, light blue
+      "$D6": "$00",                 // TBLX: the cursor's row
+      "$D3": "$00"                  // PNTR: the cursor's column
+    },
+    "idle": {
+      "$DC00..=$DC01": "$FF"        // CIA 1's ports: no joystick, no key
+    },
+    "screen": {
+      "address": "$0400", "columns": 40, "rows": 25,
+      "chars": {                    // the upper-case set; reversed as plain
+        "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?",
+        "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
+      }
+    },
+    "console": {                    // CHROUT in the upper-case set
+      "cursor": { "row": "$D6", "column": "$D3" },  // TBLX, PNTR
+      "blank": "$20",
+      "color": { "from": "$0286", "to": "$D800" },  // COLOR into color RAM
+      "controls": {
+        "$0D": "newLine", "$93": "clear", "$13": "home",
+        "$11": "down", "$91": "up", "$1D": "right", "$9D": "left"
+      },
+      "codes": {                    // PETSCII to screen codes; others do nothing
+        "$20..=$3F": "$20", "$40..=$5F": "$00", "$60..=$7F": "$40",
+        "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
+      }
+    },
+    "routines": {                   // the KERNAL's, in the order the help lists them
+      "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0 } },
+      "$FFE4": { "routine": "return", "name": "GETIN", "set": { "A": "$00", "Z": 1, "N": 0, "C": 0 } },   // no key
+      "$FFF0": { "routine": "cbm.plot", "name": "PLOT" },
+      "$FFBD": { "routine": "cbm.setnam", "name": "SETNAM" },
+      "$FFBA": { "routine": "cbm.setlfs", "name": "SETLFS" },
+      "$FFD5": { "routine": "cbm.load", "name": "LOAD", "note": "for the program's own overlay files (\"LEVEL1\" is level1.prg)" }
+    },
+    "help": {
+      "screen": "$0400 on the C64",
+      "idle": "the C64's $DC00 and $DC01 are $FF",
+      "unmodelled": "VIC-II, SID or CIA"
+    }
+  }
+}

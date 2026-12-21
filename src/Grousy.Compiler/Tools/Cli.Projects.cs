@@ -42,7 +42,7 @@ public static partial class Cli
             foreach (var build in builds)
             {
                 string input = MainAsGiven(path, build);
-                var how = new BuildHow(build.Platform, build, WarningsFor(args, new Found(project, build)), null, project);
+                var how = new BuildHow(build.Platform, build, WarningsFor(args, new Found(project, build)), null, project) { Labels = args.Value("--labels") };
                 if (!json) output.WriteLine(build.Description is { } d ? $"{build.Name}: {d}" : $"{build.Name}:");
                 else _collected = [];
                 int one = CompileBuild(args, input, how);
@@ -70,12 +70,12 @@ public static partial class Cli
             }
             if (names.Count == 0) builds.AddRange(project.Builds);
             if (!args.Has("--target")) return builds;
-            if (args.Platform(out var badTarget) is not { } target)
+            if (args.Platform(project.Platforms, out var badTarget) is not { } target)
             {
                 Usage1(badTarget);
                 return null;
             }
-            var forTarget = builds.Where(b => b.Platform == target).ToList();
+            var forTarget = builds.Where(b => b.Platform.Name == target.Name).ToList();     // a build's variants make a platform of its own
             if (forTarget.Count > 0) return forTarget;
             FailProject(json, path, new($"The project has no build{(names.Count > 0 ? " of those named" : "")} for the {target.Name}.",
                 $"Use one of: {string.Join(", ", builds.Select(b => $"{b.Name} ({b.Platform.Name})"))}", "E0814"));
@@ -133,8 +133,8 @@ public static partial class Cli
             if (builds.Count == 0) return null;
             if (args.Has("--target"))
             {
-                if (args.Platform(out var badTarget) is not { } target) return Usage1(badTarget);
-                var forTarget = builds.Where(b => b.Platform == target).ToList();
+                if (args.Platform(project.Platforms, out var badTarget) is not { } target) return Usage1(badTarget);
+                var forTarget = builds.Where(b => b.Platform.Name == target.Name).ToList();
                 if (forTarget.Count == 0)
                     return FailProject(json, path, new($"{input} is the main file of {(builds.Count == 1 ? "a build" : "builds")} in {path}, and none is for the {target.Name}.",
                         $"Use one of: {string.Join(", ", builds.Select(b => $"{b.Name} ({b.Platform.Name})"))}, or add a build for the {target.Name}", "E0817"));
@@ -158,7 +158,7 @@ public static partial class Cli
         /// <summary>The project file, or null after reporting why it cannot be read or what is wrong in it.</summary>
         private Project? ReadProject(string path, bool json, int maxErrors)
         {
-            try { return Project.Read(path); }
+            try { return Project.Read(path, platforms); }
             catch (Exception e) when (FileProblem(e) is { } why)
             {
                 FailProject(json, path, ReadProblem(path, why));

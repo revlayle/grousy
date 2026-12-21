@@ -1,0 +1,15 @@
+<!--
+  What the trimmed published compiler keeps for plug-ins (plugins/, and DLLs in platform packages), which are not trimmed
+  with it: the whole interface, the facade plug-ins reference .NET through (System.Runtime), and the parts of .NET a writer or a
+  routine typically uses (collections, LINQ, text).
+-->
+<linker>
+  <assembly fullname="Grousy.Plugins" />
+  <assembly fullname="System.Private.CoreLib">
+    <namespace fullname="System.Collections.Generic" />
+    <namespace fullname="System.Text" />
+  </assembly>
+  <assembly fullname="System.Runtime" />
+  <assembly fullname="System.Collections" />
+  <assembly fullname="System.Linq" />
+</linker>

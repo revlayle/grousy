@@ -2,7 +2,7 @@ namespace Grousy.Compiler.Tests;
 
 /// <summary>
 /// lib/bcd (spec 10.1): packed decimal counters, checked against C# arithmetic on every target. The NES
-/// has its own module without decimal mode (lib/nes/bcd.grousy).
+/// has its own module without decimal mode (platforms/nes/bcd.grousy).
 /// </summary>
 public class BcdTests
 {
@@ -34,7 +34,7 @@ public class BcdTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Library> Libraries = new();
 
     /// <summary>The library compiled for a target, once. Values passed by pointer go in its scratch RAM.</summary>
-    private static Library Bcd(string target) => Libraries.GetOrAdd(target, t => new Library(Imports, Calls, platform: Platform.ByName(t)!));
+    private static Library Bcd(string target) => Libraries.GetOrAdd(target, t => new Library(Imports, Calls, platform: Targets.ByName(t)!));
 
     private static long Pow10(int n) => (long)System.Math.Pow(10, n);
 
@@ -359,7 +359,7 @@ public class BcdTests
                 if bcd.dec(addr(c), 2) { w3 = 1 }
                 if !bcd.sub_byte(addr(c), 2, $99) { w4 = 1 }
             }
-            """, platform: Platform.ByName(target)!);
+            """, platform: Targets.ByName(target)!);
         Assert.Equal(1, m.U8("w1"));
         Assert.Equal(1, m.U8("w2"));
         Assert.Equal(1, m.U8("w3"));

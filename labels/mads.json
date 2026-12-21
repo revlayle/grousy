@@ -1,0 +1,7 @@
+// MADS's label table, which Altirra loads by itself with the program of the same name.
+{
+  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "extension": ".lbl",
+  "header": [ "mads label table, written by Grousy", "Label table:" ],
+  "line": "00\t{addr:X4}\t{name}"
+}

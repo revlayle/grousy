@@ -9,10 +9,12 @@
   "properties": {
     "$schema": { "type": "string", "pattern": "project-1\\.json$", "description": "The address of this schema; its name ends in the format's version." },
     "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the project is built." },
+    "platforms": { "type": "array", "items": { "type": "string" }, "description": "Platform packages this project's builds may name without installing them: folders relative to the project file's, each with a platform.json. One wins over an installed package of its name; a built-in platform's name is an error." },
     "default": { "type": "string", "description": "The build used where one is needed and none is named (grousy run, the language server's first target)." },
     "warnings": { "$ref": "#/$defs/warnings" },
     "target": { "$ref": "#/$defs/target", "description": "The machine of every build that does not give its own." },
     "main": { "$ref": "#/$defs/main", "description": "The main file of every build that does not give its own, relative to the project file's folder." },
+    "variants": { "$ref": "#/$defs/variants", "description": "The platform variants of every build that does not give its own." },
     "output": { "$ref": "#/$defs/output", "description": "The name of the files of every build that does not give its own, without a folder or an extension." },
     "builds": {
       "type": "object",
@@ -37,6 +39,7 @@
   "$defs": {
     "warnings": { "enum": ["report", "off", "errors"], "description": "report (the default), off, or errors; --no-warnings and --warnings-as-errors override it. At the top, the default for every build." },
     "target": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "A platform's name; the compiler checks that it is installed.", "examples": ["c64", "atari", "apple2", "nes"] },
+    "variants": { "type": "array", "items": { "type": "string" }, "description": "Platform variants, at most one of each of the target's groups; a group the list does not name keeps its first variant. The compiler checks that the target has them.", "examples": [["8k", "ntsc"]] },
     "main": { "type": "string" },
     "output": { "type": "string", "pattern": "^[^/\\\\:.]+$" },
     "range": { "type": "string", "description": "first..=last: two constant expressions, resolved at the main file's top level (\"$C000..=$CFFF\", \"player_api.CODE_FIRST..=$9FFF\")." },
@@ -54,7 +57,7 @@
       "properties": {
         "target": { "$ref": "#/$defs/target", "description": "The machine; required here or at the top." },
         "main": { "$ref": "#/$defs/main", "description": "The main file, relative to the project file's folder; required here or at the top." },
-        "variant": { "type": "string", "description": "A variant of the target; the compiler checks that the target has it (no platform has variants yet)." },
+        "variants": { "$ref": "#/$defs/variants" },
         "memory": {
           "type": "object",
           "additionalProperties": false,
@@ -71,6 +74,7 @@
           }
         },
         "cartridge": { "$ref": "#/$defs/cartridge" },
+        "startup": { "type": "string", "description": "The build's own startup file, relative to the project file's folder (spec 12.4): it replaces the board's or the platform's. Its asm fn reset() ends with jmp build.setup or jmp build.setup_values.", "examples": ["src/nes-startup.grousy"] },
         "output": { "$ref": "#/$defs/output", "description": "The name of the build's files in build/<name>/, without a folder or an extension; by default the top's, else the main file's." },
         "warnings": { "$ref": "#/$defs/warnings" },
         "description": { "type": "string", "pattern": "^[^\\n\\r]*$", "description": "One line, printed when the build starts." }

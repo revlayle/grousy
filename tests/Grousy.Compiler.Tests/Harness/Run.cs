@@ -1,6 +1,7 @@
 using Grousy.Compiler.Tools;
 using Grousy.Compiler;
 using Grousy.Cpu;
+using Grousy.Plugins.Nes;
 
 namespace Grousy.Compiler.Tests;
 
@@ -22,8 +23,8 @@ internal sealed class Run
     /// <summary>The number of interrupts the CPU took: the IRQs of <c>irqEvery</c>, a chip bus's IRQs and NMIs, and the NES's NMIs.</summary>
     public int Interrupts => _loop.Interrupts;
 
-    /// <summary>On the NES: the PPU's memory, OAM, frames and banks (<see cref="Tools.NesBus"/>); null elsewhere.</summary>
-    public Tools.NesBus? Nes => (_machine as NesMachine)?.Bus;
+    /// <summary>On the NES: the PPU's memory, OAM, frames and banks (<see cref="NesBus"/>); null elsewhere.</summary>
+    public NesBus? Nes => _machine.Chips<NesBus>();
 
     /// <summary>Array indexes and indexed match values outside their tables (M20). A run with any fails, unless checkIndexes is false.</summary>
     public IReadOnlyList<Tools.IndexError> IndexErrors { get; }
@@ -51,7 +52,7 @@ internal sealed class Run
         _machine = Machine.For(Result.Platform, Result);
         bool standIns = s.StandIns || _machine.StartupCallsRom;
         if (standIns) _machine.Start(Ram);
-        IBus bus = _machine.Load(Result, Ram, s.Buttons);
+        IBus bus = _machine.Load(Result, Ram, s.Buttons is { } buttons ? new NesPads(buttons) : null);
         s.Setup?.Invoke(Ram);
         if (s.Bus is not null) bus = s.Bus(bus);
         var irqSource = bus as IIrqSource;
@@ -121,7 +122,7 @@ internal sealed class Run
     /// <param name="irqEvery">If set, raises an IRQ this many cycles after the last one was taken (taken once interrupts are enabled).</param>
     /// <param name="traps">Stand-ins for ROM routines: when the CPU reaches the address, the action runs and the routine returns without executing.</param>
     /// <param name="platform">The target; <see cref="TestTarget.Default"/> if null.</param>
-    /// <param name="buttons">On the NES: the buttons of pad 1 or 2 in a frame (<see cref="Tools.NesBus.Buttons"/>).</param>
+    /// <param name="buttons">On the NES: the buttons of pad 1 or 2 in a frame (<see cref="NesBus.Buttons"/>).</param>
     /// <param name="zeroStart">Starts with zero memory and zero registers instead of the <see cref="StartState"/>.</param>
     /// <param name="watch">The addresses whose reads and writes the CPU makes are logged in <see cref="Log"/>, given the compiled program.</param>
     /// <param name="standIns">Runs with grousy run's stand-ins for the platform's ROM routines (<see cref="Machine"/>), after any <paramref name="traps"/>.</param>

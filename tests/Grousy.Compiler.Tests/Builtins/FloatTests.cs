@@ -34,7 +34,7 @@ public class FloatTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Library> Libraries = new();
 
     /// <summary>The library compiled for a target, once. Values passed by pointer go in its scratch RAM.</summary>
-    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import float", Calls, platform: Platform.ByName(t)!));
+    private static Library Lib(string target) => Libraries.GetOrAdd(target, t => new Library("import float", Calls, platform: Targets.ByName(t)!));
 
     /// <summary>The library on the default target, for the tests that run on one target.</summary>
     private static Library Float => Lib(TestTarget.Default.Name);

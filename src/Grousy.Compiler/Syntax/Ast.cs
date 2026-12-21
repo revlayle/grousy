@@ -484,9 +484,9 @@ internal sealed class AsmLabelExpr(SourcePos pos, string name) : Expr(pos)
 /// (<c>.lo</c> is false, <c>.hi</c> is true).
 /// </summary>
 internal sealed record AsmValue(
-    long Number, VariableSymbol? Variable = null, FunctionSymbol? Function = null, AsmLabel? Label = null, bool? High = null)
+    long Number, VariableSymbol? Variable = null, FunctionSymbol? Function = null, AsmLabel? Label = null, bool? High = null, string? Build = null)
 {
-    public bool IsNumber => Variable is null && Function is null && Label is null;
+    public bool IsNumber => Variable is null && Function is null && Label is null && Build is null;
 }
 internal sealed class ContinueStmt(SourcePos pos) : Stmt(pos)
 {

@@ -16,8 +16,8 @@ internal sealed record RunOptions
     public string MainFile { get; init; } = "program.grousy";
     /// <summary>Bytes written into memory after the program is loaded, before it starts (<c>--set</c>).</summary>
     public IReadOnlyList<MemorySet> Sets { get; init; } = [];
-    /// <summary>On the NES: the buttons of pad 1 or 2 in a frame (<see cref="NesBus.Buttons"/>); null for none.</summary>
-    public Func<long, int, byte>? Buttons { get; init; }
+    /// <summary>The input the machine reads (the NES's pads, <see cref="NesPads"/>); null for none pressed.</summary>
+    public MachineInput? Input { get; init; }
 }
 
 /// <summary>
@@ -64,8 +64,8 @@ internal sealed record RunResult(
     public required Platform Platform { get; init; }
     /// <summary>The machine the program ran on, which holds its screen and chips.</summary>
     internal Machine Machine { get; init; } = null!;
-    /// <summary>On the NES: the PPU's memory, OAM and frames (<see cref="NesBus"/>); null elsewhere.</summary>
-    public NesBus? Nes => (Machine as NesMachine)?.Bus;
+    /// <summary>The machine's chips of type <typeparamref name="T"/> (the NES plug-in's <c>NesBus</c>), or null.</summary>
+    public T? Chips<T>() where T : class => Machine.Chips<T>();
 }
 
 
@@ -97,8 +97,8 @@ internal sealed class RunTimes(Profile profile, Runner.CallTimes calls, int main
 /// limit: <c>grousy run</c> and <c>grousy bench</c>. Memory is plain RAM: the chips (the C64's VIC-II, SID
 /// and CIAs, the Atari's ANTIC, GTIA, POKEY and PIA) are not emulated, so their registers read back
 /// what was written. Memory and registers start as <see cref="StartState"/> sets them, not zero; the
-/// text screen starts blank. A few ROM routines have stand-ins that take no cycles (<see cref="C64Machine"/>,
-/// <see cref="AtariMachine"/>); text they print goes to the screen and to <see cref="RunResult.Output"/>.
+/// text screen starts blank. A few ROM routines have stand-ins that take no cycles (<c>run.routines</c>, the plug-ins' <see cref="Grousy.Plugins.IRomRoutine"/>,
+/// named in each package's run section); text they print goes to the screen and to <see cref="RunResult.Output"/>.
 /// Reaching any other ROM address stops the run. Array indexes and <c>indexed match</c> values are
 /// checked (<see cref="IndexChecker"/>); a match value outside its span stops the run, since its jump
 /// goes to an address no one chose.
@@ -155,7 +155,7 @@ internal static class Runner
         var ram = new Ram();
         StartState.Fill(ram);
         machine.Start(ram);
-        var bus = machine.Load(program, ram, options.Buttons);
+        var bus = machine.Load(program, ram, options.Input);
         foreach (var set in options.Sets) ram.Bytes[set.Address] = set.Value;
         var cpu = new Cpu6502(bus, program.Platform.Cpu) { PC = (ushort)program.Entry, SP = 0xFF, I = true };
         StartState.Set(cpu);

@@ -14,7 +14,7 @@ namespace Grousy.Compiler.Tests;
 [Trait("EveryOs", "true")]
 public sealed class ProjectSchemaTests : TempFolderTest
 {
-    private static string Root()
+    internal static string Root()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "schema", "project-1.json"))) return dir.FullName;
@@ -29,9 +29,9 @@ public sealed class ProjectSchemaTests : TempFolderTest
     public void The_schema_names_the_fields_the_compiler_reads()
     {
         var schema = Schema();
-        Assert.Equal(["$schema", "builds", "default", "description", "main", "output", "target", "warnings"], Names(schema["properties"]));
+        Assert.Equal(["$schema", "builds", "default", "description", "main", "output", "platforms", "target", "variants", "warnings"], Names(schema["properties"]));
         var build = schema["$defs"]!["build"]!;
-        Assert.Equal(["cartridge", "description", "main", "memory", "output", "target", "variant", "warnings"], Names(build["properties"]));
+        Assert.Equal(["cartridge", "description", "main", "memory", "output", "startup", "target", "variants", "warnings"], Names(build["properties"]));
         Assert.Equal(["banks", "chr", "overlays", "program", "regions", "reserved", "volatile", "zeropage"], Names(build["properties"]!["memory"]!["properties"]));
         Assert.EndsWith($"project-{Projects.Project.Version}.json", (string)schema["$id"]!);
     }
@@ -90,7 +90,7 @@ public sealed class ProjectSchemaTests : TempFolderTest
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "mapper": 0 } } } }""", "E0804" },
         // The other rules of the reader.
         { """{ "builds": { } }""", "E0791" },
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variant": 1 } } }""", "E0808" },
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variants": 1 } } }""", "E0904" },
         { $$"""{ "description": "a\rb", "builds": { "a": { "target": "c64", {{Main}} } } }""", "E0807" },
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "description": "a\nb" } } }""", "E0807" },
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "output": "game.prg" } } }""", "E0801" },
@@ -120,13 +120,13 @@ public sealed class ProjectSchemaTests : TempFolderTest
     {
         // A target no platform has.
         { $$"""{ "builds": { "a": { "target": "vic20", {{Main}} } } }""", "E0794" },
-        // A cartridge on a NES build, its own target or the top's, and on no other (E0563 on the C64 and Atari, whose
-        // cartridges are not supported yet; E0562 on the Apple II, which has none).
+        // A cartridge on a NES build, its own target or the top's, and on no other (E0562: no board in the platform's
+        // platform.json; the C64's and the Atari's come with Cartridges 1).
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}} } } }""", "E0798" },
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { } } }""", "E0798" },
         { $$"""{ "target": "c64", {{Main}}, "builds": { "a": { "target": "nes" } } }""", "E0798" },
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, {{Cart}} } } }""", "E0563" },
-        { $$"""{ "target": "atari", {{Main}}, "builds": { "a": { {{Cart}} } } }""", "E0563" },
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, {{Cart}} } } }""", "E0562" },
+        { $$"""{ "target": "atari", {{Main}}, "builds": { "a": { {{Cart}} } } }""", "E0562" },
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { "target": "apple2", {{Cart}} } } }""", "E0562" },
         // Bank and CHR areas belong to a cartridge, so to the NES.
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }""", "E0569" },
@@ -142,8 +142,8 @@ public sealed class ProjectSchemaTests : TempFolderTest
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "options": [ ] } } } }""", "E0727" },
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "options": [ "diagonal" ] } } } }""", "E0565" },
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}}, "cartridge": { "board": "nrom", "options": [ "vertical", "horizontal" ] } } } }""", "E0566" },
-        // A variant: no platform has one yet.
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variant": "pal" } } }""", "E0800" },
+        // A variant: no built-in platform has one.
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "variants": [ "pal" ] } } }""", "E0905" },
     };
 
     [Theory]
@@ -175,16 +175,19 @@ public sealed class ProjectSchemaTests : TempFolderTest
     public void The_schemas_hints_list_every_target_board_and_option()
     {
         var defs = Schema()["$defs"]!;
-        Assert.Equal(Platform.All.Select(p => p.Name), Examples(defs["target"]));
+        Assert.Equal(Targets.All.Select(p => p.Name), Examples(defs["target"]));
         var cartridge = defs["cartridge"]!["properties"]!;
-        Assert.Equal(Platform.All.SelectMany(p => p.Boards).Select(b => b.Name).Distinct(), Examples(cartridge["board"]));
-        Assert.Equal(Board.Mirroring, Examples(cartridge["options"]!["items"]));
+        Assert.Equal(Targets.All.SelectMany(p => p.Boards).Select(b => b.Name).Distinct(), Examples(cartridge["board"]));
+        Assert.Equal(Options, Examples(cartridge["options"]!["items"]));
     }
+
+    /// <summary>Every option of every built-in board, once.</summary>
+    private static IEnumerable<string> Options => Targets.All.SelectMany(p => p.Boards).SelectMany(b => b.AllOptions).Select(o => o.Name).Distinct();
 
     [Fact]
     public void The_schemas_validation_names_no_target_board_or_option()
     {
-        var facts = Platform.All.Select(p => p.Name).Concat(Platform.All.SelectMany(p => p.Boards).Select(b => b.Name)).Concat(Board.Mirroring).ToHashSet();
+        var facts = Targets.All.Select(p => p.Name).Concat(Targets.All.SelectMany(p => p.Boards).Select(b => b.Name)).Concat(Options).ToHashSet();
         var found = new List<string>();
         Walk(Schema(), "", facts, found);
         Assert.Empty(found);

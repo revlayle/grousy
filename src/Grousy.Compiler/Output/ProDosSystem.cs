@@ -1,47 +1,30 @@
 using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
+using Grousy.Plugins;
 using static Grousy.Cpu.AddressingMode;
 using static Grousy.Cpu.Mnemonic;
 
 namespace Grousy.Compiler;
 
-/// <summary>A ProDOS 8 system file (<see cref="OutputFormat.ProDosSystem"/>).</summary>
-internal sealed class ProDosSystemFormat : OutputFormat
-{
-    public override string Extension => ".system";
-    internal override OutputFormat Plain => Raw;
-
-    /// <summary>A program's system file is made by its build, with its startup code (<see cref="ProDosSystemBuild.File"/>).</summary>
-    internal override byte[] FileOf(int first, byte[] image, IReadOnlyList<(int Address, byte[] Bytes)> segments, int? run) => image;
-
-    internal override OutputBuild Begin(OutputBuild.Inputs inputs) => new ProDosSystemBuild(inputs);
-}
-
 /// <summary>
-/// The Apple II's system file and startup code (spec 12.2): ProDOS loads the file at $2000 and starts
-/// it there. The file holds the program's areas one after another, the area with the startup code
-/// first; the startup code copies each area that belongs elsewhere to its place, sets up the text
-/// screen and the reset vector, then continues as on the other targets. The copies are known only once
-/// the program is assembled, and the copying code moves what follows it, so assembly repeats until they
-/// agree (<see cref="Settled"/>).
+/// The Apple II's system file (spec 12.2): ProDOS loads the file at $2000 and starts it there. The file holds
+/// the program's areas one after another, the area with the startup code first; the startup file's reset calls
+/// <c>build.move_areas</c>, which copies each area that belongs elsewhere to its place. The copies are known only
+/// once the program is assembled, and the copying code moves what follows it, so assembly repeats until they agree
+/// (<see cref="Settled"/>).
 /// </summary>
 internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 {
-    private const int MliClose = 0xCC, MliQuit = 0x65, MliGetPrefix = 0xC7, MliSetPrefix = 0xC6;
-    /// <summary>The path ProDOS started the program with (a length, then the characters), and the input buffer, where the prefix is read.</summary>
-    private const int StartPath = 0x0280, InputBuffer = 0x0200;
-    /// <summary>The output hook's high byte (CSWH): $C3 while the 80-column firmware prints.</summary>
-    private const int Cswh = 0x37;
-    /// <summary>The reset vector (SOFTEV) and its power-up byte (PWREDUP), which must be the vector's high byte EOR $A5.</summary>
-    private const int SoftEv = 0x03F2, PwrEdUp = 0x03F4;
-
     /// <summary>One copy the startup code makes: <paramref name="Count"/> bytes from the file at <paramref name="From"/> to the area at <paramref name="To"/>.</summary>
     internal readonly record struct AreaMove(int From, int To, int Count);
 
-    private readonly Label moved = new("moved"), quit = new("quit");
-    // The prefix code comes with the platform's prefix module, io (question 150).
-    private readonly Label? prefix = inputs.Program.Modules.Any(m => m.IsLibrary && m.Name == inputs.Platform.PrefixModule) ? new Label("prefix_parameters") : null;
+    /// <summary>
+    /// <c>build.move_areas</c>: the routine where it runs, in the file at $2000, before the areas are in their places. Its address
+    /// is set after each assembly (<see cref="Settled"/>), not by the assembler: the routine is assembled where its area belongs.
+    /// </summary>
+    private readonly Label moveAreas = new("build.move_areas") { Address = 0x2000 };
+    private readonly Label moveRoutine = new("move_areas"), movesEnd = new("move_areas_end");
     private List<AreaMove> moves = [];
     private int passes;
     private byte[]? systemFile;
@@ -53,104 +36,23 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     /// <summary>ProDOS starts a system file at its first byte, where it loads it.</summary>
     public override int Entry => Platform.LoadAddress;
 
+    public override Label? MoveAreas => moveAreas;
+
     /// <summary>
-    /// The startup code's first part on the Apple II. The copies run from the file at $2000, before
-    /// the code is in its place, so they use only relative branches, then jump to <c>moved</c>.
-    /// Then: 40-column text, page 1, full window, the ROM's hooks, the reset vector to <c>quit</c>,
-    /// and, when the program imports io, the prefix (<see cref="Prefix"/>). While the copies settle in a
-    /// few passes, each has only the loops its count needs (see <see cref="Copy"/>).
+    /// The routine the startup file's <c>reset</c> calls first (<c>jsr build.move_areas</c>, spec 12.2): it copies each area from
+    /// the file at $2000 to its place and returns. It runs from the file, before the code is in its place, so it uses only
+    /// relative branches; so does <c>reset</c> until its <c>jmp build.setup</c>. While the copies settle in a few passes, each
+    /// has only the loops its count needs (see <see cref="Copy"/>).
     /// </summary>
-    public override IEnumerable<AsmItem> Prelude()
+    public override IEnumerable<AsmItem> AfterReset()
     {
         bool exact = passes < 4;
-        var items = new List<AsmItem>();
-        if (moves.Count > 0)
-        {
-            items.Add(new Comment("copy the areas from the file at $2000 to their places"));
-            for (int i = 0; i < moves.Count; i++) items.AddRange(Copy(moves[i], $"move{i}_", exact));
-            items.Add(new Instr(Jmp, Absolute, new LabelOperand(moved)));
-            items.Add(new LabelDef(moved));
-        }
-        // The 80-column firmware, when it prints, is turned off with Ctrl-U.
-        var forty = new Label("text40");
-        items.Add(new Comment("40-column text, page 1, full window, the ROM's hooks"));
-        items.Add(new Instr(Lda, ZeroPage, new AddrOperand(Cswh)));
-        items.Add(new Instr(Cmp, Immediate, new Imm(0xC3)));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(forty)));
-        items.Add(new Instr(Lda, Immediate, new Imm(0x95)));
-        items.Add(new Instr(Jsr, Absolute, new AddrOperand(Apple2Rom.Cout)));
-        items.Add(new LabelDef(forty));
-        foreach (int routine in new[] { Apple2Rom.SetNorm, Apple2Rom.Init, Apple2Rom.SetVid, Apple2Rom.SetKbd, Apple2Rom.Home })
-            items.Add(new Instr(Jsr, Absolute, new AddrOperand(routine)));
-        items.Add(new Comment("reset closes the files and quits"));
-        items.Add(new Instr(Lda, Immediate, new ImmLabelByte(quit, false)));
-        items.Add(new Instr(Sta, Absolute, new AddrOperand(SoftEv)));
-        items.Add(new Instr(Lda, Immediate, new ImmLabelByte(quit, true)));
-        items.Add(new Instr(Sta, Absolute, new AddrOperand(SoftEv + 1)));
-        items.Add(new Instr(Eor, Immediate, new Imm(0xA5)));
-        items.Add(new Instr(Sta, Absolute, new AddrOperand(PwrEdUp)));
-        if (prefix is not null) items.AddRange(Prefix(prefix));
+        var items = new List<AsmItem> { new Comment("build.move_areas: copy the areas from the file at $2000 to their places"), new LabelDef(moveRoutine) };
+        for (int i = 0; i < moves.Count; i++) items.AddRange(Copy(moves[i], $"move{i}_", exact));
+        items.Add(new Instr(Rts));
+        items.Add(new LabelDef(movesEnd));
         return items;
     }
-
-    /// <summary>
-    /// When ProDOS started the program with an empty prefix, the prefix becomes the folder of the path
-    /// at $0280 (up to its last '/'), so that io's partial names find files next to the program (spec
-    /// 12.2). Only in a program that imports io, which counts its bytes (<see cref="PrefixSize"/>;
-    /// question 150). The prefix is read into the input buffer at $0200; a partial path at $0280 leaves it empty.
-    /// Bit 7 of the path's characters is cleared: Bitsy Bye leaves it set (AppleWin, M26 follow-up).
-    /// <paramref name="parameters"/> is the list for GET_PREFIX and SET_PREFIX (<see cref="AfterHalt"/>).
-    /// </summary>
-    private static List<AsmItem> Prefix(Label parameters)
-    {
-        Label find = new("prefix_find"), found = new("prefix_found"), copy = new("prefix_copy"), done = new("prefix_done");
-        var items = new List<AsmItem> { new Comment("an empty prefix becomes the program's folder") };
-        items.AddRange(MliCall(MliGetPrefix, parameters));
-        items.Add(new Instr(Lda, Absolute, new AddrOperand(InputBuffer)));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(done)));
-        items.Add(new Instr(Ldx, Absolute, new AddrOperand(StartPath)));
-        items.Add(new Instr(Beq, Relative, new LabelOperand(done)));
-        items.Add(new LabelDef(find));
-        items.Add(new Instr(Lda, AbsoluteX, new AddrOperand(StartPath)));
-        items.Add(new Instr(And, Immediate, new Imm(0x7F)));
-        items.Add(new Instr(Cmp, Immediate, new Imm('/')));
-        items.Add(new Instr(Beq, Relative, new LabelOperand(found)));
-        items.Add(new Instr(Dex));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(find)));
-        items.Add(new Instr(Beq, Relative, new LabelOperand(done)));
-        items.Add(new LabelDef(found));
-        items.Add(new Instr(Stx, Absolute, new AddrOperand(InputBuffer)));
-        items.Add(new LabelDef(copy));
-        items.Add(new Instr(Lda, AbsoluteX, new AddrOperand(StartPath)));
-        items.Add(new Instr(And, Immediate, new Imm(0x7F)));
-        items.Add(new Instr(Sta, AbsoluteX, new AddrOperand(InputBuffer)));
-        items.Add(new Instr(Dex));
-        items.Add(new Instr(Bne, Relative, new LabelOperand(copy)));
-        items.AddRange(MliCall(MliSetPrefix, parameters));
-        items.Add(new LabelDef(done));
-        return items;
-    }
-
-    /// <summary>The bytes of the prefix code and its parameter list, which the report counts under io.</summary>
-    private static int PrefixSize => Prefix(new Label("size")).Sum(item => item switch
-    {
-        Instr i => 1 + Grousy.Cpu.InstructionSet.OperandSize(i.Mode),
-        DataBytes d => d.Bytes.Length,
-        AddressByte => 1,
-        _ => 0,
-    }) + PrefixParameters.Length;
-
-    /// <summary>GET_PREFIX's and SET_PREFIX's parameter list: one parameter, the input buffer.</summary>
-    private static readonly byte[] PrefixParameters = [1, InputBuffer & 0xFF, InputBuffer >> 8];
-
-    /// <summary><c>jsr $BF00</c>, then the command and the parameter list's address, where the MLI returns past them.</summary>
-    private static IEnumerable<AsmItem> MliCall(int command, Label parameters) =>
-    [
-        new Instr(Jsr, Absolute, new AddrOperand(Apple2Rom.Mli)),
-        new DataBytes([(byte)command]),
-        new AddressByte(parameters, null, 0, false, parameters.Name),
-        new AddressByte(parameters, null, 0, true, parameters.Name),
-    ];
 
     /// <summary>
     /// Copies one area: upwards in memory from its last byte down, otherwise from its first byte up,
@@ -247,52 +149,31 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
         return items;
     }
 
-    /// <summary>
-    /// Where reset goes, after the startup code: close all files (MLI CLOSE with reference 0), make the
-    /// power-up byte invalid so that a second reset does not come back here, and quit (MLI QUIT). The
-    /// parameter lists follow, with the prefix's when the program imports io (the input buffer).
-    /// </summary>
-    public override IEnumerable<AsmItem> AfterHalt()
-    {
-        var closeParameters = new Label("close_parameters");
-        var quitParameters = new Label("quit_parameters");
-        var items = new List<AsmItem> { new Comment("reset: close the files and quit"), new LabelDef(quit) };
-        items.AddRange(MliCall(MliClose, closeParameters));
-        items.Add(new Instr(Inc, Absolute, new AddrOperand(PwrEdUp)));
-        items.AddRange(MliCall(MliQuit, quitParameters));
-        items.Add(new LabelDef(closeParameters));
-        items.Add(new DataBytes([1, 0]));
-        items.Add(new LabelDef(quitParameters));
-        items.Add(new DataBytes([4, 0, 0, 0, 0, 0, 0]));
-        if (prefix is null) return items;
-        items.Add(new LabelDef(prefix));
-        items.Add(new DataBytes(PrefixParameters));
-        return items;
-    }
-
     /// <summary>The system file, once the copies it needs are the ones the startup code was assembled with.</summary>
     public override bool Settled(AssembledCode code)
     {
-        var (built, needed) = SystemFile(code.Segments, Start.Address, moves.Count > 0 ? moved.Address - Start.Address : 0,
+        // The startup file's reset and the moves run from the file until reset's jmp to build.setup: the copies keep off them.
+        var (built, needed) = SystemFile(code.Segments, Start.Address, movesEnd.Address - Start.Address,
             Program.Main.Pos, Program.Modules[^1].Syntax.Memory?.Pos ?? Program.Main.Pos);
-        if (!needed.SequenceEqual(moves))
+        int inFile = Platform.LoadAddress + moveRoutine.Address - Start.Address;
+        if (!needed.SequenceEqual(moves) || moveAreas.Address != inFile)
         {
             if (++passes > 8) throw new InvalidOperationException("The Apple II's startup copies did not settle");
             moves = needed;
+            moveAreas.Address = inFile;
             return false;
         }
         systemFile = built;
         return true;
     }
 
-    public override byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks) => systemFile!;
+    public override byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks) =>
+        Format.Write(new FileImage(Platform.LoadAddress, systemFile!, [new Segment(Platform.LoadAddress, systemFile!)], null));
 
     public override IEnumerable<string> ReportLines(RamPlan plan)
     {
         yield return $"System file: {systemFile!.Length} bytes, loaded at ${Platform.LoadAddress:X4}-${Platform.LoadAddress + systemFile.Length - 1:X4}"
             + (moves.Count > 0 ? $"; the startup code copies {GrousyCompiler.Plural(moves.Count, "area", "areas")} into place: {string.Join(", ", moves.Select(m => $"${m.From:X4} to ${m.To:X4}, {m.Count} bytes"))}" : "");
-        if (prefix is not null)
-            yield return $"io: {PrefixSize} bytes of startup code, which set an empty prefix to the program's folder";
     }
 
     /// <summary>

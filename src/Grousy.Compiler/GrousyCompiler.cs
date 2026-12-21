@@ -24,7 +24,7 @@ public sealed record VariableInfo(string Name, int Address, int Size, string Typ
 public sealed class CompileResult
 {
     /// <summary>
-    /// The program file in the platform's kind (<see cref="Platform.Format"/>): a .prg, or a .xex with
+    /// The program file in the platform's kind (<see cref="Platform.Writer"/>): a .prg, or a .xex with
     /// one load segment per run of bytes and the run address (none for a binary without main).
     /// </summary>
     public required byte[] File { get; init; }
@@ -35,6 +35,8 @@ public sealed class CompileResult
     public required int LoadAddress { get; init; }
     /// <summary>The machine the program was compiled for.</summary>
     public required Platform Platform { get; init; }
+    /// <summary>The program file's extension: the cartridge board's (<see cref="Board.FileExtension"/>), else the platform's.</summary>
+    public required string FileExtension { get; init; }
     /// <summary>Where execution starts.</summary>
     public required int Entry { get; init; }
     /// <summary>The address main returns to; -1 for a binary, which has no main.</summary>
@@ -42,8 +44,12 @@ public sealed class CompileResult
     public required string Listing { get; init; }
     /// <summary>Variable and function addresses by name (locals as "function.name").</summary>
     public required IReadOnlyDictionary<string, int> Symbols { get; init; }
-    /// <summary>The label file, in the platform's format (<see cref="Platform.Labels"/>).</summary>
+    /// <summary>The label file's format: the platform's (<see cref="Platform.Labels"/>), or the one <see cref="CompileOptions.Labels"/> chose.</summary>
+    public required LabelFormat LabelFormat { get; init; }
+    /// <summary>The label file, in <see cref="LabelFormat"/>; for a format with a file per place, every file's text, one after another.</summary>
     public required string Labels { get; init; }
+    /// <summary>The label files, each with its name (<see cref="LabelFile.PathFor"/>): one, unless the format names a file per place (FCEUX's).</summary>
+    public IReadOnlyList<LabelFile> LabelFiles { get; init; } = [];
     public required string Report { get; init; }
     /// <summary>Every function, data item and the startup code, with the address it was placed at.</summary>
     public required IReadOnlyList<PlacedSection> Sections { get; init; }
@@ -63,17 +69,10 @@ public sealed class CompileResult
     public IReadOnlyDictionary<string, VariableInfo> Variables { get; init; } = new Dictionary<string, VariableInfo>();
     /// <summary>Every function declared in the program and its modules ("module.name"), compiled or not.</summary>
     public IReadOnlySet<string> DeclaredFunctions { get; init; } = new HashSet<string>();
-    /// <summary>The window where banks are switched (UxROM's $8000-$BFFF), or null: code there is told apart by the selected bank.</summary>
-    public AddressRange? BankWindow { get; init; }
-    /// <summary>The place (<see cref="CodePlace"/>) of the code at <paramref name="address"/>, with <paramref name="selectedBank"/> shown in <see cref="BankWindow"/>.</summary>
-    public int PlaceOf(int address, int selectedBank) =>
-        BankWindow is { } w && address >= w.First && address <= w.Last ? CodePlace.Of(address, selectedBank) : address;
-    /// <summary>The encoding of the program's literals without a prefix, for showing its screen as text (NES: its nametable); null when it has none.</summary>
-    public CharEncoding? TextEncoding { get; init; }
+    /// <summary>What <c>grousy run</c>'s machines read of the build beyond its image (architecture review finding 14).</summary>
+    public RunFacts Run { get; init; } = new();
     /// <summary>The warnings (spec 13), sorted by place; none with <see cref="WarningMode.Off"/>.</summary>
     public IReadOnlyList<CompileError> Warnings { get; internal set; } = [];
-    /// <summary>On a cartridge: the program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
-    public bool SetsIrqVector { get; init; }
     /// <summary>The files the compile read: the main file and every module it imports, the library's included. No output may replace one.</summary>
     public IReadOnlyList<string> SourceFiles { get; init; } = [];
 }
@@ -90,8 +89,17 @@ public sealed record CompileOptions
 {
     /// <summary>The target; null for the build's (<see cref="Build"/>), or the C64 when there is none.</summary>
     public Platform? Platform { get; init; }
+    /// <summary>
+    /// The platforms installed (spec 13, "Platform packages"): their library folders, and the names of the program's
+    /// platform folders (spec 2.2); <see cref="PlatformCatalog.BuiltIn"/> if null.
+    /// </summary>
+    public PlatformCatalog? Platforms { get; init; }
+    /// <summary>The label file's format (<c>--labels</c>, one of <see cref="Platform.LabelFormats"/>); null for the platform's own.</summary>
+    public LabelFormat? Labels { get; init; }
     /// <summary>The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</summary>
     public string? SourcePath { get; init; }
+    /// <summary>The program's folder for a source without a <see cref="SourcePath"/>; the current folder if null.</summary>
+    internal string? SourceFolder { get; init; }
     /// <summary>Where <c>import</c> looks first; <see cref="GrousyCompiler.DefaultLibraryDirectory"/> if null.</summary>
     public string? LibraryDirectory { get; init; }
     /// <summary>Report only the first this many errors (<c>--max-errors</c>); null for no limit.</summary>
@@ -114,7 +122,20 @@ public sealed record CompileOptions
     internal Projects.ProjectBuild? Build { get; init; }
 
     /// <summary>The target: <see cref="Platform"/>, the build's, or the C64.</summary>
-    internal Platform TargetFor() => Platform ?? Build?.Platform ?? Compiler.Platform.Default;
+    internal Platform TargetFor() => Platform ?? Build?.Platform ?? Catalog.Default;
+
+    /// <summary>
+    /// <see cref="Platforms"/>, or the built-in platforms; with <see cref="Platform"/> itself when it is not one of them, so that
+    /// its package's modules are library modules, whose parameters its variants set.
+    /// </summary>
+    internal PlatformCatalog Catalog
+    {
+        get
+        {
+            var catalog = Platforms ?? Build?.Platforms ?? PlatformCatalog.BuiltIn;
+            return Platform is { } own && catalog.All.All(p => p.Folder != own.Folder) ? catalog.WithProject([own]) : catalog;
+        }
+    }
 }
 
 /// <summary>
@@ -217,7 +238,7 @@ public static partial class GrousyCompiler
         var program = checking.Run(source);
         try
         {
-            var result = Build(program, platform, options.SourcePath, options.Optimize);
+            var result = Build(program, platform, options.SourcePath, options.Optimize, options.Labels ?? platform.Labels);
             result.Warnings = checking.Warnings;
             return result;
         }
@@ -246,7 +267,7 @@ public static partial class GrousyCompiler
         public CheckedProgram Run(string source)
         {
             var files = new SourceFiles(options.OpenFile);
-            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors);
+            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.Catalog, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors, BuildFiles, options.SourceFolder);
             if (options.Build?.Memory is { } map && Modules.Count > 0) UseBuildMap(Modules[^1].Syntax, map);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,
@@ -258,6 +279,25 @@ public static partial class GrousyCompiler
             }
             if (options.Warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
             return program;
+        }
+
+        /// <summary>
+        /// The startup and per-bank files (spec 12.2, "Startup files"): the build's own startup, else the board's, else the
+        /// platform's; and the board's per-bank file. A package's file is found in its folder, then its parents'.
+        /// </summary>
+        private IReadOnlyList<BuildFile> BuildFiles(ProgramSyntax main)
+        {
+            // A binary without main is called by another program, which started the machine (spec 12.3).
+            if (!main.Functions.Any(f => f.Name == "main")) return [];
+            var line = options.Build?.Memory is { } map ? map.Cartridge : main.Memory?.Cartridge;
+            var board = line is null ? null : platform.Boards.FirstOrDefault(b => b.Name == line.Board);
+            var files = new List<BuildFile>();
+            string InPackage(string name) =>
+                options.Catalog.LibraryFolders(platform).Select(f => Path.Combine(f, name)).FirstOrDefault(File.Exists) ?? Path.Combine(platform.Folder, name);
+            var startup = options.Build?.Startup ?? ((board?.Startup ?? platform.Startup) is { } file ? InPackage(file) : null);
+            if (startup is not null) files.Add(new BuildFile(startup, ModuleRole.Startup));
+            if (board?.EachBankFile is { } each) files.Add(new BuildFile(InPackage(each), ModuleRole.EachBank));
+            return files;
         }
 
         /// <summary>The build's map and cartridge are the main file's (spec 8.4, 12.4), its ranges read with the main file's imports.</summary>
@@ -368,14 +408,15 @@ public static partial class GrousyCompiler
     }
 
     /// <summary>
-    /// Startup code: the platform's own first steps (<paramref name="prelude"/>), then set up zero-page
-    /// globals and clear the uninitialized ones in RAM (except noinit ones).
+    /// The compiler's part of the startup code: set up zero-page globals and clear the uninitialized ones in RAM
+    /// (except noinit ones).
     /// </summary>
-    /// <param name="ramCleared">The prelude cleared all the RAM (the NES's), so zeros are not stored again.</param>
-    private static List<AsmItem> Startup(RamPlan plan, Func<FunctionSymbol, Label> labelOf, IEnumerable<AsmItem> prelude, bool ramCleared = false)
+    /// <param name="ramCleared">The startup file cleared all of RAM (<c>build.setup_values</c>): zeros are not stored again.</param>
+    /// <param name="cld">Starts with <c>cld</c>: there is no startup file, whose own steps clear the decimal flag.</param>
+    private static List<AsmItem> Startup(RamPlan plan, Func<FunctionSymbol, Label> labelOf, bool ramCleared = false, bool cld = true)
     {
-        var items = new List<AsmItem> { new Instr(Cld) };
-        items.AddRange(prelude);
+        var items = new List<AsmItem>();
+        if (cld) items.Add(new Instr(Cld));
 
         int? a = null;
         foreach (var g in plan.ZeroPageGlobals.Where(g => !g.NoInit && !(ramCleared && g.InitialBytes is null)))
@@ -535,4 +576,28 @@ public static partial class GrousyCompiler
         for (int i = 0; i < bytes.Length; i++) split[LayoutIndex(v, i)] = bytes[i];
         return split;
     }
+}
+
+/// <summary>
+/// What <c>grousy run</c>'s machines read of a build beyond its image and entry (architecture review finding 14): the
+/// bank window, the encoding its screen shows in, and whether it sets the IRQ vector. A machine's new need goes here,
+/// not onto <see cref="CompileResult"/>.
+/// </summary>
+public sealed record RunFacts
+{
+    /// <summary>The windows where the program switches banks (UxROM's $8000-$BFFF): code there is told apart by the bank selected.</summary>
+    public IReadOnlyList<AddressRange> BankWindows { get; init; } = [];
+    /// <summary>The place (<see cref="CodePlace"/>) of the code at <paramref name="address"/>, with the bank <paramref name="bankAt"/> gives in a window.</summary>
+    public int PlaceOf(int address, Func<int, int> bankAt)
+    {
+        foreach (var w in BankWindows)
+            if (address >= w.First && address <= w.Last) return CodePlace.Of(address, bankAt(address));
+        return address;
+    }
+    /// <summary>The encoding of the program's literals without a prefix, for showing its screen as text (NES: its nametable); null when it has none.</summary>
+    public CharEncoding? TextEncoding { get; init; }
+    /// <summary>On a cartridge: the program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>
+    public bool SetsIrqVector { get; init; }
+    /// <summary>The cartridge's board, whose bank register (<see cref="Board.Run"/>) the run models; null without a cartridge.</summary>
+    public Board? Board { get; init; }
 }

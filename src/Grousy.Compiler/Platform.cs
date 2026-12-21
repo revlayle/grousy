@@ -1,12 +1,18 @@
+using Grousy.Compiler.Syntax;
 using Grousy.Cpu;
 
 namespace Grousy.Compiler;
 
-/// <summary>Everything the compiler needs to know about a target machine.</summary>
+/// <summary>
+/// Everything the compiler needs to know about a target machine: a platform package's description, read from its
+/// <c>platform.json</c> (<see cref="Projects.PlatformFile"/>; roadmap "Platform packages: design").
+/// </summary>
 public sealed class Platform
 {
-    /// <summary>The name <c>--target</c> takes, and the library's folder (<c>c64</c>, <c>apple2</c>).</summary>
+    /// <summary>The name <c>--target</c> takes, and the package's folder (<c>c64</c>, <c>apple2</c>).</summary>
     public required string Name { get; init; }
+    /// <summary>The package's own version (<c>platform.json</c>'s <c>version</c>), apart from the interface version; null if it gives none.</summary>
+    public string? Version { get; init; }
     /// <summary>The machine's name in messages: "C64", "Apple II".</summary>
     public required string Title { get; init; }
     /// <summary>What the target is, for the help of <c>--target</c>: "Commodore 64", "Apple II with 64 KB under ProDOS 8".</summary>
@@ -36,44 +42,63 @@ public sealed class Platform
     public required (int First, int Last)[] VolatileAreas { get; init; }
     /// <summary>Encoding of char and string literals without a prefix; null on the NES, where the program declares one (spec 2.1).</summary>
     public required CharEncoding? DefaultEncoding { get; init; }
-    /// <summary>The program file's kind (spec 12.2), which builds its file.</summary>
-    public required OutputFormat Format { get; init; }
-    /// <summary>The program file's extension: ".prg", ".xex", ".system", ".nes".</summary>
-    public string FileExtension => Format.Extension;
     /// <summary>
-    /// The cartridge boards the <c>cartridge</c> line may name (spec 8.4, 12.2), the default first. On the
+    /// The writer of the program file (spec 12.2), a plug-in's (<see cref="PluginLoader"/>), resolved by the output step; null
+    /// for a platform with no program file of its own, whose every build names a board that has one (the NES).
+    /// </summary>
+    public required PluginName? Writer { get; init; }
+    /// <summary>The program file's extension: ".prg", ".xex", ".system"; null with <see cref="Writer"/>.</summary>
+    public required string? FileExtension { get; init; }
+    /// <summary>The kind of an overlay's file and of a binary without main: the program's, except on the Apple II, where they are plain binary files, not system files; null with no program file.</summary>
+    public required PluginName? PlainWriter { get; init; }
+    /// <summary>
+    /// The cartridge boards a build's <c>cartridge</c> may name (spec 8.4, 12.2), the default first. On the
     /// NES every program is a cartridge (<see cref="CartridgeRequired"/>).
     /// </summary>
     public IReadOnlyList<Board> Boards { get; init; } = [];
-    /// <summary>Every program is a cartridge, so the memory block must name a board (the NES).</summary>
-    public bool CartridgeRequired { get; init; }
+    /// <summary>Every program is a cartridge, so the build names a board: the platform has no program file of its own (the NES; question 242 (c)).</summary>
+    public bool CartridgeRequired => Writer is null;
     /// <summary>
-    /// The machine takes cartridges, but the compiler builds none for it yet (spec 8.4: the C64's and the
-    /// Atari's): a <c>cartridge</c> line is "not supported yet" rather than an error about the machine.
+    /// The platform's startup file (<c>startup</c>, spec 12.2 "Startup files"): a file name, found in the package's folder and
+    /// then its parents' (<see cref="PlatformCatalog.LibraryFolders"/>); null when programs start in the compiler's part.
     /// </summary>
-    public bool CartridgesPlanned { get; init; }
+    public string? Startup { get; init; }
+    /// <summary>The package's startup and per-bank files (its own and its boards'), which a build adds and no import loads.</summary>
+    public IEnumerable<string> BuildFileNames => Boards.SelectMany(b => new[] { b.Startup, b.EachBankFile }).Append(Startup).OfType<string>().Distinct();
+    /// <summary>
+    /// The platform variants (decision 2026-12-15, "platform variants"), by group; each group's first is the base, the
+    /// description as written. Empty for a platform without variants.
+    /// </summary>
+    public IReadOnlyList<VariantGroup> Variants { get; init; } = [];
+    /// <summary>The variants this description was made with (<see cref="WithVariants"/>), one per group; empty for the description as written.</summary>
+    public IReadOnlyList<string> ChosenVariants { get; init; } = [];
+    /// <summary>The module parameters the chosen variants set: from a module of the package to its parameters.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, VariantParameter>> Parameters { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, VariantParameter>>();
+    /// <summary>Makes the description with the variants a build names; set by the reader of a platform with variants.</summary>
+    internal Func<IReadOnlyList<string>, Platform>? ApplyVariants { get; init; }
+
+    /// <summary>
+    /// The description with <paramref name="names"/> applied, at most one variant per group, already checked; a group none
+    /// of them names keeps its base. This description when there are none.
+    /// </summary>
+    public Platform WithVariants(IReadOnlyList<string> names) => names.Count == 0 || ApplyVariants is null ? this : ApplyVariants(names);
+
+    /// <summary>The variant named <paramref name="name"/>, or null.</summary>
+    public PlatformVariant? Variant(string name) => Variants.SelectMany(g => g.Variants).FirstOrDefault(v => v.Name == name);
     /// <summary>
     /// RAM for variables, when code is in ROM (the NES): the variables' block goes there instead of after
     /// the program, and initial values are copied from ROM. Null: variables follow the program.
     /// </summary>
     public (int First, int Last)? VariableRam { get; init; }
-    /// <summary>
-    /// The extension of an overlay's file and of a binary without main: as the program's, except on
-    /// the Apple II, where they are plain binary files (".bin"), not system files.
-    /// </summary>
-    public string BinaryExtension => Format.Plain.Extension;
-    /// <summary>
-    /// The library module whose prefix parameters the startup code fills when the program imports it (the
-    /// Apple II's <c>io</c>, question 150), or null (review R6, suggestion 3).
-    /// </summary>
-    public string? PrefixModule { get; init; }
+    /// <summary>The extension of an overlay's file and of a binary without main (<see cref="PlainWriter"/>'s): ".bin" on the Apple II.</summary>
+    public required string? BinaryExtension { get; init; }
     /// <summary>The label file's format: the one the platform's main emulator loads (question 138).</summary>
     public required LabelFormat Labels { get; init; }
-    /// <summary>
-    /// The name of the machine <c>grousy run</c> models for this platform, in <c>Tools.Machine.For</c>'s table; null for a
-    /// platform it has no model of, which <c>grousy run</c> then reports.
-    /// </summary>
-    internal string? MachineName { get; init; }
+    /// <summary>The label formats a build may choose with <c>--labels</c>: the package's own (its <c>labels/</c> folder) and the built-in ones.</summary>
+    public IReadOnlyDictionary<string, LabelFormat> LabelFormats { get; init; } = LabelFormat.BuiltIn;
+    /// <summary>The rest of <c>platform.json</c>'s run section: memory at start, idle input and the help's texts.</summary>
+    public RunSection Run { get; init; } = RunSection.None;
     /// <summary>ROM and I/O, where <c>grousy run</c> finds no program code: first and last address, inclusive.</summary>
     public required (int First, int Last)[] Rom { get; init; }
 
@@ -81,158 +106,180 @@ public sealed class Platform
 
     public bool IsVolatile(int first, int last) => VolatileAreas.Any(a => first <= a.Last && last >= a.First);
 
-    /// <summary>The platforms a build can name with <c>--target</c> (spec 12.2).</summary>
-    public static IReadOnlyList<Platform> All => [C64, Atari, Apple2, Nes];
+    /// <summary>The package's folder: its <c>platform.json</c> and the platform's library modules (spec 2.2, 13 "Platform packages").</summary>
+    public required string Folder { get; init; }
 
-    /// <summary>The platform named <paramref name="name"/>, or null.</summary>
-    public static Platform? ByName(string name) => All.FirstOrDefault(p => p.Name == name);
-
-    /// <summary>The target of a program that names none, with no <c>--target</c> and no build: the C64 (spec 12).</summary>
-    public static Platform Default => C64;
-
-    /// <summary>The platforms' names, for messages: "c64, atari, apple2 or nes".</summary>
-    public static string Names => string.Join(", ", All.Take(All.Count - 1).Select(p => p.Name)) + " or " + All[^1].Name;
-
-    /// <summary>"--target c64, --target atari, --target apple2 or --target nes", for messages that name the choices.</summary>
-    public static string Choices => string.Join(", ", All.Take(All.Count - 1).Select(p => "--target " + p.Name)) + " or --target " + All[^1].Name;
+    /// <summary>Where the package was found (spec 13, "Platform packages").</summary>
+    public PackageSource Source { get; init; }
 
     /// <summary>
-    /// Commodore 64: a .prg loaded at $0801 that starts with the BASIC line "10 SYS 2061".
-    /// Uses BASIC's zero page ($02-$8F), so the program does not return to BASIC, and $FB-$FE.
+    /// The package's plug-in, the DLL its <c>platform.json</c>'s <c>plugin</c> field names in its folder (decision 2026-12-16,
+    /// question 239), its path as the field's name; null when the package has none.
     /// </summary>
-    public static readonly Platform C64 = new()
-    {
-        Name = "c64",
-        HeaderName = "BASIC line",
-        Title = "C64",
-        Description = "Commodore 64",
-        CartridgesPlanned = true,
-        Cpu = CpuVariant.Nmos6502,
-        LoadAddress = 0x0801,
-        Header =
-        [
-            0x0B, 0x08,             // address of the next BASIC line
-            0x0A, 0x00,             // line number 10
-            0x9E,                   // SYS
-            0x32, 0x30, 0x36, 0x31, // "2061" = $080D
-            0x00,                   // end of line
-            0x00, 0x00,             // end of program
-        ],
-        ZeroPage = [(0x02, 0x8F), (0xFB, 0xFE)],    // spec 12.2; $FB-$FE is free in the KERNAL too
-        RamEnd = 0x9FFF,
-        VolatileAreas =
-        [
-            (0x00, 0x01),       // CPU port
-            (0x91, 0x91),       // STOP key flag
-            (0xA0, 0xA2),       // jiffy clock
-            (0xC5, 0xC6),       // last key, number of keys in the buffer
-            (0xCB, 0xCF),       // current key, cursor blink
-            (0xF5, 0xF6),       // keyboard decode table
-            (0x0277, 0x0280),   // keyboard buffer
-            (0x028D, 0x028E),   // shift keys
-            (0xD000, 0xDFFF),   // VIC-II, SID, color RAM, CIAs, cartridge I/O
-        ],
-        DefaultEncoding = CharEncoding.Petscii,
-        Format = OutputFormat.Prg,
-        Labels = LabelFormat.Vice,
-        // The KERNAL's file names have no extension: "LEVEL1" is level1.prg.
-        MachineName = "c64",
-        Rom =
-        [
-            (0xA000, 0xBFFF),   // BASIC
-            (0xD000, 0xFFFF),   // I/O and the KERNAL
-        ],
-    };
+    public PluginName? Plugin { get; init; }
+
+    /// <summary>The package carries a DLL, a plug-in, which runs when you build (spec 13).</summary>
+    public bool HasPlugin => Plugin is not null;
 
     /// <summary>
-    /// Atari 8-bit with 48 KB or more, any OS version (spec 12.2): a .xex whose code starts at $2000,
-    /// above DOS; variables up to $BC1F, below the OS's 40-column screen and its display list.
+    /// The package whose library this one's extends (<c>extends</c>, decision 2026-12-15): <c>import</c> looks in this package's
+    /// folder, then the parent's (<see cref="PlatformCatalog.LibraryFolders"/>). Null for a package that extends none.
     /// </summary>
-    public static readonly Platform Atari = new()
-    {
-        Name = "atari",
-        Title = "Atari",
-        Description = "Atari 8-bit with 48 KB or more",
-        CartridgesPlanned = true,
-        Cpu = CpuVariant.Nmos6502,
-        LoadAddress = 0x2000,
-        Header = [],
-        ZeroPage = [(0x80, 0xFF)],
-        RamEnd = 0xBC1F,
-        VolatileAreas =
-        [
-            (0x12, 0x14),       // RTCLOK, the frame clock
-            (0x4D, 0x4F),       // ATRACT, DRKMSK, COLRSH: attract mode
-            (0x0200, 0x02FF),   // OS vectors, frame-interrupt timers, shadow registers, controller copies, keyboard
-            (0xD000, 0xD7FF),   // GTIA, POKEY, PIA, ANTIC, cartridge control
-        ],
-        DefaultEncoding = CharEncoding.Atascii,
-        Format = OutputFormat.Xex,
-        Labels = LabelFormat.Mads,
-        MachineName = "atari",
-        Rom =
-        [
-            (0xC000, 0xFFFF),   // OS ROM (from $C000 on the XL/XE), I/O at $D000-$D7FF
-        ],
-    };
-
-    /// <summary>
-    /// Apple II with 64 KB under ProDOS 8 (spec 12.2): a system file loaded and started at $2000;
-    /// variables up to $BEFF, below ProDOS's global page. The zero page leaves the monitor's, the
-    /// disk drivers' and the MLI's bytes ($20-$4F) alone.
-    /// </summary>
-    public static readonly Platform Apple2 = new()
-    {
-        Name = "apple2",
-        Title = "Apple II",
-        Description = "Apple II with 64 KB under ProDOS 8",
-        Cpu = CpuVariant.Nmos6502,
-        LoadAddress = 0x2000,
-        Header = [],
-        ZeroPage = [(0x50, 0xFF), (0x00, 0x1F)],    // filled from $50, so a variable meets the gap only after 176 bytes
-        RamEnd = 0xBEFF,
-        VolatileAreas =
-        [
-            (0xC000, 0xCFFF),   // soft switches, I/O and slot ROMs: a read alone can have an effect
-        ],
-        DefaultEncoding = CharEncoding.Apple2,
-        Format = OutputFormat.ProDosSystem,
-        PrefixModule = "io",
-        Labels = LabelFormat.AppleWin,
-        MachineName = "apple2",
-        Rom =
-        [
-            (0xBF00, 0xBFFF),   // ProDOS's global page: the MLI's entry at $BF00
-            (0xC000, 0xFFFF),   // I/O, slot ROMs, BASIC and the monitor
-        ],
-    };
-
-    /// <summary>
-    /// NES (spec 12.2): every program is a cartridge image (.nes) for the board its memory block names.
-    /// Code and data in ROM, variables in the 2 KB of RAM above the stack, all of zero page free; the
-    /// PPU, APU and controller registers are volatile. No default encoding.
-    /// </summary>
-    public static readonly Platform Nes = new()
-    {
-        Name = "nes",
-        Title = "NES",
-        Description = "NES; the build names the board",
-        CartridgeRequired = true,
-        Cpu = CpuVariant.Ricoh2A03,
-        LoadAddress = 0x8000,
-        Header = [],
-        ZeroPage = [(0x00, 0xFF)],
-        RamEnd = 0x07FF,
-        VariableRam = (0x0200, 0x07FF),
-        VolatileAreas =
-        [
-            (0x2000, 0x401F),   // PPU, APU, controller and OAM DMA registers
-        ],
-        DefaultEncoding = null,
-        Format = OutputFormat.Ines,
-        Labels = LabelFormat.Mesen,
-        MachineName = "nes",
-        Rom = [],
-        Boards = [Board.Nrom, Board.Uxrom, Board.Mmc1],
-    };
+    public string? Extends { get; init; }
+    /// <summary>Where <c>platform.json</c> gives <see cref="Extends"/>, for errors about the parent.</summary>
+    public SourcePos ExtendsAt { get; init; }
 }
+
+/// <summary>Where a platform package was found (spec 13, "Platform packages").</summary>
+public enum PackageSource
+{
+    /// <summary>In <c>platforms/</c> next to the compiler: shipped with it, never uninstalled.</summary>
+    BuiltIn,
+    /// <summary>In <c>platforms/</c> of the user's folder, by <c>grousy platform install</c>.</summary>
+    Installed,
+    /// <summary>A folder the project file's <c>platforms</c> names.</summary>
+    Project,
+}
+
+/// <summary>Bytes <c>grousy run</c> writes at an address: one byte filling a range, or a list of bytes from an address.</summary>
+public sealed record MemoryBytes(int Address, byte[] Bytes);
+
+/// <summary>
+/// What <c>platform.json</c>'s <c>run</c> section says of the machine <c>grousy run</c> models (spec 13 "Platform packages";
+/// field names provisional, question 238): memory as the machine starts (<c>start</c>), the input registers and OS
+/// variables as nothing pressed (<c>idle</c>, written after <c>start</c>), and the help's texts on where <c>--screen</c>
+/// reads, what idle input reads and which chips are not modelled.
+/// </summary>
+public sealed record RunSection
+{
+    public static readonly RunSection None = new();
+    public IReadOnlyList<MemoryBytes> Start { get; init; } = [];
+    public IReadOnlyList<MemoryBytes> Idle { get; init; } = [];
+    /// <summary>The text screen <c>--screen</c> reads, or null.</summary>
+    public RunScreen? Screen { get; init; }
+    /// <summary>Where <c>--screen</c> reads the text screen, for the help: "$0400 on the C64".</summary>
+    public string? ScreenHelp { get; init; }
+    /// <summary>What the machine's input reads at the start of a run, for the help, or null.</summary>
+    public string? IdleHelp { get; init; }
+    /// <summary>The machine's chips that <c>grousy run</c> does not model, for the help ("VIC-II, SID or CIA"), or null.</summary>
+    public string? Unmodelled { get; init; }
+    /// <summary>The text console that the ROM's printing writes to, on <see cref="Screen"/>, or null.</summary>
+    public RunConsole? Console { get; init; }
+    /// <summary>The ROM routines, in the order the help lists them.</summary>
+    public IReadOnlyList<RunRoutine> Routines { get; init; } = [];
+    /// <summary>The whole file loads at the platform's load address (<c>load</c> "file"), not the image at its own.</summary>
+    public bool LoadsFile { get; init; }
+    /// <summary>The program's startup code calls ROM routines (the Apple II's), so tests' runs need them too.</summary>
+    public bool StartupCallsRom { get; init; }
+    /// <summary>The machine's chips, a plug-in's device model (<c>run.devices</c>, the NES's <c>nes.devices</c>), or null for plain RAM.</summary>
+    public PluginName? Devices { get; init; }
+    /// <summary>What the devices model, for the help ("PPU memory and sprite memory (not pixels); ..."), or null (<c>run.help.devices</c>).</summary>
+    public string? DevicesHelp { get; init; }
+}
+
+/// <summary>
+/// A ROM routine of <c>platform.json</c>'s <c>run.routines</c> (decision 2026-12-15, "a library of named ROM routines";
+/// field names provisional, question 238 (j)): at <paramref name="Address"/>, the library's routine
+/// <paramref name="Routine"/> (a plug-in's, <see cref="Grousy.Plugins.IRomRoutine"/>), with its settings.
+/// </summary>
+public sealed record RunRoutine(int Address, string Routine)
+{
+    /// <summary>The ROM's name for it, which the help and messages give ("CHROUT"); the routine's name by default.</summary>
+    public string Name { get; init; } = Routine;
+    /// <summary>What the help says after the name and address, or "".</summary>
+    public string Note { get; init; } = "";
+    /// <summary>Registers (a byte) and flags (0 or 1) set as the routine returns (<c>print</c>, <c>return</c>).</summary>
+    public IReadOnlyList<(string Register, byte Value)> Set { get; init; } = [];
+    /// <summary>Memory written (<c>return</c>), as <see cref="RunSection.Start"/>'s.</summary>
+    public IReadOnlyList<MemoryBytes> Write { get; init; } = [];
+    /// <summary>Why the run stops (<c>stop</c>).</summary>
+    public string? Message { get; init; }
+    /// <summary>Where <c>platform.json</c> gives the routine's name, and its object.</summary>
+    public SourcePos At { get; init; }
+    public SourcePos Pos { get; init; }
+    /// <summary>The settings given (<c>set</c>, <c>write</c>, <c>message</c>) and where, checked against the routine when a run binds it.</summary>
+    public IReadOnlyList<(string Name, SourcePos At)> Given { get; init; } = [];
+}
+
+/// <summary>
+/// The text console of <c>platform.json</c>'s <c>run.console</c> (field names provisional, question 238 (j)): the bytes
+/// that hold the cursor, the window that lines wrap and scroll in, the control codes, and the screen code each printed
+/// code stores. A printed code is masked first (<see cref="Mask"/>), then is a control or stores a screen code; other
+/// codes do nothing. Addresses are of the bytes; a window's edge without a byte is the screen's.
+/// </summary>
+public sealed record RunConsole
+{
+    /// <summary>The cursor's row and column.</summary>
+    public required int Row { get; init; }
+    public required int Column { get; init; }
+    /// <summary>A byte set to 0 with the column (the Atari's COLCRS is two bytes).</summary>
+    public int? ColumnHigh { get; init; }
+    /// <summary>Two bytes that point to the cursor's row, which characters are stored through (the Apple II's BASL).</summary>
+    public int? Line { get; init; }
+    /// <summary>The window's left column and right column (inclusive), or its width from column 0.</summary>
+    public int? Left { get; init; }
+    public int? Right { get; init; }
+    public int? Width { get; init; }
+    /// <summary>The window's top row and the row below its bottom.</summary>
+    public int? Top { get; init; }
+    public int? Bottom { get; init; }
+    /// <summary>Up from the window's top row goes to its bottom row, and down from the bottom to the top (the Atari's).</summary>
+    public bool RowsWrap { get; init; }
+    /// <summary>The screen code that clearing and scrolling write.</summary>
+    public byte Blank { get; init; }
+    /// <summary>Codes from <c>From</c> on are ANDed with the byte at <c>Address</c> (the Apple II's INVFLG).</summary>
+    public (int Address, int From)? Mask { get; init; }
+    /// <summary>Each character also writes the byte at <c>From</c> to color memory at <c>To</c>, a byte per cell (the C64's).</summary>
+    public (int From, int To)? Color { get; init; }
+    public required IReadOnlyDictionary<int, ConsoleControl> Controls { get; init; }
+    /// <summary>The screen code each of the 256 codes stores, or -1.</summary>
+    public required int[] Codes { get; init; }
+}
+
+/// <summary>What a control code does to the console's cursor and window.</summary>
+public enum ConsoleControl
+{
+    /// <summary>The left edge of the next line (scrolling at the bottom), and a new line in the run's output.</summary>
+    NewLine,
+    /// <summary>The next line, the column unchanged (scrolling at the bottom).</summary>
+    LineFeed,
+    /// <summary>Blanks the window and puts the cursor at its top left.</summary>
+    Clear,
+    /// <summary>The cursor to the window's top left.</summary>
+    Home,
+    /// <summary>A row up or down, stopping at the window's edge or wrapping (<see cref="RunConsole.RowsWrap"/>).</summary>
+    Up,
+    Down,
+    /// <summary>A column left or right, stopping at the window's edge.</summary>
+    Left,
+    Right,
+    /// <summary>A column left (stopping at the edge), then blanks the cell there (the Atari's backspace).</summary>
+    Erase,
+    /// <summary>A column left; from the left edge, the right edge of the row above (the Apple II's backspace).</summary>
+    Back,
+}
+
+/// <summary>
+/// The text screen of <c>platform.json</c>'s <c>run.screen</c>: its address, or with <paramref name="Pointer"/> the address
+/// of the two bytes that hold it; its size; each row's address when rows do not follow each other; and the character
+/// each screen code shows as.
+/// </summary>
+public sealed record RunScreen(int Address, bool Pointer, int Columns, int Rows, int[]? RowAddresses, char[] Chars);
+
+/// <summary>
+/// A name <c>platform.json</c> gives a plug-in's part (a file writer), kept as text where the package is read and resolved
+/// when the output step or a run loads the plug-ins (decision 2026-12-14: never while checking or in the language server).
+/// </summary>
+/// <param name="Field">The field that names it (<c>file.writer</c>), for the error when no plug-in provides it.</param>
+/// <param name="Name">The name.</param>
+/// <param name="At">Where <c>platform.json</c> gives it.</param>
+public sealed record PluginName(string Field, string Name, SourcePos At);
+
+/// <summary>A group of platform variants, of which a build names at most one; the first is the base.</summary>
+public sealed record VariantGroup(string Name, IReadOnlyList<PlatformVariant> Variants);
+
+/// <summary>One platform variant: its name, its group and its title.</summary>
+public sealed record PlatformVariant(string Name, string Group, string? Title);
+
+/// <summary>A module parameter a variant sets: its value (a bool as 1 or 0), the variant, and where platform.json gives it.</summary>
+public sealed record VariantParameter(long Value, bool IsBool, string Variant, SourcePos Pos);

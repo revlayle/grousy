@@ -140,6 +140,6 @@ public sealed class MovedToProjectTests : TempFolderTest
         File.WriteAllText(path, Body);
         var (code, _, error) = Command.Grousy(path);
         Assert.Equal(1, code);
-        Assert.Equal($"No target given. Write {Platform.Choices}. Run 'grousy --help' for the options.", error.Trim());
+        Assert.Equal($"No target given. Write {Targets.Choices}. Run 'grousy --help' for the options.", error.Trim());
     }
 }

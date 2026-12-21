@@ -27,6 +27,14 @@ internal sealed class CheckedProgram(
     public bool IsBinary => Exports.Count > 0 && ExportTableAddress is null;
     /// <summary>The entries of the overlays' interface tables (<c>implements</c>, spec 8.5).</summary>
     public List<Implementation> Implementations { get; init; } = [];
+    /// <summary>The startup file's <c>asm fn reset()</c>, which the build places first (spec 12.2); null when the program starts in the compiler's part.</summary>
+    public FunctionSymbol? Reset { get; init; }
+    /// <summary>The per-bank file's functions, in the file's order, which the build places at the end of the fixed bank and copies to every bank.</summary>
+    public List<FunctionSymbol> EachBank { get; init; } = [];
+    /// <summary>The function an interrupt vector the program does not set points to (the board's <c>vectors.default</c>), or null.</summary>
+    public FunctionSymbol? VectorDefault { get; init; }
+    /// <summary>The <c>build</c> names the startup and per-bank files use (<c>setup</c>, <c>setup_values</c>, ...).</summary>
+    public IReadOnlySet<string> BuildNamesUsed { get; init; } = new HashSet<string>();
 }
 
 /// <summary>
@@ -110,10 +118,12 @@ internal sealed partial class Checker
         MarkFixedGlobals();
         var entry = FindEntry(_mainModule);
         CheckBodies(modules);
+        var startup = new StartupEntry(null, [], null);
+        Recover(() => startup = FindStartup(modules));
         // The call graph and what follows need a program without errors (spec 13).
         _errors?.ThrowIfAny();
         _warnings?.AddRange(FindWarnings(modules, _warnLibrary, entry.Exports));
-        return BuildCallGraph(modules, entry, implementations);
+        return BuildCallGraph(modules, entry, implementations, startup);
     }
 
     /// <summary>The names every declaration may need first: broken names, const fns and encodings, struct names and module parameters.</summary>
@@ -181,6 +191,12 @@ internal sealed partial class Checker
         module.Declared = true;
     }
 
+    /// <summary>
+    /// A program for the build's board has <c>main</c> (the board's <c>rules.needsMain</c>); without a board, on a platform where
+    /// every program is a cartridge, it will have one, since the build's missing board is an error of its own.
+    /// </summary>
+    private bool NeedsMain => _layout.Cartridge is { } cartridge ? cartridge.Board.Rules.NeedsMain : _platform.CartridgeRequired;
+
     /// <summary>The main file's memory block: a NES program needs one, and a region's name must not be another name of the file (spec 8.4).</summary>
     private void CheckMemoryNames(Module mainModule)
     {
@@ -216,6 +232,7 @@ internal sealed partial class Checker
             }
             Recover(() => throw new CompileError(import.AreaPos, _layout.Regions.ContainsKey(import.Area!) ? new Message($"'{import.Area}' is a region, not an overlay area; '@' on an import names an area of the build's \"overlays\".", "Use the name of an overlay area", "E0270") : new Message($"The build's map has no overlay area '{import.Area}'.", $"Add \"overlays\": {{ \"{import.Area}\": \"first..=last\" }} to the build's \"memory\"", "E0271")));
         }
+        CheckSharedRom(mainModule);
     }
 
     /// <summary>Marks the fixed-address globals in a volatile or an overlay area.</summary>
@@ -246,7 +263,7 @@ internal sealed partial class Checker
             // A main whose declaration had an error: the checks below would report it missing.
             if (mainModule.Scope.GetValueOrDefault("main") is ErrorSymbol) throw new FollowOnError();
             bool hasMain = mainModule.Scope.TryGetValue("main", out var mainSymbol) && mainSymbol is FunctionSymbol;
-            if (_platform.CartridgeRequired && !hasMain && mainModule.Syntax.Exports.Count > 0)
+            if (NeedsMain && !hasMain && mainModule.Syntax.Exports.Count > 0)
                 throw NoMainOnCartridge(mainModule);
             if (mainModule.Syntax.ExportTable is { } table)
             {
@@ -278,7 +295,7 @@ internal sealed partial class Checker
                     // main may be in a declaration the parser dropped.
                     if (mainModule.Syntax.HasSyntaxErrors) throw new FollowOnError();
                     throw new CompileError(new SourcePos(1, 1, mainModule.Path),
-                        "The program has no 'fn main()'.", "Add 'fn main() { }'" + (_platform.CartridgeRequired ? "" : ", or an 'export' line for a binary that another program calls"), "E0721");
+                        "The program has no 'fn main()'.", "Add 'fn main() { }'" + (NeedsMain ? "" : ", or an 'export' line for a binary that another program calls"), "E0721");
                 }
                 main = realMain;
                 if (main.Parameters.Count > 0 || main.ReturnType.Kind != TypeKind.Void)
@@ -334,8 +351,8 @@ internal sealed partial class Checker
     {
         var exports = mainModule.Syntax.Exports;
         if (ModuleOnExportLine(mainModule) is { } api)
-            return ModuleWithMain(mainModule, api, orRemoveMain: exports.Count == 1 && !_platform.CartridgeRequired);
-        return new CompileError(exports[0], _platform.CartridgeRequired ? new Message("A program with 'main' cannot export functions without an address.", "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line", "E0277") : new Message("A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'.", "Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'", "E0278"));
+            return ModuleWithMain(mainModule, api, orRemoveMain: exports.Count == 1 && !NeedsMain);
+        return new CompileError(exports[0], NeedsMain ? new Message("A program with 'main' cannot export functions without an address.", "Give the table an address in ROM ('export f @ $E000'), or remove the 'export' line", "E0277") : new Message("A program with 'main' cannot export functions without an address: 'export' alone builds a binary for another program to call, which has no 'main'.", "Give the table an address for plug-ins to call ('export f @ $0900'), or remove 'main'", "E0278"));
     }
 
     /// <summary>The error for <c>export level_api</c> in a program with <c>main</c>.</summary>
@@ -359,7 +376,7 @@ internal sealed partial class Checker
     /// Lowers the bodies and keeps only what main and the interrupt handlers can reach, callers before
     /// callees, with the globals they use.
     /// </summary>
-    private CheckedProgram BuildCallGraph(List<Module> modules, Entry entry, List<Implementation> implementations)
+    private CheckedProgram BuildCallGraph(List<Module> modules, Entry entry, List<Implementation> implementations, StartupEntry startup)
     {
         var (main, exports, exportedAs, exportTable) = entry;
         var mainModule = _mainModule;
@@ -373,7 +390,7 @@ internal sealed partial class Checker
         var tableTargets = implementations.Select(i => i.Function).ToList();
         var kept = KeptGlobals(mainModule);
         MarkParts(main, mainModule, tableTargets, kept);
-        var reachable = OrderRoots(main, mainModule, tableTargets, kept);
+        var reachable = OrderRoots(main, mainModule, tableTargets, kept, startup.Roots);
         if (exports.Count > 0 && exportTable is null) reachable.Remove(main);   // the root of a binary's entries has no code
         CheckPrivateGlobalsPerRoot(modules, reachable);
         CheckBankSelection(modules, reachable);
@@ -381,7 +398,8 @@ internal sealed partial class Checker
         var used = reachable.SelectMany(f => f.UsedGlobals).Concat(kept).Concat(_tableData).ToHashSet();
         // A kept global keeps the globals whose addresses are in its initial value.
         foreach (var g in used.ToList()) used.UnionWith(GlobalsNamedBy(g.Storage));
-        return new CheckedProgram(modules, _globals.Where(used.Contains).ToList(), reachable, main) { Layout = _layout, Exports = exports, ExportedAs = exportedAs, ExportTableAddress = exportTable, Implementations = implementations, TextEncoding = _programDefault ?? _platform.DefaultEncoding };
+        return new CheckedProgram(modules, _globals.Where(used.Contains).ToList(), reachable, main) { Layout = _layout, Exports = exports, ExportedAs = exportedAs, ExportTableAddress = exportTable, Implementations = implementations, TextEncoding = _programDefault ?? _platform.DefaultEncoding,
+            Reset = startup.Reset, EachBank = startup.EachBank, VectorDefault = startup.VectorDefault, BuildNamesUsed = _buildNamesUsed };
     }
 
     /// <summary>A global and the globals whose addresses are in its initial value, and in theirs (spec 4).</summary>

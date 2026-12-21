@@ -76,7 +76,7 @@ public class ImplementsTests
 
     /// <summary>Compiles for the C64 as <paramref name="build"/>.</summary>
     private static CompileResult CompileAt(string path, string main, string? build = Areas) =>
-        GrousyCompiler.Compile(main, new() { SourcePath = path, Build = TestTarget.Build(main, Platform.C64, build, path) });
+        GrousyCompiler.Compile(main, new() { SourcePath = path, Build = TestTarget.Build(main, Targets.C64, build, path) });
 
     private static CompileResult Build(string main, IReadOnlyDictionary<string, string>? files = null) =>
         With(files ?? Files(), path => CompileAt(path, main));

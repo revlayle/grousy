@@ -253,7 +253,7 @@ public class TextLibraryTests
     }
 }
 
-/// <summary>lib/c64 (spec 10.1), with stand-ins for the KERNAL routines.</summary>
+/// <summary>platforms/c64 (spec 10.1), with stand-ins for the KERNAL routines.</summary>
 public class C64LibraryTests
 {
     /// <summary>

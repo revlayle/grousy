@@ -1,0 +1,156 @@
+//! Commodore VIC-20: the screen and color memory, the VIC's registers, the joystick, and KERNAL routines.
+//!
+//! The build's variants set this module's parameters, which a program reads as constants: with a memory expansion of
+//! 8 KB or more, vic20.SCREEN and vic20.COLOR move; an NTSC machine has shorter and fewer raster lines.
+module vic20(SCREEN: u16 = $1E00, COLOR: u16 = $9600, NTSC: bool = false, LINE_CYCLES: u8 = 71, LINES: u16 = 312)
+
+/// The text screen's columns.
+const COLUMNS = 22
+/// The text screen's rows.
+const ROWS = 23
+/// CPU cycles in a frame: 22,152 on PAL, 16,965 on NTSC.
+const FRAME_CYCLES: u16 = LINE_CYCLES * LINES
+
+/// Color 0, black.
+const BLACK = 0
+/// Color 1, white.
+const WHITE = 1
+/// Color 2, red.
+const RED = 2
+/// Color 3, cyan.
+const CYAN = 3
+/// Color 4, purple.
+const PURPLE = 4
+/// Color 5, green.
+const GREEN = 5
+/// Color 6, blue.
+const BLUE = 6
+/// Color 7, yellow.
+const YELLOW = 7
+
+// ---------- KERNAL routines ----------
+
+/// Print one PETSCII character at the cursor (CHROUT).
+/// @param ch the PETSCII character, or a control code such as 13 (return) or 147 (clear the screen)
+fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y
+
+/// Read a key from the keyboard buffer; 0 if there is none (GETIN).
+/// @returns the key's PETSCII code, or 0 when no key is waiting
+fn getin() -> u8 using A @ $FFE4
+
+/// Move the text cursor (PLOT with the carry clear).
+/// @param row the row to move to, 0 to 22
+/// @param col the column to move to, 0 to 21
+fn cursor(false using carry, row: u8 using X, col: u8 using Y) @ $FFF0
+
+/// The low 16 bits of the jiffy clock (RDTIM), which the KERNAL's interrupt counts up 60 times a second.
+/// @returns the clock, 0 to 65535 ticks; it wraps to 0 about every 18 minutes
+fn ticks() -> u16 using AX @ $FFDE
+
+/// Print n PETSCII characters through CHROUT.
+/// @param src the PETSCII text
+/// @param n its length in characters, 0 to 255
+fn print(src: ptr u8, n: u8) {
+    for i in 0..n using Y {
+        chrout(src[i])
+    }
+}
+
+/// Wait for the jiffy clock. The KERNAL's interrupt must run.
+/// @param n the time to wait in ticks of 1/60 second, 0 to 255; the first may be shorter
+fn wait(n: u8) {
+    var start = ticks()
+    while ticks() - start < n { }
+}
+
+/// SETNAM: the file name of the next load.
+private fn setnam(n: u8 using A, name: ptr u8 using XY) @ $FFBD keeps A, X, Y
+/// SETLFS: the logical file, device and secondary address of the next load.
+private fn setlfs(lfn: u8 using A, device: u8 using X, channel: u8 using Y) @ $FFBA keeps A, X, Y
+/// LOAD to the address stored in the file.
+private fn kernal_load(0 using A) -> bool using carry @ $FFD5
+
+/// Load a file from disk to the address stored in the file, for example an overlay.
+/// @param name the file's name, n PETSCII characters
+/// @param n the name's length
+/// @param device 8 for the first disk drive
+/// @returns true when loading failed (the KERNAL's carry)
+fn load(name: ptr u8, n: u8, device: u8) -> bool {
+    setnam(n, name)
+    setlfs(1, device, 1)            // secondary address 1: load to the address in the file
+    return kernal_load()
+}
+
+// ---------- Hardware registers (volatile: every read and write happens) ----------
+
+/// The VIC (6560 on NTSC, 6561 on PAL) at $9000.
+struct Vic {
+    /// The screen's left edge (bits 0-6, in steps of 4 pixels); interlace on NTSC (bit 7).
+    left: u8 @ $0
+    /// The screen's top edge, in steps of 2 raster lines.
+    top: u8 @ $1
+    /// The columns (bits 0-6), and bit 9 of the screen's address (bit 7).
+    columns: u8 @ $2
+    /// The rows (bits 1-6), characters of 8 x 16 pixels (bit 0), and bit 0 of the raster line (bit 7).
+    rows: u8 @ $3
+    /// The current raster line divided by 2 (read).
+    raster: u8 @ $4
+    /// Where the VIC reads the characters (bits 0-3) and the screen (bits 4-7).
+    memory: u8 @ $5
+    /// The light pen's x position.
+    light_pen_x: u8 @ $6
+    /// The light pen's y position.
+    light_pen_y: u8 @ $7
+    /// Paddle x, 0 to 255.
+    paddle_x: u8 @ $8
+    /// Paddle y, 0 to 255.
+    paddle_y: u8 @ $9
+    /// The low voice: its pitch (bits 0-6), and on (bit 7).
+    low: u8 @ $A
+    /// The middle voice: its pitch (bits 0-6), and on (bit 7).
+    middle: u8 @ $B
+    /// The high voice: its pitch (bits 0-6), and on (bit 7).
+    high: u8 @ $C
+    /// The noise voice: its pitch (bits 0-6), and on (bit 7).
+    noise: u8 @ $D
+    /// The volume (bits 0-3), and the second color of multicolor characters (bits 4-7).
+    volume: u8 @ $E
+    /// The border color, 0 to 7 (bits 0-2), characters not reversed (bit 3), and the background color, 0 to 15 (bits 4-7).
+    colors: u8 @ $F
+}
+/// The VIC's registers at $9000: vic20.vic.colors = vic20.BLACK | 8.
+var vic: Vic @ $9000
+
+/// joystick()'s bit for up.
+const JOY_UP = $04
+/// joystick()'s bit for down.
+const JOY_DOWN = $08
+/// joystick()'s bit for left.
+const JOY_LEFT = $10
+/// joystick()'s bit for the fire button.
+const JOY_FIRE = $20
+/// joystick()'s bit for right.
+const JOY_RIGHT = $80
+
+/// Read the joystick: a bit is 1 while its direction or button is pressed (JOY_UP ... JOY_RIGHT). Right shares a port
+/// with the keyboard, so that port's top bit is an input for a moment, with interrupts held off;
+/// the interrupt flag is then as it was.
+/// @returns the JOY_ bits pressed, 0 for none
+asm fn joystick() -> u8 using A {
+    php
+    sei                 // the KERNAL's interrupt scans the keyboard through the same port
+    lda #$7F
+    sta $9122           // VIA 2's port B: bit 7 an input
+    lda $9120           // right, in bit 7
+    ldx #$FF
+    stx $9122           // back to the keyboard's columns
+    and #$80
+    sta right
+    lda $9111           // VIA 1's port A: up, down, left and fire in bits 2 to 5
+    and #$3C
+    ora right
+    eor #$BC            // pressed reads as 0
+    plp
+    rts
+}
+private var right: u8

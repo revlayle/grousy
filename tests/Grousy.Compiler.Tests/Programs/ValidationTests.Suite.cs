@@ -51,7 +51,7 @@ public partial class ValidationTests
         {
             string src = Path.Combine(FindValidation("all", program), "src");
             string path = target == "nes" ? Path.Combine(src, "nes", "main.grousy") : Path.Combine(src, "main.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Platform.ByName(target)!));
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.ByName(target)!));
             Assert.Empty(result.Warnings);
             return result;
         }

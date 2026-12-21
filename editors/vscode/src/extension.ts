@@ -24,6 +24,8 @@ interface Build {
 let client: LanguageClient | undefined;
 let statusItem: vscode.StatusBarItem;
 const statuses = new Map<string, Status>();
+/** The targets the server last sent (grousy/targets), after the installed platforms changed; else those it started with. */
+let targets: string[] | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
     statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -62,7 +64,10 @@ async function start(): Promise<void> {
         synchronize: { configurationSection: "grousy", fileEvents: vscode.workspace.createFileSystemWatcher("**/grousy.json") },
         initializationOptions: { target: config.get<string | null>("target") ?? null },
     };
+    targets = undefined;
     client = new LanguageClient("grousy", "Grousy", serverOptions, clientOptions);
+    // The installed platforms changed (spec 13): the menu offers the new list.
+    client.onNotification("grousy/targets", (p: { targets: string[] }) => { targets = p.targets; });
     client.onNotification("grousy/status", (status: Status) => {
         statuses.set(status.uri, status);
         showStatus();
@@ -131,9 +136,9 @@ async function chooseTarget(): Promise<void> {
             `This file is in the ${status.target} folder, so it is always checked for ${status.target}.`);
         return;
     }
-    const targets: string[] = client.initializeResult?.capabilities.experimental?.targets ?? ["c64", "atari", "apple2", "nes"];
+    const offered: string[] = targets ?? client.initializeResult?.capabilities.experimental?.targets ?? ["c64", "atari", "apple2", "nes"];
     const reset = "The program's default";
-    const picked = await vscode.window.showQuickPick([...targets, reset], {
+    const picked = await vscode.window.showQuickPick([...offered, reset], {
         placeHolder: `Check ${status?.main ? "this program" : "this file"} for (now ${status?.target ?? "?"})`,
     });
     if (!picked) return;
