@@ -205,10 +205,7 @@ internal sealed partial class Project
                     var packages = Packages(value);
                     platforms = _installed.WithProject(packages);
                     // A project package's parent is installed or another of the project's packages.
-                    if (packages.Select(p => (Child: p, Cycle: platforms.BrokenParent(p))).FirstOrDefault(p => p.Cycle is not null) is ({ } child, bool cycle))
-                        errors.Add(new CompileError(child.ExtendsAt, cycle
-                            ? PlatformCatalog.ExtendsItself(child)
-                            : new Message($"The package {child.Name} extends '{child.Extends}', which is neither installed nor one of the project's packages.", $"Install {child.Extends}, or add its folder to \"platforms\"", "E0910")));
+                    if (packages.Select(p => platforms.ParentError(p, inProject: true)).FirstOrDefault(e => e is not null) is { } broken) errors.Add(broken);
                     foreach (var package in packages)
                         if (platforms.ParentParameterError(package) is { } wrong) errors.Add(wrong);
                 }
@@ -374,7 +371,7 @@ internal sealed partial class Project
         private Platform Target(JsonValue value)
         {
             string target = String("target", value);
-            if (platforms.ErrorOf(target) is { } broken) throw broken;
+            if (platforms.ErrorOf(target, inProject: true) is { } broken) throw broken;
             return platforms.ByName(target) ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {platforms.Names}", "E0794");
         }
 

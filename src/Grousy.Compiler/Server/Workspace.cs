@@ -311,8 +311,10 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
             sourcePath = main;
             source = TextOf(main) ?? "";
         }
-        // The build's project knows its own packages, which a package of the project may extend.
-        var platforms = program.Build?.Platforms ?? _platforms;
+        // The build's project knows its own packages, which a package of the project may extend; for a module of a package
+        // that no build uses, the nearest project does when it names the package.
+        var platforms = program.Build?.Platforms
+            ?? (ProjectNear(main)?.Platforms is { } near && near.OfPackageFolder(dir) is not null ? near : _platforms);
         var result = GrousyCompiler.Check(source, new()
         {
             // A package read from the folder being edited takes the place of the installed one of its name.

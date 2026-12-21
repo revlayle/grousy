@@ -18,20 +18,22 @@ public sealed class PlatformCatalog
 
     /// <summary>
     /// Why the platform <paramref name="name"/> cannot be used: the errors of its installed package, or of one it extends; null when
-    /// they read, or when there is no such platform. Or the parameters it sets that no package it extends has.
+    /// they read, or when there is no such platform. Or a package missing on the way (<see cref="ParentError"/>), or the parameters
+    /// it sets that no package it extends has.
     /// </summary>
-    public Syntax.CompileError? ErrorOf(string name)
+    /// <param name="inProject">A project names the platform, so a parent may be one of its packages.</param>
+    public Syntax.CompileError? ErrorOf(string name, bool inProject = false)
     {
         var seen = new HashSet<string>();
         for (string? n = name; n is not null && seen.Add(n); n = ByName(n)?.Extends)
             if (ByName(n) is null && Broken.FirstOrDefault(b => b.Name == n) is { } broken) return broken.Error;
-        return ByName(name) is { } platform ? ParentParameterError(platform) : null;
+        return ByName(name) is { } platform ? ParentError(platform, inProject) ?? ParentParameterError(platform) : null;
     }
 
     /// <summary>
     /// The errors in the parameters that <paramref name="platform"/>'s variants and board options set of its parents' modules
     /// (decision 2026-12-20, question 248 (g)): E0898 and E0899 at their places in its <c>platform.json</c>. Null for none, and
-    /// when a parent is not there, which is another error (<see cref="BrokenParent"/>).
+    /// when a parent is not there, which is another error (<see cref="ParentError"/>).
     /// </summary>
     internal Syntax.CompileError? ParentParameterError(Platform platform)
     {
@@ -163,21 +165,30 @@ public sealed class PlatformCatalog
         return packages;
     }
 
-    /// <summary>The error for a package whose <c>extends</c> leads back to it (<see cref="BrokenParent"/>).</summary>
-    internal static Syntax.Message ExtendsItself(Platform package) =>
-        new($"The package {package.Name} extends '{package.Extends}', which leads back to {package.Name} through the packages it extends.", "Remove \"extends\" from one of them", "E0908");
-
     /// <summary>
-    /// What is wrong with <paramref name="platform"/>'s <c>extends</c>: false when this catalog lacks the package it names, true when
-    /// it leads back to a package already on the way; null when the parent is there (a broken one too, <see cref="ErrorOf"/>).
+    /// What is wrong with the chain of packages that <paramref name="platform"/> extends, at the <c>extends</c> that is wrong: one
+    /// names a package this catalog lacks, or leads back to a package already on the way, given at the cycle's first package in
+    /// the catalog, so that each package that leads to it gives the same error. Null when every parent is there, and when one
+    /// has errors in its description (<see cref="ErrorOf"/>).
     /// </summary>
-    internal bool? BrokenParent(Platform platform)
+    /// <param name="inProject">A project's packages are read, so a parent may be one of them too.</param>
+    internal Syntax.CompileError? ParentError(Platform platform, bool inProject)
     {
-        if (platform.Extends is not { } direct) return null;
-        if (ByName(direct) is null) return Broken.Any(b => b.Name == direct) ? null : false;
-        var seen = new HashSet<string> { platform.Name };
-        for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next; p = next)
-            if (!seen.Add(next.Name)) return true;
+        var way = new List<Platform> { platform };
+        while (way[^1].Extends is { } parent)
+        {
+            var child = way[^1];
+            if (ByName(parent) is not { } next)
+                return Broken.Any(b => b.Name == parent) ? null : new(child.ExtendsAt, inProject
+                    ? new($"The package {child.Name} extends '{parent}', which is neither installed nor one of the project's packages.", $"Install {parent}, or add its folder to \"platforms\"", "E0910")
+                    : new($"The package {child.Name} extends '{parent}', which is not installed.", $"Install {parent} first, then {platform.Name}", "E0907"));
+            if (way.FindIndex(p => p.Name == next.Name) is var i and >= 0)
+            {
+                var first = All.First(p => way.Skip(i).Any(q => q.Name == p.Name));
+                return new(first.ExtendsAt, new($"The package {first.Name} extends '{first.Extends}', which leads back to {first.Name} through the packages it extends.", "Remove \"extends\" from one of them", "E0908"));
+            }
+            way.Add(next);
+        }
         return null;
     }
 

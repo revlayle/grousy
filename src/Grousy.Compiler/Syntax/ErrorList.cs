@@ -19,9 +19,11 @@ internal sealed class ErrorList(int? max = null)
     /// <summary>Notes a file as it is loaded, so its errors come after those of the files loaded before it.</summary>
     public void AddFile(string? path) => _files.TryAdd(path ?? "", _files.Count);
 
-    public void Add(CompileError e)
+    /// <summary>Adds an error, and the others it carries (<see cref="CompileError.All"/>), each once.</summary>
+    public void Add(CompileError error)
     {
-        if (_seen.Add((e.Pos, e.Description))) _errors.Add(e);
+        foreach (var e in error.All)
+            if (_seen.Add((e.Pos, e.Description))) _errors.Add(e);
     }
 
     /// <summary>Errors or warnings sorted by place. A file not noted (none today) goes last; the same place keeps the order given.</summary>

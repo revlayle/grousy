@@ -274,6 +274,12 @@ public sealed partial class LspServerTests
         string uri = Open("main.grousy", source);
         Assert.Equal("", string.Join("\n", Diagnostics(uri).Select(d => (string)d["message"]!)));
         Assert.Contains("= 8", Hover(uri, source, "PAGES"));
+
+        // A module of the package that no main file imports is checked alone, with the project's packages too (review p1-followup, finding 2).
+        const string alone = "import vic\n/// The pages.\nconst COUNT = vic.PAGES\n";
+        uri = Open(Path.Combine("vendor", "vicplus", "plus.grousy"), alone);
+        Assert.Equal("", string.Join("\n", Diagnostics(uri).Select(d => (string)d["message"]!)));
+        Assert.Contains("= 4", Hover(uri, alone, "PAGES"));
     }
 
     [Fact]

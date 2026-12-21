@@ -152,6 +152,65 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.EndsWith("platform.json", e.Pos.File);
     }
 
+    /// <summary>
+    /// A package further up the chain is missing (its folder deleted by hand): verify, install and a build give the error at the
+    /// <c>extends</c> that names it, and so does a project (review p1-followup, finding 1).
+    /// </summary>
+    [Fact]
+    public void A_package_whose_grandparent_is_missing_is_an_error()
+    {
+        const string sets = """, "extends": "mid", "variants": { "size": { "small": { }, "big": { "parameters": { "nope": { "P": 5 } } } } } """;
+        Assert.Equal(0, Grousy("platform", "install", Package("vic20")).Code);
+        Assert.Equal(0, Grousy("platform", "install", Package("mid", "mid", more: """, "extends": "vic20" """)).Code);
+        Assert.Equal(0, Grousy("platform", "install", Package("kid", "kid", more: """, "extends": "mid" """)).Code);
+        string kid = Package("kid", "kid", more: sets);
+        Assert.Contains("E0898", Grousy("platform", "install", kid, "--json").Output);
+        Directory.Delete(Path.Combine(Home, "platforms", "vic20"), recursive: true);
+
+        const string problem = "The package mid extends 'vic20', which is not installed. Install vic20 first, then kid";
+        var (code, output, _) = Trimmed(Grousy("platform", "verify", "kid"));
+        Assert.Equal(1, code);
+        Assert.Matches(@"\Akid  1\.0\.0  failed: .*mid.platform\.json:6:\d+: " + problem, output);
+        foreach (string[] args in new[] { new[] { "platform", "install", kid }, ["--target", "kid", Source()] })
+        {
+            (code, _, var error) = Grousy(args);
+            Assert.Equal(1, code);
+            Assert.Contains(problem, error);
+        }
+
+        // In a project: one error, for the project's own packages and for one that extends an installed package.
+        foreach (string platforms in new[] { """[ "kid", "mid" ]""", """[ "kid" ]""" })
+        {
+            string path = Path.Combine(_dir.FullName, "grousy.json");
+            File.WriteAllText(Path.Combine(_dir.FullName, "main.grousy"), "fn main() { }\n");
+            File.WriteAllText(path, $$"""{ "platforms": {{platforms}}, "builds": { "a": { "target": "kid", "main": "main.grousy" } } }""");
+            var only = Assert.Single(Assert.Throws<CompileError>(() => Projects.Project.Read(path, PlatformCatalog.Installed(Home))).All);
+            Assert.Equal(("E0910", "The package mid extends 'vic20', which is neither installed nor one of the project's packages. Install vic20, or add its folder to \"platforms\""), (only.Parts.Code, only.Description));
+            Assert.EndsWith(Path.Combine("mid", "platform.json"), only.Pos.File);
+        }
+    }
+
+    /// <summary>A project shows every error of a package's platform.json, as install does (review p1-followup, finding 3).</summary>
+    [Theory]
+    [InlineData(""", "extends": "vic20", "variants": { "size": { "small": { }, "big": { "parameters": { "nope": { "P": 5 }, "mem2": { "Z": 7, "W": 1 } } } } } """, "E0898 E0899 E0899")]
+    [InlineData(""", "extends": "vic20", "nope": 1, "colour": 2 """, "E0827 E0827")]
+    public void A_project_gives_every_error_of_its_packages(string more, string codes)
+    {
+        string parent = Package();
+        File.WriteAllText(Path.Combine(parent, "mem2.grousy"), "module mem2(PAGES: u8 = 4)\n");
+        Assert.Equal(0, Grousy("platform", "install", parent).Code);
+        string child = Package("vicplus", "vicplus", more: more);
+        var installed = JsonDocument.Parse(Grousy("platform", "install", child, "--json").Output).RootElement.GetProperty("diagnostics").EnumerateArray();
+        Assert.Equal(codes, string.Join(" ", installed.Select(d => d.GetProperty("code").GetString())));
+
+        File.WriteAllText(Path.Combine(_dir.FullName, "main.grousy"), "fn main() { }\n");
+        string path = Path.Combine(_dir.FullName, "grousy.json");
+        File.WriteAllText(path, """{ "platforms": [ "vicplus" ], "builds": { "a": { "target": "vicplus", "main": "main.grousy" } } }""");
+        var errors = Assert.Throws<CompileError>(() => Projects.Project.Read(path, PlatformCatalog.Installed(Home))).All;
+        // A package that does not read is no target either, which is E0794 in grousy.json.
+        Assert.Equal(codes, string.Join(" ", errors.Where(e => e.Parts.Code != "E0794").Select(e => e.Parts.Code)));
+    }
+
     private const string Plugin = """, "plugin": "Grousy.TestPlugin.dll" """;
 
     /// <summary>Copies PackagePluginTests' sample plug-in into <paramref name="package"/>, or <paramref name="dll"/> as its file when given.</summary>
@@ -616,6 +675,18 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.Equal("The package vic20 extends 'vicplus', which leads back to vic20 through the packages it extends. Remove \"extends\" from one of them", only.Description);
         Assert.EndsWith(Path.Combine("vic20", "platform.json"), only.Pos.File);
         Assert.Equal(6, only.Pos.Line);
+    }
+
+    /// <summary>A package that leads to a cycle it is not part of: the error names a package of the cycle.</summary>
+    [Fact]
+    public void A_package_that_leads_to_a_cycle_gives_the_cycles_error()
+    {
+        Package(Path.Combine("vendor", "kid"), "kid", more: """, "extends": "mid" """);
+        Package(Path.Combine("vendor", "mid"), "mid", more: """, "extends": "vic20" """);
+        Package(Path.Combine("vendor", "vic20"), more: """, "extends": "mid" """);
+        string project = Project("""[ "vendor/kid", "vendor/vic20", "vendor/mid" ]""");
+        var only = Assert.Single(Assert.Throws<CompileError>(() => Projects.Project.Read(project)).All);
+        Assert.StartsWith("The package vic20 extends 'mid', which leads back to vic20 ", only.Description);
     }
 
     /// <summary>The same at install: a new version of the parent extends the package that extends it.</summary>

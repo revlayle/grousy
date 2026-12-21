@@ -108,7 +108,6 @@ public static partial class Cli
             try
             {
                 if (platforms.ErrorOf(package.Name) is { } error) return Problem(error);
-                if (ParentProblem(package, platforms) is { } parent) return Problem(new CompileError(package.ExtendsAt, parent));
                 if (LibraryErrors(package, platforms) is [var first, ..]) return Problem(first);
                 PluginLoader.CheckForInstall(package);
                 return null;
@@ -116,14 +115,6 @@ public static partial class Cli
             catch (CompileError e) { return Problem(e); }
             catch (Exception e) when (FileProblem(e) is { } why) { return why; }
         }
-
-        /// <summary>What is wrong with the package's <c>extends</c>, or null.</summary>
-        private static Message? ParentProblem(Platform package, PlatformCatalog platforms) => platforms.BrokenParent(package) switch
-        {
-            null => null,
-            true => PlatformCatalog.ExtendsItself(package),
-            false => new Message($"The package {package.Name} extends '{package.Extends}', which is not installed.", $"Install {package.Extends} first, then {package.Name}", "E0907"),
-        };
 
         private int NotInstalled(string name) => Fail(new Message($"No platform '{name}' is installed.", "Write grousy platform list to see the installed platforms", "E0860"));
 
@@ -147,8 +138,7 @@ public static partial class Cli
                 if (catalog.ByName(package.Name) is { Source: PackageSource.BuiltIn })
                     return Fail(new Message($"'{package.Name}' is a platform that ships with Grousy.", "Rename the package: a changed copy of a built-in platform is a package of its own name", "E0857"));
                 var withPackage = catalog.WithProject([package]);
-                if (withPackage.ErrorOf(package.Name) is { } brokenParent) throw brokenParent;
-                if (ParentProblem(package, withPackage) is { } parent) return Fail(parent);
+                if (withPackage.ErrorOf(package.Name) is { } broken) throw broken;
                 if (LibraryErrors(package, withPackage) is { Count: > 0 } errors) return LibraryFails(package, errors);
                 PluginLoader.CheckForInstall(package);
                 var old = catalog.ByName(package.Name);
