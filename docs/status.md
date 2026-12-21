@@ -4,6 +4,25 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **Bytes in `asm`** (roadmap; decision 2026-12-20, "bytes in `asm`"; spec 9 "Bytes lines", 14 item 13).
+- **Branch:** `asm-bytes`, from `main` at `0272b7a0`. Every item is done; **ready for review**.
+- **Done:**
+  1. **`.byte` and `.word`** (`eb8807ae`), in `asm` blocks, `asm fn`, `inline asm fn`, startup and per-bank files, and a generator's `emit`. `AsmBytes` (`Syntax/Ast.cs`, parsed by `ParseAsmBytes`); the rules and the operands in `Checker.Asm.cs` ("Bytes lines"): the line before (`CheckNotRunInto`), a jump to a label of bytes (`CheckRunsNoBytes`), the values (`BytesValue`: a variable it names has its address taken, a function counts as used, as `#name.lo` does; `TakeAddress` is shared with instructions). `InlineBytes` (`Backend/Asm.cs`) holds operands, so an `inline asm fn`'s frame variables move with each copy. The optimizer's control flow goes over it as over a comment; the labels it names are entries (`UnknownEntries`), as a jump table's are. The listing has 8 bytes a line, with their operands (`CC  ; .byte $CC`).
+  2. **Errors** E0947-E0956, and **E0957**, which the roadmap does not list: `jmp (.label)` whose vector is at `$xxFF`, which the NMOS 6502 reads wrongly. A `var` vector is placed to avoid that; a block's own bytes cannot be moved.
+  3. **The Apple II** (`9699601a`): `apple2.exit` has its two MLI calls with bytes lines (16 bytes, 21 before), so it does not bring in `apple2.mli` (16 bytes): 21 bytes back in every program that does not call `mli`. The startup's reset still points at `apple2.exit` (question 251 (a)).
+  4. The skill (`language.md`, `errors.md`, `codes.md`) and the VS Code grammar (`.byte` and `.word` as keywords).
+- **Tests first, seen failing** on the code as it was: all of `Asm/AsmBytesTests.cs` (each `.byte` or `.word` line was "Expected ':' after the label"), and `Apple2LibraryTests.Exit_has_its_commands_after_its_calls_and_does_not_bring_in_mli` (`apple2.mli` was in the program).
+- **Tests:** 13,030 compiler tests passed (20 skipped; 12,972 at the start) and 51 CPU tests. `GROUSY_TARGET=atari`, `apple2` and `nes` with `--filter "Platform!=c64"`, without the validation programs, examples and benchmarks: 12,219 on each. `GROUSY_REAL=1`, the three AppleWin checks: passed. Not run: the other emulators' `GROUSY_REAL` checks (those targets' outputs are identical), `GROUSY_TARGET=vic20` and `GROUSY_PUBLISHED`.
+- **Outputs:** `compare-outputs.ps1` against `main`: identical (395 files) after item 1; after item 3 only the Apple II's builds differ. Benchmarks unchanged. `SkillTests` rewritten: the Apple II page's programs are 21 bytes smaller each, and some cycles move by page crossings (the commit message has old and new). Galaxy Stars' demo on the Apple II plays out differently for the same reason; its known result (`apple2-frame-3600.txt`) is rewritten, as P1 did in `1dcf3008`.
+- **AppleWin** (1.32.1.0, enhanced IIe and II+ with a language card): a program that calls `apple2.exit` comes to ProDOS's selector (Bitsy Bye), and so does one in an endless loop at Ctrl+Reset (Ctrl+F2, and Ctrl+Break on the IIe) and one that jumps through `$FFFC`.
+- **Methods over 100 lines:** none new.
+- **Next step:** `/review asm-bytes`. After the merge the spec session adds bytes lines to the guide's assembly chapter and the grammar (chapter 13); then the roadmap's message stages.
+- **Open problems:** none blocking. Question 251 lists the provisional choices.
+
+### P1 follow-up 2 (merged into `main` at `33dcc1f2`)
+
+As it was before the merge.
+
 - **Milestone:** **P1 follow-up 2: a title for every variant, parameter values checked** (roadmap; decisions 2026-12-21, questions 249 (a) and (d); spec 12.4 `variants`, 13 "Platform packages").
 - **Branch:** `p1-followup2`, from `main` at `0c391cbd`. Both items are done; **ready for review**.
 - **Done** (`d5758dbe`):
@@ -2409,7 +2428,14 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-**250. The P1 follow-up 2: where a parameter's value is checked** (not blocking, cheap to undo): the check runs when `platform.json` is read, as the check of the parameter's name (E0899) does, and not only in install and `verify`. So a package with one wrong value stops every build for it, also a build that does not name that variant, where before only the variant's own builds failed. Install refuses such a package, so this is met in a project's own package that is being written, or in an installed one changed by hand. The same holds for a missing title (E0945).
+**251. Bytes in `asm`: provisional choices** (not blocking, each cheap to undo):
+
+- (a) **The Apple II's reset still goes to `apple2.exit`.** The roadmap says that the startup's routine makes its MLI calls "instead of going through `apple2.exit`", and that `exit` does the same. With `exit` on bytes lines, a second routine in the startup file would give a program without `exit` no byte back (the same 16 bytes and the same two lists), and would cost one that calls `exit` about 25 bytes for the copy. The aim, no `apple2.mli` in a program that does not call it, is met either way. Guide 15 also says that the startup uses `apple2.exit`.
+- (b) **A generator's `emit` takes bytes lines**, which spec 9 does not say. Its operands follow `emit`'s rules for operands, and the rule about the line before looks at the block after the generators have run, so a generator can emit a table after the block's own `rts`.
+- (c) **E0957**: `jmp (.label)` with the vector at an address that ends in `$FF` is an error on a CPU that reads it wrongly. The fix is to move the label or use a `var`.
+- (d) **A jump to a label of bytes is an error with any offset** (`jmp .table+3`): write a label after the bytes. A jump from another label into bytes (`jmp .after-1`) is not found, as a jump into the middle of an instruction is not today.
+
+Question 250 was settled on 2026-12-21 (decisions.md): as built. It is removed here.
 
 Question 249 was settled on 2026-12-21 (decisions.md): (b), (c) and (e) as built; (a) and (d) built in the P1 follow-up 2. It is removed here.
 
