@@ -253,12 +253,13 @@ internal sealed partial class CodeGen
         Place(_functionLabels[f]);
 
         // An asm fn: register parameters stay where they arrive. An rts is added unless the
-        // block ends with rts, rti or jmp.
+        // block ends with rts, rti or jmp, or with bytes after one.
         if (f.Declaration!.IsAsm)
         {
             var block = (AsmStmt)f.Declaration.Body.Statements[0];
             GenAsm(block);
-            if (block.Lines.LastOrDefault() is not AsmInstruction last || Instructions.FallsThrough(last.Mnemonic)) Emit(Rts);
+            var end = block.Lines.LastOrDefault() is AsmBytes ? block.Lines.FindLast(l => l is AsmInstruction) : block.Lines.LastOrDefault();
+            if (end is not AsmInstruction last || Instructions.FallsThrough(last.Mnemonic)) Emit(Rts);
             return;
         }
 
@@ -408,16 +409,16 @@ internal sealed partial class CodeGen
             _ctx.FrameOwner.FrameVariables.Add(copy);
             return copy;
         }
+        Operand? Moved(Operand operand) => operand switch
+        {
+            VarOperand v when v.Variable.Owner == f => v with { Variable = InstanceOf(v.Variable) },
+            ImmVarByte v when v.Variable.Owner == f => v with { Variable = InstanceOf(v.Variable) },
+            _ => null,
+        };
         for (int i = start; i < _out.Count; i++)
         {
-            if (_out[i] is not Instr { Operand: { } operand } instr) continue;
-            Operand? moved = operand switch
-            {
-                VarOperand v when v.Variable.Owner == f => v with { Variable = InstanceOf(v.Variable) },
-                ImmVarByte v when v.Variable.Owner == f => v with { Variable = InstanceOf(v.Variable) },
-                _ => null,
-            };
-            if (moved is not null) _out[i] = instr with { Operand = moved };
+            if (_out[i] is Instr { Operand: { } operand } instr && Moved(operand) is { } moved) _out[i] = instr with { Operand = moved };
+            else if (_out[i] is InlineBytes b) _out[i] = b with { Operands = [.. b.Operands.Select(o => Moved(o) ?? o)] };
         }
     }
 

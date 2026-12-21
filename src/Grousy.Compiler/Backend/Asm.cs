@@ -98,6 +98,16 @@ internal sealed record LabelDef(Label Label) : AsmItem;
 
 internal sealed record DataBytes(byte[] Bytes) : AsmItem;
 
+/// <summary>
+/// A bytes line of an asm block (spec 9): each operand's value in <paramref name="Size"/> bytes, low byte first. The
+/// processor never runs it: a routine called just before returns past it, so control flow goes over it as over a comment.
+/// </summary>
+internal sealed record InlineBytes(IReadOnlyList<Operand> Operands, int Size, SourcePos Pos) : AsmItem
+{
+    /// <summary>For a line a generator emitted (spec 4.1): the generator call, for errors.</summary>
+    public SourcePos? CalledFrom { get; init; }
+}
+
 /// <summary>One byte per label: the low or high byte of its address plus <see cref="Offset"/> (a jump table).</summary>
 internal sealed record LabelTable(IReadOnlyList<Label> Labels, bool High, int Offset = 0) : AsmItem;
 

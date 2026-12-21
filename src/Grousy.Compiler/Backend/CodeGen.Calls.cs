@@ -353,7 +353,10 @@ internal sealed partial class CodeGen
                     Place(labels[l]);
                     break;
                 case AsmInstruction ins:
-                    _out.Add(new Instr(ins.Mnemonic, ins.Mode, AsmOperandOf(ins, labels), ins.Pos) { CalledFrom = ins.CalledFrom });
+                    _out.Add(new Instr(ins.Mnemonic, ins.Mode, ins.Value is { } value ? AsmOperandOf(value, ins.Operand!.Pos, ins.Mode == Immediate, labels) : null, ins.Pos) { CalledFrom = ins.CalledFrom });
+                    break;
+                case AsmBytes b:
+                    _out.Add(new InlineBytes([.. b.Values.Select((v, i) => AsmOperandOf(v, b.Operands[i].Pos, b.Size == 1, labels))], b.Size, b.Pos) { CalledFrom = b.CalledFrom });
                     break;
             }
         }
@@ -367,15 +370,15 @@ internal sealed partial class CodeGen
         if (via is not null && _out.Count > 0 && _out[^1] is SourceLine shown) _out[^1] = shown with { Via = via };
     }
 
-    private Operand? AsmOperandOf(AsmInstruction ins, Dictionary<AsmLabel, Label> labels)
+    /// <param name="isByte">The operand is a byte (<c>#5</c>, <c>.byte 5</c>), not an address.</param>
+    private Operand AsmOperandOf(AsmValue v, SourcePos pos, bool isByte, Dictionary<AsmLabel, Label> labels)
     {
-        if (ins.Value is not { } v) return null;
         int offset = (int)v.Number;
-        Label LabelOf() => v.Function is { } f ? _functionLabels[f] : v.Build is { } b ? BuildLabel!(b, ins.Operand!.Pos) : labels[v.Label!];
+        Label LabelOf() => v.Function is { } f ? _functionLabels[f] : v.Build is { } b ? BuildLabel!(b, pos) : labels[v.Label!];
 
         if (v.High is bool high)
             return v.Variable is { } hv ? new ImmVarByte(hv, high, offset) : new ImmLabelByte(LabelOf(), high, offset);
-        if (v.IsNumber) return ins.Mode == Immediate ? new Imm(offset) : new AddrOperand(offset);
+        if (v.IsNumber) return isByte ? new Imm(offset) : new AddrOperand(offset & 0xFFFF);
         if (v.Variable is { } variable) return new VarOperand(variable, offset);
         return new LabelOperand(LabelOf(), offset);
     }

@@ -901,7 +901,7 @@ internal static partial class Optimizer
 
     /// <summary>
     /// Labels that may be entered from somewhere the analysis cannot see: named other than by a jump
-    /// or branch (a jump table, <c>#label.lo</c>, <c>lda table,x</c>).
+    /// or branch (a jump table, <c>#label.lo</c>, <c>lda table,x</c>, <c>.word label</c>).
     /// </summary>
     private static HashSet<Label> UnknownEntries(List<AsmItem> code)
     {
@@ -911,6 +911,7 @@ internal static partial class Optimizer
             switch (item)
             {
                 case LabelTable t: entries.UnionWith(t.Labels); break;
+                case InlineBytes b: entries.UnionWith(b.Operands.OfType<LabelOperand>().Select(o => o.Label).Concat(b.Operands.OfType<ImmLabelByte>().Select(o => o.Label))); break;
                 case Instr i when Target(i) is null:
                     if (i.Operand is LabelOperand lo) entries.Add(lo.Label);
                     if (i.Operand is ImmLabelByte lb) entries.Add(lb.Label);

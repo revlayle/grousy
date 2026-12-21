@@ -463,6 +463,21 @@ internal sealed class AsmInstruction(SourcePos pos, Mnemonic mnemonic, AsmForm f
     public AsmValue? Value { get; set; }
 }
 
+/// <summary>A bytes line (spec 9): <c>.byte</c> places one byte for each operand, <c>.word</c> two, low byte first. Never executed.</summary>
+/// <param name="size">The bytes of one operand: 1 for <c>.byte</c>, 2 for <c>.word</c>.</param>
+internal sealed class AsmBytes(SourcePos pos, int size, List<Expr> operands) : AsmLine(pos)
+{
+    public override IEnumerable<Node> Children => Operands;
+    public int Size { get; } = size;
+    public List<Expr> Operands { get; } = operands;
+    /// <summary>Set by the checker: the operands' values.</summary>
+    public List<AsmValue> Values { get; } = [];
+
+    /// <summary>The size of the bytes line <paramref name="word"/> (without its dot) starts, or null for a label's name. Case does not matter.</summary>
+    public static int? SizeOf(string word) =>
+        word.Equals("byte", StringComparison.OrdinalIgnoreCase) ? 1 : word.Equals("word", StringComparison.OrdinalIgnoreCase) ? 2 : null;
+}
+
 /// <summary>A generator call on a line of its own in an asm block (spec 4.1); the checker replaces it with the instructions it emits.</summary>
 internal sealed class AsmGeneratorCall(SourcePos pos, CallExpr call) : AsmLine(pos)
 {

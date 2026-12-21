@@ -267,7 +267,7 @@ internal sealed partial class Parser
     /// <summary>True while parsing assembly operands, where <c>.name</c> is a local label.</summary>
     private bool _inAsm;
 
-    /// <summary>The <c>{ ... }</c> of an asm block or asm fn: one instruction per line, and <c>.labels:</c>.</summary>
+    /// <summary>The <c>{ ... }</c> of an asm block or asm fn: one instruction or bytes line per line, and <c>.labels:</c>.</summary>
     /// <param name="emit">An <c>emit { ... }</c> fragment of a const fn, where <c>name:</c> places a <c>label()</c> value.</param>
     private AsmStmt ParseAsmBody(bool isFn = false, bool emit = false)
     {
@@ -292,6 +292,13 @@ internal sealed partial class Parser
             {
                 var dot = Advance();
                 var label = Expect(TokenKind.Identifier, "a label name after '.'");
+                if (AsmBytes.SizeOf(label.Text) is int size)
+                {
+                    if (At(TokenKind.Colon)) throw NotALabel(dot, label);
+                    lines.Add(ParseAsmBytes(dot.Pos, size));
+                    EndAsmLine();
+                    continue;
+                }
                 Expect(TokenKind.Colon, "':' after the label");
                 lines.Add(new AsmLabel(dot.Pos, "." + label.Text));
                 continue;
@@ -323,14 +330,39 @@ internal sealed partial class Parser
             else
                 lines.Add(ParseAsmInstruction(word.Pos, mnemonic));
 
-            if (Accept(TokenKind.Newline) || At(TokenKind.RBrace)) continue;
-            if (At(TokenKind.Semicolon)) throw SemicolonInAsm();
-            throw new CompileError(Current, $"Expected the end of the line after the instruction, found {Describe(Current)}.", "Put each instruction on its own line", "E0702");
+            EndAsmLine();
         }
         Advance();
         var block = new AsmStmt(start.Pos, lines);
         block.Locals.AddRange(locals);
         return block;
+    }
+
+    private void EndAsmLine()
+    {
+        if (Accept(TokenKind.Newline) || At(TokenKind.RBrace)) return;
+        if (At(TokenKind.Semicolon)) throw SemicolonInAsm();
+        throw new CompileError(Current, $"Expected the end of the line after the instruction, found {Describe(Current)}.", "Put each instruction on its own line", "E0702");
+    }
+
+    private static CompileError NotALabel(Token dot, Token word) =>
+        new(dot, $"'.{word.Text}' places bytes, so it is not a label name.", "Use another name", "E0947");
+
+    /// <summary>The operands of a bytes line, after <c>.byte</c> or <c>.word</c> (spec 9).</summary>
+    private AsmBytes ParseAsmBytes(SourcePos pos, int size)
+    {
+        string name = size == 1 ? ".byte" : ".word";
+        if (At(TokenKind.Newline) || At(TokenKind.RBrace) || At(TokenKind.Eof))
+            throw new CompileError(pos, $"'{name}' needs a value.", $"Write one or more after it, separated by commas: {name} 1, 2", "E0948");
+        var operands = new List<Expr>();
+        do
+        {
+            if (At(TokenKind.Hash)) throw new CompileError(Current, "A bytes line takes its values without '#'.", "Remove '#'", "E0949");
+            if (At(TokenKind.String))
+                throw new CompileError(Current, "A bytes line takes no strings.", "Declare the text as 'data', or write a character for each byte ('a', 'b')", "E0950");
+            operands.Add(ParseExpr());
+        } while (Accept(TokenKind.Comma));
+        return new AsmBytes(pos, size, operands);
     }
 
     private CompileError SemicolonInAsm() => new CompileError(Current,

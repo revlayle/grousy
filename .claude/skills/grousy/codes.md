@@ -933,6 +933,17 @@ message has one, follows the problem.
 | E0944 | '{}' ships with Grousy, and verify checks installed packages. Name a package that grousy platform list shows as installed |
 | E0945 | The variant '{}' has no title. Give it a "title" that says what it is, such as "8 KB expansion"; a base's is not taken |
 | E0946 | The parameter '{}' of the module '{}' is {} ({}), and {} does not fit. Write a value that fits, or give the parameter another type in the module's header |
+| E0947 | '.{}' places bytes, so it is not a label name. Use another name |
+| E0948 | '{}' needs a value. Write one or more after it, separated by commas: {} 1, 2 |
+| E0949 | A bytes line takes its values without '#'. Remove '#' |
+| E0950 | A bytes line takes no strings. Declare the text as 'data', or write a character for each byte ('a', 'b') |
+| E0951 | {} does not fit in a byte. Use a value from -128 to 255, .lo and .hi of it, or .word |
+| E0952 | An address has two bytes, and .byte places one. Write name.lo or name.hi, or use .word |
+| E0953 | {} does not fit in a word. Use a value from -32768 to 65535 |
+| E0954 | .lo and .hi give one byte of an address, and .word places two. Remove it, or use .byte |
+| E0955 | The processor would run into these bytes: {}. Move them after a jmp, rts or rti, or after the jsr whose routine reads them |
+| E0956 | '{}' is a label of bytes, which are not instructions. Use a label with an instruction after it |
+| E0957 | jmp ({}) at ${} reads its high byte from ${} on the 6502, since the address ends in $FF. Move the label, or use a 'var' for the vector |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |
