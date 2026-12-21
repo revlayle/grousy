@@ -1363,6 +1363,12 @@ Done when: the four platforms load as packages through the published interface o
 
 Decision 2026-12-20, question 243; spec 14, item 13. Decide whether an `asm` block gets a line that places bytes and words (`.byte`, `.word`): its syntax, what operands it takes (numbers, names, `.lo`/`.hi`), how the compiler counts it (no cycles; the instructions around it), and whether a branch or fall-through into it is an error. Uses: the Apple II's startup writing the MLI's inline bytes after `jsr $BF00` (22 bytes back on every Apple II program that does not use `apple2.exit`), `apple2.mli` without self-modifying code, and tables next to the code that reads them. If accepted, it is built as a small milestone.
 
+### P1 follow-up: a parent's module parameters (small, after P1, before message stages)
+
+Decision 2026-12-20, question 248 (g); spec 12.4 (`variants`). A variant, or a board's option, of a package that `extends` another can set the parameters of the parent's modules (`"parameters": { "vic20": { ... } }` in a package that extends `vic20`); E0898 stays for a module that neither the package nor a parent has. The search order is the module search order: the package's own folder, then each parent's.
+
+Done when: a test package that extends the sample package sets a parameter of `vic20` from a variant, and a program reads it; E0898 still has its test for an unknown module.
+
 ### Message stages (small, after P1, before the guide proofreading)
 
 Decision 2026-12-20, "message stages"; spec 13. Each message's definition gets its stage (`syntax`, `check`, `compile-time`, `layout`, `platform`, `write`); `grousy --json` reports it as `"stage"`, after the existing fields, and `codes.md` gains a column. A test fails on a message with no stage. Codes are not renumbered. If a message fits no stage, the coding session asks the spec session rather than adding one.
@@ -1387,6 +1393,7 @@ Decision 2026-12-15, "the guide's project files now, a proofreading pass after P
 - **The emulators skill:** 1.4's commands and `tests/tools/` paths point to the `grousy-emulators` skill.
 - **The library's place in the repository:** 1.4 and 5 say "source in `src/lib/`"; after P1 the source is in `lib/` and `platforms/<name>/` (decision 2026-12-15, "the library leaves `src/`").
 - **P1:** platform packages, variants (`variants` in a build), boards in `platform.json`, label formats and `--labels`, `io.set_prefix()` on the Apple II (chapter 8), and anything the four machines' chapters say about the compiler that is now the package's.
+- **Chapter 15 gains what P1 found** (questions 247 (b) and (e)): the interface members `DeviceStart.BankWindows`, `IDevices.BankAt(address)` and `BankStart.BanksOf(window)`; that the code starts right after `header`, so a variant that moves `load` gives its own `header`; the types of `IRun`'s registers and memory (bytes); how to run one of several builds of a file (`grousy run grousy.json expanded`); and that a program's main file must not be beside the package's folder (spec 2.2).
 - **Every example and command** in the guide checked against the compiler: each JSON block and program builds, and each output shown is what the compiler gives.
 
 Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
@@ -1415,6 +1422,7 @@ Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `ca
 - **Output:** a `.crt` on the C64 (type 0; EXROM and GAME for 8 or 16 KB), a `.car` on the Atari (type 1 or 2, with its checksum). The size follows from the program; more than 16 KB is an error that names the banked board.
 - **Startup:** the C64's `CBM80` header and vectors, IOINIT, RAMTAS's work without its RAM test, RESTOR, CINT, `cli`, RESTORE to `$FEBC` (check the KERNAL variables RAMTAS sets against the KERNAL listing, and that `chrout`, `getin` and `c64.set_kernal_irq` work); the Atari's header at `$BFFA` with option `$04` and an init `rts`.
 - **Memory:** code and `data` in ROM, variables in RAM (C64 `$0800–$7FFF`; Atari from `$0700` to `$9C1F` or `$7C1F`); `data` placed at a RAM address copied by the startup code.
+- **Boards on a platform with program files** (question 248 (f)): a board field for the RAM that holds variables (today `ram` in `memory` replaces `program`, so without it a board's variables go in its ROM), and no `header` for a cartridge build (today the BASIC line makes every board's build E0715). The interface gains both before the C64's and the Atari's boards are written.
 - **Errors**, each with a test: a `program` line; a variable at a fixed address in ROM; a program over 16 KB; no `main`; an overlay area; the Atari's `io` imported; an unknown board or an option (the message lists the boards).
 - **`grousy run`:** ROM mapped as ROM (a store does not change it), the C64 stand-ins for IOINIT, RESTOR and CINT; the whole portable suite passes for a cartridge build where it can (a `TestTarget` setting, or a test per feature: the coding session chooses and says which).
 - **Examples:** `examples/c64/cartridge.grousy` (sprites from `data` copied to RAM, text through the KERNAL) and `examples/atari/cartridge.grousy` (a display list and a character set left in ROM).
