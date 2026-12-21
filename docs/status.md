@@ -4,6 +4,22 @@ Owned by the coding session. Updated at the end of every coding session.
 
 ## Current
 
+- **Milestone:** **P1 follow-up 2: a title for every variant, parameter values checked** (roadmap; decisions 2026-12-21, questions 249 (a) and (d); spec 12.4 `variants`, 13 "Platform packages").
+- **Branch:** `p1-followup2`, from `main` at `0c391cbd`. Both items are done; **ready for review**.
+- **Done** (`d5758dbe`):
+  1. **`title` is required** (`Reader.Variant` in `Projects/PlatformFile.Variants.cs`): E0945 at the variant's name, for the default variant and for one with a `base` too. The other variants are still read, so every missing title is reported. `required` in `schema/platform-1.json`.
+  2. **A parameter's value fits its type** (`PlatformFile.WrongValue`): E0946 at the value, for what a variant or a board's option gives. For a module of the package it is found when `platform.json` is read, for a parent's in `CheckParentParameters` (`ParentParameters` now keeps the values), so install, `verify`, a project and a build all give it, as they do E0898 and E0899. Each wrong value is reported. Still the module's own errors, found by the library check: a type that no parameter can have (E0318). E0940 (a build's own startup file) is unchanged.
+  3. The skill's `packages.md` and `codes.md`, and the schema's descriptions. Test packages whose variants lacked a title have one.
+- **Tests first, seen failing** on the code as it was: 12 cases. In `PlatformVariantTests`, the three missing titles, the missing title with two wrong values, and the existing test of 300 for a `u8` (it failed only in the build, with E0544); in `PlatformInstallTests`, seven values (300, -1 and `true` for a `u8`, 65536 for a `u16`, 128 for an `i8`, -32769 for an `i16`, 1 for a `bool`), where `install` and `verify` gave exit code 0. Each of the seven runs four ways: a variant and a board's option, a module of the package and a parent's. Five more cases check that the largest (or smallest) value of each type is accepted.
+- **Tests:** 12,972 compiler tests passed (20 skipped; 12,956 at the start) and 51 CPU tests, with benchmarks and `SkillTests` unchanged. `compare-outputs.ps1` against the outputs before the change: 395 files identical, the sample package's among them; its `platform.json` did not change. Not run: the other targets, `GROUSY_PUBLISHED` and `GROUSY_REAL` (no code generation changed).
+- **Methods over 100 lines:** none new.
+- **Next step:** `/review p1-followup2`. After the merge, the roadmap's "Bytes in `asm`".
+- **Open problems:** none blocking. Question 250 is a provisional choice.
+
+### P1 follow-up (merged into `main` at `37b69c23`)
+
+As it was before the merge.
+
 - **Milestone:** **P1 follow-up: a parent's module parameters, `base` variants, `platform verify`** (roadmap; decisions 2026-12-20, questions 247 (f) and 248 (g), "platform verify"; spec 12.4 `variants`, 13 "Platform packages").
 - **Branch:** `p1-followup`, from `main` at `bc5ed662`. All three items are done; the review (`docs/reviews/p1-followup.md`) found the branch **ready**, with three suggestions, all fixed; the second review (`docs/reviews/p1-followup-followup.md`) found it **ready**, with one suggestion, **fixed; ready for the next review**.
 - **Done** (`f0852df0`):
@@ -2393,12 +2409,9 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 
 ## Questions for the spec session
 
-**249. The P1 follow-up: choices made in building it** (not blocking, each cheap to undo before the release):
-- (a) **A variant does not take its base's `title`**: the title says what the variant is, and "8 KB expansion" would be wrong for `16k`. Without its own, a variant has no title, as before.
-- (b) **The group's default variant can be a `base`**: it changes nothing, so it is the same as none. It cannot have a `base` itself (E0896).
-- (c) **`verify` does not see an installed package that has a built-in platform's name.** Install refuses one, but a later Grousy may ship a platform that a user has installed as a package; `list`, builds and `verify` then skip the installed one without a word, as before this branch. Should `list` or `verify` say so?
-- (d) **A parameter's value against its type** (300 for a `u8`) is checked where the module is compiled with the variant, so install and `verify` do not find it, for the package's own modules as for a parent's. The error is at the value in `platform.json`, in the first build that uses it.
-- (e) **A build for a package with a parent missing is an error** (E0907, or E0910 in a project), even when the program uses none of the parent's modules. Only a folder deleted by hand gives this, since `uninstall` keeps a parent.
+**250. The P1 follow-up 2: where a parameter's value is checked** (not blocking, cheap to undo): the check runs when `platform.json` is read, as the check of the parameter's name (E0899) does, and not only in install and `verify`. So a package with one wrong value stops every build for it, also a build that does not name that variant, where before only the variant's own builds failed. Install refuses such a package, so this is met in a project's own package that is being written, or in an installed one changed by hand. The same holds for a missing title (E0945).
+
+Question 249 was settled on 2026-12-21 (decisions.md): (b), (c) and (e) as built; (a) and (d) built in the P1 follow-up 2. It is removed here.
 
 Questions 247 and 248 were settled on 2026-12-20 (decisions.md): as built, except 247 (f) and 248 (g), built in the P1 follow-up; 247 (b) and (e) go into the guide's chapter 15, and 248 (f) into Cartridges 1. They are removed here.
 

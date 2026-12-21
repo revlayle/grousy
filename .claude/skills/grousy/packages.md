@@ -119,10 +119,11 @@ cycles $0000 u8 = 65 ($41)
 - **A group's first variant is the default** and gives only a `title`. Another one replaces whole fields, but
   `memory` and `run` member by member, so a variant that moves the screen repeats all of `run.screen`,
   `run.start` and, for a console with colors, `run.console`. Two groups cannot change the same member.
-  A variant that differs little from another of its group names it and gives only what differs:
-  `"16k": { "base": "8k", "memory": { "program": [ "$1201..=$5FFF" ] } }`.
+  A variant that differs little from another of its group names it, and gives a title and only what differs:
+  `"16k": { "title": "16 KB", "base": "8k", "memory": { "program": [ "$1201..=$5FFF" ] } }`.
 - **`"extends": "vic20"` shares a library and nothing else**: imports look in the package's folder, then in
   the parent's. The package's variants and board options may set the parent's module parameters too.
+- **Every variant has a `title`**, and a value a variant or an option gives a parameter fits its type.
 - **A `jsr` to a ROM address that `run.routines` does not list stops the run**, naming the address. Add
   only what programs call. The core routines: `print`, `return`, `stop`, `clear`, `cbm.plot`, `cbm.setnam`,
   `cbm.setlfs`, `cbm.load`, `atari.cio`, `atari.setvbv`, `prodos.mli`; `return` sets registers and memory,

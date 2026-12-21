@@ -1,3 +1,4 @@
+using Grousy.Compiler.Semantics;
 using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler.Projects;
@@ -6,8 +7,9 @@ namespace Grousy.Compiler.Projects;
 /// <c>platform.json</c>'s <c>variants</c> (decision 2026-12-15, "platform variants"): an object from each group to an object
 /// from each variant's name to the variant. A group's first variant is the default variant and changes nothing; the others give
 /// the fields they change, which replace the description's whole (<c>memory</c> and <c>run</c> member by member), and
-/// <c>parameters</c>, the module parameters they set. A variant with a <c>base</c>, another variant of its group, starts from
-/// that one's changes (decision 2026-12-20, question 247 (f)). A build names at most one variant of each group.
+/// <c>parameters</c>, the module parameters they set. Each has a <c>title</c> (decision 2026-12-21, question 249 (a)). A variant
+/// with a <c>base</c>, another variant of its group, starts from that one's changes (decision 2026-12-20, question 247 (f)). A
+/// build names at most one variant of each group.
 /// </summary>
 internal static partial class PlatformFile
 {
@@ -19,7 +21,7 @@ internal static partial class PlatformFile
     private const int MaxCombinations = 64;
 
     /// <summary>A variant: the fields it changes, and the parameters it sets; as written, then with its base's (<see cref="On"/>).</summary>
-    private sealed record VariantText(string Name, string Group, string? Title, SourcePos Pos, JsonValue? Base,
+    private sealed record VariantText(string Name, string Group, string Title, SourcePos Pos, JsonValue? Base,
         List<(string Field, SourcePos Pos, JsonValue Value)> Fields, List<(string Module, string Name, VariantParameter Value)> Parameters)
     {
         /// <summary>This variant with the changes of <paramref name="start"/>, its base, that it does not give itself.</summary>
@@ -64,23 +66,38 @@ internal static partial class PlatformFile
             header is null || header.Parameters.Count == 0 ? $"Declare it in the module's header, 'module {module}({name}: u8 = ...)'" : $"Use {List(header.Parameters.Select(p => p.Name))}", "E0899");
 
     /// <summary>
+    /// The error for a value that the type of the parameter <paramref name="name"/> cannot hold (decision 2026-12-21, question
+    /// 249 (d)), or null. A type no parameter can have is the module's own error, found where it is checked.
+    /// </summary>
+    private static CompileError? WrongValue(string module, ModuleHeader? header, string name, VariantParameter value)
+    {
+        string? declared = (header?.Parameters.FirstOrDefault(p => p.Name == name)?.Type as NamedTypeSyntax)?.Name;
+        if (new[] { GrousyType.U8, GrousyType.I8, GrousyType.U16, GrousyType.I16, GrousyType.Bool }.FirstOrDefault(t => t.ToString() == declared) is not { } type) return null;
+        bool isBool = type.Kind == TypeKind.Bool;
+        if (isBool ? value.IsBool : !value.IsBool && value.Value >= type.MinValue && value.Value <= type.MaxValue) return null;
+        return new CompileError(value.Pos,
+            $"The parameter '{name}' of the module '{module}' is {type} ({(isBool ? "true or false" : $"{type.MinValue} to {type.MaxValue}")}), and {(value.IsBool ? value.Value != 0 ? "true" : "false" : value.Value)} does not fit.",
+            "Write a value that fits, or give the parameter another type in the module's header", "E0946");
+    }
+
+    /// <summary>
     /// Checks the parameters <paramref name="package"/> sets of its parents' modules: each module is in a parent's folder, and
-    /// declares them.
+    /// declares them with a type that holds the value.
     /// </summary>
     /// <param name="packages">The package, then its parents, in the order <c>import</c> looks in them.</param>
     /// <exception cref="CompileError">Every error, sorted by place.</exception>
     public static void CheckParentParameters(Platform package, IReadOnlyList<Platform> packages)
     {
         var errors = new ErrorList();
-        foreach (var (module, pos, names) in package.ParentParameters)
+        foreach (var (module, pos, settings) in package.ParentParameters)
         {
             try
             {
                 string file = packages.Select(p => Path.Combine(p.Folder, module + ".grousy")).FirstOrDefault(System.IO.File.Exists)
                     ?? throw NoModule(module, pos, package.Folder, [.. packages.Skip(1).Select(p => p.Name)]);
                 var header = HeaderOf(file);
-                foreach (var (name, namePos) in names)
-                    if (NoParameter(module, header, name, namePos) is { } error) errors.Add(error);
+                foreach (var (name, namePos, value) in settings)
+                    if ((NoParameter(module, header, name, namePos) ?? WrongValue(module, header, name, value)) is { } error) errors.Add(error);
             }
             catch (CompileError e) { errors.Add(e); }
         }
@@ -167,7 +184,9 @@ internal static partial class PlatformFile
         private VariantText Variant(string at, string name, string group, SourcePos pos, JsonValue value)
         {
             Expect(at, value, JsonKind.Object, "an object with the fields the variant changes");
-            string? title = null;
+            if (value.Fields.All(f => f.Name != "title"))
+                errors.Add(new CompileError(pos, $"The variant '{name}' has no title.", "Give it a \"title\" that says what it is, such as \"8 KB expansion\"; a base's is not taken", "E0945"));
+            string title = "";
             JsonValue? start = null;
             var fields = new List<(string, SourcePos, JsonValue)>();
             var parameters = new List<(string, string, VariantParameter)>();
@@ -190,7 +209,7 @@ internal static partial class PlatformFile
 
         /// <summary>
         /// <c>parameters</c>: an object from a module of the package to an object from each parameter its header declares to
-        /// a number or true or false. The type is checked where the module is compiled. A package that extends another may give a
+        /// a number or true or false that its type holds. A package that extends another may give a
         /// parent's module (decision 2026-12-20, question 248 (g)), which is looked for when the parent is known (<see cref="CheckParentParameters"/>).
         /// </summary>
         private IEnumerable<(string, string, VariantParameter)> Parameters(string at, string variant, JsonValue value)
@@ -204,12 +223,16 @@ internal static partial class PlatformFile
                     throw NoModule(module, pos, folder, []);
                 var header = own ? HeaderOf(file) : null;
                 Expect($"{at}.{module}", settings, JsonKind.Object, "an object from each parameter to its value");
+                var parents = new List<(string, SourcePos, VariantParameter)>();
                 foreach (var (name, namePos, item) in settings.Fields)
                 {
                     if (own && NoParameter(module, header, name, namePos) is { } error) throw error;
-                    yield return (module, name, ParameterValue($"{at}.{module}.{name}", variant, item));
+                    var parameter = ParameterValue($"{at}.{module}.{name}", variant, item);
+                    if (!own) parents.Add((name, namePos, parameter));
+                    else if (WrongValue(module, header, name, parameter) is { } wrong) errors.Add(wrong);
+                    yield return (module, name, parameter);
                 }
-                if (!own) _parentParameters[pos] = new ParentParameters(module, pos, [.. settings.Fields.Select(f => (f.Name, f.NamePos))]);
+                if (!own) _parentParameters[pos] = new ParentParameters(module, pos, parents);
             }
         }
 

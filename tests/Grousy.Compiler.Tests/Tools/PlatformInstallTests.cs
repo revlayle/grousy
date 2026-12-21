@@ -159,7 +159,7 @@ public sealed class PlatformInstallTests : TempFolderTest
     [Fact]
     public void A_package_whose_grandparent_is_missing_is_an_error()
     {
-        const string sets = """, "extends": "mid", "variants": { "size": { "small": { }, "big": { "parameters": { "nope": { "P": 5 } } } } } """;
+        const string sets = """, "extends": "mid", "variants": { "size": { "small": { "title": "Small" }, "big": { "title": "Big", "parameters": { "nope": { "P": 5 } } } } } """;
         Assert.Equal(0, Grousy("platform", "install", Package("vic20")).Code);
         Assert.Equal(0, Grousy("platform", "install", Package("mid", "mid", more: """, "extends": "vic20" """)).Code);
         Assert.Equal(0, Grousy("platform", "install", Package("kid", "kid", more: """, "extends": "mid" """)).Code);
@@ -192,7 +192,7 @@ public sealed class PlatformInstallTests : TempFolderTest
 
     /// <summary>A project shows every error of a package's platform.json, as install does (review p1-followup, finding 3).</summary>
     [Theory]
-    [InlineData(""", "extends": "vic20", "variants": { "size": { "small": { }, "big": { "parameters": { "nope": { "P": 5 }, "mem2": { "Z": 7, "W": 1 } } } } } """, "E0898 E0899 E0899")]
+    [InlineData(""", "extends": "vic20", "variants": { "size": { "small": { "title": "Small" }, "big": { "title": "Big", "parameters": { "nope": { "P": 5 }, "mem2": { "Z": 7, "W": 1 } } } } } """, "E0898 E0899 E0899")]
     [InlineData(""", "extends": "vic20", "nope": 1, "colour": 2 """, "E0827 E0827")]
     public void A_project_gives_every_error_of_its_packages(string more, string codes)
     {
@@ -311,7 +311,7 @@ public sealed class PlatformInstallTests : TempFolderTest
         File.WriteAllText(Path.Combine(parent, "mem2.grousy"), "module mem2(PAGES: u8 = 4)\n");
         Assert.Equal(0, Grousy("platform", "install", parent).Code);
         var (code, _, error) = Grousy("platform", "install", Package("vicplus", "vicplus",
-            more: """, "extends": "vic20", "variants": { "size": { "small": { }, "big": { "parameters": { "mem2": { "PAGES": 8 } } } } } """));
+            more: """, "extends": "vic20", "variants": { "size": { "small": { "title": "Small" }, "big": { "title": "Big", "parameters": { "mem2": { "PAGES": 8 } } } } } """));
         Assert.True(code == 0, error);
         string file = Path.Combine(Home, "platforms", changed, "platform.json"), text = File.ReadAllText(file);
         Assert.Contains(find, text);
@@ -319,6 +319,63 @@ public sealed class PlatformInstallTests : TempFolderTest
         (code, var output, _) = Trimmed(Grousy("platform", "verify", "vicplus"));
         Assert.Equal(1, code);
         Assert.Matches(@"\Avicplus\s.*failed: .*" + problem, output);
+    }
+
+    /// <summary>
+    /// A parameter's value is checked against its type (decision 2026-12-21, question 249 (d)): given by a variant or by a
+    /// board's option, for a module of the package or of its parent, at install and at verify, at the value's place.
+    /// </summary>
+    [Theory]
+    [InlineData("PAGES", "300", "is u8 (0 to 255), and 300 does not fit.")]
+    [InlineData("PAGES", "-1", "is u8 (0 to 255), and -1 does not fit.")]
+    [InlineData("PAGES", "true", "is u8 (0 to 255), and true does not fit.")]
+    [InlineData("SCREEN", "65536", "is u16 (0 to 65535), and 65536 does not fit.")]
+    [InlineData("LOW", "128", "is i8 (-128 to 127), and 128 does not fit.")]
+    [InlineData("OFFSET", "-32769", "is i16 (-32768 to 32767), and -32769 does not fit.")]
+    [InlineData("FAST", "1", "is bool (true or false), and 1 does not fit.")]
+    [InlineData("PAGES", "255", null)]
+    [InlineData("SCREEN", "65535", null)]
+    [InlineData("LOW", "-128", null)]
+    [InlineData("OFFSET", "32767", null)]
+    [InlineData("FAST", "true", null)]
+    public void Install_and_verify_check_a_parameters_value_against_its_type(string parameter, string value, string? problem)
+    {
+        const string module = "module mem2(PAGES: u8 = 4, SCREEN: u16 = 0, LOW: i8 = 0, OFFSET: i16 = 0, FAST: bool = false)\n";
+        string parent = Package();
+        File.WriteAllText(Path.Combine(parent, "mem2.grousy"), module);
+        Assert.Equal(0, Grousy("platform", "install", parent).Code);
+        foreach (bool own in new[] { true, false })
+            foreach (bool option in new[] { false, true })
+            {
+                string name = $"kid{(own ? "own" : "")}{(option ? "option" : "")}", sets = $$"""{ "parameters": { "mem2": { "{{parameter}}": @ } } }""";
+                string more = (own ? "" : """, "extends": "vic20" """) + (option
+                    ? $$""", "boards": { "md": { "rom": [ "$8000..=$9FFF" ], "file": { "writer": "raw", "extension": ".bin" }, "options": { "size": { "small": { }, "big": {{sets}} } } } }"""
+                    : $$""", "variants": { "size": { "small": { "title": "Small" }, "big": {{sets.Replace("{ \"parameters\"", "{ \"title\": \"Big\", \"parameters\"")}} } }""");
+                string WithValue(string v)
+                {
+                    string package = Package(name, name, more: more.Replace("@", v));
+                    if (own) File.WriteAllText(Path.Combine(package, "mem2.grousy"), module);
+                    return package;
+                }
+                string good = parameter == "FAST" ? "false" : "7";
+                var (code, output, error) = Grousy("platform", "install", WithValue(good));
+                Assert.True(code == 0, error);
+
+                // The installed package, changed to the value; then install of a package that has it.
+                string source = WithValue(value), text = File.ReadAllText(Path.Combine(source, "platform.json"));
+                File.WriteAllText(Path.Combine(Home, "platforms", name, "platform.json"), text);
+                var verify = Trimmed(Grousy("platform", "verify", name));
+                (code, output, _) = Grousy("platform", "install", source, "--json");
+                Assert.Equal(problem is null ? 0 : 1, code);
+                Assert.Equal(problem is null ? 0 : 1, verify.Code);
+                if (problem is null) continue;
+                var d = Assert.Single(JsonDocument.Parse(output).RootElement.GetProperty("diagnostics").EnumerateArray());
+                Assert.Equal("E0946", d.GetProperty("code").GetString());
+                Assert.StartsWith($"The parameter '{parameter}' of the module 'mem2' {problem}", d.GetProperty("message").GetString());
+                string line = text.ReplaceLineEndings("\n").Split('\n')[d.GetProperty("line").GetInt32() - 1];
+                Assert.StartsWith(value, line[(d.GetProperty("column").GetInt32() - 1)..]);
+                Assert.Contains($"platform.json:{d.GetProperty("line").GetInt32()}:{d.GetProperty("column").GetInt32()}: The parameter '{parameter}'", verify.Output);
+            }
     }
 
     [Fact]

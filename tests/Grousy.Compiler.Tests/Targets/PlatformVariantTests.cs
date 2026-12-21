@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Grousy.Compiler.Syntax;
 using Grousy.Compiler.Projects;
 
@@ -119,7 +120,43 @@ public sealed class PlatformVariantTests : TempFolderTest
         string path = Path.Combine(_dir.FullName, "grousy.json");
         File.WriteAllText(path, """{ "platforms": [ "vic20" ], "target": "vic20", "main": "main.grousy", "builds": { "a": { "variants": [ "ntsc" ] } } }""");
         var e = Assert.Throws<CompileError>(() => Compile(Projects.Project.Read(path).Builds[0]));
+        // A package that does not read is no target either, which is E0794 in grousy.json.
+        e = Assert.Single(e.All, x => x.Parts.Code != "E0794");
         Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
+        Assert.Equal(("E0946", "The parameter 'LINE_CYCLES' of the module 'vic20' is u8 (0 to 255), and 300 does not fit. Write a value that fits, or give the parameter another type in the module's header"),
+            (e.Parts.Code, e.Description));
+    }
+
+    /// <summary>Every value that does not fit is reported, with a missing title: none stops the reading of the others.</summary>
+    [Fact]
+    public void Every_wrong_value_of_a_variant_is_reported()
+    {
+        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(Package
+            .Replace("\"title\": \"NTSC\", ", "").Replace("\"LINE_CYCLES\": 65, \"NTSC\": true", "\"LINE_CYCLES\": 300, \"NTSC\": 1"))));
+        Assert.Equal(["E0945", "E0946", "E0946"], e.All.Select(x => x.Parts.Code));
+    }
+
+    /// <summary>
+    /// Every variant gives its own title (decision 2026-12-21, question 249 (a)): the default variant, another, and one whose
+    /// base has a title. A missing one is an error at the variant, and the schema refuses it too.
+    /// </summary>
+    [Theory]
+    [InlineData("\"unexpanded\": { \"title\": \"5 KB\" }", "\"unexpanded\": { }", "unexpanded")]
+    [InlineData("\"ntsc\": { \"title\": \"NTSC\", ", "\"ntsc\": { ", "ntsc")]
+    [InlineData("\"title\": \"16 KB\", ", "", "16k")]
+    public void Every_variant_gives_a_title(string find, string replace, string variant)
+    {
+        string valid = WithMemory("\"16k\": { \"title\": \"16 KB\", \"base\": \"8k\" }"), description = valid.Replace(find, replace);
+        Assert.NotEqual(valid, description);
+        PlatformFile.Read(WritePackage(valid));
+        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(description)));
+        Assert.Equal(("E0945", $"The variant '{variant}' has no title."), (Assert.Single(e.All).Parts.Code, e.Parts.Problem));
+        Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
+        Assert.StartsWith($"\"{variant}\"", description.ReplaceLineEndings("\n").Split('\n')[e.Pos.Line - 1][(e.Pos.Column - 1)..]);
+
+        var schema = new JsonSchema(JsonNode.Parse(File.ReadAllText(Path.Combine(ProjectSchemaTests.Root(), "schema", "platform-1.json")))!.AsObject());
+        Assert.True(schema.Accepts(JsonNode.Parse(valid)));
+        Assert.False(schema.Accepts(JsonNode.Parse(description)));
     }
 
     /// <summary>Each error of a build's variants, at its place in the project file.</summary>
@@ -150,11 +187,11 @@ public sealed class PlatformVariantTests : TempFolderTest
     [InlineData("\"8k\": { \"title\": \"8 KB expansion\", \"load\"", "\"8k\": { \"title\": \"8 KB expansion\", \"name\": \"x\", \"load\"", "E0895")]
     [InlineData("\"8k\": { \"title\": \"8 KB expansion\", \"load\"", "\"8k\": { \"title\": \"8 KB expansion\", \"colour\": 1, \"load\"", "E0895")]
     [InlineData("\"unexpanded\": { \"title\": \"5 KB\" }", "\"unexpanded\": { \"title\": \"5 KB\", \"load\": \"$1001\" }", "E0896")]
-    [InlineData("\"pal\": { \"title\": \"PAL\" }", "\"pal\": { \"title\": \"PAL\" }, \"pal8k\": { \"memory\": { \"program\": [ \"$1201..=$1DFF\" ] }, \"load\": \"$1201\" }", "E0897")]
+    [InlineData("\"pal\": { \"title\": \"PAL\" }", "\"pal\": { \"title\": \"PAL\" }, \"pal8k\": { \"title\": \"PAL\", \"memory\": { \"program\": [ \"$1201..=$1DFF\" ] }, \"load\": \"$1201\" }", "E0897")]
     [InlineData("\"vic20\": { \"LINE_CYCLES\"", "\"vic21\": { \"LINE_CYCLES\"", "E0898")]
     [InlineData("\"LINE_CYCLES\": 65", "\"LINE_RATE\": 65", "E0899")]
     [InlineData("\"LINE_CYCLES\": 65", "\"LINE_CYCLES\": \"65\"", "E0900")]
-    [InlineData("\"pal\": { \"title\": \"PAL\" }", "\"pal\": { \"title\": \"PAL\" }, \"8k\": { }", "E0903")]
+    [InlineData("\"pal\": { \"title\": \"PAL\" }", "\"pal\": { \"title\": \"PAL\" }, \"8k\": { \"title\": \"PAL\" }", "E0903")]
     [InlineData("\"8k\": { \"title\": \"8 KB expansion\", \"load\": \"$1201\",", "\"8k\": { \"title\": \"8 KB expansion\", \"load\": \"$1301\",", "E0844")]
     public void Each_error_of_the_packages_variants_has_its_code(string find, string replace, string code)
     {
@@ -177,7 +214,7 @@ public sealed class PlatformVariantTests : TempFolderTest
     public void A_variant_starts_from_its_bases_changes()
     {
         string description = WithMemory("""
-            "24k": { "base": "16k", "memory": { "program": [ "$1201..=$7FFF" ] }, "parameters": { "vic20": { "PAGES": 24 } } },
+            "24k": { "base": "16k", "title": "24 KB", "memory": { "program": [ "$1201..=$7FFF" ] }, "parameters": { "vic20": { "PAGES": 24 } } },
             "16k": { "base": "8k", "title": "16 KB", "memory": { "program": [ "$1201..=$5FFF" ] }, "run": { "idle": { "$C5": "$41" } } }
             """, """
             "8k": {
@@ -197,18 +234,18 @@ public sealed class PlatformVariantTests : TempFolderTest
         Assert.Equal("1201 3DFF 1 4096 8 1 40", Facts("8k"));
         Assert.Equal("1201 5FFF 1 4096 8 1 41", Facts("16k"));
         Assert.Equal("1201 7FFF 1 4096 24 1 41", Facts("24k"));
-        // The title says what the variant is, so a base's is not taken.
-        Assert.Equal(["5 KB", "8 KB expansion", null, "16 KB"], platform.Variants[0].Variants.Select(v => v.Title));
+        // The title says what the variant is, so each gives its own.
+        Assert.Equal(["5 KB", "8 KB expansion", "24 KB", "16 KB"], platform.Variants[0].Variants.Select(v => v.Title));
         Assert.Equal(["24k"], platform.WithVariants(["24k"]).ChosenVariants);
     }
 
     /// <summary>Each error of a variant's <c>base</c>, at the <c>base</c> or the variant that is wrong.</summary>
     [Theory]
-    [InlineData("\"16k\": { \"base\": \"12k\" }", "E0941", "The variant '16k' has the base '12k', and the group 'memory' has no variant '12k'. Use one of: 'unexpanded' or '8k'")]
-    [InlineData("\"16k\": { \"base\": \"ntsc\" }", "E0942", "The variant '16k' of the group 'memory' has the base 'ntsc', a variant of the group 'video'. Name a variant of the group 'memory', or remove \"base\"")]
-    [InlineData("\"16k\": { \"base\": \"16k\" }", "E0943", "The variant '16k' has itself as its base. Name another variant of the group, or remove \"base\"")]
-    [InlineData("\"16k\": { \"base\": \"24k\" }, \"24k\": { \"base\": \"32k\" }, \"32k\": { \"base\": \"16k\" }", "E0943", "The bases of the variant '16k' lead back to it: '16k', '24k', '32k', '16k'. Remove \"base\" from one of them")]
-    [InlineData("\"16k\": { \"base\": 8 }", "E0846", "")]
+    [InlineData("\"16k\": { \"title\": \"16 KB\", \"base\": \"12k\" }", "E0941", "The variant '16k' has the base '12k', and the group 'memory' has no variant '12k'. Use one of: 'unexpanded' or '8k'")]
+    [InlineData("\"16k\": { \"title\": \"16 KB\", \"base\": \"ntsc\" }", "E0942", "The variant '16k' of the group 'memory' has the base 'ntsc', a variant of the group 'video'. Name a variant of the group 'memory', or remove \"base\"")]
+    [InlineData("\"16k\": { \"title\": \"16 KB\", \"base\": \"16k\" }", "E0943", "The variant '16k' has itself as its base. Name another variant of the group, or remove \"base\"")]
+    [InlineData("\"16k\": { \"title\": \"16 KB\", \"base\": \"24k\" }, \"24k\": { \"title\": \"24 KB\", \"base\": \"32k\" }, \"32k\": { \"title\": \"32 KB\", \"base\": \"16k\" }", "E0943", "The bases of the variant '16k' lead back to it: '16k', '24k', '32k', '16k'. Remove \"base\" from one of them")]
+    [InlineData("\"16k\": { \"title\": \"16 KB\", \"base\": 8 }", "E0846", "")]
     public void Each_error_of_a_variants_base_has_its_code(string more, string code, string message)
     {
         var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(WithMemory(more))));
@@ -221,7 +258,7 @@ public sealed class PlatformVariantTests : TempFolderTest
     [Fact]
     public void A_groups_first_variant_has_no_base()
     {
-        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(Package.Replace("\"unexpanded\": { \"title\": \"5 KB\" }", "\"unexpanded\": { \"base\": \"8k\" }"))));
+        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(Package.Replace("\"unexpanded\": { \"title\": \"5 KB\" }", "\"unexpanded\": { \"title\": \"5 KB\", \"base\": \"8k\" }"))));
         Assert.Equal(("E0896", "'unexpanded' is the group 'memory''s first variant, the default variant, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first"),
             (e.Parts.Code, e.Description));
     }
@@ -234,7 +271,7 @@ public sealed class PlatformVariantTests : TempFolderTest
     public void A_field_a_base_changes_conflicts_with_another_groups()
     {
         // 8k changes load, and so does ntsc; 16k has 8k's change, and a parameter of its own that ntsc sets.
-        string description = WithMemory("\"16k\": { \"base\": \"8k\", \"parameters\": { \"vic20\": { \"NTSC\": false } } }")
+        string description = WithMemory("\"16k\": { \"title\": \"16 KB\", \"base\": \"8k\", \"parameters\": { \"vic20\": { \"NTSC\": false } } }")
             .Replace("\"title\": \"NTSC\",", "\"title\": \"NTSC\", \"load\": \"$1001\",");
         var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(description)));
         Assert.Equal(["The variants '8k' and 'ntsc' both change 'load'", "The variants '16k' and 'ntsc' both change 'parameters.vic20.NTSC'"],
