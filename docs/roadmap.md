@@ -1497,6 +1497,8 @@ Done when: the benchmarks and a sprite example build for the C128 and run in VIC
 
 Each has a reason to wait; the spec session schedules one when that reason changes.
 
+- **Reporting an installed package whose name became built in** (decision 2026-12-21, question 249 (c)): `platform list` and `verify` say that the installed package is not used, and `uninstall` removes it. Waits until a release adds a built-in platform, since install refuses a built-in name and the clash cannot happen before then. Overrides of built-in platforms are not planned: a better C64 is a package of its own name.
+
 - **Signed platform packages** (decision 2026-12-15, "installing platform packages"): install checking a signature, so a package is known to come from its author. Waits until packages are distributed through a channel that could vouch for authors; until then install checks that a package is valid, not who wrote it.
 
 - **The emulators skill on macOS and Linux** (question 237 (d), decision 2026-12-15): the pages' notes for macOS and Linux (VICE's app bundle, Linux packages without the C64 ROMs, Altirra under Wine, AppleWin's Linux port, Mesen's paths) and some debugger commands (Mesen's Ctrl+D, `.mlb` loading and `[score]` watches; AppleWin's `bpx` and `bpmw` with Grousy's symbols) come from the emulators' documentation, not runs, and the pages say so. Checked when a Mac or Linux machine is at hand, or when a user reports one wrong.
