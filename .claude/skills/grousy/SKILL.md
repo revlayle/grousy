@@ -7,7 +7,7 @@ description: Writing, checking and measuring programs in Grousy, a small languag
 
 Grousy is a small language for the 6502 that compiles to compact, predictable machine code. The first
 targets are the Commodore 64 (`--target c64`), the Atari 8-bit with 48 KB or more (`--target atari`)
-the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one, or a project file names it (below). The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. You have not seen Grousy code before: it looks a little like Rust and Go,
+the Apple II with 64 KB under ProDOS 8 (`--target apple2`) and the NES (`--target nes`); every command names one, or a project file names it (below). The examples here are for the C64; `atari.md` has the Atari's, `apple2.md` the Apple II's, and `nes.md` the NES's. Other machines come as platform packages (`grousy platform list` shows the installed ones; `packages.md`). You have not seen Grousy code before: it looks a little like Rust and Go,
 but do not guess from them. Write what the examples here show, compile often, and read the errors,
 which say how to fix the problem.
 
@@ -28,6 +28,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |
 | `apple2.md` | writing for the Apple II: memory around the hi-res pages, the frame's cycles, text, lo-res and hi-res, two pages, software sprites, ticks without an interrupt, the keyboard and the joystick, the speaker, overlays, and a whole program |
 | `nes.md` | writing for the NES: the boards and their memory, no decimal mode, the frame's cycles, tiles and palettes, changing the screen in vblank, sprites, scrolling, a score that stays still (sprite 0), 60 and 50 Hz, the pads, the APU, and a whole program |
+| `packages.md` | a machine that is not built in: installing and using a platform package, its variants, and writing one (`platform.json`) |
 
 Running a program in a machine's emulator (VICE, Altirra, AppleWin, Mesen), debugging it there with
 its labels, and taking a screenshot to check it are the `grousy-emulators` skill
@@ -43,7 +44,7 @@ user where the compiler is. The standard library is in `lib/` next to it.
 | Command | What it does |
 |---|---|
 | `grousy --target c64 game.grousy` | compile: writes `game.prg`, `game.lst` (listing: every source line with its addresses, bytes and cycles), `game.vs` (VICE labels), `game.lines` (bytes and cycles per source line) and prints the memory report; a file with no project writes them next to it, a project's build into `build/<build name>/` beside `grousy.json` |
-| `grousy grousy.json [build...]` | build the builds of a project file (all, or those named, or with `--target` those for that machine); `grousy game.grousy` builds the build of the nearest `grousy.json` whose main file it is, and `grousy run`, `--check` and `grousy bench` use it too. A build is `"name": { "target": "c64", "main": "game.grousy" }`, with `"memory"`, `"cartridge"` (the NES's board) and `"output"` (the files' name) when needed; `"target"`, `"main"`, `"output"` and `"warnings"` at the top of the file are defaults for every build, so `{ "main": "src/main.grousy", "output": "game", "builds": { "c64": { "target": "c64" }, "atari": { "target": "atari" } } }` writes `build/c64/game.prg` and `build/atari/game.xex` |
+| `grousy grousy.json [build...]` | build the builds of a project file (all, or those named, or with `--target` those for that machine); `grousy game.grousy` builds the build of the nearest `grousy.json` whose main file it is, and `grousy run`, `--check` and `grousy bench` use it too. A build is `"name": { "target": "c64", "main": "game.grousy" }`, with `"memory"`, `"cartridge"` (the NES's board), `"variants"` (a package's forms of the machine, `packages.md`) and `"output"` (the files' name) when needed; `"target"`, `"main"`, `"output"` and `"warnings"` at the top of the file are defaults for every build, so `{ "main": "src/main.grousy", "output": "game", "builds": { "c64": { "target": "c64" }, "atari": { "target": "atari" } } }` writes `build/c64/game.prg` and `build/atari/game.xex` |
 | `grousy --json --target c64 game.grousy` | the same, with the result and every error and warning as JSON: `file`, `line`, `column`, `severity`, `message`, `suggestion` |
 | `grousy --check --target c64 game.grousy` | check only: the errors and warnings of the checks (names, types, constants, calls), with `--json` too, and no files written; faster than a build, but errors only a build finds (memory full, an overlay too big) are not reported |
 | `grousy run --target c64 game.grousy` | compile and run in the built-in emulator until `main` returns; `--dump name` shows a variable, `--screen` the screen as text, `--profile` the cycles of each function and source line; `--set '$DC00=$7B'` writes a byte before the run |

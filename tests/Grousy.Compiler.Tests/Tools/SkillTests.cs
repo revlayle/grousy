@@ -73,9 +73,9 @@ public class SkillTests
         return blocks;
     }
 
-    /// <summary>The project file a <c>json</c> block is, named on its first line (<c>// grousy.json</c>), or null.</summary>
+    /// <summary>The project file or package description a <c>json</c> block is, named on its first line (<c>// grousy.json</c>), or null.</summary>
     private static string? ProjectFile(Block block) =>
-        block.Language == "json" && Regex.Match(block.Lines.FirstOrDefault() ?? "", @"^// (\S*grousy\.json)$") is { Success: true } m ? m.Groups[1].Value : null;
+        block.Language == "json" && Regex.Match(block.Lines.FirstOrDefault() ?? "", @"^// (\S*(?:grousy|platform)\.json)$") is { Success: true } m ? m.Groups[1].Value : null;
 
     [Theory]
     [MemberData(nameof(Files))]
@@ -102,7 +102,11 @@ public class SkillTests
             {
                 var block = blocks[b];
                 string where = $"{file}:{block.Start + 1}";
-                if (ProjectFile(block) is { } project) File.WriteAllText(project, string.Join("\n", block.Lines) + "\n");
+                if (ProjectFile(block) is { } project)
+                {
+                    if (Path.GetDirectoryName(project) is { Length: > 0 } projectFolder) Directory.CreateDirectory(projectFolder);
+                    File.WriteAllText(project, string.Join("\n", block.Lines) + "\n");
+                }
                 else if (block.Language == "grousy")
                 {
                     // The program's project file, when it follows, is written first.
@@ -144,7 +148,9 @@ public class SkillTests
                     else if (program)
                     {
                         // The skill's programs have no warnings (roadmap "Warnings").
-                        var (code, output) = Grousy(["grousy", "--target", target, "--warnings-as-errors", name]);
+                        // A program for a package its project names (packages.md) builds as the project's builds.
+                        string[] how = b + 1 < blocks.Count && blocks[b + 1].Lines.Any(l => l.Contains("\"platforms\"")) ? [ProjectFile(blocks[b + 1])!] : ["--target", target, name];
+                        var (code, output) = Grousy(["grousy", "--warnings-as-errors", .. how]);
                         if (code != 0) problems.Add($"{where}: {name} does not compile:\n{string.Join("\n", output)}");
                         else { lastProgram = Written(output) ?? name; Compiled(name); }
                     }
@@ -216,6 +222,8 @@ public class SkillTests
                 foreach (Match i in Regex.Matches(File.ReadAllText(path), @"^\s*import\s+(\w+)", RegexOptions.Multiline))
                 {
                     string module = Path.Combine(folder, i.Groups[1].Value + ".grousy");
+                    // The module of a package of the same name.
+                    if (modules.Keys.FirstOrDefault(m => m.EndsWith(Path.Combine("packages", i.Groups[1].Value, i.Groups[1].Value + ".grousy"))) is { } packaged) module = packaged;
                     if (modules.Remove(module)) Compiled(module);
                 }
             }
