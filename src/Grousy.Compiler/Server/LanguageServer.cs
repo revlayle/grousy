@@ -145,7 +145,7 @@ public sealed class LanguageServer
         string installed = PlatformCatalog.InstalledStamp(_userFolder);
         if (installed == _installed) return;
         _installed = installed;
-        _platforms = PlatformCatalog.ForServer(_userFolder);
+        _platforms = PlatformCatalog.Installed(_userFolder);
         _workspace.UsePlatforms(_platforms);
         _send(Notification("grousy/targets", new JsonObject { ["targets"] = Targets() }));
         foreach (var d in _workspace.OpenDocuments) _pending.Add(d.Path);

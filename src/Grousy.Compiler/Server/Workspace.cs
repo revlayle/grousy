@@ -298,11 +298,13 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
         if (program.Synthetic)
         {
             // A main file made up to import the module alone, with its parameters' defaults; a startup or per-bank file
-            // is no module, and is checked in a build for the board that names it (spec 12.2).
+            // is no module, and is checked in a build for the board that names it (spec 12.2). A package's module is checked in
+            // a build for its board, as install checks it.
             sourcePath = System.IO.Path.Combine(dir, "grousy-check-" + Guid.NewGuid().ToString("N") + ".grousy");
+            string module = System.IO.Path.GetFileNameWithoutExtension(main);
             build = BuildFileBuild(program.Platform, main, sourcePath);
-            source = build is not null ? "fn main() { }\n" : $"import {System.IO.Path.GetFileNameWithoutExtension(main)}\nfn main() {{ }}\n";
-            build ??= program.Build;
+            source = build is not null ? "fn main() { }\n" : $"import {module}\nfn main() {{ }}\n";
+            build ??= program.Build ?? (InPackage(program.Platform, main) ? Project.ForModule(program.Platform, module, sourcePath).First() : null);
         }
         else
         {
@@ -330,14 +332,15 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
     private static ProjectBuild? BuildFileBuild(Platform platform, string file, string mainPath)
     {
         string name = System.IO.Path.GetFileName(file);
-        if (!platform.BuildFileNames.Contains(name) || !SamePath(System.IO.Path.GetFullPath(System.IO.Path.GetDirectoryName(file)!), System.IO.Path.GetFullPath(platform.Folder).TrimEnd(System.IO.Path.DirectorySeparatorChar))) return null;
+        if (!platform.BuildFileNames.Contains(name) || !InPackage(platform, file)) return null;
         var board = platform.Boards.FirstOrDefault(b => b.Startup == name || b.EachBankFile == name)
             ?? platform.Boards.FirstOrDefault(b => b.Startup is null);
-        string json = board is null ? "{ }"
-            : $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ {{string.Join(", ", board.Options.Where(g => g.Required).Select(g => $"\"{g.Options[0].Name}\""))}} ] } }""";
-        try { return Project.ForSource(platform, json, mainPath); }
-        catch (CompileError) { return null; }
+        return Project.ForBoard(platform, board, mainPath);
     }
+
+    /// <summary>Whether <paramref name="file"/> is in <paramref name="platform"/>'s package folder.</summary>
+    private static bool InPackage(Platform platform, string file) =>
+        SamePath(System.IO.Path.GetFullPath(System.IO.Path.GetDirectoryName(file)!), System.IO.Path.GetFullPath(platform.Folder).TrimEnd(System.IO.Path.DirectorySeparatorChar));
 
     /// <summary>
     /// The library a file is checked with: the compiler's, or the folder the file is in when that is a library

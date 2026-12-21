@@ -577,6 +577,18 @@ public sealed partial class LspServerTests : IDisposable
         Assert.Equal("'c64' is a module for the c64 platform; this program is compiled for vic20. Remove the import, or use a module for vic20", (string)d["message"]!);
     }
 
+    /// <summary>A board's module is checked in a build for its board, as install checks it: here in a copy of the NES's package.</summary>
+    [Fact]
+    public void A_boards_module_in_a_package_folder_is_checked_in_a_build_for_its_board()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes2"));
+        foreach (var file in Directory.GetFiles(Targets.Nes.Folder, "*.grousy")) File.Copy(file, Path.Combine(_dir.FullName, "nes2", Path.GetFileName(file)));
+        File.Copy(Targets.Nes.Plugin!.Name, Path.Combine(_dir.FullName, "nes2", Path.GetFileName(Targets.Nes.Plugin.Name)));
+        Write("nes2/platform.json", File.ReadAllText(Path.Combine(Targets.Nes.Folder, "platform.json")).Replace("\"name\": \"nes\"", "\"name\": \"nes2\""));
+        foreach (string module in new[] { "mmc1", "uxrom", "nes", "bcd" })
+            Assert.Empty(Diagnostics(Open($"nes2/{module}.grousy", File.ReadAllText(Path.Combine(Targets.Nes.Folder, module + ".grousy")))));
+    }
+
     /// <summary>
     /// A package's startup file is no module (spec 12.2, "Startup files"): open in the editor, it is checked in a build
     /// that uses it, where its build names have values, not as an import.
@@ -606,7 +618,7 @@ public sealed partial class LspServerTests : IDisposable
     public void The_server_reads_the_installed_platforms_again_when_they_change()
     {
         string home = Path.Combine(_dir.FullName, "home");
-        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, PlatformCatalog.ForServer(home), home);
+        _server = new LanguageServer(m => { lock (_sent) _sent.Add(m); }, GrousyCompiler.DefaultLibraryDirectory, PlatformCatalog.Installed(home), home);
         Request("initialize", new JsonObject { ["initializationOptions"] = new JsonObject { ["checkDelay"] = -1 } });
         Directory.CreateDirectory(Path.Combine(_dir.FullName, "src"));
         string uri = Open("src/hello.grousy", "import vic\nvar at: u16\nfn main() { at = vic.SCREEN }\n");

@@ -8,10 +8,25 @@ namespace Grousy.Compiler;
 /// </summary>
 public sealed class PlatformCatalog
 {
-    private PlatformCatalog(IReadOnlyList<Platform> all) => All = all;
+    private PlatformCatalog(IReadOnlyList<Platform> all, IReadOnlyList<BrokenPackage>? broken = null) => (All, Broken) = (all, broken ?? []);
 
     /// <summary>The platforms, in the order the help and messages list them.</summary>
     public IReadOnlyList<Platform> All { get; }
+
+    /// <summary>The installed packages whose description has errors, by folder name: no platform, and an error only for a build that needs one (<see cref="ErrorOf"/>).</summary>
+    public IReadOnlyList<BrokenPackage> Broken { get; }
+
+    /// <summary>
+    /// Why the platform <paramref name="name"/> cannot be used: the errors of its installed package, or of one it extends; null when
+    /// they read, or when there is no such platform.
+    /// </summary>
+    public Syntax.CompileError? ErrorOf(string name)
+    {
+        var seen = new HashSet<string>();
+        for (string? n = name; n is not null && seen.Add(n); n = ByName(n)?.Extends)
+            if (ByName(n) is null && Broken.FirstOrDefault(b => b.Name == n) is { } broken) return broken.Error;
+        return null;
+    }
 
     /// <summary>The platform named <paramref name="name"/>, or null.</summary>
     public Platform? ByName(string name) => All.FirstOrDefault(p => p.Name == name);
@@ -51,23 +66,16 @@ public sealed class PlatformCatalog
 
     /// <summary>
     /// The built-in platforms, then the installed ones by name (spec 13): what the CLI and the language server offer. An
-    /// installed package with a built-in name is skipped, since install never makes one.
+    /// installed package with a built-in name is skipped, since install never makes one. One whose description has errors is
+    /// in <see cref="Broken"/>, so that it stops only the builds that need it.
     /// </summary>
-    /// <exception cref="CompileError">A package's description has errors: every error in its file.</exception>
     /// <param name="userFolder">The user's folder; <see cref="UserFolder"/> if null.</param>
     public static PlatformCatalog Installed(string? userFolder = null)
     {
         var builtIn = BuiltIn.All;
-        var installed = Packages(Path.Combine(userFolder ?? UserFolder, "platforms"), PackageSource.Installed).Where(p => builtIn.All(b => b.Name != p.Name));
-        return new([.. builtIn, .. installed]);
-    }
-
-    /// <summary>The installed platforms for the language server, which must start even when an installed package is broken: then the built-in ones.</summary>
-    /// <param name="userFolder">The user's folder; <see cref="UserFolder"/> if null.</param>
-    public static PlatformCatalog ForServer(string? userFolder = null)
-    {
-        try { return Installed(userFolder); }
-        catch (Syntax.CompileError) { return BuiltIn; }
+        var broken = new List<BrokenPackage>();
+        var installed = Packages(Path.Combine(userFolder ?? UserFolder, "platforms"), PackageSource.Installed, broken).Where(p => builtIn.All(b => b.Name != p.Name));
+        return new([.. builtIn, .. installed], [.. broken.Where(p => builtIn.All(b => b.Name != p.Name))]);
     }
 
     /// <summary>
@@ -92,15 +100,22 @@ public sealed class PlatformCatalog
     /// <exception cref="CompileError">A package's description has errors: every error in its file.</exception>
     public static PlatformCatalog From(string root) => new(Packages(root, PackageSource.BuiltIn));
 
-    private static List<Platform> Packages(string root, PackageSource source)
+    /// <param name="broken">Gets each package whose description has errors, which are thrown when it is null.</param>
+    private static List<Platform> Packages(string root, PackageSource source, List<BrokenPackage>? broken = null)
     {
         var folders = Directory.Exists(root)
             ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, Projects.PlatformFile.FileName))).Order(StringComparer.Ordinal).ToList()
             : [];
         string orderFile = Path.Combine(root, "order.json");
-        var order = File.Exists(orderFile) ? Projects.JsonTree.Read(File.ReadAllText(orderFile), orderFile).Items.Select(i => i.Text).ToList() : [];
+        var order = source == PackageSource.BuiltIn && File.Exists(orderFile) ? Projects.JsonTree.Read(File.ReadAllText(orderFile), orderFile).Items.Select(i => i.Text).ToList() : [];
         int Rank(string folder) => order.IndexOf(Path.GetFileName(folder)) is var i and >= 0 ? i : order.Count;
-        return [.. folders.OrderBy(Rank).Select(f => Projects.PlatformFile.Read(f, source))];
+        var platforms = new List<Platform>();
+        foreach (var folder in folders.OrderBy(Rank))
+        {
+            try { platforms.Add(Projects.PlatformFile.Read(folder, source)); }
+            catch (Syntax.CompileError e) when (broken is not null) { broken.Add(new(Path.GetFileName(folder), folder, e)); }
+        }
+        return platforms;
     }
 
     /// <summary>
@@ -116,7 +131,7 @@ public sealed class PlatformCatalog
             if (i < 0) all.Add(p);
             else all[i] = p;
         }
-        return new(all);
+        return new(all, [.. Broken.Where(b => packages.All(p => p.Name != b.Name))]);
     }
 
     /// <summary>
@@ -137,18 +152,16 @@ public sealed class PlatformCatalog
         new($"The package {package.Name} extends '{package.Extends}', which leads back to {package.Name} through the packages it extends.", "Remove \"extends\" from one of them", "E0908");
 
     /// <summary>
-    /// The first package whose <c>extends</c> names a package this catalog lacks (<c>Cycle</c> false), or leads back to a
-    /// package already on the way (<c>Cycle</c> true); null when every parent is there.
+    /// What is wrong with <paramref name="platform"/>'s <c>extends</c>: false when this catalog lacks the package it names, true when
+    /// it leads back to a package already on the way; null when the parent is there (a broken one too, <see cref="ErrorOf"/>).
     /// </summary>
-    internal (Platform Package, bool Cycle)? BrokenParent()
+    internal bool? BrokenParent(Platform platform)
     {
-        foreach (var platform in All.Where(p => p.Extends is not null))
-        {
-            if (ByName(platform.Extends!) is null) return (platform, false);
-            var seen = new HashSet<string> { platform.Name };
-            for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next; p = next)
-                if (!seen.Add(next.Name)) return (platform, true);
-        }
+        if (platform.Extends is not { } direct) return null;
+        if (ByName(direct) is null) return Broken.Any(b => b.Name == direct) ? null : false;
+        var seen = new HashSet<string> { platform.Name };
+        for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next; p = next)
+            if (!seen.Add(next.Name)) return true;
         return null;
     }
 
@@ -163,3 +176,8 @@ public sealed class PlatformCatalog
         return All.FirstOrDefault(p => string.Equals(p.Folder.TrimEnd(Path.DirectorySeparatorChar), dir, StringComparison.OrdinalIgnoreCase));
     }
 }
+
+/// <summary>An installed package whose <c>platform.json</c> has errors.</summary>
+/// <param name="Name">Its folder's name, which install makes the platform's.</param>
+/// <param name="Error">Every error in the file.</param>
+public sealed record BrokenPackage(string Name, string Folder, Syntax.CompileError Error);

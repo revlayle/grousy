@@ -163,7 +163,10 @@ public static partial class Cli
             var variants = args.Items.Where(x => x.Option is null || x.Option.Name == "--code")
                 .Select(x => x.Option is null ? (Path: x.Text, Code: (string?)null) : (Path: (string?)null, Code: x.Text)).ToList();
             if (variants.Count == 0) return Usage1(new("No variant given.", "Name .grousy files, or give --code", "E0769"));
-            if (args.Platform(platforms, out var noTarget) is not { } platform) return Usage1(noTarget);
+            // The target may be a package of the project of one of the files (spec 12.4), which is not installed.
+            var projects = variants.Where(v => v.Path is not null).Select(v => v.Path!).Distinct().ToDictionary(p => p, BenchProject);
+            var catalog = projects.Values.OfType<Project>().Select(p => p.Platforms).Prepend(platforms).FirstOrDefault(c => args.All("--target").Any(t => c.ByName(t) is not null)) ?? platforms;
+            if (args.Platform(catalog, out var noTarget) is not { } platform) return Usage1(noTarget);
 
             var declarations = args.All("--decl").ToList();
             var dumps = args.All("--dump").ToList();
@@ -180,26 +183,31 @@ public static partial class Cli
                 else
                 {
                     string name = duplicateNames.Contains(Path.GetFileName(path!)) ? path! : Path.GetFileName(path!);
-                    try { variant = new BenchVariant(name, File.ReadAllText(path!), path) { Build = BenchBuild(path!, platform) }; }
+                    // The builds the file is the main file of, for the target (spec 12.4, question 233).
+                    var builds = projects[path!]?.BuildsOf(path!).Where(b => b.Platform.Name == platform.Name).ToList() ?? [];
+                    if (builds.Count > 1)
+                        return Fail(json, path!, new($"{path} is the main file of {builds.Count} builds for the {platform.Name} in {projects[path!]!.Path}: {string.Join(", ", builds.Select(b => b.Name))}.",
+                            "Write the variant in a file that is the main file of one build, or of none", "E0938"));
+                    try { variant = new BenchVariant(name, File.ReadAllText(path!), path) { Build = builds.FirstOrDefault() }; }
                     catch (Exception e) when (FileProblem(e) is { } why)
                     {
                         return Fail(json, path!, ReadProblem(path!, why));
                     }
                 }
-                results.Add(Tools.Bench.Measure(variant, args.Value("--fn"), dumps, RunOptionsOf(args), maxErrors, platform));
+                results.Add(Tools.Bench.Measure(variant, args.Value("--fn"), dumps, RunOptionsOf(args), maxErrors, platform, catalog));
             }
             output.Write(json ? Tools.Bench.Json(results) + Environment.NewLine : Tools.Bench.Text(results));
             return results.Any(r => r.Failed) ? 1 : 0;
         }
 
         /// <summary>
-        /// The build a bench variant's file is the main file of, for the target, in the nearest project file (provisional,
-        /// question 233): null when there is none, or when the project has errors, which a build of the file reports.
+        /// The nearest project file above a bench variant's file: null when there is none, or when the project has errors, which
+        /// a build of the file reports.
         /// </summary>
-        private ProjectBuild? BenchBuild(string path, Platform platform)
+        private Project? BenchProject(string path)
         {
             if (Project.Find(path) is not { } file) return null;
-            try { return Project.Read(file, platforms).BuildsOf(path).FirstOrDefault(b => b.Platform == platform); }
+            try { return Project.Read(file, platforms); }
             catch (Exception e) when (e is CompileError || FileProblem(e) is not null) { return null; }
         }
 

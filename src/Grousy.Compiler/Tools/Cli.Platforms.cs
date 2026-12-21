@@ -43,21 +43,25 @@ public static partial class Cli
 
         private int List()
         {
-            var all = PlatformCatalog.Installed(userFolder).All;
+            var catalog = PlatformCatalog.Installed(userFolder);
+            var all = catalog.All;
             static string Source(Platform p) => p.Source switch { PackageSource.BuiltIn => "built-in", PackageSource.Installed => "installed", _ => "project" };
             if (json)
             {
                 var list = new JsonArray([.. all.Select(p => (JsonNode)new JsonObject
                 {
                     ["name"] = p.Name, ["title"] = p.Title, ["version"] = p.Version, ["source"] = Source(p), ["dll"] = p.HasPlugin, ["folder"] = p.Folder,
-                })]);
+                }), .. catalog.Broken.Select(b => (JsonNode)new JsonObject { ["name"] = b.Name, ["source"] = "installed", ["folder"] = b.Folder, ["error"] = Problem(b) })]);
                 output.WriteLine(new JsonObject { ["ok"] = true, ["platforms"] = list }.ToJsonString());
                 return 0;
             }
-            int width = all.Max(p => p.Name.Length) + 2, titleWidth = all.Max(p => p.Title.Length) + 2;
+            int width = all.Select(p => p.Name).Concat(catalog.Broken.Select(b => b.Name)).Max(n => n.Length) + 2, titleWidth = all.Max(p => p.Title.Length) + 2;
             foreach (var p in all)
                 output.WriteLine($"{p.Name.PadRight(width)}{p.Title.PadRight(titleWidth)}{(p.Version ?? "-").PadRight(8)}{Source(p)}{(p.HasPlugin ? ", carries a DLL" : "")}");
+            foreach (var b in catalog.Broken) output.WriteLine($"{b.Name.PadRight(width)}installed, broken: {Problem(b)}");
             return 0;
+
+            static string Problem(BrokenPackage b) => $"{b.Error.Pos.File}:{b.Error.Pos.Line}:{b.Error.Pos.Column}: {b.Error.Description}";
         }
 
         private int Install(string from)
@@ -69,7 +73,8 @@ public static partial class Cli
                 if (File.Exists(from) && from.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
                     unpacked = Path.Combine(Path.GetTempPath(), "grousy-install-" + Guid.NewGuid().ToString("N")[..8]);
-                    ZipFile.ExtractToDirectory(from, unpacked);
+                    try { ZipFile.ExtractToDirectory(from, unpacked); }
+                    catch (InvalidDataException) { return Fail(new Message($"'{from}' is not a .zip file, or it is damaged.", "Name a platform package: a folder or a .zip with platform.json", "E0936")); }
                     folder = PackageIn(unpacked) ?? unpacked;
                 }
                 if (!File.Exists(Path.Combine(folder, PlatformFile.FileName)))
@@ -78,26 +83,32 @@ public static partial class Cli
                 var catalog = PlatformCatalog.Installed(userFolder);
                 if (catalog.ByName(package.Name) is { Source: PackageSource.BuiltIn })
                     return Fail(new Message($"'{package.Name}' is a platform that ships with Grousy.", "Rename the package: a changed copy of a built-in platform is a package of its own name", "E0857"));
-                if (catalog.WithProject([package]).BrokenParent() is ({ } child, var cycle) && child.Name == package.Name)
+                var withPackage = catalog.WithProject([package]);
+                if (withPackage.ErrorOf(package.Name) is { } brokenParent) throw brokenParent;
+                if (withPackage.BrokenParent(package) is { } cycle)
                     return Fail(cycle
                         ? PlatformCatalog.ExtendsItself(package)
                         : new Message($"The package {package.Name} extends '{package.Extends}', which is not installed.", $"Install {package.Extends} first, then {package.Name}", "E0907"));
-                if (LibraryErrors(package, catalog) is { } broken) return broken;
+                if (LibraryErrors(package, withPackage) is { } broken) return broken;
                 PluginLoader.CheckForInstall(package);
                 var old = catalog.ByName(package.Name);
                 string to = Path.Combine(Installed, package.Name);
-                if (Directory.Exists(to)) Directory.Delete(to, recursive: true);
-                Copy(folder, to);
-                output.WriteLine(old is null
+                bool replacesBroken = catalog.Broken.Any(b => b.Name == package.Name);
+                Replace(folder, to);
+                output.WriteLine(replacesBroken ? $"Replaced {package.Name}, whose platform.json had errors, with {package.Version ?? "(no version)"} in {to}" : old is null
                     ? $"Installed {package.Name} {package.Version ?? ""} ({package.Title}) in {to}".Replace("  ", " ")
                     : $"Replaced {package.Name} {old.Version ?? "(no version)"} with {package.Version ?? "(no version)"} in {to}");
                 if (package.HasPlugin)
                     output.WriteLine($"{package.Name} carries a DLL, which runs inside the compiler when you build for it: install packages only from people you trust.");
                 return 0;
             }
+            catch (Exception e) when (FileProblem(e) is { } why)
+            {
+                return Fail(new Message($"Cannot install '{from}': {why.TrimEnd('.')}.", "Check the path, and that no other program has the package's files open", "E0937"));
+            }
             finally
             {
-                if (unpacked is not null) Directory.Delete(unpacked, recursive: true);
+                if (unpacked is not null && Directory.Exists(unpacked)) Directory.Delete(unpacked, recursive: true);
             }
         }
 
@@ -106,16 +117,28 @@ public static partial class Cli
             File.Exists(Path.Combine(unpacked, PlatformFile.FileName)) ? unpacked
             : Directory.GetDirectories(unpacked) is [var only] && File.Exists(Path.Combine(only, PlatformFile.FileName)) ? only : null;
 
-        /// <summary>Checks each of the package's modules as a program that imports it; the errors, or null when they check.</summary>
-        private int? LibraryErrors(Platform package, PlatformCatalog catalog)
+        /// <summary>
+        /// Checks each of the package's modules as a program that imports it, in a build for the board whose module it is, and
+        /// otherwise in the builds the platform allows until it checks in one (<see cref="Project.ForModule"/>); the errors, of
+        /// the first build, or null when they check.
+        /// </summary>
+        private int? LibraryErrors(Platform package, PlatformCatalog platforms)
         {
             var errors = new List<CompileError>();
-            var platforms = catalog.WithProject([package]);
             // Startup and per-bank files are no modules: a build adds them, and their errors are found when a program is built (provisional).
             foreach (var file in Directory.GetFiles(package.Folder, "*.grousy").Where(f => !package.BuildFileNames.Contains(Path.GetFileName(f))).Order(StringComparer.Ordinal))
             {
-                var result = GrousyCompiler.Check($"import {Path.GetFileNameWithoutExtension(file)}\nfn main() {{ }}\n", new() { Platform = package, Platforms = platforms });
-                errors.AddRange(result.Errors);
+                string module = Path.GetFileNameWithoutExtension(file);
+                IReadOnlyList<CompileError>? first = null;
+                foreach (var build in Project.ForModule(package, module, ""))
+                {
+                    var found = GrousyCompiler.Check($"import {module}\nfn main() {{ }}\n", new() { Platform = package, Platforms = platforms, Build = build }).Errors;
+                    first ??= found;
+                    if (found.Count > 0) continue;
+                    first = null;
+                    break;
+                }
+                errors.AddRange(first ?? []);
             }
             if (errors.Count == 0) return null;
             var message = new Message($"The package {package.Name} has errors in its modules, so it was not installed.", "Change the modules so that they check, then install the package again", "E0858");
@@ -128,11 +151,38 @@ public static partial class Cli
             return 1;
         }
 
-        private static void Copy(string from, string to)
+        /// <summary>
+        /// Puts a copy of the package in <paramref name="from"/> at <paramref name="to"/>. The copy is made beside the installed
+        /// packages and then takes the old one's place, so that a copy that fails keeps the old package, and a package may be
+        /// installed from its own installed folder.
+        /// </summary>
+        private void Replace(string from, string to)
         {
-            Directory.CreateDirectory(to);
-            foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
-            foreach (var dir in Directory.GetDirectories(from)) Copy(dir, Path.Combine(to, Path.GetFileName(dir)));
+            // Listed before the copy exists, which may be inside the folder copied.
+            var files = Directory.GetFiles(from, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(from, f)).ToList();
+            string work = Path.Combine(userFolder, "install-" + Guid.NewGuid().ToString("N")[..8]), copy = Path.Combine(work, "new"), old = Path.Combine(work, "old");
+            try
+            {
+                foreach (var file in files)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(copy, file))!);
+                    File.Copy(Path.Combine(from, file), Path.Combine(copy, file));
+                }
+                Directory.CreateDirectory(Installed);
+                bool replaces = Directory.Exists(to);
+                if (replaces) Directory.Move(to, old);
+                try { Directory.Move(copy, to); }
+                catch when (replaces)
+                {
+                    Directory.Move(old, to);
+                    throw;
+                }
+            }
+            finally
+            {
+                // The old package stays there if it could not be moved back.
+                if (Directory.Exists(work) && (Directory.Exists(to) || !Directory.Exists(old))) Directory.Delete(work, recursive: true);
+            }
         }
 
         private int Uninstall(string name)
@@ -141,12 +191,13 @@ public static partial class Cli
             var package = catalog.ByName(name);
             if (package is { Source: PackageSource.BuiltIn })
                 return Fail(new Message($"'{name}' ships with Grousy, and cannot be uninstalled.", "Remove only packages that grousy platform list shows as installed", "E0859"));
-            if (package is null)
+            string? folder = package?.Folder ?? catalog.Broken.FirstOrDefault(b => b.Name == name)?.Folder;     // a broken one goes by its folder's name
+            if (folder is null)
                 return Fail(new Message($"No platform '{name}' is installed.", "Write grousy platform list to see the installed platforms", "E0860"));
             if (catalog.All.FirstOrDefault(p => p.Extends == name && p.Source == PackageSource.Installed) is { } child)
                 return Fail(new Message($"The installed package {child.Name} extends '{name}', so {name} stays installed while {child.Name} is.", $"Remove {child.Name} first, with grousy platform uninstall {child.Name}", "E0909"));
-            Directory.Delete(package.Folder, recursive: true);
-            output.WriteLine($"Uninstalled {name} {package.Version ?? ""}".TrimEnd());
+            Directory.Delete(folder, recursive: true);
+            output.WriteLine($"Uninstalled {name} {package?.Version ?? ""}".TrimEnd());
             return 0;
         }
 

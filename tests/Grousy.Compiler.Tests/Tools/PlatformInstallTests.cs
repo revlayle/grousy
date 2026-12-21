@@ -220,12 +220,155 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.Equal(1, code);
         Assert.Equal("'c64' is a platform that ships with Grousy. Rename the package: a changed copy of a built-in platform is a package of its own name", error.Trim());
 
-        // A package broken after its install: every command that reads the packages names its error.
-        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
-        File.WriteAllText(Path.Combine(Home, "platforms", "vic20", "platform.json"), """{ "name": "vic20" }""");
-        (code, _, error) = Grousy("--target", "c64", Path.Combine(_dir.FullName, "x.grousy"));
+        // A package broken after its install: a build for it names its error.
+        Break();
+        (code, _, error) = Grousy("--target", "vic20", Source());
         Assert.Equal(1, code);
         Assert.Contains("platform.json:1:1: error: platform.json has no 'title'.", error);
+    }
+
+    // ---------- An installed package with errors (review P1, finding 5) ----------
+
+    /// <summary>Installs vic20, then breaks its platform.json.</summary>
+    private void Break()
+    {
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        File.WriteAllText(Path.Combine(Home, "platforms", "vic20", "platform.json"), """{ "name": "vic20" }""");
+    }
+
+    /// <summary>An empty program in a folder of its own.</summary>
+    private string Source()
+    {
+        string source = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir.FullName, "src")).FullName, "hello.grousy");
+        File.WriteAllText(source, "fn main() { }\n");
+        return source;
+    }
+
+    [Fact]
+    public void A_broken_installed_package_stops_only_the_builds_that_need_it()
+    {
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        Assert.Equal(0, Grousy("platform", "install", Package("vicplus", "vicplus", more: """, "extends": "vic20" """)).Code);
+        Break();
+        foreach (var args in new[] { new[] { "--target", "c64", Source() }, ["run", "--target", "c64", Source()] })
+        {
+            var (code, _, error) = Grousy(args);
+            Assert.True(code == 0, error);
+        }
+
+        // Its own build, one for a package that extends it, a bench, and a project's.
+        foreach (string target in new[] { "vic20", "vicplus" })
+        {
+            var (code, _, error) = Grousy("--target", target, Source());
+            Assert.Equal(1, code);
+            Assert.Contains("platform.json has no 'title'.", error);
+        }
+        Assert.Contains("E0828", Grousy("bench", "--target", "vic20", "--code", "", "--json").Output);
+        string project = Path.Combine(_dir.FullName, "src", "grousy.json");
+        File.WriteAllText(project, """{ "builds": { "a": { "target": "vic20", "main": "hello.grousy" } } }""");
+        Assert.Contains("E0828", Grousy(project, "--json").Output);
+        File.WriteAllText(project, """{ "builds": { "a": { "target": "c64", "main": "hello.grousy" } } }""");
+        Assert.Equal(0, Grousy(project).Code);
+    }
+
+    [Fact]
+    public void A_broken_installed_package_is_listed_and_can_be_uninstalled()
+    {
+        Break();
+        var (code, output, _) = Grousy("platform", "list");
+        Assert.Equal(0, code);
+        Assert.Matches(@"vic20\s+installed, broken: .*platform\.json:1:1: platform\.json has no 'title'\.", output);
+        var vic = JsonDocument.Parse(Grousy("platform", "list", "--json").Output).RootElement.GetProperty("platforms").EnumerateArray().Last();
+        Assert.Equal(("vic20", "installed"), (vic.GetProperty("name").GetString(), vic.GetProperty("source").GetString()));
+        Assert.Contains("platform.json has no 'title'.", vic.GetProperty("error").GetString());
+
+        (code, output, _) = Grousy("platform", "uninstall", "vic20");
+        Assert.Equal((0, "Uninstalled vic20"), (code, output.Trim()));
+        Assert.False(Directory.Exists(Path.Combine(Home, "platforms", "vic20")));
+    }
+
+    [Fact]
+    public void A_good_package_installs_over_a_broken_one_and_beside_it()
+    {
+        Break();
+        var (code, output, error) = Grousy("platform", "install", Package("other", "pet"));
+        Assert.True(code == 0, error);
+        // A package that extends the broken one gives the broken one's errors.
+        (code, _, error) = Grousy("platform", "install", Package("vicplus", "vicplus", more: """, "extends": "vic20" """));
+        Assert.Equal(1, code);
+        Assert.Contains("platform.json has no 'title'.", error);
+        (code, output, error) = Grousy("platform", "install", Package("vic20-new", version: "1.1.0"));
+        Assert.True(code == 0, error);
+        Assert.StartsWith("Replaced vic20, whose platform.json had errors, with 1.1.0 in ", output);
+        Assert.Equal("1.1.0", PlatformCatalog.Installed(Home).ByName("vic20")!.Version);
+    }
+
+    // ---------- Copying a package (review P1, findings 4 and 8) ----------
+
+    [Fact]
+    public void Installing_a_package_from_its_installed_folder_keeps_it()
+    {
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        string installed = Path.Combine(Home, "platforms", "vic20");
+        File.WriteAllText(Path.Combine(installed, "vic.grousy"), "//! Edited.\n/// The screen's address.\nconst SCREEN = $1000\n");
+        var (code, output, error) = Grousy("platform", "install", installed);
+        Assert.True(code == 0, error);
+        Assert.Contains("Replaced vic20 1.0.0 with 1.0.0", output);
+        Assert.Contains("$1000", File.ReadAllText(Path.Combine(installed, "vic.grousy")));
+        Assert.NotNull(PlatformCatalog.Installed(Home).ByName("vic20"));
+        Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));     // nothing of the copy is left
+    }
+
+    [Fact]
+    public void A_copy_that_fails_keeps_the_old_package_and_is_no_internal_error()
+    {
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        string package = Package("vic20-new", version: "1.1.0"), locked = Path.Combine(package, "notes.txt");
+        // A file that cannot be copied: open in another program on Windows, not readable elsewhere.
+        using (new FileStream(locked, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(locked, UnixFileMode.None);
+            var (code, output, _) = Grousy("platform", "install", package, "--json");
+            Assert.Equal(1, code);
+            Assert.Contains("E0937", output);
+        }
+        Assert.Equal("1.0.0", PlatformCatalog.Installed(Home).ByName("vic20")!.Version);
+        Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void A_file_that_is_not_a_zip_is_an_error()
+    {
+        string zip = Path.Combine(_dir.FullName, "bad.zip");
+        File.WriteAllText(zip, "not a zip");
+        var (code, _, error) = Grousy("platform", "install", zip);
+        Assert.Equal(1, code);
+        Assert.Equal($"'{zip}' is not a .zip file, or it is damaged. Name a platform package: a folder or a .zip with platform.json", error.Trim());
+        Assert.Contains("E0936", Grousy("platform", "install", zip, "--json").Output);
+    }
+
+    /// <summary>
+    /// A package whose every program is a cartridge installs (roadmap P1; decision 2026-12-15, question 238 (f)): each module
+    /// is checked in a build for a board. Here a copy of the NES's.
+    /// </summary>
+    [Fact]
+    public void A_package_whose_every_program_is_a_cartridge_installs()
+    {
+        string package = Directory.CreateDirectory(Path.Combine(_dir.FullName, "nes2")).FullName;
+        foreach (var file in Directory.GetFiles(Targets.Nes.Folder)) File.Copy(file, Path.Combine(package, Path.GetFileName(file)));
+        string json = Path.Combine(package, "platform.json");
+        File.WriteAllText(json, File.ReadAllText(json).Replace("\"name\": \"nes\"", "\"name\": \"nes2\""));
+        // A module that needs a board's module, which the first board does not have.
+        File.WriteAllText(Path.Combine(package, "music.grousy"), "//! Music in a bank.\nimport mmc1\n/// Shows bank 1.\nfn show() { mmc1.select(1) }\n");
+        var (code, output, error) = Grousy("platform", "install", package);
+        Assert.True(code == 0, error);
+        Assert.Contains("Installed nes2 1.0.0 (NES)", output);
+
+        // A module with an error of its own is still refused, with that error once.
+        File.WriteAllText(Path.Combine(package, "music.grousy"), "//! Music.\n/// A tune.\nconst TUNE = nope\n");
+        (code, _, error) = Grousy("platform", "install", package);
+        Assert.Equal(1, code);
+        Assert.Matches(@"\A.*music\.grousy:3:14: error: 'nope' is not declared[^\n]*\n[^\n]*has errors in its modules", error);
     }
 
     // ---------- A project's own packages (spec 12.4, platforms) ----------
@@ -260,6 +403,94 @@ public sealed class PlatformInstallTests : TempFolderTest
         var result = GrousyCompiler.Compile(File.ReadAllText(build.Main), new() { SourcePath = build.Main, Build = build });
         Assert.Contains("lda #$1E", result.Listing);
         Assert.DoesNotContain("lda #$10", result.Listing);
+    }
+
+    /// <summary>Two project packages that extend each other: E0908, once, at the first one's extends.</summary>
+    [Fact]
+    public void Project_packages_that_extend_each_other_are_an_error()
+    {
+        Package(Path.Combine("vendor", "vic20"), more: """, "extends": "vicplus" """);
+        Package(Path.Combine("vendor", "vicplus"), "vicplus", more: """, "extends": "vic20" """);
+        string project = Project("""[ "vendor/vic20", "vendor/vicplus" ]""");
+        var only = Assert.Single(Assert.Throws<CompileError>(() => Projects.Project.Read(project)).All);
+        Assert.Equal("E0908", only.Parts.Code);
+        Assert.Equal("The package vic20 extends 'vicplus', which leads back to vic20 through the packages it extends. Remove \"extends\" from one of them", only.Description);
+        Assert.EndsWith(Path.Combine("vic20", "platform.json"), only.Pos.File);
+        Assert.Equal(6, only.Pos.Line);
+    }
+
+    /// <summary>The same at install: a new version of the parent extends the package that extends it.</summary>
+    [Fact]
+    public void A_package_that_would_extend_itself_through_an_installed_one_is_refused()
+    {
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        Assert.Equal(0, Grousy("platform", "install", Package("vicplus", "vicplus", more: """, "extends": "vic20" """)).Code);
+        var (code, output, _) = Grousy("platform", "install", Package("vic20-new", more: """, "extends": "vicplus" """), "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("E0908", output);
+    }
+
+    // ---------- --target with a project's packages and variants (spec 12.4; review P1, finding 3) ----------
+
+    private const string Variants = """, "run": { }, "variants": { "memory": { "unexpanded": { "title": "3.5 KB" }, "8k": { "title": "8 KB", "memory": { "program": [ "$1001..=$3FFF" ] } } } }""";
+
+    /// <summary>A project of two builds of one main file, for two variants of its own package, or of the installed one.</summary>
+    private string TwoVariants(bool installed)
+    {
+        string package = Package(Path.Combine("vendor", "vic20"), more: Variants);
+        if (installed) Assert.Equal(0, Grousy("platform", "install", package).Code);
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "game")).FullName;
+        File.WriteAllText(Path.Combine(folder, "main.grousy"), "import vic\nvar at: u16\nfn main() { at = vic.SCREEN }\n");
+        File.WriteAllText(Path.Combine(folder, "other.grousy"), "fn main() { }\n");
+        string path = Path.Combine(folder, "grousy.json");
+        File.WriteAllText(path, "{ " + (installed ? "" : """ "platforms": [ "../vendor/vic20" ], """) + """
+            "target": "vic20", "main": "main.grousy",
+              "builds": { "small": { }, "large": { "variants": [ "8k" ] }, "c64": { "target": "c64", "main": "other.grousy" } } }
+            """);
+        return path;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Target_chooses_a_projects_builds_for_every_variant(bool installed)
+    {
+        string project = TwoVariants(installed), main = Path.Combine(Path.GetDirectoryName(project)!, "main.grousy");
+        var (code, output, error) = Grousy(project, "--target", "vic20");
+        Assert.True(code == 0, error);
+        Assert.Contains("small:", output);
+        Assert.Contains("large:", output);
+        Assert.DoesNotContain("c64:", output);
+
+        // A file that two builds of different variants have as their main file: the error that lists them.
+        (code, output, _) = Grousy("--target", "vic20", main, "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("E0818", output);
+        Assert.Contains("small, large", output);
+        // grousy bench does not choose one of them either.
+        (code, output, _) = Grousy("bench", "--target", "vic20", main, "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("E0938", output);
+        Assert.Contains("small, large", output);
+
+        (code, output, _) = Grousy(project, "--target", "pet", "--json");
+        Assert.Equal(1, code);
+        Assert.Contains("E0752", output);
+        Assert.Contains("--target vic20", output);
+    }
+
+    [Fact]
+    public void Target_finds_a_projects_own_package_for_a_build_a_run_and_a_bench()
+    {
+        Package(Path.Combine("vendor", "vic20"), more: Variants);
+        string main = Path.Combine(_dir.FullName, "main.grousy");
+        File.WriteAllText(Project("""[ "vendor/vic20" ]"""),
+            """{ "platforms": [ "vendor/vic20" ], "builds": { "vic": { "target": "vic20", "main": "main.grousy", "variants": [ "8k" ] } } }""");
+        foreach (var args in new[] { new[] { "--target", "vic20", main }, ["run", "--target", "vic20", main], ["bench", "--target", "vic20", main] })
+        {
+            var (code, output, error) = Grousy(args);
+            Assert.True(code == 0, string.Join(" ", args) + ": " + output + error);
+        }
     }
 
     [Theory]

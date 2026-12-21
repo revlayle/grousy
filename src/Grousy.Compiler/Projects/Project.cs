@@ -98,6 +98,29 @@ internal sealed partial class Project
     }
 
     /// <summary>
+    /// A build of a made-up program for <paramref name="board"/>, to check a package's files in: with the first option of each
+    /// group the board requires, or for the platform alone without a board. Null when the description does not allow one.
+    /// </summary>
+    public static ProjectBuild? ForBoard(Platform platform, Board? board, string mainFile)
+    {
+        string json = board is null ? "{ }"
+            : $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ {{string.Join(", ", board.Options.Where(g => g.Required).Select(g => $"\"{g.Options[0].Name}\""))}} ] } }""";
+        try { return ForSource(platform, json, mainFile); }
+        catch (CompileError) { return null; }
+    }
+
+    /// <summary>
+    /// The builds to check a package's module <paramref name="module"/> in, the first the most likely: for the boards whose
+    /// module it is; else without a board, where the platform allows that, then for each board, since a module may import a board's.
+    /// </summary>
+    public static IEnumerable<ProjectBuild?> ForModule(Platform platform, string module, string mainFile)
+    {
+        var own = platform.Boards.Where(b => b.BankModule == module).ToList();
+        var boards = own.Count > 0 ? own : platform.CartridgeRequired ? platform.Boards : platform.Boards.Cast<Board?>().Prepend(null);
+        return boards.Select(b => ForBoard(platform, b, mainFile));
+    }
+
+    /// <summary>
     /// A build of a source given without a project (the test harness; spec 12.4's build without its <c>target</c> and
     /// <c>main</c>): <paramref name="json"/> is a build's object with only <c>memory</c> and <c>cartridge</c>, read as the
     /// file <paramref name="path"/>, for <paramref name="platform"/>.
@@ -180,7 +203,7 @@ internal sealed partial class Project
                     var packages = Packages(value);
                     platforms = installed.WithProject(packages);
                     // A project package's parent is installed or another of the project's packages.
-                    if (platforms.BrokenParent() is ({ } child, var cycle) && packages.Contains(child))
+                    if (packages.Select(p => (Child: p, Cycle: platforms.BrokenParent(p))).FirstOrDefault(p => p.Cycle is not null) is ({ } child, bool cycle))
                         errors.Add(new CompileError(child.ExtendsAt, cycle
                             ? PlatformCatalog.ExtendsItself(child)
                             : new Message($"The package {child.Name} extends '{child.Extends}', which is neither installed nor one of the project's packages.", $"Install {child.Extends}, or add its folder to \"platforms\"", "E0910")));
@@ -347,6 +370,7 @@ internal sealed partial class Project
         private Platform Target(JsonValue value)
         {
             string target = String("target", value);
+            if (platforms.ErrorOf(target) is { } broken) throw broken;
             return platforms.ByName(target) ?? throw new CompileError(value.Pos, $"Unknown target '{target}'.", $"Use {platforms.Names}", "E0794");
         }
 

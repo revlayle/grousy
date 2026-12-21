@@ -922,6 +922,9 @@ message has one, follows the problem.
 | E0933 | '{}.banks' lists no bank window. Add { "area": "first..=last", "max": 16 }, or remove "banks" |
 | E0934 | '{}.rom' lists no range: the compiler has nowhere to put the program. Add "first..=last", the ROM the program fills |
 | E0935 | '{}' at {} is in the bank window {}, and its module is in the board's fixed ROM. Place it in {}, or put its module in a bank with 'import m @ area[n]' |
+| E0936 | '{}' is not a .zip file, or it is damaged. Name a platform package: a folder or a .zip with platform.json |
+| E0937 | Cannot install '{}': {}. Check the path, and that no other program has the package's files open |
+| E0938 | {} is the main file of {} builds for the {} in {}: {}. Write the variant in a file that is the main file of one build, or of none |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

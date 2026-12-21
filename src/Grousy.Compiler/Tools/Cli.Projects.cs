@@ -70,12 +70,12 @@ public static partial class Cli
             }
             if (names.Count == 0) builds.AddRange(project.Builds);
             if (!args.Has("--target")) return builds;
-            if (args.Platform(platforms, out var badTarget) is not { } target)
+            if (args.Platform(project.Platforms, out var badTarget) is not { } target)
             {
                 Usage1(badTarget);
                 return null;
             }
-            var forTarget = builds.Where(b => b.Platform == target).ToList();
+            var forTarget = builds.Where(b => b.Platform.Name == target.Name).ToList();     // a build's variants make a platform of its own
             if (forTarget.Count > 0) return forTarget;
             FailProject(json, path, new($"The project has no build{(names.Count > 0 ? " of those named" : "")} for the {target.Name}.",
                 $"Use one of: {string.Join(", ", builds.Select(b => $"{b.Name} ({b.Platform.Name})"))}", "E0814"));
@@ -133,8 +133,8 @@ public static partial class Cli
             if (builds.Count == 0) return null;
             if (args.Has("--target"))
             {
-                if (args.Platform(platforms, out var badTarget) is not { } target) return Usage1(badTarget);
-                var forTarget = builds.Where(b => b.Platform == target).ToList();
+                if (args.Platform(project.Platforms, out var badTarget) is not { } target) return Usage1(badTarget);
+                var forTarget = builds.Where(b => b.Platform.Name == target.Name).ToList();
                 if (forTarget.Count == 0)
                     return FailProject(json, path, new($"{input} is the main file of {(builds.Count == 1 ? "a build" : "builds")} in {path}, and none is for the {target.Name}.",
                         $"Use one of: {string.Join(", ", builds.Select(b => $"{b.Name} ({b.Platform.Name})"))}, or add a build for the {target.Name}", "E0817"));

@@ -28,7 +28,7 @@ public static partial class Cli
     {
         if (args.Length < 1 || args[0] is "-h" or "--help")
         {
-            output.WriteLine(Help(HelpPlatforms(userFolder)));
+            output.WriteLine(Help(PlatformCatalog.Installed(userFolder)));
             return args.Length < 1 ? 1 : 0;
         }
         if (args is ["--version"])
@@ -40,16 +40,17 @@ public static partial class Cli
         try
         {
             if (args[0] == "platform") return new PlatformCommands(output, error, jsonOut, userFolder ?? PlatformCatalog.UserFolder).Run(args[1..]);
-            PlatformCatalog platforms;
-            try { platforms = PlatformCatalog.Installed(userFolder); }
-            catch (CompileError e) { return BrokenPackage(e, output, error, jsonOut); }
-            var commands = new Commands(output, error, jsonOut, platforms);
-            return args[0] switch
+            var commands = new Commands(output, error, jsonOut, PlatformCatalog.Installed(userFolder));
+            try
             {
-                "run" => commands.Run(args[1..]),
-                "bench" => commands.Bench(args[1..]),
-                _ => commands.Compile(args),
-            };
+                return args[0] switch
+                {
+                    "run" => commands.Run(args[1..]),
+                    "bench" => commands.Bench(args[1..]),
+                    _ => commands.Compile(args),
+                };
+            }
+            catch (CompileError e) { return BrokenPackage(e, output, error, jsonOut); }     // --target names one, or one that extends it
         }
         catch (Exception e)
         {
@@ -59,13 +60,6 @@ public static partial class Cli
             else error.WriteLine(message.Text);
             return InternalError;
         }
-    }
-
-    /// <summary>The platforms the help lists: the installed ones, or the built-in ones when an installed package is broken (its error comes with a command).</summary>
-    private static PlatformCatalog HelpPlatforms(string? userFolder)
-    {
-        try { return PlatformCatalog.Installed(userFolder); }
-        catch (CompileError) { return PlatformCatalog.BuiltIn; }
     }
 
     private static string Help(PlatformCatalog platforms)
@@ -157,9 +151,9 @@ public static partial class Cli
 
     /// <summary>
     /// The option lines of one command's help: each option the command is the first to take, then one line
-    /// naming the rest by the command that describes them.
+    /// naming the rest by the command that describes them. <c>{targets}</c> and <c>{screens}</c> in their text name the
+    /// platforms (spec 13: the help lists the installed ones).
     /// </summary>
-    /// <summary>The options of <paramref name="command"/>; <c>{targets}</c> and <c>{screens}</c> in their text name the platforms (spec 13: the help lists the installed ones).</summary>
     private static string OptionHelp(Command command, PlatformCatalog platforms)
     {
         string targets = Joined(platforms.All.Select(p => $"{p.Name} ({p.Description})"));
