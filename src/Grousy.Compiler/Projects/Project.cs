@@ -204,10 +204,9 @@ internal sealed partial class Project
                 {
                     var packages = Packages(value);
                     platforms = _installed.WithProject(packages);
-                    // A project package's parent is installed or another of the project's packages.
-                    if (packages.Select(p => platforms.ParentError(p, inProject: true)).FirstOrDefault(e => e is not null) is { } broken) errors.Add(broken);
+                    // A project package's parent is installed or another of the project's packages. Packages that lead to the same fault give the same error, kept once.
                     foreach (var package in packages)
-                        if (platforms.ParentParameterError(package) is { } wrong) errors.Add(wrong);
+                        if ((platforms.ParentError(package, inProject: true) ?? platforms.ParentParameterError(package)) is { } wrong) errors.Add(wrong);
                 }
                 catch (CompileError e) { errors.Add(e); }
             }

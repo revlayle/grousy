@@ -677,6 +677,21 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.Equal(6, only.Pos.Line);
     }
 
+    /// <summary>Each of a project's packages whose parent is missing has its error, not only the first (review p1-followup-followup, finding 1).</summary>
+    [Fact]
+    public void A_project_gives_each_package_with_a_missing_parent_its_error()
+    {
+        Package(Path.Combine("vendor", "a1"), "a1", more: """, "extends": "gone1" """);
+        Package(Path.Combine("vendor", "b1"), "b1", more: """, "extends": "gone2" """);
+        // Leads to b1's missing parent, which is still one error.
+        Package(Path.Combine("vendor", "c1"), "c1", more: """, "extends": "b1" """);
+        string project = Project("""[ "vendor/a1", "vendor/b1", "vendor/c1" ]""");
+        File.WriteAllText(project, File.ReadAllText(project).Replace("\"vic20\"", "\"c64\""));
+        var errors = Assert.Throws<CompileError>(() => Projects.Project.Read(project)).All;
+        Assert.Equal(["E0910 The package a1 extends 'gone1'", "E0910 The package b1 extends 'gone2'"],
+            errors.Select(e => $"{e.Parts.Code} {e.Description.Split(',')[0]}"));
+    }
+
     /// <summary>A package that leads to a cycle it is not part of: the error names a package of the cycle.</summary>
     [Fact]
     public void A_package_that_leads_to_a_cycle_gives_the_cycles_error()
