@@ -8,8 +8,10 @@ Grousy is a small, readable language that compiles to efficient 6502 machine cod
 |---|---|---|
 | `docs/spec-v0.md` | The language specification. The source of truth for language behavior. | spec session |
 | `docs/decisions.md` | Design decisions and their reasons. Read before proposing a language change. | spec session |
-| `docs/roadmap.md` | Milestones: scope, spec sections, "done when" criteria. | spec session |
+| `docs/roadmap.md` | Milestones to do: scope, spec sections, "done when" criteria. | spec session |
+| `docs/roadmap-archive.md` | Finished milestones. Search it; do not read it whole. | spec session |
 | `docs/status.md` | Current state, handoff notes, known limitations, questions for the spec session. | coding session |
+| `docs/status-archive.md` | Status entries of merged milestones. Search it; do not read it whole. | coding session |
 | `docs/reviews/` | Review findings, one file per milestone. | review session |
 | `docs/guide/` | User guide in chapters (index: `docs/guide/README.md`): the language, the compiler, each machine, and the developer guide (chapter 10, how programs behave), with examples. | spec session |
 | `docs/workflow.md` | How the spec, coding and review sessions work together. | spec session |

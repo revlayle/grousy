@@ -97,7 +97,8 @@ x64sc -autostart examples/c64/hello.prg
 | [`docs/guide/`](docs/guide/README.md) | User guide in chapters: the language, the compiler, each machine, how programs behave, how to write fast Grousy |
 | [`docs/spec-v0.md`](docs/spec-v0.md) | The language specification |
 | [`docs/decisions.md`](docs/decisions.md) | Design decisions and their reasons |
-| [`docs/roadmap.md`](docs/roadmap.md) | Milestones done and planned |
+| [`docs/roadmap.md`](docs/roadmap.md) | Planned milestones |
+| [`docs/roadmap-archive.md`](docs/roadmap-archive.md) | Finished milestones |
 | [`tests/benchmarks/comparison.md`](tests/benchmarks/comparison.md) | The benchmark tasks in Grousy, assembly and other compilers: a dated snapshot |
 | [`examples/`](examples) | Example programs for each machine: raster interrupts, a sprite multiplexer with eight-way scrolling, overlays, display-list interrupts, hi-res graphics, files, a scrolling NES game with code in two ROM banks |
 
