@@ -1359,7 +1359,7 @@ The Apple II's prefix code becomes `io.set_prefix()`, which the program calls (d
 
 Done when: the four platforms load as packages through the published interface only, with no platform-specific C# left in the compiler except what the design session puts in a plug-in tier; the whole suite passes on all four platforms (`GROUSY_TARGET`), and `grousy run` gives the same results; the four label formats load as data and give the same label files, and a second format for one platform works through `--labels`: FCEUX's `.nl` files for the NES, a file per PRG bank and one for RAM, as a data file (`labels/fceux.json`, decision 2026-12-16), checked by loading it in FCEUX with an NROM and a banked program; a build's own startup file works through `grousy.json`; the benchmarks and `SkillTests` are unchanged; a sample package for a target not built in (chosen by the design session) is written from the guide alone and passes the portable suite, and its plug-in runs in the trimmed published compiler (question 240 (d)), with builds for two of its variants that differ in their map and in a parameter the program reads (decision 2026-12-15, "platform variants"); the guide documents the interface and its version, and what version 1 does not model (banks on a second bus, interrupts from a board or from devices, RAM banks, bus conflicts); `src/` holds no Grousy source, and the language server checks a package folder's modules against its own files.
 
-### Bytes in `asm` (small, after the P1 follow-up, before message stages)
+### Bytes in `asm` (small, after the P1 follow-up 2, before message stages)
 
 Decision 2026-12-20, "bytes in `asm`"; spec 9 ("Bytes lines"), 14 item 13. `.byte` and `.word` lines in `asm` blocks, `asm fn` and startup files: the operands spec 9 gives, no cycles, skipped by the analysis of what a block uses, and in the listing with their bytes.
 
@@ -1378,6 +1378,15 @@ Decisions 2026-12-20, questions 247 (f) and 248 (g), "platform verify"; spec 12.
 - **A parent's module parameters:** a variant, or a board's option, of a package that `extends` another can set the parameters of the parent's modules (`"parameters": { "vic20": { ... } }` in a package that extends `vic20`); E0898 stays for a module that neither the package nor a parent has. The search order is the module search order: the package's own folder, then each parent's.
 
 Done when: a test package that extends the sample package sets a parameter of `vic20` from a variant, and a program reads it; E0898 still has its test for an unknown module; the sample package uses `base` with the same outputs; `platform verify` has its tests. After the merge the spec session updates guide 15.8 (`base`, and "the default variant" for a group's first variant, which the guide calls "the base" today) and the guide's `platform` commands.
+
+### P1 follow-up 2: a title for every variant (small, after the P1 follow-up, before bytes in `asm`)
+
+Decision 2026-12-21, "question 249 (a), every variant has a title"; spec 12.4 (`variants`).
+
+- **`title` is required in every variant**, with or without a `base`: a missing one is an error in the package at the variant's place, and `title` is in the `required` list of the variants in `schema/platform-1.json`.
+- **Tests:** a variant with no title; one with a `base` that has a title and none of its own; the default variant with none; the schema refuses each. Test packages whose variants lack a title gain one.
+
+Done when: the tests above pass, and the sample package and its builds' outputs do not change.
 
 ### Message stages (small, after P1, before the guide proofreading)
 
