@@ -130,6 +130,29 @@ public class StartupFileTests : TempFolderTest
         Assert.Equal(1, Listing.Count(Listing.Instructions(r, Listing.Startup), "cld"));
     }
 
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void A_startup_files_bytes_lines_name_what_the_layout_decides()
+    {
+        string path = WithStartup("""
+            //! A C64 startup that goes on through a vector.
+            /// Where the BASIC line's SYS goes.
+            asm fn reset() {
+                cld
+                lda .marker
+                sta $07F0
+                jmp (.to)
+            .to:
+                .word build.setup
+            .marker:
+                .byte $44, build.start.lo, build.start.hi, build.bank_count
+            }
+            """);
+        var r = Run.Program(ReadsMarker, sourcePath: path, platform: Targets.C64, build: """{ "startup": "my_startup.grousy" }""");
+        Assert.Equal(0x44, r.U8("seen"));
+        Assert.Contains($"44 {r.Result.Entry & 0xFF:X2} {r.Result.Entry >> 8:X2} 01  ; .byte $44, start.lo, start.hi, $01", Listing.Outside(r) + Listing.Text(r, Listing.Startup));
+    }
+
     [Fact]
     public void A_startup_that_cleared_ram_jumps_to_setup_values_which_stores_no_zeros()
     {

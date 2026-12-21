@@ -471,3 +471,26 @@ example.grousy:5:14: error: An address has two bytes. Write #name.lo or #name.hi
 ```
 
 Fix: `lda #msg.lo` / `ldx #msg.hi`.
+
+Bytes go where the processor does not run into them:
+
+```grousy error
+var x: u8
+
+asm fn first() -> u8 {
+    lda .table
+.table:
+    .byte 1, 2, 3
+}
+
+fn main() {
+    x = first()
+}
+```
+
+```text
+example.grousy:6:5: error: The processor would run into these bytes: the line before them goes on to the next one. Move them after a jmp, rts or rti, or after the jsr whose routine reads them
+1 error
+```
+
+Fix: write `rts` after the `lda`.
