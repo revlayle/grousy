@@ -137,7 +137,8 @@ public class FixSentenceTests
             that the program breaks) or `write` (a rule of the program file's format). Two stages are not about the
             program: `command` (the command line, `grousy run`, `grousy bench`, `grousy platform`, reading and writing
             files) and `project` (`grousy.json`, `platform.json`, label formats, plug-ins). `grousy --check` stops
-            before layout, so it does not report messages of `layout` and `write`.
+            before layout, so it does not report messages of `layout` and `write`, nor the `platform` messages that only a
+            build finds (such as E0719, a wrong interrupt vector).
 
             | Code | Stage | Message |
             |---|---|---|

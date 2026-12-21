@@ -148,6 +148,22 @@ public class DiagnosticTests
         finally { dir.Delete(recursive: true); }
     }
 
+    /// <summary>A <c>platform</c> message can come after the checks, so <c>--check</c> does not find it: the skill says so.</summary>
+    [Fact]
+    public void Check_does_not_find_a_platform_message_that_comes_after_the_checks()
+    {
+        var dir = Directory.CreateTempSubdirectory("grousy-stage");
+        try
+        {
+            string path = Path.Combine(dir.FullName, "grousy.json");
+            File.WriteAllText(path, """{ "builds": { "a": { "target": "nes", "main": "main.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }""");
+            File.WriteAllText(Path.Combine(dir.FullName, "main.grousy"), "fn f() { }\ndata nmi_vector: u16 @ $FFFA = addr(f)\nfn main() { }");
+            Assert.Equal([("E0719", "platform")], Stages(Command.Grousy(["--json", path]).Output));
+            Assert.Equal([], Stages(Command.Grousy(["--check", "--json", path]).Output));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
     /// <summary>The stages of messages that are not about the program (decision 2026-12-21, question 252): the command, and a description file.</summary>
     [Theory]
     [InlineData("command", "E0753", """{ "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", "--nosuch")]
