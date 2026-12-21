@@ -32,7 +32,7 @@ public sealed class PlatformCatalog
 
     /// <summary>
     /// The errors in the parameters that <paramref name="platform"/>'s variants and board options set of its parents' modules
-    /// (decision 2026-12-20, question 248 (g)): E0898 and E0899 at their places in its <c>platform.json</c>. Null for none, and
+    /// (decision 2026-12-20, question 248 (g)): E0898, E0899 and E0946 at their places in its <c>platform.json</c>. Null for none, and
     /// when a parent is not there, which is another error (<see cref="ParentError"/>).
     /// </summary>
     internal Syntax.CompileError? ParentParameterError(Platform platform)

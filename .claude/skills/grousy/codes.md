@@ -931,6 +931,8 @@ message has one, follows the problem.
 | E0942 | The variant '{}' of the group '{}' has the base '{}', a variant of the group '{}'. Name a variant of the group '{}', or remove "base" |
 | E0943 | The variant '{}' has itself as its base. Name another variant of the group, or remove "base" |
 | E0944 | '{}' ships with Grousy, and verify checks installed packages. Name a package that grousy platform list shows as installed |
+| E0945 | The variant '{}' has no title. Give it a "title" that says what it is, such as "8 KB expansion"; a base's is not taken |
+| E0946 | The parameter '{}' of the module '{}' is {} ({}), and {} does not fit. Write a value that fits, or give the parameter another type in the module's header |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

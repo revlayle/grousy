@@ -284,10 +284,10 @@ public sealed record PluginName(string Field, string Name, SourcePos At);
 public sealed record VariantGroup(string Name, IReadOnlyList<PlatformVariant> Variants);
 
 /// <summary>One platform variant: its name, its group and its title.</summary>
-public sealed record PlatformVariant(string Name, string Group, string? Title);
+public sealed record PlatformVariant(string Name, string Group, string Title);
 
-/// <summary>A parent's module whose parameters a variant or a board's option sets, by name, and the places in <c>platform.json</c>.</summary>
-internal sealed record ParentParameters(string Module, SourcePos Pos, IReadOnlyList<(string Name, SourcePos Pos)> Names);
+/// <summary>A parent's module whose parameters a variant or a board's option sets: each one's name and value, and the places in <c>platform.json</c>.</summary>
+internal sealed record ParentParameters(string Module, SourcePos Pos, IReadOnlyList<(string Name, SourcePos Pos, VariantParameter Value)> Settings);
 
 /// <summary>A module parameter a variant sets: its value (a bool as 1 or 0), the variant, and where platform.json gives it.</summary>
 public sealed record VariantParameter(long Value, bool IsBool, string Variant, SourcePos Pos);

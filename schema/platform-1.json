@@ -47,18 +47,19 @@
     "extends": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "A platform whose library this package's extends: import looks in this package's folder, then the parent's. Only the library: this description is complete in itself. Install needs the parent installed.", "examples": ["c64"] },
     "variants": {
       "type": "object",
-      "description": "Platform variants in groups: from each group to an object from each variant's name to the variant. A build names at most one variant of each group; a group's first variant is the default variant, the description as written, and gives only a title. A variant's field replaces the description's (memory and run member by member); a variant with a base starts from that variant's changes. Two variants of different groups may not change the same field. Names are unique in the package.",
+      "description": "Platform variants in groups: from each group to an object from each variant's name to the variant. A build names at most one variant of each group; a group's first variant is the default variant, the description as written, and gives only a title. Every variant gives a title. A variant's field replaces the description's (memory and run member by member); a variant with a base starts from that variant's changes. Two variants of different groups may not change the same field. Names are unique in the package.",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": {
           "type": "object",
+          "required": ["title"],
           "propertyNames": { "not": { "enum": ["$schema", "name", "version", "variants", "extends"] } },
           "properties": {
-            "title": { "type": "string", "description": "What the variant is." },
-            "base": { "type": "string", "description": "Another variant of the group: this one starts from its changes and gives only what differs. The title is not taken.", "examples": ["8k"] },
+            "title": { "type": "string", "description": "What the variant is. A base's title is not taken." },
+            "base": { "type": "string", "description": "Another variant of the group: this one starts from its changes and gives its own title and only what differs.", "examples": ["8k"] },
             "parameters": {
               "type": "object",
-              "description": "Module parameters of the package's modules, or of a package's it extends, that the variant sets: from a module to its parameters, each a whole number or true or false.",
+              "description": "Module parameters of the package's modules, or of a package's it extends, that the variant sets: from a module to its parameters, each a whole number or true or false that the parameter's type holds.",
               "additionalProperties": { "type": "object", "additionalProperties": { "type": ["integer", "boolean"] } },
               "examples": [{ "vic20": { "LINE_CYCLES": 65 } }]
             }
@@ -259,7 +260,7 @@
                 "settings": { "$ref": "#/$defs/settings", "description": "The file writer's settings the option gives." },
                 "parameters": {
                   "type": "object",
-                  "description": "Module parameters of the package's modules and startup files, or of a package's it extends, that the option sets: from a module to its parameters, each a whole number or true or false.",
+                  "description": "Module parameters of the package's modules and startup files, or of a package's it extends, that the option sets: from a module to its parameters, each a whole number or true or false that the parameter's type holds.",
                   "additionalProperties": { "type": "object", "additionalProperties": { "type": ["integer", "boolean"] } },
                   "examples": [{ "mmc1_startup": { "MIRRORING": 2 } }]
                 }

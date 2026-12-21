@@ -243,7 +243,7 @@ public sealed class SamplePackageTests : TempFolderTest
               "cpu": "nmos6502", "load": "$1201",
               "memory": { "program": [ "$1201..=$1FFF" ], "zeropage": [ "$02..=$8F" ] },
               "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice", "run": { },
-              "variants": { "size": { "small": { }, "big": { "parameters": {{parameters}} } } }
+              "variants": { "size": { "small": { "title": "Small" }, "big": { "title": "Big", "parameters": {{parameters}} } } }
             }
             """);
         return folder;

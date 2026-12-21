@@ -268,7 +268,7 @@ public sealed partial class LspServerTests
         Write(Path.Combine("vendor", "vic20", "platform.json"), $$"""{ "name": "vic20", "title": "VIC-20", {{more}} }""");
         Write(Path.Combine("vendor", "vic20", "vic.grousy"), "module vic(PAGES: u8 = 4)\n");
         Write(Path.Combine("vendor", "vicplus", "platform.json"),
-            $$"""{ "name": "vicplus", "title": "VIC+", "extends": "vic20", "variants": { "size": { "small": { }, "big": { "parameters": { "vic": { "PAGES": 8 } } } } }, {{more}} }""");
+            $$"""{ "name": "vicplus", "title": "VIC+", "extends": "vic20", "variants": { "size": { "small": { "title": "Small" }, "big": { "title": "Big", "parameters": { "vic": { "PAGES": 8 } } } } }, {{more}} }""");
         WriteProject("""{ "platforms": [ "vendor/vic20", "vendor/vicplus" ], "builds": { "big": { "target": "vicplus", "main": "main.grousy", "variants": [ "big" ] } } }""");
         const string source = "import vic\nvar pages: u8\nfn main() { pages = vic.PAGES }\n";
         string uri = Open("main.grousy", source);
