@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Grousy.Compiler.Syntax;
 using Grousy.Compiler.Tools;
@@ -334,6 +335,79 @@ public sealed class PlatformInstallTests : TempFolderTest
         }
         Assert.Equal("1.0.0", PlatformCatalog.Installed(Home).ByName("vic20")!.Version);
         Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));
+    }
+
+    // ---------- Packages with read-only and open files (the follow-up review of P1, finding 1) ----------
+
+    /// <summary>A package with a read-only file in a folder, as git makes its object files, is replaced and uninstalled whole.</summary>
+    [Fact]
+    public void A_package_with_a_read_only_file_installs_again_and_uninstalls()
+    {
+        string package = Package(), git = Path.Combine(Directory.CreateDirectory(Path.Combine(package, ".git", "objects")).FullName, "a1b2");
+        File.WriteAllText(git, "object");
+        File.SetAttributes(git, FileAttributes.ReadOnly);
+        try
+        {
+            foreach (string expected in new[] { "Installed vic20 1.0.0", "Replaced vic20 1.0.0 with 1.0.0" })
+            {
+                var (code, output, error) = Grousy("platform", "install", package);
+                Assert.Equal((0, ""), (code, error));
+                Assert.StartsWith(expected, output);
+                Assert.True(File.Exists(Path.Combine(Home, "platforms", "vic20", ".git", "objects", "a1b2")));
+                Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));
+            }
+            var (removed, _, problem) = Grousy("platform", "uninstall", "vic20");
+            Assert.Equal((0, ""), (removed, problem));
+            Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(Home, "platforms")));
+        }
+        finally { File.SetAttributes(git, FileAttributes.Normal); }
+    }
+
+    /// <summary>On Windows, where an open file keeps its folder in place: uninstall and install are errors, and the package stays whole.</summary>
+    [Fact]
+    public void A_package_with_an_open_file_stays_whole()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        string installed = Path.Combine(Home, "platforms", "vic20");
+        using (File.OpenRead(Path.Combine(installed, "vic.grousy")))
+        {
+            var (code, output, _) = Grousy("platform", "uninstall", "vic20", "--json");
+            Assert.Equal(1, code);
+            Assert.Contains("E0939", output);
+            (code, output, _) = Grousy("platform", "install", Package("vic20-new", version: "1.1.0"), "--json");
+            Assert.Equal(1, code);
+            Assert.Contains("E0937", output);
+            Assert.Equal("1.0.0", PlatformCatalog.Installed(Home).ByName("vic20")!.Version);
+            Assert.Equal(["platform.json", "vic.grousy"], Directory.GetFileSystemEntries(installed).Select(Path.GetFileName).Order());
+            Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));
+        }
+        Assert.Equal(0, Grousy("platform", "uninstall", "vic20").Code);
+    }
+
+    /// <summary>
+    /// On Windows, a loaded DLL lets its folder move and not be deleted: the install and the uninstall have succeeded, and a
+    /// line names the folder that is left.
+    /// </summary>
+    [Theory]
+    [InlineData("install", "Replaced vic20 1.0.0 with 1.1.0")]
+    [InlineData("uninstall", "Uninstalled vic20 1.0.0")]
+    public void An_old_folder_that_cannot_be_deleted_is_named_and_is_no_failure(string command, string expected)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Equal(0, Grousy("platform", "install", WithSamplePlugin(Package())).Code);
+        nint dll = NativeLibrary.Load(Path.Combine(Home, "platforms", "vic20", "Grousy.TestPlugin.dll"));
+        try
+        {
+            var (code, output, error) = Grousy("platform", command, command == "install" ? Package("vic20-new", version: "1.1.0") : "vic20");
+            Assert.Equal(0, code);
+            Assert.StartsWith(expected, output);
+            string left = Assert.Single(Directory.GetDirectories(Home), d => Path.GetFileName(d) != "platforms");
+            Assert.StartsWith($"The folder {left} could not be deleted: ", error);
+        }
+        finally { NativeLibrary.Free(dll); }
+        Assert.Equal(command == "install" ? "1.1.0" : null, PlatformCatalog.Installed(Home).ByName("vic20")?.Version);
     }
 
     [Fact]

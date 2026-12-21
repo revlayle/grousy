@@ -925,6 +925,7 @@ message has one, follows the problem.
 | E0936 | '{}' is not a .zip file, or it is damaged. Name a platform package: a folder or a .zip with platform.json |
 | E0937 | Cannot install '{}': {}. Check the path, and that no other program has the package's files open |
 | E0938 | {} is the main file of {} builds for the {} in {}: {}. Write the variant in a file that is the main file of one build, or of none |
+| E0939 | Cannot uninstall '{}': {}. Check that no other program has the package's files open |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

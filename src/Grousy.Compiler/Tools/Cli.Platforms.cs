@@ -108,7 +108,7 @@ public static partial class Cli
             }
             finally
             {
-                if (unpacked is not null && Directory.Exists(unpacked)) Directory.Delete(unpacked, recursive: true);
+                if (unpacked is not null && Directory.Exists(unpacked)) DeleteOld(unpacked);
             }
         }
 
@@ -181,7 +181,28 @@ public static partial class Cli
             finally
             {
                 // The old package stays there if it could not be moved back.
-                if (Directory.Exists(work) && (Directory.Exists(to) || !Directory.Exists(old))) Directory.Delete(work, recursive: true);
+                if (Directory.Exists(work) && (Directory.Exists(to) || !Directory.Exists(old))) DeleteOld(work);
+            }
+        }
+
+        /// <summary>
+        /// Deletes a folder that is no longer used, read-only files included (git makes its object files read-only, and a copy
+        /// keeps the attribute). The command has done its work by then, so a folder that cannot be deleted is no failure: a line
+        /// names it.
+        /// </summary>
+        private void DeleteOld(string folder)
+        {
+            try
+            {
+                // A link is deleted and not followed, here as in Directory.Delete.
+                if (!File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint))
+                    foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                        if (entry.Attributes.HasFlag(FileAttributes.ReadOnly)) entry.Attributes &= ~FileAttributes.ReadOnly;
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception e) when (FileProblem(e) is { } why)
+            {
+                error.WriteLine($"The folder {folder} could not be deleted: {why.TrimEnd('.')}. It is no longer used, and you can delete it.");
             }
         }
 
@@ -196,7 +217,14 @@ public static partial class Cli
                 return Fail(new Message($"No platform '{name}' is installed.", "Write grousy platform list to see the installed platforms", "E0860"));
             if (catalog.All.FirstOrDefault(p => p.Extends == name && p.Source == PackageSource.Installed) is { } child)
                 return Fail(new Message($"The installed package {child.Name} extends '{name}', so {name} stays installed while {child.Name} is.", $"Remove {child.Name} first, with grousy platform uninstall {child.Name}", "E0909"));
-            Directory.Delete(folder, recursive: true);
+            // Out of the installed packages first, so that a package is uninstalled whole or not at all.
+            string old = Path.Combine(userFolder, "uninstall-" + Guid.NewGuid().ToString("N")[..8]);
+            try { Directory.Move(folder, old); }
+            catch (Exception e) when (FileProblem(e) is { } why)
+            {
+                return Fail(new Message($"Cannot uninstall '{name}': {why.TrimEnd('.')}.", "Check that no other program has the package's files open", "E0939"));
+            }
+            DeleteOld(old);
             output.WriteLine($"Uninstalled {name} {package?.Version ?? ""}".TrimEnd());
             return 0;
         }
