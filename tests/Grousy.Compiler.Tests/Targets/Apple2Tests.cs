@@ -331,7 +331,7 @@ public class Apple2Tests
             }
             """));
         // The build's memory map placed the areas, so the error points at it (review M26, suggestion 6).
-        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEFD first). Start the first program area at $2000, or place the areas further from $2000-$85FD");
+        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEE8 first). Start the first program area at $2000, or place the areas further from $2000-$85E8");
     }
 
     [Fact]

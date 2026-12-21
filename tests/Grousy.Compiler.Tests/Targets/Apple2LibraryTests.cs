@@ -285,6 +285,19 @@ public class Apple2LibraryTests
         Assert.NotEqual(run.Ram.Bytes[0x3F3] ^ 0xA5, run.Ram.Bytes[0x3F4]);
     }
 
+    [Trait("Shape", "nmos6502")]
+    [Fact]
+    public void Exit_has_its_commands_after_its_calls_and_does_not_bring_in_mli()
+    {
+        // The startup's reset uses exit too, so this is in every program (spec 9, "Bytes lines"; question 244 (a)).
+        var r = GrousyCompiler.Compile("fn main() { }\n", new() { Platform = Targets.Apple2 });
+        Assert.DoesNotContain("apple2.mli", Listing.Sections(r));
+        Assert.Equal("jsr $BF00|inc $03F4|jsr $BF00|rts", Listing.Code(r, "apple2.exit"));
+        int at = r.Symbols["apple2.exit"] - r.LoadAddress, close = r.Symbols["apple2.CLOSE_ALL"], quit = r.Symbols["apple2.QUIT_STANDARD"];
+        Assert.Equal([0x20, 0x00, 0xBF, 0xCC, (byte)close, (byte)(close >> 8), 0xEE, 0xF4, 0x03, 0x20, 0x00, 0xBF, 0x65, (byte)quit, (byte)(quit >> 8), 0x60],
+            r.Image[at..(at + 16)]);
+    }
+
     /// <summary>Every module that is not platform-specific (spec 10.1), used once; on the C64 and the Apple II the variables must agree, apart from text.</summary>
     private const string Modules = """
         import math

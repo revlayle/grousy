@@ -209,6 +209,7 @@ internal sealed partial class Parser
             {
                 Advance();
                 var label = Expect(TokenKind.Identifier, "a label name after '.'");
+                if (AsmBytes.SizeOf(label.Text) is not null) throw NotALabel(t, label);
                 return new AsmLabelExpr(t.Pos, "." + label.Text);
             }
             case TokenKind.True:

@@ -822,6 +822,9 @@ internal sealed partial class Interpreter
                         CalledFrom = _origin,
                     });
                     break;
+                case AsmBytes b:
+                    _output.Add(new AsmBytes(b.Pos, b.Size, [.. b.Operands.Select(o => Operand(o, locals))]) { CalledFrom = _origin });
+                    break;
             }
             if (_output.Count > EmitLimit)
                 throw Error(e, $"The generator emitted more than {EmitLimit} lines, more than fit in memory.", "Check its loops", "E0093");
@@ -831,7 +834,7 @@ internal sealed partial class Interpreter
     private static string LabelName(CtLabel label) => $".label#{label.Id}";
 
     /// <summary>
-    /// An operand of an emitted instruction: compile-time parts become numbers, label() values and the
+    /// An operand of an emitted instruction or bytes line: compile-time parts become numbers, label() values and the
     /// emit's own .labels become labels, and names of variables, data and functions stay names, bound in
     /// the generator's module (they are placed later, like any asm operand).
     /// </summary>

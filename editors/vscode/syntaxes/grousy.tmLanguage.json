@@ -88,6 +88,7 @@
     },
     "labels": {
       "patterns": [
+        { "name": "keyword.other.grousy", "match": "(?<![A-Za-z0-9_\\]\\)])\\.([Bb][Yy][Tt][Ee]|[Ww][Oo][Rr][Dd])\\b" },
         { "name": "entity.name.label.grousy", "match": "(?<![A-Za-z0-9_\\]\\)])\\.[A-Za-z_][A-Za-z0-9_]*" }
       ]
     },

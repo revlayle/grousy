@@ -553,8 +553,8 @@ buffer $0850 [u8; 16] (2 bytes):
 ```
 
 - `asm { }` is a statement; `asm fn` is a whole function in assembly with a typed signature (an
-  `rts` is added unless it ends in `rts`, `rti` or `jmp`); `inline asm fn` is copied in place of the
-  `jsr`, with register parameters only.
+  `rts` is added unless it ends in `rts`, `rti` or `jmp`, or in bytes after one); `inline asm fn` is
+  copied in place of the `jsr`, with register parameters only.
 - An `asm fn` or `inline asm fn` may start with `var` lines (no initial value, no `@`): its work
   variables. In an `asm fn` they are its locals, in its frame and shared with functions that never
   run at the same time; in an `inline asm fn` they go in each caller's frame. A pointer used as
@@ -565,6 +565,36 @@ buffer $0850 [u8; 16] (2 bytes):
 - Labels starting with `.` are local to the block. One instruction per line. `//` comments; `;` is
   an error. `asl a` (or `asl`) is the accumulator.
 - `jsr f` works for a Grousy function whose parameters are all registers.
+- `.byte` and `.word` lines place bytes between the instructions, for a table next to its code or for
+  arguments that a routine reads after its `jsr` and returns past (ProDOS's MLI: `jsr $BF00`,
+  `.byte command`, `.word list`). A `.byte` operand is -128 to 255 or `name.lo` / `name.hi`; a `.word`
+  operand is -32768 to 65535 or an address (a name, `name+3`, a `.label`), low byte first. No `#`, no strings.
+- The line before a bytes line must be `jsr`, `jmp`, `rts`, `rti` or another bytes line, and nothing may
+  jump to a label that bytes follow. So the `.byte $2C` trick to skip an instruction is an error.
+
+```grousy
+// bytes.grousy
+var bits: u8
+
+asm fn bit_of(n: u8 using X) -> u8 {
+    lda .bits,x
+    rts
+.bits:
+    .byte 1, 2, 4, 8, $10, $20, $40, $80
+}
+
+fn main() {
+    bits = bit_of(3) | bit_of(7)
+}
+```
+
+```console
+$ grousy run --target c64 bytes.grousy --dump bits
+Main returned: 64 cycles (51 in main)
+A=$88 X=$07 Y=$C3 SP=$FF PC=$0815
+bits $0002 u8 = 136 ($88)
+```
+
 - The compiler works out which registers and variables a block uses and works around it. It never
   changes your instructions; a branch out of range is an error.
 

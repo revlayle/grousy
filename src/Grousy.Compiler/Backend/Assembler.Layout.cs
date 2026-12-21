@@ -73,6 +73,7 @@ internal static partial class Assembler
                 {
                     Instr => s.LongBranch ? 5 : InstructionSet.OperandSize(s.Mode) + 1,
                     DataBytes d => d.Bytes.Length,
+                    InlineBytes b => b.Operands.Count * b.Size,
                     LabelTable t => t.Labels.Count,
                     AddressByte => 1,
                     Padding p => p.SizeAt(pc),
@@ -249,7 +250,7 @@ internal static partial class Assembler
                     && !Encoder.BranchInRange(Resolve(target.Label) + target.Offset, s.Address))
                 {
                     if (i.AsmPos is { } pos)
-                        throw Generated(i, pos,
+                        throw Generated(i.CalledFrom, pos,
                             $"Branch to {target} is out of range ({Resolve(target.Label) + target.Offset - s.Address - 2} bytes; a branch reaches -128 to 127).", "Use jmp", "E0710");
                     s.LongBranch = true;
                     changed = true;
@@ -313,11 +314,14 @@ internal static partial class Assembler
         {
             var bytes = output.Bytes;
             int begin = bytes.Count;
-            // An asm operand 'name + offset' must stay in memory; the encoder would keep 16 bits of it.
-            if (i.AsmPos is { } at && s.Mode != AddressingMode.Relative
-                && i.Operand switch { LabelOperand l => Resolve(l.Label) + l.Offset, VarOperand v => v.Variable.Address + v.Offset, _ => (int?)null }
-                    is int sum and (< 0 or > 0xFFFF))
-                throw Generated(i, at, $"The address {i.Operand} is {(sum < 0 ? "-" : "")}${Math.Abs(sum):X}, outside memory.", "Use a smaller offset", "E0711");
+            if (i.AsmPos is { } at)
+            {
+                if (s.Mode != AddressingMode.Relative) CheckInMemory(i.Operand, at, i.CalledFrom);
+                // jmp ($xxFF) reads the high byte from $xx00 on the NMOS 6502. A variable's vector is placed to avoid it.
+                if (s.Mode == AddressingMode.Indirect && cpu.IndirectJumpWrapsInPage && i.Operand is LabelOperand && (OperandValue(i.Operand) & 0xFF) == 0xFF)
+                    throw Generated(i.CalledFrom, at, $"jmp ({i.Operand}) at ${OperandValue(i.Operand):X4} reads its high byte from ${OperandValue(i.Operand) & 0xFF00:X4} on the 6502, since the address ends in $FF.",
+                        "Move the label, or use a 'var' for the vector", "E0957");
+            }
             if (s.LongBranch)
             {
                 // bne far  ->  beq +3 / jmp far
@@ -326,7 +330,7 @@ internal static partial class Assembler
                 Encoder.Encode(cpu, Mnemonic.Jmp, AddressingMode.Absolute, Resolve(far.Label) + far.Offset, s.Address + 2, bytes);
             }
             else
-                Encoder.Encode(cpu, i.Mnemonic, s.Mode, OperandValue(i, s.Mode), s.Address, bytes);
+                Encoder.Encode(cpu, i.Mnemonic, s.Mode, OperandValue(i.Operand), s.Address, bytes);
             var (text, cycles, more) = ListInstruction(listing, s, i, bytes.Skip(begin).ToArray(), cpu);
             return new PlacedInstruction(s.Address, bytes.Count - begin, text, cycles, more, source?.File, source?.Line, source?.Text.Trim(), sectionName,
                 Checked(i, s.Mode), output.Overlay);
@@ -344,6 +348,9 @@ internal static partial class Assembler
                         var chunk = d.Bytes.Skip(k).Take(8).ToArray();
                         listing.AppendLine($"${s.Address + k:X4}  {string.Join(" ", chunk.Select(b => b.ToString("X2")))}");
                     }
+                    break;
+                case InlineBytes b:
+                    EncodeInlineBytes(b, s.Address, bytes, listing);
                     break;
                 case LabelTable t:
                 {
@@ -382,6 +389,21 @@ internal static partial class Assembler
                 case Comment c:
                     listing.AppendLine($"                                ; {c.Text}");
                     break;
+            }
+        }
+
+        /// <summary>A bytes line of an asm block, 8 bytes to a line of the listing, with the operands that gave them.</summary>
+        private static void EncodeInlineBytes(InlineBytes b, int address, List<byte> bytes, StringBuilder listing)
+        {
+            int perLine = 8 / b.Size;
+            for (int k = 0; k < b.Operands.Count; k += perLine)
+            {
+                var operands = b.Operands.Skip(k).Take(perLine).ToList();
+                foreach (var o in operands) CheckInMemory(o, b.Pos, b.CalledFrom);
+                var line = operands.Select(OperandValue).SelectMany(v => b.Size == 1 ? new[] { (byte)v } : [(byte)v, (byte)(v >> 8)]).ToList();
+                bytes.AddRange(line);
+                listing.AppendLine($"${address + k * b.Size:X4}  {string.Join(" ", line.Select(x => x.ToString("X2")))}"
+                    + $"  ; {(b.Size == 1 ? ".byte" : ".word")} {string.Join(", ", operands.Select(o => o.ToString()!.TrimStart('#')))}");
             }
         }
 
