@@ -171,6 +171,21 @@ public sealed class PackagePluginTests : TempFolderTest
         public int InterfaceVersion => version;
         public IReadOnlyList<IFileWriter> Writers { get; } = [.. writers.Select(w => new FakeWriter(w))];
         public IReadOnlyList<IRomRoutine> Routines { get; init; } = [];
+        public IReadOnlyList<IDeviceModel> Devices { get; init; } = [];
+        public IReadOnlyList<IBankModel> BankModels { get; init; } = [];
+    }
+
+    private sealed class FakeDevices(string name) : IDeviceModel
+    {
+        public string Name => name;
+        public bool BrkRunsIrqHandler => false;
+        public IDevices Start(DeviceStart start) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeBanks(string name) : IBankModel
+    {
+        public string Name => name;
+        public IBankRegister Start(BankStart start) => throw new NotSupportedException();
     }
 
     private sealed class FakeWriter(string name) : IFileWriter
@@ -189,5 +204,11 @@ public sealed class PackagePluginTests : TempFolderTest
         Assert.Equal("The plug-in 'sample' (sample.dll) names a writer 'tap', and a package's plug-in starts each name with its own and a dot ('sample.tap').",
             PluginLoader.Problem(new Fake("sample", PluginInterface.Version, "tap"), builtIn: false, "sample.dll"));
         Assert.Null(PluginLoader.Problem(new Fake("core", PluginInterface.Version, "prg"), builtIn: true, "core.dll"));
+        // Device and bank models too (guide 15.11: the prefix is for all four kinds).
+        Assert.Null(PluginLoader.Problem(new Fake("sample", PluginInterface.Version) { Devices = [new FakeDevices("sample.vic")], BankModels = [new FakeBanks("sample.latch")] }, builtIn: false, "sample.dll"));
+        Assert.Equal("The plug-in 'sample' (sample.dll) names a device model 'vic', and a package's plug-in starts each name with its own and a dot ('sample.vic').",
+            PluginLoader.Problem(new Fake("sample", PluginInterface.Version) { Devices = [new FakeDevices("vic")] }, builtIn: false, "sample.dll"));
+        Assert.Equal("The plug-in 'sample' (sample.dll) names a bank model 'latch', and a package's plug-in starts each name with its own and a dot ('sample.latch').",
+            PluginLoader.Problem(new Fake("sample", PluginInterface.Version) { BankModels = [new FakeBanks("latch")] }, builtIn: false, "sample.dll"));
     }
 }

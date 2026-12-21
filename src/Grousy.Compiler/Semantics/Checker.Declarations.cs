@@ -275,11 +275,17 @@ internal sealed partial class Checker
         }
     }
 
-    /// <summary>The value the build's variants give a parameter of one of the platform's own modules, or null.</summary>
-    private VariantParameter? VariantSetting(Module module, string name) =>
-        module.IsLibrary && string.Equals(Path.GetFullPath(_platform.Folder), Path.GetFullPath(module.Directory), StringComparison.OrdinalIgnoreCase)
-        ? _platform.Parameters.TryGetValue(module.Name, out var set) && set.TryGetValue(name, out var setting) ? setting : OptionSetting(module, name)
-        : null;
+    /// <summary>
+    /// The value the build's variants, or its board's options, give a parameter of one of the platform's own modules, or null. The
+    /// build's startup file, its own too, takes what they give the package's startup file (spec 12.2; provisional, question 248).
+    /// </summary>
+    private VariantParameter? VariantSetting(Module module, string name)
+    {
+        string? target = module.Role == ModuleRole.Startup ? PackageStartup()
+            : module.IsLibrary && string.Equals(Path.GetFullPath(_platform.Folder), Path.GetFullPath(module.Directory), StringComparison.OrdinalIgnoreCase) ? module.Name : null;
+        if (target is null) return null;
+        return _platform.Parameters.TryGetValue(target, out var set) && set.TryGetValue(name, out var setting) ? setting : OptionSetting(target, name);
+    }
 
     private Module ParameterScope(Module main)
     {

@@ -173,13 +173,14 @@ internal static class PluginLoader
 
     /// <summary>
     /// Why <paramref name="plugin"/> cannot be used, or null: it was built for another version of the interface, or, in a
-    /// package (not <paramref name="builtIn"/>), it names a writer or a routine without its own name first.
+    /// package (not <paramref name="builtIn"/>), it names a writer, a routine, a device model or a bank model without its own name first.
     /// </summary>
     internal static string? Problem(IPlugin plugin, bool builtIn, string dll)
     {
         if (plugin.InterfaceVersion != PluginInterface.Version)
             return $"The plug-in '{plugin.Name}' ({dll}) is built for version {plugin.InterfaceVersion} of the plug-in interface, and this compiler supports version {PluginInterface.Version}.";
-        var names = plugin.Writers.Select(w => ("writer", w.Name)).Concat(plugin.Routines.Select(r => ("routine", r.Name)));
+        var names = plugin.Writers.Select(w => ("writer", w.Name)).Concat(plugin.Routines.Select(r => ("routine", r.Name)))
+            .Concat(plugin.Devices.Select(d => ("device model", d.Name))).Concat(plugin.BankModels.Select(m => ("bank model", m.Name)));
         if (!builtIn && names.FirstOrDefault(n => !n.Item2.StartsWith(plugin.Name + ".", StringComparison.Ordinal)) is (string kind, string unprefixed))
             return $"The plug-in '{plugin.Name}' ({dll}) names a {kind} '{unprefixed}', and a package's plug-in starts each name with its own and a dot ('{plugin.Name}.{unprefixed}').";
         return null;

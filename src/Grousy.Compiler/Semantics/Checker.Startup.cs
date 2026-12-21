@@ -45,14 +45,19 @@ internal sealed partial class Checker
         return new StartupEntry(reset, each, vectorDefault);
     }
 
-    /// <summary>The module parameters the build's board options set (from a module of the package to its parameters).</summary>
-    private VariantParameter? OptionSetting(Module module, string name)
+    /// <summary>The board the build names, before the layout is made, or null.</summary>
+    private Board? NamedBoard => _mainModule.Syntax.Memory?.Cartridge is { } line ? _platform.Boards.FirstOrDefault(b => b.Name == line.Board) : null;
+
+    /// <summary>The module name of the package's startup file for the build, the board's or the platform's, which a build's own replaces; null for none.</summary>
+    private string? PackageStartup() => (NamedBoard?.Startup ?? _platform.Startup) is { } file ? ModuleLoader.BuildFileModuleName(file) : null;
+
+    /// <summary>The module parameters the build's board options set (from a module of the package, by name, to its parameters).</summary>
+    private VariantParameter? OptionSetting(string module, string name)
     {
-        var line = _mainModule.Syntax.Memory?.Cartridge;
-        var board = line is null ? null : _platform.Boards.FirstOrDefault(b => b.Name == line.Board);
-        if (board is null) return null;
-        foreach (var option in board.AllOptions.Where(o => line!.Options.Any(n => n.Name == o.Name)))
-            if (option.Parameters.TryGetValue(module.Name, out var set) && set.TryGetValue(name, out var setting)) return setting;
+        if (NamedBoard is not { } board) return null;
+        var line = _mainModule.Syntax.Memory!.Cartridge!;
+        foreach (var option in board.AllOptions.Where(o => line.Options.Any(n => n.Name == o.Name)))
+            if (option.Parameters.TryGetValue(module, out var set) && set.TryGetValue(name, out var setting)) return setting;
         return null;
     }
 }

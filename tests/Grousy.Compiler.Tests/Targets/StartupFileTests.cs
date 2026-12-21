@@ -67,6 +67,26 @@ public class StartupFileTests : TempFolderTest
         Assert.Contains("\nstartup.reset:", GrousyCompiler.Compile("fn main() { }", new() { Platform = Targets.Nes, Build = TestTarget.Build("", Targets.Nes) }).Listing);
     }
 
+    /// <summary>
+    /// What a board's options give the package's startup file, they give the build's own (spec 12.2): the NES's file for MMC1,
+    /// copied beside the program, sets the mirroring the build's option names, as the header says it.
+    /// </summary>
+    [Theory]
+    [InlineData("vertical", 2, 1)]
+    [InlineData("horizontal", 3, 0)]
+    public void A_boards_options_reach_the_builds_own_startup(string option, int mirroring, int header)
+    {
+        string path = WithStartup(File.ReadAllText(Path.Combine(Targets.Nes.Folder, "mmc1_startup.grousy")).Replace("module mmc1_startup(", "module my_startup("));
+        string build = """{ "cartridge": { "board": "mmc1", "options": [ "OPTION" ] }, "startup": "my_startup.grousy" }""".Replace("OPTION", option);
+        var result = Compile("fn main() { }", path, Targets.Nes, build);
+        Assert.Contains("my_startup.reset:", result.Listing);
+        Assert.Contains($"lda #${0x0C | mirroring:X2}", result.Listing);
+        Assert.Equal(header, result.File[6] & 1);
+        // A file that does not declare the parameter is not given it.
+        path = WithStartup("asm fn reset() {\n    jmp build.setup\n}\n");
+        Assert.NotEmpty(Compile("fn main() { }", path, Targets.Nes, build).File);
+    }
+
     [Trait("Platform", "c64")]
     [Fact]
     public void A_c64_build_with_its_own_startup_starts_there_after_the_basic_line()
