@@ -330,7 +330,7 @@ internal static partial class PlatformFile
 
         /// <summary>
         /// A startup or per-bank file (spec 12.2, "Startup files"): a <c>.grousy</c> file's name, in the package's folder or a
-        /// parent's. Whether it is there is found when a build loads it (E0918).
+        /// parent's. Whether it is there is found when a build loads it (E0922).
         /// </summary>
         private static string SourceFileName(string at, JsonValue value)
         {

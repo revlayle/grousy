@@ -48,6 +48,8 @@ internal static partial class PlatformFile
             if (!fields.TryGetValue("rom", out var rom))
                 throw new CompileError(value.Pos, $"The board '{name}' has no 'rom': the compiler has nowhere to put the program.", "Add \"rom\": [ \"first..=last\" ], the ROM the program fills", "E0883");
             Expect($"{at}.rom", rom, JsonKind.Array, "a list of ranges");
+            if (rom.Items.Count == 0)
+                throw new CompileError(rom.Pos, $"'{at}.rom' lists no range: the compiler has nowhere to put the program.", "Add \"first..=last\", the ROM the program fills", "E0934");
             var windows = fields.TryGetValue("banks", out var banks) ? Banks(at, banks) : [];
             var (tail, eachBankFile) = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, windows.Count) : (0, null);
             var (vectorDefault, requiredVectors) = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : (null, []);

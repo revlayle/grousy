@@ -406,10 +406,9 @@ public static partial class GrousyCompiler
     }
 
     /// <summary>
-    /// Startup code: the platform's own first steps (<paramref name="prelude"/>), then set up zero-page
-    /// globals and clear the uninitialized ones in RAM (except noinit ones).
+    /// The compiler's part of the startup code: set up zero-page globals and clear the uninitialized ones in RAM
+    /// (except noinit ones).
     /// </summary>
-    /// <param name="ramCleared">The prelude cleared all the RAM (the NES's), so zeros are not stored again.</param>
     /// <param name="ramCleared">The startup file cleared all of RAM (<c>build.setup_values</c>): zeros are not stored again.</param>
     /// <param name="cld">Starts with <c>cld</c>: there is no startup file, whose own steps clear the decimal flag.</param>
     private static List<AsmItem> Startup(RamPlan plan, Func<FunctionSymbol, Label> labelOf, bool ramCleared = false, bool cld = true)

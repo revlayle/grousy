@@ -920,6 +920,8 @@ message has one, follows the problem.
 | E0931 | '{}.eachBank' gives bytes at the end of every bank, and the board has {} bank windows: which of their banks the CPU could start in is not known. Remove "eachBank", or use one window |
 | E0932 | '{}' is not a vector of the CPU. Use {} |
 | E0933 | '{}.banks' lists no bank window. Add { "area": "first..=last", "max": 16 }, or remove "banks" |
+| E0934 | '{}.rom' lists no range: the compiler has nowhere to put the program. Add "first..=last", the ROM the program fills |
+| E0935 | '{}' at {} is in the bank window {}, and its module is in the board's fixed ROM. Place it in {}, or put its module in a bank with 'import m @ area[n]' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

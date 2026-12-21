@@ -63,8 +63,10 @@ public sealed class Board
     public IEnumerable<AddressRange> RomAreas => CodeAreas.Concat(BankWindows.Select(w => w.Area));
     /// <summary>The size the image's banks are counted in: the largest window's, or without banks the first ROM area's.</summary>
     public int BankSize => BankWindows.Select(w => w.Area.Size).DefaultIfEmpty(CodeAreas[0].Size).Max();
+    /// <summary>The size of the ROM areas the resident program fills, which an image with banks ends with.</summary>
+    public int FixedSize => CodeAreas.Sum(a => a.Size);
     /// <summary>How many banks of <paramref name="size"/> bytes the fixed area takes, at the ROM's end.</summary>
-    public int FixedBanks(int size) => (CodeAreas[0].Size + size - 1) / size;
+    public int FixedBanks(int size) => (FixedSize + size - 1) / size;
     /// <summary>The banks of <see cref="BankSize"/> an image needs for modules in <paramref name="used"/> (a window, a bank in it) and the fixed area.</summary>
     public int BanksNeeded(IEnumerable<(BoardWindow Window, int Bank)> used) =>
         (used.Select(u => (u.Bank + 1) * u.Window.Area.Size).DefaultIfEmpty(0).Max() + BankSize - 1) / BankSize + FixedBanks(BankSize);

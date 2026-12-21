@@ -37,13 +37,15 @@ internal sealed class OutputFormat(IFileWriter writer)
     public byte[] Write(FileImage image) => writer.Write(image);
 
     /// <summary>
-    /// The build of one program in this kind of file: the NES's cartridge or the Apple II's system file, whose startup
-    /// code and layout are still C# here (P1 item 12 moves them into the packages, with the boards), else the plain build.
+    /// The build of one program in this kind of file: a cartridge's when the program has a board, whatever its writer (with
+    /// the NES's own facts for <c>ines</c>); the Apple II's system file, whose areas the compiler moves (<c>build.move_areas</c>);
+    /// else the plain build, also a binary's, which no board starts.
     /// </summary>
-    public OutputBuild Begin(OutputBuild.Inputs inputs) => writer.Name switch
+    public OutputBuild Begin(OutputBuild.Inputs inputs) => (writer.Name, OnBoard: inputs.Program is { IsBinary: false, Layout.Cartridge: not null }) switch
     {
-        "ines" => new InesBuild(inputs),
-        "prodos" => new ProDosSystemBuild(inputs),
+        ("ines", true) => new InesBuild(inputs),
+        (_, true) => new CartridgeBuild(inputs),
+        ("prodos", _) => new ProDosSystemBuild(inputs),
         _ => new OutputBuild(inputs),
     };
 }
