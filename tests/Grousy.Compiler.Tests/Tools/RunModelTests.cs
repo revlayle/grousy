@@ -47,7 +47,7 @@ public class RunModelTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void The_boards_mappers_run_with_their_bank_registers(int mapper) => Assert.NotNull(new NesBus(new Ram().Bytes, Image(mapper), BankModel(mapper)));
+    public void The_boards_mappers_run_with_their_bank_registers(int mapper) => Assert.NotNull(new NesBus(new Ram().Bytes, Image(mapper), BankModel(mapper), [new BankWindow(0x8000, 0xBFFF)]));
 
     [Theory]
     [InlineData(1)]

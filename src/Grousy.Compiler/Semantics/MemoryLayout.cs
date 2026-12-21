@@ -166,19 +166,23 @@ internal sealed class MemoryLayout
         public readonly List<(AddressRange Range, MemoryLine Line)> Claimed = [];
     }
 
-    /// <summary>A <c>bank</c> line: the board's bank window, once (spec 8.4).</summary>
+    /// <summary>A <c>bank</c> line: one of the board's bank windows, each once (spec 8.4).</summary>
     private static void AddBank(BlockAreas areas, Cartridge cartridge, MemoryLine line, AddressRange range)
     {
         var board = cartridge!.Board;
-        if (board.BankArea is not { } window)
+        if (board.BankWindows.Count == 0)
             throw new CompileError(line, $"The board '{board.Name}' has no banks.", "Remove the range, or name a board with banks, such as \"uxrom\"", "E0573");
-        if (range != window)
-            throw new CompileError(line, $"The board '{board.Name}' switches banks at {window}, not at {range}.", $"Write '${window.First:X4}..=${window.Last:X4} bank {line.Name}'", "E0574");
-        if (areas.Banks.Count > 0)
-            throw new CompileError(line, $"The board '{board.Name}' has one bank area, and the map already declares it as '{areas.Banks.Keys.First()}'.", "Remove the range", "E0575");
+        string? Declared(BoardWindow w) => areas.Banks.FirstOrDefault(b => b.Value.First == w.Area.First).Key;
+        if (board.BankWindows.FirstOrDefault(w => w.Area == range) is not { } window)
+        {
+            var suggested = (board.BankWindows.FirstOrDefault(w => Declared(w) is null) ?? board.BankWindows[0]).Area;
+            throw new CompileError(line, $"The board '{board.Name}' switches banks at {string.Join(" and ", board.BankWindows.Select(w => w.Area))}, not at {range}.", $"Write '${suggested.First:X4}..=${suggested.Last:X4} bank {line.Name}'", "E0574");
+        }
+        if (Declared(window) is { } declared)
+            throw new CompileError(line, $"The board '{board.Name}' has one bank area at {window.Area}, and the map already declares it as '{declared}'.", "Remove the range", "E0575");
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!) || areas.Chr.ContainsKey(line.Name!))
             throw new CompileError(line, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0576");
-        areas.Banks[line.Name!] = board.BankRoom!.Value;
+        areas.Banks[line.Name!] = board.BankRoom(window);
     }
 
     /// <summary>A <c>chr</c> line: the board's CHR ROM, in the PPU's pattern tables, once (spec 8.4).</summary>
@@ -201,8 +205,7 @@ internal sealed class MemoryLayout
         var board = cartridge.Board;
         bool inRam = ram.Contains(range) || board.WorkRam?.Contains(range) == true;
         string allRam = board.WorkRam is { } work ? $"{ram}, or in the board's RAM, {work}" : $"{ram}";
-        var rom = new AddressRange(board.CodeAreas.Concat(board.BankArea is { } b ? [b] : []).Min(a => a.First),
-            board.CodeAreas.Concat(board.BankArea is { } b2 ? [b2] : []).Max(a => a.Last));
+        var rom = new AddressRange(board.RomAreas.Min(a => a.First), board.RomAreas.Max(a => a.Last));
         // Decision 2026-11-14 (question 160): the board gives the code areas, so the line has no meaning.
         if (line.Kind == MemoryKind.Program)
             throw new CompileError(line,
@@ -210,7 +213,7 @@ internal sealed class MemoryLayout
         if (line.Kind == MemoryKind.Overlay)
             throw new CompileError(line,
                 "A cartridge has no disk to load an overlay from" + (board.WorkRam?.Contains(range) == true ? "." : $", and the board '{board.Name}' no RAM at {range} to load it into."),
-                board.BankArea is { } window
+                board.BankWindows.FirstOrDefault()?.Area is { } window
                     ? $"Remove the range, and place modules in banks: \"banks\": {{ \"{line.Name}\": \"${window.First:X4}..=${window.Last:X4}\" }} and 'import m @ {line.Name}[0]'"
                     : "Remove the range, or use a board with banks (\"uxrom\") and place modules in a bank area", "E0728");
         if (line.Kind == MemoryKind.Region && !inRam)

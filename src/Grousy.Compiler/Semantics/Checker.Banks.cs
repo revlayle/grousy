@@ -15,13 +15,38 @@ internal sealed partial class Checker
         CheckExpr(n);
         if (n.ConstValue is not long bank)
             throw new CompileError(n, "The bank's number must be known at compile time.", "Use a number or a constant", "E0159");
-        int last = board.MaxBanks - 1;
-        if (bank == last)
+        var window = board.WindowOf(_layout.Banks[import.Area!]);
+        int fixedBanks = board.FixedBanks(window.Area.Size), last = window.Max - fixedBanks;
+        if (bank >= last && bank < window.Max)
             throw new CompileError(n,
-                $"Bank {bank} is the fixed bank when the image has {board.MaxBanks} banks, and it holds the resident program at {board.CodeAreas[0]}.", $"Use a bank from 0 to {last - 1}", "E0160");
-        if (bank < 0 || bank > last)
-            throw new CompileError(n, $"The board '{board.Name}' has at most {board.MaxBanks} banks, the last one fixed, so a module goes in bank 0 to {last - 1}, not {bank}.", "Use a number in that range", "E0161");
+                $"Bank {bank} is the fixed bank when the image has {window.Max} banks, and it holds the resident program at {board.CodeAreas[0]}.", $"Use a bank from 0 to {last - 1}", "E0160");
+        if (bank < 0 || bank >= window.Max)
+            throw new CompileError(n, $"The board '{board.Name}' has at most {window.Max} banks, the last {(fixedBanks == 1 ? "one" : fixedBanks)} fixed, so a module goes in bank 0 to {last - 1}, not {bank}.", "Use a number in that range", "E0161");
         return (int)bank;
+    }
+
+    /// <summary>
+    /// A bank is at its number times its window's size in the board's ROM, so modules in two windows may not be in banks that share
+    /// a part of it (decision 2026-12-20, question 245; provisional, question 247).
+    /// </summary>
+    private void CheckSharedRom(Module mainModule)
+    {
+        if (_memoryFailed || _layout.Banks.Count < 2) return;
+        var board = _layout.Cartridge!.Board;
+        var placed = mainModule.Syntax.Imports.Where(i => i.Area is not null && i.BankNumber is not null && _layout.Banks.ContainsKey(i.Area)).ToList();
+        AddressRange Rom(ImportDecl i)
+        {
+            int size = board.WindowOf(_layout.Banks[i.Area!]).Area.Size, first = i.BankNumber!.Value * size;
+            return new AddressRange(first, first + size - 1);
+        }
+        for (int n = 1; n < placed.Count; n++)
+            if (placed.Take(n).FirstOrDefault(o => o.Area != placed[n].Area && Rom(o).Overlaps(Rom(placed[n]))) is { } other)
+            {
+                var import = placed[n];
+                Recover(() => throw new CompileError(import.Bank!,
+                    $"Bank {import.BankNumber} of '{import.Area}' ({import.Name}) and bank {other.BankNumber} of '{other.Area}' ({other.Name}) are the same part of the board's ROM: a bank starts at its number times its window's size.",
+                    "Use another bank for one of them", "E0929"));
+            }
     }
 
     /// <summary>

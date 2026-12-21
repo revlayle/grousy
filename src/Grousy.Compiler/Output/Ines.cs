@@ -15,8 +15,8 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// <summary>The RAM's mirrors end here: the PPU's registers follow.</summary>
     private const int RamMirrorsEnd = 0x2000;
     private const int NmiVector = 0xFFFA, ResetVector = 0xFFFC, IrqVector = 0xFFFE;
-    /// <summary>iNES's units: PRG ROM in 16 KB, CHR ROM in 8 KB.</summary>
-    internal const int PrgBank = 0x4000, ChrBank = 0x2000;
+    /// <summary>The PPU's two pattern tables ($0000-$1FFF), which CHR ROM fills.</summary>
+    private const int PatternTables = 0x2000;
 
     private readonly Cartridge cartridge = inputs.Program.Layout.Cartridge!;
 
@@ -31,7 +31,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// <summary>The fixed ROM, last in the image: the board's first code area ($C000-$FFFF).</summary>
     private AddressRange Fixed => Board.CodeAreas[0];
     /// <summary>The ROM's first address: the lowest of the board's code areas and bank window ($8000).</summary>
-    private int RomFirst => Board.CodeAreas.Append(Board.BankArea ?? Fixed).Min(a => a.First);
+    private int RomFirst => Board.RomAreas.Min(a => a.First);
 
     /// <summary>Where the end of every bank starts in the fixed bank (<see cref="Board.BankTail"/>): MMC1's per-bank file, then the vectors.</summary>
     private int TailAddress => Fixed.Last + 1 - Board.BankTail;
@@ -125,16 +125,17 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
                 if (vector == NmiVector) nmi = true; else irq = true;
             }
         }
-        // Without a startup file (a binary without main) no data sets reset.
-        if (!reset && (Program.Reset is not null || Program.EachBank.Count > 0))
-            throw new CompileError(new SourcePos(1, 1, (Program.Reset ?? Program.EachBank[0]).Pos.File),
-                $"No data sets the reset vector (${ResetVector:X4}): the startup file sets it, to the function the machine starts in.", "Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file", "E0925");
+        // The board's requirement (decision 2026-12-20, question 245): the default fills only a vector that is not required.
+        foreach (var (name, vector) in Vectors.Where(v => Board.RequiredVectors.Contains(v.Name)))
+            if (!(name switch { "nmi" => nmi, "irq" => irq, _ => reset }))
+                throw new CompileError(new SourcePos(1, 1, (name == "reset" ? Program.Reset ?? Program.EachBank.FirstOrDefault() : null)?.Pos.File ?? Program.Main.Pos.File),
+                    $"The board '{Board.Name}' requires the {(name == "reset" ? name : name.ToUpperInvariant())} vector (${vector:X4}), and no data sets it.", $"Write data {name}_vector: u16 @ ${vector:X4} = addr({name}), with your function", "E0925");
         return (nmi, irq);
     }
 
     /// <summary>
-    /// The iNES 1.0 file (spec 12.2), from the platform's writer: the header (mapper, PRG ROM in 16 KB units, CHR ROM in 8 KB units,
-    /// mirroring), PRG ROM, then CHR ROM. This lays out PRG ROM and CHR ROM. NROM is 16 KB (the fixed area, mirrored below it) when nothing lies
+    /// The iNES 1.0 file (spec 12.2), from the platform's writer: the header (mapper, PRG ROM and CHR ROM in the format's units,
+    /// mirroring), PRG ROM, then CHR ROM. This lays out PRG ROM and CHR ROM, in banks of the board's size. NROM is 16 KB (the fixed area, mirrored below it) when nothing lies
     /// below it, else 32 KB. Bytes no code or data covers are $FF. CHR ROM holds the data of the chr
     /// area at its PPU addresses, zeros elsewhere.
     /// </summary>
@@ -142,32 +143,34 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     {
         var rom = code.Segments.Where(s => s.Address >= RomFirst).ToList();
         byte[] prg;
-        if (Board.BankArea is { } window)
+        int bankSize = Board.BankSize;
+        if (Board.BankWindows.Count > 0)
         {
-            // The banks by number, then the fixed bank; as many as the highest number needs, as many as the writer holds (iNES: a power of two).
-            var units = banks.GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().Bank!.Value);
-            bankCount = Format.BankCount(units.Count == 0 ? 1 : units.Values.Max() + 2);
-            prg = new byte[bankCount * PrgBank];
+            // Each window's banks by number, at the number times the window's size, then the fixed bank; as many as the highest number needs,
+            // as many as the writer holds (iNES: a power of two).
+            var units = banks.GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => (Window: WindowOf(g.First()), Bank: g.First().Bank!.Value));
+            bankCount = Format.BankCount(Board.BanksNeeded(units.Values));
+            prg = new byte[bankCount * bankSize];
             Array.Fill(prg, (byte)0xFF);
             prgFirst = Fixed.First;
-            foreach (var (address, bytes) in rom) bytes.CopyTo(prg, (bankCount - 1) * PrgBank + address - Fixed.First);
-            foreach (var (unit, n) in units)
+            foreach (var (address, bytes) in rom) bytes.CopyTo(prg, prg.Length - Fixed.Size + address - Fixed.First);
+            foreach (var (unit, (window, n)) in units)
                 if (code.Overlays.TryGetValue(unit, out var bankSegments))
-                    foreach (var (address, bytes) in bankSegments) bytes.CopyTo(prg, n * PrgBank + address - window.First);
+                    foreach (var (address, bytes) in bankSegments) bytes.CopyTo(prg, n * window.Area.Size + address - window.Area.First);
             if (Board.BankTail > 0)
-                for (int n = 0; n < bankCount - 1; n++) WriteStub(prg, n * PrgBank);
+                for (int n = 0; n < bankCount - 1; n++) WriteStub(prg, n * bankSize);
         }
         else
         {
-            // 16 KB units from the lowest byte used to the end, as many as the writer holds (NROM: 16 or 32 KB).
+            // Units of the fixed area's size from the lowest byte used to the end, as many as the writer holds (NROM: 16 or 32 KB).
             int lowest = rom.Count > 0 ? Math.Min(rom.Min(s => s.Address), Fixed.First) : Fixed.First;
-            prg = new byte[Format.BankCount((Fixed.Last + PrgBank - lowest) / PrgBank) * PrgBank];
+            prg = new byte[Format.BankCount((Fixed.Last + bankSize - lowest) / bankSize) * bankSize];
             prgFirst = Fixed.Last + 1 - prg.Length;
             Array.Fill(prg, (byte)0xFF);
             foreach (var (address, bytes) in rom) bytes.CopyTo(prg, address - prgFirst);
         }
         prgSize = prg.Length;
-        var chr = ChrRom ? new byte[ChrBank] : [];
+        var chr = ChrRom ? new byte[PatternTables] : [];
         foreach (var g in plan.ChrGlobals) GrousyCompiler.ByteLayout(g, g.InitialBytes ?? new byte[g.Type.Size]).CopyTo(chr, g.Address);
         return Format.Write(new FileImage(prgFirst, prg, [], null)
         {
@@ -176,6 +179,9 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
         });
     }
 
+    /// <summary>The bank window of the area <paramref name="module"/> is placed in.</summary>
+    private BoardWindow WindowOf(Module module) => Board.WindowOf(Program.Layout.Banks[module.OverlayArea!]);
+
     /// <summary>
     /// The end of the bank at <paramref name="bank"/> in PRG ROM: the fixed bank's end, the per-bank file (the reset stub) and the
     /// vectors, reset as the per-bank file's <c>data</c> sets it, and NMI and IRQ to the default handler, since the program's
@@ -183,7 +189,7 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// </summary>
     private void WriteStub(byte[] prg, int bank)
     {
-        int to = bank + PrgBank - Board.BankTail;
+        int to = bank + Board.BankSize - Board.BankTail;
         prg.AsSpan(prg.Length - Board.BankTail).CopyTo(prg.AsSpan(to));
         foreach (var (vector, target) in new[] { (NmiVector, Default ?? Start), (IrqVector, Default ?? Start) })
         {
@@ -194,14 +200,13 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 
     /// <summary>
     /// A label's place (<see cref="LabelPlace"/>, which Mesen's labels name): <c>ram</c>, the console's RAM, at its address;
-    /// <c>work</c>, the board's RAM, at its offset into that; <c>prg</c>, ROM, at its offset into PRG ROM and in its 16 KB bank; registers have none. With banks, the fixed bank is the last, and a label of a module in a
+    /// <c>work</c>, the board's RAM, at its offset into that; <c>prg</c>, ROM, at its offset into PRG ROM and in its bank; registers have none. With banks, the fixed bank is the last, and a label of a module in a
     /// bank is in that module's bank. Tile data (in a chr area) has a PPU address, which is its offset into CHR ROM.
     /// </summary>
     public override Func<string, int, LabelPlace?>? LabelPlaces(IReadOnlyList<Module> banks)
     {
-        var moduleBanks = banks.ToDictionary(m => m.Name, m => m.Bank!.Value);
+        var moduleBanks = banks.ToDictionary(m => m.Name, m => (Window: WindowOf(m), Bank: m.Bank!.Value));
         var chr = Program.Globals.Where(g => g.InChr).Select(g => g.Name).ToHashSet();
-        var window = Board.BankArea;
         return (name, address) =>
         {
             if (chr.Contains(name)) return new LabelPlace("chr", address);
@@ -209,22 +214,26 @@ internal sealed class InesBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             if (Board.WorkRam is { } work && address >= work.First && address <= work.Last) return new LabelPlace("work", address - work.First);
             if (address < RomFirst) return null;
             if (bankCount == 0) return address >= prgFirst ? Prg(address - prgFirst) : null;
-            if (address >= Fixed.First) return Prg((bankCount - 1) * PrgBank + address - Fixed.First);
+            if (address >= Fixed.First) return Prg(prgSize - Fixed.Size + address - Fixed.First);
             int dot = name.IndexOf('.');
-            return dot > 0 && moduleBanks.TryGetValue(name[..dot], out int bank) ? Prg(bank * PrgBank + address - window!.Value.First) : null;
+            return dot > 0 && moduleBanks.TryGetValue(name[..dot], out var at) ? Prg(at.Bank * at.Window.Area.Size + address - at.Window.Area.First) : null;
         };
 
-        // The bank is the 16 KB bank of PRG ROM the offset is in, as FCEUX numbers its label files (NROM-256's second half is bank 1).
-        static LabelPlace Prg(int offset) => new("prg", offset) { Bank = offset / PrgBank };
+        // The bank is the one of the fixed area's size the offset is in, as FCEUX numbers its label files (NROM-256's second half is bank 1).
+        LabelPlace Prg(int offset) => new("prg", offset) { Bank = offset / Fixed.Size };
     }
 
     public override IEnumerable<string> ReportLines(RamPlan plan)
     {
         yield return $"Cartridge: {Board.Name} (mapper {cartridge.Settings.GetValueOrDefault("mapper")}), {(VerticalMirroring ? "vertical" : "horizontal")} mirroring, " +
-            (Board.BankArea is null ? $"{prgSize / 1024} KB of PRG ROM at ${prgFirst:X4}-${Fixed.Last:X4}, "
-                : $"{prgSize / 1024} KB of PRG ROM in {GrousyCompiler.Plural(bankCount, "bank", "banks")} of {PrgBank / 1024} KB, the last fixed at {Fixed}, ") +
-            (ChrRom ? $"{ChrBank / 1024} KB of CHR ROM" : "CHR RAM") +
+            (Board.BankWindows.Count == 0 ? $"{prgSize / 1024} KB of PRG ROM at ${prgFirst:X4}-${Fixed.Last:X4}, "
+                : $"{prgSize / 1024} KB of PRG ROM in {BankCounts()}, the last {(Board.FixedBanks(Board.BankSize) == 1 ? "" : $"{Fixed.Size / 1024} KB ")}fixed at {Fixed}, ") +
+            (ChrRom ? $"{PatternTables / 1024} KB of CHR ROM" : "CHR RAM") +
             (Board.WorkRam is { } work ? $", {work.Size / 1024} KB of PRG RAM at {work}" : "") +
             (plan.CopiedSize > 0 ? $"; the startup code copies {GrousyCompiler.Plural(plan.CopiedSize, "byte", "bytes")} of initial values to RAM" : "");
     }
+
+    /// <summary>The image's banks as the report counts them: "4 banks of 16 KB", for each size of window.</summary>
+    private string BankCounts() => string.Join(" or ", Board.BankWindows.Select(w => w.Area.Size).Distinct()
+        .Select(size => $"{GrousyCompiler.Plural(prgSize / size, "bank", "banks")} of {size / 1024} KB"));
 }

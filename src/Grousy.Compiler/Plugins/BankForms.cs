@@ -19,21 +19,21 @@ public sealed record BankRun
     /// <summary>The plug-in's model.</summary>
     public PluginName? Model { get; init; }
 
-    /// <summary>The model of a data form, which shows the bank it selects in <paramref name="window"/>; null for a plug-in's model.</summary>
-    internal IBankModel? DataModel(AddressRange window) =>
-        Write is { } write ? new BankForm("write", write, Mask, window, false)
-        : Access is { } access ? new BankForm("access", access, 0xFF, window, true)
+    /// <summary>The model of a data form, which shows the bank it selects in the board's windows; null for a plug-in's model.</summary>
+    internal IBankModel? DataModel() =>
+        Write is { } write ? new BankForm("write", write, Mask, false)
+        : Access is { } access ? new BankForm("access", access, 0xFF, true)
         : null;
 }
 
-/// <summary>The two data forms of a bank register (<see cref="BankRun"/>): the selected bank shows in the board's bank window; bank 0 at the start.</summary>
-internal sealed class BankForm(string name, AddressRange range, int mask, AddressRange window, bool access) : IBankModel
+/// <summary>The two data forms of a bank register (<see cref="BankRun"/>): the bank selected shows in each of the board's bank windows, wrapped at the window's count; bank 0 at the start.</summary>
+internal sealed class BankForm(string name, AddressRange range, int mask, bool access) : IBankModel
 {
     public string Name => name;
 
-    public IBankRegister Start(BankStart start) => new Register(range, mask, window, access, start.Banks);
+    public IBankRegister Start(BankStart start) => new Register(range, mask, access, start);
 
-    private sealed class Register(AddressRange range, int mask, AddressRange window, bool access, int banks) : IBankRegister
+    private sealed class Register(AddressRange range, int mask, bool access, BankStart start) : IBankRegister
     {
         private int _bank;
 
@@ -46,12 +46,11 @@ internal sealed class BankForm(string name, AddressRange range, int mask, Addres
 
         private bool Select(int bank)
         {
-            bank %= banks;
             if (bank == _bank) return false;
             _bank = bank;
             return true;
         }
 
-        public int BankAt(int address) => address >= window.First && address <= window.Last ? _bank : -1;
+        public int BankAt(int address) => start.Windows.FirstOrDefault(w => w.Contains(address)) is { } window ? _bank % start.BanksOf(window) : -1;
     }
 }

@@ -57,7 +57,7 @@ internal static class PluginLoader
     public static IBankModel? BankModel(Platform platform, Board board)
     {
         if (board.Run is not { } run) return null;
-        if (run.Model is not { } name) return run.DataModel(board.BankArea!.Value);
+        if (run.Model is not { } name) return run.DataModel();
         var models = PluginsFor(platform, name.At).SelectMany(p => p.BankModels).ToList();
         return models.FirstOrDefault(m => m.Name == name.Name)
             ?? throw new CompileError(name.At, $"Unknown bank model '{name.Name}' in '{name.Field}'.",

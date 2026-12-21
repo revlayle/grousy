@@ -169,9 +169,10 @@ internal sealed partial class Checker
         return new AsmValue(0, Build: name);
     }
 
-    /// <summary>The banks the image has: the highest bank a module is in, and the fixed bank; 1 on a build without banks (provisional, question 243).</summary>
+    /// <summary>The banks the program uses: up to the highest bank a module is in, and the fixed bank; 1 on a build without banks.</summary>
     private int BankCount() =>
-        _layout.Cartridge?.Board.BankArea is null ? 1 : _mainModule.Imports.Values.Select(m => m.Bank ?? -1).DefaultIfEmpty(-1).Max() + 2;
+        _layout.Cartridge?.Board is not { BankWindows.Count: > 0 } board ? 1
+        : board.BanksNeeded(_mainModule.Imports.Values.Where(m => m.Bank is not null && _layout.Banks.ContainsKey(m.OverlayArea!)).Select(m => (board.WindowOf(_layout.Banks[m.OverlayArea!]), m.Bank!.Value)));
 
     private static long FoldAsm(BinaryExpr b, long l, long r) => b.Op switch
     {

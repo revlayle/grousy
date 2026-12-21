@@ -221,6 +221,15 @@
     "range": { "type": "string", "pattern": "^(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)\\.\\.=(\\$[0-9A-Fa-f][0-9A-Fa-f_]*|0b[01][01_]*|[0-9][0-9_]*)$" },
     "sourceFile": { "type": "string", "pattern": "^[^/\\\\]+\\.grousy$", "description": "A .grousy file's name, in the package's folder." },
     "settings": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 65535 }, "description": "A file writer's settings, each a whole number." },
+    "bankWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["area", "max"],
+      "properties": {
+        "area": { "$ref": "#/$defs/range", "description": "The window's addresses. Their count is the size of a bank in it." },
+        "max": { "type": "integer", "minimum": 2, "maximum": 256, "description": "The most banks of this size an image may have, the fixed one included." }
+      }
+    },
     "board": {
       "type": "object",
       "additionalProperties": false,
@@ -229,14 +238,11 @@
         "title": { "type": "string", "description": "What the board is, in the help and messages." },
         "rom": { "$ref": "#/$defs/ranges", "description": "The ROM the resident program fills, in the order the compiler fills it." },
         "banks": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["area", "max"],
-          "description": "The bank window, and the most banks an image may have, the fixed one included.",
-          "properties": {
-            "area": { "$ref": "#/$defs/range" },
-            "max": { "type": "integer", "minimum": 2, "maximum": 256 }
-          }
+          "type": ["object", "array"],
+          "description": "The bank windows: one, or a list of windows that do not overlap. In each window one bank at a time is visible.",
+          "if": { "type": "object" },
+          "then": { "$ref": "#/$defs/bankWindow" },
+          "else": { "items": { "$ref": "#/$defs/bankWindow" } }
         },
         "ram": { "$ref": "#/$defs/range", "description": "RAM on the board, for the variables that do not fit in the machine's; the startup code clears it." },
         "module": { "type": "string", "description": "The package's library module that selects banks; a program for another board cannot import it.", "examples": ["uxrom", "mmc1"] },
@@ -277,8 +283,11 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["default"],
-          "description": "The interrupt vectors: the function of the startup or per-bank file that a vector no data sets points to (NMI and IRQ when the program sets neither; the startup file sets reset).",
-          "properties": { "default": { "type": "string", "examples": ["ignore"] } }
+          "description": "The interrupt vectors: the function of the startup or per-bank file that a vector no data sets points to, and the vectors that data must set (a build without it is an error).",
+          "properties": {
+            "default": { "type": "string", "examples": ["ignore"] },
+            "required": { "type": "array", "items": { "enum": ["reset", "nmi", "irq"] } }
+          }
         },
         "file": {
           "type": "object",

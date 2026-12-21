@@ -48,8 +48,9 @@ internal static partial class PlatformFile
             if (!fields.TryGetValue("rom", out var rom))
                 throw new CompileError(value.Pos, $"The board '{name}' has no 'rom': the compiler has nowhere to put the program.", "Add \"rom\": [ \"first..=last\" ], the ROM the program fills", "E0883");
             Expect($"{at}.rom", rom, JsonKind.Array, "a list of ranges");
-            var (bankArea, maxBanks) = fields.TryGetValue("banks", out var banks) ? Banks(at, banks) : (null, 1);
-            var (tail, eachBankFile) = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, bankArea) : (0, null);
+            var windows = fields.TryGetValue("banks", out var banks) ? Banks(at, banks) : [];
+            var (tail, eachBankFile) = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, windows.Count) : (0, null);
+            var (vectorDefault, requiredVectors) = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : (null, []);
             var groups = fields.TryGetValue("options", out var options) ? Options(at, options) : [];
             if (fields.TryGetValue("required", out var required)) groups = RequiredGroups(at, required, groups);
             var (writer, extension, settings) = fields.TryGetValue("file", out var file) ? BoardFile(at, file) : (null, null, new Dictionary<string, int>());
@@ -59,8 +60,7 @@ internal static partial class PlatformFile
                 Title = fields.TryGetValue("title", out var title) ? String($"{at}.title", title) : null,
                 CodeAreas = [.. rom.Items.Select(BoardRange)],
                 JoinRom = fields.TryGetValue("joinRom", out var join) && Bool($"{at}.joinRom", join),
-                BankArea = bankArea,
-                MaxBanks = maxBanks,
+                BankWindows = windows,
                 BankModule = fields.TryGetValue("module", out var module) ? String($"{at}.module", module) : null,
                 WorkRam = fields.TryGetValue("ram", out var ram) ? BoardRange(ram) : null,
                 Options = groups,
@@ -69,8 +69,8 @@ internal static partial class PlatformFile
                 Rules = fields.TryGetValue("rules", out var rules) ? Rules(at, rules) : new BoardRules(),
                 Startup = fields.TryGetValue("startup", out var startup) ? SourceFileName($"{at}.startup", startup) : null,
                 EachBankFile = eachBankFile,
-                VectorDefault = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : null,
-                Run = fields.TryGetValue("run", out var run) ? Run(at, run, bankArea) : null,
+                VectorDefault = vectorDefault, RequiredVectors = requiredVectors,
+                Run = fields.TryGetValue("run", out var run) ? Run(at, run, windows.Count > 0) : null,
             };
         }
 
@@ -78,10 +78,27 @@ internal static partial class PlatformFile
         private static CompileError NoBoardField(string where, SourcePos pos, string name, string choices) =>
             new(pos, $"'{where}' has no field '{name}'.", $"Use {choices}", "E0884");
 
-        /// <summary><c>banks</c>: the bank window (<c>area</c>) and the most banks an image may have (<c>max</c>), the fixed one included.</summary>
-        private static (AddressRange? Area, int Max) Banks(string at, JsonValue value)
+        /// <summary><c>banks</c>: one bank window or a list of them, which do not overlap.</summary>
+        private static List<BoardWindow> Banks(string at, JsonValue value)
         {
-            Expect($"{at}.banks", value, JsonKind.Object, "an object with 'area' and 'max'");
+            if (value.Kind != JsonKind.Array) return [Window(at, value)];
+            if (value.Items.Count == 0)
+                throw new CompileError(value.Pos, $"'{at}.banks' lists no bank window.", "Add { \"area\": \"first..=last\", \"max\": 16 }, or remove \"banks\"", "E0933");
+            var windows = new List<BoardWindow>();
+            foreach (var item in value.Items)
+            {
+                var window = Window(at, item);
+                if (windows.FirstOrDefault(w => w.Area.Overlaps(window.Area)) is { } other)
+                    throw new CompileError(item.Pos, $"Two bank windows of '{at}.banks' overlap: {other.Area} and {window.Area}.", "Give each window its own addresses", "E0930");
+                windows.Add(window);
+            }
+            return windows;
+        }
+
+        /// <summary>A bank window: its addresses (<c>area</c>) and the most banks of its size an image may have (<c>max</c>), the fixed area's included.</summary>
+        private static BoardWindow Window(string at, JsonValue value)
+        {
+            Expect($"{at}.banks", value, JsonKind.Object, "an object with 'area' and 'max', or a list of them");
             AddressRange? area = null;
             int max = 0;
             foreach (var (field, pos, item) in value.Fields)
@@ -92,11 +109,11 @@ internal static partial class PlatformFile
             }
             if (area is null || max == 0)
                 throw new CompileError(value.Pos, $"'{at}.banks' gives the bank window and the most banks an image may have.", "Add \"area\" and \"max\"", "E0885");
-            return (area, max);
+            return new BoardWindow(area.Value, max);
         }
 
         /// <summary><c>eachBank</c>: the last bytes of every bank (<c>last</c>, a count), and the file that fills them (<c>file</c>).</summary>
-        private static (int Last, string? File) EachBank(string at, JsonValue value, AddressRange? bankArea)
+        private static (int Last, string? File) EachBank(string at, JsonValue value, int windows)
         {
             Expect($"{at}.eachBank", value, JsonKind.Object, "an object with 'last' and 'file'");
             int last = 0;
@@ -107,7 +124,9 @@ internal static partial class PlatformFile
                 else if (field == "file") file = SourceFileName($"{at}.eachBank.file", item);
                 else throw NoBoardField($"{at}.eachBank", pos, field, "'last' or 'file'");
             }
-            if (bankArea is null)
+            if (windows > 1)
+                throw new CompileError(value.Pos, $"'{at}.eachBank' gives bytes at the end of every bank, and the board has {windows} bank windows: which of their banks the CPU could start in is not known.", "Remove \"eachBank\", or use one window", "E0931");
+            if (windows == 0)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'.", "Remove \"eachBank\", or add \"banks\"", "E0886");
             if (last == 0)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives how many bytes at the end of every bank the compiler fills.", "Add \"last\": 16, or the board's count", "E0894");
@@ -116,25 +135,37 @@ internal static partial class PlatformFile
 
         /// <summary>
         /// <c>vectors</c>: <c>default</c>, the function of the startup or per-bank file that an interrupt vector the program does
-        /// not set points to.
+        /// not set points to; and <c>required</c>, the vectors that <c>data</c> must set (decision 2026-12-20, question 245).
         /// </summary>
-        private static string Vectors(string at, JsonValue value)
+        private static (string Default, List<string> Required) Vectors(string at, JsonValue value)
         {
-            Expect($"{at}.vectors", value, JsonKind.Object, "an object with 'default'");
+            Expect($"{at}.vectors", value, JsonKind.Object, "an object with 'default' and 'required'");
             string? name = null;
+            var required = new List<string>();
             foreach (var (field, pos, item) in value.Fields)
             {
                 if (field == "default") name = String($"{at}.vectors.default", item);
-                else throw NoBoardField($"{at}.vectors", pos, field, "'default'");
+                else if (field == "required")
+                {
+                    Expect($"{at}.vectors.required", item, JsonKind.Array, "a list of vectors");
+                    foreach (var vector in item.Items)
+                    {
+                        string which = String($"{at}.vectors.required", vector);
+                        if (!OutputBuild.Vectors.Any(v => v.Name == which))
+                            throw new CompileError(vector.Pos, $"'{which}' is not a vector of the CPU.", $"Use {List(OutputBuild.Vectors.Select(v => v.Name))}", "E0932");
+                        required.Add(which);
+                    }
+                }
+                else throw NoBoardField($"{at}.vectors", pos, field, "'default' or 'required'");
             }
-            return name ?? throw new CompileError(value.Pos, $"'{at}.vectors' names the function a vector the program does not set points to.", "Add \"default\": \"rti\", a function of the startup file", "E0920");
+            return name is not null ? (name, required) : throw new CompileError(value.Pos, $"'{at}.vectors' names the function a vector the program does not set points to.", "Add \"default\": \"rti\", a function of the startup file", "E0920");
         }
 
         /// <summary>
         /// <c>run</c>: the bank register <c>grousy run</c> models, a plug-in's model by name (<c>"nes.mmc1"</c>) or one of the two
         /// data forms, <c>{ "write": range, "mask": byte }</c> or <c>{ "access": range }</c> (decision 2026-12-20, question 241 (f)).
         /// </summary>
-        private static BankRun Run(string at, JsonValue value, AddressRange? bankArea)
+        private static BankRun Run(string at, JsonValue value, bool hasBanks)
         {
             if (value.Kind == JsonKind.String) return new BankRun { Model = new PluginName($"{at}.run", String($"{at}.run", value), value.Pos) };
             Expect($"{at}.run", value, JsonKind.Object, "a model's name, or an object with 'write' and 'mask', or with 'access'");
@@ -150,7 +181,7 @@ internal static partial class PlatformFile
             if (run.Write is null == run.Access is null || mask && run.Access is not null)
                 throw new CompileError(value.Pos, $"'{at}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives.",
                     "Write { \"write\": \"first..=last\", \"mask\": \"$0F\" } or { \"access\": \"first..=last\" }", "E0926");
-            if (bankArea is null)
+            if (!hasBanks)
                 throw new CompileError(value.Pos, $"'{at}.run' selects banks, and the board has no 'banks' to show them in.", "Add \"banks\", or remove \"run\"", "E0927");
             return run;
         }

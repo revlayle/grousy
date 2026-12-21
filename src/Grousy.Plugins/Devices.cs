@@ -39,6 +39,9 @@ public sealed record DeviceStart(byte[] File, byte[] Memory)
     /// <summary>The cartridge board's bank register (its <c>run</c>), which the chips pass the CPU's accesses to; null: the board has none.</summary>
     public IBankModel? Banks { get; init; }
 
+    /// <summary>The cartridge board's bank windows, which the chips pass to <see cref="Banks"/> with the count of banks; none without banks.</summary>
+    public IReadOnlyList<BankWindow> BankWindows { get; init; } = [];
+
     /// <summary>The characters the program's default encoding gives to bytes, for a screen of tile numbers (the NES's nametable).</summary>
     public IReadOnlyDictionary<int, char> Characters { get; init; } = new Dictionary<int, char>();
 }
@@ -69,6 +72,9 @@ public interface IDevices
 
     /// <summary>The bank of code visible now, for the profile's places (spec 8.5): code in two banks may share an address; 0 without banks.</summary>
     int SelectedBank { get; }
+
+    /// <summary>The bank of code visible now at <paramref name="address"/>, in a bank window: <see cref="SelectedBank"/> on a board with one.</summary>
+    int BankAt(int address) => SelectedBank;
 
     /// <summary>The byte at <paramref name="address"/> as the CPU sees it, without a read's side effects (RAM mirrors).</summary>
     byte Peek(int address);

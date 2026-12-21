@@ -87,16 +87,19 @@ internal sealed class InesWriter : IFileWriter
 
     public byte[] Write(FileImage image)
     {
+        // Banks smaller than the format's unit (one 8 KB bank): the image again, as the console sees a small ROM.
+        var prg = image.Image;
+        while (prg.Length is > 0 and < PrgBank) prg = [.. prg, .. prg];
         var chr = image.Parts.GetValueOrDefault("chr") ?? [];
         int mapper = image.Settings.GetValueOrDefault("mapper");
         return
         [
             (byte)'N', (byte)'E', (byte)'S', 0x1A,
-            (byte)(image.Image.Length / PrgBank), (byte)(chr.Length / ChrBank),
+            (byte)(prg.Length / PrgBank), (byte)(chr.Length / ChrBank),
             (byte)((mapper & 0x0F) << 4 | (image.Settings.GetValueOrDefault("mirroring") & 1)),
             (byte)(mapper & 0xF0),
             0, 0, 0, 0, 0, 0, 0, 0,
-            .. image.Image, .. chr,
+            .. prg, .. chr,
         ];
     }
 }

@@ -57,6 +57,9 @@ internal sealed class OutputFormat(IFileWriter writer)
 /// </summary>
 internal class OutputBuild(OutputBuild.Inputs inputs)
 {
+    /// <summary>The 6502's vectors, which a cartridge's ROM holds, by the names a board's <c>vectors.required</c> uses.</summary>
+    public static readonly IReadOnlyList<(string Name, int Address)> Vectors = [("reset", 0xFFFC), ("nmi", 0xFFFA), ("irq", 0xFFFE)];
+
     /// <summary>What every build step reads: the program, its platform, the functions' labels and the startup code's first label.</summary>
     internal sealed record Inputs(CheckedProgram Program, Platform Platform, OutputFormat Format, Func<FunctionSymbol, Label> LabelOf, Label Start,
         Func<FunctionSymbol, IReadOnlyList<AsmItem>> ItemsOf);

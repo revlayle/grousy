@@ -28,7 +28,7 @@
         "mirroring": { "vertical": { "settings": { "mirroring": 1 } }, "horizontal": { "settings": { "mirroring": 0 } } }
       },
       "required": [ "mirroring" ],   // the board is wired for one
-      "vectors": { "default": "ignore" },
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
       "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 0 } },
       "rules": { "needsMain": true }   // a cartridge starts in main; there is nothing to load a binary from
     },
@@ -43,7 +43,7 @@
       },
       "required": [ "mirroring" ],   // the board is wired for one
       "startup": "uxrom_startup.grousy",   // selects bank 0 first
-      "vectors": { "default": "ignore" },
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
       "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 2 } },
       "run": { "write": "$8000..=$FFFF", "mask": "$0F" },   // the latch: a write anywhere in ROM selects the bank
       "rules": {
@@ -71,7 +71,7 @@
       "required": [ "mirroring" ],   // the startup code sets it
       "startup": "mmc1_startup.grousy",
       "eachBank": { "last": 16, "file": "mmc1_stub.grousy" },   // the reset stub, then the vectors
-      "vectors": { "default": "ignore" },
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
       "file": { "writer": "ines", "extension": ".nes", "settings": { "mapper": 1 } },
       "run": "nes.mmc1",   // the shift register, its modes, the mirroring and the RAM's enable bits
       "rules": {

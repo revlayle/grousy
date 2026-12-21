@@ -574,11 +574,15 @@ public static partial class GrousyCompiler
 /// </summary>
 public sealed record RunFacts
 {
-    /// <summary>The window where banks are switched (UxROM's $8000-$BFFF), or null: code there is told apart by the selected bank.</summary>
-    public AddressRange? BankWindow { get; init; }
-    /// <summary>The place (<see cref="CodePlace"/>) of the code at <paramref name="address"/>, with <paramref name="selectedBank"/> shown in <see cref="BankWindow"/>.</summary>
-    public int PlaceOf(int address, int selectedBank) =>
-        BankWindow is { } w && address >= w.First && address <= w.Last ? CodePlace.Of(address, selectedBank) : address;
+    /// <summary>The windows where the program switches banks (UxROM's $8000-$BFFF): code there is told apart by the bank selected.</summary>
+    public IReadOnlyList<AddressRange> BankWindows { get; init; } = [];
+    /// <summary>The place (<see cref="CodePlace"/>) of the code at <paramref name="address"/>, with the bank <paramref name="bankAt"/> gives in a window.</summary>
+    public int PlaceOf(int address, Func<int, int> bankAt)
+    {
+        foreach (var w in BankWindows)
+            if (address >= w.First && address <= w.Last) return CodePlace.Of(address, bankAt(address));
+        return address;
+    }
     /// <summary>The encoding of the program's literals without a prefix, for showing its screen as text (NES: its nametable); null when it has none.</summary>
     public CharEncoding? TextEncoding { get; init; }
     /// <summary>On a cartridge: the program sets the IRQ vector, so <c>grousy run</c> runs its handler on <c>brk</c> (spec 12.2).</summary>

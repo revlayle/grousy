@@ -25,6 +25,16 @@ public class InesWriterTests : TempFolderTest
     public void The_other_writers_hold_the_banks_the_program_needs() =>
         Assert.All(Writers.Where(w => w.Name != "ines"), w => Assert.Equal(3, w.BankCount(3)));
 
+    [Fact]
+    public void Banks_smaller_than_16_KB_are_packed_into_the_formats_units()
+    {
+        var writer = Writers.Single(w => w.Name == "ines");
+        byte[] Write(int size) => writer.Write(new FileImage(0xE000, [.. Enumerable.Range(0, size).Select(i => (byte)(i >> 13))], [], null));
+        // One 8 KB bank fills a 16 KB unit twice, as the console sees it; four are two units.
+        Assert.Equal((1, 16 + 0x4000), (Write(0x2000)[4], Write(0x2000).Length));
+        Assert.Equal(2, Write(0x8000)[4]);
+    }
+
     private const string Big = """
         data big: [u8; 17000] = [i % 251 for i in 0..17000]
         var x: u8

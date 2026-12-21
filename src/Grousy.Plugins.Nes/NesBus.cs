@@ -6,7 +6,7 @@ namespace Grousy.Plugins.Nes;
 /// The NES as <c>grousy run</c> models it (spec 12.2): PPU memory and OAM, not pixels. CPU RAM ($0000-$07FF,
 /// mirrored to $1FFF) is the run's memory (<see cref="DeviceStart.Memory"/>), so tests read variables as on the other targets; the
 /// visible PRG ROM is copied there too, at $8000-$FFFF, and when the board's bank register (<see cref="DeviceStart.Banks"/>)
-/// selects other banks, they are copied to $8000-$BFFF and $C000-$FFFF; the register may drive the mirroring and turn on the
+/// selects other banks, they are copied to the board's windows, each of its own size (<see cref="DeviceStart.BankWindows"/>); the register may drive the mirroring and turn on the
 /// board's RAM at $6000-$7FFF (its lines <c>mirroring</c> and <c>ram</c>). Writes through $2006/$2007 go to <see cref="Ppu"/>, 16 KB with the nametable
 /// mirroring of the board and the palette's mirrors; OAM DMA ($4014) copies a page to <see cref="Oam"/>.
 /// <see cref="AfterStep"/> starts a frame every 29,781 cycles: it sets the vblank flag that $2002 reports, which
@@ -22,7 +22,10 @@ internal sealed class NesBus : IDevices
     public const int FrameCycles = 29_781;
     /// <summary>CPU cycles from the start of vblank to its end (20 scan lines), when the PPU clears the flag.</summary>
     public const int VblankCycles = 2_273;
-    private const int Bank = 0x4000;
+    /// <summary>The iNES header counts PRG ROM in 16 KB.</summary>
+    private const int PrgUnit = 0x4000;
+    /// <summary>The PRG ROM the CPU sees.</summary>
+    private const int RomFirst = 0x8000, RomSize = 0x8000;
 
     private readonly byte[] _ram;
     private readonly byte[] _prg;
@@ -31,8 +34,8 @@ internal sealed class NesBus : IDevices
     private int _mirroring;
     /// <summary>The board's bank register, or null (NROM).</summary>
     private readonly IBankRegister? _banks;
-    /// <summary>The bank shown at $C000-$FFFF.</summary>
-    private int _highBank;
+    /// <summary>The parts of $8000-$FFFF the bank register may switch, the board's windows first, each with the bank shown there (-1: as at the start).</summary>
+    private readonly List<(BankWindow Part, int Shown)> _parts = [];
     /// <summary>The board's RAM at $6000-$7FFF answers (the register's line <c>ram</c>).</summary>
     private bool _workRam;
     private long _nextFrame = FrameCycles;
@@ -62,8 +65,8 @@ internal sealed class NesBus : IDevices
     public byte Mask { get; private set; }
     public byte ScrollX { get; private set; }
     public byte ScrollY { get; private set; }
-    /// <summary>The bank visible at $8000-$BFFF, with a bank register.</summary>
-    public int SelectedBank { get; private set; }
+    /// <summary>The bank visible in the board's first bank window; 0 without banks.</summary>
+    public int SelectedBank => _parts.Count > 0 ? Math.Max(_parts[0].Shown, 0) : 0;
     /// <summary>The OAM DMA copies made.</summary>
     public int Dmas { get; private set; }
     /// <summary>
@@ -79,11 +82,12 @@ internal sealed class NesBus : IDevices
     /// <param name="ram">The CPU's 64 KB.</param>
     /// <param name="image">The .nes file: the iNES header, PRG ROM, CHR ROM.</param>
     /// <param name="banks">The board's bank register, or null.</param>
+    /// <param name="windows">The board's bank windows; with a register, one or more.</param>
     /// <exception cref="ProgramNotModelledException">A mapper other than 0 (NROM) without a bank register.</exception>
-    public NesBus(byte[] ram, byte[] image, IBankModel? banks = null)
+    public NesBus(byte[] ram, byte[] image, IBankModel? banks = null, IReadOnlyList<BankWindow>? windows = null)
     {
         _ram = ram;
-        int prgSize = image[4] * Bank, chrSize = image[5] * 0x2000;
+        int prgSize = image[4] * PrgUnit, chrSize = image[5] * 0x2000;
         _prg = image[16..(16 + prgSize)];
         _chrRam = chrSize == 0;
         _mirroring = (image[6] & 1) != 0 ? 2 : 3;
@@ -91,12 +95,24 @@ internal sealed class NesBus : IDevices
         if (mapper != 0 && banks is null)
             throw new ProgramNotModelledException($"The cartridge has mapper {mapper}, and grousy run has no model of its bank register: the board names none in its \"run\".", "Use an emulator such as Mesen to run it");
         Array.Copy(image, 16 + prgSize, Ppu, 0, chrSize);
-        // NROM-128 is seen twice; otherwise the first bank at $8000 and the last at $C000.
-        Array.Copy(_prg, 0, ram, 0x8000, Bank);
-        Array.Copy(_prg, prgSize - Bank, ram, 0xC000, Bank);
-        _highBank = prgSize / Bank - 1;
-        _banks = banks?.Start(new BankStart(prgSize / Bank));
-        if (_banks is not null) ShowBanks();
+        // The end of the ROM at $FFFF; NROM-128 is seen twice.
+        for (int i = 0; i < RomSize; i++) ram[RomFirst + i] = _prg[(prgSize > RomSize ? prgSize - RomSize : 0) + i % prgSize];
+        if (banks is null || windows is not { Count: > 0 }) return;
+        _parts.AddRange(windows.Concat(Outside(windows)).Select(w => (w, -1)));
+        _banks = banks.Start(new BankStart(prgSize / windows[0].Size, windows));
+        ShowBanks();
+    }
+
+    /// <summary>The parts of the ROM outside <paramref name="windows"/>: a fixed bank, which a register such as MMC1's can switch too.</summary>
+    private static IEnumerable<BankWindow> Outside(IReadOnlyList<BankWindow> windows)
+    {
+        int at = RomFirst;
+        foreach (var w in windows.Where(w => w.First >= RomFirst).OrderBy(w => w.First))
+        {
+            if (w.First > at) yield return new BankWindow(at, w.First - 1);
+            at = w.Last + 1;
+        }
+        if (at < RomFirst + RomSize) yield return new BankWindow(at, RomFirst + RomSize - 1);
     }
 
     /// <summary>
@@ -215,19 +231,25 @@ internal sealed class NesBus : IDevices
     /// <summary>The banks, the mirroring and the board's RAM as the bank register sets them: a bank it selects none for stays.</summary>
     private void ShowBanks()
     {
-        int banks = _prg.Length / Bank;
-        if (_banks!.BankAt(0x8000) is >= 0 and var low && low != SelectedBank)
+        for (int i = 0; i < _parts.Count; i++)
         {
-            SelectedBank = low % banks;
-            Array.Copy(_prg, SelectedBank * Bank, _ram, 0x8000, Bank);
+            var (part, shown) = _parts[i];
+            if (_banks!.BankAt(part.First) is not (>= 0 and var bank)) continue;
+            bank %= Math.Max(_prg.Length / part.Size, 1);
+            if (bank == shown) continue;
+            _parts[i] = (part, bank);
+            Array.Copy(_prg, bank * part.Size, _ram, part.First, Math.Min(part.Size, _prg.Length));
         }
-        if (_banks.BankAt(0xC000) is >= 0 and var high && high != _highBank)
-        {
-            _highBank = high % banks;
-            Array.Copy(_prg, _highBank * Bank, _ram, 0xC000, Bank);
-        }
-        if (_banks.Line("mirroring") is int mirroring) _mirroring = mirroring;
+        if (_banks!.Line("mirroring") is int mirroring) _mirroring = mirroring;
         _workRam = _banks.Line("ram") == 1;
+    }
+
+    /// <summary>The bank shown in the window <paramref name="address"/> is in, for the profile's places.</summary>
+    public int BankAt(int address)
+    {
+        foreach (var (part, shown) in _parts)
+            if (part.Contains(address)) return Math.Max(shown, 0);
+        return 0;
     }
 
     /// <summary>The board's PRG RAM, when the bank register turns it on.</summary>

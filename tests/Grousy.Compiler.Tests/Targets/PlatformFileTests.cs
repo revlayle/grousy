@@ -81,10 +81,10 @@ public sealed class PlatformFileTests : TempFolderTest
     public void The_nes_boards_are_read_from_its_description()
     {
         var boards = Targets.Nes.Boards.ToDictionary(b => b.Name);
-        string Facts(Board b) => $"{string.Join(" ", b.CodeAreas)}; {b.BankArea} x{b.MaxBanks}; ram {b.WorkRam}; module {b.BankModule}; tail {b.BankTail}; " +
+        string Facts(Board b) => $"{string.Join(" ", b.CodeAreas)}; {string.Join(" ", b.BankWindows.Select(w => $"{w.Area} x{w.Max}"))}; ram {b.WorkRam}; module {b.BankModule}; tail {b.BankTail}; " +
             $"mapper {b.FileSettings["mapper"]}; chr {(b.Rules.ForbiddenKind("chr") is null ? "rom" : "ram")}; writer {b.Writer?.Name ?? "-"}; " +
             string.Join(" ", b.Options.Select(g => $"{g.Name}{(g.Required ? "!" : "")}: " + string.Join(",", g.Options.Select(o => $"{o.Name}={o.Settings["mirroring"]}"))));
-        Assert.Equal("$C000-$FFFF $8000-$BFFF;  x1; ram ; module ; tail 0; mapper 0; chr rom; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["nrom"]));
+        Assert.Equal("$C000-$FFFF $8000-$BFFF; ; ram ; module ; tail 0; mapper 0; chr rom; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["nrom"]));
         Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram ; module uxrom; tail 0; mapper 2; chr ram; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["uxrom"]));
         Assert.Equal("$C000-$FFFF; $8000-$BFFF x16; ram $6000-$7FFF; module mmc1; tail 16; mapper 1; chr ram; writer ines; mirroring!: vertical=1,horizontal=0", Facts(boards["mmc1"]));
     }

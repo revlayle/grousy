@@ -75,8 +75,8 @@ public class BankRegisterTests : TempFolderTest
     [Fact]
     public void The_access_form_selects_the_bank_its_offset_gives()
     {
-        var model = new BankRun { Access = new AddressRange(0xD500, 0xD57F) }.DataModel(new AddressRange(0xA000, 0xBFFF))!;
-        var register = model.Start(new BankStart(8));
+        var model = new BankRun { Access = new AddressRange(0xD500, 0xD57F) }.DataModel()!;
+        var register = model.Start(new BankStart(8, [new BankWindow(0xA000, 0xBFFF)]));
         Assert.Equal((0xD500, 0xD57F), (register.First, register.Last));
         Assert.Equal(0, register.BankAt(0xA000));
         Assert.True(register.Read(0xD503, -1));
@@ -91,7 +91,7 @@ public class BankRegisterTests : TempFolderTest
     [Fact]
     public void The_write_form_selects_the_bank_written_under_its_mask()
     {
-        var register = new BankRun { Write = new AddressRange(0x8000, 0xFFFF), Mask = 0x0F }.DataModel(new AddressRange(0x8000, 0xBFFF))!.Start(new BankStart(16));
+        var register = new BankRun { Write = new AddressRange(0x8000, 0xFFFF), Mask = 0x0F }.DataModel()!.Start(new BankStart(16, [new BankWindow(0x8000, 0xBFFF)]));
         Assert.False(register.Read(0x8000, -1));
         Assert.True(register.Write(0xC123, 0xF5, -1));
         Assert.Equal(5, register.BankAt(0x8000));

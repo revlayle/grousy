@@ -166,7 +166,7 @@ message has one, follows the problem.
 | E0158 | '{}' is a bank area, so the import names the bank the module goes in. Write '@ {}[0]', or another bank's number |
 | E0159 | The bank's number must be known at compile time. Use a number or a constant |
 | E0160 | Bank {} is the fixed bank when the image has {} banks, and it holds the resident program at {}. Use a bank from 0 to {} |
-| E0161 | The board '{}' has at most {} banks, the last one fixed, so a module goes in bank 0 to {}, not {}. Use a number in that range |
+| E0161 | The board '{}' has at most {} banks, the last {} fixed, so a module goes in bank 0 to {}, not {}. Use a number in that range |
 | E0162 | The vector '{}' names '{}', and {}. Select banks in main only |
 | E0163 | The interrupt handler '{}' reaches '{}' ({}), and {}. Select banks in main only |
 | E0164 | '{}' in an inline asm fn would end the function that calls it, since the code is copied there. Remove it: the code simply runs on after the copy |
@@ -575,7 +575,7 @@ message has one, follows the problem.
 | E0572 | No RAM is left for variables: the build's ranges cover all of {}. Leave room for the variables |
 | E0573 | The board '{}' has no banks. Remove the range, or name a board with banks, such as "uxrom" |
 | E0574 | The board '{}' switches banks at {}, not at {}. Write '${}..=${} bank {}' |
-| E0575 | The board '{}' has one bank area, and the map already declares it as '{}'. Remove the range |
+| E0575 | The board '{}' has one bank area at {}, and the map already declares it as '{}'. Remove the range |
 | E0576 | The area '{}' is declared twice. Give each area its own name |
 | E0577 | The board '{}' {}. {} |
 | E0578 | A chr area lies in the PPU's pattern tables, $0000-$1FFF; {} does not. Use addresses in that range |
@@ -911,10 +911,15 @@ message has one, follows the problem.
 | E0922 | The build's {} file {} does not exist. Write the file, or correct the name that gives it |
 | E0923 | platform.json has no 'file' and no 'boards', so a program has no file to be written to. Add "file", the program file's writer and extension, or boards that name theirs |
 | E0924 | The board '{}' names no writer, and the platform has no 'file' of its own. Add "file": { "writer": ..., "extension": ... } to the board '{}' |
-| E0925 | No data sets the reset vector (${}): the startup file sets it, to the function the machine starts in. Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file |
+| E0925 | The board '{}' requires the {} vector (${}), and no data sets it. Write data {}_vector: u16 @ ${} = addr({}), with your function |
 | E0926 | '{}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives. Write { "write": "first..=last", "mask": "$0F" } or { "access": "first..=last" } |
 | E0927 | '{}.run' selects banks, and the board has no 'banks' to show them in. Add "banks", or remove "run" |
 | E0928 | Unknown bank model '{}' in '{}'. Use a data form, { "write": ..., "mask": ... } or { "access": ... }, or name the plug-in that provides the model in 'plugin' |
+| E0929 | Bank {} of '{}' ({}) and bank {} of '{}' ({}) are the same part of the board's ROM: a bank starts at its number times its window's size. Use another bank for one of them |
+| E0930 | Two bank windows of '{}.banks' overlap: {} and {}. Give each window its own addresses |
+| E0931 | '{}.eachBank' gives bytes at the end of every bank, and the board has {} bank windows: which of their banks the CPU could start in is not known. Remove "eachBank", or use one window |
+| E0932 | '{}' is not a vector of the CPU. Use {} |
+| E0933 | '{}.banks' lists no bank window. Add { "area": "first..=last", "max": 16 }, or remove "banks" |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

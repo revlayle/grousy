@@ -29,20 +29,24 @@ internal sealed class DeviceMachine : Machine
     /// <summary>The program's file goes to the chips, which put what the CPU sees in its memory.</summary>
     protected override IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
-        var banks = program.Run.Board is { } board ? PluginLoader.BankModel(Platform, board) : null;
-        Devices = Start(Model, ram, program.File, (input as NesPads)?.Buttons, Characters(program), banks);
+        var board = program.Run.Board;
+        var banks = board is not null ? PluginLoader.BankModel(Platform, board) : null;
+        Devices = Start(Model, ram, program.File, (input as NesPads)?.Buttons, Characters(program), banks, board is null ? [] : Windows(board));
         return new DeviceBus(Devices);
     }
+
+    /// <summary>The board's bank windows, as the plug-ins see them.</summary>
+    internal static IReadOnlyList<BankWindow> Windows(Board board) => [.. board.BankWindows.Select(w => new BankWindow(w.Area.First, w.Area.Last))];
 
     /// <summary>
     /// The chips of <paramref name="model"/> for a run of <paramref name="file"/> in <paramref name="ram"/>; a program they cannot
     /// run is E0734.
     /// </summary>
-    internal static IDevices Start(IDeviceModel model, Ram ram, byte[] file, Func<long, int, byte>? input = null, IReadOnlyDictionary<int, char>? characters = null, IBankModel? banks = null)
+    internal static IDevices Start(IDeviceModel model, Ram ram, byte[] file, Func<long, int, byte>? input = null, IReadOnlyDictionary<int, char>? characters = null, IBankModel? banks = null, IReadOnlyList<BankWindow>? windows = null)
     {
         try
         {
-            return model.Start(new DeviceStart(file, ram.Bytes) { Input = input, Characters = characters ?? new Dictionary<int, char>(), Banks = banks });
+            return model.Start(new DeviceStart(file, ram.Bytes) { Input = input, Characters = characters ?? new Dictionary<int, char>(), Banks = banks, BankWindows = windows ?? [] });
         }
         catch (ProgramNotModelledException e)
         {
@@ -65,7 +69,7 @@ internal sealed class DeviceMachine : Machine
     public override bool AfterStep(Cpu6502 cpu) => Devices!.AfterStep();
 
     /// <summary>By the bank selected now: code in two banks may share an address (spec 8.5).</summary>
-    public override int PlaceOf(int pc) => Program!.Run.PlaceOf(pc, Devices!.SelectedBank);
+    public override int PlaceOf(int pc) => Program!.Run.PlaceOf(pc, Devices!.BankAt);
 
     public override byte Peek(Ram ram, int address) => Devices!.Peek(address);
 

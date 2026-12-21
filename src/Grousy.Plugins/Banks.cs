@@ -16,8 +16,25 @@ public interface IBankModel
 }
 
 /// <summary>What a bank register gets when a run starts.</summary>
-/// <param name="Banks">The banks of ROM in the program's file, the fixed one included: 1 or more.</param>
-public sealed record BankStart(int Banks);
+/// <param name="Banks">The banks of ROM in the program's file, the fixed one included, in banks of the first window's size: 1 or more.</param>
+/// <param name="Windows">The board's bank windows (<c>banks</c> in <c>platform.json</c>), one or more, in the order the board gives them.</param>
+public sealed record BankStart(int Banks, IReadOnlyList<BankWindow> Windows)
+{
+    /// <summary>The banks of ROM in the file in banks of <paramref name="window"/>'s size, the fixed area's included.</summary>
+    public int BanksOf(BankWindow window) => Banks * Windows[0].Size / window.Size;
+}
+
+/// <summary>A range of addresses where one bank at a time is visible, of the range's size: bank n is at n times that size in the ROM.</summary>
+/// <param name="First">The window's first address.</param>
+/// <param name="Last">The window's last address.</param>
+public sealed record BankWindow(int First, int Last)
+{
+    /// <summary>The size of a bank in the window, in bytes.</summary>
+    public int Size => Last - First + 1;
+
+    /// <summary>Whether <paramref name="address"/> is in the window.</summary>
+    public bool Contains(int address) => address >= First && address <= Last;
+}
 
 /// <summary>A run's bank register: the addresses it answers at, the banks it selects, and the lines it drives.</summary>
 public interface IBankRegister
@@ -41,8 +58,12 @@ public interface IBankRegister
     /// <returns>True when the write changed the banks or a line.</returns>
     bool Write(int address, byte value, long cycle);
 
-    /// <summary>The bank the CPU sees at <paramref name="address"/>, 0 to <see cref="BankStart.Banks"/> - 1; -1 where the register selects none.</summary>
-    /// <param name="address">An address in the board's ROM.</param>
+    /// <summary>
+    /// The bank the CPU sees at <paramref name="address"/>, a number that counts in banks of the size of the window it is in; -1 where
+    /// the register selects none. The chips ask once for each window, and once for each part of the ROM outside the windows, of
+    /// that part's size (a fixed bank that the register can switch too, as MMC1's).
+    /// </summary>
+    /// <param name="address">The first address of a window, or of a part of the ROM outside the windows.</param>
     int BankAt(int address);
 
     /// <summary>

@@ -191,7 +191,7 @@ public class StartupFileTests : TempFolderTest
         string path = WithStartup("asm fn reset() {\n    jmp build.setup\n}\nasm fn ignore() {\n    rti\n}");
         var e = Error(() => Compile("fn main() { }", path, Targets.Nes, Uxrom));
         Assert.Equal("E0925", e.Parts.Code);
-        Assert.Equal("No data sets the reset vector ($FFFC): the startup file sets it, to the function the machine starts in. Write data reset_vector: u16 @ $FFFC = addr(reset) in the startup file", e.Description);
+        Assert.Equal("The board 'uxrom' requires the reset vector ($FFFC), and no data sets it. Write data reset_vector: u16 @ $FFFC = addr(reset), with your function", e.Description);
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class StartupFileTests : TempFolderTest
 
     [Theory]
     [InlineData("\"startup\": \"startup.grousy\"", "\"startup\": \"sub/startup.grousy\"", "E0919")]
-    [InlineData("\"vectors\": { \"default\": \"ignore\" },\n      \"file\": { \"writer\": \"ines\"", "\"vectors\": { },\n      \"file\": { \"writer\": \"ines\"", "E0920")]
+    [InlineData("\"vectors\": { \"default\": \"ignore\", \"required\": [ \"reset\" ] },\n      \"file\": { \"writer\": \"ines\"", "\"vectors\": { },\n      \"file\": { \"writer\": \"ines\"", "E0920")]
     public void Startup_fields_in_platform_json_are_checked(string from, string to, string expected)
     {
         Targets.In(_dir.FullName);

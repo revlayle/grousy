@@ -14,15 +14,16 @@ public sealed class Board
     public string? Title { get; init; }
     /// <summary>The ROM the resident program fills, in the order the compiler fills it (<c>rom</c>).</summary>
     public required AddressRange[] CodeAreas { get; init; }
-    /// <summary>The window in which one bank at a time is visible, or null for a board without banks (<c>banks.area</c>).</summary>
-    public AddressRange? BankArea { get; init; }
+    /// <summary>
+    /// The windows in which one bank at a time is visible (<c>banks</c>), none for a board without banks. Bank n of a window is
+    /// at n times the window's size in the ROM, whose end is the fixed area.
+    /// </summary>
+    public IReadOnlyList<BoardWindow> BankWindows { get; init; } = [];
     /// <summary>
     /// A program that does not fit <see cref="CodeAreas"/> in order is laid out again with adjacent areas joined into one, so
     /// that a function or table may be larger than one area (<c>joinRom</c>; NROM's $8000-$FFFF, review M27, finding 4).
     /// </summary>
     public bool JoinRom { get; init; }
-    /// <summary>Most banks of <see cref="BankArea"/>'s size the image may have, with the fixed one (<c>banks.max</c>).</summary>
-    public int MaxBanks { get; init; } = 1;
     /// <summary>The library module that selects banks, a module of the platform's package, or null (<c>module</c>).</summary>
     public string? BankModule { get; init; }
 
@@ -49,14 +50,30 @@ public sealed class Board
     /// (<c>vectors.default</c>), or null for a board without vectors.
     /// </summary>
     public string? VectorDefault { get; init; }
+    /// <summary>The vectors some <c>data</c> must set, which the default never fills (<c>vectors.required</c>): <c>reset</c>, <c>nmi</c>, <c>irq</c>.</summary>
+    public IReadOnlyList<string> RequiredVectors { get; init; } = [];
     /// <summary>The bank register <c>grousy run</c> models (<c>run</c>); null: none (NROM).</summary>
     public BankRun? Run { get; init; }
 
-    /// <summary>The part of <see cref="BankArea"/> that modules fill.</summary>
-    public AddressRange? BankRoom => BankArea is { } area ? area with { Last = area.Last - BankTail } : null;
+    /// <summary>The part of a window that modules fill: all but the end the per-bank file fills (<see cref="BankTail"/>).</summary>
+    public AddressRange BankRoom(BoardWindow window) => window.Area with { Last = window.Area.Last - BankTail };
+    /// <summary>The window that a bank area of the build's map (<see cref="BankRoom"/>) is in.</summary>
+    public BoardWindow WindowOf(AddressRange area) => BankWindows.Single(w => w.Area.First == area.First);
+    /// <summary>All of the board's ROM the CPU can see: the areas the resident program fills, and the bank windows.</summary>
+    public IEnumerable<AddressRange> RomAreas => CodeAreas.Concat(BankWindows.Select(w => w.Area));
+    /// <summary>The size the image's banks are counted in: the largest window's, or without banks the first ROM area's.</summary>
+    public int BankSize => BankWindows.Select(w => w.Area.Size).DefaultIfEmpty(CodeAreas[0].Size).Max();
+    /// <summary>How many banks of <paramref name="size"/> bytes the fixed area takes, at the ROM's end.</summary>
+    public int FixedBanks(int size) => (CodeAreas[0].Size + size - 1) / size;
+    /// <summary>The banks of <see cref="BankSize"/> an image needs for modules in <paramref name="used"/> (a window, a bank in it) and the fixed area.</summary>
+    public int BanksNeeded(IEnumerable<(BoardWindow Window, int Bank)> used) =>
+        (used.Select(u => (u.Bank + 1) * u.Window.Area.Size).DefaultIfEmpty(0).Max() + BankSize - 1) / BankSize + FixedBanks(BankSize);
     /// <summary>Every option of every group, in order.</summary>
     public IEnumerable<BoardOption> AllOptions => Options.SelectMany(g => g.Options);
 }
+
+/// <summary>A bank window (<c>banks</c>): its addresses, whose size is a bank's, and the most banks of that size an image may have, the fixed area's included.</summary>
+public sealed record BoardWindow(AddressRange Area, int Max);
 
 /// <summary>A group of a board's options (<c>options</c>' member): a build names at most one; with <see cref="Required"/>, exactly one.</summary>
 public sealed record BoardOptionGroup(string Name, IReadOnlyList<BoardOption> Options, bool Required);

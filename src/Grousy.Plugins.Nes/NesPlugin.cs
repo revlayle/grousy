@@ -23,6 +23,6 @@ public sealed class NesPlugin : IPlugin
         public bool BrkRunsIrqHandler => true;
 
         public IDevices Start(DeviceStart start) =>
-            new NesBus(start.Memory, start.File, start.Banks) { Buttons = start.Input, Characters = start.Characters };
+            new NesBus(start.Memory, start.File, start.Banks, start.BankWindows) { Buttons = start.Input, Characters = start.Characters };
     }
 }

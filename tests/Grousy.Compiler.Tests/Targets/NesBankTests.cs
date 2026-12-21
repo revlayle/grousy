@@ -315,7 +315,7 @@ public class NesBankTests : TempFolderTest
 
     // Errors the coverage run of R6 found no test for (review code-quality-tests, finding 4).
     [Theory]
-    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area, and the map already declares it as 'a'. Remove the range")]
+    [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "banks": { "a": "$8000..=$BFFF", "b": "$8000..=$BFFF" } } }""", 1, 115, "The board 'uxrom' has one bank area at $8000-$BFFF, and the map already declares it as 'a'. Remove the range")]
     [InlineData("fn main() { }", """{ "cartridge": { "board": "uxrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "banks": { "a": "$8000..=$BFFF" } } }""", 1, 130, "The area 'a' is declared twice. Give each area its own name")]
     [InlineData("fn main() { }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "regions": { "a": "$0300..=$03FF" }, "chr": { "a": "$0000..=$1FFF" } } }""", 1, 127, "The area 'a' is declared twice. Give each area its own name")]
     [InlineData("data one: u8 @ tiles = 1\nvar n: u8\nfn main() { n = len(one) }", """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""", 3, 17, "len() needs an array. Use sizeof() for the size of a type")]

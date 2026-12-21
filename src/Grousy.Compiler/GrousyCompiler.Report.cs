@@ -78,7 +78,7 @@ public static partial class GrousyCompiler
             foreach (var (name, range) in layout.Banks)
             {
                 report.AppendLine($"Bank area {name} {range}:");
-                foreach (var bank in banks.GroupBy(m => m.Bank!.Value).OrderBy(g => g.Key))
+                foreach (var bank in banks.Where(m => m.OverlayArea == name).GroupBy(m => m.Bank!.Value).OrderBy(g => g.Key))
                 {
                     int used = code.Overlays.TryGetValue(bank.First().Unit!, out var placed) ? placed.Sum(s => s.Bytes.Length) : 0;
                     report.AppendLine($"  bank {bank.Key}: {string.Join(", ", bank.Select(m => m.Name))}, {used} of {range.Size} bytes");
