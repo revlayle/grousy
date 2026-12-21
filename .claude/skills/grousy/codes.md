@@ -7,9 +7,11 @@ message has one, follows the problem.
 
 The stage (`"stage"` in `--json`) is the part of a build that finds the message: `syntax` (the text),
 `check` (names, types, calls, `asm` operands), `compile-time` (`const fn`, generators, `assert`), `layout`
-(placing code and variables in memory), `platform` (a rule of the machine or the cartridge board) or
-`write` (a rule of the program file's format). `grousy --check` stops before layout, so it does not
-report messages of `layout` and `write`. `-` is a message with no stage (`null` in `--json`).
+(where things go, in registers and in memory), `platform` (a rule of the machine or the cartridge board
+that the program breaks) or `write` (a rule of the program file's format). Two stages are not about the
+program: `command` (the command line, `grousy run`, `grousy bench`, `grousy platform`, reading and writing
+files) and `project` (`grousy.json`, `platform.json`, label formats, plug-ins). `grousy --check` stops
+before layout, so it does not report messages of `layout` and `write`.
 
 | Code | Stage | Message |
 |---|---|---|
@@ -24,15 +26,15 @@ report messages of `layout` and `write`. `-` is a message with no stage (`null` 
 | E0009 | layout | The {} ({} bytes) must be at the start of the first program area, but it does not fit in {}. Make the first area larger |
 | E0010 | layout | Bank {} of '{}' needs {} bytes, but a bank has {}: {}. Move a module to another bank, or make one smaller |
 | E0011 | layout | '{}' ({}) and '{}' ({}) are placed at overlapping addresses. Move one of them |
-| E0012 | - | p[i] needs the Y register, which '{}' keeps. Remove 'keeps Y' from '{}', or read the pointer outside it |
-| E0013 | - | p[i] needs the Y register, which holds a loop variable. Use 'using X' for that loop |
-| E0014 | - | No free index register: X and Y are both held, by a loop variable or a function's 'keeps'. Remove 'using' from the loop or a register from 'keeps' |
-| E0015 | - | No free index register: X and Y are both used by loop variables. Remove 'using' from one of the loops |
-| E0016 | - | '{}' is an interrupt fn that only the CPU runs, and it saves and restores what it changes, so 'keeps' has no use. Remove 'keeps' |
-| E0017 | - | This calls a routine that can change {}, which '{}' keeps. Remove 'keeps {}' from '{}', or leave out the call |
-| E0018 | - | '{}' can change {}, which '{}' keeps. Write 'keeps {}' on '{}' if it leaves {} alone, or remove 'keeps {}' from '{}' |
-| E0019 | - | This changes {}, which '{}' keeps ('{}'). Change the statement so that it leaves {} alone, or remove 'keeps {}' from '{}' |
-| E0020 | - | An 'indexed match' needs X or Y to index its table, but both hold loop variables here. Use a plain 'match', or free a register |
+| E0012 | layout | p[i] needs the Y register, which '{}' keeps. Remove 'keeps Y' from '{}', or read the pointer outside it |
+| E0013 | layout | p[i] needs the Y register, which holds a loop variable. Use 'using X' for that loop |
+| E0014 | layout | No free index register: X and Y are both held, by a loop variable or a function's 'keeps'. Remove 'using' from the loop or a register from 'keeps' |
+| E0015 | layout | No free index register: X and Y are both used by loop variables. Remove 'using' from one of the loops |
+| E0016 | layout | '{}' is an interrupt fn that only the CPU runs, and it saves and restores what it changes, so 'keeps' has no use. Remove 'keeps' |
+| E0017 | layout | This calls a routine that can change {}, which '{}' keeps. Remove 'keeps {}' from '{}', or leave out the call |
+| E0018 | layout | '{}' can change {}, which '{}' keeps. Write 'keeps {}' on '{}' if it leaves {} alone, or remove 'keeps {}' from '{}' |
+| E0019 | layout | This changes {}, which '{}' keeps ('{}'). Change the statement so that it leaves {} alone, or remove 'keeps {}' from '{}' |
+| E0020 | layout | An 'indexed match' needs X or Y to index its table, but both hold loop variables here. Use a plain 'match', or free a register |
 | E0021 | compile-time | '{}' did not finish after {} steps (called from {}). Check its loops for one that never ends |
 | E0022 | compile-time | This list did not finish after {} steps. Use a shorter range |
 | E0023 | compile-time | A string is not a compile-time value. Use a list of numbers, or read the bytes from data |
@@ -715,8 +717,8 @@ report messages of `layout` and `write`. `-` is a message with no stage (`null` 
 | E0713 | layout | The overlay '{}' needs {} bytes of code, data and variables, plus {} bytes of fixed data, but its area {} has {}. Make the area larger, or split the module |
 | E0714 | layout | The variables need {} bytes, but the RAM for variables, {} ({} bytes), has room for {}. Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp' |
 | E0715 | layout | A program with 'main' starts at ${}, where the {} {} goes, but its first program area begins at ${}. Start the build's first "program" range at ${} |
-| E0716 | - | '{}.setup' promises to keep {}, but the binary's startup code changes it. Remove {} from its 'keeps' list |
-| E0717 | - | '{}' changes {}, which '{}' promises to keep. Change the function so that it leaves {} alone, or remove {} from the routine's 'keeps' list |
+| E0716 | layout | '{}.setup' promises to keep {}, but the binary's startup code changes it. Remove {} from its 'keeps' list |
+| E0717 | layout | '{}' changes {}, which '{}' promises to keep. Change the function so that it leaves {} alone, or remove {} from the routine's 'keeps' list |
 | E0718 | layout | '{}' at {} is outside the {} area {} ({}), where its module is loaded. Fixed data of an overlay module must lie in its own area; Put data for the resident program in the main file or a resident module |
 | E0719 | platform | The {} vector (${}) must be the address of an interrupt fn or an asm fn, which return with rti. Declare it 'interrupt fn {}' |
 | E0720 | platform | '{}' selects banks on the board '{}', but the build names no board. Remove the import, or give the build "cartridge": { "board": "{}", ... } |
@@ -732,178 +734,178 @@ report messages of `layout` and `write`. `-` is a message with no stage (`null` 
 | E0730 | syntax | Expected ',' or ']' after this element, found {}. Write ']' to end the list |
 | E0731 | syntax | '{}' (U+{}) cannot be in a name: names use A-Z, a-z, 0-9 and '_'. Write the name with these |
 | E0732 | check | '{}' is not declared. Add 'import {}' at the top of the file to use the module {} |
-| E0733 | - | grousy run has no model of the {}. Use an emulator to run the program |
-| E0734 | - | {} {} |
-| E0735 | - | '{}' is not an address and a byte. Write them as $DC00=$FF |
-| E0736 | - | '{}': '{}' is not {}. Write $DC00=$FF or 56320=255 |
-| E0737 | - | A binary without main cannot be run on its own. Call it from a program that loads it, and run that program |
-| E0738 | - | '{}' is not a variable or an address. Write one, as in score, main.count, $C000-$C0FF or $C000:16 |
-| E0739 | - | '{}' shows no bytes. Give a byte count of 1 or more |
-| E0740 | - | '{}' ends before it starts. Write the lower address first |
-| E0741 | - | '{}' goes past $FFFF. Give a range that ends at $FFFF or below |
-| E0742 | - | '{}' is tile data in a chr area, at ${} in the PPU's memory, and --dump shows the CPU's memory. Check tile data in an emulator |
-| E0743 | - | '{}' goes past $FFFF ('{}' is at ${}). Give a smaller byte count |
-| E0744 | - | '{}': '{}' is not an address or count. Write $C000 or 49152 |
-| E0745 | - | '{}' is not a variable of the program. Check the spelling: did you mean {}? |
-| E0746 | - | The function '{}' has no code of its own (an inline function is copied into each caller, and a function nothing calls is left out). Measure a function that calls it |
-| E0747 | - | There is no function '{}' in the program. {} |
-| E0748 | - | A binary without main cannot be run on its own. Measure the function in a program that loads and calls it |
-| E0749 | - | --no-warnings and --warnings-as-errors cannot be given together. Remove one of them |
-| E0750 | - | --target is given more than once. Give one target |
-| E0751 | - | No target given. Write {} |
-| E0752 | - | Unknown target '{}'. Use {} |
-| E0753 | - | Unknown option {}. Check the spelling |
-| E0754 | - | {} is a second source file, and {} takes one. Remove it |
-| E0755 | - | {} is an option of {}, not of {}. Remove it |
-| E0756 | - | {} has no value. Give a whole number above 0 after it |
-| E0757 | - | {} has no value. Give its value after it |
-| E0758 | - | {} needs a whole number above 0, found '{}'. Give a number of 1 or more, in digits |
-| E0759 | - | {} needs a whole number from 1 to {}, found '{}'. Give a number in that range, in digits |
-| E0760 | - | Internal error ({}): {}. Report it with the program that caused it |
-| E0761 | - | Cannot read {}: it is a folder. Give a .grousy file |
-| E0762 | - | Cannot read {}: {}. Check the path |
-| E0763 | - | -o {} is a folder. Give a file name in it, as in -o {} |
-| E0764 | - | Cannot write {}: the folder {} does not exist. Create it, or give -o a path in a folder that exists |
-| E0765 | - | {} would overwrite the source file {}. Give -o another name |
-| E0766 | - | Two outputs would be written to {}. Give -o another name |
-| E0767 | - | Cannot write {}: {} |
-| E0768 | - | No source file given. Name a .grousy file |
-| E0769 | - | No variant given. Name .grousy files, or give --code |
-| E0770 | - | {} is empty. Write {} |
-| E0771 | - | {} goes on after its object. Remove what follows the closing '}' |
-| E0772 | - | {} is not valid JSON: {}. Check the JSON at this place: a missing comma, colon, quote or bracket |
-| E0773 | - | The field '{}' is given twice in this object. Remove one of them |
+| E0733 | command | grousy run has no model of the {}. Use an emulator to run the program |
+| E0734 | command | {} {} |
+| E0735 | command | '{}' is not an address and a byte. Write them as $DC00=$FF |
+| E0736 | command | '{}': '{}' is not {}. Write $DC00=$FF or 56320=255 |
+| E0737 | command | A binary without main cannot be run on its own. Call it from a program that loads it, and run that program |
+| E0738 | command | '{}' is not a variable or an address. Write one, as in score, main.count, $C000-$C0FF or $C000:16 |
+| E0739 | command | '{}' shows no bytes. Give a byte count of 1 or more |
+| E0740 | command | '{}' ends before it starts. Write the lower address first |
+| E0741 | command | '{}' goes past $FFFF. Give a range that ends at $FFFF or below |
+| E0742 | command | '{}' is tile data in a chr area, at ${} in the PPU's memory, and --dump shows the CPU's memory. Check tile data in an emulator |
+| E0743 | command | '{}' goes past $FFFF ('{}' is at ${}). Give a smaller byte count |
+| E0744 | command | '{}': '{}' is not an address or count. Write $C000 or 49152 |
+| E0745 | command | '{}' is not a variable of the program. Check the spelling: did you mean {}? |
+| E0746 | command | The function '{}' has no code of its own (an inline function is copied into each caller, and a function nothing calls is left out). Measure a function that calls it |
+| E0747 | command | There is no function '{}' in the program. {} |
+| E0748 | command | A binary without main cannot be run on its own. Measure the function in a program that loads and calls it |
+| E0749 | command | --no-warnings and --warnings-as-errors cannot be given together. Remove one of them |
+| E0750 | command | --target is given more than once. Give one target |
+| E0751 | command | No target given. Write {} |
+| E0752 | command | Unknown target '{}'. Use {} |
+| E0753 | command | Unknown option {}. Check the spelling |
+| E0754 | command | {} is a second source file, and {} takes one. Remove it |
+| E0755 | command | {} is an option of {}, not of {}. Remove it |
+| E0756 | command | {} has no value. Give a whole number above 0 after it |
+| E0757 | command | {} has no value. Give its value after it |
+| E0758 | command | {} needs a whole number above 0, found '{}'. Give a number of 1 or more, in digits |
+| E0759 | command | {} needs a whole number from 1 to {}, found '{}'. Give a number in that range, in digits |
+| E0760 | command | Internal error ({}): {}. Report it with the program that caused it |
+| E0761 | command | Cannot read {}: it is a folder. Give a .grousy file |
+| E0762 | command | Cannot read {}: {}. Check the path |
+| E0763 | command | -o {} is a folder. Give a file name in it, as in -o {} |
+| E0764 | command | Cannot write {}: the folder {} does not exist. Create it, or give -o a path in a folder that exists |
+| E0765 | command | {} would overwrite the source file {}. Give -o another name |
+| E0766 | command | Two outputs would be written to {}. Give -o another name |
+| E0767 | command | Cannot write {}: {} |
+| E0768 | command | No source file given. Name a .grousy file |
+| E0769 | command | No variant given. Name .grousy files, or give --code |
+| E0770 | project | {} is empty. Write {} |
+| E0771 | project | {} goes on after its object. Remove what follows the closing '}' |
+| E0772 | project | {} is not valid JSON: {}. Check the JSON at this place: a missing comma, colon, quote or bracket |
+| E0773 | project | The field '{}' is given twice in this object. Remove one of them |
 | E0774 | syntax | The range is empty. Write first..=last, as in "$C000..=$CFFF" |
 | E0775 | syntax | A memory range includes its last address, so it is written with '..='. Write first..=last |
 | E0776 | syntax | The range goes on after its last address, at {}. Remove what follows the last address |
-| E0777 | - | 'memory' is {}, and it must be an object from each kind of memory to its ranges. Write it as { "program": [ "$0801..=$9FFF" ] } |
-| E0778 | - | '{}' is a kind only a platform's own map has. Use {} |
-| E0779 | - | The memory map has no kind '{}'. Use {} |
-| E0780 | - | '{}' is {}, and it must be an object from each name to its range. Write it as { "name": "$C000..=$CFFF" } |
-| E0781 | - | '{}' is not a name a program can write after '@'. Use letters, digits and '_', starting with a letter or '_' |
-| E0782 | - | '{}' is {}, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ] |
-| E0783 | - | A range is a string, "first..=last", and this is {}. Write it in quotes, as in "$C000..=$CFFF" |
-| E0784 | - | The project file holds {}, and it must hold an object. Write an object with 'builds' |
-| E0785 | - | A project file has no field '{}'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds' |
-| E0786 | - | The project file has no 'builds'. Add 'builds', an object from each build's name to its target and main file |
-| E0787 | - | 'default' names the build '{}', which the project does not have. Use one of: {} |
-| E0788 | - | The '$schema' address does not end in the format's version, as in 'project-{}.json'. Write the address of the project format's schema, which ends in 'project-{}.json' |
-| E0789 | - | The project file is version {} of the format, and this compiler reads version {}. Use a compiler that reads version {}, or write the file in version {} |
-| E0790 | - | 'builds' is {}, and it must be an object from each build's name to the build. Write it as { "c64": { "target": "c64", "main": "main.grousy" } } |
-| E0791 | - | 'builds' is empty. Add a build, as in "c64": { "target": "c64", "main": "main.grousy" } |
-| E0792 | - | '{}' is not a build name. Use letters, digits, '-' and '_' |
-| E0793 | - | The build '{}' is {}, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" } |
-| E0794 | - | Unknown target '{}'. Use {} |
-| E0795 | - | A build has no field '{}'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'startup', 'output', 'warnings' or 'description' |
-| E0796 | - | The build '{}' has no 'target', and the project gives none at the top. Add "target" to the build or to the top of the project: one of {} |
-| E0797 | - | The build '{}' has no 'main', and the project gives none at the top. Add "main" to the build or to the top of the project: the program's main file, relative to the project file |
+| E0777 | project | 'memory' is {}, and it must be an object from each kind of memory to its ranges. Write it as { "program": [ "$0801..=$9FFF" ] } |
+| E0778 | project | '{}' is a kind only a platform's own map has. Use {} |
+| E0779 | project | The memory map has no kind '{}'. Use {} |
+| E0780 | project | '{}' is {}, and it must be an object from each name to its range. Write it as { "name": "$C000..=$CFFF" } |
+| E0781 | project | '{}' is not a name a program can write after '@'. Use letters, digits and '_', starting with a letter or '_' |
+| E0782 | project | '{}' is {}, and it must be a list of ranges. Write it as [ "$C000..=$CFFF" ] |
+| E0783 | project | A range is a string, "first..=last", and this is {}. Write it in quotes, as in "$C000..=$CFFF" |
+| E0784 | project | The project file holds {}, and it must hold an object. Write an object with 'builds' |
+| E0785 | project | A project file has no field '{}'. Use '$schema', 'description', 'default', 'platforms', 'target', 'main', 'variants', 'output', 'warnings' or 'builds' |
+| E0786 | project | The project file has no 'builds'. Add 'builds', an object from each build's name to its target and main file |
+| E0787 | project | 'default' names the build '{}', which the project does not have. Use one of: {} |
+| E0788 | project | The '$schema' address does not end in the format's version, as in 'project-{}.json'. Write the address of the project format's schema, which ends in 'project-{}.json' |
+| E0789 | project | The project file is version {} of the format, and this compiler reads version {}. Use a compiler that reads version {}, or write the file in version {} |
+| E0790 | project | 'builds' is {}, and it must be an object from each build's name to the build. Write it as { "c64": { "target": "c64", "main": "main.grousy" } } |
+| E0791 | project | 'builds' is empty. Add a build, as in "c64": { "target": "c64", "main": "main.grousy" } |
+| E0792 | project | '{}' is not a build name. Use letters, digits, '-' and '_' |
+| E0793 | project | The build '{}' is {}, and it must be an object. Write it as { "target": "c64", "main": "main.grousy" } |
+| E0794 | project | Unknown target '{}'. Use {} |
+| E0795 | project | A build has no field '{}'. Use 'target', 'main', 'variants', 'memory', 'cartridge', 'startup', 'output', 'warnings' or 'description' |
+| E0796 | project | The build '{}' has no 'target', and the project gives none at the top. Add "target" to the build or to the top of the project: one of {} |
+| E0797 | project | The build '{}' has no 'main', and the project gives none at the top. Add "main" to the build or to the top of the project: the program's main file, relative to the project file |
 | E0798 | platform | A {} program is a cartridge image, so the build names its board. Add {} ({}) |
-| E0799 | - | The main file '{}' does not exist ({}). Give the main file's path relative to the project file's folder |
+| E0799 | project | The main file '{}' does not exist ({}). Give the main file's path relative to the project file's folder |
 | E0800 | platform | The {} has no variant '{}'. Use one of: {} |
-| E0801 | - | 'output' is the name of the build's files, without a folder or an extension, and '{}' is not. Write a name such as "game_cart" |
-| E0802 | - | 'cartridge' is {}, and it must be an object. Write it as { "board": "uxrom", "options": [ "vertical" ] } |
-| E0803 | - | 'options' is {}, and it must be a list of the board's options. Write it as [ "vertical" ] |
-| E0804 | - | 'cartridge' has no field '{}'. Use 'board' or 'options' |
-| E0805 | - | 'cartridge' has no 'board'. Add "board": the name of the cartridge's board |
-| E0806 | - | 'warnings' is '{}'. Use "report", "off" or "errors" |
-| E0807 | - | '{}' is one line, and this one has a line break. Write it on one line |
-| E0808 | - | {} is {}, and it must be a string. Write it in quotes |
-| E0811 | - | -o names one program's file, and a project names its builds' files. Give the build an "output" in the project file |
-| E0813 | - | The project has no build '{}'. Use one of: {} |
-| E0814 | - | The project has no build{} for the {}. Use one of: {} |
-| E0815 | - | grousy run builds one program, and more than one build is named. Name one build after the project file |
-| E0816 | - | The project has {} builds and no 'default'. Name one after the project file: {} |
-| E0817 | - | {} is the main file of {} in {}, and none is for the {}. Use one of: {}, or add a build for the {} |
-| E0818 | - | {} is the main file of {} builds in {}: {}. Name one: grousy {} <build> |
-| E0819 | - | The build is {}, and it must be an object. Write it as { "memory": { ... } } |
-| E0820 | - | A build given with its source has no field '{}'. Use 'memory', 'cartridge' or 'startup' |
+| E0801 | project | 'output' is the name of the build's files, without a folder or an extension, and '{}' is not. Write a name such as "game_cart" |
+| E0802 | project | 'cartridge' is {}, and it must be an object. Write it as { "board": "uxrom", "options": [ "vertical" ] } |
+| E0803 | project | 'options' is {}, and it must be a list of the board's options. Write it as [ "vertical" ] |
+| E0804 | project | 'cartridge' has no field '{}'. Use 'board' or 'options' |
+| E0805 | project | 'cartridge' has no 'board'. Add "board": the name of the cartridge's board |
+| E0806 | project | 'warnings' is '{}'. Use "report", "off" or "errors" |
+| E0807 | project | '{}' is one line, and this one has a line break. Write it on one line |
+| E0808 | project | {} is {}, and it must be a string. Write it in quotes |
+| E0811 | command | -o names one program's file, and a project names its builds' files. Give the build an "output" in the project file |
+| E0813 | command | The project has no build '{}'. Use one of: {} |
+| E0814 | command | The project has no build{} for the {}. Use one of: {} |
+| E0815 | command | grousy run builds one program, and more than one build is named. Name one build after the project file |
+| E0816 | command | The project has {} builds and no 'default'. Name one after the project file: {} |
+| E0817 | command | {} is the main file of {} in {}, and none is for the {}. Use one of: {}, or add a build for the {} |
+| E0818 | command | {} is the main file of {} builds in {}: {}. Name one: grousy {} <build> |
+| E0819 | project | The build is {}, and it must be an object. Write it as { "memory": { ... } } |
+| E0820 | project | A build given with its source has no field '{}'. Use 'memory', 'cartridge' or 'startup' |
 | E0821 | syntax | The memory map is given in the project file now, not in a memory block. {} |
 | E0822 | syntax | The target is given in the project file now, not with 'default target'. {} |
-| E0823 | - | {} has a comma after its last field or item, and JSON allows none there. Remove the comma |
-| E0824 | - | The builds '{}' and '{}' would write the same interface module, {}.grousy, next to their main file {}. Give the binary a main file for each target |
-| E0825 | - | The builds '{}' and '{}' differ only in case, and would share one folder on Windows and macOS. Rename one of them |
-| E0826 | - | platform.json holds {}, and it must hold an object. Write an object with the platform's fields |
-| E0827 | - | platform.json has no field '{}'. Use {} |
-| E0828 | - | platform.json has no '{}'. Add "{}", which every platform gives |
-| E0829 | - | '{}' is {}, and it must be true or false. Write true or false |
-| E0830 | - | '{}' is an address, a string of one number from 0 to $FFFF, and this is {}. Write it as "$0801" or "2049" |
-| E0831 | - | A range in platform.json is a string of two addresses, "first..=last", and this is {}. Write it as "$C000..=$CFFF" or "49152..=53247" |
-| E0832 | - | Unknown {} '{}'. Use {} |
-| E0833 | - | '{}' is not a platform name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
-| E0834 | - | A platform's map has no kind '{}'. Use {} |
-| E0835 | - | '$schema' names {}, and this compiler reads version {}. Write "https://grousy.dev/schema/platform-{}.json" |
-| E0837 | - | A byte is a string of one number from 0 to 255, and this is {}. Write it as "$0B", "11" or "0b1011" |
-| E0838 | - | The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables. Add "program": [ "first..=last" ], from the load address |
-| E0839 | - | The header has no field '{}'. Use 'name' or 'bytes' |
-| E0840 | - | '{}' has no field '{}'. Use 'writer' or 'extension' |
-| E0841 | - | '{}' has no field '{}'. Use {} |
-| E0842 | - | '{}' names its writer and its extension. Write "{}": { "writer": "prg", "extension": ".prg" } |
-| E0843 | - | The platform is named '{}', and its package's folder '{}'. Write "name": "{}", or rename the folder |
-| E0844 | - | 'program' is one range that starts at the load address, ${}. Write "program": [ "${}..=last" ] |
-| E0845 | - | The range "{}" ends before it starts. Write the lower address first |
-| E0846 | - | '{}' is {}, and it must be {}. Write {} there |
-| E0847 | - | A label format holds {}, and it must hold an object. Write an object with 'extension' and 'line' |
-| E0848 | - | A label format has no field '{}'. Use 'extension', 'files', 'header', 'line', 'places' or 'replace' |
-| E0849 | - | '{}' is {}, and it must be {}. Write {} there |
-| E0850 | - | A label format gives its 'line', and its 'extension' or its 'files'. Add "extension": ".lbl" and "line": "{addr:X4} {name}" |
-| E0851 | - | '{}' has {}, which is not one of its fields. Use {}, with :X4 or :x4 for hex digits |
-| E0852 | - | 'platforms' is {}, and it must be a list of package folders. Write it as [ "vendor/f256" ] |
-| E0853 | - | The package folder '{}' has no platform.json ({}). Give the package's folder, relative to the project file's |
-| E0854 | - | The package in '{}' is named '{}', a platform that ships with Grousy. Rename the package, and give its platform.json "name" the folder's new name |
-| E0855 | - | grousy platform takes 'list', 'install <folder or .zip>', 'uninstall <name>' or 'verify [name]'. Write grousy platform list to see the installed platforms |
-| E0856 | - | '{}' holds no platform.json. Name a platform package: a folder or a .zip with platform.json |
-| E0857 | - | '{}' is a platform that ships with Grousy. Rename the package: a changed copy of a built-in platform is a package of its own name |
-| E0858 | - | The package {} has errors in its modules, so it was not installed. Change the modules so that they check, then install the package again |
-| E0859 | - | '{}' ships with Grousy, and cannot be uninstalled. Remove only packages that grousy platform list shows as installed |
-| E0860 | - | No platform '{}' is installed. Write grousy platform list to see the installed platforms |
-| E0861 | - | The {} has no label format '{}'. Use {} |
-| E0862 | - | A list of bytes in '{}' goes at an address, and "{}" is a range. Write "${}" for the list, or one byte for the range |
-| E0863 | - | A place in '{}' is an address or a range, and this is "{}". Write it as "$0400" or "$0400..=$07E7" |
-| E0865 | - | The characters from screen code {} go past $FF: {} from ${}. Remove the last {} |
-| E0866 | - | 'run.screen' gives the screen's address (or a pointer to it), its columns and its rows. Add "address", "columns" and "rows" |
-| E0867 | - | 'run.screen.rowAddresses' has {} addresses, and the screen {} rows. Write an address for each row |
-| E0868 | - | '{}' is a whole number from {} to {}, and this is {}. Write a number from {} to {} |
-| E0869 | - | 'run.console' prints to the text screen, and 'run' has no 'screen'. Add "screen" to 'run' |
-| E0870 | - | 'run.console' gives code ${} twice. Remove one of them |
-| E0871 | - | 'run.console.window' gives its right edge twice, as 'right' and as 'width'. Remove one of them |
-| E0872 | - | 'run.console' gives the cursor's bytes and the blank screen code. Add "cursor" and "blank" |
-| E0873 | - | The screen codes for "{}" go past $FF: {} from ${}. Write a lower first screen code, or a shorter range |
-| E0874 | - | '{}' needs '{}'. Add "{}" |
-| E0875 | - | The routine '{}' at ${} prints to the text console, and 'run' has no 'console'. Add "console" to 'run' |
-| E0876 | - | {} Replace the plug-in with one built for this compiler that uses only {} |
-| E0877 | - | Unknown {} '{}'. Use {} |
-| E0878 | - | Unknown {}.routine '{}'. Use {} |
-| E0879 | - | 'plugin' names a DLL in the package's folder, and '{}' is not a DLL's file name. Write the file's name alone, such as "vic20.dll" |
-| E0881 | - | Unknown {} '{}'. Remove 'run.devices', or name the plug-in that provides it in 'plugin' |
-| E0882 | - | '{}' is not a board name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
-| E0883 | - | The board '{}' has no 'rom': the compiler has nowhere to put the program. Add "rom": [ "first..=last" ], the ROM the program fills |
-| E0884 | - | '{}' has no field '{}'. Use {} |
-| E0885 | - | '{}.banks' gives the bank window and the most banks an image may have. Add "area" and "max" |
-| E0886 | - | '{}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'. Remove "eachBank", or add "banks" |
-| E0887 | - | The board has two options named '{}', and a build names an option alone. Rename one of them |
-| E0888 | - | '{}.required' names the group '{}', which the board's options do not have. Remove it, or add the group to "options" |
-| E0889 | - | '{}.file' names a writer and its extension together, or neither for the platform's. Add the one that is missing |
-| E0890 | - | A build's map has no kind '{}'. Use {} |
-| E0891 | - | A fix is a sentence that starts with a verb such as Use, Remove or Write, and "{}" does not. Start the fix with one of the verbs of the guide's chapter on platform packages |
-| E0892 | - | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
+| E0823 | project | {} has a comma after its last field or item, and JSON allows none there. Remove the comma |
+| E0824 | command | The builds '{}' and '{}' would write the same interface module, {}.grousy, next to their main file {}. Give the binary a main file for each target |
+| E0825 | project | The builds '{}' and '{}' differ only in case, and would share one folder on Windows and macOS. Rename one of them |
+| E0826 | project | platform.json holds {}, and it must hold an object. Write an object with the platform's fields |
+| E0827 | project | platform.json has no field '{}'. Use {} |
+| E0828 | project | platform.json has no '{}'. Add "{}", which every platform gives |
+| E0829 | project | '{}' is {}, and it must be true or false. Write true or false |
+| E0830 | project | '{}' is an address, a string of one number from 0 to $FFFF, and this is {}. Write it as "$0801" or "2049" |
+| E0831 | project | A range in platform.json is a string of two addresses, "first..=last", and this is {}. Write it as "$C000..=$CFFF" or "49152..=53247" |
+| E0832 | project | Unknown {} '{}'. Use {} |
+| E0833 | project | '{}' is not a platform name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
+| E0834 | project | A platform's map has no kind '{}'. Use {} |
+| E0835 | project | '$schema' names {}, and this compiler reads version {}. Write "https://grousy.dev/schema/platform-{}.json" |
+| E0837 | project | A byte is a string of one number from 0 to 255, and this is {}. Write it as "$0B", "11" or "0b1011" |
+| E0838 | project | The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables. Add "program": [ "first..=last" ], from the load address |
+| E0839 | project | The header has no field '{}'. Use 'name' or 'bytes' |
+| E0840 | project | '{}' has no field '{}'. Use 'writer' or 'extension' |
+| E0841 | project | '{}' has no field '{}'. Use {} |
+| E0842 | project | '{}' names its writer and its extension. Write "{}": { "writer": "prg", "extension": ".prg" } |
+| E0843 | project | The platform is named '{}', and its package's folder '{}'. Write "name": "{}", or rename the folder |
+| E0844 | project | 'program' is one range that starts at the load address, ${}. Write "program": [ "${}..=last" ] |
+| E0845 | project | The range "{}" ends before it starts. Write the lower address first |
+| E0846 | project | '{}' is {}, and it must be {}. Write {} there |
+| E0847 | project | A label format holds {}, and it must hold an object. Write an object with 'extension' and 'line' |
+| E0848 | project | A label format has no field '{}'. Use 'extension', 'files', 'header', 'line', 'places' or 'replace' |
+| E0849 | project | '{}' is {}, and it must be {}. Write {} there |
+| E0850 | project | A label format gives its 'line', and its 'extension' or its 'files'. Add "extension": ".lbl" and "line": "{addr:X4} {name}" |
+| E0851 | project | '{}' has {}, which is not one of its fields. Use {}, with :X4 or :x4 for hex digits |
+| E0852 | project | 'platforms' is {}, and it must be a list of package folders. Write it as [ "vendor/f256" ] |
+| E0853 | project | The package folder '{}' has no platform.json ({}). Give the package's folder, relative to the project file's |
+| E0854 | project | The package in '{}' is named '{}', a platform that ships with Grousy. Rename the package, and give its platform.json "name" the folder's new name |
+| E0855 | command | grousy platform takes 'list', 'install <folder or .zip>', 'uninstall <name>' or 'verify [name]'. Write grousy platform list to see the installed platforms |
+| E0856 | command | '{}' holds no platform.json. Name a platform package: a folder or a .zip with platform.json |
+| E0857 | command | '{}' is a platform that ships with Grousy. Rename the package: a changed copy of a built-in platform is a package of its own name |
+| E0858 | command | The package {} has errors in its modules, so it was not installed. Change the modules so that they check, then install the package again |
+| E0859 | command | '{}' ships with Grousy, and cannot be uninstalled. Remove only packages that grousy platform list shows as installed |
+| E0860 | command | No platform '{}' is installed. Write grousy platform list to see the installed platforms |
+| E0861 | command | The {} has no label format '{}'. Use {} |
+| E0862 | project | A list of bytes in '{}' goes at an address, and "{}" is a range. Write "${}" for the list, or one byte for the range |
+| E0863 | project | A place in '{}' is an address or a range, and this is "{}". Write it as "$0400" or "$0400..=$07E7" |
+| E0865 | project | The characters from screen code {} go past $FF: {} from ${}. Remove the last {} |
+| E0866 | project | 'run.screen' gives the screen's address (or a pointer to it), its columns and its rows. Add "address", "columns" and "rows" |
+| E0867 | project | 'run.screen.rowAddresses' has {} addresses, and the screen {} rows. Write an address for each row |
+| E0868 | project | '{}' is a whole number from {} to {}, and this is {}. Write a number from {} to {} |
+| E0869 | project | 'run.console' prints to the text screen, and 'run' has no 'screen'. Add "screen" to 'run' |
+| E0870 | project | 'run.console' gives code ${} twice. Remove one of them |
+| E0871 | project | 'run.console.window' gives its right edge twice, as 'right' and as 'width'. Remove one of them |
+| E0872 | project | 'run.console' gives the cursor's bytes and the blank screen code. Add "cursor" and "blank" |
+| E0873 | project | The screen codes for "{}" go past $FF: {} from ${}. Write a lower first screen code, or a shorter range |
+| E0874 | project | '{}' needs '{}'. Add "{}" |
+| E0875 | project | The routine '{}' at ${} prints to the text console, and 'run' has no 'console'. Add "console" to 'run' |
+| E0876 | project | {} Replace the plug-in with one built for this compiler that uses only {} |
+| E0877 | project | Unknown {} '{}'. Use {} |
+| E0878 | project | Unknown {}.routine '{}'. Use {} |
+| E0879 | project | 'plugin' names a DLL in the package's folder, and '{}' is not a DLL's file name. Write the file's name alone, such as "vic20.dll" |
+| E0881 | project | Unknown {} '{}'. Remove 'run.devices', or name the plug-in that provides it in 'plugin' |
+| E0882 | project | '{}' is not a board name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
+| E0883 | project | The board '{}' has no 'rom': the compiler has nowhere to put the program. Add "rom": [ "first..=last" ], the ROM the program fills |
+| E0884 | project | '{}' has no field '{}'. Use {} |
+| E0885 | project | '{}.banks' gives the bank window and the most banks an image may have. Add "area" and "max" |
+| E0886 | project | '{}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'. Remove "eachBank", or add "banks" |
+| E0887 | project | The board has two options named '{}', and a build names an option alone. Rename one of them |
+| E0888 | project | '{}.required' names the group '{}', which the board's options do not have. Remove it, or add the group to "options" |
+| E0889 | project | '{}.file' names a writer and its extension together, or neither for the platform's. Add the one that is missing |
+| E0890 | project | A build's map has no kind '{}'. Use {} |
+| E0891 | project | A fix is a sentence that starts with a verb such as Use, Remove or Write, and "{}" does not. Start the fix with one of the verbs of the guide's chapter on platform packages |
+| E0892 | project | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
 | E0893 | platform | The board '{}' {}. {} |
-| E0894 | - | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
-| E0895 | - | A variant cannot change '{}'. Use 'title', 'base', 'parameters' or a field of the description but {} |
-| E0896 | - | '{}' is the group '{}''s first variant, the default variant, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first |
-| E0897 | - | The variants '{}' and '{}' both change '{}', and a build may choose both, from the groups '{}' and '{}'. Move the field into one group, or make the two variants change different fields |
-| E0898 | - | The package has no module '{}' ({}){}. Use a module of the package, a .grousy file beside platform.json{} |
-| E0899 | - | The module '{}' has no parameter '{}'. Declare it in the module's header, 'module {}({}: u8 = ...)' |
-| E0900 | - | '{}' is {}, and a module parameter's value is a whole number or true or false. Write a number such as 65, or true or false |
+| E0894 | project | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
+| E0895 | project | A variant cannot change '{}'. Use 'title', 'base', 'parameters' or a field of the description but {} |
+| E0896 | project | '{}' is the group '{}''s first variant, the default variant, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first |
+| E0897 | project | The variants '{}' and '{}' both change '{}', and a build may choose both, from the groups '{}' and '{}'. Move the field into one group, or make the two variants change different fields |
+| E0898 | project | The package has no module '{}' ({}){}. Use a module of the package, a .grousy file beside platform.json{} |
+| E0899 | project | The module '{}' has no parameter '{}'. Declare it in the module's header, 'module {}({}: u8 = ...)' |
+| E0900 | project | '{}' is {}, and a module parameter's value is a whole number or true or false. Write a number such as 65, or true or false |
 | E0901 | check | '{}.{}' is set by the build's variant '{}', so an import cannot set it. Remove the argument, or name another variant in the build's "variants" |
 | E0902 | platform | The variants '{}' and '{}' are both of the group '{}', and a build names one variant of each group. Remove '{}' or '{}' |
-| E0903 | - | Two variants are named '{}', and a build names a variant alone. Rename one of them |
-| E0904 | - | 'variants' is {}, and it must be a list of the target's variants. Write it as [ "8k", "ntsc" ] |
+| E0903 | project | Two variants are named '{}', and a build names a variant alone. Rename one of them |
+| E0904 | project | 'variants' is {}, and it must be a list of the target's variants. Write it as [ "8k", "ntsc" ] |
 | E0905 | platform | The {} has no variants, so a build names none. Remove "variants" |
-| E0906 | - | The package '{}' extends itself. Remove "extends", or name the platform whose library this package adds to |
-| E0907 | - | The package {} extends '{}', which is not installed. Install {} first, then {} |
-| E0908 | - | The package {} extends '{}', which leads back to {} through the packages it extends. Remove "extends" from one of them |
-| E0909 | - | The installed package {} extends '{}', so {} stays installed while {} is. Remove {} first, with grousy platform uninstall {} |
-| E0910 | - | The package {} extends '{}', which is neither installed nor one of the project's packages. Install {}, or add its folder to "platforms" |
+| E0906 | project | The package '{}' extends itself. Remove "extends", or name the platform whose library this package adds to |
+| E0907 | project | The package {} extends '{}', which is not installed. Install {} first, then {} |
+| E0908 | project | The package {} extends '{}', which leads back to {} through the packages it extends. Remove "extends" from one of them |
+| E0909 | command | The installed package {} extends '{}', so {} stays installed while {} is. Remove {} first, with grousy platform uninstall {} |
+| E0910 | project | The package {} extends '{}', which is neither installed nor one of the project's packages. Install {}, or add its folder to "platforms" |
 | E0911 | platform | The startup file {} has no 'asm fn reset()' with no parameters: the compiler places it first, where the machine starts. Write asm fn reset() { ... jmp build.setup } |
 | E0912 | check | 'build.{}' is a name the layout decides, which only a startup file and a per-bank file may use. Use it in the build's startup file, or name something of the program |
 | E0913 | check | 'build.{}' is not a build name: they are {}. Use one of them |
@@ -911,34 +913,34 @@ report messages of `layout` and `write`. `-` is a message with no stage (`null` 
 | E0915 | check | A per-bank file is copied to the end of every bank, so it names only its own functions and labels, and '{}' is not the file's. Use build.start, or a function of this file |
 | E0916 | layout | 'build.move_areas' has no value: a {} build moves no areas into place. Remove the call |
 | E0917 | platform | The board '{}' points the interrupt vectors the program does not set to '{}', and the startup file has no function '{}'. Write asm fn {}() { rti } in the startup file |
-| E0918 | - | The startup file '{}' does not exist ({}). Give the startup file's path relative to the project file's folder |
-| E0919 | - | '{}' names a source file in the package's folder, and '{}' is not a .grousy file's name. Write the file's name alone, such as "startup.grousy" |
-| E0920 | - | '{}.vectors' names the function a vector the program does not set points to. Add "default": "rti", a function of the startup file |
+| E0918 | project | The startup file '{}' does not exist ({}). Give the startup file's path relative to the project file's folder |
+| E0919 | project | '{}' names a source file in the package's folder, and '{}' is not a .grousy file's name. Write the file's name alone, such as "startup.grousy" |
+| E0920 | project | '{}.vectors' names the function a vector the program does not set points to. Add "default": "rti", a function of the startup file |
 | E0922 | check | The build's {} file {} does not exist. Write the file, or correct the name that gives it |
-| E0923 | - | platform.json has no 'file' and no 'boards', so a program has no file to be written to. Add "file", the program file's writer and extension, or boards that name theirs |
-| E0924 | - | The board '{}' names no writer, and the platform has no 'file' of its own. Add "file": { "writer": ..., "extension": ... } to the board '{}' |
+| E0923 | project | platform.json has no 'file' and no 'boards', so a program has no file to be written to. Add "file", the program file's writer and extension, or boards that name theirs |
+| E0924 | project | The board '{}' names no writer, and the platform has no 'file' of its own. Add "file": { "writer": ..., "extension": ... } to the board '{}' |
 | E0925 | platform | The board '{}' requires the {} vector (${}), and no data sets it. Write data {}_vector: u16 @ ${} = addr({}), with your function |
-| E0926 | - | '{}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives. Write { "write": "first..=last", "mask": "$0F" } or { "access": "first..=last" } |
-| E0927 | - | '{}.run' selects banks, and the board has no 'banks' to show them in. Add "banks", or remove "run" |
-| E0928 | - | Unknown bank model '{}' in '{}'. Use a data form, { "write": ..., "mask": ... } or { "access": ... }, or name the plug-in that provides the model in 'plugin' |
+| E0926 | project | '{}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives. Write { "write": "first..=last", "mask": "$0F" } or { "access": "first..=last" } |
+| E0927 | project | '{}.run' selects banks, and the board has no 'banks' to show them in. Add "banks", or remove "run" |
+| E0928 | project | Unknown bank model '{}' in '{}'. Use a data form, { "write": ..., "mask": ... } or { "access": ... }, or name the plug-in that provides the model in 'plugin' |
 | E0929 | check | Bank {} of '{}' ({}) and bank {} of '{}' ({}) are the same part of the board's ROM: a bank starts at its number times its window's size. Use another bank for one of them |
-| E0930 | - | Two bank windows of '{}.banks' overlap: {} and {}. Give each window its own addresses |
-| E0931 | - | '{}.eachBank' gives bytes at the end of every bank, and the board has {} bank windows: which of their banks the CPU could start in is not known. Remove "eachBank", or use one window |
-| E0932 | - | '{}' is not a vector of the CPU. Use {} |
-| E0933 | - | '{}.banks' lists no bank window. Add { "area": "first..=last", "max": 16 }, or remove "banks" |
-| E0934 | - | '{}.rom' lists no range: the compiler has nowhere to put the program. Add "first..=last", the ROM the program fills |
+| E0930 | project | Two bank windows of '{}.banks' overlap: {} and {}. Give each window its own addresses |
+| E0931 | project | '{}.eachBank' gives bytes at the end of every bank, and the board has {} bank windows: which of their banks the CPU could start in is not known. Remove "eachBank", or use one window |
+| E0932 | project | '{}' is not a vector of the CPU. Use {} |
+| E0933 | project | '{}.banks' lists no bank window. Add { "area": "first..=last", "max": 16 }, or remove "banks" |
+| E0934 | project | '{}.rom' lists no range: the compiler has nowhere to put the program. Add "first..=last", the ROM the program fills |
 | E0935 | layout | '{}' at {} is in the bank window {}, and its module is in the board's fixed ROM. Place it in {}, or put its module in a bank with 'import m @ area[n]' |
-| E0936 | - | '{}' is not a .zip file, or it is damaged. Name a platform package: a folder or a .zip with platform.json |
-| E0937 | - | Cannot install '{}': {}. Check the path, and that no other program has the package's files open |
-| E0938 | - | {} is the main file of {} builds for the {} in {}: {}. Write the variant in a file that is the main file of one build, or of none |
-| E0939 | - | Cannot uninstall '{}': {}. Check that no other program has the package's files open |
+| E0936 | command | '{}' is not a .zip file, or it is damaged. Name a platform package: a folder or a .zip with platform.json |
+| E0937 | command | Cannot install '{}': {}. Check the path, and that no other program has the package's files open |
+| E0938 | command | {} is the main file of {} builds for the {} in {}: {}. Write the variant in a file that is the main file of one build, or of none |
+| E0939 | command | Cannot uninstall '{}': {}. Check that no other program has the package's files open |
 | E0940 | check | The build's {} '{}' sets '{}' to {}, which its type {} cannot hold. Declare it as '{}: {}' |
-| E0941 | - | The variant '{}' has the base '{}', and the group '{}' has no variant '{}'. Use one of: {} |
-| E0942 | - | The variant '{}' of the group '{}' has the base '{}', a variant of the group '{}'. Name a variant of the group '{}', or remove "base" |
-| E0943 | - | The variant '{}' has itself as its base. Name another variant of the group, or remove "base" |
-| E0944 | - | '{}' ships with Grousy, and verify checks installed packages. Name a package that grousy platform list shows as installed |
-| E0945 | - | The variant '{}' has no title. Give it a "title" that says what it is, such as "8 KB expansion"; a base's is not taken |
-| E0946 | - | The parameter '{}' of the module '{}' is {} ({}), and {} does not fit. Write a value that fits, or give the parameter another type in the module's header |
+| E0941 | project | The variant '{}' has the base '{}', and the group '{}' has no variant '{}'. Use one of: {} |
+| E0942 | project | The variant '{}' of the group '{}' has the base '{}', a variant of the group '{}'. Name a variant of the group '{}', or remove "base" |
+| E0943 | project | The variant '{}' has itself as its base. Name another variant of the group, or remove "base" |
+| E0944 | command | '{}' ships with Grousy, and verify checks installed packages. Name a package that grousy platform list shows as installed |
+| E0945 | project | The variant '{}' has no title. Give it a "title" that says what it is, such as "8 KB expansion"; a base's is not taken |
+| E0946 | project | The parameter '{}' of the module '{}' is {} ({}), and {} does not fit. Write a value that fits, or give the parameter another type in the module's header |
 | E0947 | syntax | '.{}' places bytes, so it is not a label name. Use another name |
 | E0948 | syntax | '{}' needs a value. Write one or more after it, separated by commas: {} 1, 2 |
 | E0949 | syntax | A bytes line takes its values without '#'. Remove '#' |

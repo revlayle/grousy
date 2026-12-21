@@ -39,21 +39,6 @@ public class FixSentenceTests
         ["E0768"] = "no source file given: to grousy and to grousy run",
     };
 
-    /// <summary>Messages that fit none of the stages, which wait for question 252 (docs/status.md), and why.</summary>
-    private static readonly (string Codes, string Why)[] NoStage =
-    [
-        ("E0012-0020 E0716-0717",
-            "code generation: a free index register, and what a function keeps"),
-        ("E0733-0769 E0811 E0813-0818 E0824 E0855-0861 E0909 E0936-0939 E0944",
-            "the command line, grousy run, grousy bench, grousy platform, reading and writing files"),
-        ("""
-            E0770-0773 E0777-0797 E0799 E0801-0808 E0819-0820 E0823 E0825-0835 E0837-0854 E0862-0863 E0865-0879
-            E0881-0892 E0894-0900 E0903-0904 E0906-0908 E0910 E0918-0920 E0923-0924 E0926-0928 E0930-0934 E0941-0943
-            E0945-0946
-            """,
-            "grousy.json, platform.json, label formats and plug-ins: files that describe a build or a machine"),
-    ];
-
     [Fact]
     public void Every_message_has_a_fix_that_starts_with_a_fix_verb_or_is_listed()
     {
@@ -115,21 +100,20 @@ public class FixSentenceTests
     }
 
     /// <summary>
-    /// Every message has a stage (spec 13; decision 2026-12-20), but those <see cref="NoStage"/> lists; and the table of
-    /// stages has no code the compiler does not use.
+    /// Every message has a stage (spec 13; decisions 2026-12-20 and 2026-12-21, question 252), and the table of stages has
+    /// no code the compiler does not use.
     /// </summary>
     [Fact]
     public void Every_message_has_a_stage()
     {
         var messages = Messages().ToList();
-        var waiting = NoStage.SelectMany(n => MessageStages.Expand(n.Codes)).ToHashSet();
-        var wrong = messages.Where(m => MessageStages.Of(m.Code) is null && !waiting.Contains(m.Code))
+        var staged = MessageStages.Codes.ToHashSet();
+        var wrong = messages.Where(m => !staged.Contains(m.Code))
             .Select(m => $"{m.Place}: {m.Code} has no stage: {m.Problems[0]}").ToList();
         Assert.True(wrong.Count == 0, $"{wrong.Count} messages have no stage (add their codes in MessageStages.cs):\n" + string.Join("\n", wrong));
         var codes = messages.Select(m => m.Code).ToHashSet();
-        Assert.Equal([], MessageStages.Codes.Concat(waiting).Except(codes));
-        Assert.Equal([], MessageStages.Codes.Intersect(waiting));
-        Assert.Equal(["syntax", "check", "compile-time", "layout", "platform", "write"], MessageStages.All);
+        Assert.Equal([], staged.Except(codes));
+        Assert.Equal(["syntax", "check", "compile-time", "layout", "platform", "write", "command", "project"], MessageStages.All);
     }
 
     /// <summary>
@@ -149,9 +133,11 @@ public class FixSentenceTests
 
             The stage (`"stage"` in `--json`) is the part of a build that finds the message: `syntax` (the text),
             `check` (names, types, calls, `asm` operands), `compile-time` (`const fn`, generators, `assert`), `layout`
-            (placing code and variables in memory), `platform` (a rule of the machine or the cartridge board) or
-            `write` (a rule of the program file's format). `grousy --check` stops before layout, so it does not
-            report messages of `layout` and `write`. `-` is a message with no stage (`null` in `--json`).
+            (where things go, in registers and in memory), `platform` (a rule of the machine or the cartridge board
+            that the program breaks) or `write` (a rule of the program file's format). Two stages are not about the
+            program: `command` (the command line, `grousy run`, `grousy bench`, `grousy platform`, reading and writing
+            files) and `project` (`grousy.json`, `platform.json`, label formats, plug-ins). `grousy --check` stops
+            before layout, so it does not report messages of `layout` and `write`.
 
             | Code | Stage | Message |
             |---|---|---|
@@ -161,7 +147,7 @@ public class FixSentenceTests
         {
             var first = m.First();
             string fix = first.Fixes is { Count: > 0 } f ? " " + f[0] : "";
-            text.Append($"| {m.Key} | {MessageStages.Of(m.Key) ?? "-"} | {(first.Problems[0] + fix).Replace("|", "\\|").Replace("\n", " ")} |\n");
+            text.Append($"| {m.Key} | {MessageStages.Of(m.Key)} | {(first.Problems[0] + fix).Replace("|", "\\|").Replace("\n", " ")} |\n");
         }
         string path = Path.Combine(CompilerSource(), "..", "..", ".claude", "skills", "grousy", "codes.md");
         if (Environment.GetEnvironmentVariable("GROUSY_UPDATE_SKILL") == "1") File.WriteAllText(path, text.ToString());

@@ -5,17 +5,20 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **Message stages** (roadmap; decision 2026-12-20, "message stages"; spec 13 "Messages in parts").
-- **Branch:** `message-stages`, from `main` at `165ad591`. Built for every message that fits a stage; **waits for question 252 (Blocking)**: 195 of the 949 codes fit none of the six stages, and the roadmap says to ask rather than add one.
+- **Branch:** `message-stages`, from `main` at `165ad591`, with `main` at `9c524d72` merged in (question 252, settled 2026-12-21). Every item is done; **ready for review**.
 - **Done:**
-  1. **The stages** (`Syntax/MessageStages.cs`): a table from each stage to its codes, read by `Message.Stage` and `Diagnostic.Stage`. A code names one kind of message, so the stage is not repeated at the 950 places that make one. 754 codes have a stage: 112 `syntax`, 432 `check`, 140 `compile-time`, 36 `layout`, 31 `platform`, 3 `write`.
-  2. **`"stage"` in `--json`**, the last field, after `"code"`; `null` for a message with none. The text output and the language server are unchanged.
-  3. **`codes.md`** has the column (`-` for none) and says what each stage means; `SKILL.md` names the field, and its `--json` example is rewritten.
-- **Tests first, seen failing** with an empty table: `FixSentenceTests.Every_message_has_a_stage` (755 messages with no stage, besides the 195 codes that wait: `Allocator.cs:130` E0001, `:134` E0002, `:170` E0003, ...), and the eight cases of `DiagnosticTests.The_json_gives_the_stage_that_finds_the_message` (`"stage"` was null), one or more for each stage, each also run with `--check`. `Every_message_has_a_stage` lets through the codes in its `NoStage` list, which question 252 empties.
-- **The table checked against the compiler:** for one run of the whole suite, a temporary log in `CompileHere` wrote the code of each error with the half of the compile that threw it (checks, or allocation to file). 716 of the codes were seen. Every `layout` and `write` message came after the checks; every `syntax`, `check` and `compile-time` message came before; `platform` comes from both. The log is removed.
-- **Tests:** 13,044 compiler tests passed (20 skipped; 13,035 at the start) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (no change to generated code).
+  1. **The stages** (`Syntax/MessageStages.cs`): a table from each stage to its codes, read by `Message.Stage` and `Diagnostic.Stage`, which are never null. A code names one kind of message, so the stage is not repeated at the 950 places that make one. All 949 codes have a stage: 112 `syntax`, 432 `check`, 140 `compile-time`, 47 `layout`, 31 `platform`, 3 `write`, 58 `command`, 126 `project`.
+  2. **`"stage"` in `--json`**, the last field, after `"code"`. The text output and the language server are unchanged.
+  3. **`codes.md`** has the column and says what each stage means; `SKILL.md` names the field and the stages, and its `--json` example is rewritten.
+  4. **Question 252, built:** the 184 messages that are not about the program are `command` or `project`, and the 11 of code generation (E0012-E0020, E0716, E0717) are `layout`.
+- **Tests first, seen failing:**
+  - With an empty table: `FixSentenceTests.Every_message_has_a_stage` (755 messages with no stage, besides the 195 codes that then waited: `Allocator.cs:130` E0001, `:134` E0002, `:170` E0003, ...), and the first eight cases of `DiagnosticTests.The_json_gives_the_stage_that_finds_the_message` (`"stage"` was null), each also run with `--check`.
+  - For question 252, with the table as it was: `Every_message_has_a_stage` without its list of exceptions (196 messages: `CodeGen.Calls.cs:60` E0012 and E0013, `CodeGen.Keeps.cs:52` E0017, ...), the new `layout` case (E0015), and the four cases of `The_json_gives_the_stage_of_a_message_that_is_not_about_the_program` (`command` E0753 and E0813, `project` E0772 and E0795), all null.
+- **The table checked against the compiler** (before question 252's codes were added): for one run of the whole suite, a temporary log in `CompileHere` wrote the code of each error with the half of the compile that threw it (checks, or allocation to file). 716 of the codes were seen. Every `layout` and `write` message came after the checks; every `syntax`, `check` and `compile-time` message came before; `platform` comes from both. The log is removed.
+- **Tests:** 13,049 compiler tests passed (20 skipped; 13,044 at the start of this session, 13,035 at the start of the milestone) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (no change to generated code).
 - **Methods over 100 lines:** none new.
-- **Next step:** the spec session settles question 252. Then a coding session gives the codes in `NoStage` (`FixSentenceTests.cs`) their stages in `MessageStages.cs`, removes `NoStage` and the "no stage" wording (`Lexer.cs`, `Diagnostics.cs`, `MessageStages.cs`, the header of `codes.md`, `SKILL.md`), makes `Stage` not nullable, and runs `GROUSY_UPDATE_SKILL=1`; then `/review message-stages`. Left from bytes in `asm`: the spec session adds bytes lines to the guide's assembly chapter and the grammar (chapter 13).
-- **Open problems:** question 252.
+- **Next step:** `/review message-stages`. After the merge, the roadmap's benchmark comparison as a dated snapshot. Left from bytes in `asm`: the spec session adds bytes lines to the guide's assembly chapter and the grammar (chapter 13).
+- **Open problems:** none blocking.
 
 ## Library numbers
 
@@ -178,19 +181,14 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 
 ## Questions for the spec session
 
-**252. Message stages: messages that fit no stage. Blocking** for (a) and (b): the values are public names in `--json`, and the milestone is done only when every message has one.
-
-- (a) **Messages that are not about the program** (184 codes). Two groups: the command line, `grousy run`, `grousy bench`, `grousy platform`, reading and writing files (58: E0753 "Unknown option", E0762 "Cannot read", E0745 "not a variable of the program"); and the files that describe a build or a machine, `grousy.json`, `platform.json`, label formats, plug-ins (126: E0772 "not valid JSON", E0795 "A build has no field", E0828, E0877). `platform` as the spec words it is a machine's rule that a program breaks, not a mistake in a description. *Recommendation:* two more stages, `command` and `project`. The kind of fix differs (the command typed; a JSON file), which is what the stage is for. Other ways: one stage for both; or `null`, with "every message a compile of the program gives" as the rule (as built now, and the least to do).
-- (b) **Code generation** (11 codes: E0012-E0020, no free index register or a register a function `keeps`; E0716 and E0717, an interface's `keeps`). They are found after the checks, so `--check` passes the program, but they are not about placement or memory. *Recommendation:* `layout`, with its meaning in spec 13 widened to "everything after the checks: registers, allocation, placement, ...", so that `layout` always means "`--check` does not find it". Other ways: `check`, by the kind of fix (the program's text), which loses that rule; or a stage of its own.
-- (c) Not blocking, as built: **the stage is where the message is found**, not its subject. So a build's memory map that is wrong by itself (E0567 "outside memory", E0588 "overlaps"), an import's bank number (E0158-E0161) and an overlay's area (E0271) are `check`, since the checker finds them and `--check` reports them, though the decision lists banks and overlays under `layout`.
-- (d) Not blocking, as built: `platform` also has the modules of another platform (E0589, E0596, E0597), what a board or a machine does not have (E0562-E0581, E0798, E0800), the variants a build may name (E0902, E0905), what a board asks of a startup file (E0911, E0917), a vector that is not an interrupt handler (E0719), the NES's missing default encoding (E0406) and `sed` on the NES (W0011).
-
 **251. Bytes in `asm`: provisional choices** (not blocking, each cheap to undo):
 
 - (a) **The Apple II's reset still goes to `apple2.exit`.** The roadmap says that the startup's routine makes its MLI calls "instead of going through `apple2.exit`", and that `exit` does the same. With `exit` on bytes lines, a second routine in the startup file would give a program without `exit` no byte back (the same 16 bytes and the same two lists), and would cost one that calls `exit` about 25 bytes for the copy. The aim, no `apple2.mli` in a program that does not call it, is met either way. Guide 15 also says that the startup uses `apple2.exit`.
 - (b) **A generator's `emit` takes bytes lines**, which spec 9 does not say. Its operands follow `emit`'s rules for operands, and the rule about the line before looks at the block after the generators have run, so a generator can emit a table after the block's own `rts`.
 - (c) **E0957**: `jmp (.label)` with the vector at an address that ends in `$FF` is an error on a CPU that reads it wrongly. The fix is to move the label or use a `var`.
 - (d) **A jump to a label of bytes is an error with any offset** (`jmp .table+3`): write a label after the bytes. A jump from another label into bytes (`jmp .after-1`) is not found, as a jump into the middle of an instruction is not today.
+
+Question 252 was settled on 2026-12-21 (decisions.md): (a) `command` and `project` and (b) `layout` with registers, built in this milestone; (c) and (d) as built. It is removed here.
 
 Question 250 was settled on 2026-12-21 (decisions.md): as built. It is removed here.
 

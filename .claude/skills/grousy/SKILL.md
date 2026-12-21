@@ -199,9 +199,10 @@ overlap) come one at a time, once there are no others. With `--json` each error 
 generated code, `calledFrom` is the line that called it (`null` otherwise); `endLine` and `endColumn`
 end the range the error covers (the column after its last character), and `code` names the kind of
 message (`E0549`), the same for every error of that kind. `stage` is the part of the build that found it:
-`syntax`, `check`, `compile-time`, `layout` (it does not fit in memory: `--check` does not find these),
-`platform` (a rule of the machine or the board) or `write` (a rule of the program file); `null` for others,
-such as a wrong option:
+`syntax`, `check`, `compile-time`, `layout` (no free register, or it does not fit in memory: `--check` does
+not find these), `platform` (a rule of the machine or the board) or `write` (a rule of the program file).
+Two are not about the program: `command` (such as a wrong option or a missing file) and `project`
+(a mistake in `grousy.json` or `platform.json`):
 
 ```grousy error
 // broken.grousy

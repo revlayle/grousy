@@ -114,7 +114,7 @@ public class DiagnosticTests
     }
 
     /// <summary>
-    /// One message of each stage (decision 2026-12-20, "message stages"), through <c>grousy --json</c>. <c>--check</c>,
+    /// One message of each stage that a program's text can give (decision 2026-12-20, "message stages"), through <c>grousy --json</c>. <c>--check</c>,
     /// which stops before layout, gives the same message, or none when <paramref name="found"/> is false.
     /// </summary>
     [Theory]
@@ -124,6 +124,7 @@ public class DiagnosticTests
     [InlineData("compile-time", "E0042", "c64", "const fn f(n: int) -> int { return 1 / n }\nconst K = f(0)\nfn main() { }", true)]
     [InlineData("compile-time", "E0707", "c64", "assert 1 > 2, \"No.\"\nfn main() { }", true)]
     [InlineData("layout", "E0003", "c64", "var big: [u8; 200] @ zp\nfn main() { }", false)]
+    [InlineData("layout", "E0015", "c64", "var a: [u8; 4]\nvar n: u8\nfn main() { for i in 0..4 using X { for j in 0..4 using Y { a[i] = j\na[n] = 1 } } }", false)]
     [InlineData("platform", "E0729", "nes", "fn main() { }", true)]
     [InlineData("write", "E0116", "apple2", null, false)]
     public void The_json_gives_the_stage_that_finds_the_message(string stage, string code, string target, string? source, bool found)
@@ -143,6 +144,27 @@ public class DiagnosticTests
             }
             Assert.Equal([(code, stage)], Stages(Command.Grousy([.. args]).Output));
             Assert.Equal(found ? [(code, stage)] : [], Stages(Command.Grousy(["--check", .. args]).Output));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    /// <summary>The stages of messages that are not about the program (decision 2026-12-21, question 252): the command, and a description file.</summary>
+    [Theory]
+    [InlineData("command", "E0753", """{ "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", "--nosuch")]
+    [InlineData("command", "E0813", """{ "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", "b")]
+    [InlineData("project", "E0772", """{ "builds" }""", null)]
+    [InlineData("project", "E0795", """{ "builds": { "a": { "target": "c64", "main": "main.grousy", "nosuch": 1 } } }""", null)]
+    public void The_json_gives_the_stage_of_a_message_that_is_not_about_the_program(string stage, string code, string project, string? argument)
+    {
+        var dir = Directory.CreateTempSubdirectory("grousy-stage");
+        try
+        {
+            string path = Path.Combine(dir.FullName, "grousy.json");
+            File.WriteAllText(path, project);
+            File.WriteAllText(Path.Combine(dir.FullName, "main.grousy"), "fn main() { }");
+            string[] args = argument is null ? ["--json", path] : ["--json", path, argument];
+            Assert.Equal([(code, stage)], Stages(Command.Grousy(args).Output));
+            Assert.Equal([(code, stage)], Stages(Command.Grousy(["--check", .. args]).Output));
         }
         finally { dir.Delete(recursive: true); }
     }
