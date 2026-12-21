@@ -1,4 +1,4 @@
-# Rule 4 of the architecture review's brief (docs/roadmap.md, "Architecture review: SOLID"): a refactoring must not
+# Rule 4 of the architecture review's brief (docs/roadmap-archive.md, "Architecture review: SOLID"): a refactoring must not
 # make the compiler or the emulator more than 5% slower. This script builds the compiler (Release) and prints:
 #   - the median compile time, over -Runs runs, of Galaxy Stars and smashy smashy on every target, in one process
 #     (after warm-up runs, so that the figures leave out .NET's start and the JIT);

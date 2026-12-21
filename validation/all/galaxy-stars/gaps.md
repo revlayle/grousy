@@ -1060,7 +1060,7 @@ What the plain versions still lose:
 - `rnd`, `draw_tile`, `draw_area`, `draw_frame`: the carry (gap 16, unchanged).
 - `draw`: gap 31's fix does not reach it. `video.spr_x` is read by the raster interrupt, so it is volatile, and the
   compiler does not move a volatile store up to where the byte was computed (`sta sx / lda x+6,x / adc #0 /
-  sta _t2 / lda sx / sta spr_x,y / lda _t2`); question 186 in Grousy's `docs/status.md`.
+  sta _t2 / lda sx / sta spr_x,y / lda _t2`); question 186 in Grousy's `docs/decisions.md`.
 - `hits`, `dist`: the octagon test and the saturated sum; `hits` with the slot in memory also pays for the store.
 
 ## The split into shared logic and a C64 front end (2026-12-03)
@@ -1089,7 +1089,7 @@ fn draw() {
 It compiles to `jsr video.draw_hostiles / rts` (4 bytes, 12 cycles a frame more than the call itself), where
 `jmp video.draw_hostiles` (3 bytes, 3 cycles) does the same, since nothing runs after the call. It has one caller
 (`game.play`) and is small; spec 6.2's automatic inlining of such functions is not built yet (Grousy's
-`docs/status.md`, M7: "Not done"). For a spec session to sort: a tail call as `jmp`, or the automatic inlining.
+`docs/status-archive.md`, M7: "Not done"). For a spec session to sort: a tail call as `jmp`, or the automatic inlining.
 
 ## The Atari front end, steps 1-2 (2026-12-03)
 

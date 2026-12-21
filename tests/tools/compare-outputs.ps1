@@ -1,4 +1,4 @@
-# Rule 1 of the architecture review's brief (docs/roadmap.md, "Architecture review: SOLID"): a refactoring keeps
+# Rule 1 of the architecture review's brief (docs/roadmap-archive.md, "Architecture review: SOLID"): a refactoring keeps
 # every output identical. This script builds the compiler, then builds every project file's builds (the examples
 # and the validation programs, spec 12.4), and runs a corpus of programs with errors through `grousy --json`. It keeps every output
 # (the binary, the listing, the labels, the line table, overlays, the report and the --json text) in one folder.
