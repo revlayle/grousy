@@ -415,6 +415,39 @@ public class AsmBytesTests
         Expect.Error($"const W = 300\nvar v: u8\nfn g() {{ v = 1 }}\nasm fn f() {{\n    rts\n    {line}\n}}\nfn main() {{ f() }}\n", 6, column, message);
 
     [Theory]
+    [InlineData(".word v+65000", 5, "The address v+65000 is $1BDE8, outside memory. Use a smaller offset")]
+    [InlineData(".word 1, v-50000", 5, "The address v-50000 is -$350, outside memory. Use a smaller offset")]
+    [InlineData(".word v+70000", 12, "Offset 70000 from an address is outside memory. Use a smaller offset")]
+    [InlineData(".byte (v+70000).lo", 20, "Offset 70000 from an address is outside memory. Use a smaller offset")]
+    public void An_address_outside_memory_is_an_error(string line, int column, string message) =>
+        Expect.Error($"var v: u8 @ $C000\nasm fn f() {{\n    rts\n    {line}\n}}\nfn main() {{ f() }}\n", 4, column, message);
+
+    [Fact]
+    public void Lo_and_hi_take_a_byte_of_a_sum_past_memory_as_an_immediate_does()
+    {
+        // The sum keeps 16 bits: out + 65535 is out - 1.
+        var r = Run.Program("""
+            var out: [u8; 4]
+            asm fn f() {
+                lda #(out+65535).lo
+                sta out
+                lda #(out+65535).hi
+                sta out+1
+                lda .t
+                sta out+2
+                lda .t+1
+                sta out+3
+                rts
+            .t:
+                .byte (out+65535).lo, (out+65535).hi
+            }
+            fn main() { f() }
+            """);
+        int sum = r.Address("out") - 1;
+        Assert.Equal([.. Word(sum), .. Word(sum)], Bytes(r, "out", 4));
+    }
+
+    [Theory]
     [InlineData("lda #1")]
     [InlineData("nop\n.here:")]
     [InlineData("bne .end")]
