@@ -2137,3 +2137,9 @@ The developer's preference (2026-12-20), accepted as recommended. Spec 12.2; roa
 
 - **The C64, the Atari, the Apple II and the NES stay built in. Every later platform** (the Commander X16, the Commodore 128, the VIC-20 and the others) **is developed and tested in this repository and ships as its own package**, a zip for `grousy platform install`. Reason: users pick the platforms they want, a package is updated without a compiler release, and the project's own packages keep using the path that other developers' packages use. Cost: one more step for the user, and a release job for the packages.
 - **Left for M29's spec session**, the first such package: where the zips are published, whether a command downloads them (install reads only local files today), whether a package states the compiler version it needs besides its interface version, and a "not installed" message for `--target` with a platform the project publishes.
+
+## 2026-12-21: question 250, where a parameter's value is checked
+
+Question 250 (the P1 follow-up 2, not blocking). The spec session's recommendation, accepted by the developer. Spec 13 ("Platform packages").
+
+- **Accepted as built**: a parameter's value (E0946) and a variant's missing title (E0945) are checked when a package's description is read, so one wrong value or missing title stops every build for the package, also a build that does not use that variant. Reason: the check of the parameter's name (E0899) works the same way, and the error comes early, at its place in `platform.json`. Install refuses such a package, so this is met only in a project's own package that is being written, or in an installed one changed by hand. Rejected: checking only the variants a build uses, which hides the error until someone builds that variant, the reason for question 249 (d).
