@@ -32,8 +32,10 @@ public sealed class ConstFnTests : TempFolderTest
     [InlineData("i16", "-1000", -1000)]
     public void A_const_fn_reads_a_single_placed_data_value(string type, string value, int expected)
     {
+        // In the program's memory: ROM on the NES, else 4 KB below its end.
+        int at = TestTarget.Default.CartridgeRequired ? 0x9000 : TestTarget.Default.RamEnd - 0x0FFF;
         var r = Run.Program($$"""
-            data v: {{type}} @ $9000 = {{value}}
+            data v: {{type}} @ {{at}} = {{value}}
             const fn f() -> int { return v + 1 }
             const Y = f()
             var out: i16 = Y

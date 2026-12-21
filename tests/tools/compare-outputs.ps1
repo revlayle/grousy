@@ -36,6 +36,12 @@ git -C $repo ls-files -z examples validation | ForEach-Object { $_ -split "`0" }
     Copy-Item -LiteralPath (Join-Path $repo $_) $to
 }
 if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
+# The sample platform package, which building its plug-in puts together (examples/packages/plugin/vic20.csproj).
+if (Test-Path "$repo/examples/packages/plugin") {
+    dotnet build "$repo/examples/packages/plugin" --nologo -v q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'the sample package''s build failed' }
+    Copy-Item -Recurse "$repo/examples/packages/build" "$src/examples/packages/build"
+}
 Copy-Item -Recurse "$PSScriptRoot/compare-errors" "$src/errors"
 
 $targets = 'c64', 'atari', 'apple2', 'nes'

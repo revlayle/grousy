@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/examples/">
+    <Project Path="examples/packages/plugin/vic20.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Grousy.Cli/Grousy.Cli.csproj" />
     <Project Path="src/Grousy.Compiler/Grousy.Compiler.csproj" />

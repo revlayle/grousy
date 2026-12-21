@@ -1,0 +1,278 @@
+// The Commodore VIC-20: a .prg that starts with the BASIC line "10 SYS 4109". As described: unexpanded, PAL.
+// The memory variants move the program, the screen and the color RAM. The program uses BASIC's zero page, so it does
+// not return to BASIC.
+{
+  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "name": "vic20",
+  "version": "1.0.0",
+  "title": "VIC-20",
+  "description": "Commodore VIC-20",
+  "cpu": "nmos6502",
+  "load": "$1001",
+  "header": {
+    "name": "BASIC line",
+    "bytes": [
+      "$0B", "$10",                 // address of the next BASIC line
+      "$0A", "$00",                 // line number 10
+      "$9E",                        // SYS
+      "$34", "$31", "$30", "$39",   // "4109" = $100D
+      "$00",                        // end of line
+      "$00", "$00"                  // end of program
+    ]
+  },
+  "memory": {
+    "program": [ "$1001..=$1DFF" ],               // BASIC's RAM without an expansion; the screen follows
+    "zeropage": [ "$00..=$8F", "$FB..=$FE" ],     // BASIC's, and the four bytes the KERNAL leaves free
+    "volatile": [
+      "$91..=$91",          // STOP key flag
+      "$A0..=$A2",          // jiffy clock
+      "$C5..=$C6",          // last key, number of keys in the buffer
+      "$CB..=$CF",          // current key, cursor blink
+      "$F5..=$F6",          // keyboard decode table
+      "$0277..=$0280",      // keyboard buffer
+      "$028D..=$028E",      // shift keys
+      "$9000..=$9FFF"       // VIC, VIAs, color RAM, cartridge I/O
+    ],
+    "rom": [
+      "$8000..=$8FFF",      // character ROM
+      "$C000..=$FFFF"       // BASIC and the KERNAL
+    ]
+  },
+  "encoding": "petscii",
+  "file": { "writer": "prg", "extension": ".prg" },
+  "labels": "vice",
+  "plugin": "vic20.dll",    // the clock's ROM routines (../plugin)
+  "variants": {
+    "memory": {             // the expansion the program needs; it also runs with a larger one of the same kind (8k on 16k and 24k)
+      "unexpanded": { "title": "no memory expansion: 3.5 KB" },
+      "3k": {
+        "title": "3 KB expansion at $0400",
+        "load": "$0401",
+        "header": {
+          "name": "BASIC line",
+          "bytes": [
+            "$0B", "$04",                 // address of the next BASIC line
+            "$0A", "$00",                 // line number 10
+            "$9E",                        // SYS
+            "$31", "$30", "$33", "$37",   // "1037" = $040D
+            "$00",                        // end of line
+            "$00", "$00"                  // end of program
+          ]
+        },
+        "memory": { "program": [ "$0401..=$1DFF" ] }
+      },
+      "8k": {
+        "title": "8 KB expansion at $2000",
+        "load": "$1201",
+        "header": {
+          "name": "BASIC line",
+          "bytes": [
+            "$0B", "$12",                 // address of the next BASIC line
+            "$0A", "$00",                 // line number 10
+            "$9E",                        // SYS
+            "$34", "$36", "$32", "$31",   // "4621" = $120D
+            "$00",                        // end of line
+            "$00", "$00"                  // end of program
+          ]
+        },
+        "memory": { "program": [ "$1201..=$3FFF" ] },
+        "parameters": { "vic20": { "SCREEN": 4096, "COLOR": 37888 } },
+        "run": {
+          "start": {
+            "$1000..=$11F9": "$20",       // the screen, cleared
+            "$9400..=$95F9": "$06",       // color RAM, blue
+            "$9002": [ "$16", "$2E" ],   // the VIC's columns, with bit 9 of the screen's address; its rows
+            "$9005": "$C0",               // the VIC's screen and character addresses
+            "$900F": "$1B",               // a white screen and a cyan border
+            "$0286": "$06",               // COLOR: CHROUT's color, blue
+            "$D6": "$00",                 // TBLX: the cursor's row
+            "$D3": "$00",                 // PNTR: the cursor's column
+            "$A0": [ "$00", "$00", "$00" ]   // the jiffy clock
+          },
+          "screen": {
+            "address": "$1000", "columns": 22, "rows": 23,
+            "chars": {                    // the upper-case set; reversed as plain
+              "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?",
+              "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
+            }
+          },
+          "console": {                    // CHROUT in the upper-case set
+            "cursor": { "row": "$D6", "column": "$D3" },  // TBLX, PNTR
+            "blank": "$20",
+            "color": { "from": "$0286", "to": "$9400" },  // COLOR into color RAM
+            "controls": {
+              "$0D": "newLine", "$93": "clear", "$13": "home",
+              "$11": "down", "$91": "up", "$1D": "right", "$9D": "left"
+            },
+            "codes": {                    // PETSCII to screen codes; others do nothing
+              "$20..=$3F": "$20", "$40..=$5F": "$00", "$60..=$7F": "$40",
+              "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
+            }
+          },
+          "help": { "screen": "$1000 on the VIC-20 with this expansion", "idle": "the VIC-20's VIA ports are $FF", "unmodelled": "VIC or VIAs" }
+        }
+      },
+      "16k": {
+        "title": "16 KB expansion at $2000",
+        "load": "$1201",
+        "header": {
+          "name": "BASIC line",
+          "bytes": [
+            "$0B", "$12",                 // address of the next BASIC line
+            "$0A", "$00",                 // line number 10
+            "$9E",                        // SYS
+            "$34", "$36", "$32", "$31",   // "4621" = $120D
+            "$00",                        // end of line
+            "$00", "$00"                  // end of program
+          ]
+        },
+        "memory": { "program": [ "$1201..=$5FFF" ] },
+        "parameters": { "vic20": { "SCREEN": 4096, "COLOR": 37888 } },
+        "run": {
+          "start": {
+            "$1000..=$11F9": "$20",       // the screen, cleared
+            "$9400..=$95F9": "$06",       // color RAM, blue
+            "$9002": [ "$16", "$2E" ],   // the VIC's columns, with bit 9 of the screen's address; its rows
+            "$9005": "$C0",               // the VIC's screen and character addresses
+            "$900F": "$1B",               // a white screen and a cyan border
+            "$0286": "$06",               // COLOR: CHROUT's color, blue
+            "$D6": "$00",                 // TBLX: the cursor's row
+            "$D3": "$00",                 // PNTR: the cursor's column
+            "$A0": [ "$00", "$00", "$00" ]   // the jiffy clock
+          },
+          "screen": {
+            "address": "$1000", "columns": 22, "rows": 23,
+            "chars": {                    // the upper-case set; reversed as plain
+              "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?",
+              "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
+            }
+          },
+          "console": {                    // CHROUT in the upper-case set
+            "cursor": { "row": "$D6", "column": "$D3" },  // TBLX, PNTR
+            "blank": "$20",
+            "color": { "from": "$0286", "to": "$9400" },  // COLOR into color RAM
+            "controls": {
+              "$0D": "newLine", "$93": "clear", "$13": "home",
+              "$11": "down", "$91": "up", "$1D": "right", "$9D": "left"
+            },
+            "codes": {                    // PETSCII to screen codes; others do nothing
+              "$20..=$3F": "$20", "$40..=$5F": "$00", "$60..=$7F": "$40",
+              "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
+            }
+          },
+          "help": { "screen": "$1000 on the VIC-20 with this expansion", "idle": "the VIC-20's VIA ports are $FF", "unmodelled": "VIC or VIAs" }
+        }
+      },
+      "24k": {
+        "title": "24 KB expansion at $2000",
+        "load": "$1201",
+        "header": {
+          "name": "BASIC line",
+          "bytes": [
+            "$0B", "$12",                 // address of the next BASIC line
+            "$0A", "$00",                 // line number 10
+            "$9E",                        // SYS
+            "$34", "$36", "$32", "$31",   // "4621" = $120D
+            "$00",                        // end of line
+            "$00", "$00"                  // end of program
+          ]
+        },
+        "memory": { "program": [ "$1201..=$7FFF" ] },
+        "parameters": { "vic20": { "SCREEN": 4096, "COLOR": 37888 } },
+        "run": {
+          "start": {
+            "$1000..=$11F9": "$20",       // the screen, cleared
+            "$9400..=$95F9": "$06",       // color RAM, blue
+            "$9002": [ "$16", "$2E" ],   // the VIC's columns, with bit 9 of the screen's address; its rows
+            "$9005": "$C0",               // the VIC's screen and character addresses
+            "$900F": "$1B",               // a white screen and a cyan border
+            "$0286": "$06",               // COLOR: CHROUT's color, blue
+            "$D6": "$00",                 // TBLX: the cursor's row
+            "$D3": "$00",                 // PNTR: the cursor's column
+            "$A0": [ "$00", "$00", "$00" ]   // the jiffy clock
+          },
+          "screen": {
+            "address": "$1000", "columns": 22, "rows": 23,
+            "chars": {                    // the upper-case set; reversed as plain
+              "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?",
+              "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
+            }
+          },
+          "console": {                    // CHROUT in the upper-case set
+            "cursor": { "row": "$D6", "column": "$D3" },  // TBLX, PNTR
+            "blank": "$20",
+            "color": { "from": "$0286", "to": "$9400" },  // COLOR into color RAM
+            "controls": {
+              "$0D": "newLine", "$93": "clear", "$13": "home",
+              "$11": "down", "$91": "up", "$1D": "right", "$9D": "left"
+            },
+            "codes": {                    // PETSCII to screen codes; others do nothing
+              "$20..=$3F": "$20", "$40..=$5F": "$00", "$60..=$7F": "$40",
+              "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
+            }
+          },
+          "help": { "screen": "$1000 on the VIC-20 with this expansion", "idle": "the VIC-20's VIA ports are $FF", "unmodelled": "VIC or VIAs" }
+        }
+      }
+    },
+    "video": {
+      "pal": { "title": "PAL" },
+      "ntsc": { "title": "NTSC", "parameters": { "vic20": { "NTSC": true, "LINE_CYCLES": 65, "LINES": 261 } } }
+    }
+  },
+  "run": {
+    "start": {
+      "$1E00..=$1FF9": "$20",       // the screen, cleared
+      "$9600..=$97F9": "$06",       // color RAM, blue
+      "$9002": [ "$96", "$2E" ],   // the VIC's columns, with bit 9 of the screen's address; its rows
+      "$9005": "$F0",               // the VIC's screen and character addresses
+      "$900F": "$1B",               // a white screen and a cyan border
+      "$0286": "$06",               // COLOR: CHROUT's color, blue
+      "$D6": "$00",                 // TBLX: the cursor's row
+      "$D3": "$00",                 // PNTR: the cursor's column
+      "$A0": [ "$00", "$00", "$00" ]   // the jiffy clock
+    },
+    "idle": {
+      "$9110..=$9111": "$FF",       // VIA 1's ports: no joystick
+      "$911F": "$FF",
+      "$9120..=$9121": "$FF",       // VIA 2's ports: no key
+      "$C5": "$40", "$CB": "$40"    // the KERNAL's last and current key: none
+    },
+    "screen": {
+      "address": "$1E00", "columns": 22, "rows": 23,
+      "chars": {                    // the upper-case set; reversed as plain
+        "$00": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?",
+        "$80": "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^< !\"#$%&'()*+,-./0123456789:;<=>?"
+      }
+    },
+    "console": {                    // CHROUT in the upper-case set
+      "cursor": { "row": "$D6", "column": "$D3" },  // TBLX, PNTR
+      "blank": "$20",
+      "color": { "from": "$0286", "to": "$9600" },  // COLOR into color RAM
+      "controls": {
+        "$0D": "newLine", "$93": "clear", "$13": "home",
+        "$11": "down", "$91": "up", "$1D": "right", "$9D": "left"
+      },
+      "codes": {                    // PETSCII to screen codes; others do nothing
+        "$20..=$3F": "$20", "$40..=$5F": "$00", "$60..=$7F": "$40",
+        "$A0..=$BF": "$60", "$C0..=$FE": "$40", "$FF": "$5E"
+      }
+    },
+    "routines": {                   // the KERNAL's, in the order the help lists them
+      "$FFD2": { "routine": "print", "name": "CHROUT", "set": { "C": 0 } },
+      "$FFE4": { "routine": "return", "name": "GETIN", "set": { "A": "$00", "Z": 1, "N": 0, "C": 0 } },   // no key
+      "$FFED": { "routine": "return", "name": "SCREEN", "set": { "X": "22", "Y": "23" } },
+      "$FFF0": { "routine": "cbm.plot", "name": "PLOT" },
+      "$FFDE": { "routine": "vic20.rdtim", "name": "RDTIM", "note": "(each call is a tick later, so a wait ends)" },
+      "$FFDB": { "routine": "vic20.settim", "name": "SETTIM" },
+      "$FFBD": { "routine": "cbm.setnam", "name": "SETNAM" },
+      "$FFBA": { "routine": "cbm.setlfs", "name": "SETLFS" },
+      "$FFD5": { "routine": "cbm.load", "name": "LOAD", "note": "for the program's own overlay files (\"LEVEL1\" is level1.prg)" }
+    },
+    "help": {
+      "screen": "$1E00 on the VIC-20",
+      "idle": "the VIC-20's VIA ports are $FF",
+      "unmodelled": "VIC or VIAs"
+    }
+  }
+}

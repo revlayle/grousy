@@ -275,7 +275,7 @@ public sealed class DocCommentTests
     {
         var missing = new List<string>();
         var files = Directory.GetFiles(GrousyCompiler.DefaultLibraryDirectory, "*.grousy", SearchOption.AllDirectories)
-            .Concat(Targets.All.SelectMany(p => Directory.GetFiles(p.Folder, "*.grousy", SearchOption.AllDirectories)));
+            .Concat(Targets.All.Append(Targets.Vic20).SelectMany(p => Directory.GetFiles(p.Folder, "*.grousy", SearchOption.AllDirectories)));
         foreach (var path in files)
         {
             var program = Parser.Parse(File.ReadAllText(path), path);
@@ -315,7 +315,7 @@ public sealed class DocCommentTests
     {
         var library = GrousyCompiler.DefaultLibraryDirectory;
         var found = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var platform in Targets.All)
+        foreach (var platform in Targets.All.Append(Targets.Vic20))
             foreach (var file in Directory.GetFiles(library, "*.grousy").Concat(Directory.GetFiles(platform.Folder, "*.grousy")))
             {
                 string moduleName = Path.GetFileNameWithoutExtension(file);

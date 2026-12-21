@@ -58,6 +58,21 @@ public sealed class PublishedBuildTests : TempFolderTest
         Assert.Equal("GRSY"u8.ToArray(), File.ReadAllBytes(Path.Combine(_dir.FullName, "build", "vic", "vic.prg"))[..4]);
         File.Delete(Path.Combine(_dir.FullName, "grousy.json"));
 
+        // The sample package (examples/packages), installed: its project's two builds, and a run that waits on its plug-in's clock.
+        (code, output) = Start(exe, _dir.FullName, "platform", "install", Targets.SampleFolder);
+        Assert.True(code == 0, output);
+        string hello = Directory.CreateDirectory(Path.Combine(_dir.FullName, "hello")).FullName;
+        File.Copy(Path.Combine(ValidationTests.FindRepositoryFolder("examples"), "packages", "hello", "hello.grousy"), Path.Combine(hello, "hello.grousy"));
+        File.WriteAllText(Path.Combine(hello, "grousy.json"), """{ "target": "vic20", "main": "hello.grousy", "builds": { "unexpanded": { }, "expanded": { "variants": [ "8k", "ntsc" ] } } }""");
+        (code, output) = Start(exe, hello, "grousy.json");
+        Assert.True(code == 0, output);
+        foreach (var (build, standard) in new[] { ("unexpanded", "PAL"), ("expanded", "NTSC") })
+        {
+            (code, output) = Start(exe, hello, "run", "--screen", "grousy.json", build);
+            Assert.True(code == 0, output);
+            Assert.Contains($"|{standard,-22}|", output);
+        }
+
         // An error: the diagnostics, with the enum written as a word.
         File.WriteAllText(source, "fn main() { nosuch = 1 }\n");
         (code, output) = Start(exe, _dir.FullName, "--json", "--target", "c64", "hello.grousy");
@@ -84,10 +99,11 @@ public sealed class PublishedBuildTests : TempFolderTest
     }
 
     /// <summary>Runs a program; returns its exit code and standard output, followed by its standard error if it wrote any.</summary>
-    private static (int Code, string Output) Start(string program, string folder, params string[] args)
+    private (int Code, string Output) Start(string program, string folder, params string[] args)
     {
         var info = new ProcessStartInfo(program) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) info.ArgumentList.Add(a);
+        info.Environment["GROUSY_HOME"] = Path.Combine(_dir.FullName, "home");
         using var process = Process.Start(info)!;
         var error = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();

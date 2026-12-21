@@ -3,24 +3,25 @@ namespace Grousy.Compiler.Tests;
 /// <summary>
 /// The target a test runs on when it names none, and the source a platform needs (review code-quality-tests
 /// 5 and 6). The default is the C64, or the platform named by <c>GROUSY_TARGET</c> (<c>atari</c>, <c>apple2</c>,
-/// <c>nes</c>), read in this one place. A test that has a C64 fact written into it (an address, the C64's
+/// <c>nes</c>; or <c>vic20</c>, the sample package with a 24 KB expansion, since the suite's programs do not fit in the
+/// unexpanded machine's 3.5 KB), read in this one place. A test that has a C64 fact written into it (an address, the C64's
 /// encoding or memory map, its modules) is marked <c>[Trait("Platform", "c64")]</c>, so the suite passes on
 /// every target with <c>--filter "Platform!=c64"</c> (R8).
 /// </summary>
 public static class TestTarget
 {
     public static Platform Default { get; } = Environment.GetEnvironmentVariable("GROUSY_TARGET") is { Length: > 0 } name
-        ? Targets.ByName(name) ?? throw new InvalidOperationException($"GROUSY_TARGET is '{name}', which is no target: use {Targets.Choices}")
+        ? Targets.ByName(name) ?? (name == "vic20" ? Targets.Vic20.WithVariants(["24k"]) : null) ?? throw new InvalidOperationException($"GROUSY_TARGET is '{name}', which is no target: use {Targets.Choices}")
         : Targets.C64;
 
     /// <summary>
     /// RAM that a test's small program leaves free, for a variable it places with '@' (review code-quality-tests
-    /// 6): the C64's $C000, page 6 on the Atari, page 3 on the Apple II, the top page of the NES's RAM. Not a
+    /// 6): the C64's $C000, page 6 on the Atari, page 3 on the Apple II, the top page of the NES's RAM, the VIC-20's 3 KB expansion. Not a
     /// volatile area, not zero page, not where the compiler puts code or variables.
     /// </summary>
     public static int ScratchRam(Platform platform) => ScratchPages[platform.Name] << 8;
 
-    private static readonly Dictionary<string, int> ScratchPages = new() { ["c64"] = 0xC0, ["atari"] = 0x06, ["apple2"] = 0x03, ["nes"] = 0x07 };
+    private static readonly Dictionary<string, int> ScratchPages = new() { ["c64"] = 0xC0, ["atari"] = 0x06, ["apple2"] = 0x03, ["nes"] = 0x07, ["vic20"] = 0x04 };
 
     /// <summary>Every platform's name, for a theory that runs on each.</summary>
     public static TheoryData<string> All => [.. Targets.All.Select(p => p.Name)];

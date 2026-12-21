@@ -57,8 +57,11 @@ public sealed class ExampleBuildTests
             // API modules the compiler writes (not committed), which the builds below write again.
             foreach (var file in Directory.EnumerateFiles(examples, "*", SearchOption.AllDirectories))
             {
-                if (Path.GetExtension(file) != ".grousy" ? File.Exists(Path.ChangeExtension(file, ".grousy"))
-                    : File.ReadLines(file).FirstOrDefault()?.Contains("written by the Grousy compiler") == true) continue;
+                // The sample package's plug-in, vic20.dll beside vic20.grousy, is not an output; the package's own sources are read
+                // in the folder that building it puts together (packages/build/vic20).
+                if (Path.GetRelativePath(examples, file).StartsWith(Path.Combine("packages", "vic20") + Path.DirectorySeparatorChar)) continue;
+                if (Path.GetExtension(file) != ".dll" && (Path.GetExtension(file) != ".grousy" ? File.Exists(Path.ChangeExtension(file, ".grousy"))
+                    : File.ReadLines(file).FirstOrDefault()?.Contains("written by the Grousy compiler") == true)) continue;
                 string to = Path.Combine(copy.FullName, Path.GetRelativePath(examples, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                 File.Copy(file, to);

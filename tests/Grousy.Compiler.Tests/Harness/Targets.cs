@@ -14,6 +14,12 @@ public static class Targets
     public static string Choices => Catalog.Choices;
     public static Platform Default => Catalog.Default;
 
+    /// <summary>The folder of the sample package, the VIC-20's (<c>examples/packages/</c>), as building its plug-in puts it together.</summary>
+    public static string SampleFolder => Path.Combine(ValidationTests.FindRepositoryFolder("examples"), "packages", "build", "vic20");
+
+    /// <summary>The sample package's platform, the VIC-20: unexpanded and PAL, with no variant chosen.</summary>
+    public static Platform Vic20 { get; } = Projects.PlatformFile.Read(SampleFolder, PackageSource.Project);
+
     /// <summary>
     /// The built-in platforms with their packages in <paramref name="root"/> (<c>root/c64/</c>, ...): each package's
     /// <c>platform.json</c> (and its plug-in's DLL) copied there and none of its modules, so that a test writes the platform's modules itself.

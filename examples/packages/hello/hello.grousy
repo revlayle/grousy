@@ -1,0 +1,30 @@
+// Prints which VIC-20 the build is for, and draws a colored line at the bottom of the screen.
+// Built twice (grousy.json): for the unexpanded PAL machine, and for an NTSC one with an 8 KB expansion.
+import vic20
+
+data TITLE = "HELLO, VIC-20"
+data PAL = "PAL"
+data NTSC = "NTSC"
+
+/// The screen's last row, and its colors: a constant address in each build.
+const LAST_ROW = (vic20.ROWS - 1) * vic20.COLUMNS
+var line: [u8; 22] @ vic20.SCREEN + LAST_ROW
+var line_color: [u8; 22] @ vic20.COLOR + LAST_ROW
+
+fn main() {
+    vic20.chrout(147)                   // clear the screen
+    vic20.vic.colors = $08              // black
+    vic20.chrout(5)                     // white text
+    vic20.print(addr(TITLE), len(TITLE))
+    vic20.chrout(13)
+    if vic20.NTSC {
+        vic20.print(addr(NTSC), len(NTSC))
+    } else {
+        vic20.print(addr(PAL), len(PAL))
+    }
+    for i in 0..vic20.COLUMNS {
+        line[i] = 160                   // a reversed space: a full block
+        line_color[i] = i & 7
+        vic20.wait(2)
+    }
+}

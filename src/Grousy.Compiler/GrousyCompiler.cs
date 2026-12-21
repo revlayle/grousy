@@ -122,8 +122,18 @@ public sealed record CompileOptions
     /// <summary>The target: <see cref="Platform"/>, the build's, or the C64.</summary>
     internal Platform TargetFor() => Platform ?? Build?.Platform ?? Catalog.Default;
 
-    /// <summary><see cref="Platforms"/>, or the built-in platforms.</summary>
-    internal PlatformCatalog Catalog => Platforms ?? Build?.Platforms ?? PlatformCatalog.BuiltIn;
+    /// <summary>
+    /// <see cref="Platforms"/>, or the built-in platforms; with <see cref="Platform"/> itself when it is not one of them, so that
+    /// its package's modules are library modules, whose parameters its variants set.
+    /// </summary>
+    internal PlatformCatalog Catalog
+    {
+        get
+        {
+            var catalog = Platforms ?? Build?.Platforms ?? PlatformCatalog.BuiltIn;
+            return Platform is { } own && catalog.All.All(p => p.Folder != own.Folder) ? catalog.WithProject([own]) : catalog;
+        }
+    }
 }
 
 /// <summary>
