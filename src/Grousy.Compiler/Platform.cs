@@ -66,13 +66,13 @@ public sealed class Platform
     /// <summary>The package's startup and per-bank files (its own and its boards'), which a build adds and no import loads.</summary>
     public IEnumerable<string> BuildFileNames => Boards.SelectMany(b => new[] { b.Startup, b.EachBankFile }).Append(Startup).OfType<string>().Distinct();
     /// <summary>
-    /// The platform variants (decision 2026-12-15, "platform variants"), by group; each group's first is the base, the
-    /// description as written. Empty for a platform without variants.
+    /// The platform variants (decision 2026-12-15, "platform variants"), by group; each group's first is the default
+    /// variant, the description as written. Empty for a platform without variants.
     /// </summary>
     public IReadOnlyList<VariantGroup> Variants { get; init; } = [];
     /// <summary>The variants this description was made with (<see cref="WithVariants"/>), one per group; empty for the description as written.</summary>
     public IReadOnlyList<string> ChosenVariants { get; init; } = [];
-    /// <summary>The module parameters the chosen variants set: from a module of the package to its parameters.</summary>
+    /// <summary>The module parameters the chosen variants set: from a module of the package, or of one it extends, to its parameters.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, VariantParameter>> Parameters { get; init; } =
         new Dictionary<string, IReadOnlyDictionary<string, VariantParameter>>();
     /// <summary>Makes the description with the variants a build names; set by the reader of a platform with variants.</summary>
@@ -80,7 +80,7 @@ public sealed class Platform
 
     /// <summary>
     /// The description with <paramref name="names"/> applied, at most one variant per group, already checked; a group none
-    /// of them names keeps its base. This description when there are none.
+    /// of them names keeps its default variant. This description when there are none.
     /// </summary>
     public Platform WithVariants(IReadOnlyList<string> names) => names.Count == 0 || ApplyVariants is null ? this : ApplyVariants(names);
 
@@ -128,6 +128,11 @@ public sealed class Platform
     public string? Extends { get; init; }
     /// <summary>Where <c>platform.json</c> gives <see cref="Extends"/>, for errors about the parent.</summary>
     public SourcePos ExtendsAt { get; init; }
+    /// <summary>
+    /// The parameters that variants and board options set of modules the package's own folder lacks: a parent's, which only a
+    /// catalog finds (<see cref="PlatformCatalog.ParentParameterError"/>). Empty for a package that extends none.
+    /// </summary>
+    internal IReadOnlyCollection<ParentParameters> ParentParameters { get; init; } = [];
 }
 
 /// <summary>Where a platform package was found (spec 13, "Platform packages").</summary>
@@ -275,11 +280,14 @@ public sealed record RunScreen(int Address, bool Pointer, int Columns, int Rows,
 /// <param name="At">Where <c>platform.json</c> gives it.</param>
 public sealed record PluginName(string Field, string Name, SourcePos At);
 
-/// <summary>A group of platform variants, of which a build names at most one; the first is the base.</summary>
+/// <summary>A group of platform variants, of which a build names at most one; the first is the default variant.</summary>
 public sealed record VariantGroup(string Name, IReadOnlyList<PlatformVariant> Variants);
 
 /// <summary>One platform variant: its name, its group and its title.</summary>
 public sealed record PlatformVariant(string Name, string Group, string? Title);
+
+/// <summary>A parent's module whose parameters a variant or a board's option sets, by name, and the places in <c>platform.json</c>.</summary>
+internal sealed record ParentParameters(string Module, SourcePos Pos, IReadOnlyList<(string Name, SourcePos Pos)> Names);
 
 /// <summary>A module parameter a variant sets: its value (a bool as 1 or 0), the variant, and where platform.json gives it.</summary>
 public sealed record VariantParameter(long Value, bool IsBool, string Variant, SourcePos Pos);

@@ -251,6 +251,37 @@ public sealed partial class LspServerTests
             found.Select(l => (string)l!["uri"]!));
     }
 
+    /// <summary>
+    /// A project's package that extends another of the project's: the editor finds the parent's modules, and the parameters the
+    /// build's variant sets of them, as the build does (decision 2026-12-20, question 248 (g)).
+    /// </summary>
+    [Fact]
+    public void A_projects_package_finds_the_modules_of_another_it_extends()
+    {
+        const string more = """
+            "version": "1.0.0", "description": "A machine", "cpu": "nmos6502", "load": "$1001",
+            "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] },
+            "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice"
+            """;
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "vendor", "vic20"));
+        Directory.CreateDirectory(Path.Combine(_dir.FullName, "vendor", "vicplus"));
+        Write(Path.Combine("vendor", "vic20", "platform.json"), $$"""{ "name": "vic20", "title": "VIC-20", {{more}} }""");
+        Write(Path.Combine("vendor", "vic20", "vic.grousy"), "module vic(PAGES: u8 = 4)\n");
+        Write(Path.Combine("vendor", "vicplus", "platform.json"),
+            $$"""{ "name": "vicplus", "title": "VIC+", "extends": "vic20", "variants": { "size": { "small": { }, "big": { "parameters": { "vic": { "PAGES": 8 } } } } }, {{more}} }""");
+        WriteProject("""{ "platforms": [ "vendor/vic20", "vendor/vicplus" ], "builds": { "big": { "target": "vicplus", "main": "main.grousy", "variants": [ "big" ] } } }""");
+        const string source = "import vic\nvar pages: u8\nfn main() { pages = vic.PAGES }\n";
+        string uri = Open("main.grousy", source);
+        Assert.Equal("", string.Join("\n", Diagnostics(uri).Select(d => (string)d["message"]!)));
+        Assert.Contains("= 8", Hover(uri, source, "PAGES"));
+
+        // A module of the package that no main file imports is checked alone, with the project's packages too (review p1-followup, finding 2).
+        const string alone = "import vic\n/// The pages.\nconst COUNT = vic.PAGES\n";
+        uri = Open(Path.Combine("vendor", "vicplus", "plus.grousy"), alone);
+        Assert.Equal("", string.Join("\n", Diagnostics(uri).Select(d => (string)d["message"]!)));
+        Assert.Contains("= 4", Hover(uri, alone, "PAGES"));
+    }
+
     [Fact]
     public void Hover_on_a_name_in_a_replaced_module_names_the_other_platforms_that_have_it()
     {

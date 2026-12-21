@@ -163,4 +163,114 @@ public sealed class PlatformVariantTests : TempFolderTest
         Assert.Equal(code, e.Parts.Code);
         Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
     }
+
+    /// <summary>The package with more variants in the group "memory", and <paramref name="run"/> as 8k's run section.</summary>
+    private static string WithMemory(string more, string? eightK = null) => Package.Replace(
+        "\"8k\": { \"title\": \"8 KB expansion\", \"load\": \"$1201\", \"memory\": { \"program\": [ \"$1201..=$3DFF\" ] } }",
+        (eightK ?? "\"8k\": { \"title\": \"8 KB expansion\", \"load\": \"$1201\", \"memory\": { \"program\": [ \"$1201..=$3DFF\" ] } }") + ", " + more);
+
+    /// <summary>
+    /// A variant's <c>base</c> (decision 2026-12-20, question 247 (f)): it starts from that variant's changes and gives only what
+    /// differs, through a chain, wherever the file gives the base.
+    /// </summary>
+    [Fact]
+    public void A_variant_starts_from_its_bases_changes()
+    {
+        string description = WithMemory("""
+            "24k": { "base": "16k", "memory": { "program": [ "$1201..=$7FFF" ] }, "parameters": { "vic20": { "PAGES": 24 } } },
+            "16k": { "base": "8k", "title": "16 KB", "memory": { "program": [ "$1201..=$5FFF" ] }, "run": { "idle": { "$C5": "$41" } } }
+            """, """
+            "8k": {
+              "title": "8 KB expansion", "load": "$1201",
+              "memory": { "program": [ "$1201..=$3DFF" ], "volatile": [ "$9000..=$9FFF" ] },
+              "parameters": { "vic20": { "SCREEN": 4096, "PAGES": 8 } },
+              "run": { "start": { "$D6": "$07" }, "idle": { "$C5": "$40" } }
+            }
+            """);
+        var platform = PlatformFile.Read(WritePackage(description, "module vic20(LINE_CYCLES: u8 = 71, NTSC: bool = false, SCREEN: u16 = $1E00, PAGES: u8 = 4)\n"));
+        string Facts(string variant)
+        {
+            var p = platform.WithVariants([variant]);
+            var set = p.Parameters["vic20"];
+            return $"{p.LoadAddress:X4} {p.RamEnd:X4} {p.VolatileAreas.Length} {set["SCREEN"].Value} {set["PAGES"].Value} {p.Run.Start.Count} {p.Run.Idle.Single().Bytes.Single():X2}";
+        }
+        Assert.Equal("1201 3DFF 1 4096 8 1 40", Facts("8k"));
+        Assert.Equal("1201 5FFF 1 4096 8 1 41", Facts("16k"));
+        Assert.Equal("1201 7FFF 1 4096 24 1 41", Facts("24k"));
+        // The title says what the variant is, so a base's is not taken.
+        Assert.Equal(["5 KB", "8 KB expansion", null, "16 KB"], platform.Variants[0].Variants.Select(v => v.Title));
+        Assert.Equal(["24k"], platform.WithVariants(["24k"]).ChosenVariants);
+    }
+
+    /// <summary>Each error of a variant's <c>base</c>, at the <c>base</c> or the variant that is wrong.</summary>
+    [Theory]
+    [InlineData("\"16k\": { \"base\": \"12k\" }", "E0941", "The variant '16k' has the base '12k', and the group 'memory' has no variant '12k'. Use one of: 'unexpanded' or '8k'")]
+    [InlineData("\"16k\": { \"base\": \"ntsc\" }", "E0942", "The variant '16k' of the group 'memory' has the base 'ntsc', a variant of the group 'video'. Name a variant of the group 'memory', or remove \"base\"")]
+    [InlineData("\"16k\": { \"base\": \"16k\" }", "E0943", "The variant '16k' has itself as its base. Name another variant of the group, or remove \"base\"")]
+    [InlineData("\"16k\": { \"base\": \"24k\" }, \"24k\": { \"base\": \"32k\" }, \"32k\": { \"base\": \"16k\" }", "E0943", "The bases of the variant '16k' lead back to it: '16k', '24k', '32k', '16k'. Remove \"base\" from one of them")]
+    [InlineData("\"16k\": { \"base\": 8 }", "E0846", "")]
+    public void Each_error_of_a_variants_base_has_its_code(string more, string code, string message)
+    {
+        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(WithMemory(more))));
+        Assert.Equal(code, e.Parts.Code);
+        Assert.Single(e.All);
+        if (message != "") Assert.Equal(message, e.Description);
+        Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
+    }
+
+    [Fact]
+    public void A_groups_first_variant_has_no_base()
+    {
+        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(Package.Replace("\"unexpanded\": { \"title\": \"5 KB\" }", "\"unexpanded\": { \"base\": \"8k\" }"))));
+        Assert.Equal(("E0896", "'unexpanded' is the group 'memory''s first variant, the default variant, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first"),
+            (e.Parts.Code, e.Description));
+    }
+
+    /// <summary>
+    /// Two groups may not change the same field, checked on the resolved variants: what a variant takes from its base counts too.
+    /// A change that conflicts is reported once, and not again for each variant that takes it.
+    /// </summary>
+    [Fact]
+    public void A_field_a_base_changes_conflicts_with_another_groups()
+    {
+        // 8k changes load, and so does ntsc; 16k has 8k's change, and a parameter of its own that ntsc sets.
+        string description = WithMemory("\"16k\": { \"base\": \"8k\", \"parameters\": { \"vic20\": { \"NTSC\": false } } }")
+            .Replace("\"title\": \"NTSC\",", "\"title\": \"NTSC\", \"load\": \"$1001\",");
+        var e = Assert.Throws<CompileError>(() => PlatformFile.Read(WritePackage(description)));
+        Assert.Equal(["The variants '8k' and 'ntsc' both change 'load'", "The variants '16k' and 'ntsc' both change 'parameters.vic20.NTSC'"],
+            e.All.Where(x => x.Parts.Code == "E0897").Select(x => x.Description.Split(',')[0]));
+    }
+
+    /// <summary>
+    /// A board's option sets the parameters of a parent's module and of a parent's startup file (decision 2026-12-20, question
+    /// 248 (g)), and a parameter the parent's module takes from its own default stays when nothing sets it.
+    /// </summary>
+    [Fact]
+    public void A_boards_option_sets_the_parameters_of_a_parents_files()
+    {
+        string parent = WritePackage();
+        File.WriteAllText(Path.Combine(parent, "start.grousy"), "module start(SPEED: u8 = 1)\nasm fn reset() {\n    ldx #SPEED\n    jmp build.setup\n}\n");
+        string child = Directory.CreateDirectory(Path.Combine(_dir.FullName, "box")).FullName;
+        File.WriteAllText(Path.Combine(child, PlatformFile.FileName), """
+            {
+              "name": "box", "title": "Box", "description": "A made-up machine", "cpu": "nmos6502", "load": "$8000", "extends": "vic20",
+              "memory": { "ram": [ "$0200..=$07FF" ], "zeropage": [ "$02..=$8F" ] },
+              "startup": "start.grousy", "labels": "vice",
+              "boards": { "rom": { "rom": [ "$8000..=$9FFF" ], "file": { "writer": "raw", "extension": ".bin" }, "options": { "speed": {
+                "slow": { }, "fast": { "parameters": { "vic20": { "LINE_CYCLES": 60 }, "start": { "SPEED": 9 } } } } } } }
+            }
+            """);
+        var platform = PlatformFile.Read(child);
+        var catalog = PlatformCatalog.BuiltIn.WithProject([PlatformFile.Read(parent), platform]);
+        Assert.Null(catalog.ErrorOf("box"));
+        string main = Path.Combine(_dir.FullName, "main.grousy");
+        const string source = "import vic20\ndata d: [u8; 2] = [vic20.LINE_CYCLES, vic20.NTSC as u8]\nfn main() { }\n";
+        foreach (var (option, cycles, speed) in new[] { ("slow", 71, 1), ("fast", 60, 9) })
+        {
+            var build = Projects.Project.ForSource(platform, $$"""{ "cartridge": { "board": "rom", "options": [ "{{option}}" ] } }""", main);
+            var r = GrousyCompiler.Compile(source, new() { Platform = platform, Platforms = catalog, SourcePath = main, Build = build });
+            Assert.Equal((cycles, 0), (Facts(r).Cycles, Facts(r).Ntsc));
+            Assert.Equal([0xA2, (byte)speed], r.Image[(r.Symbols["start.reset"] - 0x8000)..][..2]);
+        }
+    }
 }

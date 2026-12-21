@@ -288,13 +288,13 @@ internal sealed partial class Checker
         : new[] { GrousyType.U8, GrousyType.I8, GrousyType.U16, GrousyType.I16 }.FirstOrDefault(t => setting.Value >= t.MinValue && setting.Value <= t.MaxValue);
 
     /// <summary>
-    /// The value the build's variants, or its board's options, give a parameter of one of the platform's own modules, or null. The
-    /// build's startup file, its own too, takes what they give the package's startup file (spec 12.2; provisional, question 248).
+    /// The value the build's variants, or its board's options, give a parameter of one of the platform's own modules, or of
+    /// a module of a package it extends (decision 2026-12-20, question 248 (g)), or null. The build's startup file, its own
+    /// too, takes what they give the package's startup file (spec 12.2).
     /// </summary>
     private VariantParameter? VariantSetting(Module module, string name)
     {
-        string? target = module.Role == ModuleRole.Startup ? PackageStartup()
-            : module.IsLibrary && string.Equals(Path.GetFullPath(_platform.Folder), Path.GetFullPath(module.Directory), StringComparison.OrdinalIgnoreCase) ? module.Name : null;
+        string? target = module.Role == ModuleRole.Startup ? PackageStartup() : module.IsPackages ? module.Name : null;
         if (target is null) return null;
         return _platform.Parameters.TryGetValue(target, out var set) && set.TryGetValue(name, out var setting) ? setting : OptionSetting(target, name);
     }

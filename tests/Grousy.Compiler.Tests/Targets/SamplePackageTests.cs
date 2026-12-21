@@ -163,6 +163,92 @@ public sealed class SamplePackageTests : TempFolderTest
         Assert.Contains(code, e.All.Select(x => x.Parts.Code));
     }
 
+    /// <summary>
+    /// A package that extends the sample package sets the parameters of its modules from a variant (decision 2026-12-20, question
+    /// 248 (g)), and a program that imports vic20 reads them. Installed, and as a project's packages.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_package_that_extends_it_sets_its_modules_parameters(bool installed)
+    {
+        string child = Child("""{ "vic20": { "SCREEN": 8192, "NTSC": true } }""");
+        if (installed)
+            foreach (var package in new[] { Targets.SampleFolder, child })
+            {
+                var (installCode, _, installError) = Grousy("platform", "install", package);
+                Assert.True(installCode == 0, installError);
+            }
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "program")).FullName, project = Path.Combine(folder, "grousy.json");
+        File.WriteAllText(Path.Combine(folder, "main.grousy"), "import vic20\nvar screen: u16\nvar ntsc: bool\nfn main() {\n    screen = vic20.SCREEN\n    ntsc = vic20.NTSC\n}\n");
+        string platforms = installed ? "" : $"\"platforms\": [ {Json(child)}, {Json(Targets.SampleFolder)} ],";
+        File.WriteAllText(project, $$"""
+            { {{platforms}} "target": "vicplus", "main": "main.grousy",
+              "builds": { "plain": { }, "big": { "variants": [ "big" ] } } }
+            """);
+        string Values(string build)
+        {
+            var (code, output, error) = Grousy("run", "--dump", "screen", "--dump", "ntsc", project, build);
+            Assert.True(code == 0, error);
+            return string.Join(", ", output.Split('\n').Where(l => l.StartsWith("screen ") || l.StartsWith("ntsc ")).Select(l => l.Split('=')[1].Trim().Split(' ')[0]));
+        }
+        Assert.Equal("7680, 0", Values("plain"));
+        Assert.Equal("8192, 1", Values("big"));
+    }
+
+    /// <summary>
+    /// The modules are looked for as imports are: the package's own folder, then each parent's. A module or a parameter that
+    /// none of them has is an error at its place in platform.json, at install and in a project.
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "vic21": { "NTSC": true } }""", "E0898", "vic21.grousy), and neither has a package it extends (vic20).")]
+    [InlineData("""{ "vic21": { } }""", "E0898", "")]
+    [InlineData("""{ "vic20": { "COLOUR": 6 } }""", "E0899", "The module 'vic20' has no parameter 'COLOUR'.")]
+    [InlineData("""{ "plus": { "SCREEN": 8192 } }""", "E0899", "")]      // the package's own module, without parameters
+    [InlineData("""{ "mem": { "SCREEN": 8192 } }""", "E0898", "")]       // the standard library's
+    public void A_module_or_a_parameter_that_no_parent_has_is_an_error(string parameters, string code, string message)
+    {
+        Assert.Equal(0, Grousy("platform", "install", Targets.SampleFolder).Code);
+        string child = Child(parameters);
+        var (exit, output, _) = Grousy("platform", "install", child, "--json");
+        Assert.Equal(1, exit);
+        Expect(System.Text.Json.Nodes.JsonNode.Parse(output)!["diagnostics"]!.AsArray().Select(d => ((string)d!["code"]!, (string)d["file"]!, (string)d["message"]!)));
+
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "program")).FullName, project = Path.Combine(folder, "grousy.json");
+        File.WriteAllText(Path.Combine(folder, "main.grousy"), "fn main() { }\n");
+        File.WriteAllText(project, $$"""{ "platforms": [ {{Json(child)}} ], "builds": { "a": { "target": "vicplus", "main": "main.grousy" } } }""");
+        var e = Assert.Throws<CompileError>(() => Projects.Project.Read(project, PlatformCatalog.Installed(Path.Combine(_dir.FullName, "home"))));
+        // A package that does not read is no target either, which is E0794 in grousy.json.
+        Expect(e.All.Where(x => x.Parts.Code != "E0794").Select(x => (x.Parts.Code!, x.Pos.File!, x.Description)));
+
+        void Expect(IEnumerable<(string Code, string File, string Message)> errors)
+        {
+            var only = Assert.Single(errors);
+            Assert.Equal(code, only.Code);
+            Assert.EndsWith("platform.json", only.File);
+            Assert.Contains(message, only.Message);
+        }
+    }
+
+    private static string Json(string folder) => System.Text.Json.JsonSerializer.Serialize(folder.Replace('\\', '/'));
+
+    /// <summary>A package that extends the sample package, with a module of its own; its variant "big" sets <paramref name="parameters"/>.</summary>
+    private string Child(string parameters)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vicplus")).FullName;
+        File.WriteAllText(Path.Combine(folder, "plus.grousy"), "//! The child's own module.\n/// A number.\nconst ONE = 1\n");
+        File.WriteAllText(Path.Combine(folder, "platform.json"), $$"""
+            {
+              "name": "vicplus", "version": "1.0.0", "title": "VIC+", "description": "A larger VIC-20", "extends": "vic20",
+              "cpu": "nmos6502", "load": "$1201",
+              "memory": { "program": [ "$1201..=$1FFF" ], "zeropage": [ "$02..=$8F" ] },
+              "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice", "run": { },
+              "variants": { "size": { "small": { }, "big": { "parameters": {{parameters}} } } }
+            }
+            """);
+        return folder;
+    }
+
     [FactWhen("GROUSY_REAL", "it runs the sample package's program in VICE's xvic")]
     public void The_program_shows_its_screen_on_both_machines_in_vice()
     {

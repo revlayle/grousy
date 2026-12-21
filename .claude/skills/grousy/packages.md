@@ -12,7 +12,7 @@ project that uses it: `examples/packages/`.
 
 - **Installed, for every program:** `grousy platform install <folder or .zip>`, then `--target <name>` or a
   build's `"target"`. `grousy platform list` shows what is there, `grousy platform uninstall <name>` removes
-  one. They go in the user's data folder, or in the folder the variable `GROUSY_HOME` names: set it to a
+  one, `grousy platform verify` checks them again after the compiler was upgraded. They go in the user's data folder, or in the folder the variable `GROUSY_HOME` names: set it to a
   temporary folder in a test, so that the user's own packages stay as they are.
 - **For one project:** `"platforms": [ "vendor/vic20" ]` in `grousy.json`, a path from that file.
 - A package with a DLL runs that code inside the compiler: do not install one from a source the user has
@@ -116,9 +116,13 @@ cycles $0000 u8 = 65 ($41)
 - **A module of the package replaces the portable one of its name** (`bcd` in the NES's). Every public name
   has a `///` comment. Keep a program's main file out of the folder that holds the package's folder:
   `vic20/` beside a main file is also that program's own folder for the target `vic20`.
-- **A group's first variant is the base** and gives only a `title`. Another one replaces whole fields, but
+- **A group's first variant is the default** and gives only a `title`. Another one replaces whole fields, but
   `memory` and `run` member by member, so a variant that moves the screen repeats all of `run.screen`,
   `run.start` and, for a console with colors, `run.console`. Two groups cannot change the same member.
+  A variant that differs little from another of its group names it and gives only what differs:
+  `"16k": { "base": "8k", "memory": { "program": [ "$1201..=$5FFF" ] } }`.
+- **`"extends": "vic20"` shares a library and nothing else**: imports look in the package's folder, then in
+  the parent's. The package's variants and board options may set the parent's module parameters too.
 - **A `jsr` to a ROM address that `run.routines` does not list stops the run**, naming the address. Add
   only what programs call. The core routines: `print`, `return`, `stop`, `clear`, `cbm.plot`, `cbm.setnam`,
   `cbm.setlfs`, `cbm.load`, `atari.cio`, `atari.setvbv`, `prodos.mli`; `return` sets registers and memory,
