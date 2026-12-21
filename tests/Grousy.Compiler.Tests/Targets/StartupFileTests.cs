@@ -87,6 +87,27 @@ public class StartupFileTests : TempFolderTest
         Assert.NotEmpty(Compile("fn main() { }", path, Targets.Nes, build).File);
     }
 
+    /// <summary>
+    /// A parameter of the build's own file whose type cannot hold what the option gives it is an error there, not in the
+    /// package's <c>platform.json</c>, which the user cannot change.
+    /// </summary>
+    [Theory]
+    [InlineData("bool = false", "bool")]
+    [InlineData("i8 = 0", null)]
+    public void A_parameter_that_cannot_hold_the_boards_option_is_an_error_in_the_builds_own_startup(string type, string? wrong)
+    {
+        string path = WithStartup($"module my_startup(MIRRORING: {type})\nasm fn reset() {{\n    jmp build.setup\n}}\n");
+        const string build = """{ "cartridge": { "board": "mmc1", "options": [ "horizontal" ] }, "startup": "my_startup.grousy" }""";
+        if (wrong is null)
+        {
+            Assert.NotEmpty(Compile("fn main() { }", path, Targets.Nes, build).File);
+            return;
+        }
+        var e = Error(() => Compile("fn main() { }", path, Targets.Nes, build));
+        Expect.Message(e, 1, 19, $"The build's board option 'horizontal' sets 'MIRRORING' to 3, which its type {wrong} cannot hold. Declare it as 'MIRRORING: u8'");
+        Assert.Equal(("E0940", Path.Combine(_dir.FullName, "my_startup.grousy")), (e.Parts.Code, e.Pos.File));
+    }
+
     [Trait("Platform", "c64")]
     [Fact]
     public void A_c64_build_with_its_own_startup_starts_there_after_the_basic_line()

@@ -89,7 +89,7 @@ internal sealed partial class Project
     /// <param name="platforms">The platforms its builds may name; the built-in ones if null.</param>
     public static Project Parse(string text, string path, string? shown = null, PlatformCatalog? platforms = null)
     {
-        var root = JsonTree.Read(text, shown ?? path);
+        var root = JsonTree.Read(text, shown ?? path, "an object with 'builds'");
         var errors = new ErrorList();
         var reader = new Reader(path, errors, platforms ?? PlatformCatalog.BuiltIn);
         var project = reader.ReadProject(root);
@@ -128,7 +128,7 @@ internal sealed partial class Project
     /// <exception cref="CompileError">Every error in the text, sorted by place.</exception>
     public static ProjectBuild ForSource(Platform platform, string json, string mainFile, string path = FileName)
     {
-        var root = JsonTree.Read(json, path);
+        var root = JsonTree.Read(json, path, "an object with the build's fields");
         var errors = new ErrorList();
         MemoryDecl? map = null;
         string? startup = null;

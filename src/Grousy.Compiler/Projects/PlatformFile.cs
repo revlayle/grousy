@@ -31,7 +31,7 @@ internal static partial class PlatformFile
     /// <exception cref="CompileError">Every error in the text, sorted by place.</exception>
     public static Platform Parse(string text, string path, PackageSource source = PackageSource.BuiltIn, bool anyFolder = false)
     {
-        var root = JsonTree.Read(text, path);
+        var root = JsonTree.Read(text, path, "an object with 'name', 'title' and the other fields of a platform");
         var errors = new ErrorList();
         var platform = new Reader(Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(path))!), errors, source, anyFolder).Read(root);
         errors.ThrowIfAny();

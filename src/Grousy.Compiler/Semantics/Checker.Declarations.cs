@@ -242,7 +242,8 @@ internal sealed partial class Checker
                 throw new CompileError(p.Type, "A module parameter is an integer type or bool.", "Use u8, i8, u16, i16 or bool", "E0318");
             var arg = import?.Args.FirstOrDefault(a => a.Name == p.Name);
             Expr value = arg?.Value ?? p.Default;
-            if (VariantSetting(module, p.Name) is { } setting)
+            var setting = VariantSetting(module, p.Name);
+            if (setting is not null)
             {
                 // The build's variant sets it (decision 2026-12-15, "platform variants"), for every import.
                 if (arg is not null)
@@ -270,10 +271,21 @@ internal sealed partial class Checker
                 CheckExpr(value);
             if (value.ConstValue is not long v)
                 throw new CompileError(value, $"The value of parameter '{p.Name}' is not known at compile time.", "Use numbers and constants", "E0321");
-            Coerce(value, type);
+            try { Coerce(value, type); }
+            catch (CompileError) when (setting is not null && module.Role == ModuleRole.Startup && !module.IsLibrary && TypeFor(setting) is { } fits)
+            {
+                // The build's own file: the user can change it, and not the platform.json that gives the value.
+                string from = _platform.Parameters.GetValueOrDefault(PackageStartup()!)?.ContainsKey(p.Name) == true ? "variant" : "board option";
+                throw new CompileError(p, $"The build's {from} '{setting.Variant}' sets '{p.Name}' to {(setting.IsBool ? setting.Value != 0 ? "true" : "false" : setting.Value)}, which its type {type} cannot hold.",
+                    $"Declare it as '{p.Name}: {fits}'", "E0940");
+            }
             Declare(new ConstSymbol(p.Name, p.Pos, type, v) { UsedParameters = [p.Name] });
         }
     }
+
+    /// <summary>The first type a module parameter can have that holds <paramref name="setting"/>'s value, or null.</summary>
+    private static GrousyType? TypeFor(VariantParameter setting) => setting.IsBool ? GrousyType.Bool
+        : new[] { GrousyType.U8, GrousyType.I8, GrousyType.U16, GrousyType.I16 }.FirstOrDefault(t => setting.Value >= t.MinValue && setting.Value <= t.MaxValue);
 
     /// <summary>
     /// The value the build's variants, or its board's options, give a parameter of one of the platform's own modules, or null. The

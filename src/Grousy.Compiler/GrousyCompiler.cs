@@ -98,6 +98,8 @@ public sealed record CompileOptions
     public LabelFormat? Labels { get; init; }
     /// <summary>The source file's path. <c>include_bytes</c> paths and imports of your own modules are relative to its directory.</summary>
     public string? SourcePath { get; init; }
+    /// <summary>The program's folder for a source without a <see cref="SourcePath"/>; the current folder if null.</summary>
+    internal string? SourceFolder { get; init; }
     /// <summary>Where <c>import</c> looks first; <see cref="GrousyCompiler.DefaultLibraryDirectory"/> if null.</summary>
     public string? LibraryDirectory { get; init; }
     /// <summary>Report only the first this many errors (<c>--max-errors</c>); null for no limit.</summary>
@@ -265,7 +267,7 @@ public static partial class GrousyCompiler
         public CheckedProgram Run(string source)
         {
             var files = new SourceFiles(options.OpenFile);
-            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.Catalog, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors, BuildFiles);
+            Modules = ModuleLoader.Load(source, options.SourcePath, platform, options.Catalog, options.LibraryDirectory ?? DefaultLibraryDirectory, files, _errors, BuildFiles, options.SourceFolder);
             if (options.Build?.Memory is { } map && Modules.Count > 0) UseBuildMap(Modules[^1].Syntax, map);
             CheckedProgram program;
             // Warnings are found only when the checks found no error; a later error (the call graph's, allocation,

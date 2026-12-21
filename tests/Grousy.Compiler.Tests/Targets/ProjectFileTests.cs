@@ -107,7 +107,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void Json_that_does_not_parse_is_an_error_at_its_place() =>
-        Error("{\n  \"builds\": {\n    \"a\" { }\n  }\n}", 3, 9, "The project file is not valid JSON: '{' is invalid after a property name. Expected a ':'. Check the JSON at this place: a missing comma, colon, quote or bracket");
+        Error("{\n  \"builds\": {\n    \"a\" { }\n  }\n}", 3, 9, "grousy.json is not valid JSON: '{' is invalid after a property name. Expected a ':'. Check the JSON at this place: a missing comma, colon, quote or bracket");
 
     [Theory]
     [InlineData("{\n  \"builds\": { \"a\": { \"target\": \"c64\", \"main\": \"main.grousy\", } }\n}", 2, 60)]
@@ -115,7 +115,7 @@ public sealed class ProjectFileTests : TempFolderTest
     public void A_trailing_comma_is_an_error_that_says_to_remove_it(string json, int line, int column)
     {
         var e = Assert.Throws<CompileError>(() => Read(json));
-        Expect.Message(e, line, column, "The project file has a comma after its last field or item, and JSON allows none there. Remove the comma");
+        Expect.Message(e, line, column, "grousy.json has a comma after its last field or item, and JSON allows none there. Remove the comma");
         Assert.Equal("E0823", e.Parts.Code);
     }
 
@@ -130,7 +130,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void An_empty_file_is_an_error() =>
-        Error("", 1, 1, "The project file is empty. Write an object with 'builds'");
+        Error("", 1, 1, "grousy.json is empty. Write an object with 'builds'");
 
     [Fact]
     public void An_unknown_field_is_an_error_that_names_it()

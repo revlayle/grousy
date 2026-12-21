@@ -140,7 +140,7 @@ public sealed partial class LabelFormat
     /// <exception cref="CompileError">Every error in the file, sorted by place.</exception>
     public static LabelFormat Read(string path)
     {
-        var root = JsonTree.Read(File.ReadAllText(path), path);
+        var root = JsonTree.Read(File.ReadAllText(path), path, "an object with 'extension' and 'line'");
         var errors = new ErrorList();
         string? extension = null, line = null;
         List<string> header = [];

@@ -410,6 +410,57 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.Equal(command == "install" ? "1.1.0" : null, PlatformCatalog.Installed(Home).ByName("vic20")?.Version);
     }
 
+    // ---------- The second follow-up review of P1 (findings 1, 2 and 4) ----------
+
+    /// <summary>A file of the current folder with a module's name is no file of the package's: the package installs, and is no program there.</summary>
+    [Fact]
+    public void Installing_a_package_ignores_the_files_of_the_current_folder()
+    {
+        string module = "vic_" + Guid.NewGuid().ToString("N")[..8], package = Package();
+        File.WriteAllText(Path.Combine(package, module + ".grousy"), "//! Colours.\n/// Black.\nconst BLACK = 0\n");
+        // In a folder named after another platform, which a program's folder may not be.
+        string nes = Path.Combine(_dir.FullName, "nes"), here = Path.Combine(Environment.CurrentDirectory, module + ".grousy");
+        Directory.Move(package, nes);
+        File.WriteAllText(here, "const OTHER = nope\n");
+        try
+        {
+            var (code, _, error) = Grousy("platform", "install", nes);
+            Assert.Equal((0, ""), (code, error));
+        }
+        finally { File.Delete(here); }
+    }
+
+    /// <summary>A package folder that is read-only itself is deleted too. On Windows; elsewhere such a folder cannot be moved.</summary>
+    [Fact]
+    public void A_read_only_package_folder_is_replaced_and_uninstalled_whole()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string package = Package(), installed = Path.Combine(Home, "platforms", "vic20");
+        Assert.Equal(0, Grousy("platform", "install", package).Code);
+        foreach (string[] args in new[] { new[] { "platform", "install", package }, ["platform", "uninstall", "vic20"] })
+        {
+            File.SetAttributes(installed, FileAttributes.Directory | FileAttributes.ReadOnly);
+            var (code, _, error) = Grousy(args);
+            foreach (var left in Directory.GetDirectories(Home).SelectMany(d => new DirectoryInfo(d).EnumerateDirectories("*", SearchOption.AllDirectories).Append(new(d))))
+                left.Attributes = FileAttributes.Directory;     // so that the test's folder can be deleted when this fails
+            Assert.Equal((0, ""), (code, error));
+            Assert.Equal(["platforms"], Directory.GetFileSystemEntries(Home).Select(Path.GetFileName));
+        }
+    }
+
+    [Theory]
+    [InlineData("", "platform.json is empty. Write an object with 'name', 'title' and the other fields of a platform")]
+    [InlineData("{ \"name\" \"vic20\" }", "platform.json is not valid JSON: ")]
+    [InlineData("{ \"name\": \"vic20\", }", "platform.json has a comma after its last field or item")]
+    public void A_platform_json_that_is_no_json_is_named(string text, string expected)
+    {
+        string package = Package();
+        File.WriteAllText(Path.Combine(package, "platform.json"), text);
+        var (code, _, error) = Grousy("platform", "install", package);
+        Assert.Equal(1, code);
+        Assert.Contains("error: " + expected, error);
+    }
+
     [Fact]
     public void A_file_that_is_not_a_zip_is_an_error()
     {

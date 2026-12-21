@@ -107,7 +107,7 @@ public sealed class PlatformCatalog
             ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, Projects.PlatformFile.FileName))).Order(StringComparer.Ordinal).ToList()
             : [];
         string orderFile = Path.Combine(root, "order.json");
-        var order = source == PackageSource.BuiltIn && File.Exists(orderFile) ? Projects.JsonTree.Read(File.ReadAllText(orderFile), orderFile).Items.Select(i => i.Text).ToList() : [];
+        var order = source == PackageSource.BuiltIn && File.Exists(orderFile) ? Projects.JsonTree.Read(File.ReadAllText(orderFile), orderFile, "a list of the platforms' names").Items.Select(i => i.Text).ToList() : [];
         int Rank(string folder) => order.IndexOf(Path.GetFileName(folder)) is var i and >= 0 ? i : order.Count;
         var platforms = new List<Platform>();
         foreach (var folder in folders.OrderBy(Rank))

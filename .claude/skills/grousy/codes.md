@@ -763,9 +763,9 @@ message has one, follows the problem.
 | E0767 | Cannot write {}: {} |
 | E0768 | No source file given. Name a .grousy file |
 | E0769 | No variant given. Name .grousy files, or give --code |
-| E0770 | The project file is empty. Write an object with 'builds' |
-| E0771 | The project file goes on after its object. Remove what follows the closing '}' |
-| E0772 | The project file is not valid JSON: {}. Check the JSON at this place: a missing comma, colon, quote or bracket |
+| E0770 | {} is empty. Write {} |
+| E0771 | {} goes on after its object. Remove what follows the closing '}' |
+| E0772 | {} is not valid JSON: {}. Check the JSON at this place: a missing comma, colon, quote or bracket |
 | E0773 | The field '{}' is given twice in this object. Remove one of them |
 | E0774 | The range is empty. Write first..=last, as in "$C000..=$CFFF" |
 | E0775 | A memory range includes its last address, so it is written with '..='. Write first..=last |
@@ -813,7 +813,7 @@ message has one, follows the problem.
 | E0820 | A build given with its source has no field '{}'. Use 'memory', 'cartridge' or 'startup' |
 | E0821 | The memory map is given in the project file now, not in a memory block. {} |
 | E0822 | The target is given in the project file now, not with 'default target'. {} |
-| E0823 | The project file has a comma after its last field or item, and JSON allows none there. Remove the comma |
+| E0823 | {} has a comma after its last field or item, and JSON allows none there. Remove the comma |
 | E0824 | The builds '{}' and '{}' would write the same interface module, {}.grousy, next to their main file {}. Give the binary a main file for each target |
 | E0825 | The builds '{}' and '{}' differ only in case, and would share one folder on Windows and macOS. Rename one of them |
 | E0826 | platform.json holds {}, and it must hold an object. Write an object with the platform's fields |
@@ -926,6 +926,7 @@ message has one, follows the problem.
 | E0937 | Cannot install '{}': {}. Check the path, and that no other program has the package's files open |
 | E0938 | {} is the main file of {} builds for the {} in {}: {}. Write the variant in a file that is the main file of one build, or of none |
 | E0939 | Cannot uninstall '{}': {}. Check that no other program has the package's files open |
+| E0940 | The build's {} '{}' sets '{}' to {}, which its type {} cannot hold. Declare it as '{}: {}' |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

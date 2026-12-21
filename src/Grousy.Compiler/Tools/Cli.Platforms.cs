@@ -120,7 +120,7 @@ public static partial class Cli
         /// <summary>
         /// Checks each of the package's modules as a program that imports it, in a build for the board whose module it is, and
         /// otherwise in the builds the platform allows until it checks in one (<see cref="Project.ForModule"/>); the errors, of
-        /// the first build, or null when they check.
+        /// the first build, or null when they check. The program is in the package's folder, so that the current folder's files play no part.
         /// </summary>
         private int? LibraryErrors(Platform package, PlatformCatalog platforms)
         {
@@ -132,7 +132,7 @@ public static partial class Cli
                 IReadOnlyList<CompileError>? first = null;
                 foreach (var build in Project.ForModule(package, module, ""))
                 {
-                    var found = GrousyCompiler.Check($"import {module}\nfn main() {{ }}\n", new() { Platform = package, Platforms = platforms, Build = build }).Errors;
+                    var found = GrousyCompiler.Check($"import {module}\nfn main() {{ }}\n", new() { Platform = package, Platforms = platforms, Build = build, SourceFolder = package.Folder }).Errors;
                     first ??= found;
                     if (found.Count > 0) continue;
                     first = null;
@@ -195,8 +195,9 @@ public static partial class Cli
             try
             {
                 // A link is deleted and not followed, here as in Directory.Delete.
-                if (!File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint))
-                    foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                var root = new DirectoryInfo(folder);
+                if (!root.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    foreach (var entry in root.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Prepend(root))
                         if (entry.Attributes.HasFlag(FileAttributes.ReadOnly)) entry.Attributes &= ~FileAttributes.ReadOnly;
                 Directory.Delete(folder, recursive: true);
             }

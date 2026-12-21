@@ -64,15 +64,16 @@ internal static class ModuleLoader
     /// <param name="files">Where the modules are read from: the disk, or an editor's buffer for a module open in it.</param>
     /// <param name="platforms">The platforms installed: their package folders, and the names of the program's platform folders.</param>
     /// <param name="buildFiles">The startup and per-bank files the build adds (spec 12.2), given the main file's syntax; loaded before the main file with their imports.</param>
+    /// <param name="sourceFolder">The program's folder without a <paramref name="sourcePath"/>; the current folder if null.</param>
     public static List<Module> Load(string source, string? sourcePath, Platform platform, PlatformCatalog platforms, string libraryDirectory, SourceFiles files, ErrorList? errors = null,
-        Func<ProgramSyntax, IReadOnlyList<BuildFile>>? buildFiles = null)
+        Func<ProgramSyntax, IReadOnlyList<BuildFile>>? buildFiles = null, string? sourceFolder = null)
     {
         errors?.AddFile(sourcePath);
         var main = new Module
         {
             Name = "",
             Path = sourcePath,
-            Directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(sourcePath ?? "x")) ?? ".",
+            Directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(sourcePath ?? System.IO.Path.Combine(sourceFolder ?? "", "x"))) ?? ".",
             Source = source,
             Syntax = Parser.Parse(source, sourcePath, errors),
         };
