@@ -66,6 +66,7 @@ The compiler finds packages in three places:
 grousy platform install vic20/
 grousy platform install vic20-1.2.0.zip
 grousy platform list
+grousy platform verify
 grousy platform uninstall vic20
 ```
 
@@ -81,6 +82,10 @@ grousy platform uninstall vic20
 A package with a DLL installs with a notice. The notice says that the DLL runs inside the compiler when you build or run a program. A new package replaces an installed package of the same name, and the command prints both versions. `install` reads only local files. It does not download anything.
 
 `grousy platform list` shows each platform's name, title, version and place (built-in, installed or project). It also shows which packages have a DLL. `--json` gives the same data as JSON.
+
+`grousy platform verify` does the checks of `install` again on each installed package. Use it after you install a new version of Grousy. To check one package, give its name: `grousy platform verify vic20`. The command shows `ok` or the first error for each package. If a package fails, the exit code is 1. `--json` gives the same data as JSON.
+
+**To change a built-in platform**, make a package with a different name, for example `c64-improved`. The package can extend `c64` to use its library ([15.3](#153-platformjson-the-top-fields)). `install` refuses a package that has a built-in platform's name.
 
 **Use a package in a project** without installing it:
 
@@ -445,11 +450,23 @@ and its library module would declare `module c64(LINE_CYCLES: u8 = 63)`.
 
 The rules:
 
-- **A group's first variant is the base.** It is the description as written, and it gives only a `title`. A build that names no variant of a group gets the base.
+- **A group's first variant is the default variant.** It is the description as written, and it gives only a `title`. A build that names no variant of a group gets the default variant.
+- **Give each variant a `title`.** The title says what the variant is.
 - **A variant replaces fields of the description.** Each field replaces the whole field, but `memory` and `run` change member by member. A variant that gives `"memory": { "program": [ ... ] }` keeps the description's `zeropage`, `volatile` and `rom`. A variant cannot change `$schema`, `name`, `version`, `variants` or `extends`.
+- **A variant can start from a different variant of its group.** The field `base` names that variant. The new variant gets the changes of its base, and gives only the fields that differ. It does not get the title. A base can have a base. A base in a different group is an error, and so is a cycle.
 - **Two variants of different groups cannot change the same field**, member or parameter. The compiler checks every combination when it reads the package, so this is your error to correct, not the user's.
-- **A variant can set module parameters** of the package's modules. Each value is a whole number, `true` or `false`. A program reads the parameters as constants. A program's own import cannot set a parameter that the build's variant sets. The message names the variant.
+- **A variant can set module parameters** of the package's modules. If the package extends a platform, a variant can also set the parameters of that platform's modules. Each value is a whole number, `true` or `false`. A program reads the parameters as constants. A program's own import cannot set a parameter that the build's variant sets. The message names the variant.
 - **Variant names are unique in the package**, so a build lists only names: `"variants": [ "8k", "ntsc" ]`.
+
+For example, the VIC-20's 16 KB expansion differs from the 8 KB expansion only in its program memory:
+
+```json
+"16k": {
+  "title": "16 KB expansion at $2000",
+  "base": "8k",
+  "memory": { "program": [ "$1201..=$5FFF" ] }
+}
+```
 
 A build names its variants in `grousy.json` ([1.2](01-getting-started.md#12-targets-and-project-files)). A list at the top is the default for every build. There is no command-line option for variants: use a project file.
 

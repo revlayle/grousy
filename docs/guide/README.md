@@ -58,7 +58,7 @@ Each gives a clear error, not a confusing one.
 
 - **Platform packages** (P1). Each platform, which includes the four built-in ones, becomes a folder with a description file, startup code, `grousy run` stand-ins in 6502 code, and its library. A published interface connects them, so that other developers can add 6502 targets.
 - **Cartridges for the C64 and the Atari**, added to their packages. Plain 8 and 16 KB cartridges come first (`"board": "standard"`), then banked ones (`magicdesk` on the C64, `atarimax` on the Atari).
-- **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30). C64 programs already run in its C64 mode.
+- **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30). C64 programs already run in its C64 mode. These platforms, and all later ones, will be packages that you install. The four platforms of the first release stay built in.
 - Not scheduled yet:
   - calls through function variables (`var handler: fn() targets [idle, walk]`)
   - import paths with subfolders and aliases

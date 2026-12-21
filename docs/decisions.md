@@ -2122,3 +2122,18 @@ Question 249 (c) (the P1 follow-up, not blocking), decided by the developer. No 
 
 - **A package cannot have a built-in platform's name, and nothing overrides a built-in platform.** Install refuses such a package, as built (E0857; decision 2026-12-15, "installing platform packages"). A better implementation of a built-in platform is a package of its own name (`c64-improved`), which may `extends` the built-in one, and a program chooses it as its target. Reason: a different name does the job, and overrides would need rules for which one wins, while the same project could build differently on two machines.
 - **An installed package whose name a later Grousy ships as built in** is skipped with no message, as built. `list` and `verify` do not report it for now. Reason: it cannot happen until a release adds a built-in platform; it is decided again then.
+
+## 2026-12-21: question 249 (b), (d) and (e), the P1 follow-up's other choices
+
+The spec session's recommendations, accepted by the developer. With (a) and (c) above, question 249 is settled. Spec 13 ("Platform packages"); roadmap "P1 follow-up 2".
+
+- **(b) accepted as built**: a group's default variant can be another variant's `base`, which is the same as none, and cannot have a `base` itself (E0896).
+- **(d) changed: install and `verify` check a parameter's value against its type.** A variant or a board's option that gives 300 to a `u8` parameter is an error at the value in `platform.json`, for the package's own modules and for a parent's. Reason: as built, only the first build that used the variant found it, so `verify` said "ok" for a package with a variant that can never build. The parameter's name is already checked against the module's header (E0899).
+- **(e) accepted as built**: a build for a package with a missing parent is an error (E0907, or E0910 in a project), even when the program uses none of the parent's modules. Reason: the package is incomplete, and an error that depended on the program's imports would be harder to understand.
+
+## 2026-12-21: later platforms are packages the user installs
+
+The developer's preference (2026-12-20), accepted as recommended. Spec 12.2; roadmap M29, M30, "More targets".
+
+- **The C64, the Atari, the Apple II and the NES stay built in. Every later platform** (the Commander X16, the Commodore 128, the VIC-20 and the others) **is developed and tested in this repository and ships as its own package**, a zip for `grousy platform install`. Reason: users pick the platforms they want, a package is updated without a compiler release, and the project's own packages keep using the path that other developers' packages use. Cost: one more step for the user, and a release job for the packages.
+- **Left for M29's spec session**, the first such package: where the zips are published, whether a command downloads them (install reads only local files today), whether a package states the compiler version it needs besides its interface version, and a "not installed" message for `--target` with a platform the project publishes.

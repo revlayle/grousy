@@ -1379,12 +1379,13 @@ Decisions 2026-12-20, questions 247 (f) and 248 (g), "platform verify"; spec 12.
 
 Done when: a test package that extends the sample package sets a parameter of `vic20` from a variant, and a program reads it; E0898 still has its test for an unknown module; the sample package uses `base` with the same outputs; `platform verify` has its tests. After the merge the spec session updates guide 15.8 (`base`, and "the default variant" for a group's first variant, which the guide calls "the base" today) and the guide's `platform` commands.
 
-### P1 follow-up 2: a title for every variant (small, after the P1 follow-up, before bytes in `asm`)
+### P1 follow-up 2: a title for every variant, parameter values checked (small, after the P1 follow-up, before bytes in `asm`)
 
-Decision 2026-12-21, "question 249 (a), every variant has a title"; spec 12.4 (`variants`).
+Decisions 2026-12-21, questions 249 (a) and (d); spec 12.4 (`variants`), 13 ("Platform packages").
 
 - **`title` is required in every variant**, with or without a `base`: a missing one is an error in the package at the variant's place, and `title` is in the `required` list of the variants in `schema/platform-1.json`.
 - **Tests:** a variant with no title; one with a `base` that has a title and none of its own; the default variant with none; the schema refuses each. Test packages whose variants lack a title gain one.
+- **Install and `verify` check a parameter's value against its type**, for what a variant or a board's option gives a module of the package or of a parent: an error at the value in `platform.json`. Tests: 300 for a `u8` from a variant and from a board's option, a parent's module, a number for a `bool`, and the largest value of the type accepted.
 
 Done when: the tests above pass, and the sample package and its builds' outputs do not change.
 
@@ -1477,13 +1478,13 @@ Decision 2026-11-12. Before the X16 platform and its library, a spec session che
 
 - The 65C02 CPU variant (spec 12.1): new instructions in the CPU table, emulator and code generator (`stz`, `bra`, `phx`/`phy`, `inc a`, `(zp)` addressing); code shapes per variant
 - An `interrupt fn` emits `cld` only when the variant has decimal mode (not on the NES's 2A03; decision 2026-11-16)
-- X16 platform, as a platform package (P1): memory map, banked RAM, VERA register structs, KERNAL routines
+- X16 platform, as a platform package (P1) that the user installs, not built in (decision 2026-12-21, "later platforms are packages the user installs"); the spec session before it settles that decision's open points (where packages are published, a download command, the compiler version a package needs, the "not installed" message): memory map, banked RAM, VERA register structs, KERNAL routines
 
 Done when: the benchmarks compile for the 65C02 and use the new instructions where shorter (listing tests), and an X16 example runs in its emulator.
 
 ### M30: Commodore 128 (native mode)
 
-Decision 2026-11-10. C64 programs already run on a C128 in C64 mode; this target is for native mode. Built as a platform package (P1) that extends the C64's. Starts with a spec session that checks the machine's details against the C128 reference.
+Decision 2026-11-10. C64 programs already run on a C128 in C64 mode; this target is for native mode. Built as a platform package (P1) that extends the C64's, and installed by the user (decision 2026-12-21). Starts with a spec session that checks the machine's details against the C128 reference.
 
 
 - Platform description: the `.prg` with a BASIC 7 `SYS` line at `$1C01`, the free zero page (smaller than the C64's), volatile areas (the C64's plus the MMU and the VDC)
@@ -1503,7 +1504,7 @@ Each has a reason to wait; the spec session schedules one when that reason chang
 
 - **The emulators skill on macOS and Linux** (question 237 (d), decision 2026-12-15): the pages' notes for macOS and Linux (VICE's app bundle, Linux packages without the C64 ROMs, Altirra under Wine, AppleWin's Linux port, Mesen's paths) and some debugger commands (Mesen's Ctrl+D, `.mlb` loading and `[score]` watches; AppleWin's `bpx` and `bpmw` with Grousy's symbols) come from the emulators' documentation, not runs, and the pages say so. Checked when a Mac or Linux machine is at hand, or when a user reports one wrong.
 - **Starting emulators from Grousy** (emulator profiles, `grousy launch`, checks, disk images; decision 2026-12-15): the programmer's own tools start their emulator, in their OS's own language, and handle its models, disks and quirks; Grousy gives the one thing only it can, the label file. Reconsidered if users ask.
-- **More targets** (decision 2026-12-12, the developer's): after M30, each as a platform package (P1), each starting with a spec session that checks the machine against its references, in this order:
+- **More targets** (decision 2026-12-12, the developer's): after M30, each as a platform package (P1) that the user installs (decision 2026-12-21), each starting with a spec session that checks the machine against its references, in this order:
   - **Commodore VIC-20** (decision 2026-12-12, added first): the nearest machine to the C64, so its package extends the C64's (P1), as the C128's does. The same KERNAL calls and a `.prg` with a BASIC line; the VIC chip (a 22 x 23 text screen, colour RAM, no sprites, its own sound) instead of the VIC-II and SID, and two VIAs instead of the CIAs. The load address, the screen and the colour RAM move with the memory expansion (unexpanded at `$1001`, +3K at `$0401`, +8K and more at `$1201`), so the spec session settles how a build names the configuration. VICE's `xvic` runs it.
   - **Foenix F256** (decision 2026-12-14, the developer's): a modern 8-bit machine (the F256 Jr. and F256K) with a WDC 65C02 at about 6.3 MHz, so after M29's 65C02 work. 512 KB of RAM seen through an MMU in 8 KB pages, the Tiny VICKY graphics chip (text, bitmaps, tiles, sprites), SID-type sound, an SD card and the TinyCore MicroKernel; programs as `.pgx` or `.pgz` files. The spec session checks these facts against Foenix's documentation, settles how the MMU's pages fit Grousy's banks (14.1, as the X16's and C128's RAM banks), and chooses an emulator.
   - **Commodore PET:** the C64's `.prg` with a BASIC line, a text screen only (no sprites, no sound chip); ROM versions 1, 2 and 4 differ in their KERNAL entry points. VICE's `xpet` runs it.
