@@ -136,7 +136,7 @@ internal sealed partial class Project
             errors.Add(new CompileError(root.Pos, $"The build is {root.Describe}, and it must be an object.", "Write it as { \"memory\": { ... } }", "E0819"));
         else
         {
-            JsonValue? memory = null, cartridge = null, variants = null;
+            JsonValue? memory = null, cartridge = null;
             CartridgeLine? line = null;
             foreach (var (field, pos, value) in root.Fields)
             {
@@ -174,6 +174,8 @@ internal sealed partial class Project
     {
         /// <summary>The platforms the builds may name: the installed ones with the project's own (<c>platforms</c>), read first.</summary>
         private PlatformCatalog platforms = installed;
+        /// <summary>The platforms without the project's own packages.</summary>
+        private readonly PlatformCatalog _installed = installed;
         private readonly string _folder = System.IO.Path.GetDirectoryName(path)!;
         /// <summary>The defaults for the builds at the top of the file (decision 2026-12-15), read before the builds.</summary>
         private Platform? _target;
@@ -201,12 +203,14 @@ internal sealed partial class Project
                 try
                 {
                     var packages = Packages(value);
-                    platforms = installed.WithProject(packages);
+                    platforms = _installed.WithProject(packages);
                     // A project package's parent is installed or another of the project's packages.
                     if (packages.Select(p => (Child: p, Cycle: platforms.BrokenParent(p))).FirstOrDefault(p => p.Cycle is not null) is ({ } child, bool cycle))
                         errors.Add(new CompileError(child.ExtendsAt, cycle
                             ? PlatformCatalog.ExtendsItself(child)
                             : new Message($"The package {child.Name} extends '{child.Extends}', which is neither installed nor one of the project's packages.", $"Install {child.Extends}, or add its folder to \"platforms\"", "E0910")));
+                    foreach (var package in packages)
+                        if (platforms.ParentParameterError(package) is { } wrong) errors.Add(wrong);
                 }
                 catch (CompileError e) { errors.Add(e); }
             }
@@ -360,7 +364,7 @@ internal sealed partial class Project
                 if (!File.Exists(System.IO.Path.Combine(full, PlatformFile.FileName)))
                     throw new CompileError(item.Pos, $"The package folder '{folder}' has no platform.json ({full}).", "Give the package's folder, relative to the project file's", "E0853");
                 var package = PlatformFile.Read(full, PackageSource.Project);
-                if (installed.ByName(package.Name) is { Source: PackageSource.BuiltIn })
+                if (_installed.ByName(package.Name) is { Source: PackageSource.BuiltIn })
                     throw new CompileError(item.Pos, $"The package in '{folder}' is named '{package.Name}', a platform that ships with Grousy.", "Rename the package, and give its platform.json \"name\" the folder's new name", "E0854");
                 packages.Add(package);
             }
@@ -395,7 +399,7 @@ internal sealed partial class Project
 
         /// <summary>
         /// <c>variants</c> (decision 2026-12-15, "platform variants"): the platform's variants, at most one of each group; a group
-        /// the list does not name keeps its base.
+        /// the list does not name keeps its default variant.
         /// </summary>
         private static List<string> Variants(JsonValue value, Platform platform)
         {

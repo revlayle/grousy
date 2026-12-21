@@ -311,10 +311,12 @@ internal sealed class Workspace(string libraryDirectory, PlatformCatalog platfor
             sourcePath = main;
             source = TextOf(main) ?? "";
         }
+        // The build's project knows its own packages, which a package of the project may extend.
+        var platforms = program.Build?.Platforms ?? _platforms;
         var result = GrousyCompiler.Check(source, new()
         {
             // A package read from the folder being edited takes the place of the installed one of its name.
-            Platform = program.Platform, Platforms = _platforms.All.Contains(program.Platform) ? _platforms : _platforms.WithProject([program.Platform]), Build = build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
+            Platform = program.Platform, Platforms = platforms.All.Contains(program.Platform) ? platforms : platforms.WithProject([program.Platform]), Build = build, SourcePath = sourcePath, LibraryDirectory = LibraryFor(main),
             OpenFile = p => Open(Normalize(p))?.Text,
         });
         var check = new ProgramCheck(program, program.Synthetic ? main : sourcePath, result);

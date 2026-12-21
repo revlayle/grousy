@@ -72,7 +72,7 @@ public static partial class Cli
               grousy run {target} [options] <file.grousy>
               grousy run [options] grousy.json [build]
               grousy bench {target} [options] <file.grousy>... | {OptionNamed("--code").Synopsis}...
-              grousy platform list | install <folder or .zip> | uninstall <name>
+              grousy platform list | install <folder or .zip> | uninstall <name> | verify [name]
               grousy lsp
               grousy --version
 
@@ -101,8 +101,9 @@ public static partial class Cli
 
             grousy platform manages the platform packages: list shows each platform (--json as
             data), install copies a package into the user's folder (GROUSY_HOME, or Grousy in the
-            local application data) after checking it, uninstall removes one. A project's own
-            packages are the folders its "platforms" names.
+            local application data) after checking it, uninstall removes one, verify runs
+            install's checks again on one or on every installed package (exit code 1 when one
+            fails). A project's own packages are the folders its "platforms" names.
 
             grousy lsp is the language server: an editor starts it and talks to it over
             standard input and output (the Language Server Protocol). It checks as you type,

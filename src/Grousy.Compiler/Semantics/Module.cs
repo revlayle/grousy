@@ -33,6 +33,8 @@ internal sealed class Module
     public string? Unit => OverlayArea is null ? null : InBank ? Backend.CodePlace.BankUnit(OverlayArea, Bank) : Name;
     /// <summary>A module found in the compiler's library folders (spec 2.2): never warned about (spec 13).</summary>
     public bool IsLibrary { get; init; }
+    /// <summary>A module in the target platform's package folder or in a parent's: its parameters are the variants' and board options' to set.</summary>
+    public bool IsPackages { get; init; }
     /// <summary>Set by the checker once the file's top-level declarations are in <see cref="Scope"/>.</summary>
     public bool Declared { get; set; }
     /// <summary>What the build uses the file for: an imported module, or a startup or per-bank file (spec 12.2, "Startup files").</summary>
@@ -132,6 +134,7 @@ internal static class ModuleLoader
                         Source = text,
                         Syntax = Parser.Parse(text, path, errors),
                         IsLibrary = InLibrary(System.IO.Path.GetDirectoryName(path)!, libraryDirectory, platforms),
+                        IsPackages = platforms.LibraryFolders(platform).Any(f => string.Equals(System.IO.Path.GetFullPath(f), System.IO.Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase)),
                     };
                     // Registered before its imports are visited, so modules may import each other.
                     loaded[import.Name] = module;

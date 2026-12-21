@@ -844,7 +844,7 @@ message has one, follows the problem.
 | E0852 | 'platforms' is {}, and it must be a list of package folders. Write it as [ "vendor/f256" ] |
 | E0853 | The package folder '{}' has no platform.json ({}). Give the package's folder, relative to the project file's |
 | E0854 | The package in '{}' is named '{}', a platform that ships with Grousy. Rename the package, and give its platform.json "name" the folder's new name |
-| E0855 | grousy platform takes 'list', 'install <folder or .zip>' or 'uninstall <name>'. Write grousy platform list to see the installed platforms |
+| E0855 | grousy platform takes 'list', 'install <folder or .zip>', 'uninstall <name>' or 'verify [name]'. Write grousy platform list to see the installed platforms |
 | E0856 | '{}' holds no platform.json. Name a platform package: a folder or a .zip with platform.json |
 | E0857 | '{}' is a platform that ships with Grousy. Rename the package: a changed copy of a built-in platform is a package of its own name |
 | E0858 | The package {} has errors in its modules, so it was not installed. Change the modules so that they check, then install the package again |
@@ -882,10 +882,10 @@ message has one, follows the problem.
 | E0892 | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
 | E0893 | The board '{}' {}. {} |
 | E0894 | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
-| E0895 | A variant cannot change '{}'. Use 'title', 'parameters' or a field of the description but {} |
-| E0896 | '{}' is the group '{}''s first variant, its base, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first |
+| E0895 | A variant cannot change '{}'. Use 'title', 'base', 'parameters' or a field of the description but {} |
+| E0896 | '{}' is the group '{}''s first variant, the default variant, which is the description as written and changes nothing. Remove its fields but 'title', or put a variant with no changes first |
 | E0897 | The variants '{}' and '{}' both change '{}', and a build may choose both, from the groups '{}' and '{}'. Move the field into one group, or make the two variants change different fields |
-| E0898 | The package has no module '{}' ({}). Use a module of the package, a .grousy file beside platform.json |
+| E0898 | The package has no module '{}' ({}){}. Use a module of the package, a .grousy file beside platform.json{} |
 | E0899 | The module '{}' has no parameter '{}'. Declare it in the module's header, 'module {}({}: u8 = ...)' |
 | E0900 | '{}' is {}, and a module parameter's value is a whole number or true or false. Write a number such as 65, or true or false |
 | E0901 | '{}.{}' is set by the build's variant '{}', so an import cannot set it. Remove the argument, or name another variant in the build's "variants" |
@@ -927,6 +927,10 @@ message has one, follows the problem.
 | E0938 | {} is the main file of {} builds for the {} in {}: {}. Write the variant in a file that is the main file of one build, or of none |
 | E0939 | Cannot uninstall '{}': {}. Check that no other program has the package's files open |
 | E0940 | The build's {} '{}' sets '{}' to {}, which its type {} cannot hold. Declare it as '{}: {}' |
+| E0941 | The variant '{}' has the base '{}', and the group '{}' has no variant '{}'. Use one of: {} |
+| E0942 | The variant '{}' of the group '{}' has the base '{}', a variant of the group '{}'. Name a variant of the group '{}', or remove "base" |
+| E0943 | The variant '{}' has itself as its base. Name another variant of the group, or remove "base" |
+| E0944 | '{}' ships with Grousy, and verify checks installed packages. Name a package that grousy platform list shows as installed |
 | W0001 | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | '{}' returns nothing, so '@returns' documents nothing. Remove it |

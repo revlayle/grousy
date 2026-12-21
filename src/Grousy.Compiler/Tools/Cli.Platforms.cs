@@ -18,8 +18,8 @@ public static partial class Cli
     }
 
     /// <summary>
-    /// <c>grousy platform install</c>, <c>uninstall</c> and <c>list</c> (spec 13, "Platform packages"; decision 2026-12-15,
-    /// "installing platform packages"): packages in <c>platforms/</c> of the user's folder.
+    /// <c>grousy platform install</c>, <c>uninstall</c>, <c>list</c> and <c>verify</c> (spec 13, "Platform packages"; decisions
+    /// 2026-12-15, "installing platform packages", and 2026-12-20, "platform verify"): packages in <c>platforms/</c> of the user's folder.
     /// </summary>
     private sealed class PlatformCommands(TextWriter output, TextWriter error, bool json, string userFolder)
     {
@@ -35,7 +35,9 @@ public static partial class Cli
                     ["list"] => List(),
                     ["install", var from] => Install(from),
                     ["uninstall", var name] => Uninstall(name),
-                    _ => Fail(new Message("grousy platform takes 'list', 'install <folder or .zip>' or 'uninstall <name>'.", "Write grousy platform list to see the installed platforms", "E0855")),
+                    ["verify"] => Verify(null),
+                    ["verify", var name] => Verify(name),
+                    _ => Fail(new Message("grousy platform takes 'list', 'install <folder or .zip>', 'uninstall <name>' or 'verify [name]'.", "Write grousy platform list to see the installed platforms", "E0855")),
                 };
             }
             catch (CompileError e) { return BrokenPackage(e, output, error, json); }
@@ -51,18 +53,79 @@ public static partial class Cli
                 var list = new JsonArray([.. all.Select(p => (JsonNode)new JsonObject
                 {
                     ["name"] = p.Name, ["title"] = p.Title, ["version"] = p.Version, ["source"] = Source(p), ["dll"] = p.HasPlugin, ["folder"] = p.Folder,
-                }), .. catalog.Broken.Select(b => (JsonNode)new JsonObject { ["name"] = b.Name, ["source"] = "installed", ["folder"] = b.Folder, ["error"] = Problem(b) })]);
+                }), .. catalog.Broken.Select(b => (JsonNode)new JsonObject { ["name"] = b.Name, ["source"] = "installed", ["folder"] = b.Folder, ["error"] = Problem(b.Error) })]);
                 output.WriteLine(new JsonObject { ["ok"] = true, ["platforms"] = list }.ToJsonString());
                 return 0;
             }
             int width = all.Select(p => p.Name).Concat(catalog.Broken.Select(b => b.Name)).Max(n => n.Length) + 2, titleWidth = all.Max(p => p.Title.Length) + 2;
             foreach (var p in all)
                 output.WriteLine($"{p.Name.PadRight(width)}{p.Title.PadRight(titleWidth)}{(p.Version ?? "-").PadRight(8)}{Source(p)}{(p.HasPlugin ? ", carries a DLL" : "")}");
-            foreach (var b in catalog.Broken) output.WriteLine($"{b.Name.PadRight(width)}installed, broken: {Problem(b)}");
+            foreach (var b in catalog.Broken) output.WriteLine($"{b.Name.PadRight(width)}installed, broken: {Problem(b.Error)}");
             return 0;
-
-            static string Problem(BrokenPackage b) => $"{b.Error.Pos.File}:{b.Error.Pos.Line}:{b.Error.Pos.Column}: {b.Error.Description}";
         }
+
+        /// <summary>An error of an installed package in one line.</summary>
+        private static string Problem(CompileError e) => $"{e.Pos.File}:{e.Pos.Line}:{e.Pos.Column}: {e.Description}";
+
+        /// <summary>
+        /// Install's checks again, with this compiler, on the installed package <paramref name="name"/> or on every one (null): a
+        /// package that passed install can fail after the compiler is upgraded. Each is ok, or failed with its first error.
+        /// </summary>
+        private int Verify(string? name)
+        {
+            var catalog = PlatformCatalog.Installed(userFolder);
+            if (name is not null && catalog.ByName(name) is { Source: PackageSource.BuiltIn })
+                return Fail(new Message($"'{name}' ships with Grousy, and verify checks installed packages.", "Name a package that grousy platform list shows as installed", "E0944"));
+            var checks = catalog.All.Where(p => p.Source == PackageSource.Installed).Select(p => (p.Name, p.Version, p.Folder, Check: (Func<string?>)(() => FirstProblem(p, catalog))))
+                .Concat(catalog.Broken.Select(b => (b.Name, Version: (string?)null, b.Folder, Check: (Func<string?>)(() => Problem(b.Error)))))
+                .Where(p => name is null || p.Name == name).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+            if (name is not null && checks.Count == 0) return NotInstalled(name);
+            var results = checks.Select(p => (p.Name, p.Version, p.Folder, Error: p.Check())).ToList();
+            bool ok = results.All(r => r.Error is null);
+            if (json)
+            {
+                output.WriteLine(new JsonObject
+                {
+                    ["ok"] = ok,
+                    ["platforms"] = new JsonArray([.. results.Select(r =>
+                    {
+                        var item = new JsonObject { ["name"] = r.Name, ["version"] = r.Version, ["folder"] = r.Folder, ["ok"] = r.Error is null };
+                        if (r.Error is not null) item["error"] = r.Error;
+                        return (JsonNode)item;
+                    })]),
+                }.ToJsonString());
+                return ok ? 0 : 1;
+            }
+            if (results.Count == 0) output.WriteLine("No packages are installed.");
+            foreach (var r in results)
+                output.WriteLine($"{r.Name.PadRight(results.Max(x => x.Name.Length) + 2)}{(r.Version ?? "-").PadRight(results.Max(x => (x.Version ?? "-").Length) + 2)}{(r.Error is null ? "ok" : $"failed: {r.Error}")}");
+            return ok ? 0 : 1;
+        }
+
+        /// <summary>The first error that install's checks find in an installed package, in one line, or null.</summary>
+        private static string? FirstProblem(Platform package, PlatformCatalog platforms)
+        {
+            try
+            {
+                if (platforms.ErrorOf(package.Name) is { } error) return Problem(error);
+                if (ParentProblem(package, platforms) is { } parent) return Problem(new CompileError(package.ExtendsAt, parent));
+                if (LibraryErrors(package, platforms) is [var first, ..]) return Problem(first);
+                PluginLoader.CheckForInstall(package);
+                return null;
+            }
+            catch (CompileError e) { return Problem(e); }
+            catch (Exception e) when (FileProblem(e) is { } why) { return why; }
+        }
+
+        /// <summary>What is wrong with the package's <c>extends</c>, or null.</summary>
+        private static Message? ParentProblem(Platform package, PlatformCatalog platforms) => platforms.BrokenParent(package) switch
+        {
+            null => null,
+            true => PlatformCatalog.ExtendsItself(package),
+            false => new Message($"The package {package.Name} extends '{package.Extends}', which is not installed.", $"Install {package.Extends} first, then {package.Name}", "E0907"),
+        };
+
+        private int NotInstalled(string name) => Fail(new Message($"No platform '{name}' is installed.", "Write grousy platform list to see the installed platforms", "E0860"));
 
         private int Install(string from)
         {
@@ -85,11 +148,8 @@ public static partial class Cli
                     return Fail(new Message($"'{package.Name}' is a platform that ships with Grousy.", "Rename the package: a changed copy of a built-in platform is a package of its own name", "E0857"));
                 var withPackage = catalog.WithProject([package]);
                 if (withPackage.ErrorOf(package.Name) is { } brokenParent) throw brokenParent;
-                if (withPackage.BrokenParent(package) is { } cycle)
-                    return Fail(cycle
-                        ? PlatformCatalog.ExtendsItself(package)
-                        : new Message($"The package {package.Name} extends '{package.Extends}', which is not installed.", $"Install {package.Extends} first, then {package.Name}", "E0907"));
-                if (LibraryErrors(package, withPackage) is { } broken) return broken;
+                if (ParentProblem(package, withPackage) is { } parent) return Fail(parent);
+                if (LibraryErrors(package, withPackage) is { Count: > 0 } errors) return LibraryFails(package, errors);
                 PluginLoader.CheckForInstall(package);
                 var old = catalog.ByName(package.Name);
                 string to = Path.Combine(Installed, package.Name);
@@ -120,9 +180,9 @@ public static partial class Cli
         /// <summary>
         /// Checks each of the package's modules as a program that imports it, in a build for the board whose module it is, and
         /// otherwise in the builds the platform allows until it checks in one (<see cref="Project.ForModule"/>); the errors, of
-        /// the first build, or null when they check. The program is in the package's folder, so that the current folder's files play no part.
+        /// the first build. The program is in the package's folder, so that the current folder's files play no part.
         /// </summary>
-        private int? LibraryErrors(Platform package, PlatformCatalog platforms)
+        private static List<CompileError> LibraryErrors(Platform package, PlatformCatalog platforms)
         {
             var errors = new List<CompileError>();
             // Startup and per-bank files are no modules: a build adds them, and their errors are found when a program is built (provisional).
@@ -140,7 +200,11 @@ public static partial class Cli
                 }
                 errors.AddRange(first ?? []);
             }
-            if (errors.Count == 0) return null;
+            return errors;
+        }
+
+        private int LibraryFails(Platform package, List<CompileError> errors)
+        {
             var message = new Message($"The package {package.Name} has errors in its modules, so it was not installed.", "Change the modules so that they check, then install the package again", "E0858");
             if (json) output.WriteLine(Diagnostic.ToJson(false, [], null, [.. errors.Select(e => Diagnostic.From(e, "")), Diagnostic.Error("", message)]));
             else
@@ -214,8 +278,7 @@ public static partial class Cli
             if (package is { Source: PackageSource.BuiltIn })
                 return Fail(new Message($"'{name}' ships with Grousy, and cannot be uninstalled.", "Remove only packages that grousy platform list shows as installed", "E0859"));
             string? folder = package?.Folder ?? catalog.Broken.FirstOrDefault(b => b.Name == name)?.Folder;     // a broken one goes by its folder's name
-            if (folder is null)
-                return Fail(new Message($"No platform '{name}' is installed.", "Write grousy platform list to see the installed platforms", "E0860"));
+            if (folder is null) return NotInstalled(name);
             if (catalog.All.FirstOrDefault(p => p.Extends == name && p.Source == PackageSource.Installed) is { } child)
                 return Fail(new Message($"The installed package {child.Name} extends '{name}', so {name} stays installed while {child.Name} is.", $"Remove {child.Name} first, with grousy platform uninstall {child.Name}", "E0909"));
             // Out of the installed packages first, so that a package is uninstalled whole or not at all.

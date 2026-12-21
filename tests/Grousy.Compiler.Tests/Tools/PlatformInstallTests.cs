@@ -200,6 +200,80 @@ public sealed class PlatformInstallTests : TempFolderTest
         Assert.False(Directory.Exists(Path.Combine(Home, "platforms", "vic20")));
     }
 
+    /// <summary>
+    /// <c>grousy platform verify [name]</c> (decision 2026-12-20, "platform verify") runs install's checks again: every package that
+    /// passes is ok, one that no longer does gives its first error and exit code 1, and nothing in the folders changes.
+    /// </summary>
+    [Fact]
+    public void Verify_checks_the_installed_packages_again()
+    {
+        Assert.Equal((0, "No packages are installed.", ""), Trimmed(Grousy("platform", "verify")));
+        Assert.Equal(0, Grousy("platform", "install", Package()).Code);
+        Assert.Equal(0, Grousy("platform", "install", Package("vicplus", "vicplus", version: "2.0.0", more: """, "extends": "vic20" """)).Code);
+        Assert.Equal((0, "vic20    1.0.0  ok\nvicplus  2.0.0  ok", ""), Trimmed(Grousy("platform", "verify")));
+        Assert.Equal((0, "vicplus  2.0.0  ok", ""), Trimmed(Grousy("platform", "verify", "vicplus")));
+
+        // Changed in its folder: its library no longer checks, with two errors, of which verify gives the first.
+        string module = Path.Combine(Home, "platforms", "vicplus", "vic.grousy");
+        File.WriteAllText(module, "const SCREEN = nope\nconst COLOR = nope\n");
+        string problem = $"{module}:1:16: ";
+        var (code, output, error) = Trimmed(Grousy("platform", "verify"));
+        Assert.Equal((1, ""), (code, error));
+        Assert.StartsWith($"vic20    1.0.0  ok\nvicplus  2.0.0  failed: {problem}", output);
+        Assert.Equal(2, output.Split('\n').Length);
+        Assert.Equal(1, Grousy("platform", "verify", "vicplus").Code);
+        Assert.Equal(0, Grousy("platform", "verify", "vic20").Code);
+
+        (code, output, _) = Grousy("platform", "verify", "--json");
+        Assert.Equal(1, code);
+        var json = JsonDocument.Parse(output).RootElement;
+        Assert.False(json.GetProperty("ok").GetBoolean());
+        var packages = json.GetProperty("platforms").EnumerateArray().ToList();
+        Assert.Equal([("vic20", "1.0.0", true), ("vicplus", "2.0.0", false)],
+            packages.Select(p => (p.GetProperty("name").GetString()!, p.GetProperty("version").GetString()!, p.GetProperty("ok").GetBoolean())));
+        Assert.False(packages[0].TryGetProperty("error", out _));
+        Assert.Equal(Path.Combine(Home, "platforms", "vicplus"), packages[1].GetProperty("folder").GetString());
+        Assert.StartsWith(problem, packages[1].GetProperty("error").GetString());
+        (code, output, _) = Grousy("platform", "verify", "vic20", "--json");
+        Assert.True(code == 0 && JsonDocument.Parse(output).RootElement.GetProperty("ok").GetBoolean());
+    }
+
+    /// <summary>Each of install's other checks: the description, the parent, a name the plug-ins provide, and a parent's parameters.</summary>
+    [Theory]
+    [InlineData("vicplus", "\"cpu\": \"nmos6502\"", "\"cpu\": \"z80\"", "vicplus.*platform.json:\\d+:\\d+: .*'z80'")]
+    [InlineData("vicplus", "platform-1.json", "platform-2.json", "this compiler reads version 1")]
+    [InlineData("vicplus", "\"prg\"", "\"crt\"", "vicplus.*platform.json:\\d+:\\d+: .*'crt'")]
+    [InlineData("vicplus", "\"extends\": \"vic20\"", "\"extends\": \"vic21\"", "vicplus.*platform.json:\\d+:\\d+: The package vicplus extends 'vic21', which is not installed")]
+    [InlineData("vicplus", "\"PAGES\"", "\"PAGE\"", "vicplus.*platform.json:\\d+:\\d+: The module 'mem2' has no parameter 'PAGE'")]
+    [InlineData("vic20", "\"cpu\": \"nmos6502\"", "\"cpu\": \"z80\"", "vic20.*platform.json:\\d+:\\d+: .*'z80'")]     // the parent's error, for both
+    public void Verify_finds_what_install_would(string changed, string find, string replace, string problem)
+    {
+        string parent = Package();
+        File.WriteAllText(Path.Combine(parent, "mem2.grousy"), "module mem2(PAGES: u8 = 4)\n");
+        Assert.Equal(0, Grousy("platform", "install", parent).Code);
+        var (code, _, error) = Grousy("platform", "install", Package("vicplus", "vicplus",
+            more: """, "extends": "vic20", "variants": { "size": { "small": { }, "big": { "parameters": { "mem2": { "PAGES": 8 } } } } } """));
+        Assert.True(code == 0, error);
+        string file = Path.Combine(Home, "platforms", changed, "platform.json"), text = File.ReadAllText(file);
+        Assert.Contains(find, text);
+        File.WriteAllText(file, text.Replace(find, replace));
+        (code, var output, _) = Trimmed(Grousy("platform", "verify", "vicplus"));
+        Assert.Equal(1, code);
+        Assert.Matches(@"\Avicplus\s.*failed: .*" + problem, output);
+    }
+
+    [Fact]
+    public void Verify_names_an_installed_package()
+    {
+        Assert.Equal((1, "", "No platform 'pet' is installed. Write grousy platform list to see the installed platforms"), Trimmed(Grousy("platform", "verify", "pet")));
+        Assert.Equal((1, "", "'c64' ships with Grousy, and verify checks installed packages. Name a package that grousy platform list shows as installed"), Trimmed(Grousy("platform", "verify", "c64")));
+        Assert.Contains("E0860", Grousy("platform", "verify", "pet", "--json").Output);
+        Assert.Contains("E0944", Grousy("platform", "verify", "c64", "--json").Output);
+    }
+
+    private static (int Code, string Output, string Error) Trimmed((int Code, string Output, string Error) r) =>
+        (r.Code, r.Output.ReplaceLineEndings("\n").Trim(), r.Error.ReplaceLineEndings("\n").Trim());
+
     [Fact]
     public void Each_error_of_the_platform_command_has_its_code()
     {

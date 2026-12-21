@@ -18,13 +18,26 @@ public sealed class PlatformCatalog
 
     /// <summary>
     /// Why the platform <paramref name="name"/> cannot be used: the errors of its installed package, or of one it extends; null when
-    /// they read, or when there is no such platform.
+    /// they read, or when there is no such platform. Or the parameters it sets that no package it extends has.
     /// </summary>
     public Syntax.CompileError? ErrorOf(string name)
     {
         var seen = new HashSet<string>();
         for (string? n = name; n is not null && seen.Add(n); n = ByName(n)?.Extends)
             if (ByName(n) is null && Broken.FirstOrDefault(b => b.Name == n) is { } broken) return broken.Error;
+        return ByName(name) is { } platform ? ParentParameterError(platform) : null;
+    }
+
+    /// <summary>
+    /// The errors in the parameters that <paramref name="platform"/>'s variants and board options set of its parents' modules
+    /// (decision 2026-12-20, question 248 (g)): E0898 and E0899 at their places in its <c>platform.json</c>. Null for none, and
+    /// when a parent is not there, which is another error (<see cref="BrokenParent"/>).
+    /// </summary>
+    internal Syntax.CompileError? ParentParameterError(Platform platform)
+    {
+        if (platform.ParentParameters.Count == 0 || LibraryPackages(platform) is not [.., { Extends: null }] packages) return null;
+        try { Projects.PlatformFile.CheckParentParameters(platform, packages); }
+        catch (Syntax.CompileError e) { return e; }
         return null;
     }
 
@@ -40,7 +53,7 @@ public sealed class PlatformCatalog
     /// <summary>"--target c64, --target atari, --target apple2 or --target nes", for messages that name the choices.</summary>
     public string Choices => Or(All.Select(p => "--target " + p.Name));
 
-    private static string Or(IEnumerable<string> items)
+    internal static string Or(IEnumerable<string> items)
     {
         var list = items.ToList();
         return list.Count == 1 ? list[0] : string.Join(", ", list.Take(list.Count - 1)) + " or " + list[^1];
@@ -139,12 +152,15 @@ public sealed class PlatformCatalog
     /// then the folders of the packages it extends (decision 2026-12-15, "<c>extends</c> inherits the library only"), as far as
     /// they are in this catalog.
     /// </summary>
-    public IReadOnlyList<string> LibraryFolders(Platform platform)
+    public IReadOnlyList<string> LibraryFolders(Platform platform) => [.. LibraryPackages(platform).Select(p => p.Folder)];
+
+    /// <summary>The packages whose folders are <see cref="LibraryFolders"/>: <paramref name="platform"/>, then those it extends.</summary>
+    private List<Platform> LibraryPackages(Platform platform)
     {
-        var folders = new List<string> { platform.Folder };
-        for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next && !folders.Contains(next.Folder); p = next)
-            folders.Add(next.Folder);
-        return folders;
+        var packages = new List<Platform> { platform };
+        for (var p = platform; p.Extends is { } parent && ByName(parent) is { } next && packages.All(q => q.Folder != next.Folder); p = next)
+            packages.Add(next);
+        return packages;
     }
 
     /// <summary>The error for a package whose <c>extends</c> leads back to it (<see cref="BrokenParent"/>).</summary>

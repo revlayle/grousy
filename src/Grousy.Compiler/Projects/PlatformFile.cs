@@ -70,6 +70,10 @@ internal static partial class PlatformFile
         private SourcePos _root;
         /// <summary>The variants as read by <see cref="Build"/>, for <see cref="Read"/> to check their combinations.</summary>
         private List<List<VariantText>>? _readTexts;
+        /// <summary>The package extends another: a module its folder lacks may be a parent's.</summary>
+        private bool _extends;
+        /// <summary>The parents' modules whose parameters the description sets, each at its place, also those in the changes of a variant.</summary>
+        private Dictionary<SourcePos, ParentParameters> _parentParameters = [];
 
         public Platform? Read(JsonValue root)
         {
@@ -97,6 +101,7 @@ internal static partial class PlatformFile
 
         private Platform? Build(Dictionary<string, JsonValue> v)
         {
+            _extends = v.ContainsKey("extends");
             if (v.TryGetValue("$schema", out var schema)) Try(() => CheckSchema(schema));
             T? Field<T>(string field, Func<JsonValue, T> read) => v.TryGetValue(field, out var value) ? Try(() => read(value)) : default;
             string? name = Field("name", Name);
@@ -146,7 +151,7 @@ internal static partial class PlatformFile
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
                 Plugin = plugin, Startup = startup,
                 Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
-                Extends = extends, ExtendsAt = ex?.Pos ?? default,
+                Extends = extends, ExtendsAt = ex?.Pos ?? default, ParentParameters = _parentParameters.Values,
             };
         }
 
