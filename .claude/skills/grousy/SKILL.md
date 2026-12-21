@@ -198,7 +198,10 @@ overlap) come one at a time, once there are no others. With `--json` each error 
 `diagnostics`, the fix is a separate `suggestion`, and for an error inside a `const fn` or
 generated code, `calledFrom` is the line that called it (`null` otherwise); `endLine` and `endColumn`
 end the range the error covers (the column after its last character), and `code` names the kind of
-message (`E0549`), the same for every error of that kind:
+message (`E0549`), the same for every error of that kind. `stage` is the part of the build that found it:
+`syntax`, `check`, `compile-time`, `layout` (it does not fit in memory: `--check` does not find these),
+`platform` (a rule of the machine or the board) or `write` (a rule of the program file); `null` for others,
+such as a wrong option:
 
 ```grousy error
 // broken.grousy
@@ -234,7 +237,8 @@ $ grousy --target c64 --json broken.grousy
       "calledFrom": null,
       "endLine": 6,
       "endColumn": 18,
-      "code": "E0549"
+      "code": "E0549",
+      "stage": "check"
     },
     {
       "file": "broken.grousy",
@@ -246,7 +250,8 @@ $ grousy --target c64 --json broken.grousy
       "calledFrom": null,
       "endLine": 7,
       "endColumn": 17,
-      "code": "E0551"
+      "code": "E0551",
+      "stage": "check"
     }
   ]
 }

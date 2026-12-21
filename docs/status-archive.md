@@ -4,6 +4,27 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### Bytes in `asm` (merged into `main` at `be915490`)
+
+- **Milestone:** **Bytes in `asm`** (roadmap; decision 2026-12-20, "bytes in `asm`"; spec 9 "Bytes lines", 14 item 13).
+- **Merged** into `main` at `be915490` (2026-12-21).
+- **Branch:** `asm-bytes`, from `main` at `0272b7a0`. Every item is done; the review (`docs/reviews/asm-bytes.md`) found the branch **ready**, with one suggestion, **fixed; ready for the next review**.
+- **Done:**
+  1. **`.byte` and `.word`** (`eb8807ae`), in `asm` blocks, `asm fn`, `inline asm fn`, startup and per-bank files, and a generator's `emit`. `AsmBytes` (`Syntax/Ast.cs`, parsed by `ParseAsmBytes`); the rules and the operands in `Checker.Asm.cs` ("Bytes lines"): the line before (`CheckNotRunInto`), a jump to a label of bytes (`CheckRunsNoBytes`), the values (`BytesValue`: a variable it names has its address taken, a function counts as used, as `#name.lo` does; `TakeAddress` is shared with instructions). `InlineBytes` (`Backend/Asm.cs`) holds operands, so an `inline asm fn`'s frame variables move with each copy. The optimizer's control flow goes over it as over a comment; the labels it names are entries (`UnknownEntries`), as a jump table's are. The listing has 8 bytes a line, with their operands (`CC  ; .byte $CC`).
+  2. **Errors** E0947-E0956, and **E0957**, which the roadmap does not list: `jmp (.label)` whose vector is at `$xxFF`, which the NMOS 6502 reads wrongly. A `var` vector is placed to avoid that; a block's own bytes cannot be moved.
+  3. **The Apple II** (`9699601a`): `apple2.exit` has its two MLI calls with bytes lines (16 bytes, 21 before), so it does not bring in `apple2.mli` (16 bytes): 21 bytes back in every program that does not call `mli`. The startup's reset still points at `apple2.exit` (question 251 (a)).
+  4. The skill (`language.md`, `errors.md`, `codes.md`) and the VS Code grammar (`.byte` and `.word` as keywords).
+- **The review's suggestion, fixed** (tests only, all in `Asm/AsmBytesTests.cs`): an address outside memory on a bytes line. `.word v+65000` and `.word 1, v-50000` give E0711 at the line, `.word v+70000` and `.byte (v+70000).lo` give E0133 at the operand. `.byte (v+65000).lo` is **no error**: `.lo` and `.hi` take a byte of the sum, as `lda #(v+65000).lo` does (`CheckInMemory` leaves both out on purpose; a review of M20 noted it), so its test checks that the bytes line and the immediate give the same two bytes.
+  - Seen failing: the code was right already, so the two checks were taken out for one run; all four error cases failed ("No exception was thrown"). The `.lo` test holds with and without them.
+  - Tests: 13,035 compiler tests passed (20 skipped; 13,030 at the start) and 51 CPU tests; `AsmBytesTests` with `GROUSY_TARGET=atari`, `apple2` and `nes`: 60 on each. Not run again: the rest of the suite on the other targets, `compare-outputs.ps1`, `GROUSY_REAL` and `GROUSY_PUBLISHED` (no source outside the tests changed).
+- **Tests first, seen failing** on the code as it was: all of `Asm/AsmBytesTests.cs` (each `.byte` or `.word` line was "Expected ':' after the label"), and `Apple2LibraryTests.Exit_has_its_commands_after_its_calls_and_does_not_bring_in_mli` (`apple2.mli` was in the program).
+- **Tests, before the review:** 13,030 compiler tests passed (20 skipped; 12,972 at the start) and 51 CPU tests. `GROUSY_TARGET=atari`, `apple2` and `nes` with `--filter "Platform!=c64"`, without the validation programs, examples and benchmarks: 12,219 on each. `GROUSY_REAL=1`, the three AppleWin checks: passed. Not run: the other emulators' `GROUSY_REAL` checks (those targets' outputs are identical), `GROUSY_TARGET=vic20` and `GROUSY_PUBLISHED`.
+- **Outputs:** `compare-outputs.ps1` against `main`: identical (395 files) after item 1; after item 3 only the Apple II's builds differ. Benchmarks unchanged. `SkillTests` rewritten: the Apple II page's programs are 21 bytes smaller each, and some cycles move by page crossings (the commit message has old and new). Galaxy Stars' demo on the Apple II plays out differently for the same reason; its known result (`apple2-frame-3600.txt`) is rewritten, as P1 did in `1dcf3008`.
+- **AppleWin** (1.32.1.0, enhanced IIe and II+ with a language card): a program that calls `apple2.exit` comes to ProDOS's selector (Bitsy Bye), and so does one in an endless loop at Ctrl+Reset (Ctrl+F2, and Ctrl+Break on the IIe) and one that jumps through `$FFFC`.
+- **Methods over 100 lines:** none new.
+- **Next step:** the spec session adds bytes lines to the guide's assembly chapter and the grammar (chapter 13); then the roadmap's message stages.
+- **Open problems:** none blocking. Question 251 lists the provisional choices.
+
 ### P1 follow-up 2 (merged into `main` at `33dcc1f2`)
 
 As it was before the merge.

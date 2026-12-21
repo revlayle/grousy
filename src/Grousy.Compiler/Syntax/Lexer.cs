@@ -36,6 +36,9 @@ public readonly record struct Message(string Problem, string? Fix, string Code)
         return new Message(text, null, code);
     }
 
+    /// <summary>The stage that finds this kind of message (spec 13), such as <c>check</c>; null for one with no stage yet.</summary>
+    public string? Stage => MessageStages.Of(Code);
+
     /// <summary>The problem as <c>grousy --json</c> gives it: without the ';' that joins the fix.</summary>
     public string Shown => Fix is not null && Problem.EndsWith(';') ? Problem[..^1] : Problem;
 
