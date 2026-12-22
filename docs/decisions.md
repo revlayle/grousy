@@ -2169,3 +2169,11 @@ Found by the guide proofreading: the compiler accepts both, and the spec did not
 - **`if a == 0 { a = 1 } b = 2` is two statements.** A statement that ends with a block ends at its `}`, with no newline or `;` needed. Reason: it looks unusual, but C and JavaScript allow it too, it is unambiguous, and the compiler has accepted it since its first version, so an error now could break programs. A `match` arm's block still needs a newline, a `;` or the `match`'s `}` after it.
 - **`.loop: dex` is a label and its instruction.** Reason: normal assembly style, and one instruction per line still holds.
 - No compiler change.
+
+## 2026-12-22: the guide ships in the release
+
+The developer's request. Roadmap "The guide in the release" (new). No change to the language or the compiler.
+
+- **Every release zip carries the guide, as Markdown, in `docs/guide/`**, with the logo in `docs/logo.svg`. Reason: the user has the guide of the compiler version they run, also offline; it is about 310 KB before compression. The folder is the repository's, not `guide/` at the zip's top, so the `README.md` that already ships finds the guide and the logo with its links unchanged.
+- **A link to a file that the zip does not hold at that path becomes a GitHub address at the release's tag**, in the guide and in `README.md`, when the zip is made: the spec, the examples, the skills (in the zip at `skills/`, not `.claude/skills/`) and the others. The repository's files stay as they are, and the release job fails on a relative link that names no file in the zip. Reason: about 19 of the guide's links leave its folder, and `README.md`'s links to `docs/` and `examples/` are broken in the zips already published.
+- **Rejected:** shipping the link targets too (the spec, `examples/`, the repository's folder layout), which works fully offline but makes the zip larger and harder to find one's way in; HTML or PDF, which needs a converter in the release job, until someone asks for it.
