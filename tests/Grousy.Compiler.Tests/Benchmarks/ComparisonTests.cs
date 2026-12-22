@@ -19,10 +19,20 @@ public class ComparisonTests
     private const long MaxCycles = 20_000_000;
     private const ushort Sentinel = 0xFFF0;
 
+    // The options that decide the code, as run and as the report names them.
+    private static readonly string[] TassOptions = ["-a"];
+    private static readonly string[] Prog8Options = ["-target", "c64"];
+    /// <summary>-Cl: locals are static, as variables are in Grousy (no recursion, no stack frames).</summary>
+    private static readonly string[] Cc65Options = ["-t", "none", "-Oirs", "-Cl"];
+    private static readonly string[] MosOptions = ["-Os", "-fno-lto"];
+
     internal sealed record Measure(int Bytes, long Cycles)
     {
         public static implicit operator Measure((int Bytes, long Cycles) m) => new(m.Bytes, m.Cycles);
     }
+
+    /// <summary>A line of the report's header: a compiler, its version as it reports it, and the options it ran with.</summary>
+    private sealed record ToolInfo(string Name, string Version, string Options);
 
     private sealed record Row(string Name, Measure Grousy, Measure Asm, Measure Prog8, Measure C, Measure Mos);
 
@@ -34,6 +44,7 @@ public class ComparisonTests
         Directory.CreateDirectory(work);
         var names = BenchmarkTests.Checks.Keys.Order(StringComparer.Ordinal).ToList();
         var rows = new List<Row>();
+        var tools = Tools(dir);
         try
         {
             foreach (var name in names)
@@ -47,7 +58,33 @@ public class ComparisonTests
         {
             try { Directory.Delete(work, true); } catch (IOException) { }
         }
-        File.WriteAllText(Path.Combine(dir, "comparison.md"), Report(rows));
+        File.WriteAllText(Path.Combine(dir, "comparison.md"), Report(DateOnly.FromDateTime(DateTime.Now), tools, rows));
+    }
+
+    /// <summary>The report's fixed parts (decision 2026-12-17, "the benchmark comparison as a dated snapshot"), with made-up numbers: it needs no other compiler.</summary>
+    [Fact]
+    public void The_report_names_its_date_and_versions_and_says_what_its_numbers_are()
+    {
+        var tools = new List<ToolInfo>
+        {
+            new("Grousy", "1.2.3, commit abc1234", "no options"), new("64tass", "1.2", "`-a`"), new("Prog8", "2.3", "`-target c64`"),
+            new("cc65", "3.4", "`-Oirs`"), new("llvm-mos", "4.5", "`-Os`"),
+        };
+        var report = Report(new DateOnly(2026, 1, 2), tools, [new Row("task", new(10, 100), new(11, 110), new(12, 120), new(13, 130), new(14, 140))]).ReplaceLineEndings("\n");
+
+        int table = report.IndexOf("| task | |", StringComparison.Ordinal);
+        string header = report[..table];
+        Assert.Contains("2026-01-02", header);
+        foreach (var t in tools) Assert.Contains($"| {t.Name} | {t.Version} | {t.Options} |\n", header);
+        Assert.Contains("\nThe other compilers have their own goals, and the numbers are from the versions named here.\n", header);
+
+        int what = report.IndexOf("\n## What these numbers are\n", StringComparison.Ordinal), how = report.IndexOf("\n## How the numbers are taken\n", StringComparison.Ordinal);
+        Assert.InRange(what, table, how);
+        string section = report[what..how].Replace("\n  ", " ");
+        foreach (var fact in new[] { "Claude wrote the assembly versions", "M8, 2026-11-02", "no experienced 6502 programmer has reviewed them", "M17 and M18", "known target",
+                     "nine small", "Grousy's emulator", "`rts`", "without startup code", "DMA", "V2" })
+            Assert.Contains(fact, section);
+        Assert.DoesNotContain("hand-written", report);
     }
 
     // ---- Grousy ----
@@ -130,8 +167,8 @@ public class ComparisonTests
         string work = Path.Combine(Path.GetTempPath(), "grousy-asm-profile");
         Directory.CreateDirectory(work);
         string prg = Path.Combine(work, name + ".prg"), labels = Path.Combine(work, name + ".lbl"), listing = Path.Combine(work, name + ".lst");
-        Exec(Tool("TASS64", @"C:\prog8-stuff\64tass\64tass.exe", "64tass"),
-            ["-a", Path.Combine(dir, "asm", name + ".asm"), "-o", prg, "-l", labels, "-L", listing, "--no-monitor"], work);
+        Exec(Tass,
+            [.. TassOptions, Path.Combine(dir, "asm", name + ".asm"), "-o", prg, "-l", labels, "-L", listing, "--no-monitor"], work);
         var file = File.ReadAllBytes(prg);
         var ram = new Ram();
         ram.Load((ushort)(file[0] | (file[1] << 8)), file.AsSpan(2));
@@ -167,8 +204,8 @@ public class ComparisonTests
     private static Measure RunAsm(string dir, string work, string name)
     {
         string prg = Path.Combine(work, name + "-asm.prg"), labels = Path.Combine(work, name + "-asm.lbl");
-        Exec(Tool("TASS64", @"C:\prog8-stuff\64tass\64tass.exe", "64tass"),
-            ["-a", Path.Combine(dir, "asm", name + ".asm"), "-o", prg, "-l", labels], work);
+        Exec(Tass,
+            [.. TassOptions, Path.Combine(dir, "asm", name + ".asm"), "-o", prg, "-l", labels], work);
         var file = File.ReadAllBytes(prg);
         var ram = new Ram();
         int load = file[0] | (file[1] << 8);
@@ -185,9 +222,7 @@ public class ComparisonTests
     {
         string source = Path.Combine(work, name + ".p8");
         File.Copy(Path.Combine(dir, "prog8", name + ".p8"), source, true);
-        string jar = Environment.GetEnvironmentVariable("PROG8_JAR") ?? @"C:\prog8-stuff\bin\prog8c-12.0-SNAPSHOT-all.jar";
-        var tass = Tool("TASS64", @"C:\prog8-stuff\64tass\64tass.exe", "64tass");
-        Exec("java", ["-jar", jar, "-target", "c64", source], work, tassDirectory: Path.GetDirectoryName(tass));
+        Exec("java", ["-jar", Prog8Jar, .. Prog8Options, source], work, tassDirectory: Path.GetDirectoryName(Tass));
 
         var file = File.ReadAllBytes(Path.Combine(work, name + ".prg"));
         var ram = new Ram();
@@ -230,9 +265,7 @@ public class ComparisonTests
     private static Measure RunC(string dir, string work, string name)
     {
         string bin = Path.Combine(work, name + "-c.bin"), map = Path.Combine(work, name + "-c.map"), labels = Path.Combine(work, name + "-c.lbl");
-        string cl65 = Tool("CL65", @"C:\cc65\bin\cl65.exe", "cl65");
-        // -Cl: locals are static, as variables are in Grousy (no recursion, no stack frames).
-        Exec(cl65, ["-t", "none", "-Oirs", "-Cl", "-m", map, "-Ln", labels, "-o", bin, Path.Combine(dir, "c", name + ".c")], work);
+        Exec(Cl65, [.. Cc65Options, "-m", map, "-Ln", labels, "-o", bin, Path.Combine(dir, "c", name + ".c")], work);
 
         var file = File.ReadAllBytes(bin);
         var ram = new Ram();
@@ -279,13 +312,12 @@ public class ComparisonTests
     /// </summary>
     private static Measure RunMos(string dir, string work, string name)
     {
-        string clang = Tool("MOS_CLANG", @"C:\llvm-mos\bin\mos-clang.exe", "mos-clang");
-        string bin = Path.GetDirectoryName(clang) is { Length: > 0 } d ? d : "";
+        string bin = Path.GetDirectoryName(MosClang) is { Length: > 0 } d ? d : "";
         string prg = Path.Combine(work, name + "-mos.prg"), map = Path.Combine(work, name + "-mos.map");
         // The SDK's mos-c64-clang.bat is mos-clang with --config mos-c64.cfg.
         var arguments = new List<string> { "--config", "mos-c64.cfg" };
-        arguments.AddRange(["-Os", "-fno-lto", "-w", "-o", prg, "-Wl,-Map=" + map, Path.Combine(dir, "c", name + ".c")]);
-        Exec(clang, arguments, work);
+        arguments.AddRange([.. MosOptions, "-w", "-o", prg, "-Wl,-Map=" + map, Path.Combine(dir, "c", name + ".c")]);
+        Exec(MosClang, arguments, work);
 
         var file = File.ReadAllBytes(prg);
         var ram = new Ram();
@@ -368,18 +400,52 @@ public class ComparisonTests
         return symbols;
     }
 
+    private static string Tass => Tool("TASS64", @"C:\prog8-stuff\64tass\64tass.exe", "64tass");
+    private static string Prog8Jar => Environment.GetEnvironmentVariable("PROG8_JAR") ?? @"C:\prog8-stuff\bin\prog8c-12.0-SNAPSHOT-all.jar";
+    private static string Cl65 => Tool("CL65", @"C:\cc65\bin\cl65.exe", "cl65");
+    private static string MosClang => Tool("MOS_CLANG", @"C:\llvm-mos\bin\mos-clang.exe", "mos-clang");
+
+    /// <summary>The report's header: each compiler with the version it reports and the options used here.</summary>
+    private static List<ToolInfo> Tools(string dir)
+    {
+        string commit = Version("git", ["log", "-1", "--format=%h"], dir, @"^(\w+)", "$1");
+        // The commit names the compiler only when the compiler and its libraries are as committed.
+        string root = ExecOutput("git", ["rev-parse", "--show-toplevel"], dir).Trim();
+        if (ExecOutput("git", ["status", "--porcelain", "--", "src", "lib", "platforms"], root).Trim().Length > 0) commit += " with uncommitted changes";
+        static string Code(string[] options) => $"`{string.Join(' ', options)}`";
+        return
+        [
+            new("Grousy", $"{Compiler.Tools.Cli.Version}, commit {commit}", "the defaults, for the C64"),
+            new("64tass", Version(Tass, ["--version"], dir, @"V(\d[\w.]*)", "$1"), Code(TassOptions)),
+            new("Prog8", Version("java", ["-jar", Prog8Jar, "-version"], dir, @"compiler v(\S+)(?:[\s\S]*?git commit (\w+))?", "$1, commit $2"),
+                $"{Code(Prog8Options)}; in the source `%zeropage basicsafe`, `%option no_sysinit`"),
+            new("cc65", Version(Cl65, ["--version"], dir, @"V([\d.]+)(?: - Git (\w+))?", "$1, commit $2"), $"`cl65 {string.Join(' ', Cc65Options)}`"),
+            new("llvm-mos", Version(MosClang, ["--version"], dir, @"clang version (\S+)(?: \(\S+ (\w{12}))?", "clang $1, commit $2"),
+                $"`mos-c64-clang {string.Join(' ', MosOptions)}`"),
+        ];
+    }
+
+    /// <summary>The version in what a tool prints, as <paramref name="format"/> of the pattern's groups. A part with an empty group (a release that names no commit) is left out.</summary>
+    private static string Version(string program, IEnumerable<string> arguments, string dir, string pattern, string format)
+    {
+        string output = ExecOutput(program, arguments, dir, withErrors: true); // cl65 writes its version to stderr
+        var m = Regex.Match(output, pattern);
+        if (!m.Success) throw new Xunit.Sdk.XunitException($"{program} gives no version that the report can read:\n{output}");
+        return Regex.Replace(m.Result(format), ", commit $", "");
+    }
+
     private static string Tool(string variable, string defaultPath, string fallback) =>
         Environment.GetEnvironmentVariable(variable) ?? (File.Exists(defaultPath) ? defaultPath : fallback);
 
-    private static string ExecOutput(string program, IEnumerable<string> arguments, string workingDirectory)
+    private static string ExecOutput(string program, IEnumerable<string> arguments, string workingDirectory, bool withErrors = false)
     {
         var info = new ProcessStartInfo(program) { WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in arguments) info.ArgumentList.Add(a);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync();
-        process.StandardError.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-        return output.Result;
+        return withErrors ? output.Result + error.Result : output.Result;
     }
 
     private static void Exec(string program, IEnumerable<string> arguments, string workingDirectory, string? tassDirectory = null)
@@ -400,14 +466,22 @@ public class ComparisonTests
             throw new Xunit.Sdk.XunitException($"{program} failed with exit code {process.ExitCode}:\n{output.Result}\n{error.Result}");
     }
 
-    private static string Report(List<Row> rows)
+    private static string Report(DateOnly date, List<ToolInfo> tools, List<Row> rows)
     {
         var sb = new StringBuilder();
         sb.AppendLine("# Benchmark comparison");
         sb.AppendLine();
         sb.AppendLine("Generated by `ComparisonTests` (`GROUSY_COMPARE=1 dotnet test`). Bytes and cycles of the same nine tasks");
-        sb.AppendLine("in Grousy, hand-written assembly (64tass), Prog8 and C (cc65 and llvm-mos). Every version runs in the Grousy");
-        sb.AppendLine("emulator and its results are checked against the same C# computation. Lower is better.");
+        sb.AppendLine("in Grousy, assembly written for the comparison (64tass), Prog8 and C (cc65 and llvm-mos). Every version runs in the");
+        sb.AppendLine("Grousy emulator and its results are checked against the same C# computation. Lower is better.");
+        sb.AppendLine();
+        sb.AppendLine($"A snapshot, taken on {date:yyyy-MM-dd} with these versions and options:");
+        sb.AppendLine();
+        sb.AppendLine("| compiler | version | options |");
+        sb.AppendLine("|---|---|---|");
+        foreach (var t in tools) sb.AppendLine($"| {t.Name} | {t.Version} | {t.Options} |");
+        sb.AppendLine();
+        sb.AppendLine("The other compilers have their own goals, and the numbers are from the versions named here.");
         sb.AppendLine();
         sb.AppendLine("| task | | Grousy | assembly | Prog8 | cc65 | llvm-mos |");
         sb.AppendLine("|---|---|--:|--:|--:|--:|--:|");
@@ -428,6 +502,17 @@ public class ComparisonTests
         sb.AppendLine($"| bytes | {100.0 * Bytes(r => r.Asm) / Bytes(r => r.Grousy):F0}% | {100.0 * Bytes(r => r.Prog8) / Bytes(r => r.Grousy):F0}% | {100.0 * Bytes(r => r.C) / Bytes(r => r.Grousy):F0}% | {100.0 * Bytes(r => r.Mos) / Bytes(r => r.Grousy):F0}% |");
         sb.AppendLine($"| cycles | {100.0 * Cycles(r => r.Asm) / Cycles(r => r.Grousy):F0}% | {100.0 * Cycles(r => r.Prog8) / Cycles(r => r.Grousy):F0}% | {100.0 * Cycles(r => r.C) / Cycles(r => r.Grousy):F0}% | {100.0 * Cycles(r => r.Mos) / Cycles(r => r.Grousy):F0}% |");
         sb.AppendLine();
+        sb.AppendLine("## What these numbers are");
+        sb.AppendLine();
+        sb.AppendLine("- **The assembly is not an expert's.** Claude wrote the assembly versions (M8, 2026-11-02), and no experienced 6502 programmer");
+        sb.AppendLine("  has reviewed them.");
+        sb.AppendLine("- **A known target.** The milestones M17 and M18 tuned Grousy's optimizer against these same nine programs, so the figure");
+        sb.AppendLine("  against assembly measures how near Grousy gets to a known target.");
+        sb.AppendLine("- **Small tasks.** The tasks are nine small ones, chosen for this suite.");
+        sb.AppendLine("- **An emulator's cycles.** The numbers come from Grousy's emulator, from the start of `main` to its `rts`, without startup code or");
+        sb.AppendLine("  the cycles that a machine's DMA takes (the C64's VIC-II, for example).");
+        sb.AppendLine("- The milestone V2 will measure Grousy against assembly that people wrote.");
+        sb.AppendLine();
         sb.AppendLine("## How the numbers are taken");
         sb.AppendLine();
         sb.AppendLine("- **Cycles** run from the first instruction of the program's `main` to its final `rts`. Startup is not counted:");
@@ -439,11 +524,11 @@ public class ComparisonTests
         sb.AppendLine("- Variables start at zero in every version. Grousy, the assembly, cc65 and llvm-mos do the clearing outside the measured part");
         sb.AppendLine("  (Grousy's startup, zeroed memory, cc65's `zerobss`, llvm-mos's `__zero_bss`). Prog8 clears its BSS and initialises variables at the start of");
         sb.AppendLine("  `main`, so its bytes and cycles include that.");
-        sb.AppendLine("- **Prog8**: 12.0-SNAPSHOT, `%zeropage basicsafe`, `%option no_sysinit`, default optimisation.");
-        sb.AppendLine("- **cc65**: `cl65 -t none -Oirs -Cl` (inlining, register variables, static locals).");
-        sb.AppendLine("- **llvm-mos**: `mos-c64-clang -Os -fno-lto` (the llvm-mos SDK; without link-time optimisation, which would remove the result variables that only the test reads). The same C sources as cc65.");
+        sb.AppendLine("- **Prog8**: default optimisation.");
+        sb.AppendLine("- **cc65**: `-Oirs -Cl` is inlining, register variables and static locals.");
+        sb.AppendLine("- **llvm-mos**: the llvm-mos SDK, without link-time optimisation (`-fno-lto`), which would remove the result variables that only the test reads. The same C sources as cc65.");
         sb.AppendLine("  Its startup code runs in the emulator with the KERNAL's `CHROUT` stubbed out as an `rts`. It keeps small globals in zero page.");
-        sb.AppendLine("- **Assembly**: written for the task, in the style of an experienced programmer: registers and zero page for");
+        sb.AppendLine("- **Assembly**: written for the task: registers and zero page for");
         sb.AppendLine("  values, constants where the task fixes them (the copy sizes), no generic library routines. The `interp` dispatch");
         sb.AppendLine("  does not range-check the opcode, where Grousy's `match` sends other values to the `_` arm.");
         sb.AppendLine("- **Data layout**: Grousy, the assembly and Prog8 keep `enemies` as one table per field; the C versions use an array of");
