@@ -193,12 +193,17 @@ Screen ($0400, 40 x 25):
 An error gives the file, line and column, what is wrong and how to fix it. One compile reports
 every error it finds, sorted by file (the main file first), line and column, then their number,
 so fix them all before compiling again (`--max-errors n` reports the first `n`). A name whose
-declaration has an error adds no errors where it is used. Errors found when the program is laid out (zero page full, recursion, an
-overlap) come one at a time, once there are no others. With `--json` each error is an entry in
+declaration has an error adds no errors where it is used. Recursion, and the errors found when the program is
+laid out (zero page full, an overlap), come one at a time, once there are no others. With `--json` each error is an entry in
 `diagnostics`, the fix is a separate `suggestion`, and for an error inside a `const fn` or
 generated code, `calledFrom` is the line that called it (`null` otherwise); `endLine` and `endColumn`
 end the range the error covers (the column after its last character), and `code` names the kind of
-message (`E0549`), the same for every error of that kind:
+message (`E0549`), the same for every error of that kind. `stage` is the part of the build that found it:
+`syntax`, `check`, `compile-time`, `layout` (no free register, or it does not fit in memory), `platform` (a rule
+of the machine or the board) or `write` (a rule of the program file). `--check` does not find `layout` and
+`write` messages, nor some of the `platform` ones (a wrong vector on a cartridge), so build before you call a program done.
+Two stages are not about the program: `command` (such as a wrong option or a missing file) and `project`
+(a mistake in `grousy.json` or `platform.json`):
 
 ```grousy error
 // broken.grousy
@@ -234,7 +239,8 @@ $ grousy --target c64 --json broken.grousy
       "calledFrom": null,
       "endLine": 6,
       "endColumn": 18,
-      "code": "E0549"
+      "code": "E0549",
+      "stage": "check"
     },
     {
       "file": "broken.grousy",
@@ -246,7 +252,8 @@ $ grousy --target c64 --json broken.grousy
       "calledFrom": null,
       "endLine": 7,
       "endColumn": 17,
-      "code": "E0551"
+      "code": "E0551",
+      "stage": "check"
     }
   ]
 }

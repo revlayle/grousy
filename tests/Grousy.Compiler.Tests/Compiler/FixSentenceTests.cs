@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Grousy.Compiler.Syntax;
 using Grousy.Compiler.Tools;
 
 namespace Grousy.Compiler.Tests;
@@ -99,6 +100,23 @@ public class FixSentenceTests
     }
 
     /// <summary>
+    /// Every message has a stage (spec 13; decisions 2026-12-20 and 2026-12-21, question 252), and the table of stages has
+    /// no code the compiler does not use.
+    /// </summary>
+    [Fact]
+    public void Every_message_has_a_stage()
+    {
+        var messages = Messages().ToList();
+        var staged = MessageStages.Codes.ToHashSet();
+        var wrong = messages.Where(m => !staged.Contains(m.Code))
+            .Select(m => $"{m.Place}: {m.Code} has no stage: {m.Problems[0]}").ToList();
+        Assert.True(wrong.Count == 0, $"{wrong.Count} messages have no stage (add their codes in MessageStages.cs):\n" + string.Join("\n", wrong));
+        var codes = messages.Select(m => m.Code).ToHashSet();
+        Assert.Equal([], staged.Except(codes));
+        Assert.Equal(["syntax", "check", "compile-time", "layout", "platform", "write", "command", "project"], MessageStages.All);
+    }
+
+    /// <summary>
     /// The skill's <c>codes.md</c> lists every code with its message (M28a: "the guide lists the codes"), made from the
     /// source; <c>GROUSY_UPDATE_SKILL=1</c> writes it.
     /// </summary>
@@ -113,15 +131,24 @@ public class FixSentenceTests
             name, a type, a number. `{the assert's text}` is the text a program's own `assert` gives. The fix, when the
             message has one, follows the problem.
 
-            | Code | Message |
-            |---|---|
+            The stage (`"stage"` in `--json`) is the part of a build that finds the message: `syntax` (the text),
+            `check` (names, types, calls, `asm` operands), `compile-time` (`const fn`, generators, `assert`), `layout`
+            (where things go, in registers and in memory), `platform` (a rule of the machine or the cartridge board
+            that the program breaks) or `write` (a rule of the program file's format). Two stages are not about the
+            program: `command` (the command line, `grousy run`, `grousy bench`, `grousy platform`, reading and writing
+            files) and `project` (`grousy.json`, `platform.json`, label formats, plug-ins). `grousy --check` stops
+            before layout, so it does not report messages of `layout` and `write`, nor the `platform` messages that only a
+            build finds (such as E0719, a wrong interrupt vector).
+
+            | Code | Stage | Message |
+            |---|---|---|
 
             """.Replace("\r\n", "\n"));
         foreach (var m in Messages().GroupBy(m => m.Code).OrderBy(g => g.Key[0] == 'W').ThenBy(g => g.Key, StringComparer.Ordinal))
         {
             var first = m.First();
             string fix = first.Fixes is { Count: > 0 } f ? " " + f[0] : "";
-            text.Append($"| {m.Key} | {(first.Problems[0] + fix).Replace("|", "\\|").Replace("\n", " ")} |\n");
+            text.Append($"| {m.Key} | {MessageStages.Of(m.Key)} | {(first.Problems[0] + fix).Replace("|", "\\|").Replace("\n", " ")} |\n");
         }
         string path = Path.Combine(CompilerSource(), "..", "..", ".claude", "skills", "grousy", "codes.md");
         if (Environment.GetEnvironmentVariable("GROUSY_UPDATE_SKILL") == "1") File.WriteAllText(path, text.ToString());

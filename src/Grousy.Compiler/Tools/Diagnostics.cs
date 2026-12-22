@@ -38,6 +38,9 @@ public sealed record Diagnostic(string File, int Line, int Column, Severity Seve
     /// <summary>The message's code (spec 13), such as <c>E0042</c> or <c>W0003</c>: the same for every message of its kind.</summary>
     public string Code { get; init; } = "";
 
+    /// <summary>The stage that finds messages of this kind (spec 13): <c>syntax</c>, <c>check</c>, <c>compile-time</c>, <c>layout</c>, <c>platform</c>, <c>write</c>, <c>command</c> or <c>project</c>.</summary>
+    public string Stage => MessageStages.Of(Code);
+
     /// <summary>A place in a source file.</summary>
     public sealed record Location(string File, int Line, int Column);
 
