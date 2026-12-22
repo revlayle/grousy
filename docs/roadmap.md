@@ -44,12 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### Message stages (small, after P1, before the guide proofreading)
-
-Decisions 2026-12-20, "message stages", and 2026-12-21, question 252; spec 13. Each message's definition gets its stage (`syntax`, `check`, `compile-time`, `layout`, `platform`, `write`, `command`, `project`); `grousy --json` reports it as `"stage"`, after the existing fields, and `codes.md` gains a column. A test fails on a message with no stage. Codes are not renumbered. If a message fits no stage, the coding session asks the spec session rather than adding one.
-
-Done when: every message has a stage, in `--json` and `codes.md`; the `--json` tests check the field for one message of each stage; `SkillTests` rewritten where the skill shows `--json` output.
-
 ### Benchmark comparison as a dated snapshot (small, after P1, before the guide proofreading)
 
 Decision 2026-12-17, "the benchmark comparison as a dated snapshot". `ComparisonTests` writes `tests/benchmarks/comparison.md`; the report it generates gains:

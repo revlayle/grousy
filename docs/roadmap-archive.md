@@ -1348,3 +1348,9 @@ Decision 2026-12-20, "bytes in `asm`"; spec 9 ("Bytes lines"), 14 item 13. `.byt
 - **The Apple II:** the startup's close-and-quit routine on reset makes its MLI calls with inline bytes instead of going through `apple2.exit`, and `apple2.exit` does the same, so a program that does not call `apple2.mli` no longer includes it (up to 22 bytes back, question 244 (a)). `apple2.mli` keeps its self-modifying code, since its command is known only at run time. The Apple II's outputs are the stated exception to the same bytes; benchmarks and `SkillTests` rewritten if they move, with the old and new totals. Checked in AppleWin: a program that returns to ProDOS through `apple2.exit`, and reset during a program.
 
 Done when: the errors and tests above pass on every platform (the Apple II's in its own tests); the Apple II's quit and reset work in AppleWin; after the merge the spec session adds bytes lines to the guide's assembly chapter and the grammar (chapter 13).
+
+### Message stages (small, after P1, before the guide proofreading)
+
+Decisions 2026-12-20, "message stages", and 2026-12-21, question 252; spec 13. Each message's definition gets its stage (`syntax`, `check`, `compile-time`, `layout`, `platform`, `write`, `command`, `project`); `grousy --json` reports it as `"stage"`, after the existing fields, and `codes.md` gains a column. A test fails on a message with no stage. Codes are not renumbered. If a message fits no stage, the coding session asks the spec session rather than adding one.
+
+Done when: every message has a stage, in `--json` and `codes.md`; the `--json` tests check the field for one message of each stage; `SkillTests` rewritten where the skill shows `--json` output.
