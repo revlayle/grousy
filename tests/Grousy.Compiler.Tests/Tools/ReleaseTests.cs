@@ -54,4 +54,135 @@ public class ReleaseTests
         foreach (var type in marked)
             Assert.True(type.GetMethods().Any(m => m.GetCustomAttributes<FactAttribute>().Any()), $"{type.Name} has no tests");
     }
+
+    /// <summary>
+    /// The guide in the release zips (roadmap: the guide in the release): release-links.ps1 turns the links that
+    /// leave the zip into GitHub addresses, in the zip's copies of the guide and README.md, and leaves the others.
+    /// </summary>
+    [PwshFact]
+    public void The_zips_links_name_a_file_in_the_zip_or_a_GitHub_address()
+    {
+        string zip = ZipFolder();
+        try
+        {
+            Assert.Equal(1, Links(zip).Exit);       // as in the repository, links leave the zip
+
+            var (exit, output) = Links(zip, "-Ref", "v9.9.9");
+            Assert.True(exit == 0, output);
+            (exit, output) = Links(zip);
+            Assert.True(exit == 0, output);
+
+            const string gitHub = "https://github.com/revlayle/grousy";
+            string readme = File.ReadAllText(Path.Combine(zip, "README.md"));
+            Assert.Contains($"]({gitHub}/blob/v9.9.9/docs/spec-v0.md)", readme);
+            Assert.Contains($"]({gitHub}/tree/v9.9.9/examples)", readme);
+            Assert.Contains("](docs/guide/README.md)", readme);
+            Assert.Contains("](LICENSE)", readme);
+            Assert.Contains("](lib/LICENSE)", readme);
+            Assert.Contains("<img src=\"docs/logo.svg\"", readme);
+
+            string guide = File.ReadAllText(Path.Combine(zip, "docs", "guide", "README.md"));
+            Assert.Contains($"]({gitHub}/blob/v9.9.9/docs/spec-v0.md)", guide);
+            Assert.Contains($"]({gitHub}/blob/v9.9.9/.claude/skills/grousy/SKILL.md)", guide);
+            Assert.Contains("](01-getting-started.md)", guide);
+            Assert.Contains("<img src=\"../logo.svg\"", guide);
+            Assert.Contains("](../../README.md)", File.ReadAllText(Path.Combine(zip, "docs", "guide", "01-getting-started.md")));
+        }
+        finally { Directory.Delete(zip, recursive: true); }
+    }
+
+    /// <summary>Each kind of link, with and without a section; code is left alone, and a link that names nothing in
+    /// the repository either is not hidden behind a GitHub address: the check names its file and the link.</summary>
+    [PwshFact]
+    public void The_link_check_fails_on_a_broken_link()
+    {
+        string zip = ZipFolder();
+        try
+        {
+            string page = Path.Combine(zip, "docs", "guide", "links.md");
+            File.WriteAllText(page, """
+                [a](../spec-v0.md#types) ![b](../../editors/vscode/package.json) [`c`](../../examples/c64/ "title")
+                <a href="../decisions.md">d</a> [e](02-language.md#names) [f](#here) [g](https://grousy.dev/x) [h][1]
+                `[i](../none.md)`
+
+                ```
+                [j](../none.md)
+                ```
+
+                [1]: ../workflow.md
+                """.ReplaceLineEndings("\n"));
+            var (exit, output) = Links(zip, "-Ref", "abc123");
+            Assert.True(exit == 0, output);
+            const string at = "https://github.com/revlayle/grousy/blob/abc123/";
+            Assert.Equal($$"""
+                [a]({{at}}docs/spec-v0.md#types) ![b]({{at}}editors/vscode/package.json) [`c`](https://github.com/revlayle/grousy/tree/abc123/examples/c64 "title")
+                <a href="{{at}}docs/decisions.md">d</a> [e](02-language.md#names) [f](#here) [g](https://grousy.dev/x) [h][1]
+                `[i](../none.md)`
+
+                ```
+                [j](../none.md)
+                ```
+
+                [1]: {{at}}docs/workflow.md
+                """.ReplaceLineEndings("\n"), File.ReadAllText(page));
+            Assert.Equal(0, Links(zip).Exit);
+
+            // Not in the repository, in the wrong case, and above the root.
+            string[] broken = ["../spec-v9.md#types", "02-Language.md", "../../../outside.md"];
+            File.WriteAllText(page, string.Join("\n", broken.Select(b => $"[x]({b})")));
+            Assert.Equal(0, Links(zip, "-Ref", "abc123").Exit);
+            (exit, output) = Links(zip);
+            Assert.Equal(1, exit);
+            foreach (string b in broken) Assert.Contains($"docs/guide/links.md: the link '{b}'", output);
+            Assert.Contains("Broken links: 3", output);
+
+            File.Delete(Path.Combine(zip, "docs", "guide", "README.md"));
+            (exit, output) = Links(zip);
+            Assert.Equal(1, exit);
+            Assert.Contains("docs/guide/README.md is not in the zip", output);
+        }
+        finally { Directory.Delete(zip, recursive: true); }
+    }
+
+    /// <summary>The files of a release zip that links can name, without the published compiler: as release.yml copies them.</summary>
+    private static string ZipFolder()
+    {
+        string zip = Directory.CreateTempSubdirectory("grousy-zip-").FullName;
+        foreach (string folder in new[] { "lib", "platforms", "labels", "docs/guide" })
+        {
+            foreach (string file in Directory.GetFiles(Path.Combine(Root, folder), "*", SearchOption.AllDirectories))
+                CopyTo(file, Path.Combine(zip, Path.GetRelativePath(Root, file)));
+        }
+        foreach (string file in new[] { "README.md", "LICENSE", "docs/logo.svg" }) CopyTo(Path.Combine(Root, file), Path.Combine(zip, file));
+        return zip;
+
+        static void CopyTo(string from, string to)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(from, to);
+        }
+    }
+
+    private static (int Exit, string Output) Links(string zip, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("pwsh") { UseShellExecute = false, RedirectStandardOutput = true };
+        string script = Path.Combine(Root, ".github", "workflows", "release-links.ps1");
+        foreach (string a in new[] { "-NoProfile", "-File", script, "-Zip", zip }.Concat(arguments)) start.ArgumentList.Add(a);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    /// <summary>A test of a script that the release workflow runs: skipped on a machine without PowerShell 7.</summary>
+    private sealed class PwshFactAttribute : FactAttribute
+    {
+        public PwshFactAttribute()
+        {
+            string[] names = ["pwsh", "pwsh.exe"];
+            if (!(Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+                .Any(folder => names.Any(name => File.Exists(Path.Combine(folder, name)))))
+                Skip = "Runs with PowerShell 7 (pwsh) on the PATH";
+        }
+    }
 }
