@@ -2161,3 +2161,11 @@ Question 251 (bytes in `asm`, not blocking) and the provisional choice `Platform
 - **(c) Accepted as built: `jmp (.label)` with the vector at `$xxFF` is an error** (E0957) on a CPU that reads it wrongly. The developer asked whether it should be a warning, since a programmer might use the behavior on purpose. It stays an error: the compiler places the label, so it is always an accident, which any edit earlier in the program can cause or remove; the jump goes to a wrong address, and `--no-warnings` would hide that; and warnings are only for code that does nothing (13). On purpose, the programmer writes the address as a number: `jmp ($10FF)` is assembled as written, with no message. That form had no rule in the spec, so it is stated now, and the next coding session adds a test for it. A variable at such a fixed address stays an error too (E0155), since it looks the same as the mistake.
 - **(d) Accepted as built: a jump to a label of bytes is an error with any offset**; a jump from another label into bytes is not found. Reason: the first has a simple fix, a label after the bytes; the second is treated as a jump into the middle of an instruction is today.
 - **`Platform.MachineName` accepted as built**: a name inside the compiler, with no effect on the language.
+
+## 2026-12-22: a statement after a block, and an instruction after a label, on one line
+
+Found by the guide proofreading: the compiler accepts both, and the spec did not mention them. The developer's decision: both stay valid. Spec 2 and 9; the grammar (guide 13.4, 13.6) describes them.
+
+- **`if a == 0 { a = 1 } b = 2` is two statements.** A statement that ends with a block ends at its `}`, with no newline or `;` needed. Reason: it looks unusual, but C and JavaScript allow it too, it is unambiguous, and the compiler has accepted it since its first version, so an error now could break programs. A `match` arm's block still needs a newline, a `;` or the `match`'s `}` after it.
+- **`.loop: dex` is a label and its instruction.** Reason: normal assembly style, and one instruction per line still holds.
+- No compiler change.
