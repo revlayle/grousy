@@ -4,6 +4,22 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### Benchmark comparison as a dated snapshot (merged into `main` at `1d262d97`)
+
+- **Milestone:** **Benchmark comparison as a dated snapshot** (roadmap; decision 2026-12-17, "the benchmark comparison as a dated snapshot"; decision 2026-12-22, question 251 (c)).
+- **Branch:** `benchmark-snapshot`, from `main` at `963ab5d5`. Every item is done; **ready for review**.
+- **Done:**
+  1. **The report** (`ComparisonTests.Report`): a header with the date and a table of each compiler's version and options, the line about the other compilers' goals, and the section "What these numbers are" before "How the numbers are taken". The versions are read from the tools (`Tools`, `Version`), and a version that cannot be read fails the run; Grousy's is its version and the commit, with "with uncommitted changes" when `src/`, `lib/` or `platforms/` differ from it. The options are the arrays the commands use. The report says "assembly written for the comparison", and no longer "in the style of an experienced programmer".
+  2. **`comparison.md`** written again, 2026-12-22. No number changed (Grousy 963 bytes and 341,619 cycles, the assembly 947 and 324,419), so the README's 2% and 5% hold.
+  3. **`jmp ($10FF)`** (`AsmTests.Jump_through_a_number_at_a_page_end_is_assembled_as_written`): no warning, `6C FF 10`.
+- **The tools are the ones installed here** (64tass 1.60.3243, Prog8 12.0-SNAPSHOT, cc65 2.19, llvm-mos clang 24.0.0git); this session did not look for newer ones. Updating them is a step before each minor release (`docs/workflow.md`, "Releases").
+- **Tests first, seen failing:** `ComparisonTests.The_report_names_its_date_and_versions_and_says_what_its_numbers_are` (made-up numbers, so it runs without the other compilers) stopped at its first check, the date. The `jmp` test passed at once: the behavior was there already.
+- **Tests:** 13,052 compiler tests passed (20 skipped; 13,050 at the start) and 51 CPU tests; `ComparisonTests` with `GROUSY_COMPARE=1`: passed. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (only tests and the report changed).
+- **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all) took 86 s, against 183 s with four parts. `ValidationTests+SmashyNes` (137 s, one class, so xUnit runs its tests one after another) must be split by test name. `SkillTests` and `OptimizerTimeTests` run alone, after the others.
+- **Methods over 100 lines:** none new.
+- **Next step:** `/review benchmark-snapshot`, then `/merge`. Then the roadmap's guide proofreading (spec session). Left to the spec session from earlier milestones: bytes lines in the guide's assembly chapter and the grammar (chapter 13), and `stage` in the guide's list of `--json` fields (1.5).
+- **Open problems:** none blocking.
+
 ### Message stages (merged into `main` at `4f75def1`)
 
 - **Milestone:** **Message stages** (roadmap; decision 2026-12-20, "message stages"; spec 13 "Messages in parts").
