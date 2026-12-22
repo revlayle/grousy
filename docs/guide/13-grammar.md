@@ -195,6 +195,7 @@ AsmFnBody     = "{" { "var" IDENT ":" Type NL } { AsmLine NL } "}"   (* work var
 AsmLine       = "." IDENT ":"                          (* a local label *)
               | IDENT ":"                              (* only in emit: places a label() value (spec 4.1) *)
               | MNEMONIC [ Operand ]
+              | "." ( "byte" | "word" ) Expr { "," Expr }   (* bytes lines (spec 9); in either case *)
               | Name "(" [ Expr { "," Expr } ] ")"     (* a code generator call (spec 4.1) *)
 MNEMONIC      = IDENT                                  (* a mnemonic of the target CPU, in any case *)
 Operand       = "#" Expr                               (* immediate *)
@@ -205,7 +206,7 @@ Operand       = "#" Expr                               (* immediate *)
               | Expr [ "," ( "x" | "y" ) ]             (* zp, abs, zp,x, abs,x, abs,y; x and y in either case *)
 ```
 
-- One instruction on each line. A `;` is an error in assembly (spec 9). An operand's `Expr` can name a local label (`.loop`, 13.5), and uses `.lo` / `.hi` for the bytes of an address.
+- One instruction or bytes line on each line. `byte` and `word` are not label names. A `;` is an error in assembly (spec 9). An operand's `Expr` can name a local label (`.loop`, 13.5), and uses `.lo` / `.hi` for the bytes of an address.
 - An `asm { }` statement has no `var` lines, and an `asm fn` has none after its first instruction.
 
 ## 13.7 Planned forms

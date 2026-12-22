@@ -389,6 +389,23 @@ asm fn clear_row(row: ptr u8 using AY) {
 }
 ```
 
+**Bytes between instructions.** `.byte` puts bytes in the block, and `.word` puts 16-bit values, low byte first. Use them for a small table next to its code:
+
+```
+asm fn bit_mask(bit: u8 using X) -> u8 {
+    lda .masks,x
+    rts
+.masks:
+    .byte 1, 2, 4, 8, 16, 32, 64, 128
+}
+```
+
+- A `.byte` value is a number, a constant, or one byte of an address (`name.lo`, `name.hi`). A `.word` value is a number, a constant or an address. Do not write `#` before a value. Strings are not permitted.
+- The processor must not run into the bytes. Thus the line before them must be a `jmp`, `rts`, `rti` or `jsr`, or more bytes. A jump or a branch to the label of the bytes is an error.
+- After a `jsr`, the bytes are arguments for the routine. The routine must read them and return after them. ProDOS on the Apple II takes its arguments in this way, and `apple2.exit` is an example.
+
+**Indirect jumps.** The 6502 reads the wrong high byte for `jmp (vector)` when the address of the vector ends in `$FF`. The compiler gives an error when a named vector is at such an address. It does not check an address that you write as a number, such as `jmp ($10FF)`.
+
 ## 2.11 Modules
 
 ```

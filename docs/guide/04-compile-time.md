@@ -123,7 +123,7 @@ asm fn shift_colors() {
 
 There is one loop over the columns. Inside it is one `lda` / `sta` pair for each row, with the row addresses as constants. There is no row loop, no pointer and no `(p),y`.
 
-- **Instructions, not text.** The compiler parses an `emit` as it parses an `asm` block, when it reads the `const fn`. Thus it reports a typo even if that `emit` never runs. The operands are compile-time expressions that can use the generator's variables and parameters. Grousy names in an `emit` (variables, `data`, functions, `c64.COLOR`) are bound in the generator's module.
+- **Instructions, not text.** The compiler parses an `emit` as it parses an `asm` block, when it reads the `const fn`. Thus it reports a typo even if that `emit` never runs. The operands are compile-time expressions that can use the generator's variables and parameters. Grousy names in an `emit` (variables, `data`, functions, `c64.COLOR`) are bound in the generator's module. An `emit` can also have `.byte` and `.word` lines ([2.10](02-language.md#210-inline-assembly)), for example to write a table after the `rts` of the block.
 - **Arguments** are compile-time values. A program variable is not a compile-time value. Name it in the `emit` text, or pass its address.
 - **Labels.** A `.label` inside one `emit` is new each time that `emit` runs. Thus a loop can safely emit `.skip:`. A label that fragments share is a `label` value, which comes from one of three places:
   - `label()` makes a new label. `name:` in an `emit` puts it in the code one time (`top` above).

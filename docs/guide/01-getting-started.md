@@ -133,8 +133,9 @@ Errors look like `game.grousy:12:5: error: ...` and say how to fix the problem. 
 - `calledFrom`, for an error inside compile-time code
 - the end of its range, as `endLine` and `endColumn`
 - its `code`, a stable name for the kind of message (`E0042` for an error, `W0003` for a warning)
+- its `stage`, the part of the build that found it (`syntax`, `check`, `layout` and others)
 
-The skill's [`codes.md`](../../.claude/skills/grousy/codes.md) lists every code, with its message and fix.
+The skill's [`codes.md`](../../.claude/skills/grousy/codes.md) lists every code, with its stage, message and fix. It also says what each stage means.
 
 The compiler also warns about code that does nothing:
 
