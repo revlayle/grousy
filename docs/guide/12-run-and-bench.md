@@ -161,16 +161,16 @@ Functions (cycles include the functions they call):
   text.dec16                      1 calls        400 cycles
   add_all                         1 calls        183 cycles
 ; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
-; file       line bytes  cycles     runs run cycles  addresses                source
+; file         line bytes  cycles     runs run cycles  addresses                source
   sum.grousy      6     1       6        1          6  $089A                    fn add_all() {
   sum.grousy      7     7      8+        1         57  $0887-$0888 $0895-$0899  for i in 0..len(table) {
   sum.grousy      8    12     19+        8        120  $0889-$0894              total += table[i] as u16
   sum.grousy     12     1       6        1          6  $0830                    fn main() {
   sum.grousy     13     3       6        1          6  $081A-$081C              add_all()
   sum.grousy     14    19      28        1         28  $081D-$082F              text.dec16($0400 as ptr u8, total)
-  text.grousy    43     4       5        1          5  $0831-$0834              var n: u8 = 0
+  text.grousy    52     4       5        1          5  $0831-$0834              var n: u8 = 0
   ...
-                -    13      19        1         16  $080D-$0819              (startup)
+                  -    13      19        1         16  $080D-$0819              (startup)
 ; total 639 cycles
 ```
 

@@ -148,7 +148,7 @@ A module's `private` variable used from two roots is an error, because the roots
 ## 10.10 Binaries, plug-ins and exports
 
 - **The entries of a binary are one root.** `init` and `play` of a music player can share private state. Thus the host must not call one entry from an interrupt while a different entry runs.
-- **The compiler checks a plug-in's memory only against its own `memory` block**, not against the game's or a different slot's. Keep each slot, and the zero page of each slot, separate in the interface modules, and reserve them in the game.
+- **The compiler checks a plug-in's memory only against its own memory map** (its build's `"memory"`), not against the game's or a different slot's. Keep each slot, and the zero page of each slot, separate in the interface modules, and reserve them in the game.
 - **A game's export table has gaps of zeros** when its routines are not packed. A call into a gap stops at a `brk`.
 - **Code outside the game calls the game's exported functions**, so the compiler cannot see when they run (an unknown root, as for `addr()`). The program always reads from memory the globals that these functions share with the rest of the game. A plug-in must not call them from an interrupt while the game is in one of them.
 

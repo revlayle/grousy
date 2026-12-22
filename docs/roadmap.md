@@ -55,7 +55,7 @@ Decision 2026-12-15, "the guide's project files now, a proofreading pass after P
 - **Chapter 15 gains what P1 found** (questions 247 (b) and (e)): the interface members `DeviceStart.BankWindows`, `IDevices.BankAt(address)` and `BankStart.BanksOf(window)`; that the code starts right after `header`, so a variant that moves `load` gives its own `header`; the types of `IRun`'s registers and memory (bytes); how to run one of several builds of a file (`grousy run grousy.json expanded`); and that a program's main file must not be beside the package's folder (spec 2.2).
 - **Every example and command** in the guide checked against the compiler: each JSON block and program builds, and each output shown is what the compiler gives.
 
-Progress: the index and chapters 1-5, then 6-9, on 2026-12-22; chapters 10-15 are left.
+Progress: the index and chapters 1-5, then 6-9, then 10-14, on 2026-12-22; chapter 15 is left.
 
 Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
 
@@ -89,7 +89,7 @@ Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `ca
 - **Examples:** `examples/c64/cartridge.grousy` (sprites from `data` copied to RAM, text through the KERNAL) and `examples/atari/cartridge.grousy` (a display list and a character set left in ROM).
 - **A test that fails on the Atari** (the review of the benchmark snapshot, 2026-12-22): `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`, since its 142-byte zero-page array does not fit the Atari's 128 free bytes. It gets a smaller array on that target, or the `c64` trait.
 - **The examples' header comments:** `examples/c64/levels.grousy`, `examples/apple2/files.grousy` and any other that gives commands name the files next to the source; a build of the examples' project writes them in `build/<build name>/`. Correct the commands.
-- **Stale text the guide proofreading found** (2026-12-22): `grousy --help` says a project's files are "written next to its main file" (they go in `build/<build name>/`), and the hi-res comment in `platforms/apple2/apple2.grousy` shows a `memory` block (the build's `"memory"` in the project file since 2026-12-14). Correct both; the source comments in `src/` that still say "memory block" may follow.
+- **Stale text the guide proofreading found** (2026-12-22): `grousy --help` says a project's files are "written next to its main file" (they go in `build/<build name>/`), and the hi-res comment in `platforms/apple2/apple2.grousy` shows a `memory` block (the build's `"memory"` in the project file since 2026-12-14). Correct both; the source comments in `src/` that still say "memory block" may follow. The header of `examples/c64/speedcode.grousy` gives `_cycle_plain` as 66 bytes and 29,537 cycles; `grousy bench` gives 64 and 29,534.
 - **The skill:** the C64 and Atari pages name `cartridge standard` and what changes (VIC-II data in RAM; no DOS on the Atari).
 
 Done when: both examples build at 8 KB and at 16 KB (the 16 KB build with padding `data`) and run, the C64's in VICE (`-cartcrt`) and the Atari's in Altirra on an 800 with 48 KB and an 800XL, with screenshots; the images' headers are checked byte for byte against the formats in tests; each error has a test; benchmarks and `SkillTests` unchanged unless the skill's pages move. After the merge the spec session writes the cartridge sections of guide chapters 6 and 7.

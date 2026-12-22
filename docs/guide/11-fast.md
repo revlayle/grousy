@@ -34,7 +34,7 @@ fn same(a: ptr u8, b: ptr u8, pages: u8) -> bool {
 }
 ```
 
-To move the pointer for every byte (`p[0]`, then `p += 1`) takes almost twice the cycles of `p[i]` in a `using Y` loop. To go through memory in small records (`p += 4`) instead of pages costs 15% in the `copy` benchmark (`copy.pages`).
+To move the pointer for every byte costs more. A loop that adds 200 bytes with `p[0]`, then `p += 1`, takes 40% more cycles than with `p[i]` and `using Y`. `same` with two moving pointers and a 16-bit count takes three times the cycles. To go through memory in small records (`p += 4`) instead of pages costs 15% in the `copy` benchmark (`copy.pages`).
 
 ## 11.3 Store a result before you test it
 
@@ -52,7 +52,7 @@ A `running` flag costs a store where the program sets it, and a load and test on
 
 ## 11.5 Small functions in a hot loop: `inline fn`
 
-A call costs `jsr` / `rts` (12 cycles) and a store for each argument. An `inline fn` puts the body in the caller, where the arguments are frequently already in registers. A `bool` result becomes the caller's branch. To make three small functions inline saves 35% in the `calls` benchmark (`calls.inline`). It also saves bytes, because the program calls each function only one time. Each call site gets its own copy. Thus a large function called from many places makes the program bigger.
+A call costs `jsr` / `rts` (12 cycles) and a store for each argument. An `inline fn` puts the body in the caller, where the arguments are frequently already in registers. A `bool` result becomes the caller's branch. To make three small functions inline saves 36% in the `calls` benchmark (`calls.inline`). It also saves bytes, because the program calls each function only one time. Each call site gets its own copy. Thus a large function called from many places makes the program bigger.
 
 ## 11.6 `using` on a parameter, only where the body needs that register
 
@@ -60,10 +60,10 @@ A plain parameter is fixed memory in the function, and the caller stores the arg
 
 ```
 var t: [u8; 200]
-fn bump(i: u8 using X) { t[i] += 1 }     // inc t,x / rts: 9% faster than a plain i
+fn bump(i: u8 using X) { t[i] += 1 }     // inc t,x / rts: 11% faster than a plain i
 ```
 
-A parameter used one time in A (`n = n ^ v` with `v: u8 using A`) saves 16%. When the body compares or combines two parameters, one of them must go to memory anyway. Then plain parameters are as fast or faster. `fn bigger(a: u8 using A, b: u8 using X) -> bool { return a > b }` is 4% slower than with plain parameters.
+A parameter used one time in A (`n = n ^ v` with `v: u8 using A`) saves 16%. When the body compares or combines two parameters, one of them must go to memory anyway. Then `using` makes nothing faster. `fn bigger(a: u8 using A, b: u8 using X) -> bool { return a > b }` takes the same cycles as with plain parameters.
 
 ## 11.7 Multiplying by a constant
 
@@ -74,11 +74,11 @@ var w: u16 = (row << 2) + row          // row * 5 in 8 bits (row <= 51)
 var offset: u16 = w << 3               // * 8 in 16 bits: row * 40
 ```
 
-For `row * 40` over 25 rows, this is 58% faster than to widen first (`(w << 5) + (w << 3)` with `w = row`). It is 65% faster than `math.mul8(row, 40)`. A `data` table of the 25 results is faster again (`offset = rows[row]`, 57% faster than the shifts above), at two bytes for each entry.
+For `row * 40` over 25 rows, this is 52% faster than to widen first (`(w << 5) + (w << 3)` with `w = row`). It is 65% faster than `math.mul8(row, 40)`. A `data` table of the 25 results is faster again (`offset = rows[row]`, 57% faster than the shifts above), at two bytes for each entry.
 
 ## 11.8 `match` or `indexed match`
 
-A plain `match` tests its values in source order, so put the most frequent value first. `indexed match` costs the same for every value: it subtracts the lowest value, then does the table jump, in about 25 cycles. With values spread evenly, a plain `match` is faster up to about 8 values. With 4 values it is 26% faster than `indexed match`, and with 8 values it is 7% faster. With 16 dense values, `indexed match` is 26% faster and smaller. In the `interp` benchmark (10 opcodes), `indexed match` is 2% faster.
+A plain `match` tests its values in source order, so put the most frequent value first. `indexed match` costs the same for every value: it subtracts the lowest value, then does the table jump, in about 25 cycles. With values spread evenly, a plain `match` is faster up to about 8 values. With 4 values it is 29% faster than `indexed match`, and with 8 values it is 11% faster. With 16 dense values, `indexed match` is 21% faster and smaller. In the `interp` benchmark (10 opcodes), `indexed match` is 2% faster.
 
 `indexed match` does not check its value ([10.14](10-behavior.md#1014-indexed-match-does-not-check-its-value)). List every value that can occur, or mask the value into the span (`indexed match op & 15` with patterns 0 to 15). `_` catches only the values inside the span that no pattern lists.
 
@@ -88,10 +88,10 @@ The compiler never unrolls a loop by itself. Sometimes a loop must finish within
 
 | Version | Bytes | Cycles |
 |---|--:|--:|
-| `_cycle_plain`: loops over rows and columns, through a pointer (kept for comparison. Main does not call it, thus the `_`) | 66 | 29,537 |
+| `_cycle_plain`: loops over rows and columns, through a pointer (kept for comparison. Main does not call it, thus the `_`) | 64 | 29,534 |
 | `cycle_unrolled`: a generator, with one `lda` / `sta` pair for each row in one column loop | 422 | 8,697 |
 
-A PAL frame leaves about 19,000 cycles to the CPU. Thus only the unrolled version moves the colors in every frame, for 356 more bytes. Unroll only what must be fast, because the bytes increase with every row. A branch can go back at most 128 bytes. Thus the example emits a column loop for each group of up to 20 rows.
+A PAL frame leaves about 19,000 cycles to the CPU. Thus only the unrolled version moves the colors in every frame, for 358 more bytes. Unroll only what must be fast, because the bytes increase with every row. A branch can go back at most 128 bytes. Thus the example emits a column loop for each group of up to 20 rows.
 
 ## 11.10 What not to rewrite
 

@@ -131,17 +131,17 @@ Type          = IDENT [ "." IDENT ]                      (* u8, Enemy, c64.Vic *
 Block         = "{" { Statement } "}"
 Statement     = LocalVar
               | ConstDecl
-              | IfStmt END
-              | "while" Expr Block END
-              | "for" IDENT "in" Range [ "using" Register ] Block END     (* the name "_": no loop variable (spec 5.1) *)
-              | [ "indexed" ] "match" Expr "{" { Arm } "}" END
+              | IfStmt                                   (* no END after a block: see below *)
+              | "while" Expr Block
+              | "for" IDENT "in" Range [ "using" Register ] Block         (* the name "_": no loop variable (spec 5.1) *)
+              | [ "indexed" ] "match" Expr "{" { Arm } "}"
               | "break" END
               | "continue" END
               | "return" [ Expr ] END
-              | Block END
-              | "asm" AsmBody END
+              | Block
+              | "asm" AsmBody
               | Expr [ AssignOp Expr ] END              (* without AssignOp, the checker accepts only a call *)
-              | "emit" AsmBody END                     (* only in a const fn (spec 4.1) *)
+              | "emit" AsmBody                         (* only in a const fn (spec 4.1) *)
               | "assert" Expr "," STRING END           (* only in a const fn (spec 4.1) *)
 IfStmt        = "if" Expr Block [ "else" ( IfStmt | Block ) ]
 Range         = Expr ( ".." | "..=" ) Expr [ "step" Expr ]
@@ -150,6 +150,7 @@ Pattern       = Expr [ "..=" Expr ]
 AssignOp      = "=" | "+=" | "-=" | "&=" | "|=" | "^=" | "<<=" | ">>="
 ```
 
+- A statement that ends with a `}` needs no `END`. Another statement can follow it on the same line: `if a == 0 { a = 1 } b = 2`. An arm's block is different: it needs an `END`.
 - In the header of `if`, `while`, `for` and `match`, a name followed by `{` is the name and then the block, never a struct literal.
 - Assignment is a statement, not an expression (spec 3.6). The target is any place the checker accepts: a variable, `a[i]`, `s.field`, `p[i]`, `p.field`.
 
@@ -190,11 +191,11 @@ FieldValue    = IDENT "=" Expr
 ## 13.6 Assembly
 
 ```
-AsmBody       = "{" { AsmLine NL } "}"                 (* the last line may end at "}" *)
-AsmFnBody     = "{" { "var" IDENT ":" Type NL } { AsmLine NL } "}"   (* work variables first (spec 9) *)
-AsmLine       = "." IDENT ":"                          (* a local label *)
+AsmBody       = "{" { AsmLabel | AsmLine NL } "}"      (* the last line may end at "}" *)
+AsmFnBody     = "{" { "var" IDENT ":" Type NL } { AsmLabel | AsmLine NL } "}"   (* work variables first (spec 9) *)
+AsmLabel      = "." IDENT ":"                          (* a local label *)
               | IDENT ":"                              (* only in emit: places a label() value (spec 4.1) *)
-              | MNEMONIC [ Operand ]
+AsmLine       = MNEMONIC [ Operand ]
               | "." ( "byte" | "word" ) Expr { "," Expr }   (* bytes lines (spec 9); in either case *)
               | Name "(" [ Expr { "," Expr } ] ")"     (* a code generator call (spec 4.1) *)
 MNEMONIC      = IDENT                                  (* a mnemonic of the target CPU, in any case *)
@@ -206,7 +207,7 @@ Operand       = "#" Expr                               (* immediate *)
               | Expr [ "," ( "x" | "y" ) ]             (* zp, abs, zp,x, abs,x, abs,y; x and y in either case *)
 ```
 
-- One instruction or bytes line on each line. `byte` and `word` are not label names. A `;` is an error in assembly (spec 9). An operand's `Expr` can name a local label (`.loop`, 13.5), and uses `.lo` / `.hi` for the bytes of an address.
+- One instruction or bytes line on each line. A label can be on its own line, or before an instruction on the same line (`.loop: dex`). `byte` and `word` are not label names. A `;` is an error in assembly (spec 9). An operand's `Expr` can name a local label (`.loop`, 13.5), and uses `.lo` / `.hi` for the bytes of an address.
 - An `asm { }` statement has no `var` lines, and an `asm fn` has none after its first instruction.
 
 ## 13.7 Planned forms
