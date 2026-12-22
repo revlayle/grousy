@@ -1381,3 +1381,14 @@ Decision 2026-12-15, "the guide's project files now, a proofreading pass after P
 Progress: the index and chapters 1-5, then 6-9, then 10-14, on 2026-12-22; chapter 15 the same day, with a walk through the sample package (15.16).
 
 Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
+
+### The guide in the release (small, before the next release; may go before V2)
+
+Decision 2026-12-22, "the guide ships in the release". A coding session's: `.github/workflows/release.yml`, and a script beside it if the step needs one.
+
+- **The zip gains `docs/guide/` and `docs/logo.svg`**, copied from the repository as they are but for the links.
+- **Links:** in the zip's copies of the guide and `README.md`, a relative link (an image included) to a file or folder that the zip does not hold at that path becomes `https://github.com/revlayle/grousy/blob/<tag>/<path>` (`tree` for a folder), with its `#section` kept. A run by hand has no tag and uses the commit. Links inside the guide, and those from `README.md` to the guide, the logo and `LICENSE`, stay relative.
+- **The check:** the job's step that tries the unpacked zip also tests that `docs/guide/README.md` is there and that every relative link in the guide and `README.md` names a file or folder in the zip, and fails with the file and the link.
+- **The release notes** of the next release say that the guide is in the download.
+
+Done when: the workflow run by hand makes the four machines' zips with the guide, the link check passes on each, and it fails when a link is broken on purpose (tried once, not committed).
