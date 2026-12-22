@@ -61,7 +61,7 @@ On nine small benchmark tasks, Grousy's code is about 2% larger and 5% slower th
 The [releases](https://github.com/revlayle/grousy/releases) have a download for Windows, Linux and macOS that needs no .NET. To use it:
 
 1. Unzip the download.
-2. Keep `lib/`, `platforms/` and `labels/` next to `grousy`.
+2. Keep `lib/`, `platforms/`, `labels/` and `plugins/` next to `grousy`.
 3. Run `grousy` from its folder. For example, with the [examples](examples/) from the repository: `grousy --target c64 examples/c64/hello.grousy`.
 
 On macOS, the binaries are not signed. Run `xattr -d com.apple.quarantine grousy` in the folder, or allow it in System Settings, Privacy & Security.
@@ -117,11 +117,11 @@ The library is plain Grousy and assembly in `lib/` and `platforms/`, so you can 
 
 ## Status
 
-The latest release is `v0.3.5` (2026-12-12). It has the four platforms of the first release, doc comments on the full standard library, and a language server with completion and a VS Code extension (milestones M1-M28c). Next (`docs/roadmap.md`): platform packages that let other developers add 6502 targets, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
+The latest release is `v0.4.0` (2026-12-22). It has the four platforms of the first release, platform packages that let other developers add 6502 targets, project files, and a language server with a VS Code extension (milestones M1-M28c and P1). Next (`docs/roadmap.md`): small programs compared with open-licensed assembly, cartridges for the C64 and the Atari, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
 
 ## How Grousy was made
 
-Grousy started on 2026-11-01 with a question. How near can a readable language get to hand-written 6502 assembly, if its design starts from the processor and not from C? The first commit holds the first draft of the specification and the 6502 CPU library. The first working compiler followed on the same day. The four platforms of the first release were complete two weeks later, in about 800 commits. The developer directed Claude as a coding agent for this work. The first release, `v0.1.0`, came out on 2026-12-08. `v0.3.0` came out two days later, and `v0.3.5` on 2026-12-12, with about 1,640 commits in total.
+Grousy started on 2026-11-01 with a question. How near can a readable language get to hand-written 6502 assembly, if its design starts from the processor and not from C? The first commit holds the first draft of the specification and the 6502 CPU library. The first working compiler followed on the same day. The four platforms of the first release were complete two weeks later, in about 800 commits. The developer directed Claude as a coding agent for this work. The first release, `v0.1.0`, came out on 2026-12-08. `v0.3.0` came out two days later, `v0.3.5` on 2026-12-12, and `v0.4.0` on 2026-12-22, with about 1,900 commits in total.
 
 **Agentic development.** Grousy was built with Claude, Anthropic's AI model, in [Claude Code](https://claude.com/claude-code). The developer:
 
@@ -132,9 +132,9 @@ Grousy started on 2026-11-01 with a question. How near can a readable language g
 
 Claude wrote the draft text of the specification, and wrote the compiler, the tests, the library and the documentation. It also reviewed each milestone. The work runs in four kinds of sessions. Each session starts with no memory of the others (`docs/workflow.md`):
 
-- A **spec session** discusses the design with the developer. Each question that it settles goes into the specification, and into `docs/decisions.md` with its date and reason. There are 204 dated entries so far.
+- A **spec session** discusses the design with the developer. Each question that it settles goes into the specification, and into `docs/decisions.md` with its date and reason. There are 253 dated entries so far.
 - A **coding session** builds one milestone on its own branch. Its end-to-end tests compile a program, run it in the built-in emulator and check memory. It sends questions that it cannot settle to the spec session through `docs/status.md`, with the choice that it made in the meantime.
-- A **review session** checks the branch against the specification and the roadmap. It writes its findings to `docs/reviews/` (142 reviews). The milestone merges after all findings get a fix, suggestions included.
+- A **review session** checks the branch against the specification and the roadmap. It writes its findings to `docs/reviews/` (172 reviews). The milestone merges after all findings get a fix, suggestions included.
 - A **merge session** checks that the latest review says ready, and that the full suite passes on the branch and again after the merge. Then it merges.
 
 Since 2026-11-29, `tools/cycle.ps1` runs the coding and review sessions in a loop with no person at the keyboard. Each step is a new session. The loop continues until the branch is ready to merge or a question needs the developer.
@@ -163,8 +163,15 @@ The files are the project's memory. A new session reads the spec, the decisions,
   - top-level items in any order
   - `bcd` functions that return whether the counter wrapped
   - table-based `bcd` on the NES
+- **Platform packages and project files** (P1, `v0.4.0`, 2026-12-22):
+  - project files (`grousy.json`) that list the builds of a program
+  - the four machines as packages, and `grousy platform` to install others
+  - an example package for the VIC-20
+  - `.byte` and `.word` lines in `asm`
+  - a skill that runs programs in emulators
+  - a stage for each message in `--json`
 
-Today the compiler has about 12,500 end-to-end tests, and the CPU has 51, which include Klaus Dormann's 6502 functional test.
+Today the compiler has about 13,000 end-to-end tests, and the CPU has 51, which include Klaus Dormann's 6502 functional test.
 
 ## Project layout
 
