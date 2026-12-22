@@ -44,21 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### Guide proofreading (spec session, after P1, before V2)
-
-Decision 2026-12-15, "the guide's project files now, a proofreading pass after P1". The guide was rewritten for project files right after that milestone, before Build folders and project defaults, the emulators skill and P1, each of which changes what the guide shows. One pass after P1 reads the whole guide against the compiler as built:
-
-- **Build folders and defaults:** output paths under `build/<build name>/` (1.3, 1.4, the examples' commands, 3.3-3.5's file names), project files that use the top-level defaults where they repeat a field (1.2, 2.11, 14.1), and the error for two builds writing one interface module (3.3).
-- **The emulators skill:** 1.4's commands and `tests/tools/` paths point to the `grousy-emulators` skill.
-- **The library's place in the repository:** 1.4 and 5 say "source in `src/lib/`"; after P1 the source is in `lib/` and `platforms/<name>/` (decision 2026-12-15, "the library leaves `src/`").
-- **P1:** platform packages, variants (`variants` in a build), boards in `platform.json`, label formats and `--labels`, `io.set_prefix()` on the Apple II (chapter 8), and anything the four machines' chapters say about the compiler that is now the package's.
-- **Chapter 15 gains what P1 found** (questions 247 (b) and (e)): the interface members `DeviceStart.BankWindows`, `IDevices.BankAt(address)` and `BankStart.BanksOf(window)`; that the code starts right after `header`, so a variant that moves `load` gives its own `header`; the types of `IRun`'s registers and memory (bytes); how to run one of several builds of a file (`grousy run grousy.json expanded`); and that a program's main file must not be beside the package's folder (spec 2.2).
-- **Every example and command** in the guide checked against the compiler: each JSON block and program builds, and each output shown is what the compiler gives.
-
-Progress: the index and chapters 1-5, then 6-9, then 10-14, on 2026-12-22; chapter 15 is left.
-
-Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
-
 ### V2: Programs from the wild (after the guide proofreading, before Cartridges 1)
 
 Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs written for it; V2 checks it against assembly that people wrote for their own reasons. Small assembly programs found "in the wild", with their source, are written again in Grousy, and each Grousy version must give the original's result. V1's rules for others' code hold (the license check, the developer's approval, a port in natural Grousy written from the `grousy` skill in a session that does not change the compiler, a known result, a `gaps.md`), with these additions:

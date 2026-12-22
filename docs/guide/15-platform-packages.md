@@ -11,7 +11,7 @@ This chapter is for the author of a package. It describes every part of a packag
 - the model that `grousy run` uses,
 - the label files and the C# plug-in.
 
-The chapter ends with a walk through the NES package and the steps to write a new package. To only use a package that another developer wrote, read [15.2](#152-installing-and-using-a-package).
+The chapter ends with a walk through the NES package, the steps to write a new package, and a walk through a sample package for the VIC-20. To only use a package that another developer wrote, read [15.2](#152-installing-and-using-a-package).
 
 The parts that a package uses make the **published interface**. It has a version, and this chapter describes version 1 ([15.12](#1512-versions)).
 
@@ -60,7 +60,7 @@ The compiler finds packages in three places:
 | Installed | `platforms/` in your user data folder | `%LOCALAPPDATA%\Grousy` on Windows, `~/Library/Application Support/Grousy` on macOS, `$XDG_DATA_HOME/grousy` or `~/.local/share/grousy` on Linux. The variable `GROUSY_HOME` names a different folder |
 | Project | The folders that a project file's `platforms` lists | Only for that project's builds. A project package replaces an installed package of the same name |
 
-**Install a package** from a folder or a `.zip` file:
+**Install a package** from a folder or a `.zip` file. In a `.zip` file, `platform.json` is at the top or in the one folder that the file holds:
 
 ```
 grousy platform install vic20/
@@ -74,6 +74,7 @@ grousy platform uninstall vic20
 
 - `platform.json` reads with no errors, and its interface version is one that the compiler supports.
 - Each library module checks as `import m` in a program for the package. Startup and per-bank files are not checked in this step.
+- Each value that a variant or a board option gives to a module parameter fits the parameter's type.
 - The platform that the package `extends` is present ([15.3](#153-platformjson-the-top-fields)).
 - If the package has a plug-in, the compiler loads it.
 - The core plug-in or this plug-in provides each writer, ROM routine, device model and bank model that `platform.json` names, with its settings.
@@ -81,7 +82,7 @@ grousy platform uninstall vic20
 
 A package with a DLL installs with a notice. The notice says that the DLL runs inside the compiler when you build or run a program. A new package replaces an installed package of the same name, and the command prints both versions. `install` reads only local files. It does not download anything.
 
-`grousy platform list` shows each platform's name, title, version and place (built-in, installed or project). It also shows which packages have a DLL. `--json` gives the same data as JSON.
+`grousy platform list` shows each platform's name, title, version and place (built-in, installed or project). It also shows which packages have a DLL. If the `platform.json` of an installed package has an error, the list shows `installed, broken` and the error. `--json` gives the same data as JSON.
 
 `grousy platform verify` does the checks of `install` again on each installed package. Use it after you install a new version of Grousy. To check one package, give its name: `grousy platform verify vic20`. The command shows `ok` or the first error for each package. If a package fails, the exit code is 1. `--json` gives the same data as JSON.
 
@@ -103,6 +104,16 @@ A package with a DLL installs with a notice. The notice says that the DLL runs i
 ```
 
 The path is relative to the project file's folder. Use this to ship a package with a game, or to test a package while you write it. A project package cannot have a built-in platform's name.
+
+**Keep the package's folder out of the main file's folder.** In the example, `vic20/` is in `vendor/`, not beside `main.grousy`. A folder `vic20/` beside the main file is also the program's own platform folder for the target `vic20` ([2.11](02-language.md#211-modules)). Then the compiler can take a module from it as a part of the program, not of the package.
+
+**To run one of several builds**, give its name after the project file:
+
+```
+grousy run grousy.json expanded
+```
+
+Without a name, `grousy run` runs the project's `default` build, or the only build.
 
 **The language server** reads the installed packages when it starts, and again when they change. It checks a `.grousy` file in a folder with a `platform.json` as a module of that package. Thus you get errors and hover while you write a package's library.
 
@@ -165,6 +176,8 @@ The built-in writers are:
 - `raw`: the bytes alone.
 
 **`extends`** shares a library, not a description. A package that extends `c64` finds its modules in its own folder first, then in the C64 package's folder. Its `platform.json` is complete in itself: no field comes from the parent. Use it for a machine that runs another machine's code, with a different map or file. A package can extend a package that extends a third package. `install` needs the parent installed. `uninstall` does not remove a package that an installed package extends.
+
+**The code starts directly after the header**, at `load` plus the number of bytes in `header`. The compiler does not read or change the header's bytes. The C64's BASIC line has 12 bytes, so the code starts at `$080D`, and the line must hold that address (`SYS 2061`). If you change `load`, change the header too. A variant that moves `load` gives its own `header` ([15.8](#158-platform-variants)).
 
 **Errors** in `platform.json` come with their line and column, in the same format as a program's errors. An unknown field is an error, with its place in the message.
 
@@ -383,8 +396,8 @@ The NES's MMC1 board:
 | `options` | No | The choices a build makes for this board, in groups (below) |
 | `required` | No | The option groups that a build must choose from: they have no default |
 | `startup` | No | The board's startup file. It replaces the platform's |
-| `eachBank` | No | `last`: the bytes at the end of every bank for the per-bank file and the vectors. `file`: the per-bank file ([15.6](#156-startup-files)) |
-| `vectors` | No | `default`: a function of the startup or per-bank file. A vector that no `data` sets points to it. `required`: the vectors that `data` must set (`reset`, `nmi`, `irq`) |
+| `eachBank` | No | Only for a board with one bank window. `last`: the bytes at the end of every bank for the per-bank file and the vectors. `file`: the per-bank file ([15.6](#156-startup-files)) |
+| `vectors` | No | `default` (always given): a function of the startup or per-bank file. A vector that no `data` sets points to it. `required`: the vectors that `data` must set (`reset`, `nmi`, `irq`) |
 | `file` | No | The board's program file: `writer` and `extension` when they are not the platform's, and `settings` for the writer (the iNES mapper number) |
 | `run` | No | The bank register that `grousy run` models (below) |
 | `rules` | No | What a program for this board cannot do (below) |
@@ -393,7 +406,7 @@ The NES's MMC1 board:
 
 **Banks.** `banks` is one window or a list of windows. A window is a range of addresses where one bank at a time is visible. The size of the window is the size of a bank in it. The main file puts a module in a bank with `import m @ area[n]`. This works as for overlays ([3.5](03-memory.md#35-overlays), [9.5](09-nes.md#95-rom-banks)).
 
-`max` is the most banks an image can have. The compiler lays out the banks that the program uses. Then it asks the file writer how many banks the file holds (iNES: a power of two). Windows can have different sizes:
+`max` is the most banks an image can have. The compiler lays out the banks that the program uses. Then it asks the file writer how many banks the file holds (iNES: a power of two). Windows can have different sizes, but they cannot overlap:
 
 ```json
 "banks": [
@@ -401,6 +414,8 @@ The NES's MMC1 board:
   { "area": "$A000..=$BFFF", "max": 64 }
 ]
 ```
+
+All windows show the same ROM. Bank n of a window starts at n times the window's size in the ROM. Thus two modules in different windows cannot use banks that share a part of the ROM. The compiler gives an error for this.
 
 The unit that a file format counts in (iNES: PRG ROM in 16 KB, CHR ROM in 8 KB) is the writer's rule, not a bank size.
 
@@ -425,7 +440,9 @@ Both data forms start with bank 0. A bank number past the image's last bank wrap
 
 - `needsMain`: `true` when a program for the board must have `main`. A cartridge has nothing to load a binary from.
 - `selectOnlyInMain`: a reason string. No interrupt handler can reach the board module's `select`. The message is "... , and" followed by the reason.
-- `forbid`: map kinds (`"kind": "chr"`) or library modules (`"import": "..."`) that a build for the board cannot use. In the message, `reason` comes after "The board 'name'". `fix` is a sentence that starts with a verb (Use, Remove, Write, ...).
+- `forbid`: map kinds (`"kind": "chr"`) or library modules (`"import": "..."`) that a build for the board cannot use. In the message, `reason` comes after "The board 'name'". `fix` is a sentence that starts with one of these verbs:
+
+  Add, Assign, Call, Change, Check, Choose, Compare, Convert, Create, Declare, Define, Export, Fill, Free, Give, Import, Install, Join, Keep, Leave, Make, Mark, Match, Measure, Move, Name, Pass, Place, Prefer, Put, Read, Remove, Rename, Replace, Report, Return, Select, Separate, Set, Split, Start, Store, Take, Use, Write.
 
 **A platform with no `file`** requires a board for every build, and every board must name its writer. This is how the NES works.
 
@@ -453,6 +470,7 @@ The rules:
 - **A group's first variant is the default variant.** It is the description as written, and it gives only a `title`. A build that names no variant of a group gets the default variant.
 - **Give each variant a `title`.** The title says what the variant is.
 - **A variant replaces fields of the description.** Each field replaces the whole field, but `memory` and `run` change member by member. A variant that gives `"memory": { "program": [ ... ] }` keeps the description's `zeropage`, `volatile` and `rom`. A variant cannot change `$schema`, `name`, `version`, `variants` or `extends`.
+- **A variant that moves `load` gives its own `header`.** The bytes of the header hold the start address ([15.3](#153-platformjson-the-top-fields)). The compiler does not find a header with the wrong address: the build succeeds, but the program does not start on the machine.
 - **A variant can start from a different variant of its group.** The field `base` names that variant. The new variant gets the changes of its base, and gives only the fields that differ. It does not get the title. A base can have a base. A base in a different group is an error, and so is a cycle.
 - **Two variants of different groups cannot change the same field**, member or parameter. The compiler checks every combination when it reads the package, so this is your error to correct, not the user's.
 - **A variant can set module parameters** of the package's modules. If the package extends a platform, a variant can also set the parameters of that platform's modules. Each value is a whole number, `true` or `false`. A program reads the parameters as constants. A program's own import cannot set a parameter that the build's variant sets. The message names the variant.
@@ -483,10 +501,10 @@ A build names its variants in `grousy.json` ([1.2](01-getting-started.md#12-targ
 | `load` | `"image"` (the default): each area of the program at its own address. `"file"`: the whole file at the platform's load address. Use `"file"` for a file that moves its own areas (the Apple II's system file) |
 | `startupCallsRom` | `true` when the startup file calls ROM routines (the Apple II). Then the compiler's tests keep the routines, also when a test leaves them out |
 | `screen` | The text screen that `--screen` reads |
-| `console` | The text console that the ROM's printing writes to |
+| `console` | The text console that the ROM's printing writes to. It needs `screen` |
 | `routines` | ROM routines that run in place of the ROM's code |
 | `devices` | Chips from a plug-in that act between instructions (the NES's PPU) |
-| `help` | Texts for `grousy run --help` |
+| `help` | Texts for `grousy --help` |
 
 **`start` and `idle`** are objects. Each member goes from an address or a range to a byte, or from an address to a list of bytes:
 
@@ -518,7 +536,7 @@ Set the bytes that the ROM sets before the program runs, if the program can read
 
 | Field | What it gives |
 |---|---|
-| `cursor` | The bytes that hold the cursor: `row` and `column`. `columnHigh`: a byte that becomes 0 with the column (the Atari's COLCRS has two bytes). `line`: two bytes that point to the cursor's row (the Apple II's BASL) |
+| `cursor` | The bytes that hold the cursor: `row` and `column`. `columnHigh`: a byte that becomes 0 with the column (the Atari's COLCRS has two bytes). `line`: two bytes that point to the cursor's row (the Apple II's BASL). `row` and `column` are required |
 | `window` | The bytes that hold the window that lines wrap and scroll in: `left`, `right` (inclusive) or `width`, `top`, `bottom` (the row below the window). An edge without a byte is the screen's edge |
 | `rowsWrap` | `true`: the cursor goes from the top row up to the bottom row, and from the bottom row down to the top (the Atari) |
 | `blank` | The screen code that clearing and scrolling write. Required |
@@ -557,7 +575,7 @@ A machine of the same family can name the family's routines from JSON alone. The
 
 A `jsr` to a ROM address with no routine stops the run, with a message that names the address. That is correct for a routine that a test does not need: add routines only for what programs call.
 
-**`devices`** names a device model from the package's plug-in (`"nes.devices"`). Every read and write of the program then goes through the chips. The chips' time passes after each instruction. Use `devices` when a program waits for a chip or a chip interrupts the program. Examples are a video chip's frame flag and a timer. `run.help.devices` gives one sentence on what the devices model. Thus `grousy run --help` does not load the plug-in.
+**`devices`** names a device model from the package's plug-in (`"nes.devices"`). Every read and write of the program then goes through the chips. The chips' time passes after each instruction. Use `devices` when a program waits for a chip or a chip interrupts the program. Examples are a video chip's frame flag and a timer. `run.help.devices` gives one sentence on what the devices model. Thus `grousy --help` does not load the plug-in.
 
 **`help`** gives the help's texts: `screen` (where `--screen` reads: `"$0400 on the C64"`), `idle` (what idle input reads), `unmodelled` (the chips that the run does not model: `"VIC-II, SID or CIA"`), `devices`.
 
@@ -577,9 +595,9 @@ VICE's format:
 
 | Field | What it gives |
 |---|---|
-| `extension` | The label file's extension. The file has the program file's name with this extension |
+| `extension` | The label file's extension. Required, unless the format gives `files`. The file has the program file's name with this extension |
 | `header` | Lines before the labels |
-| `line` | One label's line. `{name}` is the label, `{addr}` its address. A number can give its digits as `{addr:X4}` (upper case) or `{addr:x4}` (lower case), or as `{bank:X}` (as many digits as it needs) |
+| `line` | One label's line. Required. `{name}` is the label, `{addr}` its address, and `{bank}` its bank. A number is decimal, or hex with a given number of digits: `{addr:X4}` (upper case) or `{addr:x4}` (lower case). `{bank:X}` is hex with as many digits as it needs |
 | `places` | For an emulator that names a byte by its place in the image, not its address. From a kind of memory (`ram`, `prg`, `chr`, `work`) to the prefix that `{place}` writes. `{offset}` is the label's offset in that memory. A label in a kind that `places` does not list is left out |
 | `files` | For an emulator that reads one file for each kind of memory or each bank. From a kind of memory to a file name, with `{image}` (the program file's name) and `{bank}`. Replaces `extension` |
 | `replace` | Characters that the emulator's names cannot hold, and what to write in their place (`{ ".": "_" }`) |
@@ -674,9 +692,9 @@ public interface IFileWriter
 
 | Member | What it is |
 |---|---|
-| `First` | The image's first address: the lowest address used, or the platform's load address |
-| `Image` | The bytes from `First` on, gaps as zeros. For a cartridge, its ROM in the order the board lays it out |
-| `Segments` | The runs of bytes, each with its address |
+| `First` | The image's first address: the lowest address used, or the platform's load address. For a cartridge with banks, the first address of the fixed ROM |
+| `Image` | The bytes from `First` on, gaps as zeros. For a cartridge, its ROM with unused bytes as `$FF`: the banks by number, then the fixed ROM. Without banks, the board's ROM areas by address |
+| `Segments` | The runs of bytes, each with its address. Empty for a cartridge |
 | `Run` | Where the program starts, for a file that names it (a `.xex`). Null for an overlay, a binary, or a file that the system starts at its load address |
 | `Settings` | The board's and the build's options' `settings` ([15.7](#157-boards)), by name: the NES's `mapper` and `mirroring` |
 | `Parts` | Other areas of the file, by name: the NES's `chr` |
@@ -700,11 +718,13 @@ public delegate string? RoutineCall(IRun run);
 
 `Bind` gets the settings that `platform.json` gives at one address and returns what runs each time the CPU reaches it. The call returns null to go back to the program, or a message that stops the run. `IRun` gives:
 
-- `Registers`: A, X, Y, SP and the flags, which the routine can read and set,
-- `Memory`: the CPU's 64 KB,
+- `Registers`: `A`, `X`, `Y` and `SP`, each a `byte`, and the flags `N`, `V`, `D`, `I`, `Z` and `C`, each a `bool`. The routine can read and set them,
+- `Memory`: the CPU's 64 KB. `Memory[address]` is a `byte`, and the address is an `int`. An address above `$FFFF` wraps to the start,
 - `Console`: the text console of `run.console` (`Print`, `Clear`, `Cursor`, `MoveCursor`, `Columns`, `Rows`),
 - `Files`: the build's overlay files, for routines that read a disk,
 - `Shared<T>(make)`: one object of a type for the whole run. All routines share it. An example is a file name that one call sets and the next call reads.
+
+C# calculates with `int`, so a result needs a cast: `run.Registers.A = (byte)(run.Memory[0xA2] + 1)`.
 
 A routine takes no cycles in the run, but it takes time on the host. Keep a routine short if programs call it often.
 
@@ -725,8 +745,9 @@ public interface IDeviceModel
 
 - `File`: the program's file,
 - `Memory`: the CPU's 64 KB as a `byte[]`, which the chips own for the run,
-- `Input`: a function from a frame and a port number to the port's state,
+- `Input`: a function from a frame and a port number (from 1) to the port's state, or null when nothing is pressed,
 - `Banks`: the board's bank model, or null,
+- `BankWindows`: the board's bank windows, in the order that `banks` gives them. Empty without banks. The chips give them to the bank model in `BankStart`,
 - `Characters`: the characters that the program's encoding gives to bytes, for a screen of tile numbers.
 
 The chips load the program from the file into memory themselves.
@@ -739,6 +760,7 @@ The chips load the program from the file into memory themselves.
 | `Attach(cpu)` | Gives the CPU once: its `Cycles`, `Nmi()` to raise an NMI, `Stall(n)` to take cycles (a DMA) |
 | `AfterStep()` | After each instruction: the chips' time passes to the CPU's cycle count. Returns `true` when they raised an interrupt |
 | `SelectedBank` | The bank of code visible now, for the profile's places. 0 without banks |
+| `BankAt(address)` | The bank visible now at an address in a window. The default gives `SelectedBank`, which is correct for a board with one window |
 | `Peek(address)` | A byte as the CPU sees it, without side effects |
 | `Screen`, `ScreenText()` | The text screen's address and size, and its lines, for `--screen` |
 
@@ -756,7 +778,13 @@ public interface IBankModel
 }
 ```
 
-`BankStart` gives the number of banks in the file and the board's windows. `IBankRegister`:
+`BankStart` gives:
+
+- `Banks`: the number of banks in the file, the fixed bank included, in banks of the first window's size,
+- `Windows`: the board's windows. Each `BankWindow` has `First`, `Last`, `Size` and `Contains(address)`,
+- `BanksOf(window)`: the number of banks in the file, in banks of that window's size.
+
+`IBankRegister`:
 
 | Member | What it does |
 |---|---|
@@ -765,7 +793,7 @@ public interface IBankModel
 | `BankAt(address)` | The bank that the CPU sees at an address in a window. -1 where the register selects none (a fixed bank) |
 | `Line(name)` | A signal that the board drives, by a name that the chips' model documents. The NES has `mirroring`, and `ram` (1 when the board's RAM answers). Null when the board does not drive the signal |
 
-When the register reports a change, the bus asks `BankAt` once for each window. Then it copies that window's bank into memory. A board that switches a larger block (MMC1's 32 KB mode) answers for each window in the block.
+When the register reports a change, the chips ask the register's `BankAt` once for each window. Then they copy that window's bank into memory. The NES's chips also ask once for each part of the ROM outside the windows, because MMC1 can switch its fixed bank too. A board that switches a larger block (MMC1's 32 KB mode) answers for each part of the block.
 
 ### The version of the interface
 
@@ -820,7 +848,7 @@ A plan for a new machine, in the order that gives a working build soonest:
 
 1. **Collect the facts.** You need the CPU, the file format, the load address, free zero page, RAM, I/O and ROM. You also need the default text encoding, the main emulator and its label format. The machine's memory map and ROM documentation give these facts.
 2. **Write `platform.json` with the top fields and `memory`.** Use a built-in writer if one fits. Point `$schema` at `platform-1.json` for the editor's help. Put a comment on every range.
-3. **Use it as a project package.** Make a test project with `"platforms": [ "mymachine" ]` and a small program. Build it, and load the image and its labels in the emulator.
+3. **Use it as a project package.** Make a test project with `"platforms": [ "packages/mymachine" ]` and a small program. Do not put the package's folder beside the main file ([15.2](#152-installing-and-using-a-package)). Build it, and load the image and its labels in the emulator.
 4. **Add a startup file** only if the machine needs set-up before `main`. Read the listing to check that `reset` is first and ends with `jmp build.setup`.
 5. **Write the library.** Start with the registers and a few `asm fn`s that programs need, each with its `///` comment.
 6. **Add the run section** for `grousy run`. Give `start` and `idle` from what the ROM sets. Give the `screen` and the `console`. Give `routines` for the ROM calls that programs make. Then run programs that print and read input, and compare the results with the emulator.
@@ -828,4 +856,50 @@ A plan for a new machine, in the order that gives a working build soonest:
 8. **Add a plug-in** only for what the data cannot describe. Test it with the published compiler.
 9. **Install it** with `grousy platform install` into an empty folder that `GROUSY_HOME` names, and check that `grousy platform list` shows it.
 
-**The sample package.** The Grousy project writes a package for the Commodore VIC-20 from this chapter alone. This is a check of the chapter. The package has two groups of variants: the memory expansions, and PAL or NTSC. Two builds use different variants, with a different map and a different parameter value. The package also has a plug-in that runs in the published compiler. When the package is complete, this section will walk through it.
+## 15.16 A sample package: the VIC-20
+
+The Grousy repository has a complete package for the Commodore VIC-20 in [`examples/packages/`](../../examples/packages/). Its author used only this chapter. The package has no startup file and no boards, because the VIC-20 loads a `.prg` file and its ROM starts the program. Thus it shows the parts that the NES package does not use.
+
+```
+packages/
+  vic20/
+    platform.json       the description, with two groups of variants
+    vic20.grousy        the library
+  plugin/
+    Vic20Plugin.cs      the plug-in: two ROM routines
+    vic20.csproj        builds vic20.dll and puts the package together
+  hello/
+    grousy.json         a project with two builds
+    hello.grousy        the program
+```
+
+**Build and run it.** These commands start in `examples/packages/`:
+
+```
+dotnet build plugin
+grousy hello/grousy.json
+grousy run --screen hello/grousy.json expanded
+```
+
+The first command builds the DLL. It also copies the DLL and the files of `vic20/` to `build/vic20/`. That folder is the complete package: the project's `platforms` names it, and `grousy platform install build/vic20` installs it. The last command prints:
+
+```
+Printed:
+  HELLO, VIC-20
+  NTSC
+```
+
+Below this, it shows the screen: 22 columns and 23 rows, from `$1000`.
+
+1. **The top fields** describe the machine with no expansion, for PAL. The file is a `.prg` that loads at `$1001`. The header is the BASIC line `10 SYS 4109`. It has 12 bytes, so the code starts at `$100D`, which is 4109. The writer, the encoding and the label format are the C64's.
+2. **The map.** The program has `$1001-$1DFF`, and the screen follows it. The program uses BASIC's zero page, so it does not return to BASIC. `volatile` holds the bytes that the KERNAL's interrupt changes, and the I/O area.
+3. **The `memory` variants** are the expansions: `unexpanded`, `3k`, `8k`, `16k` and `24k`.
+   - `3k` and `8k` move `load`, so each gives its own `header` with its own `SYS` address.
+   - With 8 KB or more, the VIC-20 moves its screen and its color RAM. Thus `8k` also sets the parameters `SCREEN` and `COLOR`, and replaces the `start`, `screen`, `console` and `help` of `run`.
+   - `16k` and `24k` have the `base` `8k`, and give only a title and a longer `program`.
+4. **The `video` variants** are `pal` and `ntsc`. `ntsc` sets the parameters `NTSC`, `LINE_CYCLES` and `LINES`. The two groups change different parameters, so a build can use one variant of each: `"variants": [ "8k", "ntsc" ]`.
+5. **The library** declares the parameters in its header, with the values of the default variants. `vic20.FRAME_CYCLES` is a constant that it calculates from two of them. The program puts an array on the last row of the screen with `@ vic20.SCREEN + LAST_ROW`. The address is a constant in each build.
+6. **The run section** uses the core library for the KERNAL's printing, cursor and file routines. The KERNAL's clock routines, RDTIM and SETTIM, are not in the core library. They come from the plug-in, as `vic20.rdtim` and `vic20.settim`.
+7. **The plug-in** has only these two routines. In a run, no interrupt counts the clock. Thus each call of `vic20.rdtim` adds one tick, and a program that waits for the clock continues.
+
+`grousy run` uses what `platform.json` says. It cannot find a wrong fact in it. Thus the package was also checked in VICE, with one build for each video standard. The screenshots are in `hello/expected/`. Do the same for your package.

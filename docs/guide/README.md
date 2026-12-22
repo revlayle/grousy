@@ -24,7 +24,7 @@ Read chapters 1 to 3 in order, then the chapter for your machine. Read the other
 |---|---|
 | [1. Getting started](01-getting-started.md) | Building, the targets and project files, the files the compiler writes, running a program, errors and warnings, the editor |
 | [2. The language](02-language.md) | Types, operators, declarations, arrays, structs and their layouts, pointers, control flow, functions, flags, interrupts, inline assembly, modules, encodings |
-| [3. Memory](03-memory.md) | The memory map, the `memory` block, binaries without `main`, plug-ins, overlays and interfaces |
+| [3. Memory](03-memory.md) | The memory map, a build's memory map, binaries without `main`, plug-ins, overlays and interfaces |
 | [4. Compile-time code](04-compile-time.md) | `const fn` for tables, and generators that write assembly |
 | [5. Standard library](05-library.md) | The platform-independent modules: `math`, `mem`, `text`, `wide`, `bcd`, `float`, `random`, `cpu` |
 | [6. Commodore 64](06-c64.md) | The C64 target, its library (`c64`, `io`, `sprites`, `scroll`), examples, and raster timing with `c64.stable()` |
@@ -36,7 +36,7 @@ Read chapters 1 to 3 in order, then the chapter for your machine. Read the other
 | [12. Running and measuring](12-run-and-bench.md) | `grousy run` and `grousy bench` in full: options, output, input and frames, profiles, the index check, JSON, runs as tests |
 | [13. Grammar](13-grammar.md) | The whole syntax in EBNF, for reference: tokens, keywords, declarations, statements, expressions, assembly |
 | [14. A game for several machines](14-several-machines.md) | Shared rules and a front end per machine, the game's speed in ticks, memory on each machine, one known result for all |
-| [15. Platform packages](15-platform-packages.md) | For package authors: `platform.json` field by field, the library, startup files, boards, variants, the run model, label formats, plug-ins, versions, the NES package, writing a new package |
+| [15. Platform packages](15-platform-packages.md) | For package authors: `platform.json` field by field, the library, startup files, boards, variants, the run model, label formats, plug-ins, versions, the NES package, writing a new package, a sample package for the VIC-20 |
 
 **More detail.** The Grousy skill for coding agents, in [`.claude/skills/grousy/`](../../.claude/skills/grousy/SKILL.md), is also good for people to read. It has:
 

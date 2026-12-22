@@ -1366,3 +1366,18 @@ Decision 2026-12-17, "the benchmark comparison as a dated snapshot". `Comparison
 Also in this milestone, a test only (decision 2026-12-22, question 251 (c)): `jmp ($10FF)`, with the vector's address as a number, compiles with no error or warning and gives `6C FF 10`.
 
 Done when: `GROUSY_COMPARE=1 dotnet test` writes the report with the header, the line and the section, the refreshed `comparison.md` is committed, and the `jmp ($10FF)` test passes.
+
+### Guide proofreading (spec session, after P1, before V2)
+
+Decision 2026-12-15, "the guide's project files now, a proofreading pass after P1". The guide was rewritten for project files right after that milestone, before Build folders and project defaults, the emulators skill and P1, each of which changes what the guide shows. One pass after P1 reads the whole guide against the compiler as built:
+
+- **Build folders and defaults:** output paths under `build/<build name>/` (1.3, 1.4, the examples' commands, 3.3-3.5's file names), project files that use the top-level defaults where they repeat a field (1.2, 2.11, 14.1), and the error for two builds writing one interface module (3.3).
+- **The emulators skill:** 1.4's commands and `tests/tools/` paths point to the `grousy-emulators` skill.
+- **The library's place in the repository:** 1.4 and 5 say "source in `src/lib/`"; after P1 the source is in `lib/` and `platforms/<name>/` (decision 2026-12-15, "the library leaves `src/`").
+- **P1:** platform packages, variants (`variants` in a build), boards in `platform.json`, label formats and `--labels`, `io.set_prefix()` on the Apple II (chapter 8), and anything the four machines' chapters say about the compiler that is now the package's.
+- **Chapter 15 gains what P1 found** (questions 247 (b) and (e)): the interface members `DeviceStart.BankWindows`, `IDevices.BankAt(address)` and `BankStart.BanksOf(window)`; that the code starts right after `header`, so a variant that moves `load` gives its own `header`; the types of `IRun`'s registers and memory (bytes); how to run one of several builds of a file (`grousy run grousy.json expanded`); and that a program's main file must not be beside the package's folder (spec 2.2).
+- **Every example and command** in the guide checked against the compiler: each JSON block and program builds, and each output shown is what the compiler gives.
+
+Progress: the index and chapters 1-5, then 6-9, then 10-14, on 2026-12-22; chapter 15 the same day, with a walk through the sample package (15.16).
+
+Done when: the guide describes the compiler as built after P1, with no stale path, field or syntax; the spec session commits the corrections, and reports to the coding session anything in the compiler that disagrees with the spec.
