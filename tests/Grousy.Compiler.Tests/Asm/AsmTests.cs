@@ -597,6 +597,15 @@ public class AsmTests
         Assert.Contains("6C FE 10", Listing.Text(r));
     }
 
+    /// <summary>A number is assembled as written: the way to use the NMOS 6502's wrapped read on purpose (question 251 (c)).</summary>
+    [Fact]
+    public void Jump_through_a_number_at_a_page_end_is_assembled_as_written()
+    {
+        var r = GrousyCompiler.Compile("fn main() { asm {\n jmp ($10FF)\n } }");
+        Assert.Empty(r.Warnings);
+        Assert.Contains("6C FF 10", Listing.Text(r));
+    }
+
     [Fact]
     public void Errors_point_at_the_instruction()
     {

@@ -4,22 +4,18 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **Message stages** (roadmap; decision 2026-12-20, "message stages"; spec 13 "Messages in parts").
-- **Branch:** `message-stages`, from `main` at `165ad591`, with `main` at `9c524d72` merged in (question 252, settled 2026-12-21), then at `c42df2ec` (the follow-up review). Reviewed twice on 2026-12-21, verdict ready both times; the one suggestion of each is fixed. **Ready for review** of the second fix, one sentence in `SKILL.md`.
+- **Milestone:** **Benchmark comparison as a dated snapshot** (roadmap; decision 2026-12-17, "the benchmark comparison as a dated snapshot"; decision 2026-12-22, question 251 (c)).
+- **Branch:** `benchmark-snapshot`, from `main` at `963ab5d5`. Every item is done; **ready for review**.
 - **Done:**
-  1. **The stages** (`Syntax/MessageStages.cs`): a table from each stage to its codes, read by `Message.Stage` and `Diagnostic.Stage`, which are never null. A code names one kind of message, so the stage is not repeated at the 950 places that make one. All 949 codes have a stage: 112 `syntax`, 432 `check`, 140 `compile-time`, 47 `layout`, 31 `platform`, 3 `write`, 58 `command`, 126 `project`.
-  2. **`"stage"` in `--json`**, the last field, after `"code"`. The text output and the language server are unchanged.
-  3. **`codes.md`** has the column and says what each stage means; `SKILL.md` names the field and the stages, and its `--json` example is rewritten.
-  4. **Question 252, built:** the 184 messages that are not about the program are `command` or `project`, and the 11 of code generation (E0012-E0020, E0716, E0717) are `layout`.
-  5. **The review's suggestion** (`docs/reviews/message-stages.md`, finding 1): `codes.md` and `SKILL.md` say that `--check` misses `layout` and `write` messages and some of the `platform` ones. `DiagnosticTests.Check_does_not_find_a_platform_message_that_comes_after_the_checks` pins the review's case (E0719 on `nrom`); it describes behavior that was already there, so it passed at once.
-  6. **The follow-up review's suggestion** (`docs/reviews/message-stages-followup.md`, finding 1): `SKILL.md` no longer lists recursion among the layout errors, since its stage is `check` and `--check` finds it. It still says that recursion comes one at a time, once there are no other errors, which is what spec 13 says. Prose only, so no new test; checked by hand.
-- **Tests first, seen failing:**
-  - With an empty table: `FixSentenceTests.Every_message_has_a_stage` (755 messages with no stage, besides the 195 codes that then waited: `Allocator.cs:130` E0001, `:134` E0002, `:170` E0003, ...), and the first eight cases of `DiagnosticTests.The_json_gives_the_stage_that_finds_the_message` (`"stage"` was null), each also run with `--check`.
-  - For question 252, with the table as it was: `Every_message_has_a_stage` without its list of exceptions (196 messages: `CodeGen.Calls.cs:60` E0012 and E0013, `CodeGen.Keeps.cs:52` E0017, ...), the new `layout` case (E0015), and the four cases of `The_json_gives_the_stage_of_a_message_that_is_not_about_the_program` (`command` E0753 and E0813, `project` E0772 and E0795), all null.
-- **The table checked against the compiler** (before question 252's codes were added): for one run of the whole suite, a temporary log in `CompileHere` wrote the code of each error with the half of the compile that threw it (checks, or allocation to file). 716 of the codes were seen. Every `layout` and `write` message came after the checks; every `syntax`, `check` and `compile-time` message came before; `platform` comes from both. The log is removed.
-- **Tests:** 13,050 compiler tests passed (20 skipped; 13,049 at the first review, 13,035 at the start of the milestone) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (no change to generated code).
+  1. **The report** (`ComparisonTests.Report`): a header with the date and a table of each compiler's version and options, the line about the other compilers' goals, and the section "What these numbers are" before "How the numbers are taken". The versions are read from the tools (`Tools`, `Version`), and a version that cannot be read fails the run; Grousy's is its version and the commit, with "with uncommitted changes" when `src/`, `lib/` or `platforms/` differ from it. The options are the arrays the commands use. The report says "assembly written for the comparison", and no longer "in the style of an experienced programmer".
+  2. **`comparison.md`** written again, 2026-12-22. No number changed (Grousy 963 bytes and 341,619 cycles, the assembly 947 and 324,419), so the README's 2% and 5% hold.
+  3. **`jmp ($10FF)`** (`AsmTests.Jump_through_a_number_at_a_page_end_is_assembled_as_written`): no warning, `6C FF 10`.
+- **The tools are the ones installed here** (64tass 1.60.3243, Prog8 12.0-SNAPSHOT, cc65 2.19, llvm-mos clang 24.0.0git); this session did not look for newer ones. Updating them is a step before each minor release (`docs/workflow.md`, "Releases").
+- **Tests first, seen failing:** `ComparisonTests.The_report_names_its_date_and_versions_and_says_what_its_numbers_are` (made-up numbers, so it runs without the other compilers) stopped at its first check, the date. The `jmp` test passed at once: the behavior was there already.
+- **Tests:** 13,052 compiler tests passed (20 skipped; 13,050 at the start) and 51 CPU tests; `ComparisonTests` with `GROUSY_COMPARE=1`: passed. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (only tests and the report changed).
+- **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all) took 86 s, against 183 s with four parts. `ValidationTests+SmashyNes` (137 s, one class, so xUnit runs its tests one after another) must be split by test name. `SkillTests` and `OptimizerTimeTests` run alone, after the others.
 - **Methods over 100 lines:** none new.
-- **Next step:** `/review message-stages` (the fix of the follow-up's suggestion only), then `/merge`. After the merge, the roadmap's benchmark comparison as a dated snapshot. Left from bytes in `asm`: the spec session adds bytes lines to the guide's assembly chapter and the grammar (chapter 13), and `stage` to the guide's list of `--json` fields (1.5), as the review notes.
+- **Next step:** `/review benchmark-snapshot`, then `/merge`. Then the roadmap's guide proofreading (spec session). Left to the spec session from earlier milestones: bytes lines in the guide's assembly chapter and the grammar (chapter 13), and `stage` in the guide's list of `--json` fields (1.5).
 - **Open problems:** none blocking.
 
 ## Library numbers
@@ -83,6 +79,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 
 ## Known limitations and technical debt
 
+- `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
 - Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 116, `GenCall` 116, `CheckBinary` 108, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 101: each a sequence of cases of one construct, a few lines over; `Gen16` 111 (V1 fixes 3): one switch over the expression kinds, each case a call or a few lines.
 - `grousy` writes in the console's code page on Windows without `--json`, so a text message quoting a non-ASCII character can show '?'; with `--json` it writes UTF-8 (R6, `b5a8785`). The name error names the code point too.
 - `GrousyCompiler.Compile` starts a thread for each compile (`OnLargeStack`), about 0.1 ms; callers that catch `CompileError` see it rethrown with its stack trace kept.
@@ -183,12 +180,7 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 
 ## Questions for the spec session
 
-**251. Bytes in `asm`: provisional choices** (not blocking, each cheap to undo):
-
-- (a) **The Apple II's reset still goes to `apple2.exit`.** The roadmap says that the startup's routine makes its MLI calls "instead of going through `apple2.exit`", and that `exit` does the same. With `exit` on bytes lines, a second routine in the startup file would give a program without `exit` no byte back (the same 16 bytes and the same two lists), and would cost one that calls `exit` about 25 bytes for the copy. The aim, no `apple2.mli` in a program that does not call it, is met either way. Guide 15 also says that the startup uses `apple2.exit`.
-- (b) **A generator's `emit` takes bytes lines**, which spec 9 does not say. Its operands follow `emit`'s rules for operands, and the rule about the line before looks at the block after the generators have run, so a generator can emit a table after the block's own `rts`.
-- (c) **E0957**: `jmp (.label)` with the vector at an address that ends in `$FF` is an error on a CPU that reads it wrongly. The fix is to move the label or use a `var`.
-- (d) **A jump to a label of bytes is an error with any offset** (`jmp .table+3`): write a label after the bytes. A jump from another label into bytes (`jmp .after-1`) is not found, as a jump into the middle of an instruction is not today.
+Question 251 was settled on 2026-12-22 (decisions.md): as built, and so was `Platform.MachineName`; the test (c) asks for is in this milestone. It is removed here.
 
 Question 252 was settled on 2026-12-21 (decisions.md): (a) `command` and `project` and (b) `layout` with registers, built in this milestone; (c) and (d) as built. It is removed here.
 
@@ -291,5 +283,4 @@ Questions 1-63 and 65-75 are settled (decisions.md; 44, 45 and 59-63 on 2026-11-
 
 ## Provisional choices made while coding
 
-- `Platform.MachineName` names the platform's machine in `Machine.For`'s table, rather than the table using `Platform.Name` (cleanup, finding 8's first step): the tests' copied platforms take another name and keep the machine. The platform packages design may move it again.
 - The public surface's extras: question 231 (settled on 2026-12-13, as built).
