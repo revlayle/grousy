@@ -1354,3 +1354,15 @@ Done when: the errors and tests above pass on every platform (the Apple II's in 
 Decisions 2026-12-20, "message stages", and 2026-12-21, question 252; spec 13. Each message's definition gets its stage (`syntax`, `check`, `compile-time`, `layout`, `platform`, `write`, `command`, `project`); `grousy --json` reports it as `"stage"`, after the existing fields, and `codes.md` gains a column. A test fails on a message with no stage. Codes are not renumbered. If a message fits no stage, the coding session asks the spec session rather than adding one.
 
 Done when: every message has a stage, in `--json` and `codes.md`; the `--json` tests check the field for one message of each stage; `SkillTests` rewritten where the skill shows `--json` output.
+
+### Benchmark comparison as a dated snapshot (small, after P1, before the guide proofreading)
+
+Decision 2026-12-17, "the benchmark comparison as a dated snapshot". `ComparisonTests` writes `tests/benchmarks/comparison.md`; the report it generates gains:
+
+- **A header with the date of the run and each tool's version and options** (64tass, Prog8, cc65, llvm-mos, and the Grousy commit), read from the tools where they report it.
+- **One neutral line:** the other compilers have their own goals, and the numbers are from the versions named.
+- **A section "What these numbers are"**, before "How the numbers are taken": Claude wrote the assembly versions (M8, 2026-11-02), and no experienced 6502 programmer has reviewed them; M17 and M18 tuned the optimizer against these nine programs, so the Grousy-to-assembly figure measures a known target; the tasks are nine small ones chosen for the suite; the numbers come from Grousy's emulator, from `main` to its `rts`, without startup code or the machines' DMA. V2 measures against assembly that people wrote.
+
+Also in this milestone, a test only (decision 2026-12-22, question 251 (c)): `jmp ($10FF)`, with the vector's address as a number, compiles with no error or warning and gives `6C FF 10`.
+
+Done when: `GROUSY_COMPARE=1 dotnet test` writes the report with the header, the line and the section, the refreshed `comparison.md` is committed, and the `jmp ($10FF)` test passes.
