@@ -66,10 +66,11 @@ A main file with `export` and no `main` builds a **binary** for another program 
 Usually the binary and its host are two builds of one project. The binary comes first, because the host imports what the binary's build writes:
 
 ```jsonc
+"target": "c64",
 "builds": {
-  "player": { "target": "c64", "main": "player.grousy",
+  "player": { "main": "player.grousy",
               "memory": { "program": [ "$C000..=$CFFF" ], "zeropage": [ "$FB..=$FE" ] } },
-  "host":   { "target": "c64", "main": "player_host.grousy",
+  "host":   { "main": "player_host.grousy",
               "memory": { "reserved": [ "player_api.CODE_FIRST - 2..=player_api.CODE_LAST",
                                         "player_api.ZP_FIRST..=player_api.ZP_LAST" ] } }
 }
@@ -86,7 +87,7 @@ fn init() { frame = 0 }
 fn play() { frame += 1 }
 ```
 
-The compiler writes `player.prg` (loading at `$C000`, no BASIC line) and `player_api.grousy`:
+The compiler writes `build/player/player.prg` (it loads at `$C000` and has no BASIC line). It writes `player_api.grousy` next to `player.grousy`, because the interface module is source that the host imports:
 
 ```
 const CODE_FIRST = $C000      // the program file: code, data and the gaps between
@@ -99,13 +100,13 @@ fn init() @ $C003 keeps X, Y
 fn play() @ $C006 keeps A, X, Y
 ```
 
-The host's build reserves the binary's memory with the constants of the interface module, as above, and the host calls the binary. Here the host also holds the binary inside its own file:
+The host's build reserves the binary's memory with the constants of the interface module, as above, and the host calls the binary. Here the host also holds the binary inside its own file. The path of `include_bytes` is relative to the source, so it names the folder of the binary's build:
 
 ```
 import player_api
 
 // The .prg's two load-address bytes land just below the code.
-data player @ player_api.CODE_FIRST - 2 = include_bytes("player.prg")
+data player @ player_api.CODE_FIRST - 2 = include_bytes("build/player/player.prg")
 
 fn main() {
     player_api.setup()                   // once, before any other entry
@@ -113,6 +114,8 @@ fn main() {
     while true { player_api.play() }
 }
 ```
+
+Two builds cannot write the same interface module. To build one binary for two targets, give it a main file for each target.
 
 An export table is part of the program file, as `data` at a fixed address is. Thus the file includes everything between the code and the table. For example, `export add @ $C000` in a program that starts at `$0801` writes a 47 KB `.prg`. Put the table next to the code, or in its own small `program` area.
 
@@ -154,11 +157,12 @@ volatile var header: LevelHeader @ HEADER       // every level's data at a fixed
 The game and each level are builds of one project. The game comes first, because its build writes `game_api.grousy`, which the levels import:
 
 ```jsonc
+"target": "c64",
 "builds": {
-  "game":   { "target": "c64", "main": "game.grousy",
+  "game":   { "main": "game.grousy",
               "memory": { "program": [ "$0801..=$5FFF" ],
                           "reserved": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ] } },
-  "forest": { "target": "c64", "main": "forest.grousy",
+  "forest": { "main": "forest.grousy",
               "memory": { "program": [ "level_api.SLOT_FIRST..=level_api.SLOT_LAST" ],
                           "zeropage": [ "level_api.ZP_FIRST..=level_api.ZP_LAST" ] } }
 }
@@ -231,12 +235,12 @@ import level1 @ levels
 import level2 @ levels
 ```
 
-- **One build.** The compiler compiles the whole program together, but each overlay module goes into its own file (`level1.prg`, `level1.xex`, `level1.bin`). The file loads at the start of its area. The report shows each area and how full it is.
+- **One build.** The compiler compiles the whole program together, but each overlay module goes into its own file (`level1.prg`, `level1.xex`, `level1.bin`). The file is beside the program, in the build's folder, and loads at the start of its area. The report shows each area and how full it is.
 - **Variables come with the file.** The compiler stores an overlay's global variables in its file, with their initial values. Thus every load resets them. They are never in zero page. An overlay that needs a zero-page pointer uses a local variable.
 - **Loading** is a library call that returns `true` if loading failed:
   - C64: `c64.load(name, len, device)`, with a PETSCII name (`"LEVEL1"`).
   - Atari: `io.load_xex(name, len)`, with a name that includes its device (`"D1:LEVEL1.XEX"`).
-  - Apple II: `io.load_bin(name, len)`, with a ProDOS path (`"LEVEL1.BIN"`). It loads the file at the address in its aux type.
+  - Apple II: `io.load_bin(name, len)`, with a ProDOS path (`"LEVEL1.BIN"`). It loads the file at the address in its aux type. Call `io.set_prefix()` first in `main`, so that a name without a folder finds a file next to the program ([Apple II](08-apple2.md)).
   - On the NES, ROM banks replace overlays ([9.5](09-nes.md#95-rom-banks)).
 - **Calls:** resident code calls into an overlay with a plain `jsr`. An overlay can call resident code and overlays in other areas. Two overlays of the same area cannot call each other or use each other's variables, because they are never loaded together. This is a compile error.
 - You must make sure that the correct overlay is loaded before you call it ([10.9](10-behavior.md#109-overlays-and-banks)).
@@ -280,7 +284,14 @@ fn main() {
 }
 ```
 
-The compiler writes `levels.prg`, `level1.prg` and `level2.prg`. To run the program, put them on a disk image. The commands are in the header of `examples/c64/levels.grousy`. `examples/atari/files.grousy` and `examples/apple2/files.grousy` load an overlay on those machines.
+The compiler writes `levels.prg`, `level1.prg` and `level2.prg` in `build/levels/`. To run the program in VICE, put them on a disk image with VICE's `c1541`:
+
+```
+c1541 -format levels,01 d64 levels.d64 -write build/levels/levels.prg levels -write build/levels/level1.prg level1 -write build/levels/level2.prg level2
+x64sc -autostart levels.d64
+```
+
+This is `examples/c64/levels.grousy`, a little shorter. `examples/atari/files.grousy` and `examples/apple2/files.grousy` load an overlay on those machines.
 
 ## 3.6 Overlay interfaces
 

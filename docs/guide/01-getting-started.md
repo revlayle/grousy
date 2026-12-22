@@ -4,7 +4,7 @@
 
 ## 1.1 Installing and compiling
 
-**From a release.** Download the zip for your machine from the repository's [Releases](https://github.com/revlayle/grousy/releases) page. Unzip it in any folder. Run `grousy` from that folder, or add the folder to your `PATH`. The download needs no .NET. It is one self-contained file, with the standard library in `lib/` beside it. Keep `lib/` next to `grousy`.
+**From a release.** Download the zip for your machine from the repository's [Releases](https://github.com/revlayle/grousy/releases) page. Unzip it in any folder. Run `grousy` from that folder, or add the folder to your `PATH`. The download needs no .NET. It is one self-contained file with four folders beside it: `lib/` (the standard library), `platforms/` (the machines), `labels/` (the label formats) and `plugins/`. Keep these folders next to `grousy`.
 
 | Machine | Download |
 |---|---|
@@ -38,15 +38,15 @@ dotnet publish src/Grousy.Cli -c Release -r linux-x64 -p:DebugType=none -o dist/
 dotnet publish src/Grousy.Cli -c Release -r osx-arm64 -p:DebugType=none -o dist/osx-arm64
 ```
 
-Each folder holds `grousy.exe` (Windows) or `grousy` (Linux, macOS), about 15 MB, and `lib/`. Copy them together. Each system can build the files for all the others. On Linux and macOS, run `chmod +x grousy` after you copy it from another system. `dist/` is not part of the repository.
+Each folder holds `grousy.exe` (Windows) or `grousy` (Linux, macOS), about 15 MB, and the four folders. Copy them together. Each system can build the files for all the others. On Linux and macOS, run `chmod +x grousy` after you copy it from another system. `dist/` is not part of the repository.
 
 ## 1.2 Targets and project files
 
-Every build is for one machine, its target. A program in one file names the target on the command line: `grousy --target c64 game.grousy`. Without `--target` (or a project file, below), the build is an error. `grousy bench` always needs `--target`, because its snippets have no main file. The targets:
+Every build is for one machine, its target. `grousy platform list` shows the targets that you have. The four in the table are built in, and you can install packages for others ([15.2](15-platform-packages.md#152-installing-and-using-a-package)). A program in one file names the target on the command line: `grousy --target c64 game.grousy`. Without `--target` (or a project file, below), the build is an error. `grousy bench` always needs `--target`, because its snippets have no main file. The built-in targets:
 
 | Target | Machine | Program file | Labels | Overlays and binaries |
 |---|---|---|---|---|
-| `c64` | Commodore 64 | `game.prg`, loading at `$0801` with a `SYS` line | `game.vs`: in the VICE monitor, `ll "game.vs"` | `.prg` |
+| `c64` | Commodore 64 | `game.prg`, which loads at `$0801` with a `SYS` line | `game.vs`: in the VICE monitor, `ll "game.vs"` | `.prg` |
 | `atari` | Atari 8-bit with 48 KB or more (400/800, XL, XE) | `game.xex`, starting at `$2000` | `game.lbl`, which Altirra loads by itself with `game.xex` | `.xex` |
 | `apple2` | Apple II with 64 KB under ProDOS 8 (II+ with a language card, IIe, IIc, IIgs) | `game.system`, a ProDOS system file at `$2000` | `game.sym`: in AppleWin's debugger, `symuser load "<path>"` | `.bin` (BIN files with the load address as aux type) |
 | `nes` | NES | `game.nes`, an iNES cartridge image | `game.mlb`, which Mesen loads by itself | none: ROM banks are in the image ([NES](09-nes.md)) |
@@ -59,15 +59,20 @@ The target decides three things. It decides which library modules exist: `import
 {
   "$schema": "https://grousy.dev/schema/project-1.json",
   "description": "My game, for the C64 and the NES",
+  "main": "main.grousy",             // for every build that does not give its own
+  "output": "game",
   "default": "c64",
   "builds": {
-    "c64": { "target": "c64", "main": "main.grousy", "output": "game-c64" },
-    "nes": { "target": "nes", "main": "main.grousy", "output": "game-nes",
-             "description": "NROM cartridge",
+    "c64": { "target": "c64" },
+    "nes": { "target": "nes", "description": "NROM cartridge",
              "cartridge": { "board": "nrom", "options": [ "vertical" ] } }
   }
 }
 ```
+
+**Each build has its own folder**, `build/<build name>/`, beside the project file. This project writes `build/c64/game.prg` and `build/nes/game.nes`, each with its listing and labels. Thus two builds never write the same file, and the folders of the source hold only source. You can delete `build/` at any time, because the next build makes it again.
+
+**Defaults.** Five fields can be at the top of the file: `target`, `main`, `variants`, `output` and `warnings`. There, each is the default for every build. A build that gives the field overrides the default.
 
 - `grousy grousy.json` builds every build, in the file's order. Each build gets a heading with its name and description (`nes: NROM cartridge`). `grousy grousy.json nes` builds only the builds that you name, and `--target nes` builds those for that machine. The exit code is an error when any build failed.
 - `grousy main.grousy` looks for `grousy.json` in the file's folder, then in each folder above. It builds the file as the build whose main file it is. When several builds share the file, as here, `--target` chooses one. Without `--target`, the error lists them. A file that no build names builds alone, with its platform's map and `--target`.
@@ -80,28 +85,36 @@ The target decides three things. It decides which library modules exist: `import
 | `default` | top | The build to use where a command needs one and you name none (`grousy run`, the editor). Without it, a project with one build uses that build |
 | `warnings` | top, each build | `"report"` (the default), `"off"` or `"errors"`. `--no-warnings` and `--warnings-as-errors` override it (1.5) |
 | `builds` | top | Each build by its name: letters, digits, `-` and `_` |
-| `target` | each build | Required: `c64`, `atari`, `apple2` or `nes` |
-| `main` | each build | Required: the main file, relative to the project file's folder |
+| `platforms` | top | Folders of platform packages that this project uses without installing them ([15.2](15-platform-packages.md#152-installing-and-using-a-package)) |
+| `target` | top, each build | Required in one of the two places: the platform's name, for example `c64` |
+| `main` | top, each build | Required in one of the two places: the main file, relative to the project file's folder |
+| `variants` | top, each build | Variants of the machine, for a platform that has them ([15.8](15-platform-packages.md#158-platform-variants)). The built-in platforms have none |
 | `memory` | each build | The build's memory map ([3.2](03-memory.md#32-a-builds-memory-map)) |
 | `cartridge` | each build | The board and its options. Required on the NES ([9.1](09-nes.md#91-the-target)) |
-| `output` | each build | The name of the build's files, without a folder or extension. The default is the main file's name. Builds that share a main file each need their own |
+| `startup` | each build | A startup file of your own, in place of the platform's ([15.6](15-platform-packages.md#156-startup-files)) |
+| `output` | top, each build | The name of the build's files, without a folder or extension. The default is the main file's name |
 
 The file is JSON. It allows `//` and `/* */` comments, and no comma after the last item. A field that the format does not have is an error that names the field, so the compiler does not ignore a misspelled field. An error in the project file gives its path, line and column, in the same format as the program's errors. `-o` with a project is an error, because the builds name their files with `output`. `--json` gives one object, `{ "ok", "builds": [...], "diagnostics" }`, with a result for each build and the project file's own errors last. The example folders and the games in `examples/` and `validation/` each have a project file.
 
 ## 1.3 What the compiler writes
 
-For `game.grousy` the compiler writes the program and label files above, and the files below. It writes them next to the source, or at the `-o` path. In a project, it uses the build's `output` name.
+For `game.grousy` the compiler writes the program and label files above, and the files below. Their place depends on the build:
+
+- **A build of a project** writes them to `build/<build name>/`, with the build's `output` name. This is also true for `grousy game.grousy` when the file is the main file of a build.
+- **A file with no project** writes them next to the source, or at the `-o` path.
 
 | File | Contents |
 |---|---|
 | `game.lst` | Listing: every source line with its addresses, bytes and cycle counts |
 | `game.lines` | The bytes, cycles and addresses of each source line, for tools |
-| `game_api.grousy` | Only for a binary without `main`, or a program with an export table ([Memory](03-memory.md#33-binaries-without-main)): the module that other programs import |
+| `game_api.grousy` | Only for a binary without `main`, or a program with an export table ([Memory](03-memory.md#33-binaries-without-main)): the module that other programs import. It is source, so it is always next to the main file, not in `build/` |
 | `level1.prg`, ... | One file for each overlay module ([Overlays](03-memory.md#35-overlays)), with the module's name and the target's extension |
 
-It also prints a report. The report shows where code and variables went, the zero-page map, and the functions whose memory two roots can reach (main and an interrupt handler).
+`--labels <format>` writes the labels for a different emulator of the same machine. For example, `--labels fceux` writes FCEUX's files for a NES program ([15.10](15-platform-packages.md#1510-label-formats)).
 
-The listing is the best way to learn what Grousy generates. From the first C64 example:
+The compiler also prints a report. The report shows where code and variables went, the zero-page map, and the functions whose memory two roots can reach (main and an interrupt handler).
+
+The listing is the best way to learn what Grousy generates. From the C64 program in the repository's [`README.md`](../../README.md):
 
 ```
                                 ;    7: c64.vic.border = c64.BLACK
@@ -111,14 +124,18 @@ $0816  8D 20 D0  sta c64.vic+32        ; 4
 
 ## 1.4 Running a program
 
+These commands use the folders of a project's builds. For a file with no project, give the path next to the source.
+
 ```
-x64sc -autostart game.prg                                 # C64: VICE
-Altirra64 game.xex                                         # Atari: Altirra
-pwsh tests/tools/apple2-disk.ps1 game.system game.po       # Apple II: a ProDOS disk, then boot game.po in AppleWin
-Mesen game.nes                                             # NES: Mesen
+x64sc -autostart build/c64/game.prg                          # C64: VICE
+Altirra64 build/atari/game.xex                               # Atari: Altirra
+pwsh <skill>/scripts/apple2-disk.ps1 build/apple2/game.system game.po   # Apple II: then boot game.po in AppleWin
+Mesen build/nes/game.nes                                     # NES: Mesen
 ```
 
-The compiler makes no disk images. `apple2-disk.ps1` copies the ProDOS boot disk and puts the program on it as the first system file. It puts any `.bin` overlays after it, with their load address (`level1.bin@$6000`).
+`<skill>` is the folder of the `grousy-emulators` skill: `skills/grousy-emulators/` in the download, [`.claude/skills/grousy-emulators/`](../../.claude/skills/grousy-emulators/SKILL.md) in the repository. The skill has a page for each emulator. Each page gives the options, how to debug with the labels, and how to take a screenshot. People can read it too.
+
+The compiler makes no disk images. `apple2-disk.ps1` copies the ProDOS boot disk and puts the program on it as the first system file. It puts any `.bin` overlays after it, with their load address (`'build/apple2/level1.bin@$6000'`).
 
 `grousy run --target c64 game.grousy` runs a program in the compiler's built-in emulator. The emulator has stand-ins for a few ROM routines on each machine. `grousy bench` compares two ways to write the same code ([12. Running and measuring](12-run-and-bench.md)).
 
@@ -179,8 +196,8 @@ What it gives:
 
 **Which program and which machine.** The server checks a file through a build of the nearest project when that build uses the file, as its main file or through its imports. It uses that build's target, map and module parameters (`import sprites(COUNT = 40)`). The status bar's menu lists the project's builds. It starts at the project's `default`, or else at its first build. The choice applies to the whole project. Thus, if you choose `nes` in a shared module, the server checks every file of the project through the `nes` build. The server checks a file in a platform folder (`nes/`, `c64/`, ...) only through builds for that machine.
 
-When no build uses a file, the server checks it as it did before projects. It uses a main file beside it that imports it (the one that you opened most recently, or else the first by path). If there is no such main file, it checks the file alone. The menu then lists the targets, and starts at the setting `grousy.target`, or else at the C64. A shared module of a program for several machines shows the errors and values of one build at a time. The server checks a file in a folder named `lib` with that folder as the library, so that you can edit the standard library itself.
+When no build uses a file, the server checks it through a main file beside it that imports it (the one that you opened most recently, or else the first by path). If there is no such main file, it checks the file alone. The menu then lists the targets, and starts at the setting `grousy.target`, or else at the C64. A shared module of a program for several machines shows the errors and values of one build at a time. The server checks a file in a folder named `lib` with that folder as the library, so that you can edit the standard library itself. It checks a file in a package's folder (a folder with a `platform.json`) as a module of that package.
 
 ## 1.7 Where things are
 
-The standard library is in `lib/` next to the compiler (its source is in `src/lib/`). Each machine's modules are in `lib/c64/`, `lib/atari/`, `lib/apple2/` and `lib/nes/`. Put your own modules next to your main file. The examples are in `examples/c64/`, `examples/atari/`, `examples/apple2/` and `examples/nes/`. [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game for all four machines. It is built as [14. A game for several machines](14-several-machines.md) describes.
+The standard library is in `lib/` next to the compiler. Each machine's modules are in its package: `platforms/c64/`, `platforms/atari/`, `platforms/apple2/` and `platforms/nes/`. In the repository, the two folders are at the top. Put your own modules next to your main file. The examples are in `examples/c64/`, `examples/atari/`, `examples/apple2/` and `examples/nes/`. [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game for all four machines. It is built as [14. A game for several machines](14-several-machines.md) describes.

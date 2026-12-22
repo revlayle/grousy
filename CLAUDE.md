@@ -27,11 +27,18 @@ src/Grousy.Compiler/
   Semantics/             symbols, types, checker (names, types, constant folding, call graph)
   CompileTime/           interpreter for const fn and code generators (values, emit)
   Backend/               code generator, allocator (zero page, shared frames), assembler
-  Tools/                 agent tools: --json diagnostics, .lines table, grousy run, grousy bench
-  Platform.cs            target machine descriptions (C64, Atari)
+  Output/                writing the program files and cartridge images
+  Plugins/               loading a package's plug-in
+  Projects/              grousy.json and platform.json
+  Server/                the language server (grousy lsp)
+  Tools/                 agent tools: --json diagnostics, .lines table, grousy run, grousy bench, grousy platform
+  Platform.cs            a target machine's description, read from its platform.json
   GrousyCompiler.cs      driver: source -> .prg, listing, labels, report
 src/Grousy.Cli/          `grousy` command-line tool
-src/lib/                 standard library source (.grousy); platform modules in src/lib/<platform>/; copied to lib/ next to the compiler
+src/Grousy.Plugins/      the published plug-in interface; Grousy.Plugins.Core and .Nes are the built-in plug-ins
+lib/                     standard library source (.grousy), the portable modules; copied to lib/ next to the compiler
+platforms/<platform>/    the built-in platform packages: platform.json, startup files, the platform's library modules
+labels/                  the built-in label file formats
 tests/Grousy.Cpu.Tests/  CPU tests, including Klaus Dormann's 6502 functional test
 tests/Grousy.Compiler.Tests/  end-to-end tests: compile, run in the emulator, check memory
   Source/ ... Tools/       one folder per spec section (Source 2, Types 3, ..., Compiler 13, Tools 13's tools)
@@ -81,7 +88,7 @@ These come from the spec and `docs/decisions.md`. Apply them to every change.
 - Keep methods under about 100 lines, a guideline rather than a rule. Readability comes first: never split a method only to get under 100 lines, since a long `switch` or a lookup may read best whole. List each longer method, with the reason, in `docs/status.md` (Known limitations) and name it in the session's report to the developer. Over 300 lines is almost always wrong: split it, unless it is a single `switch` or lookup that reads best whole. The hard maximum is 500 lines: a method that long is always split, and a lookup that long becomes a data table (an array or dictionary) instead of code.
 - Every language feature gets end-to-end tests in `tests/Grousy.Compiler.Tests` that compile a program, run it in the emulator (`Run.Program`) and check memory. Test edge values (0, 255, 256, -128, wrap-around) and compare against results computed in C#.
 - A new test file goes in its spec section's folder. A test that names a C64 fact (an address, a cartridge) gets `[Trait("Platform", "c64")]`; the rest pass with `GROUSY_TARGET` set to each platform.
-- Every public name in the standard library (`src/lib/`) has a `///` comment (decision 2026-12-12), and `DocCommentTests.The_library_uses_doc_comments` checks it. A function's comment has a description, an `@param` for each named parameter (register parameters included) and `@returns` when it returns something. A `bool` result or parameter says what true means. An `asm fn` also says what it changes that its signature does not show: memory it writes, the decimal flag, interrupts, zero page it uses. The text says what a value means, with units or a range where that helps (a count of bytes, a row 0-24); it does not repeat the name or the register, which the signature shows.
+- Every public name in the standard library (`lib/` and `platforms/`) has a `///` comment (decision 2026-12-12), and `DocCommentTests.The_library_uses_doc_comments` checks it. A function's comment has a description, an `@param` for each named parameter (register parameters included) and `@returns` when it returns something. A `bool` result or parameter says what true means. An `asm fn` also says what it changes that its signature does not show: memory it writes, the decimal flag, interrupts, zero page it uses. The text says what a value means, with units or a range where that helps (a count of bytes, a row 0-24); it does not repeat the name or the register, which the signature shows.
 - Every new compile error gets a test, in the feature's test file (`AsmTests`, `PointerTests`, ...), or in `ErrorTests.cs` for errors with no feature file (lexer, parser, general type errors). Error messages say what is wrong, then how to fix it in a sentence that starts with a verb from `Diagnostic.FixVerbs` (Use, Write, Remove, ...); `grousy --json` reports that sentence as the suggestion.
 - When code shape matters, check the listing (`result.Listing`) in a test.
 - A spec keyword that is not implemented yet must give "'x' is not supported yet", not a confusing parse error.

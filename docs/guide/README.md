@@ -2,7 +2,7 @@
 
 <img src="../logo.svg" alt="Grousy logo: a bird made of five purple triangles" width="120">
 
-A guide to the Grousy language and compiler as built for the first release: the Commodore 64, the Atari 8-bit, the Apple II and the NES. The full rules are in [`docs/spec-v0.md`](../spec-v0.md). This guide shows how to use them. Every example here compiles with the current compiler.
+A guide to the Grousy language and compiler, for the four built-in machines: the Commodore 64, the Atari 8-bit, the Apple II and the NES. Other machines come as platform packages ([15](15-platform-packages.md)). The full rules are in [`docs/spec-v0.md`](../spec-v0.md). This guide shows how to use them. Every example here compiles with the current compiler.
 
 ## What Grousy is
 
@@ -50,15 +50,17 @@ Read chapters 1 to 3 in order, then the chapter for your machine. Read the other
 - `match` on 16-bit values (match on `.lo` / `.hi`)
 - arrays of structs inside structs
 - a function with a body at a fixed address
+- an initial value for a local array (assign its elements, or use `data`)
+- the `ascii` encoding (declare your own, [2.12](02-language.md#212-encodings))
 - cartridge images for the C64 and the Atari (on the NES, every program is one)
 
 Each gives a clear error, not a confusing one.
 
-## After the first release
+## Planned
 
-- **Platform packages** (P1). Each platform, which includes the four built-in ones, becomes a folder with a description file, startup code, `grousy run` stand-ins in 6502 code, and its library. A published interface connects them, so that other developers can add 6502 targets.
-- **Cartridges for the C64 and the Atari**, added to their packages. Plain 8 and 16 KB cartridges come first (`"board": "standard"`), then banked ones (`magicdesk` on the C64, `atarimax` on the Atari).
-- **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30). C64 programs already run in its C64 mode. These platforms, and all later ones, will be packages that you install. The four platforms of the first release stay built in.
+- **Programs from the wild** (V2). Small assembly programs that people wrote for their own reasons, written again in Grousy and compared.
+- **Cartridges for the C64 and the Atari**, added to their platform packages. Plain 8 and 16 KB cartridges come first (`"board": "standard"`), then banked ones (`magicdesk` on the C64, `atarimax` on the Atari).
+- **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30). C64 programs already run in its C64 mode. These platforms, and all later ones, will be packages that you install. The four platforms of today stay built in.
 - Not scheduled yet:
   - calls through function variables (`var handler: fn() targets [idle, walk]`)
   - import paths with subfolders and aliases

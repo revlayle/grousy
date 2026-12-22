@@ -2,7 +2,7 @@
 
 [Guide index](README.md) · previous: [4. Compile-time code](04-compile-time.md) · next: [6. Commodore 64](06-c64.md)
 
-The standard library is ordinary Grousy and assembly in `lib/` next to the compiler (its source is in `src/lib/`). You import it in the same way as your own modules. It gets no special treatment, so you can read it, copy it and change it. This chapter tells about the modules that work on every target. Each machine's own modules are in its chapter ([C64](06-c64.md), [Atari](07-atari.md), [Apple II](08-apple2.md), [NES](09-nes.md)). Spec section 10.1 gives every signature, with costs.
+The standard library is ordinary Grousy and assembly, in `lib/` next to the compiler. You import it in the same way as your own modules. It gets no special treatment, so you can read it, copy it and change it. This chapter tells about the modules that work on every target. Each machine's own modules are in its platform package (`platforms/c64/`) and in its chapter ([C64](06-c64.md), [Atari](07-atari.md), [Apple II](08-apple2.md), [NES](09-nes.md)). Spec section 10.1 gives every signature, with costs.
 
 Two rules apply to the whole library:
 
@@ -83,8 +83,8 @@ Cycles with `jsr`/`rts` for a 3-byte counter, from best to worst over edge value
 | `bcd.inc` | 79 | 45-130 |
 | `bcd.dec` | 85 | 47-127 |
 | `bcd.double_add` | 106 | 147-153 |
-| `wide.dec24` | 4,293-4,390 | 5,606-5,727 |
-| `wide.dec32` | 6,558-6,725 | 8,757-8,958 |
+| `wide.dec24` | 4,293-4,390 | 5,606-5,728 |
+| `wide.dec32` | 6,558-6,725 | 8,757-8,960 |
 | `float.dec`, values below 65536 | up to 8,575 | up to 9,914 |
 
 On the NES, it is even more important to keep a score in `bcd`. An add to a 3-byte counter takes about twice the C64's cycles, and a conversion takes thousands.

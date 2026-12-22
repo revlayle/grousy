@@ -418,7 +418,7 @@ fn main() {
 }
 ```
 
-- `import name` loads `name.grousy`. It looks in the target's library folder first (`lib/c64/` in a C64 build), then in the standard library (`lib/`), then in your program's folder. Thus `import io` is the C64's `io` in a C64 build and the Apple II's in an Apple II build. You always use a name with its module name: `text.put`.
+- `import name` loads `name.grousy`. It looks in the target's platform package first (`platforms/c64/` in a C64 build), then in the standard library (`lib/`), then in your program's folder. Thus `import io` is the C64's `io` in a C64 build and the Apple II's in an Apple II build. You always use a name with its module name: `text.put`.
 - Your own module cannot have the name of a library module. A `random.grousy` or `io.grousy` next to your program is an error when you import it, and the error names both files. Rename your module. (A main file can have any name, because no file imports it.)
 - `private` before a declaration hides it from other modules.
 - Modules can import each other. You can use declarations in any order, also across modules. For example, `const KINDS: u8 = len(star_char)` works wherever `star_char` is declared. Only a constant that depends on itself is an error.
@@ -435,7 +435,7 @@ fn main() {
 ```
 - A module can take parameters in a header line, `module sprites(COUNT: u8 = 32, FLICKER: bool = false)`. It can check them at compile time with `assert COUNT >= 8, "message"`.
 
-**Programs for several machines.** Keep the shared modules in one folder. Put each machine's own modules in a subfolder with the target's name (`c64`, `atari`, `apple2`, `nes`):
+**Programs for several machines.** Keep the shared modules in one folder. Put each machine's own modules in a subfolder with the target's name (`c64`, `atari`, `apple2`, `nes`, or the name of a package):
 
 ```
 game/
@@ -458,14 +458,16 @@ fn main() {
 Each machine is a build in the project file ([1.2](01-getting-started.md#12-targets-and-project-files)). The memory map belongs to the build. Thus machines that differ only in their maps share the main file. Here the Apple II build keeps the program off the hi-res pages:
 
 ```jsonc
+"main": "main.grousy",
+"output": "game",
 "builds": {
-  "c64":    { "target": "c64",    "main": "main.grousy", "output": "game-c64" },
-  "apple2": { "target": "apple2", "main": "main.grousy", "output": "game-apple2",
+  "c64":    { "target": "c64" },
+  "apple2": { "target": "apple2",
               "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } }
 }
 ```
 
-A machine whose main file puts modules in overlays or banks has its own main file, `apple2/main.grousy` or `nes/main.grousy`, which its build names. `grousy grousy.json` builds every machine. `examples/smashy-smashy/` is a complete game built in this way. Its Apple II main file puts a module in an overlay, and its NES main file puts modules in banks. [14. A game for several machines](14-several-machines.md) shows the full method: what to share, what each machine's modules supply, and how to keep the game's speed on every machine.
+A machine whose main file puts modules in overlays or banks has its own main file, `apple2/main.grousy` or `nes/main.grousy`. Its build names that file with its own `main`. `grousy grousy.json` builds every machine. `examples/smashy-smashy/` is a complete game built in this way. Its Apple II main file puts a module in an overlay, and its NES main file puts modules in banks. [14. A game for several machines](14-several-machines.md) shows the full method: what to share, what each machine's modules supply, and how to keep the game's speed on every machine.
 
 ## 2.12 Encodings
 
@@ -500,7 +502,6 @@ The built-in encodings:
 | `atascii` | Atari | The Atari's default |
 | `atari_screen` | Atari | The Atari's screen (internal) codes |
 | `apple2` | Apple II | The Apple II's default: ASCII with bit 7 set, which COUT prints and screen memory shows |
-| `ascii` | any | Plain 7-bit ASCII |
 
 ## 2.13 Built-ins
 
