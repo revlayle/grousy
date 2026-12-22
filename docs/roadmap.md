@@ -85,6 +85,8 @@ Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `ca
 - **Errors**, each with a test: a `program` line; a variable at a fixed address in ROM; a program over 16 KB; no `main`; an overlay area; the Atari's `io` imported; an unknown board or an option (the message lists the boards).
 - **`grousy run`:** ROM mapped as ROM (a store does not change it), the C64 stand-ins for IOINIT, RESTOR and CINT; the whole portable suite passes for a cartridge build where it can (a `TestTarget` setting, or a test per feature: the coding session chooses and says which).
 - **Examples:** `examples/c64/cartridge.grousy` (sprites from `data` copied to RAM, text through the KERNAL) and `examples/atari/cartridge.grousy` (a display list and a character set left in ROM).
+- **A test that fails on the Atari** (the review of the benchmark snapshot, 2026-12-22): `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`, since its 142-byte zero-page array does not fit the Atari's 128 free bytes. It gets a smaller array on that target, or the `c64` trait.
+- **The examples' header comments:** `examples/c64/levels.grousy`, `examples/apple2/files.grousy` and any other that gives commands name the files next to the source; a build of the examples' project writes them in `build/<build name>/`. Correct the commands.
 - **The skill:** the C64 and Atari pages name `cartridge standard` and what changes (VIC-II data in RAM; no DOS on the Atari).
 
 Done when: both examples build at 8 KB and at 16 KB (the 16 KB build with padding `data`) and run, the C64's in VICE (`-cartcrt`) and the Atari's in Altirra on an 800 with 48 KB and an 800XL, with screenshots; the images' headers are checked byte for byte against the formats in tests; each error has a test; benchmarks and `SkillTests` unchanged unless the skill's pages move. After the merge the spec session writes the cartridge sections of guide chapters 6 and 7.
@@ -93,8 +95,8 @@ Done when: both examples build at 8 KB and at 16 KB (the 16 KB build with paddin
 
 Decision 2026-12-13. Spec 12.2 (C64 and Atari, "Cartridges"), 14.1. The banked board of each machine, both with no fixed bank, so they are built the same way: the resident program runs from RAM, copied by the startup code from bank 0 and the banks above the highest module bank, and modules are placed in banks 1 and up with `import m @ area[n]`.
 
-- **`magicdesk`** (C64, `.crt` type 19): a `$8000–$9FFF` bank area, up to 128 banks, the size rounded up to a power of two; the first 9 bytes of every bank are the header; `lib/c64/magicdesk` with `select(n)`. Check first that VICE and Kung Fu Flash (by its documentation) run 1 MB Magic Desk images; if VICE's limit is lower, the limit is VICE's, and the spec session records it.
-- **`atarimax`** (Atari, the 1 MB AtariMax type that selects bank 0 at power-on, its number from Altirra's list): a `$A000–$BFFF` bank area, 128 banks always; the last 16 bytes of every bank are the stub and the header, as on `mmc1`; `lib/atari/atarimax` with `select(n)`.
+- **`magicdesk`** (C64, `.crt` type 19): a `$8000–$9FFF` bank area, up to 128 banks, the size rounded up to a power of two; the first 9 bytes of every bank are the header; `platforms/c64/magicdesk` with `select(n)`. Check first that VICE and Kung Fu Flash (by its documentation) run 1 MB Magic Desk images; if VICE's limit is lower, the limit is VICE's, and the spec session records it.
+- **`atarimax`** (Atari, the 1 MB AtariMax type that selects bank 0 at power-on, its number from Altirra's list): a `$A000–$BFFF` bank area, 128 banks always; the last 16 bytes of every bank are the stub and the header, as on `mmc1`; `platforms/atari/atarimax` with `select(n)`.
 - **Errors**, each with a test: bank 0 in an import; a module past its bank's room (`$8009–$9FFF`, `$A000–$BFEF`); `data` on the header or stub; the wrong board's module imported (as `uxrom` and `mmc1`); a vector into the bank area.
 - **`grousy run`:** `$DE00` and `$D500–$D57F` select the bank seen in the window, through the boards' `run` data forms, which the core machine now honours (it ignored `run` until here, question 245 (c)); the windows are 8 KB (question 245); a test calls into two banks and checks memory.
 - **Examples:** one per machine with two modules in banks (e.g. two levels), run in VICE and Altirra; and a RESET check on the Atari (Altirra's warm reset with a module bank selected restarts the program).
@@ -127,7 +129,7 @@ Decision 2026-11-10. C64 programs already run on a C128 in C64 mode; this target
 
 
 - Platform description: the `.prg` with a BASIC 7 `SYS` line at `$1C01`, the free zero page (smaller than the C64's), volatile areas (the C64's plus the MMU and the VDC)
-- The library: most of `lib/c64` applies (VIC, SID, CIA, `sprites`, `scroll`, much of `io`). To settle: a C128 build searching `lib/c128/`, then `lib/c64/`, then `lib/` (recommended), shared chips in their own folder, or copies
+- The library: most of `platforms/c64` applies (VIC, SID, CIA, `sprites`, `scroll`, much of `io`). To settle: a C128 build searching `lib/c128/`, then `platforms/c64/`, then `lib/` (recommended), shared chips in their own folder, or copies
 - `lib/c128`: MMU, 2 MHz mode, `SETBNK` before loading, the 80-column VDC through `$D600`/`$D601`, the KERNAL's own raster interrupts for split screens
 - RAM bank 1 (128 KB) uses bank switching from the NES milestone (spec 14.1); it may be a follow-up
 
