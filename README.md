@@ -117,11 +117,11 @@ The library is plain Grousy and assembly in `lib/` and `platforms/`, so you can 
 
 ## Status
 
-The latest release is `v0.4.0` (2026-12-22). It has the four platforms of the first release, platform packages that let other developers add 6502 targets, project files, and a language server with a VS Code extension (milestones M1-M28c and P1). Next (`docs/roadmap.md`): small programs compared with open-licensed assembly, cartridges for the C64 and the Atari, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
+The latest release is `v0.4.1` (2026-12-22). It has the guide in the download, the four platforms of the first release, platform packages that let other developers add 6502 targets, project files, and a language server with a VS Code extension (milestones M1-M28c and P1). Next (`docs/roadmap.md`): small programs compared with open-licensed assembly, cartridges for the C64 and the Atari, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
 
 ## How Grousy was made
 
-Grousy started on 2026-11-01 with a question. How near can a readable language get to hand-written 6502 assembly, if its design starts from the processor and not from C? The first commit holds the first draft of the specification and the 6502 CPU library. The first working compiler followed on the same day. The four platforms of the first release were complete two weeks later, in about 800 commits. The developer directed Claude as a coding agent for this work. The first release, `v0.1.0`, came out on 2026-12-08. `v0.3.0` came out two days later, `v0.3.5` on 2026-12-12, and `v0.4.0` on 2026-12-22, with about 1,900 commits in total.
+Grousy started on 2026-11-01 with a question. How near can a readable language get to hand-written 6502 assembly, if its design starts from the processor and not from C? The first commit holds the first draft of the specification and the 6502 CPU library. The first working compiler followed on the same day. The four platforms of the first release were complete two weeks later, in about 800 commits. The developer directed Claude as a coding agent for this work. The first release, `v0.1.0`, came out on 2026-12-08. `v0.3.0` came out two days later, `v0.3.5` on 2026-12-12, and `v0.4.0` and `v0.4.1` on 2026-12-22, with about 1,900 commits in total.
 
 **Agentic development.** Grousy was built with Claude, Anthropic's AI model, in [Claude Code](https://claude.com/claude-code). The developer:
 
