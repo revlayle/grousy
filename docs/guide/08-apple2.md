@@ -12,10 +12,10 @@
   2. It points reset at a routine that closes files and quits.
   3. It zeroes globals, copies initial values and calls `main`.
 
-  When `main` returns, the program stops in an endless loop. `apple2.exit()` closes all files and quits to ProDOS. If the launcher left the prefix empty, a program that imports `io` sets the prefix to its own folder. Thus partial names find files next to the program.
+  When `main` returns, the program stops in an endless loop. `apple2.exit()` closes all files and quits to ProDOS. A program that uses files calls `io.set_prefix()` first ([8.4](#84-files-io)).
 - The soft switches and I/O at `$C000-$CFFF` are volatile without a keyword. The Apple II has no interrupt source of its own.
 - Strings are in the `apple2` encoding: ASCII with bit 7 set. COUT prints it, and screen memory shows it as normal text. A II+ shows lower case as other characters.
-- The compiler makes no disks. `pwsh tests/tools/apple2-disk.ps1 game.system game.po` puts the program on a copy of the ProDOS 2.4.3 boot disk as its first system file. Thus ProDOS starts it at boot. Overlays follow, with their load address (`level1.bin@$6000`). Boot the disk in AppleWin. Check on an enhanced IIe (`-model apple2ee`) and on a II+ with a language card (`-model apple2p -s0 languagecard`). The `.sym` file loads the labels in AppleWin's debugger.
+- The compiler makes no disks. `pwsh <skill>/scripts/apple2-disk.ps1 build/apple2/game.system game.po` puts the program on a copy of the ProDOS 2.4.3 boot disk as its first system file. Thus ProDOS starts it at boot. `<skill>` is the folder of the `grousy-emulators` skill ([1.4](01-getting-started.md#14-running-a-program)). Overlays follow, with their load address (`'build/apple2/level1.bin@$6000'`). Boot the disk in AppleWin. Check on an enhanced IIe (`-model apple2ee`) and on a II+ with a language card (`-model apple2p -s0 languagecard`). The `.sym` file loads the labels in AppleWin's debugger.
 
 ## 8.2 Text
 
@@ -72,7 +72,9 @@ The module also has the monitor's routines (`home`, `put_hex`, `bell`, `wait`) a
 
 ## 8.4 Files: `io`
 
-Where the machine allows it, the Apple II's `io` has the same functions as the Atari's. It works through the ProDOS MLI. Only one file is open at a time, because ProDOS needs a 1 KB buffer for each file. `io` declares this buffer page-aligned. Names are ProDOS paths in the `apple2` encoding. They can be partial (`"SCORES"`, next to the program) or full (`"/GAMES/SCORES"`):
+Where the machine allows it, the Apple II's `io` has the same functions as the Atari's. It works through the ProDOS MLI. Only one file is open at a time, because ProDOS needs a 1 KB buffer for each file. `io` declares this buffer page-aligned. Names are ProDOS paths in the `apple2` encoding. They can be partial (`"SCORES"`, in the prefix's folder) or full (`"/GAMES/SCORES"`).
+
+Call `io.set_prefix()` first in `main`. Some launchers start a program with an empty prefix. Then `set_prefix()` makes the program's own folder the prefix, so partial names find files next to the program. It does not change a prefix that is already set. It writes the input buffer at `$0200`.
 
 | Function | Purpose |
 |---|---|
@@ -87,7 +89,7 @@ The compiler writes overlays as `.bin` files. The disk script stores them with t
 
 ## 8.5 `grousy run` on the Apple II
 
-The built-in emulator has stand-ins for COUT, HOME, the routines that the startup code calls, and the MLI's CLOSE and QUIT. It reads the build's own overlay files by their names in capitals (`"LEVEL1.BIN"`). A write stops the run. A call to a different ROM routine (`read_key`, `bell`, `wait`, `put_hex`) also stops the run. `--screen` shows the text screen, in the Apple II's row order. The keyboard `$C000` and the buttons `$C061`-`$C063` read below `$80` (no key, no button). `--set $C000=$C1` gives a pressed `A`. Check graphics in AppleWin.
+The built-in emulator has stand-ins for COUT, HOME, the routines that the startup code calls, and the MLI's CLOSE, QUIT, GET_PREFIX and SET_PREFIX. It reads the build's own overlay files by their names in capitals (`"LEVEL1.BIN"`). A write stops the run. A call to a different ROM routine (`read_key`, `bell`, `wait`, `put_hex`) also stops the run. `--screen` shows the text screen, in the Apple II's row order. The keyboard `$C000` and the buttons `$C061`-`$C063` read below `$80` (no key, no button). `--set $C000=$C1` gives a pressed `A`. Check graphics in AppleWin.
 
 ## 8.6 Examples
 

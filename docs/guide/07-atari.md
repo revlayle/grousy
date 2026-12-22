@@ -10,8 +10,8 @@
 - The startup code zeroes globals, copies initial values and calls `main`. When `main` returns, the program stops in an endless loop. `atari.exit()` returns to DOS.
 - These are volatile without a keyword: the OS's frame clock, attract mode, page 2 (vectors, shadow registers, controllers) and the chips at `$D000-$D7FF`.
 - Strings are ATASCII. `atari_screen"..."` gives the codes that screen memory takes.
-- The library calls only the OS's documented entry points and never writes PORTB, so it works on every model. For a machine with 16 KB, use a `memory` block (`$2000..=$3BFF program`).
-- To run the program in Altirra, use `Altirra64 game.xex`. The `.lbl` file next to it gives the program's labels to Altirra's debugger. Check on an 800 with 48 KB and on an 800XL (`/hardware:800 /memsize:48K`, `/hardware:800xl /memsize:64K`).
+- The library calls only the OS's documented entry points and never writes PORTB, so it works on every model. For a machine with 16 KB, give the build a smaller program area: `"memory": { "program": [ "$2000..=$3BFF" ] }` ([3.2](03-memory.md#32-a-builds-memory-map)).
+- To run the program in Altirra, use `Altirra64 build/atari/game.xex` ([1.4](01-getting-started.md#14-running-a-program)). The `.lbl` file next to it gives the program's labels to Altirra's debugger. Check on an 800 with 48 KB and on an 800XL (`/hardware:800 /memsize:48K`, `/hardware:800xl /memsize:64K`).
 
 ## 7.2 Text
 
@@ -193,7 +193,7 @@ A character mode (`MODE_TEXT`, mode 4) gets its 40 character codes on the first 
 
 **Scrolling.** A coarse scroll changes the screen addresses in the display list (a `DL_LMS` on every row). It never copies the screen, and costs 2 bytes a row. A fine scroll sets `atari.antic.hscrol` (0-15 color clocks) or `vscrol` (lines) on rows marked `DL_HSCROLL` / `DL_VSCROLL`. A row with horizontal scrolling gets the bytes of the next wider playfield. Thus its screen rows must be wider, and its DMA increases.
 
-**The vertical blank.** `set_vbi` runs after the OS's frame work: shadow registers, the clock, controllers and attract mode. This work takes about 900 cycles a frame on PAL and 730 on NTSC with AltirraOS. The OS skips it while time-critical I/O runs. A game that needs those cycles uses `set_vbi_immediate`. It copies only the shadow registers that it uses. It reads the joystick from `atari.pia.porta` (player 0 in bits 0-3) and `atari.gtia_in.trig[0]`. The keyboard (`ch`) still works, because an IRQ sets it. Set `atari.atract = 0` one time each frame to stop the colors from cycling under the OS's VBI.
+**The vertical blank.** `set_vbi` runs after the OS's frame work: shadow registers, the clock, controllers and attract mode. This work takes about 900 cycles a frame on PAL and 730 on NTSC with AltirraOS. The OS skips it while time-critical I/O runs. A game that needs those cycles uses `set_vbi_immediate`. It copies only the shadow registers that it uses. It reads the joystick from `atari.pia.porta` (player 0 in bits 0-3) and `atari.gtia_in.trig[0]`. Keys still get to `ch`, because an IRQ sets it. But the OS's frame work also counts down the key debounce. Without it, the OS ignores a second press of the same key until the player presses a different key, and keys do not repeat. Set `atari.atract = 0` one time each frame to stop the colors from cycling under the OS's VBI.
 
 **PAL and NTSC.** On a PAL machine, `atari.gtia_in.pal & $0E == 0`. The colors are a little different on the two systems (PAL's reds are nearer to magenta). A game timed in frames runs 20% faster on NTSC unless it skips a tick every sixth frame (7.4).
 

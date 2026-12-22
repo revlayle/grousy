@@ -25,7 +25,7 @@
 - The CPU has no decimal mode. `sed` does nothing, and the compiler warns about it in an `asm` block. The library's `bcd` has a NES version with the same results. Thus scores, and the decimal output of `wide` and `float`, work as on the other machines, but more slowly ([5.5](05-library.md#55-bcd)).
 - `program` in the build's `memory` is an error, because the board gives the code areas. `reserved` and `regions` make ROM and RAM smaller, as on the other machines ([3.2](03-memory.md#32-a-builds-memory-map)).
 - A NES program needs a `main`. It is one cartridge image that starts at reset, so it cannot be a binary for a different program to load ([3.3](03-memory.md#33-binaries-without-main)). To share code between Grousy programs, import a module.
-- To run the program in Mesen, use `Mesen game.nes`. The `.mlb` file next to it gives the program's labels to Mesen.
+- To run the program in Mesen, use `Mesen build/nes/game.nes` ([1.4](01-getting-started.md#14-running-a-program)). The `.mlb` file next to it gives the program's labels to Mesen.
 
 ## 9.2 A first program
 
@@ -104,7 +104,7 @@ fn redraw() {
 }
 ```
 
-The fill takes about 12,400 cycles, and an NMI comes every 29,781 cycles. Thus the second address is set long before the next NMI.
+The fill takes about 12,200 cycles, and an NMI comes every 29,781 cycles. Thus the second address is set long before the next NMI.
 
 - **A handler that sets the PPU address or uses `ppu.value`** can also break the data from `main`, not only its address. Turn the NMI off for both.
 - **While the NMI is off**, `nes.frames` does not count, so `nes.wait_frame()` never returns.
@@ -120,7 +120,7 @@ data nmi_vector: u16 @ $FFFA = addr(frame)
 ```
 
 - Each vector must be the address of an `interrupt fn` or `asm fn`. A plain `fn` ends with `rts`, so it is an error. A vector that the program does not set points to an `rti`. On `uxrom` and `mmc1`, the vectors that you set are in the fixed bank.
-- The reset vector belongs to the compiler. `data` at `$FFFC` is an error, because the program starts in `main` after the startup code.
+- The reset vector belongs to the startup file. `data` at `$FFFC` in your program is an error, because the program starts in `main` after the startup code. To change the startup code, give the build a startup file of its own ([15.6](15-platform-packages.md#156-startup-files)).
 - A vector cannot point into a bank area, because an interrupt can come while any bank is selected. Keep the handler in the fixed bank, and call bank code from it through an interface ([9.5](#95-rom-banks)).
 - For a handler that changes at runtime, use a fixed handler that jumps through a variable.
 
@@ -204,7 +204,7 @@ fn main() {
   3. Then each global, in order, goes in `$0200-$07FF` if it still fits, and in `$6000-$7FFF` if not.
 
   The compiler never splits a variable. "Fits" includes alignment, and the page placement that stops indexed reads from crossing a page. If the variables do not fit in this way, or a fixed-address variable is in the way, the compiler tries again without the page placement. To choose the location of a variable yourself, use an address or a region ([3.2](03-memory.md#32-a-builds-memory-map)). The report shows how much of each memory is in use. There is no battery, so nothing is saved.
-- **The last 16 bytes of every bank belong to the compiler.** MMC1 can start with any bank at `$C000`. Thus every bank ends with a short reset routine and the vectors. A module can use `$8000-$BFEF`, 16,368 bytes of its bank. The bank area is still `$8000..=$BFFF`, and the report shows the space that a module has. In the fixed bank, `data` can set the NMI and IRQ vectors there. `data` on the reset routine is an error.
+- **The last 16 bytes of every bank belong to the board.** MMC1 can start with any bank at `$C000`. Thus every bank ends with a short reset routine and the vectors. A module can use `$8000-$BFEF`, 16,368 bytes of its bank. The bank area is still `$8000..=$BFFF`, and the report shows the space that a module has. In the fixed bank, `data` can set the NMI and IRQ vectors there. `data` on the reset routine is an error.
 - **Select banks only in `main`.** An interrupt that selects a bank between the five writes would break the switch. Thus an interrupt handler that gets to `mmc1.select` is an error. The error names the calls (`frame -> tick -> mmc1.select`). The compiler does not check calls through an address ([10.9](10-behavior.md#109-overlays-and-banks)).
 - Not built: CHR banks, mirroring that changes at runtime, and saves.
 
