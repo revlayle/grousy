@@ -193,8 +193,8 @@ Screen ($0400, 40 x 25):
 An error gives the file, line and column, what is wrong and how to fix it. One compile reports
 every error it finds, sorted by file (the main file first), line and column, then their number,
 so fix them all before compiling again (`--max-errors n` reports the first `n`). A name whose
-declaration has an error adds no errors where it is used. Errors found when the program is laid out (zero page full, recursion, an
-overlap) come one at a time, once there are no others. With `--json` each error is an entry in
+declaration has an error adds no errors where it is used. Recursion, and the errors found when the program is
+laid out (zero page full, an overlap), come one at a time, once there are no others. With `--json` each error is an entry in
 `diagnostics`, the fix is a separate `suggestion`, and for an error inside a `const fn` or
 generated code, `calledFrom` is the line that called it (`null` otherwise); `endLine` and `endColumn`
 end the range the error covers (the column after its last character), and `code` names the kind of
