@@ -843,6 +843,7 @@ internal sealed partial class CodeGen
     /// <summary>Any other 16-bit <c>+</c>, <c>-</c>, <c>&amp;</c>, <c>|</c> or <c>^</c>: both operands in place, or the left side into the destination and the right side as the operand.</summary>
     private void Arith16(BinaryExpr b, Loc d)
     {
+        if (ZeroLowTermInto(b, d)) return;
         if (WidenedByteSum(b, d)) return;
         if (ByteTermSum(b, d)) return;
         if (ShiftedOperand16(b, d)) return;

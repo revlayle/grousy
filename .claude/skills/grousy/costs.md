@@ -742,8 +742,8 @@ Results:
 
 ## 11. A 16-bit value or a pointer from two bytes: one half at a time
 
-A shift and a `|` widen both bytes and go through 16-bit temporaries. Set the halves of a local `u16`
-instead (`t.lo`, `t.hi`), and each byte goes straight to its place:
+A shift by 8 and a `|` (or a `+`, when one byte is the whole low half) send each byte straight to its
+place, and so do the halves of a local `u16` (`t.lo`, `t.hi`). The halves of a global cost more:
 
 ```grousy
 // combine.grousy
@@ -817,7 +817,7 @@ fn main() {
 ```console
 $ grousy bench --target c64 combine.grousy halves.grousy global.grousy --fn set_row --dump p
 variant         program  set_row bytes   calls     cycles  per call    zp  other
-combine.grousy       89          34       1         53        53     5      0
+combine.grousy       73          18       1         31        31     5      0
 halves.grousy        73          18       1         31        31     7      0
 global.grousy        85          26       1         43        43     7      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
@@ -830,7 +830,7 @@ Results:
   global.grousy: p = 18440
 ```
 
-Keep `t` local. A table of pointers (`data rows: [ptr u8; N]`) and `p = rows[y] + base`, with a `u16`
+Write the one that reads best, and keep `t` local. A table of pointers (`data rows: [ptr u8; N]`) and `p = rows[y] + base`, with a `u16`
 `base`, is another good way when the addresses can be in a table.
 
 ## 12. An index next to `p[k]`: compare with an `inline fn` that takes it `using X`
