@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler.Tests;
@@ -56,24 +58,65 @@ public sealed class LabelFormatTests : TempFolderTest
         Assert.Equal("$C00A#game::start#49162\n", f.Write(new Dictionary<string, int> { ["game.start"] = 0xC00A }).ReplaceLineEndings("\n"));
     }
 
-    [Theory]
-    [InlineData("[]", "E0847")]
-    [InlineData("""{ "extension": ".lbl", "line": "{name}", "colour": 1 }""", "E0848")]
-    [InlineData("""{ "extension": 5, "line": "{name}" }""", "E0849")]
-    [InlineData("""{ "extension": ".lbl", "line": "{name}", "header": "one" }""", "E0849")]
-    [InlineData("""{ "extension": ".lbl", "line": "{name}", "places": [] }""", "E0849")]
-    [InlineData("""{ "extension": ".lbl" }""", "E0850")]
-    [InlineData("""{ "extension": ".lbl", "line": "{address} {name}" }""", "E0851")]
-    [InlineData("""{ "extension": ".lbl", "line": "{addr:X9} {name}" }""", "E0851")]
-    [InlineData("""{ "extension": ".lbl", "line": "{image} {name}" }""", "E0851")]
-    [InlineData("""{ "files": { "prg": "{image}.{name}.nl" }, "line": "{name}" }""", "E0851")]
-    [InlineData("""{ "line": "{name}" }""", "E0850")]
-    [InlineData("""{ "files": [], "line": "{name}" }""", "E0849")]
-    public void Each_error_has_its_code(string json, string code)
+    /// <summary>Label formats that break a rule, each with the compiler's error code; null for one it accepts.</summary>
+    public static TheoryData<string, string?> Formats => new()
     {
+        { "[]", "E0847" },
+        { """{ "extension": ".lbl", "line": "{name}", "colour": 1 }""", "E0848" },
+        { """{ "extension": 5, "line": "{name}" }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{name}", "header": "one" }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{name}", "header": [ 1 ] }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{name}", "places": [] }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{name}", "places": { "ram": 1 } }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{name}", "replace": { ".": 1 } }""", "E0849" },
+        { """{ "extension": ".lbl" }""", "E0850" },
+        { """{ "extension": ".lbl", "line": "{address} {name}" }""", "E0851" },
+        { """{ "extension": ".lbl", "line": "{addr:X9} {name}" }""", "E0851" },
+        { """{ "extension": ".lbl", "line": "{{name}}" }""", "E0851" },
+        { """{ "extension": ".lbl", "line": "{image} {name}" }""", "E0851" },
+        { """{ "files": { "prg": "{image}.{name}.nl" }, "line": "{name}" }""", "E0851" },
+        { """{ "line": "{name}" }""", "E0850" },
+        { """{ "files": { }, "line": "{name}" }""", "E0850" },
+        { """{ "files": [], "line": "{name}" }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{addr:X4} {addr:x} {addr} {offset:x8} {place} {bank:X} {name}" }""", null },
+        { """{ "extension": ".lbl", "line": "a } b\n{name} { c" }""", null },
+        { """{ "extension": ".lbl", "files": { }, "line": "{name}" }""", null },
+        { """{ "files": { "ram": "{image}.{bank:X}.nl" }, "line": "{name}", "header": [ ], "places": { "ram": "R" }, "replace": { ".": "" } }""", null },
+    };
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void Each_error_has_its_code_and_the_schema_agrees(string json, string? code)
+    {
+        var schemaErrors = new JsonSchema(Schema()).Errors(JsonNode.Parse(json));
+        if (code is null)
+        {
+            Read(json);
+            Assert.Empty(schemaErrors);
+            return;
+        }
         var e = Assert.Throws<CompileError>(() => Read(json));
         Assert.Equal(code, e.Parts.Code);
         Assert.EndsWith("mine.json", e.Pos.File);
+        Assert.NotEmpty(schemaErrors);
+    }
+
+    /// <summary>The published schema of a label format, <c>schema/labels-1.json</c> (guide 15.10; roadmap "The schemas' address").</summary>
+    private static JsonObject Schema() => JsonNode.Parse(File.ReadAllText(Path.Combine(ProjectSchemaTests.Root(), "schema", "labels-1.json")))!.AsObject();
+
+    [Fact]
+    public void The_schema_accepts_the_built_in_formats_and_names_the_fields_the_compiler_reads()
+    {
+        var schema = Schema();
+        Assert.Equal(["$schema", "extension", "files", "header", "line", "places", "replace"], schema["properties"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.EndsWith("labels-1.json", (string)schema["$id"]!);
+        var files = Directory.GetFiles(Path.Combine(ProjectSchemaTests.Root(), "labels"));
+        Assert.Equal(5, files.Length);
+        foreach (string file in files)
+        {
+            var errors = new JsonSchema(schema).Errors(JsonNode.Parse(File.ReadAllText(file), documentOptions: new() { CommentHandling = JsonCommentHandling.Skip }));
+            Assert.True(errors.Count == 0, $"{file}: {string.Join("; ", errors)}");
+        }
     }
 
     /// <summary>A package may bring its own format in its labels/ folder, and its platform.json names it.</summary>

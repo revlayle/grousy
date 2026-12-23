@@ -2,7 +2,7 @@
 // The memory variants move the program, the screen and the color RAM. The program uses BASIC's zero page, so it does
 // not return to BASIC.
 {
-  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "vic20",
   "version": "1.0.0",
   "title": "VIC-20",

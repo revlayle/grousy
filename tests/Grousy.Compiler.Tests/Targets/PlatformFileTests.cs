@@ -91,7 +91,7 @@ public sealed class PlatformFileTests : TempFolderTest
 
     private const string Valid = """
         {
-          "$schema": "https://grousy.dev/schema/platform-1.json",
+          "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
           "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
           "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] },
           "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice"
@@ -372,7 +372,7 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"name": "VIC20"|""", "E0833", 0, 0)]
     [InlineData("""|"name": "vic"|""", "E0843", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1001..=$1DFF" ], "chr": [ "$0000..=$1FFF" ] }|""", "E0834", 0, 0)]
-    [InlineData("""|"$schema": "https://grousy.dev/schema/platform-2.json"|""", "E0835", 0, 0)]
+    [InlineData("""|"$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-2.json"|""", "E0835", 0, 0)]
     [InlineData("""|"header": { "bytes": [ "$100" ] }|""", "E0837", 0, 0)]
     [InlineData("""|"memory": { "zeropage": [ "$02..=$8F" ] }|""", "E0838", 0, 0)]
     [InlineData("""|"memory": { "program": [ "$1200..=$1DFF" ] }|""", "E0844", 0, 0)]

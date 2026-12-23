@@ -1,7 +1,7 @@
 // The Atari 8-bit with 48 KB or more, any OS version (spec 12.2): a .xex whose code starts at $2000,
 // above DOS; variables up to $BC1F, below the OS's 40-column screen and its display list.
 {
-  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "atari",
   "version": "1.0.0",
   "title": "Atari",

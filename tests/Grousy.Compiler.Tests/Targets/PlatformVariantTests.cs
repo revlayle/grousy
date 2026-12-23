@@ -14,7 +14,7 @@ public sealed class PlatformVariantTests : TempFolderTest
     /// <summary>A VIC-20-like package: its memory expansion and its video standard as two groups of variants.</summary>
     private const string Package = """
         {
-          "$schema": "https://grousy.dev/schema/platform-1.json",
+          "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
           "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
           "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ] },
           "file": { "writer": "prg", "extension": ".prg" }, "labels": "vice",

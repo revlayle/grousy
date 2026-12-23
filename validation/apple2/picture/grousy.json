@@ -1,5 +1,5 @@
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "Picture: hi-res graphics and a ProDOS file on the Apple II",
   "builds": {
     "apple2": { "target": "apple2", "main": "src/main.grousy",

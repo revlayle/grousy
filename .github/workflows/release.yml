@@ -155,6 +155,8 @@ jobs:
           npm version "$v" --no-git-tag-version --allow-same-version
           npx tsc -p ./
           npx vsce package --out "../../dist/grousy-$v.vsix"
+          # vsce runs vscode:prepublish, which copies the project file's schema from schema/.
+          unzip -p "../../dist/grousy-$v.vsix" extension/schema/project-1.json | cmp - ../../schema/project-1.json
           echo "name=grousy-$v-vscode" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:

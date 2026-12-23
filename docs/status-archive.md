@@ -4,6 +4,21 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### The guide in the release (merged into `main` at `d290543e`)
+
+- **Milestone:** **The guide in the release** (roadmap; decision 2026-12-22, "the guide ships in the release").
+- **Branch:** `guide-in-release`, from `main` at `3896a205`. The coding is done; **ready for review**. The roadmap's "done when" also needs the workflow run by hand on GitHub, which only the developer can start (below).
+- **Done:**
+  1. **The zip** (`.github/workflows/release.yml`, step Publish) gains `docs/guide/` and `docs/logo.svg`.
+  2. **The links** (`.github/workflows/release-links.ps1`, new, PowerShell 7, which GitHub's runners have). With `-Ref <tag or commit>` it rewrites the zip's copies of the guide and `README.md`: a relative link to a file or folder that the zip does not hold becomes `https://github.com/revlayle/grousy/blob/<ref>/<path>` (`tree` for a folder), with its `#section`. Without `-Ref` it checks: `docs/guide/README.md` is there, and every relative link names a file or folder in the zip; it prints the file and the link of each that does not and exits with 1. The step "Try the download" runs it on the unpacked zip.
+  3. **A link that the repository does not have either is not rewritten**, so the check finds it; as a GitHub address it would pass. Names are compared with their case on every machine. Links in code blocks and code spans are left alone. A `#section` is not checked, as the roadmap asks only for files and folders.
+- **Tests first, seen failing:** with the rewrite switched off, `ReleaseTests.The_zips_links_name_a_file_in_the_zip_or_a_GitHub_address` found 27 links that leave the zip, 9 in `README.md` (`docs/roadmap.md`, `examples/`, `editors/vscode/README.md`, ...) and 18 in the guide; `The_link_check_fails_on_a_broken_link` failed too. Both are skipped on a machine without `pwsh`.
+- **The job's steps tried here** (Windows, Publish and "Try the download" taken from `release.yml` and run on a copy of the repository, with `Compress-Archive` between them): the zip has the guide, its links name the commit, and the step passes. With `[broken](../spec-v9.md)` added to `02-language.md` (not committed), the step fails with "docs/guide/02-language.md: the link '../spec-v9.md' names no file or folder in the zip". Not run: Linux and macOS.
+- **Tests:** 13,054 compiler tests passed (20 skipped; 13,052 at the start) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (the compiler did not change).
+- **Methods over 100 lines:** none new.
+- **Next step:** `/review guide-in-release`, then `/merge`. Then the developer: push `main` and start the workflow by hand (Actions, Release, Run workflow), and check that the four machines' jobs pass and their zips hold `docs/guide/`. A failure seen only on Linux or macOS goes to a coding session on a new branch. The release notes' line about the guide is in "Known limitations", for the session that writes the next release's notes.
+- **Open problems:** none blocking.
+
 ### Benchmark comparison as a dated snapshot (merged into `main` at `1d262d97`)
 
 - **Milestone:** **Benchmark comparison as a dated snapshot** (roadmap; decision 2026-12-17, "the benchmark comparison as a dated snapshot"; decision 2026-12-22, question 251 (c)).

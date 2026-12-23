@@ -3,7 +3,7 @@
 // console's RAM and the board's. Each line is "$address#name#comment", the address as the CPU sees
 // it while the bank is mapped. Tiles in CHR ROM and registers have no file, so their labels are left out.
 {
-  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json",
   "files": { "ram": "{image}.ram.nl", "work": "{image}.ram.nl", "prg": "{image}.{bank:X}.nl" },
   "line": "${addr:X4}#{name}#"
 }

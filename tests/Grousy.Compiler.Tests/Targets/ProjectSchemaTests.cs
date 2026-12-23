@@ -97,7 +97,7 @@ public sealed class ProjectSchemaTests : TempFolderTest
         { $$"""{ "builds": { "a b": { "target": "c64", {{Main}} } } }""", "E0792" },
         // .NET's '$' matches before a final line break; the schema's ECMAScript '$' does not.
         { $$"""{ "builds": { "a\n": { "target": "c64", {{Main}} } } }""", "E0792" },
-        { $$"""{ "$schema": "https://grousy.dev/schema/project-1.json\n", "builds": { "a": { "target": "c64", {{Main}} } } }""", "E0788" },
+        { $$"""{ "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json\n", "builds": { "a": { "target": "c64", {{Main}} } } }""", "E0788" },
     };
 
     [Theory]

@@ -834,7 +834,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0832 | project | Unknown {} '{}'. Use {} |
 | E0833 | project | '{}' is not a platform name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
 | E0834 | project | A platform's map has no kind '{}'. Use {} |
-| E0835 | project | '$schema' names {}, and this compiler reads version {}. Write "https://grousy.dev/schema/platform-{}.json" |
+| E0835 | project | '$schema' names {}, and this compiler reads version {}. Write "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-{}.json" |
 | E0837 | project | A byte is a string of one number from 0 to 255, and this is {}. Write it as "$0B", "11" or "0b1011" |
 | E0838 | project | The map has neither 'program' nor 'ram': the compiler has nowhere to put the variables. Add "program": [ "first..=last" ], from the load address |
 | E0839 | project | The header has no field '{}'. Use 'name' or 'bytes' |
