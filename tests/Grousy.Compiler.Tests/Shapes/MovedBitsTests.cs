@@ -137,6 +137,26 @@ public class MovedBitsTests
     }
 
     [Trait("Platform", "c64")]
+    [Theory]
+    [MemberData(nameof(Counts))]
+    public void Words_that_share_one_byte(int k)
+    {
+        // Fixed addresses may overlap (spec 4): a store to x's high byte changes y's low byte.
+        // Not y = x >> k | ...: the general code stores y's low byte before it reads x's high one (status, Known limitations).
+        const int X = 0x17E9, Y = 0x9617;
+        foreach (var (dest, expression, expected) in new[]
+        {
+            ("x", $"y >> {k} | x << {16 - k}", Y >> k | X << (16 - k)),
+            ("x", $"x >> {k} | y << {16 - k}", X >> k | Y << (16 - k)),
+            ("y", $"y >> {k} | x << {16 - k}", Y >> k | X << (16 - k)),
+        })
+        {
+            var r = Run.Program($"var x: u16 @ $C200\nvar y: u16 @ $C201\nfn main() {{\n    x = ${X:X4}\n    y = ${Y:X4}\n    {dest} = {expression}\n}}\n");
+            Assert.Equal((dest, expression, expected & 0xFFFF), (dest, expression, r.U16(dest)));
+        }
+    }
+
+    [Trait("Platform", "c64")]
     [Fact]
     public void Volatile_memory_is_read_and_written_once()
     {

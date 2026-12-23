@@ -156,6 +156,8 @@ internal sealed partial class CodeGen
     private bool MovedBits16(BinaryExpr e, Loc d)
     {
         if (d.Offset != 0 || d.Var.IsVolatile || MovedBits(e) is not var (a, b, k) || Simple2(a) is not { } high || Simple2(b) is not { } low) return false;
+        // A word at a fixed address that shares one byte with d changes when that byte of d is stored.
+        if (e.Descendants().Any(n => n is NameExpr { Symbol: { } s } && s != d.Var && Overlap(s, d.Var))) return false;
         Operand[] bytes = [low.Lo, low.Hi, high.Lo, high.Hi];
         int down = 16 - k, at = down / 8, r = down % 8;
         var dummy = new VariableSymbol("", e.Pos, GrousyType.U8, VariableKind.Temp, null);
