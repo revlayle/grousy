@@ -22,6 +22,9 @@
     "grammars": [
       { "language": "grousy", "scopeName": "source.grousy", "path": "./syntaxes/grousy.tmLanguage.json" }
     ],
+    "jsonValidation": [
+      { "fileMatch": "grousy.json", "url": "./schema/project-1.json" }
+    ],
     "configuration": {
       "title": "Grousy",
       "properties": {
@@ -44,7 +47,9 @@
     ]
   },
   "scripts": {
-    "compile": "tsc -p ./",
+    "schema": "node -e \"require('fs').cpSync('../../schema/project-1.json','schema/project-1.json')\"",
+    "vscode:prepublish": "npm run schema",
+    "compile": "npm run schema && tsc -p ./",
     "package": "tsc -p ./ && vsce package --out grousy.vsix"
   },
   "dependencies": {

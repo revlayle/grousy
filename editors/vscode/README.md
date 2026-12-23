@@ -9,6 +9,10 @@ Colouring for Grousy (`.grousy` files), and, from the `grousy lsp` language serv
 - signature help, with the current parameter's `@param`;
 - the outline of each file's declarations.
 
+In a `grousy.json` without `$schema`, the extension gives VS Code the project file's schema, for completion and checks
+of its fields. It works offline. A `$schema` in the file comes first; VS Code loads its address after you trust the
+domain.
+
 The server checks and never builds: errors that only the build finds (zero page or memory full, an overlay too
 big) appear when you build with `grousy`, and costs are in the build's listing.
 
