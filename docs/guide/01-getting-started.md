@@ -57,7 +57,7 @@ The target decides three things. It decides which library modules exist: `import
 
 ```jsonc
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "My game, for the C64 and the NES",
   "main": "main.grousy",             // for every build that does not give its own
   "output": "game",
@@ -80,7 +80,7 @@ The target decides three things. It decides which library modules exist: `import
 
 | Field | Where | Meaning |
 |---|---|---|
-| `$schema` | top | The published schema, which editors read for completion and checks. The compiler reads only the version at its end, `project-1.json`, and never fetches it |
+| `$schema` | top | The published schema, which editors read for completion and checks. The compiler reads only the version at its end, `project-1.json`, and never fetches it. VS Code shows a warning in the status bar until you trust the address: click the warning and choose **Configure Trusted Domains** |
 | `description` | top, each build | One line: the project's description, or the build's heading |
 | `default` | top | The build to use where a command needs one and you name none (`grousy run`, the editor). Without it, a project with one build uses that build |
 | `warnings` | top, each build | `"report"` (the default), `"off"` or `"errors"`. `--no-warnings` and `--warnings-as-errors` override it (1.5) |

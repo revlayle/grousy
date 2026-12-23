@@ -92,7 +92,7 @@ A package with a DLL installs with a notice. The notice says that the DLL runs i
 
 ```json
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "platforms": [ "vendor/vic20" ],
   "target": "vic20",
   "main": "main.grousy",
@@ -129,7 +129,7 @@ The C64's top fields:
 
 ```json
 {
-  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "c64",
   "version": "1.0.0",
   "title": "C64",
@@ -587,7 +587,7 @@ VICE's format:
 
 ```json
 {
-  "$schema": "https://grousy.dev/schema/labels-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json",
   "extension": ".vs",
   "line": "al C:{addr:x4} .{name}"
 }

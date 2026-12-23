@@ -2186,3 +2186,13 @@ Changes "programs from the wild" (2026-12-17). The developer's idea; the spec se
 - **All twelve programs on the list may be ported there.** The developer's approval, program by program, is now for publishing. Reason: some hold code whose license is not clear, which matters most when a copy is distributed.
 - **Only compiler fixes come back here**, each with its own small test that holds nothing from the programs. The numbers stay private until the developer decides to publish them.
 - **The branch `v2-candidates` is not merged.** Its list moved to the private repository.
+
+## 2026-12-23: the schemas' address
+
+Spec 12.4; roadmap "The schemas' address". The developer's choice, from the spec session's comparison.
+
+- **The JSON schemas are published at `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/`**, for now. It replaces `https://grousy.dev/schema/`, a placeholder: the domain does not exist, so editors could not load the schemas, and someone else could register it. Reason: jsDelivr is free, already serves both schemas from this repository with nothing to set up, and sends them as JSON.
+- **`@main`, not a release's tag.** Reason: the file's name carries the format's version, and a tag would keep users on old copies of the same format. A change can take 12 hours to reach the CDN and up to 7 days to reach a user who has the old copy.
+- **Files in `schema/` keep their names and places**, since users' files hold the address. If the address does break, only the editor's help is lost: the compiler never fetches it.
+- **The VS Code extension carries the project schema**, for a `grousy.json` without `$schema`. Reason: it works offline and with no question about trust.
+- **Not chosen:** an own domain (a yearly cost and upkeep; it can be added later beside this address, for its permanence); GitHub's raw files (plain text, and limits on heavy use); SchemaStore (VS Code trusts it already, but each change needs their approval), until Grousy has more users.

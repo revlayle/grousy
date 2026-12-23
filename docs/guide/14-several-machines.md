@@ -54,7 +54,7 @@ fn run() {
 
 ```jsonc
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "The game, for the C64 and the NES",
   "default": "c64",
   "builds": {
