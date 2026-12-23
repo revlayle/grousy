@@ -200,7 +200,8 @@ More shapes that you get from the plain form, so there is no need for `asm` or f
   halves in 44 cycles.
 - `a[i]` then `a[i + 1]` or `a[i + 2]`: `inx` between them.
 - `P[i]` with `const P: ptr u8 = $0400` is `lda $0400,x`, as for an array placed there, with no pointer in zero
-  page.
+  page. It is still memory reached through a pointer, so it is volatile: every read and write in the source
+  happens.
 - A call as the last statement, and `return f(x)`, is `jmp f`.
 
 Library routines, roughly, in cycles per call (measure your own case with `grousy bench`):
