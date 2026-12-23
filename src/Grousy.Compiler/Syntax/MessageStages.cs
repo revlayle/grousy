@@ -10,11 +10,11 @@ internal static class MessageStages
     private static readonly (string Stage, string Codes)[] Table =
     [
         // The lexer and the parser.
-        ("syntax", "E0599-0619 E0621 E0623-0637 E0643-0706 E0730-0731 E0774-0776 E0821-0822 E0947-0950"),
+        ("syntax", "E0599-0619 E0621 E0623-0637 E0643-0706 E0730-0731 E0774-0776 E0821-0822 E0947-0950 E0958"),
         // Names, types, the call graph, asm operands: the checker, before anything is placed.
         ("check", """
             E0119-0205 E0262 E0264 E0268-0321 E0325-0405 E0407-0561 E0567-0568 E0570-0572 E0576 E0580 E0582-0588
-            E0590-0595 E0598 E0709 E0721 E0723-0726 E0732 E0901 E0912-0915 E0922 E0929 E0940 E0951-0956 W0001-0010 W0012
+            E0590-0595 E0598 E0709 E0721 E0723-0726 E0732 E0901 E0912-0915 E0922 E0929 E0940 E0951-0956 E0959-0961 W0001-0010 W0012
             """),
         // const fn, generators, assert.
         ("compile-time", "E0021-0099 E0206-0261 E0322-0324 E0707-0708"),
@@ -33,7 +33,7 @@ internal static class MessageStages
         ("project", """
             E0770-0773 E0777-0797 E0799 E0801-0808 E0819-0820 E0823 E0825-0835 E0837-0854 E0862-0863 E0865-0879
             E0881-0892 E0894-0900 E0903-0904 E0906-0908 E0910 E0918-0920 E0923-0924 E0926-0928 E0930-0934 E0941-0943
-            E0945-0946
+            E0945-0946 E0962
             """),
     ];
 

@@ -4,28 +4,30 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **The schemas' address** (roadmap; decision 2026-12-23, "the schemas' address"; spec 12.4).
-- **Branch:** `schema-address`, from `main` at `c926823b`. Every item is done; **ready for review**.
-- **Done:**
-  1. **The address** (`d1292a85`): every `$schema` in `examples/`, `validation/`, `platforms/` and `labels/`, the message E0835, the skill's `codes.md` and the tests name `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/`. No file outside `docs/` names the old one.
-  2. **`schema/labels-1.json`**: the format of guide 15.10, with the compiler's own rules for `{...}` in `line` and `files`, and `extension` required unless `files` names a file. The kinds of memory are named only in descriptions, since a platform's output decides them. The compiler is stricter nowhere the tests look, and looser in one place: question 253.
-  3. **The VS Code extension** (`efb6a245`): `jsonValidation` matches `grousy.json` to its own `schema/project-1.json`. The npm script `vscode:prepublish` copies the file from `schema/`; `vsce package` runs it, so the release job needed no new step to get it, and that job now compares the copy in the `.vsix` with `schema/`. The copy is ignored by git.
-- **Tests first, seen failing:** `SchemaAddressTests` (new) found 28 of 36 `$schema` addresses wrong: 27 on the old domain (`examples/apple2/grousy.json`, `examples/atari/grousy.json`, ...) and the guide's `labels-1.json`, which `schema/` did not have. The old address was in 36 files outside `docs/`; E0835's address and the extension's test failed too. In `LabelFormatTests`, each format is now checked by the compiler and the schema (21 formats, 9 of them new), and `labels/` against the schema: all failed with no `labels-1.json`.
-- **Checked in VS Code 1.151.0** (a separate copy, with its own settings and extension folders, driven by a small test extension that is not kept; completion inside a build, and a misspelt field `zz`):
-
-| Extension | Network | `$schema` | Completion and "Property zz is not allowed" |
-|---|---|---|---|
-| the `.vsix` | off (a dead proxy) | none | yes |
-| none | off | none | no |
-| none | on, domain trusted | the address | yes |
-| the `.vsix` | on, domain trusted | the address | yes |
-| the `.vsix` | domain not trusted | the address | no: "Location ... is untrusted" |
-
-- **Not checked:** `labels-1.json` at its address, since jsDelivr serves `main` and it is there only after the merge is pushed; the release job's new line on GitHub (its command was run here on the local `.vsix`).
-- **Tests:** 13,073 compiler tests passed (20 skipped; 13,054 at the start) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (of the compiler, only E0835's text changed).
-- **Methods over 100 lines:** none new.
-- **Next step:** `/review schema-address`, then `/merge`. Then the developer: push `main`. After that, `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json` should answer (it can take 12 hours).
-- **Open problems:** none blocking. Question 253 is new.
+- **Milestone:** **V2 fixes 1** (roadmap; decision 2026-12-23, "V2's first gaps"; spec 6.5, 6.6, 10.1, 11, 13).
+- **Branch:** `v2-fixes-1`, from `main` at `cf74a3bb`. Every item is done, and the findings of review round 1 are fixed; **ready for review** again. The guide (2, 6, 10, 11, 13 and its figures) is the spec session's, after the merge.
+- **Done** (a commit each, in this order):
+  1. **`-> never`** (spec 6.6): parser (a word only after `->`), checker (E0958-E0961), `jmp` in `GenCall`, the unreachable warning and the missing-return rule (`NeverFinishes`), the interface module of a binary, `implements`, signature help, the VS Code grammar. `atari.exit()` and `apple2.exit()` declare it. A handler that always leaves by a `jmp` gets no exit code. `grousy run` counts a `jmp` to a function's start as a call.
+  2. **Label formats** (question 253): an unknown version is E0962.
+  3. **`c64`:** `set_kernal_irq_fast`, `kernal_irq_end`, `kernal_irq_next`, `warm_start`; `examples/c64/basic_split.grousy`, seen in VICE: the border splits and BASIC's cursor blinks (three screenshots, 330,000 cycles apart). `mem.fill` takes 11 cycles a byte in whole pages.
+  4. **Shapes in the code generator:** an `i8` against a constant (`Compare8`); a term with a low byte of 0, bits moved between variables, bitwise trees (`CodeGen.Bits.cs`, new); the carry (`CodeGen.Carry.cs`, new); a constant pointer indexed (`Lowering.AtConstantAddress`: it becomes an array at that address, `IsConstantPlace`).
+  5. **Shapes in the optimizer:** `inx` / `iny` for the next element (`StepIndex`, with `Plus` in the register analysis); a call in last place as `jmp` (`JumpToLastCalls`, after the other passes; `UsesItsReturnAddress` keeps the `jsr`).
+  6. **Startup:** an array of 4 bytes or more in zero page is cleared with a loop.
+  7. **The skill:** the above, and section 13 of `costs.md` (the small choices the roadmap lists).
+- **Measured:** the benchmarks did not change with any of these: 1,254 bytes and 350,780 cycles before and after each (none has one of the shapes in a counted place). Per function, from the listings of `main` and this branch: Galaxy Stars is 117 bytes shorter on the Apple II and on the NES, smashy smashy 150 and 110, and no function is longer or slower (not compared on the C64 and the Atari).
+- **Tests first, seen failing:** with each shape switched off, 10 shape tests of `HighByteTermTests`, 11 of `MovedBitsTests` and 6 of `BitwiseTreeTests` failed; of `SignedCompareTests`, its 6 shapes. The tests of values passed on the old code too, as they should. The tests of the other items were written with their code and not seen failing.
+- **Known results that moved, looked at:** these games follow their timing, so faster code gives another moment or another game. Smashy smashy on the C64 at frame 2500 (its random seed is the time of a press: another game, 700 points and a high score of 1,200); Galaxy Stars' demos on the Apple II, the Atari and the NES (the same score and time, the player a few steps on). Galaxy Stars' scripted Apple II game now has more sprites on show (18,620 cycles to draw them on average, was 16,497) and loses 5 of 833 ticks, not 0; the test allowed 3 and now allows 6.
+- **Smashy smashy's Apple II paddle loop** crossed a page. The layout follows the call graph, so moving the function in its file changes nothing: eight `nop`s in `title.init`, which is placed before it, move it. In the commits from "An i8 compared with a constant" up to the one before "A call in last place", the 5 tests of that loop and the Apple II demo's known result fail.
+- **Tests:** 13,306 compiler tests passed (20 skipped; 13,073 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, the portable suite without the validation programs: 12,459 passed on each. With `GROUSY_REAL=1`, every emulator check passed: VICE and Mesen (11), Altirra and AppleWin (10); the bars check failed once when several VICE copies ran together, since VICE wrote no screenshot, which the compiler of `main` gives too. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE` and `compare-outputs.ps1` (its outputs differ by design).
+- **Methods over 100 lines:** none new; `GenCall` is 120 (was 116).
+- **Review round 1** (`docs/reviews/v2-fixes-1.md`), all three findings fixed:
+  1. Memory at a constant pointer is always volatile (`VariableSymbol.IsVolatile`), as spec 4 says; the special case for two constant pointers is gone, and so is question 254 (d). The new tests, on the code before the fix: all five handlers (a declared array twice, a variable, a pointer variable, assembly) left main waiting forever, and the test that counts reads and writes failed (one `sta $C000` for two stores, no `lda $C000` for two reads).
+  2. Bits moved between words that overlap by one byte use the general code, which gives what `main` gives; `Words_that_share_one_byte` failed for 12 of its 15 counts before. What the general code gets wrong is under Known limitations.
+  3. `examples/c64/basic_split.grousy`: `TOP = 14`, outside the picture on PAL and NTSC. Seen in VICE on both: blue to the top edge, the split at line 150, the cursor on in one PAL screenshot and off in another.
+  - Tests now: 13,327 compiler tests passed (20 skipped) and 51 CPU tests; on `atari`, `apple2` and `nes`, 12,505 passed on each (without the C64 and validation tests).
+  - `compare-outputs.ps1` against `d196efb4`: of 97 builds, only `basic_split` differs, so the benchmarks, the known results and the `GROUSY_REAL` checks stand; the last were not run again.
+- **Next step:** `/review v2-fixes-1`, then `/merge`. After it: V2's C64 programs are measured again in `../grousy-wild`, and the spec session updates the guide.
+- **Open problems:** none blocking. Question 254 is new.
 
 ## Library numbers
 
@@ -42,7 +44,7 @@ Including `jsr` and `rts`; from the tests.
 | `math.div16` | 699-1051 | edge values |
 | `math.shl8`, `shr8` | 17 + 7 per step | |
 | `math.shl16`, `shr16` | 17 + 12 per step | |
-| `mem.fill` | 14762 for 1000 bytes | 13 per byte inside whole pages, 17 in the rest |
+| `mem.fill` | 12467 for 1000 bytes | 11 per byte inside whole pages (V2 fixes 1; was 13), 17 in the rest |
 | `mem.copy` | 16777 for 1000 bytes | 16 per byte inside whole pages, 19 in the rest (+1 when a read crosses a page) |
 | `text.put` | 778 for 40 bytes | 19 per byte |
 | `text.dec8` | 63-290 | every value |
@@ -61,7 +63,7 @@ Including `jsr` and `rts`; from the tests.
 | `wide.copy32` | 77 | |
 | `wide.mul24` / `mul32` | 1212-2100 / 1998-3566 | edge values |
 | `wide.div24` / `div32` | 1958-2966 / 3183-4943 | edge values |
-| `wide.dec24` / `dec32` | 4293-4390 / 6558-6725 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5606-5728 / 8757-8960 (`nes-bcd`; moved by page crossings with the startup file's +3 bytes, P1; was 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
+| `wide.dec24` / `dec32` | 4277-4381 / 6540-6716 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5597-5717 / 8748-8949 (V2 fixes 1: the last call is a `jmp`; before `nes-bcd` 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
 | `bcd.add` (3 bytes) | 88 | `sub` 94, `add_byte` 76, `sub_byte` 88, `inc` 79, `dec` 85 (`bcd-wrap`: the subtractions invert the carry to return the wrap; `BcdTests.Cycle_counts`). NES (`bcd-wrap`): `add` 176-180, `sub` 187-194, `add_byte` 60-146, `sub_byte` 64-149, `inc` 45-130, `dec` 47-127 |
 | `bcd.text` (3 bytes) | 395-635 | |
 
@@ -92,11 +94,12 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
 - **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
-- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 116, `GenCall` 116, `CheckBinary` 108, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 101: each a sequence of cases of one construct, a few lines over; `Gen16` 111 (V1 fixes 3): one switch over the expression kinds, each case a call or a few lines.
+- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 116, `GenCall` 120, `CheckBinary` 108, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 101: each a sequence of cases of one construct, a few lines over; `Gen16` 111 (V1 fixes 3): one switch over the expression kinds, each case a call or a few lines.
 - `grousy` writes in the console's code page on Windows without `--json`, so a text message quoting a non-ASCII character can show '?'; with `--json` it writes UTF-8 (R6, `b5a8785`). The name error names the code point too.
 - `GrousyCompiler.Compile` starts a thread for each compile (`OnLargeStack`), about 0.1 ms; callers that catch `CompileError` see it rethrown with its stack trace kept.
 
 - `OptimizerTests.A_long_function_is_optimized_quickly` (5 seconds for 4500 statements) can fail when the whole suite runs in parallel on a loaded machine; it passes alone in about 0.5 s. Seen once at the start of R1, and in about one full run in four during R2 (the R2 optimizer is about 10% slower on it, 620 ms against 560 ms from the CLI, from the jump-table check in `NzLiveAfter`; the failures come from the parallel load). Seen again in one of three full runs in the release follow-up's review round; since then (`OptimizerTimeTests`) it runs alone after the parallel tests, which removes the parallel load.
+- Two 16-bit variables at fixed addresses that share one byte (`x @ $C200`, `y @ $C201`) can give wrong results in 16-bit expressions: the general code stores the target's low byte before it reads the other operand's high byte (`y = x + 5`, `y = x >> 1 | y << 15`; the first is wrong on `main` too, before V2 fixes 1). Review `v2-fixes-1`, finding 2.
 - A 16-bit volatile `w += 256` is still `inc w+1`, which reads and writes only the high byte; it is the same question as 170.
 - The optimized-against-plain comparison (R1) leaves out programs with `addr(` or `noinit`, pointer variables and runs with setup, traps, IRQs or buttons; their values may depend on the layout or timing.
 - Two interface modules whose fixed routines overlap (`api1.value` and `api2.other` both at `$8000`) give "... are placed at overlapping addresses" at `main.grousy:1:1`, not at either declaration (review M27 follow-up, outside the branch; for a later milestone).
@@ -151,7 +154,6 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 - `VariableSymbol.AddressTaken` is set by `addr()` and by `#name.lo`/`#name.hi` in assembly. The M7 optimizer must not cache such variables in registers across pointer writes or asm blocks.
 - `AsmEffects` are unions over the whole block (a register "read" may be one the block set itself first, as in `clc` / `adc`). Good enough for the current checks; the optimizer may want "read before written".
 - Inside a `for ... using X` loop, only routines that declare `keeps X` may be called. An `asm fn` that never touches X is still rejected; `AsmEffects` would make allowing it easy (spec 6.1: the compiler may use each function's actual register use).
-- `mem.fill` reloads `value` on every byte (`lda value` / `sta (dst),y`): 13 cycles per byte instead of 11. Loop-invariant loads are for the optimizer.
 - A `for` bound such as `count.hi` is used in place only when `count` is a local or parameter the body does not change; a global's byte is copied to a temporary before the loop.
 - Evaluation order (spec 5): parts with no call and no volatile read may still be computed in any order, e.g. an index after the value (`k[i] = k[j] + w`); that cannot be seen. A compound assignment whose index calls a function (`a[f()] += 1`) computes the index first (V1 fixes 2).
 - Layout changes move code across page boundaries: M18 part 1 made `math.mul16`'s `beq` cross a page. F12 places zeroed and noinit global arrays in RAM; arrays with initial values (in the file, such as `interp`'s `code`), local arrays in frames, and branches inside routines are not placed.
@@ -186,13 +188,19 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - No test reaches E0771; whether anything can is open.
 - After a syntax error, the loosened statement end is not limited to one statement: it needs the line breaks that the lexer drops inside brackets (code-quality review, syntax 9 and 20).
 - The CPU emulator has no test for invalid BCD digits (Bruce Clark's test), the `cli`/`sei` delay or dummy reads (tools 17).
-- Automatic inlining (spec 6.2) and a tail call as `jmp` are not built: a function whose body is one call compiles to `jsr` / `rts` (Galaxy Stars, gap 34).
+- Automatic inlining (spec 6.2) is not built: a function whose body is one call compiles to a `jmp` (V2 fixes 1; Galaxy Stars, gap 34).
 - Accepted for after the release (decisions 2026-11-16 and 2026-11-21): backend 11, 16, 17; semantics 5's last part, 21, 22; syntax 11's last part, 22; tools 18's other four parts; one step loop for the tests' `Run` and `Runner`. The findings are in `docs/reviews/code-quality.md`.
 - Sound is not checked by any session, since the emulator checks run without it: the sound effects of smashy smashy and Galaxy Stars are for the developer to listen to.
 
 ## Questions for the spec session
 
-**Question 253** (from "The schemas' address"; not blocking). Guide 15.12 says that a format version the compiler does not know is an error that names both versions, and lists `labels-1.json` among the formats. For a label format the compiler checks only that `$schema` is a string: `labels-2.json`, or any other text, is read as version 1. The schema has the pattern (`labels-1\.json$`), as the other two do, so an editor shows the mistake and the compiler does not. Should the compiler give an error, as E0835 does for `platform.json`? *Provisional:* the compiler is unchanged, since the milestone does not ask for a new error. Recommended: add it, a few lines and one code.
+**Question 254** (from V2 fixes 1; not blocking). Choices the spec leaves open, all as built and cheap to change:
+
+- (a) **`inline asm fn ... -> never` is an error** (E0960). Spec 6.6 allows `never` on an `asm fn`, and the roadmap lists an `inline fn` as an error; an inline one is copied into its caller, so there is nothing to `jmp` to.
+- (b) **More functions keep their `jsr` in last place.** Spec 11 names an `asm fn` whose body has `pla`, `plp`, `tsx` or `txs`. As built, so does a compiled function with such an `asm` block, one that copies an `inline asm fn` with them, and one whose assembly names a function that has them. `c64.stable()` needs that: it is an `interrupt fn`, and the pulls are in `stable_second`, whose address it takes. The cost is 1 byte and 9 cycles for a call to a function that saves A with `pha` / `pla`.
+- (c) **Bits moved by 3, 4 or 5 into a third byte variable** (`t = x << 3 | y >> 5`) keep the shifts and the `ora`, which are as fast; in place (`x = x << 3 | y >> 5`) they go through the carry. By 4, a target outside zero page keeps the old code when the compiler knows it is there (a fixed address, an array).
+
+Question 253 was settled on 2026-12-23 (decisions.md): an error, built in this milestone (E0962). It is removed here.
 
 Question 251 was settled on 2026-12-22 (decisions.md): as built, and so was `Platform.MachineName`; the test (c) asks for is in this milestone. It is removed here.
 

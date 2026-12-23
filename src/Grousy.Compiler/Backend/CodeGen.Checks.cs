@@ -79,8 +79,10 @@ internal sealed partial class CodeGen
     private void CheckKeptAfterOptimizer(FunctionSymbol f)
     {
         foreach (var reg in f.Keeps)
-            foreach (var i in _out.OfType<Instr>())
-                if (i.Mnemonic != Jsr && (Instructions.Effects(i.Mnemonic, i.Mode).Writes & State(reg)) != 0)
+            for (int k = 0; k < _out.Count; k++)
+                // Before a call that never returns (spec 6.6), a register may change: no path from there goes back to the caller.
+                if (_out[k] is Instr i && i.Mnemonic != Jsr && (Instructions.Effects(i.Mnemonic, i.Mode).Writes & State(reg)) != 0
+                    && (_endsHere.Count == 0 || Optimizer.MayReturn(_out, k)))
                     throw new InvalidOperationException($"The optimizer changed '{f.Name}', which keeps {reg}, so that '{i.Mnemonic.ToString().ToLowerInvariant()}' changes it");
     }
 }

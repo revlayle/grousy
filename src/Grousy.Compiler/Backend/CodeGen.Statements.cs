@@ -18,6 +18,11 @@ internal sealed partial class CodeGen
         var statements = block.Code;
         for (int k = from; k < statements.Count; k++)
         {
+            if (AddThenTestCarry(statements, k) is > 0 and var generated)
+            {
+                k += generated - 1;
+                continue;
+            }
             _previous = (k > 0 ? statements[k - 1] : null, statements[k]);
             GenStmt(statements[k]);
         }
@@ -403,6 +408,14 @@ internal sealed partial class CodeGen
             return;
         }
         var value = r.Value;
+        // return f(x) with the value already where this function returns it (spec 11).
+        if (value is CallExpr { ConstValue: null, Function: { ReturnRegister: { } from } called } last && from == _ctx.Function.ReturnRegister
+            && called.ReturnType.Size == _ctx.Function.ReturnType.Size && (called.ReturnType.Kind == TypeKind.Bool) == (_ctx.Function.ReturnType.Kind == TypeKind.Bool))
+        {
+            GenCall(last);
+            ReturnJump();
+            return;
+        }
         switch (_ctx.Function.ReturnRegister)
         {
             case Register.A: GenA(value); break;
@@ -786,6 +799,7 @@ internal sealed partial class CodeGen
                 Emit(Sta, reg == Register.X ? AbsoluteX : AbsoluteY, Indexed(ArrayOf(aix), 0, shift, index));
                 return;
             }
+            if (MovedBitsInPlace(target, value)) return;
             GenA(value);
             StoreA(target);
             return;

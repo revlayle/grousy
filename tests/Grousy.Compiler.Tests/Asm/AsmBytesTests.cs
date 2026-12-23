@@ -442,7 +442,7 @@ public class AsmBytesTests
                 .byte (out+65535).lo, (out+65535).hi
             }
             fn main() { f() }
-            """);
+            """, comparePlain: false);   // it holds an address, which the length of the code moves
         int sum = r.Address("out") - 1;
         Assert.Equal([.. Word(sum), .. Word(sum)], Bytes(r, "out", 4));
     }

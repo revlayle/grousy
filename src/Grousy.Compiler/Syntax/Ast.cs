@@ -569,6 +569,8 @@ internal sealed class FnDecl(
     public Expr? Address { get; init; }
     /// <summary>Registers named after <c>keeps</c>, with their positions.</summary>
     public List<(Register Register, SourcePos Pos)> Keeps { get; init; } = [];
+    /// <summary>Where <c>never</c> is written in place of a return type (<c>-> never</c>, spec 6.6), or null.</summary>
+    public SourcePos? Never { get; init; }
     /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
     public DocComment? Doc { get; set; }
     public FunctionSymbol? Symbol { get; set; }

@@ -186,7 +186,7 @@ public partial class ValidationTests
             public void Galaxy_stars_keeps_its_ticks_in_play_on_the_apple2(int lines)
             {
                 // Step 3: in the scripted game of the test above (with fire held 4 frames, not 12), a IIe at 60 Hz loses at
-                // most 3 ticks over 1,000 frames of play (poll() sees nearly every vertical blank): 50 ticks a second. Reports
+                // most 6 ticks over 1,000 frames of play (poll() sees nearly every vertical blank): 50 ticks a second. Reports
                 // how many ticks drew the sprites, the time from a drawing to the page shown (the wait for the tick
                 // included), and the longest stretches without a poll() (between which callers).
                 var result = CompileGalaxyStarsForTheApple2();
@@ -244,8 +244,10 @@ public partial class ValidationTests
                 // At 60 Hz nearly every tick is kept: the shared logic has no poll(), and between its calls to the front end
                 // it can run past a whole vertical blank (gaps.md). At 50 Hz a tick is a whole frame (20,280 cycles), and a run of heavy ticks
                 // (explosions over the sprites) can owe more than MAX_OWED: about 1% are lost.
+                // How many depends on the game, which follows its timing: 0 lost until V2 fixes 1, whose faster code led to a
+                // game with more sprites on show (18,620 cycles to draw them on average, not 16,497), and 5 lost.
                 if (lines == 262)
-                    Assert.InRange(ticks, frames * 5 / 6 - 3, frames * 5 / 6);
+                    Assert.InRange(ticks, frames * 5 / 6 - 6, frames * 5 / 6);
                 else
                     Assert.InRange(ticks, frames * 98 / 100, frames);
             }

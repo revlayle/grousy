@@ -381,8 +381,9 @@ internal sealed partial class Checker
         var (main, exports, exportedAs, exportTable) = entry;
         var mainModule = _mainModule;
         // Struct fields become plain variables, arrays and pointers for the code generator.
+        var lowering = new Lowering(_layout);
         foreach (var module in modules)
-            foreach (var f in module.Syntax.Functions) Lowering.Apply(f.Body);
+            foreach (var f in module.Syntax.Functions) lowering.Apply(f.Symbol!, f.Body);
 
         // Only what main and the interrupt handlers can reach goes into the program, so unused parts
         // of a module cost nothing. The main file's globals are all kept.

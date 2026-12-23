@@ -83,7 +83,7 @@ public class MemLibraryTests
             Mem.Set16("mem.copy.count", 1000);
             long copy = Mem.Call("mem.copy");
             // About 15 cycles per byte for fill and 17 for copy (13 and 16 inside whole pages).
-            Assert.Equal((14762, 16777), (fill, copy));
+            Assert.Equal((12467, 16777), (fill, copy));
         }
     }
 }
@@ -552,6 +552,74 @@ public class C64LibraryTests
         Assert.Equal(total & 0xFFFF, r.U16("sum"));
         Assert.Contains("jmp (c64.kernal_handler)", Listing.Instructions(r, "c64.kernal_entry"));
         Assert.Equal(0xFF, r.Cpu.SP);   // every interrupt left the stack as it found it
+    }
+
+    /// <summary>The KERNAL's IRQ entry, and stand-ins for its ends: $EA31 counts at $C300, then $EA81 pulls Y, X and A and returns.</summary>
+    private static void KernalIrqWithEnds(Ram ram)
+    {
+        KernalIrqEntry(ram);
+        ram.Bytes[0xC300] = 0;
+        new byte[] { 0xEE, 0x00, 0xC3, 0x4C, 0x81, 0xEA }.CopyTo(ram.Bytes, 0xEA31);    // inc $C300 / jmp $EA81
+        new byte[] { 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40 }.CopyTo(ram.Bytes, 0xEA81);    // pla / tay / pla / tax / pla / rti
+    }
+
+    [Trait("Platform", "c64")]
+    [Trait("Shape", "nmos6502")]
+    [Fact]
+    public void Fast_kernal_handlers_install_each_other_and_end_the_interrupt_themselves()
+    {
+        // V2 fixes 1, spec 10.1: no stub, plain functions, one going on to the KERNAL's work.
+        var r = Run.Program("""
+            import c64
+            var firsts: u8
+            var seconds: u8
+            var table: [u8; 200]
+            var sum: u16
+            fn first() {
+                firsts += 1
+                c64.set_kernal_irq_fast(addr(second))
+                c64.kernal_irq_end()
+            }
+            fn second() {
+                seconds += 1
+                c64.set_kernal_irq_fast(addr(first))
+                c64.kernal_irq_next()
+            }
+            fn main() {
+                c64.set_kernal_irq_fast(addr(first))
+                c64.interrupts_on()
+                for k in 0..20 {
+                    for i in 0..200 using Y { table[i] = i ^ k }
+                    for i in 0..200 using X { sum += table[i] as u16 }
+                }
+                c64.interrupts_off()
+            }
+            """, irqEvery: 700, setup: KernalIrqWithEnds);
+        Assert.True(r.Interrupts > 20);
+        Assert.Equal((r.Interrupts + 1) / 2, r.U8("firsts"));
+        Assert.Equal(r.Interrupts / 2, r.U8("seconds"));
+        Assert.Equal(r.Interrupts / 2, r.Ram.Bytes[0xC300]);
+        int total = 0;
+        for (int k = 0; k < 20; k++) for (int i = 0; i < 200; i++) total += i ^ k;
+        Assert.Equal(total & 0xFFFF, r.U16("sum"));
+        Assert.Equal(0xFF, r.Cpu.SP);   // every interrupt left the stack as it found it
+        Assert.Equal("php|sei|stx $0314|sty $0315|plp|rts", Listing.Code(r, "c64.set_kernal_irq_fast"));
+        Assert.Equal("inc firsts", Listing.Instructions(r, "first")[0]);
+        Assert.Equal("jmp $EA81", Listing.Instructions(r, "first")[^1]);
+        Assert.Equal("jmp $EA31", Listing.Instructions(r, "second")[^1]);
+    }
+
+    [Trait("Shape", "nmos6502")]
+    [Fact]
+    public void Basic_split_example_leaves_basic_its_zero_page_and_goes_back_to_it()
+    {
+        // Checked in VICE (the commands are in its header): the border splits and BASIC's cursor blinks.
+        var path = AsmTests.FindExample("basic_split.grousy");
+        var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path));
+        Assert.Empty(result.Warnings);
+        Assert.DoesNotContain(result.Variables.Values, v => v.Address < 0x100);
+        Assert.Equal("jmp $E37B", Listing.Instructions(result)[^1]);
+        Assert.DoesNotContain("asm", File.ReadAllText(path));
     }
 
     [Trait("Shape", "nmos6502")]

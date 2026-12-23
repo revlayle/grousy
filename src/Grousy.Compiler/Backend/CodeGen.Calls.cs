@@ -317,8 +317,31 @@ internal sealed partial class CodeGen
             GenInline(fn);
             MoveInlineFrame(fn, start);
         }
-        else Emit(Jsr, Absolute, fn.FixedAddress is int at ? new AddrOperand(at) : new LabelOperand(_functionLabels[fn]));
+        // A routine that never returns is entered with jmp, by its meaning (spec 6.6), not as an optimization.
+        else Emit(fn.NeverReturns ? Mnemonic.Jmp : Jsr, Absolute, fn.FixedAddress is int at ? new AddrOperand(at) : new LabelOperand(_functionLabels[fn]));
+        if (fn.NeverReturns && _keeping.Count > 0) _endsHere.UnionWith(_out.Skip(start));
         foreach (var t in temps) Release(t);
+    }
+
+    /// <summary>Functions already decided by <see cref="UsesItsReturnAddress"/>.</summary>
+    private readonly Dictionary<FunctionSymbol, bool> _usesReturnAddress = [];
+
+    /// <summary>
+    /// True if assembly in <paramref name="f"/>, in an inline function it copies or in a function its assembly names
+    /// has <c>pla</c>, <c>plp</c>, <c>tsx</c> or <c>txs</c>: it may read or drop its return address (<c>c64.stable()</c>), so a call in
+    /// last place stays a <c>jsr</c> (spec 11).
+    /// </summary>
+    private bool UsesItsReturnAddress(FunctionSymbol f)
+    {
+        if (_usesReturnAddress.TryGetValue(f, out bool known)) return known;
+        _usesReturnAddress[f] = false;   // assembly may name itself
+        return _usesReturnAddress[f] = f.Declaration is { } declaration && declaration.Body.Descendants().Any(n => n switch
+        {
+            AsmInstruction { Mnemonic: Pla or Plp or Tsx or Txs } => true,
+            AsmInstruction { Value.Function: { } named } => UsesItsReturnAddress(named),
+            CallExpr { Function: { IsInline: true } copied } => UsesItsReturnAddress(copied),
+            _ => false,
+        });
     }
 
     // ---------- Assembly ----------

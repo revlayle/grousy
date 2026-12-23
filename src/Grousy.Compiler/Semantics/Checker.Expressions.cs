@@ -615,14 +615,16 @@ internal sealed partial class Checker
             CheckValueFor(c.Args[i], fn.Parameters[i].Type);
             Coerce(c.Args[i], fn.Parameters[i].Type);
         }
+        // Nothing after a routine that never returns needs a loop's register (spec 6.6).
+        IEnumerable<Register> loopRegisters = fn.NeverReturns ? [] : _body.LoopRegisters;
         for (int i = 0; i < fn.Parameters.Count; i++)
-            foreach (var held in _body.LoopRegisters)
+            foreach (var held in loopRegisters)
                 if (fn.Parameters[i].PassedIn is { } pr && pr.Uses(held)
                     // The loop variable itself, to a function that keeps its register: already in place (spec 6.6).
                     && !(pr == held && fn.Keeps.Contains(held) && c.Args[i] is NameExpr { Symbol: VariableSymbol { Register: var r } } && r == held))
                     throw new CompileError(c, $"'{fn.Name}' takes '{fn.Parameters[i].Name}' in {held}, which holds the loop variable.", $"Remove 'using {held}' from the loop", "E0480");
         foreach (var (reg, _) in fn.FixedInputs)
-            if (_body.LoopRegisters.Contains(reg))
+            if (loopRegisters.Contains(reg))
                 throw new CompileError(c, $"'{fn.Name}' takes a fixed input in {reg}, which holds the loop variable.", $"Remove 'using {reg}' from the loop", "E0481");
         c.Function = fn;
         c.Type = fn.ReturnType;

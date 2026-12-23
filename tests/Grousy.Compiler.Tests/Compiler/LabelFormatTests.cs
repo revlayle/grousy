@@ -62,6 +62,10 @@ public sealed class LabelFormatTests : TempFolderTest
     public static TheoryData<string, string?> Formats => new()
     {
         { "[]", "E0847" },
+        { """{ "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json", "extension": ".lbl", "line": "{name}" }""", null },
+        { """{ "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-2.json", "extension": ".lbl", "line": "{name}" }""", "E0962" },
+        { """{ "$schema": "labels", "extension": ".lbl", "line": "{name}" }""", "E0962" },
+        { """{ "$schema": 1, "extension": ".lbl", "line": "{name}" }""", "E0849" },
         { """{ "extension": ".lbl", "line": "{name}", "colour": 1 }""", "E0848" },
         { """{ "extension": 5, "line": "{name}" }""", "E0849" },
         { """{ "extension": ".lbl", "line": "{name}", "header": "one" }""", "E0849" },
@@ -83,6 +87,16 @@ public sealed class LabelFormatTests : TempFolderTest
         { """{ "extension": ".lbl", "files": { }, "line": "{name}" }""", null },
         { """{ "files": { "ram": "{image}.{bank:X}.nl" }, "line": "{name}", "header": [ ], "places": { "ram": "R" }, "replace": { ".": "" } }""", null },
     };
+
+    [Theory]
+    [InlineData("labels-2.json", "version 2 of the label format")]
+    [InlineData("platform-1.json", "no version of the label format")]
+    public void An_unknown_version_is_an_error_that_names_both(string schema, string named)
+    {
+        var e = Assert.Throws<CompileError>(() => Read($$"""{ "$schema": "{{schema}}", "extension": ".lbl", "line": "{name}" }"""));
+        Assert.Equal($"'$schema' names {named}, and this compiler reads version 1. Write \"https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json\"", e.Description);
+        Assert.Equal((1, 14), (e.Pos.Line, e.Pos.Column));
+    }
 
     [Theory]
     [MemberData(nameof(Formats))]

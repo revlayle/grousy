@@ -328,6 +328,23 @@ public sealed partial class LspServerTests : IDisposable
     }
 
     [Fact]
+    public void Hover_and_signature_help_show_that_a_routine_never_returns()
+    {
+        const string source = """
+            /// Goes back to BASIC.
+            fn leave(code: u8 using A) -> never @ $E37B
+            fn main() {
+                leave(4)
+            }
+            """;
+        string uri = Open("main.grousy", source);
+        Assert.Contains("fn leave(code: u8 using A) -> never @ $E37B", Hover(uri, source, "leave(4)"));
+        var (line, column) = Place(source, "4)");
+        var help = Request("textDocument/signatureHelp", At(uri, line, column))!;
+        Assert.Equal("leave(code: u8 using A) -> never", (string)help["signatures"]![0]!["label"]!);
+    }
+
+    [Fact]
     public void The_outline_lists_the_declarations()
     {
         const string source = """

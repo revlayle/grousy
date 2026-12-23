@@ -65,7 +65,7 @@ fn main() {
 
 ```console
 $ grousy run --target c64 check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.shots
-Main returned: 26414 cycles (26377 in main)
+Main returned: 26405 cycles (26368 in main)
 A=$10 X=$5A Y=$C3 SP=$FF PC=$0827
 after_right $0006 u16 = 320 ($0140)
 after_up_left $0008 u8 = 50 ($32)
@@ -81,7 +81,7 @@ How long does one call take? `grousy bench` measures one function of a program:
 ```console
 $ grousy bench --target c64 check.grousy --fn ship.move
 variant       program  ship.move bytes   calls     cycles  per call    zp  other
-check.grousy      174          83     301      20634        68     4      0
+check.grousy      173          83     301      20634        68     4      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   check.grousy: after_right $0006 u16, after_up_left $0008 u8, ship.move.joy $000B u8
 ```
@@ -262,8 +262,8 @@ check.grousy  error: There is no function 'move' in the program. Use 'ship.move'
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
 $ grousy bench --target c64 check.grousy alt/check.grousy --fn ship.move --dump after_right --dump after_up_left --dump ship.x
 variant           program  ship.move bytes   calls     cycles  per call    zp  other
-check.grousy          174          83     301      20634        68     4      0
-alt/check.grousy      180          89     301      19604        65     4      0
+check.grousy          173          83     301      20634        68     4      0
+alt/check.grousy      179          89     301      19604        65     4      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   check.grousy: after_right $0006 u16, after_up_left $0008 u8, ship.move.joy $000B u8
   alt/check.grousy: after_right $0006 u16, after_up_left $0008 u8, ship.move.joy $000B u8

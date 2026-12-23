@@ -59,7 +59,7 @@ internal static class BinaryInterface
         {
             var kept = new List<string>();
             foreach (var (flag, register) in new[] { (CpuState.A, Register.A), (CpuState.X, Register.X), (CpuState.Y, Register.Y) })
-                if (!changed.HasFlag(flag) && !(function?.ReturnRegister is { } r && r.Uses(register))) kept.Add(register.ToString());
+                if (function?.NeverReturns != true && !changed.HasFlag(flag) && !(function?.ReturnRegister is { } r && r.Uses(register))) kept.Add(register.ToString());
             sb.AppendLine($"fn {name}({Parameters(function)}){Return(function)} @ ${address:X4}" + (kept.Count > 0 ? $" keeps {string.Join(", ", kept)}" : ""));
         }
     }

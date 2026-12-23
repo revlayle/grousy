@@ -7,12 +7,13 @@ internal static class Signature
         string.Join(", ", f.Parameters.Select(p => $"{p.Name}: {(typeText ?? Text)(p.Type)}" + (p.PassedIn is { } r ? $" using {RegisterText(r)}" : "")));
 
     public static string Return(FunctionSymbol f, Func<GrousyType, string>? typeText = null) =>
-        f.ReturnType.Kind == TypeKind.Void ? "" : $" -> {(typeText ?? Text)(f.ReturnType)} using {RegisterText(f.ReturnRegister!.Value)}";
+        f.NeverReturns ? " -> never" : f.ReturnType.Kind == TypeKind.Void ? "" : $" -> {(typeText ?? Text)(f.ReturnType)} using {RegisterText(f.ReturnRegister!.Value)}";
 
     /// <summary>The same types in the same registers, and the same return; parameter names may differ.</summary>
     public static bool Matches(FunctionSymbol f, FunctionSymbol g) =>
         f.Parameters.Count == g.Parameters.Count
         && f.Parameters.Zip(g.Parameters).All(p => p.First.PassedIn == p.Second.PassedIn && p.First.Type.SameAs(p.Second.Type))
+        && f.NeverReturns == g.NeverReturns
         && f.ReturnType.Kind == g.ReturnType.Kind
         && (f.ReturnType.Kind == TypeKind.Void || f.ReturnType.SameAs(g.ReturnType) && f.ReturnRegister == g.ReturnRegister);
 

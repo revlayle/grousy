@@ -155,9 +155,9 @@ fn main() {
 ```console
 $ grousy bench --target apple2 score.grousy --fn put_at
 variant       program  put_at bytes   calls     cycles  per call    zp  other
-score.grousy      355          33       2        262       131     7      5
+score.grousy      354          33       2        262       131     7      5
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  score.grousy: digits $2163 [u8; 5], put_at.row $0051 u8, put_at.col $0052 u8, put_at.s $0053 ptr u8, put_at.n $0055 u8, put_at.p $0056 ptr u8
+  score.grousy: digits $2162 [u8; 5], put_at.row $0051 u8, put_at.col $0052 u8, put_at.s $0053 ptr u8, put_at.n $0055 u8, put_at.p $0056 ptr u8
 ```
 
 That is 131 cycles a call for 5 characters, 26 each with the call, and less each in a longer text.
@@ -424,17 +424,17 @@ fn main() {
 ```console
 $ grousy bench --target apple2 clear.grousy --fn apple2.clear
 variant       program  apple2.clear bytes   calls     cycles  per call    zp  other
-clear.grousy      852          24       1      90422     90422     2      0
+clear.grousy      851          24       1      90422     90422     2      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   clear.grousy: apple2.clear.p $0051 ptr u8
 $ grousy bench --target apple2 clear.grousy --fn clear_fast
 variant       program  clear_fast bytes   calls     cycles  per call    zp  other
-clear.grousy      852         587       1      38688     38688     0      0
+clear.grousy      851         587       1      38688     38688     0      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   clear.grousy: none
 $ grousy bench --target apple2 clear.grousy --fn scroll_band
 variant       program  scroll_band bytes   calls     cycles  per call    zp  other
-clear.grousy      852         104       1       5896      5896     0      0
+clear.grousy      851         104       1       5896      5896     0      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   clear.grousy: none
 ```
@@ -978,8 +978,8 @@ fn main() {
 
 ```console
 $ grousy run --target apple2 overlays.grousy --dump level1.started
-Main returned: 15731 cycles (2064 in main)
-A=$00 X=$DE Y=$0A SP=$FF PC=$086E
+Main returned: 15151 cycles (2042 in main)
+A=$00 X=$BF Y=$0A SP=$FF PC=$086E
 level1.started $4004 u8 = 1 ($01)
 ```
 
@@ -1040,7 +1040,7 @@ fn main() {
 
 ```console
 $ grousy run --target apple2 check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.shots
-Main returned: 15919 cycles (15819 in main)
+Main returned: 15910 cycles (15810 in main)
 A=$10 X=$5A Y=$FF SP=$FF PC=$2044
 after_right $0053 u8 = 132 ($84)
 after_up_left $0054 u8 = 0 ($00)
@@ -1149,8 +1149,8 @@ fn main() {
 ```console
 $ grousy --target apple2 game.grousy
 Wrote build/game/game.system
-Code and data: $0800-$0F07 (1800 bytes)
-System file: 1800 bytes, loaded at $2000-$2707; the startup code copies 1 area into place: $2000 to $0800, 1800 bytes
+Code and data: $0800-$0F06 (1799 bytes)
+System file: 1799 bytes, loaded at $2000-$2706; the startup code copies 1 area into place: $2000 to $0800, 1799 bytes
 Variables after the program: 6 bytes, up to $1005, from $1000, placed so that indexed reads do not cross a page: drawn $1000, drawn_x $1002, drawn_y $1004
 Program areas:
   $0800-$1FFF: 2054 of 6144 bytes used

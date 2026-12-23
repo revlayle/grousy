@@ -1,0 +1,46 @@
+// Two raster handlers that install each other, with the KERNAL left in and BASIC still running:
+// c64.set_kernal_irq_fast has no stub, so a handler's first store comes up to 36 cycles sooner than
+// with c64.set_kernal_irq, and each handler says how its interrupt ends. The border is blue above
+// line 150 and red below it, and the program goes back to BASIC, whose cursor blinks because the
+// second handler goes on to the KERNAL's own interrupt work once a frame.
+//
+// To try it in VICE:
+//   dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/basic_split.grousy
+//   x64sc -default -autostart examples/c64/basic_split.prg
+//
+// Result: the border is blue at the top and red from line 150 down, "READY." is printed and the
+// cursor blinks.
+import c64
+
+const SPLIT = 150
+const TOP = 14                          // above the picture on PAL (from line 16) and below it on NTSC (to line 12)
+
+/// At the top of the screen: blue, then wait for the split. The KERNAL has nothing to do here.
+fn top() {
+    c64.vic.border = 6
+    c64.vic.irq_status = 1              // acknowledge the raster interrupt
+    c64.vic.raster = SPLIT
+    c64.set_kernal_irq_fast(addr(split))
+    c64.kernal_irq_end()
+}
+
+/// At the split: red, then the KERNAL's keyboard scan, clock and cursor.
+fn split() {
+    c64.vic.border = 2
+    c64.vic.irq_status = 1
+    c64.vic.raster = TOP
+    c64.set_kernal_irq_fast(addr(top))
+    c64.kernal_irq_next()
+}
+
+fn main() {
+    c64.interrupts_off()
+    c64.cia_irqs_off()                  // the KERNAL's timer interrupt would reach the handlers too
+    c64.set_kernal_irq_fast(addr(top))
+    c64.vic.control1 &= $7F
+    c64.vic.raster = TOP
+    c64.vic.irq_enable = 1
+    c64.vic.irq_status = $FF
+    c64.interrupts_on()
+    c64.warm_start()                    // the program uses no zero page, so BASIC finds its own as it left it
+}

@@ -130,7 +130,7 @@ public class RoutineTests
         Assert.Equal([8], Logged(r));
         var main = Listing.Code(r);
         Assert.DoesNotContain("_t", main);
-        Assert.Matches(@"lda msg,[xy]\|clc\|adc #\$01\|jsr \$C040", main);
+        Assert.Matches(@"lda msg,[xy]\|clc\|adc #\$01\|jmp \$C040", main);
     }
 
     [Trait("Platform", "c64")]

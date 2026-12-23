@@ -2,7 +2,7 @@
 
 Operators compile to a few fixed instructions; anything that needs a loop is a library call. The
 listing (`.lst`) shows every line's instructions with the cycles of each (`2+`: a taken branch or a
-page crossing adds a cycle). Sections 2 to 12 are rules measured with `grousy bench`; they describe
+page crossing adds a cycle). Sections 2 to 13 are rules measured with `grousy bench`; they describe
 this compiler, so measure your own code when it matters.
 
 ## 1. Code shapes
@@ -183,9 +183,26 @@ by 7 it is one shift the other way with the bytes moved (`x ^= x << 7` is 17 byt
 a 16-bit shift by 1 to 6 costs an `asl` / `rol` pair per bit, except a widened byte, `(b as u16) << k`,
 whose two bytes are each made from `b` (28 cycles or fewer for any k, in zero page); `w & $8000 != 0` is
 `lda w+1 / bpl`, and an `&` with a `$00` or `$FF` byte works on the other byte only; a 16-bit compare is two byte
-compares; a signed compare costs a few instructions more than an unsigned one; `as` between sizes
+compares; a signed compare of two variables costs a few instructions more than an unsigned one, and of an
+`i8` with a constant one `eor #$80` more; `as` between sizes
 of the same signedness is free or one `lda #0`. A plain `match` is one `cmp` / `beq` per value, in
 source order.
+
+More shapes that you get from the plain form, so there is no need for `asm` or for halves by hand:
+
+- `t = a + (b << 8)`, also with `-`, `|`, `^`, any shift from 8 to 15 and `x & $FF00`: only the high
+  bytes are combined.
+- `a << k | b >> (16 - k)` (or `8 - k` for bytes) moves bits from one variable to the next through the
+  carry: `x = x << 1 | y >> 7` is `lda y / asl / rol x`. With the same variable twice it is a rotate. Write
+  it with `|`: with `+` it is two shifts and an add.
+- `((a ^ b) & c) ^ b` and other trees of `&`, `|`, `^`, `~` on `u16`s: one byte at a time in A.
+- `lo += x`, then `if lo < x { hi += 1 }`, then `hi += y`: one carry chain, a 32-bit add from two `u16`
+  halves in 44 cycles.
+- `a[i]` then `a[i + 1]` or `a[i + 2]`: `inx` between them.
+- `P[i]` with `const P: ptr u8 = $0400` is `lda $0400,x`, as for an array placed there, with no pointer in zero
+  page. It is still memory reached through a pointer, so it is volatile: every read and write in the source
+  happens.
+- A call as the last statement, and `return f(x)`, is `jmp f`.
 
 Library routines, roughly, in cycles per call (measure your own case with `grousy bench`):
 
@@ -198,7 +215,7 @@ Library routines, roughly, in cycles per call (measure your own case with `grous
 | `math.div16` | 700-1050 |
 | `text.dec8` / `text.dec16` | up to about 300 / 1600 |
 | `text.hex8` | about 57 |
-| `mem.copy` / `mem.fill` | 16-19 / 13-17 per byte |
+| `mem.copy` / `mem.fill` | 16-19 / 11-17 per byte |
 | `random.next8` | about 57 |
 | `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 176-180 / 45-130) |
 | `wide.dec32` | about 6600 (NES: about 8900) |
@@ -436,8 +453,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 flag.grousy break.grousy --fn run --dump steps
 variant       program   run bytes   calls     cycles  per call    zp  other
-flag.grousy        88          46       1       1553      1553     3     64
-break.grousy       74          32       1       1527      1527     2     64
+flag.grousy        87          46       1       1553      1553     3     64
+break.grousy       73          32       1       1527      1527     2     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flag.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8, run.running $0004 bool
   break.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8
@@ -634,8 +651,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain.grousy table.grousy --fn run --dump acc
 variant       program   run bytes   calls     cycles  per call    zp  other
-chain.grousy      290         240       1       3946      3946     1     64
-table.grousy      249         199       1       3110      3110     1     64
+chain.grousy      289         240       1       3946      3946     1     64
+table.grousy      248         199       1       3110      3110     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain.grousy: acc $0002 u8, ops $0A00 [u8; 64]
   table.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -701,8 +718,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain8.grousy table8.grousy --fn run --dump acc
 variant        program   run bytes   calls     cycles  per call    zp  other
-chain8.grousy      158         108       1       2623      2623     1     64
-table8.grousy      154         104       1       2951      2951     1     64
+chain8.grousy      157         108       1       2623      2623     1     64
+table8.grousy      153         104       1       2951      2951     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain8.grousy: acc $0002 u8, ops $0900 [u8; 64]
   table8.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -742,8 +759,8 @@ Results:
 
 ## 11. A 16-bit value or a pointer from two bytes: one half at a time
 
-A shift and a `|` widen both bytes and go through 16-bit temporaries. Set the halves of a local `u16`
-instead (`t.lo`, `t.hi`), and each byte goes straight to its place:
+A shift by 8 and a `|` (or a `+`, when one byte is the whole low half) send each byte straight to its
+place, and so do the halves of a local `u16` (`t.lo`, `t.hi`). The halves of a global cost more:
 
 ```grousy
 // combine.grousy
@@ -817,9 +834,9 @@ fn main() {
 ```console
 $ grousy bench --target c64 combine.grousy halves.grousy global.grousy --fn set_row --dump p
 variant         program  set_row bytes   calls     cycles  per call    zp  other
-combine.grousy       89          34       1         53        53     5      0
-halves.grousy        73          18       1         31        31     7      0
-global.grousy        85          26       1         43        43     7      0
+combine.grousy       72          18       1         31        31     5      0
+halves.grousy        72          18       1         31        31     7      0
+global.grousy        84          26       1         43        43     7      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   combine.grousy: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8
   halves.grousy: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8, set_row.t $0007 u16
@@ -830,7 +847,7 @@ Results:
   global.grousy: p = 18440
 ```
 
-Keep `t` local. A table of pointers (`data rows: [ptr u8; N]`) and `p = rows[y] + base`, with a `u16`
+Write the one that reads best, and keep `t` local. A table of pointers (`data rows: [ptr u8; N]`) and `p = rows[y] + base`, with a `u16`
 `base`, is another good way when the addresses can be in a table.
 
 ## 12. An index next to `p[k]`: compare with an `inline fn` that takes it `using X`
@@ -898,11 +915,11 @@ fn main() {
 ```console
 $ grousy bench --target c64 three.grousy three_x.grousy --fn draw --dump screen:20
 variant         program  draw bytes   calls     cycles  per call    zp  other
-three.grousy        407          82       1       1775      1775     7    256
-three_x.grousy      398          73       1       1626      1626     6    256
+three.grousy        406          82       1       1775      1775     7    256
+three_x.grousy      397          73       1       1625      1625     6    256
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  three.grousy: d $0002 ptr u8, screen $0998 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
-  three_x.grousy: d $0002 ptr u8, screen $098F [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
+  three.grousy: d $0002 ptr u8, screen $0997 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
+  three_x.grousy: d $0002 ptr u8, screen $098E [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
 Results:
   three.grousy: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
   three_x.grousy: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
@@ -959,11 +976,11 @@ fn main() {
 ```console
 $ grousy bench --target c64 one.grousy one_x.grousy --fn draw --dump screen:20
 variant       program  draw bytes   calls     cycles  per call    zp  other
-one.grousy        353          36       1        678       678     3    256
-one_x.grousy      358          41       1        793       793     3    256
+one.grousy        352          36       1        678       678     3    256
+one_x.grousy      357          41       1        793       793     3    256
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  one.grousy: d $0002 ptr u8, screen $0962 [u8; 256], draw.a $0004 u8
-  one_x.grousy: d $0002 ptr u8, screen $0967 [u8; 256], draw.i $0004 u8
+  one.grousy: d $0002 ptr u8, screen $0961 [u8; 256], draw.a $0004 u8
+  one_x.grousy: d $0002 ptr u8, screen $0966 [u8; 256], draw.i $0004 u8
 Results:
   one.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
   one_x.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
@@ -972,3 +989,33 @@ Results:
 The helper writes through a global pointer, with one function for each offset: a pointer or an offset
 passed as a plain parameter would be stored on every call. smashy smashy's `draw_lines` (`apple2.md`,
 section 6) is the three-byte kind: 2,565 cycles without the helpers and 2,326 with them.
+
+## 13. Small choices that add up
+
+- **`noinit` on an array the program fills itself** (`noinit var buffer: [u8; 1000]`): the startup code does not
+  clear it.
+- **A register parameter** (`using A`, `X` or `Y`) for a small function that uses its argument at once: no
+  store and no load of a parameter's byte (section 7 has the exception).
+- **Count down when the order does not matter**: `for i in n..0 step -1`, or `while i != 0 { i -= 1 ... }`, ends on
+  the flag the decrement sets. Clearing 100 bytes with a variable count takes 1418 cycles that way, and
+  1512 counting up.
+- **Whole pages at fixed addresses with a loop of your own.** `mem.fill` takes any address and count, at 11
+  cycles a byte. Four stores in one loop fill the 1,024 bytes of a text screen in 6,919 cycles, against
+  11,376:
+
+```grousy
+// pages.grousy
+const SCREEN: ptr u8 = $0400
+
+fn main() {
+    for i in 0..=255 {
+        SCREEN[i] = $20
+        (SCREEN + 256)[i] = $20
+        (SCREEN + 512)[i] = $20
+        (SCREEN + 768)[i] = $20
+    }
+}
+```
+
+- **`data` in a module that nothing names is left out** of the program, so a module can hold more tables
+  than one program uses. In the main file it is kept.

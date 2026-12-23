@@ -378,7 +378,8 @@ internal sealed partial class Navigator(Module module, IReadOnlyList<Module> mod
             parameters.Add((start, label.Length, d.Doc?.Param(p.Name)));
         }
         label.Append(')');
-        if (f is { ReturnType.Kind: not TypeKind.Void }) label.Append($" -> {f.ReturnType}");
+        if (d.Never is not null) label.Append(" -> never");
+        else if (f is { ReturnType.Kind: not TypeKind.Void }) label.Append($" -> {f.ReturnType}");
         else if (f is null && d.ReturnType is not null) label.Append($" -> {d.ReturnType}");
         return new SignatureInfo(label.ToString(), parameters, d.Doc?.Description);
     }

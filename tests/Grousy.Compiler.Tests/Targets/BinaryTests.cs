@@ -184,6 +184,15 @@ public class BinaryTests
     }
 
     [Fact]
+    public void The_interface_module_says_that_an_entry_never_returns()
+    {
+        // It changes no register, but no caller has a use for one after it, so there is no keeps.
+        var b = new Binary("asm fn leave(n: u8 using A) -> never {\n    jmp $FF00\n}\nfn go() { leave(1) }\nexport leave, go", build: Page);
+        Assert.Matches(@"fn leave\(n: u8 using A\) -> never @ \$C003\r?\n", b.Result.ApiModule!);
+        Assert.Equal("lda #$01|jmp leave", Listing.Code(b.Result, "go"));
+    }
+
+    [Fact]
     public void Keeps_comes_from_the_code_including_what_it_calls()
     {
         var b = new Binary("""
