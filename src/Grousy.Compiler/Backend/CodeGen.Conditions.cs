@@ -298,6 +298,14 @@ internal sealed partial class CodeGen
             GenA(left);
             if (signed && op is TokenKind.Less or TokenKind.GreaterEq)
             {
+                // Against a constant, one unsigned compare of both values with the sign bit turned over (spec 11).
+                if (right.ConstValue is long k)
+                {
+                    Op(Eor, Byte(0x80));
+                    Op(Cmp, Byte(k ^ 0x80));
+                    Branch(op == TokenKind.Less ? Bcc : Bcs, target);
+                    return;
+                }
                 // N = (left < right) after correcting for overflow.
                 var noOverflow = NewLabel("v");
                 Emit(Sec);
