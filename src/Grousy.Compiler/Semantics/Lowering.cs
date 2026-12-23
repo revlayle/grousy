@@ -113,7 +113,6 @@ internal sealed class Lowering(MemoryLayout layout)
                 Address = address,
                 HighTable = ix.SecondByte,
                 IsConstantPlace = true,
-                InVolatileArea = layout.IsVolatile(address, last),
                 InOverlayArea = layout.Overlays.Values.Any(a => a.Overlaps(new AddressRange(address, last))),
             };
         }

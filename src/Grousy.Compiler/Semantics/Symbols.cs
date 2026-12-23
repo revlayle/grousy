@@ -268,7 +268,7 @@ internal sealed class VariableSymbol(string name, SourcePos pos, GrousyType type
     public bool InVolatileArea { get; set; }
     /// <summary>At a fixed address inside an overlay area: it may name memory an overlay's file holds (spec 8.5).</summary>
     public bool InOverlayArea { get; set; }
-    /// <summary>The memory at a constant pointer (<c>P[i]</c>, spec 11): never declared, and never addressed with a zero-page mode by an index.</summary>
+    /// <summary>The memory at a constant pointer (<c>P[i]</c>, spec 11): never declared, never addressed with a zero-page mode by an index, and volatile as all memory reached through a pointer (spec 4).</summary>
     public bool IsConstantPlace { get; init; }
     /// <summary>A global used by functions reached from two roots (main and a handler, or two handlers).</summary>
     public bool UsedFromTwoRoots { get; set; }
@@ -277,7 +277,7 @@ internal sealed class VariableSymbol(string name, SourcePos pos, GrousyType type
     /// Every read and write happens exactly once and in order; the optimizer never removes, merges
     /// or reorders them (spec 4). For a view, the variable it is part of decides.
     /// </summary>
-    public bool IsVolatile => Storage is var s && (s.DeclaredVolatile || s.InVolatileArea || s.UsedFromTwoRoots);
+    public bool IsVolatile => Storage is var s && (s.DeclaredVolatile || s.InVolatileArea || s.IsConstantPlace || s.UsedFromTwoRoots);
     /// <summary>Must be placed in zero page; compilation fails if it does not fit.</summary>
     public bool ForcedZeroPage => RequireZeroPage || Dereferenced || AsmZeroPage;
     public bool InMemory => Register is null;

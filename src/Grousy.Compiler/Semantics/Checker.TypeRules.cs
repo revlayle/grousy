@@ -452,10 +452,6 @@ internal sealed partial class Checker
                     if (rootOf.TryGetValue(g, out var other) && other != root) g.UsedFromTwoRoots = true;
                     else rootOf[g] = root;
                 }
-        // Two constant pointers may reach the same bytes, each from its own root.
-        var places = rootOf.Where(p => p.Key.IsConstantPlace).ToList();
-        foreach (var (p, root) in places)
-            if (places.Any(q => q.Value != root && Math.Abs(q.Key.FixedAddress!.Value - p.FixedAddress!.Value) < p.Type.Size)) p.UsedFromTwoRoots = true;
     }
 
     /// <summary>Functions reachable from main, callers before callees. Reports recursion.</summary>

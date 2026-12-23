@@ -109,6 +109,61 @@ public class ConstantPointerTests
         Assert.True(r.Interrupts > 0);
     }
 
+    [Theory]
+    [InlineData("var area: [u8; 32] @ $BFF0", "area[16] = 1")]
+    [InlineData("var area: [u8; 32] @ $BFF0\nvar i: u8 = 16", "area[i] = 1")]
+    [InlineData("var flag: u8 @ $C000", "flag = 1")]
+    [InlineData("var hp: ptr u8 = $C000", "hp[0] = 1")]
+    [InlineData("", "asm { inc $C000 }")]
+    public void Main_waits_for_a_byte_that_a_handler_writes_another_way(string declaration, string write)
+    {
+        // Memory read through a pointer is volatile (spec 4), and a constant pointer is one.
+        var r = Run.Program($$"""
+            import c64
+            const P: ptr u8 = $C000
+            {{declaration}}
+            interrupt fn tick() { {{write}} }
+            fn main() {
+                c64.interrupts_off()
+                c64.kernal_off()
+                c64.set_irq(addr(tick))
+                P[0] = 0
+                c64.interrupts_on()
+                P[0] = 0
+                while P[0] == 0 { }
+            }
+            """, irqEvery: 1000);
+        Assert.True(r.Interrupts > 0);
+    }
+
+    [Fact]
+    public void Every_read_and_write_in_the_source_happens()
+    {
+        var r = Run.Program("""
+            const P: ptr u8 = $C000
+            const W: ptr u16 = $C100
+            var a: u8
+            var b: u8
+            var i: u8 = 2
+            var w: u16
+            fn main() {
+                P[0] = 7
+                P[0] = 7
+                a = P[0]
+                b = P[0]
+                a += P[i]
+                b += P[i]
+                w = W[0]
+                w = W[0]
+            }
+            """);
+        var code = Listing.Instructions(r);
+        int Count(string instruction) => code.Count(i => i == instruction);
+        Assert.Equal((2, 2), (Count("sta $C000"), Count("lda $C000")));
+        Assert.Equal(2, Count("lda $C000,x"));
+        Assert.Equal((2, 2), (Count("lda $C100"), Count("lda $C100+1")));
+    }
+
     [Fact]
     public void Registers_are_volatile()
     {
