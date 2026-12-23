@@ -3,9 +3,19 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.Semantics;
 
 /// <summary>Replaces every checked expression that has a <see cref="Expr.Lowered"/> form with that form.</summary>
-internal static class Lowering
+/// <param name="layout">The memory map, for the volatile and overlay areas a constant pointer may reach.</param>
+internal sealed class Lowering(MemoryLayout layout)
 {
-    public static void Apply(Stmt stmt)
+    /// <summary>Lowers the body of <paramref name="function"/>.</summary>
+    public void Apply(FunctionSymbol function, BlockStmt body)
+    {
+        _function = function;
+        Apply(body);
+    }
+
+    private FunctionSymbol _function = null!;
+
+    private void Apply(Stmt stmt)
     {
         switch (stmt)
         {
@@ -36,7 +46,7 @@ internal static class Lowering
         }
     }
 
-    private static Expr Lower(Expr e)
+    private Expr Lower(Expr e)
     {
         e = e.Lowered ?? e;
         switch (e)
@@ -46,7 +56,11 @@ internal static class Lowering
             case CallExpr c:
                 for (int i = 0; i < c.Args.Count; i++) c.Args[i] = Lower(c.Args[i]);
                 break;
-            case IndexExpr ix: ix.Target = Lower(ix.Target); ix.Index = Lower(ix.Index); break;
+            case IndexExpr ix:
+                ix.Target = Lower(ix.Target);
+                ix.Index = Lower(ix.Index);
+                if (ix.Target.Type.IsPointer && ConstantAddress(ix.Target) is { } address) return AtConstantAddress(ix, address);
+                break;
             case MemberExpr m: m.Target = Lower(m.Target); break;
             case CastExpr c: c.Operand = Lower(c.Operand); break;
             // Leaves, and values the checker has already made constant.
@@ -55,5 +69,55 @@ internal static class Lowering
             default: throw new InvalidOperationException($"Lowering does not know a {e.GetType().Name}");
         }
         return e;
+    }
+
+    /// <summary>The address a pointer expression of constants gives (<c>P</c>, <c>P + 40</c>), or null.</summary>
+    private static int? ConstantAddress(Expr e) => e switch
+    {
+        { ConstValue: long c } => (int)c & 0xFFFF,
+        BinaryExpr { Op: TokenKind.Plus } b when ConstantAddress(b.Left) is { } l && ConstantAddress(b.Right) is { } r => (l + r) & 0xFFFF,
+        BinaryExpr { Op: TokenKind.Minus } b when ConstantAddress(b.Left) is { } l && ConstantAddress(b.Right) is { } r => (l - r) & 0xFFFF,
+        CastExpr { Type.Size: 2 } c => ConstantAddress(c.Operand),
+        _ => null,
+    };
+
+    /// <summary>The arrays that stand for the memory at constant pointers, by address, element type and place of the second byte.</summary>
+    private readonly Dictionary<(int Address, GrousyType Element, int SecondByte), VariableSymbol> _constantPlaces = [];
+
+    /// <summary>
+    /// <c>P[i]</c> with P a constant pointer (V2 fixes 1, spec 11): an element of an array at that address, so it needs
+    /// no copy of the pointer in zero page. The index counts bytes (doubled for a 16-bit element), and a constant one
+    /// is part of the address. The array is always addressed with a 16-bit address, since the index may leave zero page.
+    /// </summary>
+    private IndexExpr AtConstantAddress(IndexExpr ix, int address)
+    {
+        var u8 = GrousyType.U8;
+        int stride = ix.Stride != 0 ? ix.Stride : ix.Type.Size;
+        address += ix.Offset;
+        Expr index = ix.Index;
+        if (index.ConstValue is long c)
+        {
+            address += (int)c * stride;
+            index = new NumberExpr(index.Pos, 0) { Type = u8, ConstValue = 0 };
+        }
+        else if (stride == 2)
+            index = new BinaryExpr(index.Pos, TokenKind.Shl, index, new NumberExpr(index.Pos, 1) { Type = u8, ConstValue = 1 }) { Type = u8 };
+        address &= 0xFFFF;
+        var key = (address, ix.Type, ix.SecondByte);
+        if (!_constantPlaces.TryGetValue(key, out var place))
+        {
+            int last = Math.Min(0xFFFF, address + 255 + ix.SecondByte);
+            _constantPlaces[key] = place = new VariableSymbol($"${address:X4}", ix.Pos, GrousyType.ArrayOf(ix.Type, 256), VariableKind.Global, null)
+            {
+                FixedAddress = address,
+                Address = address,
+                HighTable = ix.SecondByte,
+                IsConstantPlace = true,
+                InVolatileArea = layout.IsVolatile(address, last),
+                InOverlayArea = layout.Overlays.Values.Any(a => a.Overlaps(new AddressRange(address, last))),
+            };
+        }
+        _function.UsedGlobals.Add(place);
+        return new IndexExpr(ix.Pos, new NameExpr(ix.Target.Pos, place.Name) { Symbol = place, Type = place.Type }, index) { Type = ix.Type };
     }
 }

@@ -268,6 +268,8 @@ internal sealed class VariableSymbol(string name, SourcePos pos, GrousyType type
     public bool InVolatileArea { get; set; }
     /// <summary>At a fixed address inside an overlay area: it may name memory an overlay's file holds (spec 8.5).</summary>
     public bool InOverlayArea { get; set; }
+    /// <summary>The memory at a constant pointer (<c>P[i]</c>, spec 11): never declared, and never addressed with a zero-page mode by an index.</summary>
+    public bool IsConstantPlace { get; init; }
     /// <summary>A global used by functions reached from two roots (main and a handler, or two handlers).</summary>
     public bool UsedFromTwoRoots { get; set; }
 

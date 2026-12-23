@@ -561,7 +561,9 @@ internal sealed partial class CodeGen
     /// <summary>True if two variables share a byte. Different fields of one struct (views) do not.</summary>
     private static bool Overlap(VariableSymbol a, VariableSymbol b)
     {
-        if (a.Storage != b.Storage) return false;
+        // Two names for fixed addresses, such as constant pointers, may reach the same bytes.
+        if (a.Storage != b.Storage)
+            return a.Storage.FixedAddress is int x && b.Storage.FixedAddress is int y && x < y + b.Storage.Type.Size && y < x + a.Storage.Type.Size;
         if (a.AliasOf is null || b.AliasOf is null) return true;
         return ByteRanges(a).Any(x => ByteRanges(b).Any(y => x.Start < y.End && y.Start < x.End));
     }

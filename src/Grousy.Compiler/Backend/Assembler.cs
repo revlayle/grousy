@@ -170,7 +170,7 @@ internal static partial class Assembler
     private static AddressingMode ChooseMode(Instr i, InstructionSet instructions)
     {
         var mode = i.Mode;
-        if (i.Operand is LabelOperand) return mode;
+        if (i.Operand is LabelOperand || mode != AddressingMode.Absolute && i.Operand is VarOperand { Variable.IsConstantPlace: true }) return mode;
         if (mode is AddressingMode.Absolute or AddressingMode.AbsoluteX or AddressingMode.AbsoluteY
             && AddressOf(i.Operand!) is < 0x100)
         {
