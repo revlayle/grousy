@@ -18,6 +18,11 @@ internal sealed partial class CodeGen
         var statements = block.Code;
         for (int k = from; k < statements.Count; k++)
         {
+            if (AddThenTestCarry(statements, k) is > 0 and var generated)
+            {
+                k += generated - 1;
+                continue;
+            }
             _previous = (k > 0 ? statements[k - 1] : null, statements[k]);
             GenStmt(statements[k]);
         }
