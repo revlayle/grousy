@@ -23,6 +23,7 @@ internal static partial class Optimizer
         RemoveUnreachable(code);
         Improve(code, function, instructions);
         MoveParameterToIndex(code, function, instructions);
+        while (StepIndex(code, function)) Improve(code, function, instructions);
         // After the other changes, which may use what the stores tell them (A holds x after sta x).
         if (startsProgram && RemoveStoresOfStartupZeros(code)) Improve(code, function, instructions);
     }

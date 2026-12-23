@@ -44,7 +44,7 @@ internal static partial class Optimizer
 
         public void Forget(Func<Operand, bool> which)
         {
-            foreach (var set in Regs) set.RemoveWhere(o => which(o));
+            foreach (var set in Regs) set.RemoveWhere(o => which(o) || o is Plus p && which(p.Base));
         }
 
         public void Clear()
@@ -60,6 +60,12 @@ internal static partial class Optimizer
     /// can be removed, also around a loop. It is only ever in the sets of those two registers.
     /// </summary>
     private sealed record Same(Reg First, Reg Second) : Operand;
+
+    /// <summary>
+    /// What <paramref name="Base"/> holds plus <paramref name="N"/>, as a byte (V2 fixes 1): X after <c>ldx i / inx</c>. It is known
+    /// while the memory (or, for <see cref="Same"/>, the other register) does not change.
+    /// </summary>
+    private sealed record Plus(Operand Base, int N) : Operand;
 
     /// <summary>
     /// An element read or written through an index register (<c>lda e,x</c>, <c>sta e,x</c>): known
@@ -189,10 +195,17 @@ internal static partial class Optimizer
             if (!writes.HasFlag(flag)) continue;
             // inx / dex / iny / dey keep a known immediate known.
             int delta = m is Inx or Iny ? 1 : m is Dex or Dey ? -1 : 0;
-            var known = delta != 0 ? s.Regs[(int)reg].OfType<Imm>().FirstOrDefault() : null;
+            // And a copy of memory is then that memory plus 1.
+            List<Operand> known = delta == 0 ? [] : [.. s.Regs[(int)reg].Select(o => o switch
+            {
+                Imm c => new Imm((c.Value + delta) & 0xFF),
+                VarOperand or Element => new Plus(o, delta & 0xFF),
+                Plus p => ((p.N + delta) & 0xFF) is not 0 and var n ? new Plus(p.Base, n) : p.Base,
+                _ => (Operand?)null,
+            }).OfType<Operand>()];
             s.Regs[(int)reg].Clear();
             ForgetIndex(s, reg);
-            if (known is not null) s.Regs[(int)reg].Add(new Imm((known.Value + delta) & 0xFF));
+            s.Regs[(int)reg].UnionWith(known.Where(o => (o is Plus p ? p.Base : o) is not Element { Index: var x } || x != reg));
         }
         // N and Z come from the one register the instruction writes (none: cmp, bit, plp, a shift in memory).
         if (writes.HasFlag(CpuState.Z)) s.Flags = RegOf(writes);
