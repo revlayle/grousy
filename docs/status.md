@@ -41,7 +41,7 @@ Including `jsr` and `rts`; from the tests.
 | `wide.copy32` | 77 | |
 | `wide.mul24` / `mul32` | 1212-2100 / 1998-3566 | edge values |
 | `wide.div24` / `div32` | 1958-2966 / 3183-4943 | edge values |
-| `wide.dec24` / `dec32` | 4293-4390 / 6558-6725 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5606-5728 / 8757-8960 (`nes-bcd`; moved by page crossings with the startup file's +3 bytes, P1; was 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
+| `wide.dec24` / `dec32` | 4277-4381 / 6540-6716 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5597-5717 / 8748-8949 (V2 fixes 1: the last call is a `jmp`; before `nes-bcd` 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
 | `bcd.add` (3 bytes) | 88 | `sub` 94, `add_byte` 76, `sub_byte` 88, `inc` 79, `dec` 85 (`bcd-wrap`: the subtractions invert the carry to return the wrap; `BcdTests.Cycle_counts`). NES (`bcd-wrap`): `add` 176-180, `sub` 187-194, `add_byte` 60-146, `sub_byte` 64-149, `inc` 45-130, `dec` 47-127 |
 | `bcd.text` (3 bytes) | 395-635 | |
 

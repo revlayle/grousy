@@ -436,8 +436,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 flag.grousy break.grousy --fn run --dump steps
 variant       program   run bytes   calls     cycles  per call    zp  other
-flag.grousy        88          46       1       1553      1553     3     64
-break.grousy       74          32       1       1527      1527     2     64
+flag.grousy        87          46       1       1553      1553     3     64
+break.grousy       73          32       1       1527      1527     2     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flag.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8, run.running $0004 bool
   break.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8
@@ -634,8 +634,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain.grousy table.grousy --fn run --dump acc
 variant       program   run bytes   calls     cycles  per call    zp  other
-chain.grousy      290         240       1       3946      3946     1     64
-table.grousy      249         199       1       3110      3110     1     64
+chain.grousy      289         240       1       3946      3946     1     64
+table.grousy      248         199       1       3110      3110     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain.grousy: acc $0002 u8, ops $0A00 [u8; 64]
   table.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -701,8 +701,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain8.grousy table8.grousy --fn run --dump acc
 variant        program   run bytes   calls     cycles  per call    zp  other
-chain8.grousy      158         108       1       2623      2623     1     64
-table8.grousy      154         104       1       2951      2951     1     64
+chain8.grousy      157         108       1       2623      2623     1     64
+table8.grousy      153         104       1       2951      2951     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain8.grousy: acc $0002 u8, ops $0900 [u8; 64]
   table8.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -817,9 +817,9 @@ fn main() {
 ```console
 $ grousy bench --target c64 combine.grousy halves.grousy global.grousy --fn set_row --dump p
 variant         program  set_row bytes   calls     cycles  per call    zp  other
-combine.grousy       73          18       1         31        31     5      0
-halves.grousy        73          18       1         31        31     7      0
-global.grousy        85          26       1         43        43     7      0
+combine.grousy       72          18       1         31        31     5      0
+halves.grousy        72          18       1         31        31     7      0
+global.grousy        84          26       1         43        43     7      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   combine.grousy: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8
   halves.grousy: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8, set_row.t $0007 u16
@@ -898,11 +898,11 @@ fn main() {
 ```console
 $ grousy bench --target c64 three.grousy three_x.grousy --fn draw --dump screen:20
 variant         program  draw bytes   calls     cycles  per call    zp  other
-three.grousy        407          82       1       1775      1775     7    256
-three_x.grousy      398          73       1       1626      1626     6    256
+three.grousy        406          82       1       1775      1775     7    256
+three_x.grousy      397          73       1       1625      1625     6    256
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  three.grousy: d $0002 ptr u8, screen $0998 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
-  three_x.grousy: d $0002 ptr u8, screen $098F [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
+  three.grousy: d $0002 ptr u8, screen $0997 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
+  three_x.grousy: d $0002 ptr u8, screen $098E [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
 Results:
   three.grousy: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
   three_x.grousy: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
@@ -959,11 +959,11 @@ fn main() {
 ```console
 $ grousy bench --target c64 one.grousy one_x.grousy --fn draw --dump screen:20
 variant       program  draw bytes   calls     cycles  per call    zp  other
-one.grousy        353          36       1        678       678     3    256
-one_x.grousy      358          41       1        793       793     3    256
+one.grousy        352          36       1        678       678     3    256
+one_x.grousy      357          41       1        793       793     3    256
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  one.grousy: d $0002 ptr u8, screen $0962 [u8; 256], draw.a $0004 u8
-  one_x.grousy: d $0002 ptr u8, screen $0967 [u8; 256], draw.i $0004 u8
+  one.grousy: d $0002 ptr u8, screen $0961 [u8; 256], draw.a $0004 u8
+  one_x.grousy: d $0002 ptr u8, screen $0966 [u8; 256], draw.i $0004 u8
 Results:
   one.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
   one_x.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00

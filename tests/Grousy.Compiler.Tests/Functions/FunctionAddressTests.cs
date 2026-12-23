@@ -120,7 +120,8 @@ public class FunctionAddressTests
                 }
                 fn main() { run(0); run(1); run(1); run(0) }
                 """;
-            var r = Run.Program(main, sourcePath: Path.Combine(dir.FullName, "main.grousy"));
+            // vec holds an address, which the length of the code moves.
+            var r = Run.Program(main, sourcePath: Path.Combine(dir.FullName, "main.grousy"), comparePlain: false);
             Assert.Equal(5, r.U8("ops.out"));
             Assert.DoesNotContain("ops.unused", r.Result.Symbols.Keys);
         }

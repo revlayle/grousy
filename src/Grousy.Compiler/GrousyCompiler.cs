@@ -423,6 +423,20 @@ public static partial class GrousyCompiler
         {
             var bytes = ByteLayout(g, g.InitialBytes ?? new byte[g.Type.Size]);
             var addresses = AddressBytes(g);
+            // Four zeros or more: ldx #n / sta a-1,x / dex / bne is 7 bytes, a sta for each byte 2n (V2 fixes 1).
+            // Not where a-1 is not in zero page.
+            if (bytes.Length is >= 4 and <= 255 && addresses.Count == 0 && g.Address > 0 && bytes.All(b => b == 0))
+            {
+                if (a != 0) items.Add(new Instr(Lda, Immediate, new Imm(0)));
+                a = 0;
+                var loop = new Label($"clear_{g.QualifiedName}");
+                items.Add(new Instr(Ldx, Immediate, new Imm(bytes.Length)));
+                items.Add(new LabelDef(loop));
+                items.Add(new Instr(Sta, AbsoluteX, new VarOperand(g, -1)));
+                items.Add(new Instr(Dex));
+                items.Add(new Instr(Bne, Relative, new LabelOperand(loop)));
+                continue;
+            }
             for (int i = 0; i < bytes.Length; i++)
             {
                 if (addresses.TryGetValue(i, out var f))

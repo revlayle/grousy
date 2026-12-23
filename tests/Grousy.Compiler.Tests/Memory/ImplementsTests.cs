@@ -123,7 +123,7 @@ public class ImplementsTests
     {
         var r = Build($$"""
             {{Header}}
-            fn main() { load(1); level_api.init(5) }
+            fn main() { load(1); level_api.init(5); load(1) }
             """);
         Assert.Matches(@"20 00 60 +jsr \$6000", Listing.Text(r));
     }

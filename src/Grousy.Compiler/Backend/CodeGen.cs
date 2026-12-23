@@ -110,6 +110,7 @@ internal sealed partial class CodeGen
             bool startsProgram = f == _program.Main && !_program.IsBinary && !f.AddressTaken;
             if (_optimize && !f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) Optimizer.Run(_out, f, _instructions, startsProgram);
             if (!f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) CheckKeptAfterOptimizer(f);
+            if (_optimize && !f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) Optimizer.JumpToLastCalls(_out, jsr => Callee(jsr) is { } callee && !UsesItsReturnAddress(callee));
             FunctionItems[f] = _out.ToList();
             all.AddRange(_out);
         }

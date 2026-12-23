@@ -660,7 +660,7 @@ public sealed class WarningTests : TempFolderTest
             }
             """, new() { Platform = Targets.Nes, WarnLibrary = true, Build = TestTarget.Build("", Targets.Nes) });
         Assert.Empty(result.Warnings);
-        Assert.DoesNotMatch(@"\$[0-9A-F]{4}  F8 ", result.Listing);   // no sed instruction
+        Assert.DoesNotContain(result.Instructions, i => i.Text == "sed");
     }
 
     // ---------- The report's functions with memory reachable from two roots ----------

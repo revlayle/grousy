@@ -65,7 +65,7 @@ public class Apple2LibraryTests
         var r = GrousyCompiler.Compile("import apple2\nfn main() {\n    apple2.put('A')\n    apple2.put('B')\n}\n", new() { Platform = Targets.Apple2 });
         // COUT keeps A and Y, so nothing is saved around the calls.
         // One more is the startup's, which turns off the 80-column firmware.
-        Assert.Equal(["lda #$C1", "jsr $FDED", "lda #$C2", "jsr $FDED", "rts"], Listing.Instructions(r));
+        Assert.Equal(["lda #$C1", "jsr $FDED", "lda #$C2", "jmp $FDED"], Listing.Instructions(r));
         Assert.Contains("jsr $FDED", Listing.Instructions(r, Listing.Startup));
     }
 

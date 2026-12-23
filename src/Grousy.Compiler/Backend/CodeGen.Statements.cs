@@ -408,6 +408,14 @@ internal sealed partial class CodeGen
             return;
         }
         var value = r.Value;
+        // return f(x) with the value already where this function returns it (spec 11).
+        if (value is CallExpr { ConstValue: null, Function: { ReturnRegister: { } from } called } last && from == _ctx.Function.ReturnRegister
+            && called.ReturnType.Size == _ctx.Function.ReturnType.Size && (called.ReturnType.Kind == TypeKind.Bool) == (_ctx.Function.ReturnType.Kind == TypeKind.Bool))
+        {
+            GenCall(last);
+            ReturnJump();
+            return;
+        }
         switch (_ctx.Function.ReturnRegister)
         {
             case Register.A: GenA(value); break;

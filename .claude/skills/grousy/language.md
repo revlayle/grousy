@@ -302,7 +302,7 @@ fn main() {
 
 ```console
 $ grousy run --target c64 fill.grousy --dump '$C000:4' --dump '$C1FC:4' --dump '$C200:1'
-Main returned: 7248 cycles (7240 in main)
+Main returned: 7239 cycles (7231 in main)
 A=$AA X=$02 Y=$00 SP=$FF PC=$0811
 $C000 (4 bytes):
   $C000  AA AA AA AA
@@ -767,10 +767,10 @@ fn main() {
 
 ```console
 $ grousy run --target c64 wave.grousy --dump out
-Main returned: 101 cycles (60 in main)
+Main returned: 92 cycles (51 in main)
 A=$20 X=$00 Y=$C3 SP=$FF PC=$081B
-out $0974 [u8; 3] (3 bytes):
-  $0974  FF 50 80
+out $0973 [u8; 3] (3 bytes):
+  $0973  FF 50 80
 ```
 
 - A `const fn` runs while the program compiles; only its results go into the program. Call it from

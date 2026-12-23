@@ -447,6 +447,38 @@ internal static partial class Optimizer
         return false;
     }
 
+    /// <summary>
+    /// A call in last place is a <c>jmp</c> (V2 fixes 1, spec 11): <c>jsr f / rts</c>, also with a <c>jmp</c> to the
+    /// <c>rts</c> between them, becomes <c>jmp f</c>, whose <c>rts</c> returns to this function's caller. The <c>rts</c> goes when
+    /// nothing else reaches it. The last change to a function, since the other passes read a <c>jsr</c> as a call.
+    /// </summary>
+    /// <param name="mayJump">Whether the function a <c>jsr</c> calls may be entered with <c>jmp</c>.</param>
+    public static void JumpToLastCalls(List<AsmItem> code, Func<Instr, bool> mayJump)
+    {
+        var positions = Positions(code);
+        bool changed = false;
+        for (int k = 0; k < code.Count; k++)
+        {
+            if (code[k] is not Instr { Mnemonic: Jsr, AsmPos: null } call || !ReturnsNext(k + 1) || !mayJump(call)) continue;
+            code[k] = call with { Mnemonic = Mnemonic.Jmp };
+            changed = true;
+        }
+        if (changed) RemoveUnreachable(code);
+
+        bool ReturnsNext(int at)
+        {
+            for (int jumps = 0; at < code.Count && jumps < 8; at++)
+            {
+                if (code[at] is LabelDef or Comment or SourceLine) continue;
+                if (code[at] is not Instr { AsmPos: null } i) return false;
+                if (i.Mnemonic == Rts) return true;
+                if (Instructions.Of(i.Mnemonic).Flow != Flow.Jump || Target(i) is not { } to || !positions.TryGetValue(to, out at)) return false;
+                jumps++;
+            }
+            return false;
+        }
+    }
+
     /// <summary>True if a path from item <paramref name="from"/> reaches an <c>rts</c>.</summary>
     public static bool MayReturn(List<AsmItem> code, int from) =>
         Reaches(code, Positions(code), from, k => code[k] is Instr i && Instructions.Of(i.Mnemonic).Flow == Flow.Return, stop: -1);

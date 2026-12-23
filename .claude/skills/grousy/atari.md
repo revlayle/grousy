@@ -877,7 +877,7 @@ fn main() {
 
 ```console
 $ grousy run --target atari check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.shots
-Main returned: 16875 cycles (16846 in main)
+Main returned: 16866 cycles (16837 in main)
 A=$00 X=$5A Y=$C3 SP=$FF PC=$2014
 after_right $0083 u8 = 200 ($C8)
 after_up_left $0084 u8 = 32 ($20)

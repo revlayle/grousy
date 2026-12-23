@@ -150,7 +150,7 @@ fn main() {
 
 ```console
 $ grousy run --target nes frame.grousy --dump passes
-Main returned: 149568 cycles (89985 in main), 3 interrupts
+Main returned: 149559 cycles (89976 in main), 3 interrupts
 A=$1E X=$00 Y=$04 SP=$FF PC=$C042
 passes $0001 u16 = 1712 ($06B0)
 ```
@@ -217,7 +217,7 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_palettes.grousy --dump palettes.attributes
-Main returned: 60140 cycles (557 in main)
+Main returned: 60131 cycles (548 in main)
 A=$08 X=$3F Y=$C3 SP=$FF PC=$C042
 palettes.attributes $0200 [u8; 64] (64 bytes):
   $0200  35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
@@ -517,15 +517,15 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_objects.grousy --dump objects.used --dump 'nes.oam:16' --profile
-Main returned: 63968 cycles (4380 in main)
+Main returned: 63887 cycles (4299 in main)
 A=$00 X=$1C Y=$C3 SP=$FF PC=$C046
 objects.used $0002 u8 = 8 ($08)
 nes.oam $0200 [nes.Sprite; 64] (16 bytes):
   $0200  63 09 02 44 63 0B 02 4C 63 0D 03 84 63 0F 03 8C
 Functions (cycles include the functions they call):
-  main                            1 calls       4380 cycles
-  objects.build                   2 calls       2894 cycles
-  objects.add_object             12 calls       2260 cycles
+  main                            1 calls       4299 cycles
+  objects.build                   2 calls       2822 cycles
+  objects.add_object             12 calls       2188 cycles
   objects.add                    16 calls       1056 cycles
   nes.hide_sprites                1 calls       1033 cycles
 ...
@@ -1042,12 +1042,12 @@ fn main() {
 ```console
 $ grousy --target nes game.grousy
 Wrote build/game/game.nes
-Code and data: $C000-$C240, $FFFA-$FFFF (583 bytes)
+Code and data: $C000-$C23F, $FFFA-$FFFF (582 bytes)
 Cartridge: nrom (mapper 0), vertical mirroring, 16 KB of PRG ROM at $C000-$FFFF, 8 KB of CHR ROM; the startup code copies 4 bytes of initial values to RAM
 Variables in RAM: 260 bytes, up to $0303, from $0200, placed so that indexed reads do not cross a page: ship.score $0300
 Aligned nes.oam: $0200 (@ align(256)), 0 bytes of padding before it
 Program areas:
-  $C000-$FFF9: 577 of 16378 bytes used
+  $C000-$FFF9: 576 of 16378 bytes used
   $8000-$BFFF: 0 of 16384 bytes used
 Chr area art $0000-$1FFF: 176 of 8192 bytes used
 Zero page:

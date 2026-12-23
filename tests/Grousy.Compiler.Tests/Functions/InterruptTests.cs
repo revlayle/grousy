@@ -235,7 +235,7 @@ public class InterruptTests
             fn now() -> u16 { return ticks }
             """)], irqEvery: 300);
         Assert.True(r.Interrupts > 2);
-        Assert.Equal(r.Interrupts, r.U16("seen"));
+        Assert.InRange(r.U16("seen"), r.Interrupts - 1, r.Interrupts);   // the last one may come after the last now()
     }
 
     [Theory]

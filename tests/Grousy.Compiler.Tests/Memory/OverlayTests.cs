@@ -283,7 +283,7 @@ public class OverlayTests
         var load = Listing.Instructions(r, "c64.load");
         Assert.Contains("jsr $FFBD", load);
         Assert.Contains("jsr $FFBA", load);
-        Assert.Contains("jsr $FFD5", load);
+        Assert.Contains("jmp $FFD5", load);   // the last call
     }
 
     [Trait("Platform", "c64")]
