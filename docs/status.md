@@ -4,28 +4,8 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **The schemas' address** (roadmap; decision 2026-12-23, "the schemas' address"; spec 12.4).
-- **Branch:** `schema-address`, from `main` at `c926823b`. Every item is done; **ready for review**.
-- **Done:**
-  1. **The address** (`d1292a85`): every `$schema` in `examples/`, `validation/`, `platforms/` and `labels/`, the message E0835, the skill's `codes.md` and the tests name `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/`. No file outside `docs/` names the old one.
-  2. **`schema/labels-1.json`**: the format of guide 15.10, with the compiler's own rules for `{...}` in `line` and `files`, and `extension` required unless `files` names a file. The kinds of memory are named only in descriptions, since a platform's output decides them. The compiler is stricter nowhere the tests look, and looser in one place: question 253.
-  3. **The VS Code extension** (`efb6a245`): `jsonValidation` matches `grousy.json` to its own `schema/project-1.json`. The npm script `vscode:prepublish` copies the file from `schema/`; `vsce package` runs it, so the release job needed no new step to get it, and that job now compares the copy in the `.vsix` with `schema/`. The copy is ignored by git.
-- **Tests first, seen failing:** `SchemaAddressTests` (new) found 28 of 36 `$schema` addresses wrong: 27 on the old domain (`examples/apple2/grousy.json`, `examples/atari/grousy.json`, ...) and the guide's `labels-1.json`, which `schema/` did not have. The old address was in 36 files outside `docs/`; E0835's address and the extension's test failed too. In `LabelFormatTests`, each format is now checked by the compiler and the schema (21 formats, 9 of them new), and `labels/` against the schema: all failed with no `labels-1.json`.
-- **Checked in VS Code 1.151.0** (a separate copy, with its own settings and extension folders, driven by a small test extension that is not kept; completion inside a build, and a misspelt field `zz`):
-
-| Extension | Network | `$schema` | Completion and "Property zz is not allowed" |
-|---|---|---|---|
-| the `.vsix` | off (a dead proxy) | none | yes |
-| none | off | none | no |
-| none | on, domain trusted | the address | yes |
-| the `.vsix` | on, domain trusted | the address | yes |
-| the `.vsix` | domain not trusted | the address | no: "Location ... is untrusted" |
-
-- **Not checked:** `labels-1.json` at its address, since jsDelivr serves `main` and it is there only after the merge is pushed; the release job's new line on GitHub (its command was run here on the local `.vsix`).
-- **Tests:** 13,073 compiler tests passed (20 skipped; 13,054 at the start) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (of the compiler, only E0835's text changed).
-- **Methods over 100 lines:** none new.
-- **Next step:** `/review schema-address`, then `/merge`. Then the developer: push `main`. After that, `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json` should answer (it can take 12 hours).
-- **Open problems:** none blocking. Question 253 is new.
+- **Milestone:** **V2 fixes 1** (roadmap; decision 2026-12-23, "V2's first gaps"; spec 6.5, 6.6, 10.1, 11, 13).
+- **Branch:** `v2-fixes-1`, from `main` at `cf74a3bb`.
 
 ## Library numbers
 
