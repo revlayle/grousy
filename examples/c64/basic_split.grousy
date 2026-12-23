@@ -13,7 +13,7 @@
 import c64
 
 const SPLIT = 150
-const TOP = 20
+const TOP = 14                          // above the picture on PAL (from line 16) and below it on NTSC (to line 12)
 
 /// At the top of the screen: blue, then wait for the split. The KERNAL has nothing to do here.
 fn top() {
