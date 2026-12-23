@@ -786,6 +786,7 @@ internal sealed partial class CodeGen
                 Emit(Sta, reg == Register.X ? AbsoluteX : AbsoluteY, Indexed(ArrayOf(aix), 0, shift, index));
                 return;
             }
+            if (MovedBitsInPlace(target, value)) return;
             GenA(value);
             StoreA(target);
             return;

@@ -317,6 +317,7 @@ internal sealed partial class CodeGen
             return;
         }
 
+        if (MovedBitsIntoA(b)) return;
         var m = ArithMnemonic(b.Op);
         var right = Simple1(b.Right);
         bool commutative = b.Op != TokenKind.Minus;
@@ -674,6 +675,7 @@ internal sealed partial class CodeGen
     /// <summary><c>-x</c>, <c>~x</c> or <c>+x</c> of a 16-bit value.</summary>
     private void Unary16(UnaryExpr u, Loc d)
     {
+        if (BitwiseByBytes(u, d)) return;
         Gen16(u.Operand, d);
         if (u.Op == TokenKind.Minus)
         {
@@ -843,7 +845,7 @@ internal sealed partial class CodeGen
     /// <summary>Any other 16-bit <c>+</c>, <c>-</c>, <c>&amp;</c>, <c>|</c> or <c>^</c>: both operands in place, or the left side into the destination and the right side as the operand.</summary>
     private void Arith16(BinaryExpr b, Loc d)
     {
-        if (ZeroLowTermInto(b, d)) return;
+        if (MovedBits16(b, d) || BitwiseByBytes(b, d) || ZeroLowTermInto(b, d)) return;
         if (WidenedByteSum(b, d)) return;
         if (ByteTermSum(b, d)) return;
         if (ShiftedOperand16(b, d)) return;
