@@ -66,6 +66,7 @@ return     struct     true       using      var        volatile   while      zp
 | `indexed` | before `var` or `match` (also after `noinit`, `volatile`, `private`) |
 | `align` | right after `@` |
 | `ptr` | at the start of a type, before a type |
+| `never` | right after `->`, in place of a return type (spec 6.6) |
 | `encoding`, `default` | at the start of a top-level declaration: `encoding name`, `default encoding` |
 | `_` | the loop variable of `for`, the last arm of `match`, an array length `[T; _]`, a padding field |
 | `A`, `X`, `Y`, `AX`, `AY`, `XY`, `carry`, `zero`, `negative`, `overflow` | after `using` and `keeps` (case-sensitive). `a`, `x`, `y` in either case in assembly |
@@ -112,7 +113,7 @@ FnDecl        = "fn" Signature ( [ Keeps ] Block | "@" Expr [ Keeps ] END )   (*
               | ( "inline" | "interrupt" ) "fn" Signature [ Keeps ] Block
               | [ "inline" ] "asm" "fn" Signature [ Keeps ] AsmFnBody
 ConstFnDecl   = "const" "fn" Signature Block             (* 4.1 *)
-Signature     = IDENT "(" [ Param { "," Param } ] ")" [ "->" Type [ "using" Register ] ]
+Signature     = IDENT "(" [ Param { "," Param } ] ")" [ "->" ( "never" | Type [ "using" Register ] ) ]
 Param         = IDENT ":" Type [ "using" Register ]
               | Expr "using" Register                    (* a fixed input: 3 using X, true using carry (spec 6.6) *)
 Keeps         = "keeps" Register { "," Register }

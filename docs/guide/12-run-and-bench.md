@@ -47,11 +47,11 @@ fn main() {
 
 ```
 > grousy run --target c64 sum.grousy --dump total --dump table:4 --screen
-Main returned: 639 cycles (623 in main)
+Main returned: 630 cycles (614 in main)
 A=$02 X=$01 Y=$01 SP=$FF PC=$0817
 total $0002 u16 = 31 ($001F)
-table $08B3 [u8; 8] (4 bytes):
-  $08B3  03 01 04 01
+table $08B2 [u8; 8] (4 bytes):
+  $08B2  03 01 04 01
 Screen ($0400, 40 x 25):
   |31                                      |
   |                                        |
@@ -144,7 +144,7 @@ x $0004 u8 = 50 ($32)
 frames $0005 u8 = 50 ($32)
 ```
 
-`--irq` goes through `$FFFE`. Thus, on the C64, it gets to a handler installed with `c64.set_irq` (with the KERNAL switched off). It does not get to a handler installed through `$0314` with `c64.set_kernal_irq`, because in `grousy run` there is no KERNAL ROM to pass the interrupt on. The NES needs no `--irq`. The emulator starts a frame every 29,781 cycles, sets the vblank flag, and raises the NMI when bit 7 of `$2000` is set ([9.7](09-nes.md#97-grousy-run-on-the-nes)).
+`--irq` goes through `$FFFE`. Thus, on the C64, it gets to a handler installed with `c64.set_irq` (with the KERNAL switched off). It does not get to a handler installed through `$0314` with `c64.set_kernal_irq` or `c64.set_kernal_irq_fast`, because in `grousy run` there is no KERNAL ROM to pass the interrupt on. The NES needs no `--irq`. The emulator starts a frame every 29,781 cycles, sets the vblank flag, and raises the NMI when bit 7 of `$2000` is set ([9.7](09-nes.md#97-grousy-run-on-the-nes)).
 
 ## 12.4 Interrupts and the cycle count
 
@@ -154,24 +154,23 @@ For a run with interrupts, the first line counts them (`50 interrupts`). The cyc
 
 ```
 > grousy run --target c64 sum.grousy --profile
-Main returned: 639 cycles (623 in main)
+Main returned: 630 cycles (614 in main)
 A=$02 X=$01 Y=$01 SP=$FF PC=$0817
 Functions (cycles include the functions they call):
-  main                            1 calls        623 cycles
+  main                            1 calls        614 cycles
   text.dec16                      1 calls        400 cycles
   add_all                         1 calls        183 cycles
 ; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
 ; file         line bytes  cycles     runs run cycles  addresses                source
-  sum.grousy      6     1       6        1          6  $089A                    fn add_all() {
-  sum.grousy      7     7      8+        1         57  $0887-$0888 $0895-$0899  for i in 0..len(table) {
-  sum.grousy      8    12     19+        8        120  $0889-$0894              total += table[i] as u16
-  sum.grousy     12     1       6        1          6  $0830                    fn main() {
+  sum.grousy      6     1       6        1          6  $0899                    fn add_all() {
+  sum.grousy      7     7      8+        1         57  $0886-$0887 $0894-$0898  for i in 0..len(table) {
+  sum.grousy      8    12     19+        8        120  $0888-$0893              total += table[i] as u16
   sum.grousy     13     3       6        1          6  $081A-$081C              add_all()
-  sum.grousy     14    19      28        1         28  $081D-$082F              text.dec16($0400 as ptr u8, total)
-  text.grousy    52     4       5        1          5  $0831-$0834              var n: u8 = 0
+  sum.grousy     14    19      25        1         25  $081D-$082F              text.dec16($0400 as ptr u8, total)
+  text.grousy    52     4       5        1          5  $0830-$0833              var n: u8 = 0
   ...
                   -    13      19        1         16  $080D-$0819              (startup)
-; total 639 cycles
+; total 630 cycles
 ```
 
 The function table is sorted by cycles. In the line table, `cycles` is the cycles of the line's instructions, each counted one time. This is the same number as in the listing. `run cycles` is what they took in this run: `total += ...` ran 8 times for 120 cycles. The line of a loop's header also holds the loop's own test and step. Thus its runs count how often the program entered the loop, and its cycles include every pass. The table also lists library lines, under their own file. Read it with the listing (`.lst`) to find which lines to work on.
@@ -210,10 +209,10 @@ The exit code is 3. The emulator reports each location one time. When the locati
 > grousy bench --target c64 --decl "import mem" --decl "var buf: [u8; 200]" --code "for i in 0..200 { buf[i] = 0 }" --code "mem.fill(addr(buf), 0, 200)" --dump buf:4
 variant   program  main bytes   calls     cycles  per call    zp  other
 code 1         42          13       1       2807      2807     0    200
-code 2         89          22       1       3455      3455     0    200
+code 2         88          21       1       3446      3446     0    200
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   code 1: buf $082B [u8; 200]
-  code 2: buf $085A [u8; 200]
+  code 2: buf $0859 [u8; 200]
 Results:
   code 1: buf:4 = 00 00 00 00
   code 2: buf:4 = 00 00 00 00
@@ -237,7 +236,7 @@ The output shows `--dump` for each variant, so that you can check that the varia
 ```
 > grousy bench --target c64 sum.grousy --fn add_all --dump total
 variant   program  add_all bytes   calls     cycles  per call    zp  other
-sum.grousy      186          20       1        183       183     2      8
+sum.grousy      185          20       1        183       183     2      8
 ...
 Results:
   sum.grousy: total = 31
@@ -262,8 +261,8 @@ To compare two versions of a function in a real program, make a copy of the prog
   "ok": true,
   "returned": true,
   "stop": "main returned",
-  "cycles": 639,
-  "mainCycles": 623,
+  "cycles": 630,
+  "mainCycles": 614,
   "interrupts": 0,
   "interruptCycles": 0,
   "registers": { "a": 2, "x": 1, "y": 1, "sp": 255, "pc": 2071 },

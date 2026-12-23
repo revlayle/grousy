@@ -97,8 +97,9 @@ fn main() {
 ## 10.6 Promises the compiler trusts
 
 - **`keeps` on a routine at a fixed address** (`fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y`) tells which registers the routine does not change. The compiler cannot see the routine's code. Thus it trusts the promise, and keeps values in those registers across the call. Get the registers from the routine's documentation, because a wrong `keeps` breaks the caller. The same applies to `keeps` on an `asm fn`. On a `fn` or `inline fn`, the compiler checks `keeps` against the body, so it is not a promise there ([2.7](02-language.md#27-functions)).
+- **`-> never` on a routine at a fixed address or an `asm fn`** tells that the routine does not return. The compiler does not check it. A call is a `jmp`, which does not change the stack. Some routines pull values that the start of an interrupt pushed, such as `c64.kernal_irq_end()`. Call such a routine only from the handler itself. In a function that the handler calls, a return address is still on the stack, and the routine pulls the wrong bytes. A routine that sets the stack itself, such as `c64.warm_start()`, has no such limit. The `///` comment of each library routine tells where you can call it.
 - **A function that the program gets to only through `addr()`** has no known root. The compiler cannot see when it runs. Its frame shares memory with no other frame, and the globals that it shares with other code are volatile. You must make sure that main and a handler do not both call it (10.8).
-- **An address passed as a handler is a plain `u16`.** `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. (On the NES, the compiler checks vectors: [9.3](09-nes.md#93-interrupt-vectors).)
+- **An address passed as a handler is a plain `u16`.** `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. The exception is `c64.set_kernal_irq_fast`, whose handler is a plain `fn` that ends with a `-> never` call ([6.4](06-c64.md#64-interrupts)). (On the NES, the compiler checks vectors: [9.3](09-nes.md#93-interrupt-vectors).)
 
 ## 10.7 Decimal mode in handlers
 
@@ -116,6 +117,8 @@ interrupt fn irq() {
 ```
 
 If main was in decimal mode, the code at the `jmp` destination runs in decimal mode. If that code adds or subtracts, put `cld` in the asm block before the `jmp`. The same block must also restore the registers itself, because the compiler cannot follow the jump.
+
+A call to a `-> never` routine in an `interrupt fn` is also such a `jmp`. It does not count as a call here, and the handler does not restore the registers before it.
 
 ## 10.8 A function called from main and a handler
 
@@ -188,6 +191,13 @@ A global that main and an interrupt handler both use is automatically volatile. 
 ## 10.15 When `main` returns
 
 The program stops in an endless loop (`jmp` to itself), and interrupt handlers continue to run. The program does not return to BASIC or DOS, because it used their zero page. `atari.exit()` and `apple2.exit()` leave on purpose.
+
+On the C64, `c64.warm_start()` returns to BASIC from all places in main's code. BASIC needs its zero page, and the compiler puts variables there. Thus do one of these two things:
+
+- Save the zero page that the program uses, and restore it before the call.
+- Keep the program out of BASIC's zero page, with `"zeropage": [ "$FB..=$FE" ]` in the build's `"memory"` ([3](03-memory.md)).
+
+Handlers that stay installed continue to run.
 
 ## 10.16 Alignment leaves padding
 

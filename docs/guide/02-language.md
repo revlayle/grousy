@@ -284,6 +284,19 @@ chrout('A')                        // lda #$41 / jsr $FFD2
 
 `keeps` lists the registers that the routine does not change. The compiler trusts it ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
 
+**Routines that never return** have `-> never` in place of a return type. Examples are a return to BASIC or DOS, and the end of a ROM's interrupt code. A call is always a `jmp`:
+
+```
+fn warm_start() -> never @ $E37B
+
+if quit { warm_start() }           // jmp $E37B
+```
+
+- Nothing after the call runs. A path that ends in the call needs no `return`, and a statement after the call gets a warning.
+- `never` is only for a routine at a fixed address and for an `asm fn`. On other functions it is an error, and so is `keeps` next to it.
+- The compiler trusts `never`, and does not check the stack ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
+- The library's `c64.warm_start()`, `atari.exit()` and `apple2.exit()` are such routines.
+
 **Function addresses.** `addr(f)` is a function's address, a `u16` constant. Use it to install a handler (`c64.set_irq(addr(raster))`), or for a jump table in `data`. It works for functions whose parameters are all in registers, because a call through the address cannot set memory parameters. It does not work for an `inline fn`. The compiler cannot see calls through an address. Thus the memory of such a function overlaps no other function's memory, and you must make sure that two roots do not call it at the same time ([10.6](10-behavior.md#106-promises-the-compiler-trusts)). Write a call through a variable (`jmp (v)`) in assembly. Calls through function variables in Grousy are planned, but not scheduled.
 
 A loop with its counter in a register (`for ... using Y`) can call only functions that keep that register. A function with a body says so after its return type, and the compiler checks it. The body indexes with the other register. These are errors at the statement: a statement that needs Y (`p[i]`), a call to a function that does not keep Y, and a result in Y.
@@ -346,7 +359,7 @@ The listing's frame map shows the memory that a function has. When one `interrup
 
 A handler starts with `cld` only when it can do decimal arithmetic. That is, when its code or asm blocks have `adc` or `sbc`, or when it calls anything (`jsr`). A handler without them does not change decimal mode. This is safe, because nothing in the handler depends on the mode ([10.7](10-behavior.md#107-decimal-mode-in-handlers)).
 
-The way to install a handler depends on the machine: `c64.set_irq` ([C64](06-c64.md#64-interrupts)), `atari.set_dli` and `atari.set_vbi` ([Atari](07-atari.md#74-interrupts)), and on the NES, `data` at the vector's address ([NES](09-nes.md#93-interrupt-vectors)). The Apple II has no interrupt source of its own, and its library has no interrupt helpers yet.
+The way to install a handler depends on the machine: `c64.set_irq` and, with the KERNAL in, `c64.set_kernal_irq` and `c64.set_kernal_irq_fast` ([C64](06-c64.md#64-interrupts)), `atari.set_dli` and `atari.set_vbi` ([Atari](07-atari.md#74-interrupts)), and on the NES, `data` at the vector's address ([NES](09-nes.md#93-interrupt-vectors)). The Apple II has no interrupt source of its own, and its library has no interrupt helpers yet.
 
 ## 2.10 Inline assembly
 

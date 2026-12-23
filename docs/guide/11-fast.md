@@ -17,6 +17,8 @@ for i in 0..32 { enemies[i].x += enemies[i].y }   // 45% faster than stepping a 
 
 To copy 200 bytes, `dst[i] = src[i]` is 12% faster than `q[i] = p[i]` through pointers. Use pointers for blocks longer than 256 bytes, and for data whose address is known only at runtime.
 
+A constant pointer is as fast as an array. With `const SCREEN: ptr u8 = $0400`, `SCREEN[i] = $20` is `sta $0400,x`, with no pointer in zero page.
+
 ## 11.2 Through a pointer, index with Y and step by pages
 
 Keep the pointer fixed while Y goes through a page. Then move the pointer by 256 (`p += 256` is `inc p+1`):
@@ -102,6 +104,11 @@ The optimizer already does these things, so write the plain form:
 - Loop counters, and globals that one function uses in its loop, stay in free registers across the loop.
 - The most-used variables go in zero page. When there is space, the compiler puts arrays where their indexed range does not cross a page.
 - `return a > b` from a `-> bool` function is `lda a / clc / sbc b / rts`.
+- A call as the last statement of a function is a `jmp`, not `jsr` / `rts`. It saves 1 byte and 9 cycles.
+- `t[i]`, then `t[i + 1]`, uses `inx` or `iny` between the two accesses.
+- `x = x << 1 | y >> 7` moves a bit from `y` into `x` through the carry: `lda y / asl a / rol x`. Write it as one expression with `|`.
+- `d = ((a ^ b) & c) ^ b` with `u16`s works on one byte at a time in A, with no temporary.
+- `lo += n`, then `if lo < n { hi += 1 }`, tests the carry of the add. When `hi += m` comes next, the three statements are one 32-bit add with no branch.
 
 The `bubble.direct` form of the `bubble` benchmark (compare the elements, no locals) is not faster than the plain form. The `bubble.minus` form (`i - 1` instead of `i + 1`) is also not faster.
 
@@ -129,15 +136,9 @@ The emulator is a 6502 with plain RAM and stand-ins for a few ROM routines on ea
 
 A run does not start from a cleared machine. The emulator fills memory outside the program with bytes from a fixed seed. A, X, Y and the carry, overflow and negative flags are not zero (decimal mode is off). Thus a program that reads memory that it never wrote, or a register that it never loaded, goes wrong in `grousy run` as it would on the machine. It does not get a lucky 0. The seed is fixed, so every run repeats exactly. The text screen starts blank, and input reads as idle: no key pressed, joysticks centered, buttons up. Each machine's section lists the values. Give input with `--set`. Other I/O registers and OS variables hold the seeded bytes.
 
-## 11.12 Build a 16-bit value or a pointer from two bytes, one half at a time
+## 11.12 Build a 16-bit value or a pointer from two bytes
 
-If you shift one byte and combine it with the other, the compiler widens both bytes and uses a 16-bit temporary:
-
-```
-p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8     // 34 bytes, 53 cycles
-```
-
-Set each half of a local `u16` instead. Then each byte goes directly to its location:
+Write the value as one expression. Shift the high byte by 8, and combine it with the low byte. Each byte goes directly to its location, with no 16-bit temporary:
 
 ```
 data lo: [u8; 4] = [1, 2, 3, 4]
@@ -148,14 +149,13 @@ var col: u8
 var p: ptr u8 @ zp
 
 fn set_row() {
-    var t: u16 = 0               // no code for the 0, and no copy of t
-    t.lo = lo[y] + col
-    t.hi = hi[y] ^ page
-    p = t as ptr u8              // 18 bytes, 31 cycles
+    p = ((hi[y] ^ page) as u16 << 8 | (lo[y] + col) as u16) as ptr u8     // 18 bytes, 31 cycles
 }
 ```
 
-Both counts include the function's `rts`, with tables that do not cross a page. Use a local for `t`. A global `u16` must also be stored, so it costs 26 bytes and 43 cycles. When the addresses can be in a table of pointers, `p = rows[y] + base` (with a `u16` `base`) costs the same: 18 bytes and 31 cycles.
+You can also set the halves of a local `u16`: `t.lo = lo[y] + col`, `t.hi = hi[y] ^ page`, then `p = t as ptr u8`. This gives the same bytes and cycles. Do not use a global `u16` for `t`. The program must also store it, so it costs 26 bytes and 43 cycles.
+
+The counts include the function's `rts`, with tables that do not cross a page. When the addresses can be in a table of pointers, `p = rows[y] + base` (with a `u16` `base`) costs the same: 18 bytes and 31 cycles.
 
 ## 11.13 An index used next to `p[k]`: compare with an `inline fn` with `using X`
 
