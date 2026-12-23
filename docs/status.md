@@ -4,18 +4,28 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **The guide in the release** (roadmap; decision 2026-12-22, "the guide ships in the release").
-- **Branch:** `guide-in-release`, from `main` at `3896a205`. The coding is done; **ready for review**. The roadmap's "done when" also needs the workflow run by hand on GitHub, which only the developer can start (below).
+- **Milestone:** **The schemas' address** (roadmap; decision 2026-12-23, "the schemas' address"; spec 12.4).
+- **Branch:** `schema-address`, from `main` at `c926823b`. Every item is done; **ready for review**.
 - **Done:**
-  1. **The zip** (`.github/workflows/release.yml`, step Publish) gains `docs/guide/` and `docs/logo.svg`.
-  2. **The links** (`.github/workflows/release-links.ps1`, new, PowerShell 7, which GitHub's runners have). With `-Ref <tag or commit>` it rewrites the zip's copies of the guide and `README.md`: a relative link to a file or folder that the zip does not hold becomes `https://github.com/revlayle/grousy/blob/<ref>/<path>` (`tree` for a folder), with its `#section`. Without `-Ref` it checks: `docs/guide/README.md` is there, and every relative link names a file or folder in the zip; it prints the file and the link of each that does not and exits with 1. The step "Try the download" runs it on the unpacked zip.
-  3. **A link that the repository does not have either is not rewritten**, so the check finds it; as a GitHub address it would pass. Names are compared with their case on every machine. Links in code blocks and code spans are left alone. A `#section` is not checked, as the roadmap asks only for files and folders.
-- **Tests first, seen failing:** with the rewrite switched off, `ReleaseTests.The_zips_links_name_a_file_in_the_zip_or_a_GitHub_address` found 27 links that leave the zip, 9 in `README.md` (`docs/roadmap.md`, `examples/`, `editors/vscode/README.md`, ...) and 18 in the guide; `The_link_check_fails_on_a_broken_link` failed too. Both are skipped on a machine without `pwsh`.
-- **The job's steps tried here** (Windows, Publish and "Try the download" taken from `release.yml` and run on a copy of the repository, with `Compress-Archive` between them): the zip has the guide, its links name the commit, and the step passes. With `[broken](../spec-v9.md)` added to `02-language.md` (not committed), the step fails with "docs/guide/02-language.md: the link '../spec-v9.md' names no file or folder in the zip". Not run: Linux and macOS.
-- **Tests:** 13,054 compiler tests passed (20 skipped; 13,052 at the start) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (the compiler did not change).
+  1. **The address** (`d1292a85`): every `$schema` in `examples/`, `validation/`, `platforms/` and `labels/`, the message E0835, the skill's `codes.md` and the tests name `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/`. No file outside `docs/` names the old one.
+  2. **`schema/labels-1.json`**: the format of guide 15.10, with the compiler's own rules for `{...}` in `line` and `files`, and `extension` required unless `files` names a file. The kinds of memory are named only in descriptions, since a platform's output decides them. The compiler is stricter nowhere the tests look, and looser in one place: question 253.
+  3. **The VS Code extension** (`efb6a245`): `jsonValidation` matches `grousy.json` to its own `schema/project-1.json`. The npm script `vscode:prepublish` copies the file from `schema/`; `vsce package` runs it, so the release job needed no new step to get it, and that job now compares the copy in the `.vsix` with `schema/`. The copy is ignored by git.
+- **Tests first, seen failing:** `SchemaAddressTests` (new) found 28 of 36 `$schema` addresses wrong: 27 on the old domain (`examples/apple2/grousy.json`, `examples/atari/grousy.json`, ...) and the guide's `labels-1.json`, which `schema/` did not have. The old address was in 36 files outside `docs/`; E0835's address and the extension's test failed too. In `LabelFormatTests`, each format is now checked by the compiler and the schema (21 formats, 9 of them new), and `labels/` against the schema: all failed with no `labels-1.json`.
+- **Checked in VS Code 1.151.0** (a separate copy, with its own settings and extension folders, driven by a small test extension that is not kept; completion inside a build, and a misspelt field `zz`):
+
+| Extension | Network | `$schema` | Completion and "Property zz is not allowed" |
+|---|---|---|---|
+| the `.vsix` | off (a dead proxy) | none | yes |
+| none | off | none | no |
+| none | on, domain trusted | the address | yes |
+| the `.vsix` | on, domain trusted | the address | yes |
+| the `.vsix` | domain not trusted | the address | no: "Location ... is untrusted" |
+
+- **Not checked:** `labels-1.json` at its address, since jsDelivr serves `main` and it is there only after the merge is pushed; the release job's new line on GitHub (its command was run here on the local `.vsix`).
+- **Tests:** 13,073 compiler tests passed (20 skipped; 13,054 at the start) and 51 CPU tests. Not run: the other `GROUSY_TARGET`s, `GROUSY_REAL`, `GROUSY_PUBLISHED` and `compare-outputs.ps1` (of the compiler, only E0835's text changed).
 - **Methods over 100 lines:** none new.
-- **Next step:** `/review guide-in-release`, then `/merge`. Then the developer: push `main` and start the workflow by hand (Actions, Release, Run workflow), and check that the four machines' jobs pass and their zips hold `docs/guide/`. A failure seen only on Linux or macOS goes to a coding session on a new branch. The release notes' line about the guide is in "Known limitations", for the session that writes the next release's notes.
-- **Open problems:** none blocking.
+- **Next step:** `/review schema-address`, then `/merge`. Then the developer: push `main`. After that, `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json` should answer (it can take 12 hours).
+- **Open problems:** none blocking. Question 253 is new.
 
 ## Library numbers
 
@@ -78,7 +88,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 
 ## Known limitations and technical debt
 
-- **For the next release's notes** (roadmap "The guide in the release"; there is no file for them yet, since its name is the next version's): "The download has the guide, in `docs/guide/`. Start with `docs/guide/README.md`." The notes' "Read more" links to the guide on GitHub can stay.
+- A label format whose `replace` has an empty name (`{ "": "_" }`) is accepted when read, and writing the labels then stops with a .NET exception (`string.Replace` takes no empty text; found by reading `LabelFormat.Render`, there before `schema-address`). It should be an error in the format's file.
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
 - **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
@@ -181,6 +191,8 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - Sound is not checked by any session, since the emulator checks run without it: the sound effects of smashy smashy and Galaxy Stars are for the developer to listen to.
 
 ## Questions for the spec session
+
+**Question 253** (from "The schemas' address"; not blocking). Guide 15.12 says that a format version the compiler does not know is an error that names both versions, and lists `labels-1.json` among the formats. For a label format the compiler checks only that `$schema` is a string: `labels-2.json`, or any other text, is read as version 1. The schema has the pattern (`labels-1\.json$`), as the other two do, so an editor shows the mistake and the compiler does not. Should the compiler give an error, as E0835 does for `platform.json`? *Provisional:* the compiler is unchanged, since the milestone does not ask for a new error. Recommended: add it, a few lines and one code.
 
 Question 251 was settled on 2026-12-22 (decisions.md): as built, and so was `Platform.MachineName`; the test (c) asks for is in this milestone. It is removed here.
 
