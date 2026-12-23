@@ -154,7 +154,7 @@ public sealed partial class LabelFormat
                 {
                     switch (field)
                     {
-                        case "$schema": Text(field, value); break;
+                        case "$schema": CheckSchema(value); break;
                         case "extension": extension = Text(field, value); break;
                         case "header": header = [.. Items(field, value).Select(v => Text("header", v))]; break;
                         case "line": line = Template("line", value, ["name", "addr", "offset", "place", "bank"]); break;
@@ -173,6 +173,21 @@ public sealed partial class LabelFormat
             errors.Add(new CompileError(root.Pos, "A label format gives its 'line', and its 'extension' or its 'files'.", "Add \"extension\": \".lbl\" and \"line\": \"{addr:X4} {name}\"", "E0850"));
         errors.ThrowIfAny();
         return new LabelFormat { Name = Path.GetFileNameWithoutExtension(path), Extension = extension ?? "", Header = header, Line = line!, Places = places, Replace = replace, Files = files };
+    }
+
+    /// <summary>The format's version, which <c>$schema</c>'s address ends in (<c>labels-1.json</c>, guide 15.12).</summary>
+    private const int Version = 1;
+
+    [GeneratedRegex(@"labels-(\d+)\.json\z")]
+    private static partial Regex SchemaVersion();
+
+    /// <summary>A version this compiler does not know is an error, as in a <c>platform.json</c> (question 253).</summary>
+    private static void CheckSchema(JsonValue value)
+    {
+        var match = SchemaVersion().Match(Text("$schema", value));
+        if (!match.Success || match.Groups[1].Value != Version.ToString(CultureInfo.InvariantCulture))
+            throw new CompileError(value.Pos, $"'$schema' names {(match.Success ? $"version {match.Groups[1].Value} of the label format" : "no version of the label format")}, and this compiler reads version {Version}.",
+                $"Write \"https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-{Version}.json\"", "E0962");
     }
 
     /// <summary>A template: text whose fields in braces are among <paramref name="fields"/>.</summary>

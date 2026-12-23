@@ -957,6 +957,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0959 | check | '-> never' is for a routine at a fixed address or an asm fn, and '{}' is neither. Remove '-> never' |
 | E0960 | check | '{}' is copied into its callers, so there is nothing to jump to: an inline asm fn cannot be '-> never'. Remove 'inline' or '-> never' |
 | E0961 | check | '{}' never returns, so no caller uses a register it keeps. Remove 'keeps' |
+| E0962 | project | '$schema' names {}, and this compiler reads version {}. Write "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-{}.json" |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
