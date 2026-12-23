@@ -1392,3 +1392,13 @@ Decision 2026-12-22, "the guide ships in the release". A coding session's: `.git
 - **The release notes** of the next release say that the guide is in the download.
 
 Done when: the workflow run by hand makes the four machines' zips with the guide, the link check passes on each, and it fails when a link is broken on purpose (tried once, not committed).
+
+### The schemas' address (small, before Cartridges 1; independent of V2)
+
+Decision 2026-12-23, "the schemas' address". Spec 12.4. The files name `https://grousy.dev/schema/`, a domain that does not exist, so VS Code gives no completion or checks for them.
+
+- **The address:** every `$schema` in `examples/`, `validation/`, `platforms/` and `labels/`, the compiler's message E0835 (and the skill's `codes.md`), and the tests name `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/<name>-<version>.json`. The spec and the guide already do. Release notes and reviews stay as written.
+- **`schema/labels-1.json`:** the label formats name it and it was never written. It states the format of guide 15.10, as the other two schemas do for theirs, and a test checks every file in `labels/` against it.
+- **The VS Code extension carries `project-1.json`** and matches it to `grousy.json` (`jsonValidation`), copied from `schema/` when the extension is built, so there is one source. VS Code uses it only for a file without `$schema`, which always comes first. `platform.json` is not matched: other tools use that name.
+
+Done when: no file outside `docs/` names `grousy.dev/schema` (the spec and the guide are done); a test fails when a `$schema` address in the repository names a file that `schema/` does not have; and in VS Code a `grousy.json` without `$schema` gets completion with the network off, and one with the address gets it after the domain is trusted.

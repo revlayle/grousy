@@ -44,16 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### The schemas' address (small, before Cartridges 1; independent of V2)
-
-Decision 2026-12-23, "the schemas' address". Spec 12.4. The files name `https://grousy.dev/schema/`, a domain that does not exist, so VS Code gives no completion or checks for them.
-
-- **The address:** every `$schema` in `examples/`, `validation/`, `platforms/` and `labels/`, the compiler's message E0835 (and the skill's `codes.md`), and the tests name `https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/<name>-<version>.json`. The spec and the guide already do. Release notes and reviews stay as written.
-- **`schema/labels-1.json`:** the label formats name it and it was never written. It states the format of guide 15.10, as the other two schemas do for theirs, and a test checks every file in `labels/` against it.
-- **The VS Code extension carries `project-1.json`** and matches it to `grousy.json` (`jsonValidation`), copied from `schema/` when the extension is built, so there is one source. VS Code uses it only for a file without `$schema`, which always comes first. `platform.json` is not matched: other tools use that name.
-
-Done when: no file outside `docs/` names `grousy.dev/schema` (the spec and the guide are done); a test fails when a `$schema` address in the repository names a file that `schema/` does not have; and in VS Code a `grousy.json` without `$schema` gets completion with the network off, and one with the address gets it after the domain is trusted.
-
 ### V2: Programs from the wild (after the guide proofreading, before Cartridges 1)
 
 Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs written for it; V2 checks it against assembly that people wrote for their own reasons. Small assembly programs found "in the wild", with their source, are written again in Grousy, and each Grousy version must give the original's result. V1's rules for others' code hold (the license check, the developer's approval, a port in natural Grousy written from the `grousy` skill in a session that does not change the compiler, a known result, a `gaps.md`), with these additions:
