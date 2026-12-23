@@ -48,7 +48,8 @@ Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that 
 
 Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs written for it; V2 checks it against assembly that people wrote for their own reasons. Small assembly programs found "in the wild", with their source, are written again in Grousy, and each Grousy version must give the original's result. V1's rules for others' code hold (the license check, the developer's approval, a port in natural Grousy written from the `grousy` skill in a session that does not change the compiler, a known result, a `gaps.md`), with these additions:
 
-- **Step 1, a candidate list** (a search session, before any port): 2 or 3 programs for each of the C64, the Atari, the Apple II and the NES, in `validation/wild/candidates.md`. For each: the URL, the author, the date, the license, the size, what the program does, and how its known result is taken. The developer approves the list; only approved programs are ported.
+- **Private first** (decision 2026-12-22, "V2 is done in a private repository first"): the candidate list, the originals, the ports and the numbers are in `../grousy-wild`, a separate repository that is not published. Where this entry says "the repository" or "the suite", it means that one and its own runner. Only compiler fixes come here, each with a test that holds nothing from the programs. The developer decides later what is published.
+- **Step 1, a candidate list** (a search session, before any port): 2 or 3 programs for each of the C64, the Atari, the Apple II and the NES, in `../grousy-wild/candidates.md` (done 2026-12-22). For each: the URL, the author, the date, the license, the size, what the program does, and how its known result is taken. All twelve may be ported privately; each needs the developer's approval before it is published.
 - **Small:** an effect, a utility or a small game, with at most about 2 KB of code.
 - **Written by people:** a named author and source dated before 2022.
 - **Licenses:** public domain, CC0, CC BY, or a permissive software license (MIT, BSD, zlib, Unlicense). Not ShareAlike or GPL (the Grousy version would have to take that license), not NonCommercial, and not code with no license stated. The original's source is in the repository only where its license allows it; the `README` names the source, the author and the license.
@@ -57,9 +58,9 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 - **Differences are sorted:** where Grousy is more than 5% larger or slower than the original (V1's threshold, question 181), the difference is classified as in M17 (optimizer, how the Grousy is written, language, assembly only) in the program's `gaps.md`, and a spec session sorts the gaps as for V1.
 - **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one.
 
-Layout: `validation/<platform>/<program>/`, as V1.
+Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published later goes in `validation/<platform>/<program>/`, as V1.
 
-Done when: every approved program has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed; and the README's and the guide's figure against assembly comes from these programs, or names both sets (the spec session updates the text).
+Done when (privately): every program on the list has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed. Then the developer decides what is published; if numbers are, the README's and the guide's figure against assembly comes from these programs, or names both sets (the spec session updates the text).
 
 ### Cartridges 1: standard C64 and Atari cartridges (after V2)
 

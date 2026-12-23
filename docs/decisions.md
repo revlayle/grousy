@@ -2177,3 +2177,12 @@ The developer's request. Roadmap "The guide in the release" (new). No change to 
 - **Every release zip carries the guide, as Markdown, in `docs/guide/`**, with the logo in `docs/logo.svg`. Reason: the user has the guide of the compiler version they run, also offline; it is about 310 KB before compression. The folder is the repository's, not `guide/` at the zip's top, so the `README.md` that already ships finds the guide and the logo with its links unchanged.
 - **A link to a file that the zip does not hold at that path becomes a GitHub address at the release's tag**, in the guide and in `README.md`, when the zip is made: the spec, the examples, the skills (in the zip at `skills/`, not `.claude/skills/`) and the others. The repository's files stay as they are, and the release job fails on a relative link that names no file in the zip. Reason: about 19 of the guide's links leave its folder, and `README.md`'s links to `docs/` and `examples/` are broken in the zips already published.
 - **Rejected:** shipping the link targets too (the spec, `examples/`, the repository's folder layout), which works fully offline but makes the zip larger and harder to find one's way in; HTML or PDF, which needs a converter in the release job, until someone asks for it.
+
+## 2026-12-22: V2 is done in a private repository first
+
+Changes "programs from the wild" (2026-12-17). The developer's idea; the spec session's recommendation for the details, accepted by the developer.
+
+- **V2's candidate list, originals, ports and numbers are in `../grousy-wild`**, a separate repository that is not published. Reason: the developer wants to see how Grousy does on other people's programs without risking a license mistake or offending an author, and this repository is public, so a push of any branch publishes it.
+- **All twelve programs on the list may be ported there.** The developer's approval, program by program, is now for publishing. Reason: some hold code whose license is not clear, which matters most when a copy is distributed.
+- **Only compiler fixes come back here**, each with its own small test that holds nothing from the programs. The numbers stay private until the developer decides to publish them.
+- **The branch `v2-candidates` is not merged.** Its list moved to the private repository.
