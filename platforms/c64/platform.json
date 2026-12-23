@@ -1,7 +1,7 @@
 // The Commodore 64 (spec 12.2): a .prg loaded at $0801 that starts with the BASIC line "10 SYS 2061".
 // The program uses BASIC's zero page ($02-$8F), so it does not return to BASIC, and $FB-$FE.
 {
-  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "c64",
   "version": "1.0.0",
   "title": "C64",

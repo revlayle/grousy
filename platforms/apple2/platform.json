@@ -2,7 +2,7 @@
 // variables up to $BEFF, below ProDOS's global page. The zero page leaves the monitor's, the disk
 // drivers' and the MLI's bytes ($20-$4F) alone.
 {
-  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "apple2",
   "version": "1.0.0",
   "title": "Apple II",

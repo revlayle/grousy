@@ -182,7 +182,7 @@ internal static partial class PlatformFile
             var match = SchemaVersion().Match(address);
             if (!match.Success || match.Groups[1].Value != Version.ToString(CultureInfo.InvariantCulture))
                 throw new CompileError(value.Pos, $"'$schema' names {(match.Success ? $"version {match.Groups[1].Value} of the platform format" : "no version of the platform format")}, and this compiler reads version {Version}.",
-                    $"Write \"https://grousy.dev/schema/platform-{Version}.json\"", "E0835");
+                    $"Write \"https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-{Version}.json\"", "E0835");
         }
 
         private string Name(JsonValue value)

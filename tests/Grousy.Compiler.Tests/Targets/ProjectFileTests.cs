@@ -47,7 +47,7 @@ public sealed class ProjectFileTests : TempFolderTest
         var project = Read("""
             {
               // The project's comment.
-              "$schema": "https://grousy.dev/schema/project-1.json",
+              "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
               "description": "A test program",
               "default": "atari",
               "warnings": "off",
@@ -150,7 +150,7 @@ public sealed class ProjectFileTests : TempFolderTest
 
     [Fact]
     public void A_schema_of_another_version_is_an_error_that_names_both() =>
-        Error("""{ "$schema": "https://grousy.dev/schema/project-2.json", "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", 1, 14,
+        Error("""{ "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-2.json", "builds": { "a": { "target": "c64", "main": "main.grousy" } } }""", 1, 14,
             "The project file is version 2 of the format, and this compiler reads version 1. Use a compiler that reads version 2, or write the file in version 1");
 
     [Fact]

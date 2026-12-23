@@ -1,5 +1,5 @@
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "A game and its levels, built separately (spec 12.3)",
   "target": "c64",
   "builds": {

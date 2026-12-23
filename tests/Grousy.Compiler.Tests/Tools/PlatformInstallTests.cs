@@ -22,7 +22,7 @@ public sealed class PlatformInstallTests : TempFolderTest
         var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, folder));
         File.WriteAllText(Path.Combine(dir.FullName, "platform.json"), $$"""
             {
-              "$schema": "https://grousy.dev/schema/platform-1.json",
+              "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
               "name": "{{name}}", "version": "{{version}}", "title": "VIC-20", "description": "Commodore VIC-20, unexpanded",
               "cpu": "nmos6502", "load": "$1001",
               "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ], "volatile": [ "$9000..=$9FFF" ] },

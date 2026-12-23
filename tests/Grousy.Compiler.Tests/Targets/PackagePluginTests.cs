@@ -20,7 +20,7 @@ public sealed class PackagePluginTests : TempFolderTest
         var dir = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20"));
         File.WriteAllText(Path.Combine(dir.FullName, PlatformFile.FileName), $$"""
             {
-              "$schema": "https://grousy.dev/schema/platform-1.json",
+              "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
               "name": "vic20", "title": "VIC-20", "description": "Commodore VIC-20", "cpu": "nmos6502", "load": "$1001",
               "memory": { "program": [ "$1001..=$1DFF" ], "zeropage": [ "$02..=$8F" ], "rom": [ "$E000..=$FFFF" ] },
               "file": { "writer": "{{writer}}", "extension": ".prg" }, "labels": "vice"{{run}}{{(dll ? ", \"plugin\": \"Grousy.TestPlugin.dll\"" : plugin)}}

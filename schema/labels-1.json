@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "labels-1.json",
+  "title": "Grousy label format (labels/<name>.json), version 1",
+  "description": "How the compiler writes a program's labels for an emulator's debugger (guide 15.10). The format's name is its file's name without \".json\". The compiler never fetches this file. Comments (// and /* */) are allowed in the file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["line"],
+  "properties": {
+    "$schema": { "type": "string", "pattern": "labels-1\\.json$", "description": "The address of this schema; its name ends in the format's version." },
+    "extension": { "type": "string", "description": "The label file's extension; the file has the program file's name with it. Required, unless the format gives 'files'.", "examples": [".vs", ".lbl", ".sym", ".mlb"] },
+    "header": { "type": "array", "items": { "type": "string" }, "description": "Lines before the labels." },
+    "line": {
+      "type": "string",
+      "pattern": "^(?:[^{]|\\{(?:name|addr|offset|place|bank)(?::[xX][1-8]?)?\\})*(?:\\{[^}]*)?$",
+      "description": "One label's line. {name} is the label, {addr} its address, {bank} its bank, {offset} its offset in its kind of memory, and {place} the prefix that 'places' gives that memory. A number is decimal, or hex: {addr:X4} (four digits, upper case), {addr:x4} (lower case), {bank:X} (as many digits as it needs).",
+      "examples": ["{addr:X4} {name}", "al C:{addr:x4} .{name}", "{place}:{offset:X4}:{name}"]
+    },
+    "places": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "For an emulator that names a byte by its place in the image: from a kind of memory (ram, prg, chr, work) to the prefix {place} writes. A label in a kind not listed is left out.",
+      "examples": [{ "ram": "NesInternalRam", "prg": "NesPrgRom" }]
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^(?:[^{]|\\{(?:image|bank)(?::[xX][1-8]?)?\\})*(?:\\{[^}]*)?$" },
+      "description": "For an emulator that reads a file for each kind of memory or each bank: from a kind of memory (ram, prg, chr, work) to a file name, with {image} (the program file's name) and {bank}. A label in a kind not listed is left out. Replaces 'extension'.",
+      "examples": [{ "ram": "{image}.ram.nl", "prg": "{image}.{bank:X}.nl" }]
+    },
+    "replace": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Characters the emulator's names cannot hold, each with what is written in its place.",
+      "examples": [{ ".": "_" }]
+    }
+  },
+  "allOf": [
+    {
+      "description": "Without an 'extension', 'files' names the files.",
+      "if": { "not": { "required": ["extension"] } },
+      "then": { "required": ["files"], "properties": { "files": { "minProperties": 1 } } }
+    }
+  ]
+}

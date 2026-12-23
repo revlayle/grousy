@@ -1,5 +1,5 @@
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "The C64 examples",
   "target": "c64",
   "builds": {

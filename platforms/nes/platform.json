@@ -4,7 +4,7 @@
 // and controller registers are volatile. No default encoding: text is tile numbers, which each game
 // chooses.
 {
-  "$schema": "https://grousy.dev/schema/platform-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "nes",
   "version": "1.0.0",
   "title": "NES",

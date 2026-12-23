@@ -1,5 +1,5 @@
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "Rainbow: display-list interrupts, player-missile graphics and POKEY on the Atari",
   "builds": {
     "atari": { "target": "atari", "main": "src/main.grousy" }

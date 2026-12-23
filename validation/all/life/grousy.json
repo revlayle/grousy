@@ -1,5 +1,5 @@
 {
-  "$schema": "https://grousy.dev/schema/project-1.json",
+  "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/project-1.json",
   "description": "Life, for the C64, Atari, Apple II and NES",
   "default": "c64",
   "main": "src/main.grousy",
