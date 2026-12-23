@@ -953,6 +953,10 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0955 | check | The processor would run into these bytes: {}. Move them after a jmp, rts or rti, or after the jsr whose routine reads them |
 | E0956 | check | '{}' is a label of bytes, which are not instructions. Use a label with an instruction after it |
 | E0957 | layout | jmp ({}) at ${} reads its high byte from ${} on the 6502, since the address ends in $FF. Move the label, or use a 'var' for the vector |
+| E0958 | syntax | A function that never returns has no value to pass in a register. Remove 'using' and the register |
+| E0959 | check | '-> never' is for a routine at a fixed address or an asm fn, and '{}' is neither. Remove '-> never' |
+| E0960 | check | '{}' is copied into its callers, so there is nothing to jump to: an inline asm fn cannot be '-> never'. Remove 'inline' or '-> never' |
+| E0961 | check | '{}' never returns, so no caller uses a register it keeps. Remove 'keeps' |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

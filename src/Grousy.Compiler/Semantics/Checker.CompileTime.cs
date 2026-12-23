@@ -34,6 +34,7 @@ internal sealed partial class Checker : ICompileTimeHost
                 throw new CompileError(p, $"Parameter '{p.Name}' is declared twice.", "Rename one of them", "E0209");
             fn.Parameters.Add((p.Name, ConstFnType(p.Type)));
         }
+        if (decl.Never is { } never) throw NeverNotAllowed(decl.Name, never);
         if (decl.ReturnUsing is not null)
             throw new CompileError(decl.ReturnType!, "A const fn runs at compile time, so its value is in no register.", $"Remove 'using {decl.ReturnUsing}'", "E0210");
         if (decl.ReturnType is not null) fn.ReturnType = ConstFnType(decl.ReturnType);

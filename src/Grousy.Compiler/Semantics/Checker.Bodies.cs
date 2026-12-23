@@ -448,16 +448,16 @@ internal sealed partial class Checker
         return v;
     }
 
-    /// <summary>True if the code calls a function that may change <paramref name="reg"/>: any function except a routine that keeps it.</summary>
+    /// <summary>True if the code calls a function that may change <paramref name="reg"/>: any function except one that keeps it or never returns.</summary>
     private bool ContainsCall(Node node, Register reg) =>
         // Not inside assembly (its jsr is checked with the block) or a local const (computed at compile time).
         node.Descendants(enter: n => n is not (AsmStmt or ConstDecl)).Any(n => n is CallExpr c
             // A name that is not declared is not counted: checking the body reports it (review code-quality-semantics 11).
-            && !BuiltinNames.Contains(c.Name) && Lookup(c.Name) is { } called && !(called is FunctionSymbol f && f.Keeps.Contains(reg)));
+            && !BuiltinNames.Contains(c.Name) && Lookup(c.Name) is { } called && !(called is FunctionSymbol f && (f.NeverReturns || f.Keeps.Contains(reg))));
 
     /// <summary>
     /// The statement that keeps <paramref name="s"/> from finishing, or null if it may finish (spec 13): a
-    /// <c>return</c>, <c>break</c> or <c>continue</c>; a <c>while</c> whose condition is true, with no
+    /// <c>return</c>, <c>break</c> or <c>continue</c>; a call of a routine that never returns (6.6); a <c>while</c> whose condition is true, with no
     /// <c>break</c> of its own; an <c>if</c> with <c>else</c>, or a <c>match</c> with <c>_</c>, none of whose
     /// branches finishes (the <c>if</c> or <c>match</c> itself); in a block, the first statement that never
     /// finishes. A syntax error, already reported, counts as never finishing. The one rule for the missing
@@ -468,6 +468,7 @@ internal sealed partial class Checker
     internal static Stmt? NeverFinishes(Stmt s, bool constantConditions) => s switch
     {
         ReturnStmt or BreakStmt or ContinueStmt or ErrorStmt => s,
+        ExprStmt { Expr: CallExpr { Function.NeverReturns: true } } => s,
         BlockStmt b => b.Statements.Select(x => NeverFinishes(x, constantConditions)).FirstOrDefault(x => x is not null),
         WhileStmt w when (constantConditions ? w.Condition.ConstValue == 1 : w.Condition is BoolExpr { Value: true }) && !Breaks(w.Body) => s,
         IfStmt { Else: not null } i when NeverFinishes(i.Then, constantConditions) is not null && NeverFinishes(i.Else, constantConditions) is not null => s,

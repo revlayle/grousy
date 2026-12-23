@@ -400,9 +400,17 @@ internal sealed partial class Checker
     {
         if (BuiltinNames.Contains(decl.Name))
             throw new CompileError(decl, $"'{decl.Name}' is a built-in function;", "Choose another name", "E0328");
-        var fn = new FunctionSymbol(_module.Qualify(decl.Name), decl.Pos) { Declaration = decl, IsInterrupt = decl.IsInterrupt, IsInline = decl.IsInline };
+        var fn = new FunctionSymbol(_module.Qualify(decl.Name), decl.Pos) { Declaration = decl, IsInterrupt = decl.IsInterrupt, IsInline = decl.IsInline, NeverReturns = decl.Never is not null };
         decl.Symbol = fn;
         fn.Module = _module;
+        if (decl.Never is { } never)
+        {
+            if (decl.IsAsm && decl.IsInline)
+                throw new CompileError(never, $"'{decl.Name}' is copied into its callers, so there is nothing to jump to: an inline asm fn cannot be '-> never'.", "Remove 'inline' or '-> never'", "E0960");
+            if (!decl.IsAsm && decl.Address is null) throw NeverNotAllowed(decl.Name, never);
+            if (decl.Keeps.Count > 0)
+                throw new CompileError(decl.Keeps[0].Pos, $"'{decl.Name}' never returns, so no caller uses a register it keeps.", "Remove 'keeps'", "E0961");
+        }
 
         var usedRegisters = new HashSet<char>();
         foreach (var p in decl.Parameters)
@@ -465,6 +473,10 @@ internal sealed partial class Checker
 
         Declare(fn, decl.Name);
     }
+
+    /// <summary><c>-> never</c> on a function that is neither a routine at a fixed address nor an <c>asm fn</c> (spec 6.6).</summary>
+    private static CompileError NeverNotAllowed(string name, SourcePos pos) =>
+        new(pos, $"'-> never' is for a routine at a fixed address or an asm fn, and '{name}' is neither.", "Remove '-> never'", "E0959");
 
     /// <summary>A constant passed on every call of a routine at a fixed address: <c>true using carry</c>, <c>3 using X</c>.</summary>
     private void DeclareFixedInput(FunctionSymbol fn, ParamSyntax p, HashSet<char> usedRegisters)

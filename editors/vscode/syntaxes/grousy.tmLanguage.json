@@ -80,6 +80,7 @@
         { "name": "keyword.control.grousy", "match": "\\b(if|else|while|for|in|step|break|continue|return|match|assert|emit)\\b" },
         { "name": "storage.type.grousy", "match": "\\b(const|var|data|fn|struct|import|export|module|implements|memory|cartridge)\\b" },
         { "name": "storage.modifier.grousy", "match": "\\b(private|inline|interrupt|asm|linear|indexed|noinit|volatile|keeps|using|align)\\b" },
+        { "name": "support.type.primitive.grousy", "match": "(?<=->\\s*)(never)\\b" },
         { "name": "support.type.primitive.grousy", "match": "\\b(u8|i8|u16|i16|bool|ptr|int|real)\\b" },
         { "name": "constant.language.grousy", "match": "\\b(true|false|zp)\\b" },
         { "name": "keyword.operator.word.grousy", "match": "\\b(as)\\b" },

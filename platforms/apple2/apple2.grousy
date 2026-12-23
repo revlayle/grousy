@@ -56,8 +56,8 @@ private data CLOSE_ALL: [u8; 2] = [1, 0]                       // reference numb
 private data QUIT_STANDARD: [u8; 7] = [4, 0, 0, 0, 0, 0, 0]
 
 /// Quit to ProDOS, which starts its program selector: close every file, make reset no longer come
-/// back to the program (the power-up byte, $03F4), and make the MLI's QUIT call.
-asm fn exit() {
+/// back to the program (the power-up byte, $03F4), and make the MLI's QUIT call. From anywhere in main's code.
+asm fn exit() -> never {
     jsr $BF00
     .byte MLI_CLOSE
     .word CLOSE_ALL

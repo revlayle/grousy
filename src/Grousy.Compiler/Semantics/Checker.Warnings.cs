@@ -287,6 +287,7 @@ internal sealed partial class Checker
 
     /// <summary>
     /// Statements after one that never finishes (spec 13): <c>return</c>, <c>break</c>, <c>continue</c>,
+    /// a call of a routine that never returns,
     /// a <c>while true</c> with no <c>break</c> of its own, an <c>if</c> with <c>else</c> or a <c>match</c>
     /// with <c>_</c> none of whose branches finishes. Conditions are not evaluated. One warning per block.
     /// </summary>
@@ -352,6 +353,7 @@ internal sealed partial class Checker
             ReturnStmt => $"the 'return' on line {end.Pos.Line} ends the function",
             BreakStmt => $"the 'break' on line {end.Pos.Line} leaves the loop",
             ContinueStmt => $"the 'continue' on line {end.Pos.Line} goes on with the next pass of the loop",
+            ExprStmt { Expr: CallExpr call } => $"'{call.Name}', called on line {end.Pos.Line}, never returns",
             WhileStmt => $"the 'while true' loop on line {end.Pos.Line} has no 'break', so it never ends",
             IfStmt => $"no branch of the 'if' on line {end.Pos.Line} finishes",
             MatchStmt => $"no arm of the 'match' on line {end.Pos.Line} finishes",

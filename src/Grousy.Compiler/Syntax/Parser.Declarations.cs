@@ -620,10 +620,21 @@ internal sealed partial class Parser
 
         TypeSyntax? returnType = null;
         Register? returnUsing = null;
+        SourcePos? never = null;
         if (Accept(TokenKind.Arrow))
         {
-            returnType = ParseType();
-            if (Accept(TokenKind.Using)) returnUsing = ParseRegister();
+            // 'never' is a word only here (spec 6.6); no type can have that name here, since functions return no structs.
+            if (AtWord(Word.Never))
+            {
+                never = Advance().Pos;
+                if (At(TokenKind.Using))
+                    throw new CompileError(Current, "A function that never returns has no value to pass in a register.", "Remove 'using' and the register", "E0958");
+            }
+            else
+            {
+                returnType = ParseType();
+                if (Accept(TokenKind.Using)) returnUsing = ParseRegister();
+            }
         }
         // keeps on a function with a body (spec 6.1): after the return type, before the body.
         var bodyKeeps = ParseKeeps();
@@ -645,12 +656,13 @@ internal sealed partial class Parser
             {
                 Address = address,
                 Keeps = keeps,
+                Never = never,
                 NameToken = name,
             };
         }
 
         var body = isAsm ? new BlockStmt(Current.Pos, [ParseAsmBody(isFn: true)]) : ParseBlock();
-        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, NameToken = name };
+        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, Never = never, NameToken = name };
     }
 
     /// <summary><c>keeps A, X, Y</c>, or nothing.</summary>

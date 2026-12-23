@@ -285,8 +285,8 @@ fn wait_frame() {
     while rtclok[2] == t { }
 }
 
-/// Return to DOS (jmp (DOSVEC)). Without a DOS the OS opens its self-test or memo pad.
-asm fn exit() {
+/// Return to DOS (jmp (DOSVEC)), from anywhere in main's code. Without a DOS the OS opens its self-test or memo pad.
+asm fn exit() -> never {
     jmp (dosvec)
 }
 

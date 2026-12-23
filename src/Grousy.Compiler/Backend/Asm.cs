@@ -9,6 +9,8 @@ internal sealed class Label(string name)
 {
     public string Name { get; } = name;
     public int Address { get; set; } = -1;
+    /// <summary>A function's own label, not one inside its code.</summary>
+    public bool IsFunction { get; init; }
     public override string ToString() => Name;
 }
 

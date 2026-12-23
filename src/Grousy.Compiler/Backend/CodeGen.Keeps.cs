@@ -35,6 +35,12 @@ internal sealed partial class CodeGen
     }
 
     /// <summary>
+    /// The code of calls that never return (spec 6.6), arguments included, by reference: no register has to
+    /// be kept for what comes after them.
+    /// </summary>
+    private readonly HashSet<AsmItem> _endsHere = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
     /// The code of <paramref name="stmt"/>, emitted from <paramref name="from"/>, must not change a
     /// register a function being generated keeps, nor call a function that may change it.
     /// </summary>
@@ -42,7 +48,7 @@ internal sealed partial class CodeGen
     {
         for (int i = from; i < _out.Count; i++)
         {
-            if (_out[i] is not Instr ins) continue;
+            if (_out[i] is not Instr ins || _endsHere.Contains(ins)) continue;
             foreach (var (f, reg, _) in _keeping)
             {
                 if (ins.Mnemonic == Jsr)

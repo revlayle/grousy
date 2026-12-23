@@ -292,6 +292,11 @@ internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, 
     public GrousyType ReturnType { get; set; } = GrousyType.Void;
     /// <summary>Where the return value is passed.</summary>
     public Register? ReturnRegister { get; set; }
+    /// <summary>
+    /// Declared <c>-> never</c> (spec 6.6): it does not come back to its caller, so a call is a <c>jmp</c> and
+    /// nothing after it runs. Its <see cref="ReturnType"/> is void.
+    /// </summary>
+    public bool NeverReturns { get; init; }
     /// <summary>All variables in this function's frame: parameters, locals and temporaries.</summary>
     public List<VariableSymbol> FrameVariables { get; } = [];
     public HashSet<FunctionSymbol> Callees { get; } = [];

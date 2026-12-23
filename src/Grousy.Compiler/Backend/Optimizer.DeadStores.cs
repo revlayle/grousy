@@ -319,7 +319,9 @@ internal static partial class Optimizer
             if (code[k] is not Instr { Mode: Relative } b || FromAsm(b) || !Instructions.IsBranch(b.Mnemonic) || Target(b) is not { } over) continue;
             int j = k + 1;
             while (j < code.Count && code[j] is Comment or SourceLine) j++;
-            if (j >= code.Count || code[j] is not Instr { Mnemonic: Mnemonic.Jmp, Mode: Absolute } jump || FromAsm(jump) || Target(jump) is not { } to)
+            if (j >= code.Count || code[j] is not Instr { Mnemonic: Mnemonic.Jmp, Mode: Absolute } jump || FromAsm(jump) || Target(jump) is not { } to
+                // A call of a routine that never returns stays a jmp (spec 6.6).
+                || to.IsFunction)
                 continue;
             int n = j + 1;
             while (n < code.Count && code[n] is Comment or SourceLine or LabelDef && !(code[n] is LabelDef d && d.Label == over)) n++;
@@ -444,6 +446,10 @@ internal static partial class Optimizer
         }
         return false;
     }
+
+    /// <summary>True if a path from item <paramref name="from"/> reaches an <c>rts</c>.</summary>
+    public static bool MayReturn(List<AsmItem> code, int from) =>
+        Reaches(code, Positions(code), from, k => code[k] is Instr i && Instructions.Of(i.Mnemonic).Flow == Flow.Return, stop: -1);
 
     /// <summary>
     /// A one-byte local that is a copy of other memory (<c>var a = values[i]</c>: <c>lda values,x / sta a</c>,

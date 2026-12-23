@@ -317,7 +317,9 @@ internal sealed partial class CodeGen
             GenInline(fn);
             MoveInlineFrame(fn, start);
         }
-        else Emit(Jsr, Absolute, fn.FixedAddress is int at ? new AddrOperand(at) : new LabelOperand(_functionLabels[fn]));
+        // A routine that never returns is entered with jmp, by its meaning (spec 6.6), not as an optimization.
+        else Emit(fn.NeverReturns ? Mnemonic.Jmp : Jsr, Absolute, fn.FixedAddress is int at ? new AddrOperand(at) : new LabelOperand(_functionLabels[fn]));
+        if (fn.NeverReturns && _keeping.Count > 0) _endsHere.UnionWith(_out.Skip(start));
         foreach (var t in temps) Release(t);
     }
 

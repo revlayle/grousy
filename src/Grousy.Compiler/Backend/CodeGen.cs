@@ -73,7 +73,7 @@ internal sealed partial class CodeGen
         _mainFile = program.Modules[^1].Path;
         // A routine at a fixed address is never placed: its label already has its address.
         foreach (var f in program.Functions)
-            _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1 };
+            _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, IsFunction = true };
     }
 
     public Label LabelOf(FunctionSymbol f) => _functionLabels[f];
@@ -417,7 +417,12 @@ internal sealed partial class CodeGen
         };
         for (int i = start; i < _out.Count; i++)
         {
-            if (_out[i] is Instr { Operand: { } operand } instr && Moved(operand) is { } moved) _out[i] = instr with { Operand = moved };
+            if (_out[i] is Instr { Operand: { } operand } instr && Moved(operand) is { } moved)
+            {
+                bool endsHere = _endsHere.Contains(instr);
+                _out[i] = instr with { Operand = moved };
+                if (endsHere) _endsHere.Add(_out[i]);
+            }
             else if (_out[i] is InlineBytes b) _out[i] = b with { Operands = [.. b.Operands.Select(o => Moved(o) ?? o)] };
         }
     }
@@ -502,6 +507,12 @@ internal sealed partial class CodeGen
             save.Insert(0, new Instr(Mnemonic.Cld));
         _out.InsertRange(start, save);
 
+        // A handler that always leaves through a routine that never returns, or an asm jmp, has no exit of its own.
+        if (EndsWithJump() && !_out.Any(i => i is Instr { Operand: LabelOperand { Label: var to } } && to == _ctx.InterruptExit))
+        {
+            _ctx.InterruptExit = null;
+            return;
+        }
         Place(_ctx.InterruptExit);
         if (y) { Emit(Pla); Emit(Tay); }
         if (x) { Emit(Pla); Emit(Tax); }

@@ -185,6 +185,15 @@ internal static class Runner
             if (_functions.TryGetValue(_placeOf(at), out var name)) _active.Push((name, _cpu.SP, _cpu.Cycles));
         }
 
+        /// <summary>
+        /// A <c>jmp</c> to another function's start is a call too: the last one of the function it is in, whose frame
+        /// ends with it. A jump to the start of the running function is a loop.
+        /// </summary>
+        public void Jumped(int to)
+        {
+            if (_functions.TryGetValue(_placeOf(to), out var name) && !(_active.Count > 0 && _active.Peek().Name == name)) Entered(to);
+        }
+
         /// <summary>A function's frame ends when the stack pointer rises above where it was on entry (rts, rti).</summary>
         public void Left()
         {

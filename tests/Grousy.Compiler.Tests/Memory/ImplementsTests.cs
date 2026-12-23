@@ -623,6 +623,13 @@ public class ImplementsTests
     }
 
     [Fact]
+    public void A_function_that_may_return_does_not_implement_one_that_never_does()
+    {
+        Assert.Equal("'init' does not match 'level_api.init': it is 'fn init(n: u8 using A)', the interface says 'fn init(n: u8 using A) -> never'. Change the function to match",
+            Message(Header + "\nfn main() { }", Files(api: Api.Replace("fn init(n: u8 using A)", "fn init(n: u8 using A) -> never"))));
+    }
+
+    [Fact]
     public void A_function_with_another_return_is_an_error()
     {
         Assert.Contains("the interface says 'fn update() -> u8 using A'",
