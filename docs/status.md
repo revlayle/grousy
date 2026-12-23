@@ -5,7 +5,7 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **V2 fixes 1** (roadmap; decision 2026-12-23, "V2's first gaps"; spec 6.5, 6.6, 10.1, 11, 13).
-- **Branch:** `v2-fixes-1`, from `main` at `cf74a3bb`. Every item is done; **ready for review**. The guide (2, 6, 10, 11, 13 and its figures) is the spec session's, after the merge.
+- **Branch:** `v2-fixes-1`, from `main` at `cf74a3bb`. Every item is done, and the findings of review round 1 are fixed; **ready for review** again. The guide (2, 6, 10, 11, 13 and its figures) is the spec session's, after the merge.
 - **Done** (a commit each, in this order):
   1. **`-> never`** (spec 6.6): parser (a word only after `->`), checker (E0958-E0961), `jmp` in `GenCall`, the unreachable warning and the missing-return rule (`NeverFinishes`), the interface module of a binary, `implements`, signature help, the VS Code grammar. `atari.exit()` and `apple2.exit()` declare it. A handler that always leaves by a `jmp` gets no exit code. `grousy run` counts a `jmp` to a function's start as a call.
   2. **Label formats** (question 253): an unknown version is E0962.
@@ -20,6 +20,12 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 - **Smashy smashy's Apple II paddle loop** crossed a page. The layout follows the call graph, so moving the function in its file changes nothing: eight `nop`s in `title.init`, which is placed before it, move it. In the commits from "An i8 compared with a constant" up to the one before "A call in last place", the 5 tests of that loop and the Apple II demo's known result fail.
 - **Tests:** 13,306 compiler tests passed (20 skipped; 13,073 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, the portable suite without the validation programs: 12,459 passed on each. With `GROUSY_REAL=1`, every emulator check passed: VICE and Mesen (11), Altirra and AppleWin (10); the bars check failed once when several VICE copies ran together, since VICE wrote no screenshot, which the compiler of `main` gives too. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE` and `compare-outputs.ps1` (its outputs differ by design).
 - **Methods over 100 lines:** none new; `GenCall` is 120 (was 116).
+- **Review round 1** (`docs/reviews/v2-fixes-1.md`), all three findings fixed:
+  1. Memory at a constant pointer is always volatile (`VariableSymbol.IsVolatile`), as spec 4 says; the special case for two constant pointers is gone, and so is question 254 (d). The new tests, on the code before the fix: all five handlers (a declared array twice, a variable, a pointer variable, assembly) left main waiting forever, and the test that counts reads and writes failed (one `sta $C000` for two stores, no `lda $C000` for two reads).
+  2. Bits moved between words that overlap by one byte use the general code, which gives what `main` gives; `Words_that_share_one_byte` failed for 12 of its 15 counts before. What the general code gets wrong is under Known limitations.
+  3. `examples/c64/basic_split.grousy`: `TOP = 14`, outside the picture on PAL and NTSC. Seen in VICE on both: blue to the top edge, the split at line 150, the cursor on in one PAL screenshot and off in another.
+  - Tests now: 13,327 compiler tests passed (20 skipped) and 51 CPU tests; on `atari`, `apple2` and `nes`, 12,505 passed on each (without the C64 and validation tests).
+  - `compare-outputs.ps1` against `d196efb4`: of 97 builds, only `basic_split` differs, so the benchmarks, the known results and the `GROUSY_REAL` checks stand; the last were not run again.
 - **Next step:** `/review v2-fixes-1`, then `/merge`. After it: V2's C64 programs are measured again in `../grousy-wild`, and the spec session updates the guide.
 - **Open problems:** none blocking. Question 254 is new.
 
@@ -93,6 +99,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 - `GrousyCompiler.Compile` starts a thread for each compile (`OnLargeStack`), about 0.1 ms; callers that catch `CompileError` see it rethrown with its stack trace kept.
 
 - `OptimizerTests.A_long_function_is_optimized_quickly` (5 seconds for 4500 statements) can fail when the whole suite runs in parallel on a loaded machine; it passes alone in about 0.5 s. Seen once at the start of R1, and in about one full run in four during R2 (the R2 optimizer is about 10% slower on it, 620 ms against 560 ms from the CLI, from the jump-table check in `NzLiveAfter`; the failures come from the parallel load). Seen again in one of three full runs in the release follow-up's review round; since then (`OptimizerTimeTests`) it runs alone after the parallel tests, which removes the parallel load.
+- Two 16-bit variables at fixed addresses that share one byte (`x @ $C200`, `y @ $C201`) can give wrong results in 16-bit expressions: the general code stores the target's low byte before it reads the other operand's high byte (`y = x + 5`, `y = x >> 1 | y << 15`; the first is wrong on `main` too, before V2 fixes 1). Review `v2-fixes-1`, finding 2.
 - A 16-bit volatile `w += 256` is still `inc w+1`, which reads and writes only the high byte; it is the same question as 170.
 - The optimized-against-plain comparison (R1) leaves out programs with `addr(` or `noinit`, pointer variables and runs with setup, traps, IRQs or buttons; their values may depend on the layout or timing.
 - Two interface modules whose fixed routines overlap (`api1.value` and `api2.other` both at `$8000`) give "... are placed at overlapping addresses" at `main.grousy:1:1`, not at either declaration (review M27 follow-up, outside the branch; for a later milestone).
@@ -192,7 +199,6 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - (a) **`inline asm fn ... -> never` is an error** (E0960). Spec 6.6 allows `never` on an `asm fn`, and the roadmap lists an `inline fn` as an error; an inline one is copied into its caller, so there is nothing to `jmp` to.
 - (b) **More functions keep their `jsr` in last place.** Spec 11 names an `asm fn` whose body has `pla`, `plp`, `tsx` or `txs`. As built, so does a compiled function with such an `asm` block, one that copies an `inline asm fn` with them, and one whose assembly names a function that has them. `c64.stable()` needs that: it is an `interrupt fn`, and the pulls are in `stable_second`, whose address it takes. The cost is 1 byte and 9 cycles for a call to a function that saves A with `pha` / `pla`.
 - (c) **Bits moved by 3, 4 or 5 into a third byte variable** (`t = x << 3 | y >> 5`) keep the shifts and the `ora`, which are as fast; in place (`x = x << 3 | y >> 5`) they go through the carry. By 4, a target outside zero page keeps the old code when the compiler knows it is there (a fixed address, an array).
-- (d) **A constant pointer counts as a declared array for `volatile`:** its accesses are volatile in a volatile area, and when main and a handler both reach the bytes. Elsewhere the optimizer may keep a byte read through it in a register, which it never did for a pointer: `while FLAG[0] == 0 { }` on plain RAM that only the ROM's interrupt changes needs a `volatile var` at that address instead. Spec 11 says "as for an array at that address"; the guide should say it.
 
 Question 253 was settled on 2026-12-23 (decisions.md): an error, built in this milestone (E0962). It is removed here.
 
