@@ -1402,3 +1402,34 @@ Decision 2026-12-23, "the schemas' address". Spec 12.4. The files name `https://
 - **The VS Code extension carries `project-1.json`** and matches it to `grousy.json` (`jsonValidation`), copied from `schema/` when the extension is built, so there is one source. VS Code uses it only for a file without `$schema`, which always comes first. `platform.json` is not matched: other tools use that name.
 
 Done when: no file outside `docs/` names `grousy.dev/schema` (the spec and the guide are done); a test fails when a `$schema` address in the repository names a file that `schema/` does not have; and in VS Code a `grousy.json` without `$schema` gets completion with the network off, and one with the address gets it after the domain is trusted.
+
+### V2 fixes 1: code shapes and routines that never return (next, before V2's Atari batch)
+
+Decision 2026-12-23, "V2's first gaps". A coding milestone like "V1 fixes 4", here, not in `../grousy-wild`: each fix measured over the benchmarks before and after, with the totals in its commit message. The tests are this repository's own and hold nothing from V2's programs; neither do the commit messages or `docs/status.md` (no program names, no numbers from them).
+
+Language and library:
+
+- **`-> never`** (spec 6.6, 13): on routines at a fixed address and `asm fn`; `never` a word only after `->`. `atari.exit()` and `apple2.exit()` declare it. A binary's `name_api.grousy` writes it for an exported `asm fn` that has it. The language server and its hover show it.
+- **`c64.set_kernal_irq_fast`, `kernal_irq_end`, `kernal_irq_next`, `warm_start`** (spec 10.1), and an example beside `examples/c64/kernal_irq.grousy`: two raster handlers that install each other and go on to the KERNAL's work, with no `asm`.
+- **`mem.fill` keeps its value in A** in its whole-page loop: 11 cycles a byte, not 13.
+- **An unknown label format version is an error** (question 253), with its own code, naming both versions.
+
+Code shapes (each a spec 11 row marked "From V2 fixes 1"):
+
+- **A 16-bit term whose low byte is 0** in `+`, `-`, `|` and `^`.
+- **Bits moved from one variable to the next**, `a << k | b >> (n - k)` and its mirror, 8 and 16 bits.
+- **Trees of 16-bit bitwise operators**, a byte at a time.
+- **`x += y` then `if x < y`** as the carry, and the chain into `z += w`.
+- **`inx` / `iny` for the next element** of an array or pointer.
+- **A call in last place as `jmp`.** Check `grousy run`'s profile and its reports by function, which may count on `jsr` and `rts` pairs, and `c64.stable()`.
+- **A signed `i8` compare with a constant.**
+- **A constant pointer indexed** as an array at that address.
+- **Clearing an array in zero page at startup** with a loop (`sta a-1,x`) where that is shorter than one `sta` a byte (no spec row: startup code).
+
+A prototype of four shapes is in the private repository, `../grousy-wild`, as `code-shapes.patch` (bits moved, bitwise trees, the carry, the next element); it is for measuring and may guide the work, but is not merged as it is.
+
+The skill: the new library routines, `-> never`, and short notes on `noinit` for arrays that need no clearing, register parameters, loops that count down, a loop of one's own for whole pages, going back to BASIC, and `data` in a module that nothing names being left out.
+
+**Tests:** each shape against C# at edge values, with the destination the same as each source, both operand orders, and the cases that must keep the old code (`volatile`, a call in the expression, `x += x` then `if x < x`, an index still needed). The bit moves: every k for 8 and 16 bits, all 65,536 pairs for 8 bits. The signed compare: all 256 values against every constant. The index: 254 and 255, which wrap. `-> never`: a `jmp` in the listing from `main`, an `if`, a loop with `using X` and an `interrupt fn`; no `return` needed after it; the unreachable warning; each error (a value used, a compiled `fn`, an `inline fn`, `keeps`); `never` as an ordinary name elsewhere. Optimized against plain (R1's comparison) covers the shapes.
+
+Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one whose known result depends on its timing is looked at, not just rewritten; the new example runs in VICE with BASIC's cursor blinking. After the merge: V2's C64 programs are measured again in `../grousy-wild` (a session there), and the spec session updates the guide (2, 6, 10, 11, 13, and the README's or guide's figures if they moved).
