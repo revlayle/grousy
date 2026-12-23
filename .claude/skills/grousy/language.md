@@ -431,7 +431,7 @@ r $0002 u8 = 84 ($54)
   X alone, so a `for ... using X` loop may call it. The compiler checks it on `fn` and `inline fn`
   (the body indexes with the other register; a statement that needs X is an error); on `asm fn` it
   is a promise. Nothing is saved and restored.
-- **Routines at a fixed address** (the KERNAL) are declared without a body; a call is one `jsr`.
+- **Routines at a fixed address** (the KERNAL) are declared without a body; a call is one `jsr` (`jmp` in last place).
   Parameters must be registers. A constant in a parameter's place is passed on every call.
   `keeps` lists the registers the routine leaves alone (a promise the compiler trusts):
 
@@ -462,6 +462,38 @@ Screen ($0400, 40 x 25):
 ```
 
 The `c64` module already declares `c64.chrout`, `c64.print`, `c64.getin`, `c64.cursor`.
+
+- **A routine that never returns** has `-> never` in place of a return type, on a routine at a fixed
+  address or an `asm fn` (an error on any other function, and with `keeps`). A call is a `jmp`, nothing after it
+  runs (a statement there gets a warning), and the function that calls it needs no `return`. The stack is
+  yours to get right: the end of a ROM's interrupt code is called only from the handler itself.
+  `atari.exit()`, `apple2.exit()`, `c64.warm_start()` and the `c64.kernal_irq_` routines are such routines.
+
+```grousy
+// leave.grousy
+var errors: u8 = 1
+
+fn warm_start() -> never @ $E37B        // c64 has it too: back to BASIC
+asm fn halt(code: u8 using A) -> never {
+.stay:
+    sta $D020
+    jmp .stay
+}
+
+fn check(limit: u8) -> u8 {
+    if errors < limit { return errors }
+    halt(2)                             // jmp halt: no 'return' is needed after it
+}
+
+fn main() {
+    if check(3) != 0 { warm_start() }   // jmp $E37B
+}
+```
+
+- **Back to BASIC** on the C64 is `c64.warm_start()`, from anywhere in main's code. BASIC uses zero page `$02`-`$8F`,
+  where the compiler puts variables, so save and restore what the program used there, or keep the program
+  out of it (`"zeropage": [ "$FB..=$FE" ]` in the build's `"memory"`). When `main` returns, the program stops in an
+  endless loop.
 
 ## 9. Flags as values
 
@@ -646,6 +678,11 @@ band $0004 u8 = 3 ($03)
   CIA 1 timer interrupt still reaches the handler: turn it off with `c64.cia_irqs_off()` first.
   `examples/c64/kernal_irq.grousy` reads the drive's status while a raster split runs. `grousy run` has no
   KERNAL, so check such a program in VICE.
+- `c64.set_kernal_irq_fast(addr(split))` has no stub in between, up to 36 cycles sooner at the first statement.
+  The handler is a plain `fn`, not an `interrupt fn`, and ends by calling `c64.kernal_irq_end()`, or
+  `c64.kernal_irq_next()` to go on to the KERNAL's keyboard scan, clock and cursor (once a frame). It may
+  install the next handler itself. A plain `fn` has no `cld`: start it with `asm { cld }` when main uses decimal
+  mode and the handler adds or subtracts. `examples/c64/basic_split.grousy` splits the border with BASIC running.
 
 ## 12. Modules
 
@@ -814,7 +851,7 @@ out $0973 [u8; 3] (3 bytes):
 | `float` | `F32`, 4-byte floats (24-bit mantissa, about 7 digits): `add`, `sub`, `mul`, `div` (`float.mul(addr(v), addr(dt))`, result in the first), `neg`, `abs`, `cmp`, `is_zero`, `copy`, `from_u16`/`from_i16`, `to_`/`round_` `u16`/`i16`, `trunc`, `floor`, `dec` (text); `float.overflow`; constants with `float.F32 { bytes = float.of(9.81) }` |
 | `random` | `seed`, `next8`, `next16`, `below(n)` |
 | `cpu` | `carry()`, `zero()`, `negative()`, `overflow()` after an `asm` block |
-| `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_nmi`, `interrupts_on`, `interrupts_off` |
+| `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_kernal_irq_fast` with `kernal_irq_end` and `kernal_irq_next`, `cia_irqs_off`, `set_nmi`, `warm_start`, `interrupts_on`, `interrupts_off` |
 | `atari` (Atari) | `put`, `print`, `cursor` (text through the screen editor, in ATASCII); registers `gtia`/`gtia_in`, `pokey`/`pokey_in`, `pia`, `antic`; shadow registers (`color`, `sdmctl`, `sdlst`, `chbas`, ...), `stick`, `strig`, `ch`, `rtclok`, `savmsc`; `wait_frame`, `exit`; `set_dli`, `set_vbi` (after the OS's frame work), `set_vbi_immediate`; display lists: `DL_` and `MODE_` constants, the const fn `display_list(mode, rows, screen, at, dli)` for `data list: [u8; _] @ LIST = ...`, `set_display_list` |
 | `apple2` (Apple II) | `put` (COUT itself), `print`, `cursor`, `inverse`, `flashing`, `normal`, `home`, `put_hex`, `read_key`, `bell`, `wait`; `TEXT_ROWS`; soft switches `show_text`, `show_graphics`, `show_mixed`, `show_full`, `show_page1`, `show_page2`, `show_lores`, `show_hires`; hi-res: `draw_page` (`$20` or `$40`), `clear`, `plot(x, y)`, `HIRES_ROWS`; `kbd`, `key()`, `click`, `tone`; `mli(command, parameters)`, `exit` |
 | `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; the NMI part `vblank()` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank, with no NMI while an address is set (`SKILL.md`): `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |

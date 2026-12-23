@@ -2,7 +2,7 @@
 
 Operators compile to a few fixed instructions; anything that needs a loop is a library call. The
 listing (`.lst`) shows every line's instructions with the cycles of each (`2+`: a taken branch or a
-page crossing adds a cycle). Sections 2 to 12 are rules measured with `grousy bench`; they describe
+page crossing adds a cycle). Sections 2 to 13 are rules measured with `grousy bench`; they describe
 this compiler, so measure your own code when it matters.
 
 ## 1. Code shapes
@@ -183,9 +183,25 @@ by 7 it is one shift the other way with the bytes moved (`x ^= x << 7` is 17 byt
 a 16-bit shift by 1 to 6 costs an `asl` / `rol` pair per bit, except a widened byte, `(b as u16) << k`,
 whose two bytes are each made from `b` (28 cycles or fewer for any k, in zero page); `w & $8000 != 0` is
 `lda w+1 / bpl`, and an `&` with a `$00` or `$FF` byte works on the other byte only; a 16-bit compare is two byte
-compares; a signed compare costs a few instructions more than an unsigned one; `as` between sizes
+compares; a signed compare of two variables costs a few instructions more than an unsigned one, and of an
+`i8` with a constant one `eor #$80` more; `as` between sizes
 of the same signedness is free or one `lda #0`. A plain `match` is one `cmp` / `beq` per value, in
 source order.
+
+More shapes that you get from the plain form, so there is no need for `asm` or for halves by hand:
+
+- `t = a + (b << 8)`, also with `-`, `|`, `^`, any shift from 8 to 15 and `x & $FF00`: only the high
+  bytes are combined.
+- `a << k | b >> (16 - k)` (or `8 - k` for bytes) moves bits from one variable to the next through the
+  carry: `x = x << 1 | y >> 7` is `lda y / asl / rol x`. With the same variable twice it is a rotate. Write
+  it with `|`: with `+` it is two shifts and an add.
+- `((a ^ b) & c) ^ b` and other trees of `&`, `|`, `^`, `~` on `u16`s: one byte at a time in A.
+- `lo += x`, then `if lo < x { hi += 1 }`, then `hi += y`: one carry chain, a 32-bit add from two `u16`
+  halves in 44 cycles.
+- `a[i]` then `a[i + 1]` or `a[i + 2]`: `inx` between them.
+- `P[i]` with `const P: ptr u8 = $0400` is `lda $0400,x`, as for an array placed there, with no pointer in zero
+  page.
+- A call as the last statement, and `return f(x)`, is `jmp f`.
 
 Library routines, roughly, in cycles per call (measure your own case with `grousy bench`):
 
@@ -972,3 +988,33 @@ Results:
 The helper writes through a global pointer, with one function for each offset: a pointer or an offset
 passed as a plain parameter would be stored on every call. smashy smashy's `draw_lines` (`apple2.md`,
 section 6) is the three-byte kind: 2,565 cycles without the helpers and 2,326 with them.
+
+## 13. Small choices that add up
+
+- **`noinit` on an array the program fills itself** (`noinit var buffer: [u8; 1000]`): the startup code does not
+  clear it.
+- **A register parameter** (`using A`, `X` or `Y`) for a small function that uses its argument at once: no
+  store and no load of a parameter's byte (section 7 has the exception).
+- **Count down when the order does not matter**: `for i in n..0 step -1`, or `while i != 0 { i -= 1 ... }`, ends on
+  the flag the decrement sets. Clearing 100 bytes with a variable count takes 1418 cycles that way, and
+  1512 counting up.
+- **Whole pages at fixed addresses with a loop of your own.** `mem.fill` takes any address and count, at 11
+  cycles a byte. Four stores in one loop fill the 1,024 bytes of a text screen in 6,919 cycles, against
+  11,376:
+
+```grousy
+// pages.grousy
+const SCREEN: ptr u8 = $0400
+
+fn main() {
+    for i in 0..=255 {
+        SCREEN[i] = $20
+        (SCREEN + 256)[i] = $20
+        (SCREEN + 512)[i] = $20
+        (SCREEN + 768)[i] = $20
+    }
+}
+```
+
+- **`data` in a module that nothing names is left out** of the program, so a module can hold more tables
+  than one program uses. In the main file it is kept.
