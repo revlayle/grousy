@@ -4,6 +4,7 @@
   "target": "c64",
   "builds": {
     "arcade":      { "main": "arcade.grousy" },
+    "basic_split": { "main": "basic_split.grousy" },
     "border":      { "main": "border.grousy" },
     "floats":      { "main": "floats.grousy" },
     "hello":       { "main": "hello.grousy" },

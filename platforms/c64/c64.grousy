@@ -444,6 +444,43 @@ private asm fn kernal_entry() {
     jmp (kernal_handler)
 }
 
+/// Install an IRQ handler with the KERNAL left in, with no stub in between: c64.set_kernal_irq_fast(addr(handler)).
+/// For a handler whose first store has a deadline (set_kernal_irq's stub and the handler's own saving
+/// take about 36 cycles before its first statement), or one that goes on to the KERNAL's work.
+/// The handler is a plain `fn` with no parameters, not an `interrupt fn`: the KERNAL's IRQ entry has
+/// pushed A, X and Y already, and the handler ends by calling kernal_irq_end() or kernal_irq_next()
+/// itself. It acknowledges its interrupt source, and may call set_kernal_irq_fast to install the next
+/// handler. If main may be in decimal mode, a handler that adds or subtracts starts with asm { cld }.
+///
+///     fn split() {
+///         c64.vic.border = c64.RED
+///         c64.vic.irq_status = 1          // acknowledge the raster interrupt
+///         c64.kernal_irq_next()           // the KERNAL's keyboard scan and clock, then the end
+///     }
+/// The KERNAL's CIA 1 timer interrupt reaches the handler too: turn it off with c64.cia_irqs_off().
+/// Interrupts are held off while the vector changes.
+/// @param handler the address of a plain `fn`, written to the KERNAL's IRQ vector at $0314
+asm fn set_kernal_irq_fast(handler: u16 using XY) {
+    php
+    sei
+    stx $0314
+    sty $0315
+    plp
+    rts
+}
+
+/// End the interrupt: the KERNAL pulls Y, X and A and does rti. Only from a handler of
+/// set_kernal_irq_fast itself, not from a function that the handler calls.
+fn kernal_irq_end() -> never @ $EA81
+
+/// Go on to the KERNAL's own interrupt work (clock, cursor, keyboard), which then ends the interrupt.
+/// Only from a handler of set_kernal_irq_fast itself, once a frame: the clock counts its calls.
+fn kernal_irq_next() -> never @ $EA31
+
+/// Go back to BASIC, from anywhere in main's code. The program first restores what it changed and
+/// BASIC needs, zero page included. Handlers left installed go on running.
+fn warm_start() -> never @ $E37B
+
 /// Install an NMI handler: c64.set_nmi(addr(handler)). The handler must be an 'interrupt fn'.
 /// Needs kernal_off first. An NMI cannot be held off, so install it before anything raises one
 /// (CIA 2, RESTORE).

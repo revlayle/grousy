@@ -22,7 +22,7 @@ Including `jsr` and `rts`; from the tests.
 | `math.div16` | 699-1051 | edge values |
 | `math.shl8`, `shr8` | 17 + 7 per step | |
 | `math.shl16`, `shr16` | 17 + 12 per step | |
-| `mem.fill` | 14762 for 1000 bytes | 13 per byte inside whole pages, 17 in the rest |
+| `mem.fill` | 12467 for 1000 bytes | 11 per byte inside whole pages (V2 fixes 1; was 13), 17 in the rest |
 | `mem.copy` | 16777 for 1000 bytes | 16 per byte inside whole pages, 19 in the rest (+1 when a read crosses a page) |
 | `text.put` | 778 for 40 bytes | 19 per byte |
 | `text.dec8` | 63-290 | every value |
@@ -131,7 +131,6 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 - `VariableSymbol.AddressTaken` is set by `addr()` and by `#name.lo`/`#name.hi` in assembly. The M7 optimizer must not cache such variables in registers across pointer writes or asm blocks.
 - `AsmEffects` are unions over the whole block (a register "read" may be one the block set itself first, as in `clc` / `adc`). Good enough for the current checks; the optimizer may want "read before written".
 - Inside a `for ... using X` loop, only routines that declare `keeps X` may be called. An `asm fn` that never touches X is still rejected; `AsmEffects` would make allowing it easy (spec 6.1: the compiler may use each function's actual register use).
-- `mem.fill` reloads `value` on every byte (`lda value` / `sta (dst),y`): 13 cycles per byte instead of 11. Loop-invariant loads are for the optimizer.
 - A `for` bound such as `count.hi` is used in place only when `count` is a local or parameter the body does not change; a global's byte is copied to a temporary before the loop.
 - Evaluation order (spec 5): parts with no call and no volatile read may still be computed in any order, e.g. an index after the value (`k[i] = k[j] + w`); that cannot be seen. A compound assignment whose index calls a function (`a[f()] += 1`) computes the index first (V1 fixes 2).
 - Layout changes move code across page boundaries: M18 part 1 made `math.mul16`'s `beq` cross a page. F12 places zeroed and noinit global arrays in RAM; arrays with initial values (in the file, such as `interp`'s `code`), local arrays in frames, and branches inside routines are not placed.

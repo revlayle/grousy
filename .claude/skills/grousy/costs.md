@@ -198,7 +198,7 @@ Library routines, roughly, in cycles per call (measure your own case with `grous
 | `math.div16` | 700-1050 |
 | `text.dec8` / `text.dec16` | up to about 300 / 1600 |
 | `text.hex8` | about 57 |
-| `mem.copy` / `mem.fill` | 16-19 / 13-17 per byte |
+| `mem.copy` / `mem.fill` | 16-19 / 11-17 per byte |
 | `random.next8` | about 57 |
 | `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 176-180 / 45-130) |
 | `wide.dec32` | about 6600 (NES: about 8900) |
