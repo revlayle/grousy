@@ -56,7 +56,7 @@ Decisions 2026-12-23, "A volatile word shifted by 8, question 254, and release 0
 
 **Tests:** rows for `VolatileShiftTests` with the reads in order, seen failing first; ordinary words keep their code (the listing); the benchmarks do not move. The `_fast` functions against C# at edge values (each carry, the wrap to 0), on variables in and outside zero page and through a run-time pointer, and their listing. The overlap error for each pair of types, in either order; no error for the same address, a `u8` on either byte, addresses 2 apart, or two overlays of one area. The label format's error.
 
-Done when: the tests pass, the validation programs give their known results, and the version is 0.4.5 in every place `EditorTests` and `ReleaseTests` check. After the merge the developer pushes `main` and the tag `v0.4.5`, and publishes the draft release.
+Done when: the tests pass, the validation programs give their known results, and the version is 0.4.5 in every place `EditorTests` and `ReleaseTests` check. After the merge the spec session adds the `_fast` functions and the overlap error to the guide (chapters 3, 5 and 10), which ships in the release. Then the developer pushes `main` and the tag `v0.4.5`, and publishes the draft release.
 
 ### V2: Programs from the wild (after the guide proofreading, before Cartridges 1)
 

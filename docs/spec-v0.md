@@ -966,7 +966,7 @@ Each function exists for both widths: `W` is `24` or `32`, and `UW` is `U24` or 
 | `decWz` | `(dst: ptr u8, p: ptr UW, width: u8)` | Fixed-width decimal with leading zeros, as `text.dec16z` |
 | `hexW` | `(dst: ptr u8, p: ptr UW)` | 6 or 8 hex digits |
 
-The `_fast` functions are plain Grousy, copied into the caller, for a variable whose address is known at compile time (6.2). With variables in zero page, `inc24_fast` is 22 bytes and 22 cycles (`inc24`: 8 at the call, 36), `inc32_fast` 27 and 22 (8, 36), `add32_fast` 38 and 56 (16, 123), each measured in a function of its own with its `rts`; the increments with no carry. Through a pointer known only at run time they work, but gain little or nothing.
+The `_fast` functions are plain Grousy, copied into the caller, for a variable whose address is known at compile time (6.2). With variables in zero page, `inc24_fast` is 17 bytes and 20 cycles, `inc32_fast` 21 and 20, `add32_fast` 26 and 44; outside zero page 22 and 22, 27 and 22, 38 and 56. The calls to `inc24` and `inc32` are 8 bytes and 36 cycles, to `add32` 16 and 123, in both places. Each is measured in a function of its own with its `rts`, the increments with no carry. Through a pointer known only at run time they work, but gain little or nothing.
 
 Decimal output converts a copy to BCD (doubling with `bcd.double_add`) and costs thousands of cycles: convert when the value changes, or keep a displayed-only score in `bcd`.
 
