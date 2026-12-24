@@ -71,11 +71,11 @@ public class OptimizerTests
             var y: u8
             fn main() {
                 x = 3
-                if c == 1 { y = 1 }
+                if c == 1 { y = c + 1 }
                 y = x
             }
             """);
-        // After the if, A is 3 only on the path that skips it; the store of 1 changed A.
+        // After the if, A is 3 on neither path: the one that skips it holds c, the other 2.
         Assert.Contains("lda x / sta y", Listing.Code(r, separator: " / "));
         Assert.Equal(3, r.U8("y"));
     }

@@ -20,7 +20,7 @@ fn top() {
     c64.vic.border = 6
     c64.vic.irq_status = 1              // acknowledge the raster interrupt
     c64.vic.raster = SPLIT
-    c64.set_kernal_irq_fast(addr(split))
+    c64.irq_vector = addr(split)        // interrupts are held off in a handler
     c64.kernal_irq_end()
 }
 
@@ -29,7 +29,7 @@ fn split() {
     c64.vic.border = 2
     c64.vic.irq_status = 1
     c64.vic.raster = TOP
-    c64.set_kernal_irq_fast(addr(top))
+    c64.irq_vector = addr(top)
     c64.kernal_irq_next()
 }
 

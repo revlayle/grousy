@@ -4,30 +4,43 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **V2 fixes 1** (roadmap; decision 2026-12-23, "V2's first gaps"; spec 6.5, 6.6, 10.1, 11, 13).
-- **Branch:** `v2-fixes-1`, from `main` at `cf74a3bb`. Every item is done, and the findings of review round 1 are fixed; **ready for review** again. The guide (2, 6, 10, 11, 13 and its figures) is the spec session's, after the merge.
-- **Done** (a commit each, in this order):
-  1. **`-> never`** (spec 6.6): parser (a word only after `->`), checker (E0958-E0961), `jmp` in `GenCall`, the unreachable warning and the missing-return rule (`NeverFinishes`), the interface module of a binary, `implements`, signature help, the VS Code grammar. `atari.exit()` and `apple2.exit()` declare it. A handler that always leaves by a `jmp` gets no exit code. `grousy run` counts a `jmp` to a function's start as a call.
-  2. **Label formats** (question 253): an unknown version is E0962.
-  3. **`c64`:** `set_kernal_irq_fast`, `kernal_irq_end`, `kernal_irq_next`, `warm_start`; `examples/c64/basic_split.grousy`, seen in VICE: the border splits and BASIC's cursor blinks (three screenshots, 330,000 cycles apart). `mem.fill` takes 11 cycles a byte in whole pages.
-  4. **Shapes in the code generator:** an `i8` against a constant (`Compare8`); a term with a low byte of 0, bits moved between variables, bitwise trees (`CodeGen.Bits.cs`, new); the carry (`CodeGen.Carry.cs`, new); a constant pointer indexed (`Lowering.AtConstantAddress`: it becomes an array at that address, `IsConstantPlace`).
-  5. **Shapes in the optimizer:** `inx` / `iny` for the next element (`StepIndex`, with `Plus` in the register analysis); a call in last place as `jmp` (`JumpToLastCalls`, after the other passes; `UsesItsReturnAddress` keeps the `jsr`).
-  6. **Startup:** an array of 4 bytes or more in zero page is cleared with a loop.
-  7. **The skill:** the above, and section 13 of `costs.md` (the small choices the roadmap lists).
-- **Measured:** the benchmarks did not change with any of these: 1,254 bytes and 350,780 cycles before and after each (none has one of the shapes in a counted place). Per function, from the listings of `main` and this branch: Galaxy Stars is 117 bytes shorter on the Apple II and on the NES, smashy smashy 150 and 110, and no function is longer or slower (not compared on the C64 and the Atari).
-- **Tests first, seen failing:** with each shape switched off, 10 shape tests of `HighByteTermTests`, 11 of `MovedBitsTests` and 6 of `BitwiseTreeTests` failed; of `SignedCompareTests`, its 6 shapes. The tests of values passed on the old code too, as they should. The tests of the other items were written with their code and not seen failing.
-- **Known results that moved, looked at:** these games follow their timing, so faster code gives another moment or another game. Smashy smashy on the C64 at frame 2500 (its random seed is the time of a press: another game, 700 points and a high score of 1,200); Galaxy Stars' demos on the Apple II, the Atari and the NES (the same score and time, the player a few steps on). Galaxy Stars' scripted Apple II game now has more sprites on show (18,620 cycles to draw them on average, was 16,497) and loses 5 of 833 ticks, not 0; the test allowed 3 and now allows 6.
-- **Smashy smashy's Apple II paddle loop** crossed a page. The layout follows the call graph, so moving the function in its file changes nothing: eight `nop`s in `title.init`, which is placed before it, move it. In the commits from "An i8 compared with a constant" up to the one before "A call in last place", the 5 tests of that loop and the Apple II demo's known result fail.
-- **Tests:** 13,306 compiler tests passed (20 skipped; 13,073 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, the portable suite without the validation programs: 12,459 passed on each. With `GROUSY_REAL=1`, every emulator check passed: VICE and Mesen (11), Altirra and AppleWin (10); the bars check failed once when several VICE copies ran together, since VICE wrote no screenshot, which the compiler of `main` gives too. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE` and `compare-outputs.ps1` (its outputs differ by design).
-- **Methods over 100 lines:** none new; `GenCall` is 120 (was 116).
-- **Review round 1** (`docs/reviews/v2-fixes-1.md`), all three findings fixed:
-  1. Memory at a constant pointer is always volatile (`VariableSymbol.IsVolatile`), as spec 4 says; the special case for two constant pointers is gone, and so is question 254 (d). The new tests, on the code before the fix: all five handlers (a declared array twice, a variable, a pointer variable, assembly) left main waiting forever, and the test that counts reads and writes failed (one `sta $C000` for two stores, no `lda $C000` for two reads).
-  2. Bits moved between words that overlap by one byte use the general code, which gives what `main` gives; `Words_that_share_one_byte` failed for 12 of its 15 counts before. What the general code gets wrong is under Known limitations.
-  3. `examples/c64/basic_split.grousy`: `TOP = 14`, outside the picture on PAL and NTSC. Seen in VICE on both: blue to the top edge, the split at line 150, the cursor on in one PAL screenshot and off in another.
-  - Tests now: 13,327 compiler tests passed (20 skipped) and 51 CPU tests; on `atari`, `apple2` and `nes`, 12,505 passed on each (without the C64 and validation tests).
-  - `compare-outputs.ps1` against `d196efb4`: of 97 builds, only `basic_split` differs, so the benchmarks, the known results and the `GROUSY_REAL` checks stand; the last were not run again.
-- **Next step:** `/review v2-fixes-1`, then `/merge`. After it: V2's C64 programs are measured again in `../grousy-wild`, and the spec session updates the guide.
-- **Open problems:** none blocking. Question 254 is new.
+- **Milestone:** **V2 fixes 2** (roadmap; decision 2026-12-23, "V2's second gaps"; spec 3.4, 6.2, 10, 10.1, 11, 12.2, 13).
+- **Branch:** `v2-fixes-2`, from `main` at `4e4a737b`. Every item is done, and the review's two must-fix findings are fixed; **ready for the re-review**. The guide (2, 5, 6, 7, 11 and its figures) is the spec session's, after the merge.
+- **Done:**
+  1. **The Atari's fast vertical blank:** `set_vbi_fast`, `set_vbi_immediate_fast`, `vbi_end`, `vbi_next`, and `examples/atari/vbi.grousy` with no assembly. Seen in Altirra on an 800 (PAL) and an 800XL (NTSC): the handler's count of frames and the OS's clock are the same number, and the border fades.
+  2. **`c64.irq_vector`**, used by `basic_split`'s handlers (seen in VICE), and **`text_digits(SCREEN_CODES = true)`** on the Atari.
+  3. **The skill:** the roadmap's list, and each new shape in `costs.md`.
+  4. **The Atari harness** (`AtariChips`): a probe program run in Altirra gave `NMIST` `$1F` in both vertical blank handlers, a line for each `DL_JMP`, and `VCOUNT` 6 cycles after `WSYNC` lets go; a test runs the same program. No game's known result moved with it.
+  5. **Shapes in the code generator:** a constant pointer plus a constant (`Checker.CheckPointerArithmetic`), `inc` / `dec` at a known address (`StepMemory`), the carry with elements and fields (`CodeGen.Carry.cs`), moved bits of a word and a byte (`CodeGen.Bits.cs`).
+  6. **Shapes in the optimizer:** what A and the carry hold past a branch, one analysis (`State.Carry`, `CarryFrom`, `FlagsFrom` in `Optimizer.Registers.cs`); a value loaded before its loop (`Optimizer.Loops.cs`, new); an index straight into X or Y (`LoadIndexDirectly`); no flags needed at a `jmp` to a routine that never returns. `RemoveRedundant` now works in two passes, since one removal could rest on a flag that another one in the same pass changed. `mem.fill` is plain Grousy.
+  7. **No `jmp` to the next function:** the assembler leaves it out (`Assembly.LeaveOutJumps`), the listing says "goes on into f, which follows", and `grousy run`'s profile counts it as a call.
+  8. **The report's loops that cross a page,** also in `--json`, whose `report` has the report's lines.
+  9. **An `inline fn` uses the variable behind its pointer** (`CodeGen.KnownPointers.cs`, new).
+- **Fixes after the review** (`docs/reviews/v2-fixes-2.md`):
+  - **Finding 1** (`5e26fec4`): `FlagsLiveAfter` counts a `jsr` or `jmp` to an address as a read of the carry, as the review proposed. Only a routine at an address can have a fixed input. Test first: `KeptPastBranchTests.A_routine_gets_the_carry_it_takes`, the three forms, each with the carry clear where it must be set before the fix. The review's program gives `$0705` again.
+  - **Finding 2** (`7f2a581b`): a `jmp` back closes a loop too, and only branches are named. Two more forms named the outer loop, found with the tests and fixed with it: both loops start at one address (their labels now tell them apart), and a `jmp` closes the outer loop while its `continue` branches back across the page. Tests first: 4 of the 5 new cases of `LoopPageReportTests` failed; the fifth is the plain form.
+  - The benchmarks and the skill's outputs did not change. `GROUSY_REAL=1` was not run again.
+- **Measured:** the benchmarks are the same after each change: 1,254 bytes and 350,780 cycles (none has one of the shapes in a counted place). Per function, from the listings of the old compiler and this one, over the examples and both games on the four machines: Galaxy Stars is 98 to 191 bytes shorter, smashy smashy 192 to 267, and no function is longer or slower, but `video.nmi` of the NES's Galaxy Stars, whose source changed.
+- **Inline forms of library helpers** (for the spec session; none is in the library). A call with `addr()` of variables in zero page (`mem.copy` and `text.put`: arrays outside it), in a function of its own with its `rts`:
+
+  | Helper | The library's, called: bytes at the call, cycles | Inline: bytes, cycles |
+  |---|---|---|
+  | `wide.inc24` | 8, 36 | 22, 22 |
+  | `wide.inc32` | 8, 36 | 27, 22 |
+  | `wide.add32` | 16, 123 | 38, 56 |
+  | `mem.copy`, 200 bytes | 24, 3,911 | 22, 3,417 |
+  | `text.put`, 100 bytes (a variable count) | 20, 1,938 | 22, 1,718 |
+  | `text.put`, 40 bytes | 20, 797 | 22, 697 |
+
+  The inline source is `p.lo += 1` / `if p.lo == 0 { p.hi += 1 }`; the carry shape; and `for i in 0..count { dst[i] = src[i] }` with a `u8` count. The increments' cycles are the usual case, with no carry. The copies are as short as the call and 13% faster, and the program loses the library's routine (14 to 42 bytes) when nothing else calls it.
+- **Tests first, seen failing:** 22 of the 25 `KnownAddressTests`, the 5 shapes of `CarryTestTests` with elements, 11 of `KeptPastBranchTests` and `FillLoopTests` and 7 more with the loop pass alone switched off, and the harness's test (`NMIST` `$40` for `$1F`). The moved bits were seen in the listing first (29 bytes and 51 cycles by 1 in place, now 8 and 21). The tests of values passed on the old code too, as they should. `InlinePointerTests`, `NextFunctionTests` and `LoopPageReportTests` were written with their code and not seen failing.
+- **Checks of the optimizer beyond the shapes:** 24 random programs of compares, steps, branches and loops against the unoptimized code (`KeptPastBranchTests`), and 22 uses of `inline` helpers against the same as calls, all memory compared (`InlinePointerTests`).
+- **Known results that moved, looked at:** Galaxy Stars' demo on the C64, the Apple II and the NES. Its state (player, score, stars, hostiles) at each of the first 900 ticks is the old compiler's on all four machines, so it is the same game at another moment. Two places in its source depended on timing or placement and were changed (`gaps.md`): the NES's handler could take a half-written HUD for a sent one, and the Atari's DLI heads moved across a page (ten `nop`s). Smashy smashy's results are unchanged.
+- **Tests:** 13,510 compiler tests passed (20 skipped; 13,327 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64 and validation tests: 12,662 passed on each. With `GROUSY_REAL=1`, before the review: 38 of the 39 emulator checks passed in one run; in the other, VICE itself crashed three times (exit code `0xC0000374`, no screenshot), and it passed when run again alone. After that run one change went in (a handler does not take X or Y for a test); both games' builds are the same with it. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE` and `compare-outputs.ps1` (its outputs differ by design).
+- **In between:** in the commits from "A constant pointer plus a constant" up to the one before "Galaxy Stars: known results", up to 7 checks of the two games fail (their timing and layout).
+- **Methods over 100 lines:** none new; `GenCall` is 123 (was 120), `Gen16` 119 (was 111).
+- **Next step:** `/review v2-fixes-2`, then `/merge`. After it, Release 0.4.5 (roadmap).
+- **Open problems:** none blocking. Question 255 is new.
 
 ## Library numbers
 
@@ -44,11 +57,11 @@ Including `jsr` and `rts`; from the tests.
 | `math.div16` | 699-1051 | edge values |
 | `math.shl8`, `shr8` | 17 + 7 per step | |
 | `math.shl16`, `shr16` | 17 + 12 per step | |
-| `mem.fill` | 12467 for 1000 bytes | 11 per byte inside whole pages (V2 fixes 1; was 13), 17 in the rest |
+| `mem.fill` | 11768 for 1000 bytes | 11 per byte inside whole pages, 14 in the rest (V2 fixes 2: plain Grousy; was 17 in the rest) |
 | `mem.copy` | 16777 for 1000 bytes | 16 per byte inside whole pages, 19 in the rest (+1 when a read crosses a page) |
 | `text.put` | 778 for 40 bytes | 19 per byte |
-| `text.dec8` | 63-290 | every value |
-| `text.dec16` | 285-1521 | edge values and a spread |
+| `text.dec8` | 61-258 | every value |
+| `text.dec16` | 277-1449 | edge values and a spread |
 | `text.hex8` | 56-58 | every value |
 | `text.hex16` | 100-104 | |
 | `math.muls8` | 199-252 | every input |
@@ -63,7 +76,7 @@ Including `jsr` and `rts`; from the tests.
 | `wide.copy32` | 77 | |
 | `wide.mul24` / `mul32` | 1212-2100 / 1998-3566 | edge values |
 | `wide.div24` / `div32` | 1958-2966 / 3183-4943 | edge values |
-| `wide.dec24` / `dec32` | 4277-4381 / 6540-6716 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5597-5717 / 8748-8949 (V2 fixes 1: the last call is a `jmp`; before `nes-bcd` 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
+| `wide.dec24` / `dec32` | 4275-4379 / 6541-6717 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5594-5717 / 8748-8947 (V2 fixes 1: the last call is a `jmp`; before `nes-bcd` 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
 | `bcd.add` (3 bytes) | 88 | `sub` 94, `add_byte` 76, `sub_byte` 88, `inc` 79, `dec` 85 (`bcd-wrap`: the subtractions invert the carry to return the wrap; `BcdTests.Cycle_counts`). NES (`bcd-wrap`): `add` 176-180, `sub` 187-194, `add_byte` 60-146, `sub_byte` 64-149, `inc` 45-130, `dec` 47-127 |
 | `bcd.text` (3 bytes) | 395-635 | |
 
@@ -85,7 +98,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 | `to_i16` / `round_i16` | 13 / 13, + 76 + `int_part` | 163-469 / 163-495 | |
 | `trunc` | 31 + 60 + 8 | 95-306 | `chop` and a mask table |
 | `floor` | 116 + `chop` + 8 | 94-394 | |
-| `dec` | 225 + 363 + 16 (before `nes-decimal`; not measured again) | 1246-8575 below 65536; up to 102372 (`nes-decimal`, doubling with `bcd.double_add`; was 1239-7618, 91101). NES: below 65536 up to 10532, up to 156872 | the most for 39-digit values near 1.7e38; the 16 are `text_digits.DIGITS`, shared with `text` and `wide` |
+| `dec` | 225 + 363 + 16 (before `nes-decimal`; not measured again) | 1245-8574 below 65536; up to 102369 (`nes-decimal`, doubling with `bcd.double_add`; was 1239-7618, 91101). NES: below 65536 up to 10532, up to 156872 | the most for 39-digit values near 1.7e38; the 16 are `text_digits.DIGITS`, shared with `text` and `wide` |
 | `of` | none | none | compile time |
 
 ## Known limitations and technical debt
@@ -94,7 +107,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
 - **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
-- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 116, `GenCall` 120, `CheckBinary` 108, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 101: each a sequence of cases of one construct, a few lines over; `Gen16` 111 (V1 fixes 3): one switch over the expression kinds, each case a call or a few lines.
+- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 120, `GenCall` 123, `CheckBinary` 112, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 101: each a sequence of cases of one construct, a few lines over; `Gen16` 119: one switch over the expression kinds, each case a call or a few lines.
 - `grousy` writes in the console's code page on Windows without `--json`, so a text message quoting a non-ASCII character can show '?'; with `--json` it writes UTF-8 (R6, `b5a8785`). The name error names the code point too.
 - `GrousyCompiler.Compile` starts a thread for each compile (`OnLargeStack`), about 0.1 ms; callers that catch `CompileError` see it rethrown with its stack trace kept.
 
@@ -142,6 +155,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 Not bugs; things to improve, mostly in M7 (optimizer).
 
 - Register parameters in A, register pairs, and X/Y parameters of bodies that need the register are stored on entry and reloaded where A was changed.
+- A fill in a `while` loop (`while i != 0 { i -= 1; a[i] = 0 }`) loads its value on each pass: the loop is entered at its test, not from above (`Optimizer.LoadBeforeLoop`).
 - After the step of a memory loop counter, the counter is reloaded with `lda` right after it was stored.
 - A `for` bound that is a global variable is copied to a temporary (only locals and parameters are used directly, since calls could change a global).
 - Loop counters get a register automatically for innermost loops and (M18 F13) for a loop with one level of `for` loops inside; deeper nesting, a `while` inside, or a call keeps the outer counter in memory. A variable other than the counter is held in a register (F7/F11) only in a loop with no loop, call, asm or `return` inside, and only a `u8`.
@@ -174,7 +188,6 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 - The color redraw (`COLORS = true`) is untested against the beam (the stand-in VIC does not read color RAM). It can fall behind the beam in the lower rows when combined with the multiplexer's interrupts (review finding 4); the scroll header says so.
 - `src/lib/wide.grousy` has the 24- and 32-bit code written out twice (generated once from a template).
 - An asm `jmp` that leaves the function (a tail call into ROM, as `atari.put`'s `jmp CIOV`) adds no register effects to the block's summary: the listing says `put` changes only X. Callers are safe (the optimizer forgets every register after a `jsr`, and a register loop rejects any call), but the summary comment is wrong; it should count such a `jmp` like a `jsr`.
-- `w = addr(map) - 1` (or `+`) into a 16-bit variable stores `addr(map)` and then subtracts at run time; `CodeGen.AddressBytes` could make it two `lda #` / `sta` pairs, as it already does for `.lo` / `.hi`.
 
 - Seen while building V1 fixes: three done in V1 fixes 2; `t = q + c as u16 + 3` dropped (question 187: no single carry chain; keeping the low byte in A with `inc t+1` for each carry would save 5 cycles, an optimizer idea for later).
 - V1 fixes 2: a local no instruction names keeps its memory (a run can dump it, and tests of frame placement use such locals); only temporaries and register parameters are dropped. `StoreWhereComputed` does not move a store whose index register is loaded between the reload and the store (`lda t / ldx s / sta spr_x,x`), nor a volatile store (question 186: as built, volatile accesses keep their place).
@@ -194,11 +207,15 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 
 ## Questions for the spec session
 
-**Question 254** (from V2 fixes 1; not blocking). Choices the spec leaves open, all as built and cheap to change:
+**Question 255** (from V2 fixes 2; not blocking). Choices the spec leaves open, all as built and cheap to change:
 
-- (a) **`inline asm fn ... -> never` is an error** (E0960). Spec 6.6 allows `never` on an `asm fn`, and the roadmap lists an `inline fn` as an error; an inline one is copied into its caller, so there is nothing to `jmp` to.
-- (b) **More functions keep their `jsr` in last place.** Spec 11 names an `asm fn` whose body has `pla`, `plp`, `tsx` or `txs`. As built, so does a compiled function with such an `asm` block, one that copies an `inline asm fn` with them, and one whose assembly names a function that has them. `c64.stable()` needs that: it is an `interrupt fn`, and the pulls are in `stable_second`, whose address it takes. The cost is 1 byte and 9 cycles for a call to a function that saves A with `pha` / `pla`.
-- (c) **Bits moved by 3, 4 or 5 into a third byte variable** (`t = x << 3 | y >> 5`) keep the shifts and the `ora`, which are as fast; in place (`x = x << 3 | y >> 5`) they go through the carry. By 4, a target outside zero page keeps the old code when the compiler knows it is there (a fixed address, an array).
+- (a) **A function whose only instruction is the `jmp` keeps it,** also when the function it calls comes next (`fn outer() { inner() }`). Spec 11 leaves out every `jmp` to the next instruction; then `outer` would have no bytes and the address of `inner`, `addr(outer) == addr(inner)`, and `grousy run`'s profile could not tell their calls apart. The cost is 3 bytes and 3 cycles, for such a function only.
+- (b) **A load that is needed only for its flags** (`else if v != 0` when A holds `v`) becomes `tax` or `tay` where that register is free, else `ora #0`. Spec 11 says that the value is not loaded again; something must set Z for the branch.
+- (c) **`addr()` takes no element,** so the known addresses of spec 6.2 are written `addr(a) + 2`, not `addr(a[2])`, which is an error today ("addr() takes the name of a variable, array or data, or a field of a struct variable").
+- (d) **A value loaded once goes for every loop entered from above,** not only a `for`: also a loop around a loop, where the load goes before the outer one. A `while` whose first test is a jump keeps its load in the loop.
+- (e) **Through a known pointer, an index past the variable's end** follows the rule for arrays (not supported), not the one for pointers, as spec 6.2's "the variable's own rule" says for `volatile`.
+
+Question 254 was settled on 2026-12-23 (decisions.md, "A volatile word shifted by 8, question 254, and release 0.4.5"): (a)-(c) as built. It is removed here.
 
 Question 253 was settled on 2026-12-23 (decisions.md): an error, built in this milestone (E0962). It is removed here.
 

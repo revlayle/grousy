@@ -111,6 +111,7 @@ internal sealed partial class CodeGen
             if (_optimize && !f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) Optimizer.Run(_out, f, _instructions, startsProgram);
             if (!f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) CheckKeptAfterOptimizer(f);
             if (_optimize && !f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) Optimizer.JumpToLastCalls(_out, jsr => Callee(jsr) is { } callee && !UsesItsReturnAddress(callee));
+            if (_optimize && !f.Declaration!.IsAsm && !f.CodePatched) MarkLastJump();
             FunctionItems[f] = _out.ToList();
             all.AddRange(_out);
         }
@@ -119,6 +120,17 @@ internal sealed partial class CodeGen
         DropUnnamedFrameVariables(all);
         foreach (var ((_, original), copy) in _instances) copy.Weight = original.Weight;
         return all;
+    }
+
+    /// <summary>
+    /// Marks the <c>jmp</c> to another function that ends this one (<see cref="Instr.GoesOnInto"/>). Not where it is the only
+    /// instruction: every function keeps an address of its own, by which <c>grousy run</c>'s profile knows it.
+    /// </summary>
+    private void MarkLastJump()
+    {
+        int last = _out.FindLastIndex(i => i is Instr);
+        if (last > _out.FindIndex(i => i is Instr) && _out[last] is Instr { Mnemonic: Mnemonic.Jmp, Mode: Absolute, AsmPos: null, Operand: LabelOperand { Offset: 0, Label.IsFunction: true } } jump)
+            _out[last] = jump with { GoesOnInto = true };
     }
 
     /// <summary>
@@ -357,9 +369,9 @@ internal sealed partial class CodeGen
     /// Register parameters are stored into the frame, so the body can use A, X and Y freely, except
     /// one that stays in its register (<see cref="KeptRegister"/>).
     /// </summary>
-    private void StoreRegisterParameters(FunctionSymbol f)
+    private void StoreRegisterParameters(FunctionSymbol f, Dictionary<VariableSymbol, Expr>? known = null)
     {
-        foreach (var p in f.Parameters.Where(p => p.InMemory))
+        foreach (var p in f.Parameters.Where(p => p.InMemory && known?.ContainsKey(p) != true))
         {
             switch (p.PassedIn)
             {
@@ -442,7 +454,8 @@ internal sealed partial class CodeGen
     /// own frame, so the call graph and memory sharing are the same as for a call. Its temporaries
     /// are kept apart from the caller's, since they are in its frame.
     /// </summary>
-    private void GenInline(FunctionSymbol f)
+    /// <param name="known">The pointer parameters that stand for an address known at compile time, each with that address.</param>
+    private void GenInline(FunctionSymbol f, Dictionary<VariableSymbol, Expr> known)
     {
         var caller = _ctx;
         var callerSource = _lastSource;
@@ -454,10 +467,13 @@ internal sealed partial class CodeGen
         // An inline asm fn keeps its register parameters where they arrive, as an asm fn does.
         bool isAsm = f.Declaration!.IsAsm;
         var kept = isAsm ? null : KeptRegister(f);
-        if (!isAsm) StoreRegisterParameters(f);
+        if (!isAsm) StoreRegisterParameters(f, known);
         if (kept is { } k) _reserved.Add(k);
         int keeps = isAsm ? 0 : StartKeeping(f);
-        GenBlock(f.Declaration!.Body);
+        // The registers of its counters are chosen for each copy: with a variable for a pointer, others are free.
+        var counters = isAsm ? [] : f.Declaration.Body.Descendants().OfType<ForStmt>().Select(l => l.Symbol!).Where(c => c.Register is null).ToList();
+        using (PointersReplaced(f.Declaration!.Body, known)) GenBlock(f.Declaration.Body);
+        foreach (var c in counters) c.Register = null;
         EndKeeping(keeps);
         if (kept is { } r) _reserved.Remove(r);
         if (_out[^1] is Instr { Mnemonic: Mnemonic.Jmp, Operand: LabelOperand { Label: var l } } && l == end)

@@ -15,6 +15,8 @@ internal sealed class CheckedProgram(
     public FunctionSymbol Main { get; } = main;
     /// <summary>The memory the program may use (spec 8.4).</summary>
     public MemoryLayout Layout { get; init; } = null!;
+    /// <summary>What lowered the bodies: it keeps the arrays that stand for the memory at constant pointers.</summary>
+    public Lowering Lowering { get; init; } = null!;
     /// <summary>The exported functions of a binary without <c>main</c> (spec 12.3), in jump table order; empty for a program.</summary>
     public List<FunctionSymbol> Exports { get; init; } = [];
     /// <summary>For <c>export level_api</c>: each export's routine in the interface module, which gives its address.</summary>
@@ -399,7 +401,7 @@ internal sealed partial class Checker
         var used = reachable.SelectMany(f => f.UsedGlobals).Concat(kept).Concat(_tableData).ToHashSet();
         // A kept global keeps the globals whose addresses are in its initial value.
         foreach (var g in used.ToList()) used.UnionWith(GlobalsNamedBy(g.Storage));
-        return new CheckedProgram(modules, _globals.Where(used.Contains).ToList(), reachable, main) { Layout = _layout, Exports = exports, ExportedAs = exportedAs, ExportTableAddress = exportTable, Implementations = implementations, TextEncoding = _programDefault ?? _platform.DefaultEncoding,
+        return new CheckedProgram(modules, _globals.Where(used.Contains).ToList(), reachable, main) { Layout = _layout, Lowering = lowering, Exports = exports, ExportedAs = exportedAs, ExportTableAddress = exportTable, Implementations = implementations, TextEncoding = _programDefault ?? _platform.DefaultEncoding,
             Reset = startup.Reset, EachBank = startup.EachBank, VectorDefault = startup.VectorDefault, BuildNamesUsed = _buildNamesUsed };
     }
 

@@ -109,6 +109,31 @@ internal static partial class Optimizer
     }
 
     /// <summary>
+    /// <c>p[t[i]]</c> (V2 fixes 2, spec 11): <c>lda t,x / tay</c> is <c>ldy t,x</c>, and <c>lda t,y / tax</c> is <c>ldx t,y</c>, where A is not read
+    /// before it is set again and the instruction has the mode. N and Z end the same. True if any code was changed.
+    /// </summary>
+    private static bool LoadIndexDirectly(List<AsmItem> code, FunctionSymbol function, InstructionSet instructions)
+    {
+        CpuState[]? live = null;
+        bool changed = false;
+        for (int k = code.Count - 2; k >= 0; k--)
+        {
+            if (code[k] is not Instr { Mnemonic: Lda, AsmPos: null } load) continue;
+            int t = NextReal(code, k + 1);
+            if (t >= code.Count || code[t] is not Instr { Mnemonic: Tax or Tay, AsmPos: null } to) continue;
+            var direct = to.Mnemonic == Tax ? Ldx : Ldy;
+            if (!instructions.TryGet(direct, load.Mode, out _)) continue;
+            // Going from the end, the positions before k stay as they were.
+            live ??= RegistersLive(code, function, Positions(code));
+            if ((live[t + 1] & CpuState.A) != 0) continue;
+            code[k] = load with { Mnemonic = direct };
+            code.RemoveAt(t);
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
     /// The code at <paramref name="k"/> that works out an index into X or Y: <c>lda m</c>, <c>txa</c> or <c>tya</c>, then
     /// shifts and adds or masks of constants, then <c>tax</c> or <c>tay</c>; or <c>ldy t,x</c>, after <c>ldx m</c> or not.
     /// With the register it sets, the registers it starts from and the memory it reads. Null for anything else.

@@ -8,12 +8,12 @@ namespace Grousy.Compiler.Tests;
 /// CPU's cycles (PAL: 114 cycles a line, 312 lines a frame, frame 0 starting at cycle 0; ANTIC's DMA is not
 /// modelled, so every line gives the CPU all 114):
 /// <list type="bullet">
-/// <item>ANTIC's line counter, <c>VCOUNT</c> (<c>$D40B</c>, the line / 2), and <c>WSYNC</c> (<c>$D40A</c>): a write
-/// holds the CPU to the end of the line.</item>
-/// <item>The NMIs, with <c>NMIST</c> (<c>$D40F</c>) saying which: the vertical blank at line 248 while <c>NMIEN</c>
+/// <item>ANTIC's line counter, <c>VCOUNT</c> (<c>$D40B</c>, the line / 2, which changes at cycle 111 of the line before), and
+/// <c>WSYNC</c> (<c>$D40A</c>): a write holds the CPU until cycle 105 of the line, or of the next one when that has passed.</item>
+/// <item>The NMIs, with <c>NMIST</c> (<c>$D40F</c>, its unused bits 1; a write, <c>NMIRES</c>, clears it) saying which: the vertical blank at line 248 while <c>NMIEN</c>
 /// (<c>$D40E</c>) bit 6 is set (it is after the OS's reset), and a display-list interrupt at the last line of each
 /// display list instruction with bit 7 set while <c>NMIEN</c> bit 7 is set. The display list is read at line 8 of
-/// each frame from <c>SDLST</c> (<c>$0230</c>; the OS copies it to ANTIC in each vertical blank), with each
+/// each frame (a jump, <c>DL_JMP</c>, is a blank line) from <c>SDLST</c> (<c>$0230</c>; the OS copies it to ANTIC in each vertical blank), with each
 /// mode's lines and the vertical scroll (<c>VSCROL</c>, <c>$D405</c>, as the program last wrote it) of rows with
 /// bit 5 set: the first such row shows lines VSCROL to the end, the row after the last one lines 0 to VSCROL.</item>
 /// <item>The joystick in port 1, from the chips (the PIA's <c>PORTA</c>, <c>$D300</c>, bits 0-3 up, down, left,
@@ -32,7 +32,7 @@ namespace Grousy.Compiler.Tests;
 public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long startCycle = 0) : IBus, INmiSource
 {
     public const int LineCycles = 114, Lines = 312, FrameCycles = LineCycles * Lines, VbiLine = 248;
-    private const int FirstDisplayLine = 8;
+    private const int FirstDisplayLine = 8, WsyncRelease = 105, VcountStep = 111;
     private const ushort Vcount = 0xD40B, Wsync = 0xD40A, Nmien = 0xD40E, Nmist = 0xD40F, Vscrol = 0xD405;
     private const ushort Sdlst = 0x0230, Stick0 = 0x0278, Strig0 = 0x0284, Skstat = 0xD20F, Random = 0xD20A, Pal = 0xD014;
     private const ushort Porta = 0xD300, Trig0 = 0xD010;
@@ -41,7 +41,7 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long start
 
     private Cpu6502? _cpu;
     private byte _nmien = 0x40;             // the OS's reset leaves the vertical blank on
-    private byte _nmist;
+    private byte _nmist = 0x1F;
     private long _checkedLine = startCycle / LineCycles - 1;   // the last line (counted from cycle 0) looked at for NMIs
     private readonly HashSet<int> _dliLines = [];
     private ulong _random = 0x9E3779B97F4A7C15UL;
@@ -54,7 +54,7 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long start
 
     public byte Read(ushort address) => address switch
     {
-        Vcount => (byte)(Cycles % FrameCycles / LineCycles / 2),
+        Vcount => (byte)((_cpu!.BusCycle + startCycle + LineCycles - VcountStep) % FrameCycles / LineCycles / 2),
         Nmist => _nmist,
         Stick0 => (byte)(~joystick(Frame) & 0x0F),
         Strig0 or Trig0 => (byte)((joystick(Frame) & 0x10) != 0 ? 0 : 1),
@@ -76,7 +76,14 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long start
     public void Write(ushort address, byte value)
     {
         if (address == Nmien) _nmien = value;
-        if (address == Wsync) _cpu!.Cycles = (Cycles / LineCycles + 1) * LineCycles - startCycle;
+        if (address == Nmist) _nmist = 0x1F;
+        if (address == Wsync)
+        {
+            // The store is the instruction's last cycle: the next one starts when the CPU is let go.
+            long next = _cpu!.BusCycle + startCycle + 1, release = next / LineCycles * LineCycles + WsyncRelease;
+            if (release < next) release += LineCycles;
+            _cpu.Cycles += release - next;
+        }
         inner.Write(address, value);
     }
 
@@ -90,13 +97,13 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long start
             if (inFrame == FirstDisplayLine) ReadDisplayList();
             if (inFrame == VbiLine && (_nmien & 0x40) != 0)
             {
-                _nmist = 0x40;
+                _nmist = 0x5F;
                 Frames++;
                 pending = true;
             }
             else if (_dliLines.Contains(inFrame) && (_nmien & 0x80) != 0)
             {
-                _nmist = 0x80;
+                _nmist = 0x9F;
                 pending = true;
             }
         }
@@ -121,6 +128,8 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long start
                 int target = inner.Read((ushort)at) | inner.Read((ushort)(at + 1)) << 8;
                 if ((op & 0x40) != 0) break;            // JVB: wait for the vertical blank
                 at = target;
+                if ((op & 0x80) != 0) _dliLines.Add(line);
+                line++;
                 continue;
             }
             if (mode == 0)
@@ -173,6 +182,7 @@ public sealed class AtariChips(IBus inner, Func<long, byte> joystick, long start
             0x10, 0x03,                     // bpl vbi
             0x6C, 0x00, 0x02,               // jmp (VDSLST)
             0x48, 0x8A, 0x48, 0x98, 0x48,   // vbi: pha, txa, pha, tya, pha
+            0x8D, 0x0F, 0xD4,               // sta NMIRES
             0x6C, 0x22, 0x02,               // jmp (VVBLKI)
         ];
         sysvbv.CopyTo(ram.Bytes, 0xE45F);

@@ -171,7 +171,7 @@ ANTIC draws the screen from a display list, which it reads every frame. Each byt
 - blank lines (`DL_BLANK1` to `DL_BLANK8`);
 - a row of a mode, which may add `DL_LMS` (the screen address follows), `DL_DLI` (a DLI at the row's
   last line) and `DL_HSCROLL` / `DL_VSCROLL`;
-- a jump: `DL_JMP`, or `DL_JVB`, which also waits for the next frame.
+- a jump: `DL_JMP`, which shows as one blank line, or `DL_JVB`, which also waits for the next frame.
 
 The usual screen starts with 24 blank lines (3 × `DL_BLANK8`), the top of the picture on most TVs,
 then 24 rows of 8 lines, 192 lines in all. A game's list with a text row for the score and 24 rows
@@ -211,6 +211,54 @@ For a whole screen of one mode, `atari.display_list(mode, rows, screen, at, dli)
 at compile time (`rows.grousy` below uses it). It stops the compile when the screen or the list
 crosses its boundary, with "atari.display_list: the screen crosses a 4 KB boundary (called from
 game.grousy:5). Move it, or split it with a second LMS".
+
+**A list of several modes** is `data` from a `struct` of its parts, with the addresses in `u16` fields: the
+compiler fills them in, and a part has a name, so code can change it (`addr(list.field.at)` in a list that is a
+`var`):
+
+```grousy
+// modes.grousy
+import atari
+
+struct Row { op: u8, at: u16 }      // an instruction with DL_LMS (or a jump), and the address that follows it
+struct List {
+    blank: [u8; 3]
+    title: Row                      // a row of tall text, 20 columns
+    gap: u8
+    field: Row                      // 80 rows of mode D: 160 pixels across, 2 lines each
+    more: [u8; 79]
+    status: Row                     // a row of 40 columns
+    jump: Row
+}
+
+const MODE_D = $0D
+
+noinit var picture: [u8; 3200] @ align(4096)
+noinit var title: [u8; 20]
+noinit var status: [u8; 40]
+
+data list: List @ align(1024) = List {
+    blank = [atari.DL_BLANK8, atari.DL_BLANK8, atari.DL_BLANK8],
+    title = Row { op = atari.MODE_TEXT_TALL | atari.DL_LMS, at = addr(title) },
+    gap = atari.DL_BLANK8,
+    field = Row { op = MODE_D | atari.DL_LMS, at = addr(picture) },
+    more = [MODE_D for _ in 0..79],
+    status = Row { op = atari.MODE_TEXT | atari.DL_LMS, at = addr(status) },
+    jump = Row { op = atari.DL_JVB, at = addr(list) }
+}
+
+data NAME: [u8; 20] = atari_screen"   THE LONG NIGHT   "
+
+fn main() {
+    for i in 0..len(NAME) { title[i] = NAME[i] }
+    atari.set_display_list(addr(list))
+}
+```
+
+`atari_screen"..."` gives the codes that screen memory holds; a plain string is ATASCII, which only the OS's
+printing understands. For numbers in your own screen, import `text_digits(SCREEN_CODES = true)` in the main file:
+then `text`, `wide`, `bcd` and `float` write `atari_screen` codes in the whole program (and `atari.print` no longer
+shows them as digits).
 
 ## 4. Display-list interrupts
 
@@ -665,6 +713,14 @@ Two vectors, two kinds of handler:
   game with only an immediate VBI reads `atari.pokey_in.kbcode` while `atari.pokey_in.skstat` bit 2
   is 0 (a key held), or uses the deferred VBI.
 
+- **With no stub,** `atari.set_vbi_fast(addr(frame))` and `atari.set_vbi_immediate_fast(addr(frame))`. The
+  handler is a plain `fn`, not an `interrupt fn`: the OS has saved the registers already, and the handler says
+  how it ends. `atari.vbi_end()` ends the blank. `atari.vbi_next()`, only in an immediate handler, goes on to the
+  OS's frame work: so an immediate handler can run first and still keep the clock, the shadows and the
+  controllers. Both are the handler's own last call, not one in a function it calls. A plain `fn` has no `cld`:
+  start it with `asm { cld }` when main uses decimal mode and the handler adds or subtracts.
+  `examples/atari/vbi.grousy` does this with no assembly.
+
 ```grousy
 // immediate.grousy
 import atari
@@ -817,7 +873,9 @@ Memory (zp: zero page bytes, other: the rest; the measured function's variables 
   sound.grousy: step $0080 u8
 ```
 
-`atari.pokey_in.random` gives a new random byte on each read, at no cost. A game that must repeat a
+`atari.pokey_in.random` gives a random byte at no cost. It moves on by one bit a cycle, so two reads fewer
+than 8 cycles apart share bits: `a = random`, `b = random` with `a` in zero page are 7 cycles apart. Do something
+else between them. A game that must repeat a
 run (a test, a replay, a known result in a test suite) keeps its own generator and seeds it once from
 `random`.
 
@@ -877,7 +935,7 @@ fn main() {
 
 ```console
 $ grousy run --target atari check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.shots
-Main returned: 16866 cycles (16837 in main)
+Main returned: 16863 cycles (16834 in main)
 A=$00 X=$5A Y=$C3 SP=$FF PC=$2014
 after_right $0083 u8 = 200 ($C8)
 after_up_left $0084 u8 = 32 ($20)

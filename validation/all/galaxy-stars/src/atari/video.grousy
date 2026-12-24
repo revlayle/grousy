@@ -565,6 +565,18 @@ fn init() {
     sprites.init()
     atari.sdmctl = $3E              // normal playfield, players and missiles, single-line resolution
     atari.set_display_list(addr(dlist))
+    asm {
+        nop                         // 10 bytes, so that the DLIs' heads, placed after this, share a page (update_sets())
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+    }
 }
 
 // ---- the display list, the rows' character sets and the row palette's DLI ----

@@ -133,6 +133,7 @@ internal sealed class StepLoop(Machine machine, Cpu6502 cpu, Ram ram, int haltAd
                     if (m.Call(pc, c, r, Output) is { } why) { Why = why; return StepStop.StandIn; }
                     ReturnFromRoutine();
                     times?.Calls.Left();
+                    times?.Calls.Jumped(c.PC);
                     continue;
                 }
                 if (inRom) return StepStop.Rom;
@@ -163,8 +164,10 @@ internal sealed class StepLoop(Machine machine, Cpu6502 cpu, Ram ram, int haltAd
                 times.Profile.InterruptCycles += c.Cycles - beforeNmi;
                 if (interrupted) times.Calls.Entered(c.PC);
                 if (opcode is 0x20 or 0x00) times.Calls.Entered(c.PC);   // jsr, or brk into the IRQ handler
-                else if (opcode == 0x4C) times.Calls.Jumped(c.PC);       // jmp, a call in last place (spec 11) or of a routine that never returns
                 times.Calls.Left();
+                // jmp, a call in last place (spec 11) or of a routine that never returns; or on into the function placed next,
+                // from its caller's last instruction or from the routine that instruction called.
+                if (opcode is 0x4C or 0x60 || opcode is not (0x20 or 0x00 or 0x40) && (uint)(c.PC - pc - 1) < 3) times.Calls.Jumped(c.PC);
             }
             if (c.Cycles > limitAfterStep) return StepStop.Cycles;
         }

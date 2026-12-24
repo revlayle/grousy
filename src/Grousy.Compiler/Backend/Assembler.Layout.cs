@@ -52,9 +52,10 @@ internal static partial class Assembler
 
         public AssembledCode Run(Action? beforeEncode)
         {
-            // Layout: place the sections, then grow branches that do not reach until nothing changes.
-            // Branches only ever grow, so this always finishes.
-            do LayOut(); while (GrowBranches());
+            // Layout: place the sections, then grow branches that do not reach until nothing changes, then leave out each
+            // jmp to the function right after it. Branches only ever grow, and a jmp is left out at most once, so this
+            // always finishes.
+            do LayOut(); while (GrowBranches() || LeaveOutJumps());
 
             var placed = sections.Select(s => new PlacedSection(s.Info.Name, slots[s.Start].Address, SizeOf(s), s.Info.FixedAddress is not null, s.Info.Overlay)).ToList();
             CheckFixedOverlaps(placed);
@@ -71,7 +72,7 @@ internal static partial class Assembler
                 s.Address = pc;
                 s.Size = s.Item switch
                 {
-                    Instr => s.LongBranch ? 5 : InstructionSet.OperandSize(s.Mode) + 1,
+                    Instr => s.LeftOut ? 0 : s.LongBranch ? 5 : InstructionSet.OperandSize(s.Mode) + 1,
                     DataBytes d => d.Bytes.Length,
                     InlineBytes b => b.Operands.Count * b.Size,
                     LabelTable t => t.Labels.Count,
@@ -259,6 +260,25 @@ internal static partial class Assembler
             return changed;
         }
 
+        /// <summary>
+        /// Leaves out each <c>jmp</c> to the function placed right after it (spec 11), and puts one back whose function moved
+        /// away: shorter code may fit in an earlier program area. True if any changed.
+        /// </summary>
+        private bool LeaveOutJumps()
+        {
+            bool changed = false;
+            foreach (var s in slots)
+            {
+                if (s.Item is not Instr { GoesOnInto: true, Operand: LabelOperand { Label: var to } } || s.Stays) continue;
+                bool next = Resolve(to) == s.Address + s.Size;
+                if (next == s.LeftOut) continue;
+                s.Stays = s.LeftOut;
+                s.LeftOut = next;
+                changed = true;
+            }
+            return changed;
+        }
+
         /// <summary>Two sections at fixed addresses may not overlap, unless they are in two overlays, which are never loaded together.</summary>
         private static void CheckFixedOverlaps(List<PlacedSection> placed)
         {
@@ -292,6 +312,9 @@ internal static partial class Assembler
                         output.Start(s.Address, begin.Overlay);
                         source = null;
                         sectionName = begin.Name;
+                        break;
+                    case Instr { Operand: LabelOperand into } when s.LeftOut:
+                        listing.AppendLine($"                                ; goes on into {into.Label.Name}, which follows");
                         break;
                     case Instr i:
                         instructions.Add(EncodeInstruction(s, i, output, listing, source, sectionName));
@@ -333,7 +356,12 @@ internal static partial class Assembler
                 Encoder.Encode(cpu, i.Mnemonic, s.Mode, OperandValue(i.Operand), s.Address, bytes);
             var (text, cycles, more) = ListInstruction(listing, s, i, bytes.Skip(begin).ToArray(), cpu);
             return new PlacedInstruction(s.Address, bytes.Count - begin, text, cycles, more, source?.File, source?.Line, source?.Text.Trim(), sectionName,
-                Checked(i, s.Mode), output.Overlay);
+                Checked(i, s.Mode), output.Overlay)
+            {
+                BranchTarget = s.Mode == AddressingMode.Relative && !s.LongBranch ? OperandValue(i.Operand) : null,
+                JumpsTo = i.Operand is { } to && (s.Mode == AddressingMode.Relative || i.Mnemonic == Mnemonic.Jmp && s.Mode == AddressingMode.Absolute)
+                    ? (to, OperandValue(to)) : null,
+            };
         }
 
         /// <summary>A slot that is not an instruction: data, a table, an address byte, padding, or a line of the listing only.</summary>

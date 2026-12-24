@@ -1,0 +1,54 @@
+// A vertical blank handler with no assembly that goes on to the OS's own work. The handler is a plain fn,
+// installed with atari.set_vbi_immediate_fast: it runs first in every vertical blank, before the OS, so the
+// chips it writes are set before the picture starts, and it ends by saying what comes next:
+// atari.vbi_next() is the OS's frame work (the clock, the shadow registers, the controllers).
+//
+//   dotnet run --project src/Grousy.Cli -- --target atari examples/atari/vbi.grousy
+//   C:\Altirra\Altirra64.exe /hardware:800 /kernel:default /memsize:48K /nobasic /run examples\atari\build\vbi\vbi.xex
+//
+// Result: the border goes from black to white about once a second, and two numbers count together: the frames
+// the handler counted, and the OS's clock, both from the moment the handler was installed.
+import atari
+import text
+
+const ROW = 4
+
+data TITLE = "\$7DFrames   handler   OS clock"
+
+var frames: u16                     // counted by the handler
+var digits: [u8; 5]
+
+/// First in the vertical blank: count the frame and choose the border's color for it. The OS copies the
+/// color's shadow register to the chip right after the handler.
+fn blank() {
+    frames += 1
+    var bright: u8 = (frames.lo >> 2) & $0E
+    atari.color[4] = bright
+    atari.vbi_next()
+}
+
+/// The OS's clock, its two low bytes. Read just after a vertical blank, so that it does not change in between.
+fn clock() -> u16 {
+    return (atari.rtclok[1] as u16) << 8 | atari.rtclok[2] as u16
+}
+
+/// A number under its heading. It only grows, so nothing of the number before it is left.
+fn show(col: u8, n: u16) {
+    atari.cursor(ROW, col)
+    atari.print(addr(digits), text.dec16(addr(digits), n))
+}
+
+fn main() {
+    atari.crsinh = 1                // no cursor
+    atari.print(addr(TITLE), len(TITLE))
+    atari.wait_frame()              // the rest of a frame to install the handler in
+    var start: u16 = clock()
+    atari.set_vbi_immediate_fast(addr(blank))
+    while true {
+        atari.wait_frame()          // the OS's clock still runs
+        var seen: u16 = frames
+        var now: u16 = clock() - start
+        show(11, seen)
+        show(21, now)
+    }
+}

@@ -35,7 +35,7 @@ public class LastCallTests
             }
             """);
         Assert.Equal((3, 18, 0x0307 + 8, 1), (r.U8("log"), r.U8("a"), r.U16("w"), r.U8("hit")));
-        Assert.Equal("lda #$01|jsr add|lda #$02|jmp add", Listing.Code(r, "last"));
+        Assert.Equal("lda #$01|jsr add|lda #$02" + Listing.LastCall(r, "last", "add"), Listing.Code(r, "last"));
         Assert.Equal("jmp twice", Listing.Code(r, "byte"));
         Assert.Equal("jmp wide", Listing.Code(r, "word"));
         Assert.Equal("jmp big", Listing.Code(r, "flag"));

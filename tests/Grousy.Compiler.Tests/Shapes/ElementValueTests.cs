@@ -33,8 +33,8 @@ public class ElementValueTests
     [Fact]
     public void The_element_just_stored_or_loaded_is_not_loaded_again()
     {
-        Assert.Equal("ldx out|lda #$05|sta arr|cmp #$03|sta out|rts",
-            Optimize(Abs(Ldx, Out), Imm(Lda, 5), X(Sta, Arr), X(Lda, Arr), Imm(Cmp, 3), X(Lda, Arr), Abs(Sta, Out), I(Rts)));
+        Assert.Equal("ldx out|lda #$05|sta arr|cmp #$03|php|sta out|rts",
+            Optimize(Abs(Ldx, Out), Imm(Lda, 5), X(Sta, Arr), X(Lda, Arr), Imm(Cmp, 3), I(Php), X(Lda, Arr), Abs(Sta, Out), I(Rts)));
         // Another array's write keeps it.
         Assert.Equal("ldx out|lda arr|sta brr|sta out|rts",
             Optimize(Abs(Ldx, Out), X(Lda, Arr), X(Sta, Brr), X(Lda, Arr), Abs(Sta, Out), I(Rts)));

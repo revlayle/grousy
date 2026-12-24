@@ -115,7 +115,7 @@ struct PokeyIn {
     allpot: u8 @ $08
     /// The last key's code.
     kbcode: u8 @ $09
-    /// A new random byte on each read.
+    /// A random byte. It moves on by one bit a cycle, so two reads fewer than 8 cycles apart share bits.
     random: u8 @ $0A
     /// The serial input byte.
     serin: u8 @ $0D
@@ -206,7 +206,8 @@ var strig: [u8; 4] @ $0284
 var ch: u8 @ $02FC
 
 // Vectors.
-/// The display-list interrupt's vector; use set_dli.
+/// The display-list interrupt's vector; use set_dli. A handler installs the next one with a plain store:
+/// atari.vdslst = addr(next).
 var vdslst: u16 @ $0200
 /// The immediate VBI's vector; use set_vbi_immediate.
 var vvblki: u16 @ $0222
@@ -298,6 +299,8 @@ asm fn exit() -> never {
 //
 //     atari.set_dli(addr(dli))            // display-list interrupts: rows with bit 7 set in the list
 //     atari.set_vbi(addr(frame))          // once a frame, after the OS's own frame work
+//
+// The two functions named 'fast' install a plain 'fn' instead, which says itself how it ends.
 
 /// Install a display-list interrupt handler: atari.set_dli(addr(handler)). Turns DLIs off while VDSLST
 /// changes, then turns them on with the vertical blank ($C0 into NMIEN). The OS jumps through VDSLST
@@ -348,9 +351,9 @@ asm fn set_vbi(handler: u16 using XY) {
 /// then no longer runs, so the shadow registers are not copied to the chips, the clock stops and the
 /// controllers are not read. Keys still reach CH (the keyboard IRQ), but the OS's key debounce is no
 /// longer counted down, so after the first press a key is ignored until another key is pressed, and
-/// keys do not repeat. A handler that continues into the OS's frame work (jmp SYSVBV)
-/// is written in assembly, with the OS's pushes still on the stack. While the address changes, the
-/// vector points to the OS's SYSVBV, as for set_vbi.
+/// keys do not repeat. A handler that goes on to the OS's frame work is installed
+/// with set_vbi_immediate_fast. While the address changes, the vector points to the OS's SYSVBV, as
+/// for set_vbi.
 /// @param handler the address of an `interrupt fn`; the immediate VBI vector (VVBLKI, through SETVBV) is pointed at a stub that jumps to it
 asm fn set_vbi_immediate(handler: u16 using XY) {
     txa
@@ -370,6 +373,54 @@ asm fn set_vbi_immediate(handler: u16 using XY) {
     ldx #immediate_entry.hi
     jmp SETVBV
 }
+
+/// Install a deferred VBI handler with no stub in between: atari.set_vbi_fast(addr(handler)). It runs once a
+/// frame after the OS's frame work, as set_vbi's, and is skipped when that one is. It starts about 20 cycles
+/// sooner, and the registers it changes are not saved a second time.
+/// The handler is a plain `fn` with no parameters, not an `interrupt fn`: the OS has pushed A, X and Y
+/// already, and the handler ends by calling vbi_end() itself. If main may be in decimal mode, a handler that
+/// adds or subtracts starts with asm { cld }.
+///
+///     fn frame() {
+///         row = 0
+///         atari.vbi_end()
+///     }
+/// SETVBV changes the vector between two vertical blanks, so no handler runs with half an address.
+/// @param handler the address of a plain `fn`, written to the deferred VBI vector (VVBLKD, through SETVBV)
+asm fn set_vbi_fast(handler: u16 using XY) {
+    txa
+    pha
+    tya
+    tax                             // SETVBV takes the high byte in X
+    pla
+    tay                             // and the low byte in Y
+    lda #7
+    jmp SETVBV
+}
+
+/// Install an immediate VBI handler with no stub in between, first in every vertical blank:
+/// atari.set_vbi_immediate_fast(addr(handler)). The handler is a plain `fn`, as for set_vbi_fast, and ends by
+/// calling vbi_next(), which goes on to the OS's frame work, or vbi_end(), which leaves it out (what then
+/// stops is in set_vbi_immediate's description).
+/// @param handler the address of a plain `fn`, written to the immediate VBI vector (VVBLKI, through SETVBV)
+asm fn set_vbi_immediate_fast(handler: u16 using XY) {
+    txa
+    pha
+    tya
+    tax
+    pla
+    tay
+    lda #6
+    jmp SETVBV
+}
+
+/// End the vertical blank (XITVBV): the OS pulls Y, X and A and does rti. Only from a handler of
+/// set_vbi_fast or set_vbi_immediate_fast itself, not from a function that the handler calls.
+fn vbi_end() -> never @ $E462
+
+/// Go on to the OS's frame work (SYSVBV: clock, attract mode, shadow registers, controllers), which then runs
+/// the deferred VBI. Only from a handler of set_vbi_immediate_fast itself.
+fn vbi_next() -> never @ $E45F
 
 private var vbi_deferred: u16
 private var vbi_immediate: u16

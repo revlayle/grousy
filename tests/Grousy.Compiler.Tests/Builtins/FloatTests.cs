@@ -483,8 +483,8 @@ public class FloatTests
         }
         string actual = string.Join(", ", counts.Select(c => $"{c.Key} {c.Value.Min}-{c.Value.Max}"));
         Assert.Equal("add 108-960, sub 116-950, mul 153-2490, div 218-4449, cmp 58-138, neg 22-36, abs 27-27, is_zero 19-19, " +
-            "to_u16 157-461, round_u16 157-487, to_i16 163-469, round_i16 163-495, trunc 95-306, floor 94-394, copy 77-77, dec 1246-102372," +
-            " dec below 65536 1246-8575, from_u16 102-509, from_i16 106-524", actual);
+            "to_u16 157-461, round_u16 157-487, to_i16 163-469, round_i16 163-495, trunc 95-306, floor 94-394, copy 77-77, dec 1245-102369," +
+            " dec below 65536 1245-8574, from_u16 102-509, from_i16 106-524", actual);
     }
 
     [Trait("Platform", "c64")]

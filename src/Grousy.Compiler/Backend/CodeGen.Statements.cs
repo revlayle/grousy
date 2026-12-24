@@ -617,18 +617,23 @@ internal sealed partial class CodeGen
         return true;
     }
 
-    /// <summary>x += 1 / x -= 1 on memory: inc / dec. False when it does not apply.</summary>
+    /// <summary>
+    /// x += 1 / x -= 1 on memory at an address known at compile time: inc / dec. x is a variable, an element with a constant
+    /// index, a field, or a half of a 16-bit one of these. False when it does not apply.
+    /// </summary>
     private bool StepMemory(AssignStmt a)
     {
         var target = a.Target;
         bool byOne = a.Value.ConstValue == 1 && a.Op is TokenKind.PlusEq or TokenKind.MinusEq;
-        if (!(byOne && target is NameExpr { Symbol: { InMemory: true } v }))
-            return false;
-        if (v.Type.Size == 1)
+        if (!byOne) return false;
+        if (target.Type.Size == 1)
         {
-            Op(a.Op == TokenKind.PlusEq ? Inc : Dec, Var(v));
+            if (Simple1(target) is not VarOperand place) return false;
+            Op(a.Op == TokenKind.PlusEq ? Inc : Dec, place);
+            return true;
         }
-        else if (v.IsVolatile)
+        if (Simple2(target) is not (VarOperand lo, VarOperand hi)) return false;
+        if (lo.Variable.IsVolatile)
         {
             // inc / bne / inc would write the high byte only on a carry, and lda / bne / dec / dec would read
             // the low byte twice: every byte is read and written once (spec 4), so the add or subtraction instead.
@@ -637,19 +642,19 @@ internal sealed partial class CodeGen
         else if (a.Op == TokenKind.PlusEq)
         {
             var done = NewLabel("inc");
-            Op(Inc, Var(v));
+            Op(Inc, lo);
             Branch(Bne, done);
-            Op(Inc, Var(v, 1));
+            Op(Inc, hi);
             Place(done);
         }
         else
         {
             var done = NewLabel("dec");
-            Op(Lda, Var(v));
+            Op(Lda, lo);
             Branch(Bne, done);
-            Op(Dec, Var(v, 1));
+            Op(Dec, hi);
             Place(done);
-            Op(Dec, Var(v));
+            Op(Dec, lo);
         }
         return true;
     }

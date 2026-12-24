@@ -400,6 +400,9 @@ internal sealed partial class Checker
                 "A number before a pointer is not pointer arithmetic.", $"Write '{Describe(b.Right) ?? "p"} + {Describe(b.Left) ?? "n"}' to move the pointer, or convert the pointer with 'as u16' for a number", "E0455");
         CheckPointerOffset(leftPtr ? b.Right : b.Left);
         b.Type = leftPtr ? b.Left.Type : b.Right.Type;
+        // A constant pointer plus or minus a constant is a constant (spec 3.4), which wraps as at run time.
+        if (b.Left.ConstValue is long l && b.Right.ConstValue is long r)
+            b.ConstValue = Normalize(b.Op == TokenKind.Plus ? l + r : l - r, b.Type);
     }
 
     /// <summary>The number of bytes a pointer moves by: an unsigned number.</summary>

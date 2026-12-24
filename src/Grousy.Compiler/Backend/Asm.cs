@@ -92,6 +92,11 @@ internal sealed record Instr(Mnemonic Mnemonic, AddressingMode Mode = Addressing
     public IndexCheck? Check { get; init; }
     /// <summary>For an instruction a generator emitted (spec 4.1): the generator call, for errors. Not part of the identity.</summary>
     public SourcePos? CalledFrom { get; init; }
+    /// <summary>
+    /// A <c>jmp</c> to another function at the end of a function, which the assembler leaves out when that function is placed
+    /// right after it (spec 11). Not part of the identity.
+    /// </summary>
+    public bool GoesOnInto { get; init; }
     public bool Equals(Instr? other) => other is not null && Mnemonic == other.Mnemonic && Mode == other.Mode && Equals(Operand, other.Operand) && AsmPos == other.AsmPos;
     public override int GetHashCode() => HashCode.Combine(Mnemonic, Mode, Operand, AsmPos);
 }

@@ -144,7 +144,7 @@ public class StableRasterTests
     [InlineData(0x1F, -1)]      // vertical scroll 7: $37 is, after the stores
     public void C64Chips_stops_the_cpu_on_bad_lines(int control, int badLine)
     {
-        // Twenty border stores, 11 cycles apart, from line $32 to $35: on a bad line the CPU stops at the first
+        // Twenty border stores, 9 cycles apart, from line $32 to $35: on a bad line the CPU stops at the first
         // read from cycle 11 until cycle 54, so one gap is about 40 cycles longer.
         var result = Run.Compile($$"""
             import c64
@@ -162,7 +162,7 @@ public class StableRasterTests
         var gaps = stores.Zip(stores.Skip(1), (a, b) => b - a).ToList();
         if (badLine < 0)
         {
-            Assert.All(gaps, g => Assert.Equal(11, g));
+            Assert.All(gaps, g => Assert.Equal(9, g));
             return;
         }
         Assert.Single(gaps, g => g > 40);

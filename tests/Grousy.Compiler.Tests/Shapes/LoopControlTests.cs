@@ -102,9 +102,10 @@ public class LoopControlTests
         Assert.Equal(0, r.U8("n"));
         var code = Listing.CodeWithLabels(r);
         Assert.DoesNotContain("dec n|bne", code);
-        // n is held in X; continue jumps to the loop's test, which ends the loop once.
+        // n is held in X; continue jumps to the loop's test, which ends the loop once. Every way there has just loaded or
+        // stepped X, so the test needs no cpx #0 (V2 fixes 2).
         Assert.Contains("dex|jmp main.test1|", code);
-        Assert.Contains("main.test1:|cpx #$00|bne main.while0|", code);
+        Assert.Contains("main.test1:|bne main.while0|", code);
     }
 
     [Trait("Shape", "nmos6502")]

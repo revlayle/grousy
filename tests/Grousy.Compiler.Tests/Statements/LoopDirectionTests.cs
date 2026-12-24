@@ -126,7 +126,7 @@ public class LoopDirectionTests
     [InlineData("for i in n..0 step -1 { add(i)\n cnt += 1 }", 0, 1, "lda n|sta main.i|beq")]
     [InlineData("for i in n..0 step -1 using Y { cnt += 1 }", 0, 1, "ldy n|beq main.fskip3|ldx cnt|")]
     [InlineData("for i in n..0 step -1 using Y { total += i\n cnt += 1 }", 0, 1, "ldy n|beq")]
-    [InlineData("for i in (n + 1)..0 step -1 using X { total += i\n cnt += 1 }", 1, 1, "lda n|clc|adc #$01|tax|cpx #$00|beq")]
+    [InlineData("for i in (n + 1)..0 step -1 using X { total += i\n cnt += 1 }", 1, 1, "lda n|clc|adc #$01|tax|beq")]
     [InlineData("for i in n..0 step -2 { total += i\n cnt += 1 }", 0, 2, "")]
     public void An_unsigned_down_count_to_0_skips_only_an_empty_range(string loop, int offset, int step, string start)
     {
