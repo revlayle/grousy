@@ -2264,3 +2264,9 @@ Spec 6.1, 6.2 and 11 (new rows); roadmap "V2 fixes 3", after "Release 0.4.5" and
 - **A milestone of its own, not part of 0.4.5.** Reason: 0.4.5 is small and ready to be built, and the next programs would find the same gaps.
 - **Not gaps, or no change:** in `asm`, `jsr f` with `f` `keeps X` counts as keeping X already (checked); an `inline asm fn` says `keeps X` itself, as spec 6.1 asks. Startup code for a `main` that never returns ("V2's second gaps" stands); a loop's test that is true the first time (3 bytes); a declaration that depends on a constant (one program, and an unused variable costs no bytes); a labelled block (`while true { ... break }` does it at no cost).
 - **Waiting:** a constant stored while A is in use, with the registers milestone; an unpacker module, after the Apple II and NES programs.
+
+## 2026-12-24: Question 256, the order of reads through pointers
+
+Spec 4 and 5; guide 10.12. The developer's, taking the spec session's recommendation.
+
+- **A read through a pointer that is not constant has no promised order relative to the other reads in the same expression.** As built, in `(p[1] as u8) + (q[i] as u8)` the right side is read first. It is wider than the question said: with a declared volatile `b`, `b + (p[i] as u8)` reads `p[i]` first too (checked in the listing). Each value is still read once, low byte first. Reason: most pointers point at ordinary memory, where the order cannot be seen, and keeping it costs a temporary, about 4 bytes and 6 cycles in zero page for that sum. A program that needs the order writes two statements, or uses constant pointers and declared `volatile` variables. Rejected: keeping the order, which every such expression would pay for.

@@ -169,7 +169,16 @@ In one statement, function calls and reads of `volatile` memory occur from left 
 - In `f(g(), h())`, `g` runs before `h`.
 - In `a[f()] = g()`, the call in the index runs first.
 
-One case is not defined: a variable that a call in the same statement changes. In `x = seed + next()`, where `next` changes `seed`, the program can add either value of `seed`. Put the call or the variable in a local first:
+**Reads through a pointer can occur in a different order.** This applies to a pointer whose address is not a constant. The compiler can read `p[i]` before or after the other reads in the same expression. For example, `b + (p[i] as u8)` (`p` is a `ptr u16`) can read `p[i]` first, also when `b` is `volatile`. It reads each value once, the low byte first. This is important only when a read changes something, as with some hardware registers. If you need the order, use two statements:
+
+```
+var first = b
+sum = first + (p[i] as u8)
+```
+
+You can also use a constant pointer or a `volatile` variable for each of the reads.
+
+One more case is not defined: a variable that a call in the same statement changes. In `x = seed + next()`, where `next` changes `seed`, the program can add either value of `seed`. Put the call or the variable in a local first:
 
 ```
 var n = next()
@@ -183,6 +192,8 @@ Outside the platform's I/O areas, `var reg: u8 @ $C000` is ordinary memory. The 
 ```
 volatile var mailbox: u8 @ $C000   // RAM a loaded binary writes: every read and write happens
 ```
+
+An operation that reads a volatile 16-bit value reads both bytes once, the low byte first. This is also true when the result needs only one byte: `w >> 8` and `w << 8` read both. Some hardware needs this, because a read of the low byte holds the high byte. To read only one byte, name it: `w.lo`, `w.hi`, or `w as u8` for the low byte.
 
 A global that main and an interrupt handler both use is automatically volatile. Thus a main loop that waits for a flag that the handler sets reads the flag on every pass.
 

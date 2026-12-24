@@ -62,6 +62,19 @@ fn main() {
 }
 ```
 
+**Inline forms.** `inc24_fast`, `inc32_fast` and `add32_fast` do the same work as `inc24`, `inc32` and `add32`, but the compiler copies them into the caller. Use them in a hot loop, for a variable whose address is known at compile time: `wide.add32_fast(addr(score), addr(bonus))`. This table gives the cost of one use, with the arguments. The increments have no carry into the second byte:
+
+| Function | The call | `_fast`, in zero page | `_fast`, other memory |
+|---|---|---|---|
+| `inc24` | 8 bytes, 36 cycles | 17 bytes, 20 cycles | 22 bytes, 22 cycles |
+| `inc32` | 8 bytes, 36 cycles | 21 bytes, 20 cycles | 27 bytes, 22 cycles |
+| `add32` | 16 bytes, 123 cycles | 26 bytes, 44 cycles | 38 bytes, 56 cycles |
+
+The figures include the `rts` of a function that does only this.
+
+- **The two numbers of `add32_fast` must be different variables.** `wide.add32_fast(addr(a), addr(a))` loses the carry between the two halves. To double a number, use `add32`.
+- **With a pointer known only at runtime, the `_fast` functions work, but they save little or nothing.** Use the usual functions there.
+
 Decimal output converts to BCD and costs thousands of cycles. Convert only when the value changes. For a score that the program only shows, use `bcd`.
 
 ## 5.5 `bcd`
