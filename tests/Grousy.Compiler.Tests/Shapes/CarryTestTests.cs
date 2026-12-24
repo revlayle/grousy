@@ -131,6 +131,131 @@ public class CarryTestTests
         Assert.Equal((x, n), (r.U8("x"), r.U8("n")));
     }
 
+    [Trait("Shape", "nmos6502")]
+    [Theory]
+    [InlineData("lo += K[i]\n    if lo < K[i] { hi += 1 }\n    hi += H[i]",
+        "clc|lda lo|ldx i|adc K,x|sta lo|lda lo+1|adc K+4,x|sta lo+1|lda hi|adc H,x|sta hi|lda hi+1|adc H+4,x|sta hi+1")]
+    [InlineData("n[0] += m[0]\n    if n[0] < m[0] { n[1] += 1 }\n    n[1] += m[1]",
+        "clc|lda n|adc m|sta n|lda n+2|adc m+2|sta n+2|lda n+1|adc m+1|sta n+1|lda n+3|adc m+3|sta n+3")]
+    [InlineData("n[0] += n[1]\n    if n[1] > n[0] { b += 1 }", "clc|lda n|adc n+1|sta n|lda n+2|adc n+3|sta n+2|bcc go.endif0|inc b")]
+    [InlineData("s.lo += t.lo\n    if s.lo < t.lo { s.hi += 1 }\n    s.hi += t.hi",
+        "clc|lda s|adc t|sta s|lda s+1|adc t+1|sta s+1|lda s+2|adc t+2|sta s+2|lda s+3|adc t+3|sta s+3")]
+    [InlineData("bytes[i] += b\n    if bytes[i] < b { bytes[j] += 1 }\n    bytes[j] += 3",
+        "clc|ldx i|lda bytes,x|adc b|sta bytes,x|ldx j|lda bytes,x|adc #$03|sta bytes,x")]
+    [InlineData("list[i].f += b\n    if list[i].f < b { j = 9 }", "clc|ldx i|lda list,x|adc b|sta list,x|bcc go.endif0|lda #$09|sta j")]
+    public void Elements_and_fields(string body, string code)
+    {
+        // V2 fixes 2: a table of constants and an array of words are the usual places of 32-bit numbers.
+        var r = Run.Compile($$"""
+            struct Long { lo: u16, hi: u16 }
+            struct Two { f: u8, g: u8 }
+            data K: [u16; 4] = [1, 2, 3, 4]
+            data H: [u16; 4] = [1, 2, 3, 4]
+            var lo: u16
+            var hi: u16
+            var n: [u16; 2]
+            var m: [u16; 2]
+            var s: Long
+            var t: Long
+            var bytes: [u8; 4]
+            var list: [Two; 4]
+            var i: u8
+            var j: u8
+            var b: u8
+            fn go() {
+                {{body}}
+            }
+            fn main() { go() }
+            """);
+        Assert.Equal(code + "|rts", Listing.Code(r, "go"));
+    }
+
+    [Fact]
+    public void Elements_give_32_bit_sums()
+    {
+        var expected = new uint[Longs.Length];
+        for (int i = 0; i < Longs.Length; i++) expected[i] = unchecked(0xFFFE8001u + Longs[i] + Longs[Longs.Length - 1 - i]);
+        var r = Run.Program($$"""
+            data KL: [u16; 10] = [{{string.Join(", ", Longs.Select(v => v & 0xFFFF))}}]
+            data KH: [u16; 10] = [{{string.Join(", ", Longs.Select(v => v >> 16))}}]
+            var los: [u16; 10]
+            var his: [u16; 10]
+            fn main() {
+                for i in 0..10 {
+                    var j: u8 = 9 - i
+                    los[i] = $8001
+                    his[i] = $FFFE
+                    los[i] += KL[i]
+                    if los[i] < KL[i] { his[i] += 1 }
+                    his[i] += KH[i]
+                    los[i] += KL[j]
+                    if KL[j] > los[i] { his[i] += 1 }
+                    his[i] += KH[j]
+                }
+            }
+            """);
+        for (int i = 0; i < Longs.Length; i++) Assert.Equal(expected[i], (uint)(r.U16At("his", i, 10) << 16 | r.U16At("los", i, 10)));
+    }
+
+    [Theory]
+    [InlineData("a[i] += a[j]\n    if a[i] < a[j] { n += 1 }")]                       // may be the same element
+    [InlineData("a[i] += a[2]\n    if a[i] < a[2] { n += 1 }")]
+    [InlineData("a[1] += a[1]\n    if a[1] < a[1] { n += 1 }")]
+    [InlineData("a[a[3]] += k\n    if a[a[3]] < k { n += 1 }")]                       // the index is an element of the array
+    [InlineData("k += a[k & 3]\n    if k < a[k & 3] { n += 1 }")]
+    [InlineData("k += a[i]\n    if k < a[i] { i += 1 }\n    i += a[i]")]              // z is an index
+    [InlineData("k += a[i]\n    if k < a[i] { a[i] += 1 }\n    a[i] += a[j]")]        // w may be z
+    [InlineData("k += a[i]\n    if k < a[i] { a[1] += 1 }\n    a[1] += a[2]")]
+    [InlineData("k += a[i]\n    if k < a[i] { a[k & 3] += 1 }\n    a[k & 3] += j")]
+    [InlineData("k += p[i]\n    if k < p[i] { n += 1 }\n    n += p[j]")]              // through a pointer
+    [InlineData("p[i] += k\n    if p[i] < k { n += 1 }")]
+    [InlineData("k += a[i]\n    if k < a[j] { n += 1 }\n    n += k")]                 // another element
+    [InlineData("k += a[i]\n    if k < a[i] { n += 1 }\n    n += f()")]
+    public void Elements_that_may_be_one_another(string body)
+    {
+        // Every i and j, against the same statements with each value in a variable of its own type in C#'s order: the
+        // plain expression below is what the statements say.
+        var program = (string statements) => $$"""
+            var a: [u8; 4]
+            var k: u8
+            var n: u8
+            var i: u8
+            var j: u8
+            var p: ptr u8
+            var got: [u8; 128]
+            var at: u8
+            fn f() -> u8 { return a[1] }
+            fn go() {
+                {{statements}}
+            }
+            fn main() {
+                p = addr(a)
+                for case in 0..16 {
+                    a[0] = 200
+                    a[1] = 100
+                    a[2] = 156
+                    a[3] = 2
+                    k = 90
+                    n = 0
+                    i = case & 3
+                    j = case >> 2
+                    go()
+                    var sum: u8 = a[0] + (a[1] << 1) + (a[2] << 2) + a[3]
+                    got[at] = sum
+                    got[at + 1] = k
+                    got[at + 2] = n
+                    got[at + 3] = i
+                    at += 4
+                }
+            }
+            """;
+        // x = x + y is not the shape, so the two must agree.
+        var plain = System.Text.RegularExpressions.Regex.Replace(body, @"^(\S+(?: & 3\])?) \+= (.*)$", "$1 = $1 + $2", System.Text.RegularExpressions.RegexOptions.Multiline);
+        var (mine, theirs) = (Run.Program(program(body)), Run.Program(program(plain)));
+        Assert.NotEqual(body, plain);
+        for (int c = 0; c < 64; c++) Assert.True(theirs.U8("got", c) == mine.U8("got", c), $"case {c / 4}, value {c % 4}: {mine.U8("got", c)}, not {theirs.U8("got", c)}\n{Listing.Code(mine, "go")}");
+    }
+
     [Trait("Platform", "c64")]
     [Theory]
     [InlineData("volatile var x: u8 = 200\nvar y: u8 = 100\nvar z: u8")]
