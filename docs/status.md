@@ -4,8 +4,24 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **V2 fixes 4a: messages, language and packages** (roadmap; decisions 2026-12-24).
-- **Branch:** `v2-fixes-4a`, from `main` at `bc792749`. In progress.
+- **Milestone:** **V2 fixes 4a: messages, language and packages** (roadmap; decisions 2026-12-24, "Fixes first", "`saves` on an `interrupt fn`" and "V2 fixes 4 closed"; spec 3.4, 4, 4.1, 5, 6.3, 6.6, 10.1, 12.2, 13).
+- **Branch:** `v2-fixes-4a`, from `main` at `bc792749`. Every item is done; **ready for review**.
+- **Done:**
+  1. **Messages.** `[u8; _]` with `include_bytes`; no "imported but not used" for a module that has placed `data`, or that imports one that has (`HasPlacedData`); the cast in E0544; `inline interrupt fn` (E0965).
+  2. **`saves`** (parser; `GenInterrupt`): the errors E0966 to E0972 are the parser's, E0973 (on a part) the call graph's. The warning W0013 is the first one that the code generator finds: `CodeGen.Warnings` goes through `CompileResult` to `Checking.WithBuildWarnings`, so the warning modes hold for it.
+  3. **`addr()` of an element** (`CheckAddrOfElement`; E0974 to E0977), also in initial values, and for elements of an array field.
+  4. **`changes`** (`MemoryLayout.KeepFree`; E0978 to E0986). The memory goes out of zero page and of a cartridge's RAM before allocation; the block of variables after the program goes past it whole; variables in a region skip it. The report names it.
+  5. **`_ = e`**: an `ExprStmt` with `Discards` (E0987 to E0990).
+  6. **A `const fn` reads a field of a table of structs** (`CtRecord`; E0259 has a new text, E0991 is an unknown field). A single struct's fields too.
+  7. **Packages.** `nes`: `vblank`, `render_on`, `render_off` inline, `set_palette` with its own loop. `apple2`: `forget_key`, `KEY_LEFT` to `KEY_DOWN`, `clear_lores`, `clear_lores_mixed`, the switches as one `sta` each, and `exit` linked only where it is used (question 257). **The two ROM routines checked:** `$F832` and `$F836` are the same code in the ROMs of the II, the II+, the IIe and the enhanced IIe (which clears its color byte with `stz`), as in AppleWin; both change A and Y and keep X, and write only the monitor's bytes `$26`, `$27`, `$2D`, `$2E` and `$30`.
+  8. **The skill:** every item of the roadmap's list, and what the new parts of the language are.
+- **Measured:** the benchmarks did not move (1,254 bytes, 350,780 cycles). An Apple II program that does not quit or use files is 34 bytes smaller. Of the 70 builds in `examples/` and `validation/`, the 21 for the Apple II and the NES are 470 bytes smaller in all, none is larger, and the others did not change.
+- **Tests first, seen failing:** the messages: 24 tests, among them each of the 7 sizes of `[u8; _]` and the tiles' import. `saves`, `changes`, `_ = e`, `addr(a[i])` and `t[i].f` were syntax or type errors before, so their tests could only fail; `ChangesTests` also shows that its program goes wrong without the word.
+- **Known results that moved, looked at:** Galaxy Stars' demo on the Apple II is another moment of the same game, since its code moved by 34 bytes. In its scripted game at 60 Hz it now loses 8 ticks of 833, not 5; over the same 50 scripts it keeps 831.3 on average (825 at least), and `main`'s 831.5 (828). The test's bound at 60 Hz is 1%, not 6 ticks.
+- **Tests:** 14,005 compiler tests passed (20 skipped; 13,813 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64, validation and skill tests: 13,042 passed on each. With `GROUSY_REAL=1`: all of the emulator checks passed (VICE, Altirra, AppleWin, Mesen). `clear_lores` and `clear_lores_mixed` were also looked at in AppleWin, on an enhanced IIe and a II+. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
+- **Methods over 100 lines:** `ParseStatementBody` is 114 (with `_ = e`; one switch over the statements' first tokens), `CheckCall` 125 (was 120).
+- **Next step:** `/review v2-fixes-4a`, then `/merge`; then V2 fixes 4b on its own branch.
+- **Open problems:** none blocking. Questions 257 and 258 are new and do not block.
 
 ## Library numbers
 
@@ -71,7 +87,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
 - **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
-- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 120, `GenCall` 123, `GenA` 106, `CheckBinary` 112, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 109, `GenCompare` 103, `Optimizer.Step` 107: each a sequence of cases of one construct, a few lines over; `Gen16` 119: one switch over the expression kinds, each case a call or a few lines.
+- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113, `ParseStatementBody` 114 and `Interpreter.Exec` 106: one switch over token or statement kinds; `CheckCall` 125, `GenCall` 123, `GenA` 106, `CheckBinary` 112, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 109, `GenCompare` 103, `Optimizer.Step` 107: each a sequence of cases of one construct, a few lines over; `Gen16` 119: one switch over the expression kinds, each case a call or a few lines.
 - `grousy` writes in the console's code page on Windows without `--json`, so a text message quoting a non-ASCII character can show '?'; with `--json` it writes UTF-8 (R6, `b5a8785`). The name error names the code point too.
 - `GrousyCompiler.Compile` starts a thread for each compile (`OnLargeStack`), about 0.1 ms; callers that catch `CompileError` see it rethrown with its stack trace kept.
 
@@ -169,6 +185,16 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - Sound is not checked by any session, since the emulator checks run without it: the sound effects of smashy smashy and Galaxy Stars are for the developer to listen to.
 
 ## Questions for the spec session
+
+**Question 257 (not blocking): how the Apple II's startup file knows that the program quits.** Spec 12.2 says in which programs reset quits, not how the startup file finds out; it is `asm`, and nothing in the language or in `platform.json` said it. Built, provisional: a field of `platform.json`, `"startupUses": { "QUITS": [ "apple2.exit", "apple2.mli", "io" ] }`, which sets a `bool` parameter of the startup file (`module startup(QUITS: bool = false)`): true when a file of the program imports the module or names the name, also in code that is not compiled. The startup file's `const fn` then emits one of the two versions. It is in the schema, and only the Apple II's package uses it, so it is cheap to change. Is this the way, and does it belong in the guide's chapter 15? A wrong parameter name in it is not reported.
+
+**Question 258 (not blocking): small choices in V2 fixes 4a,** each as built:
+- (a) `addr(map[300])` works for a long byte array (3.2 says that it cannot be indexed), since its address is known when the program is built (3.4).
+- (b) `_` can no longer be the name of a variable, constant, parameter or function (E0988): `_ = e` would otherwise be a store to it. No file of the repository had one.
+- (c) `changes` and a region: a variable placed with `@ region` and no offset skips the memory, since the compiler chooses its address; with an offset it is the program's choice. `data` at an address or an offset there is an error (E0985).
+- (d) In a `const fn`, `_ = f()` runs the call, and the fields of a single `data` struct can be read (`p.x`), as those of a table's element.
+- (e) The cast is offered where the constant is given to the type (`d = -2`), not where it is combined with a variable (`d + -2`, `d == -2`), whose messages name the variable to convert.
+- (f) A listed register is not warned in a library module's handler.
 
 Question 256 was settled on 2026-12-24 (decisions.md): as built, the order is not promised. It is removed here.
 
