@@ -186,7 +186,8 @@ Screen ($0400, 40 x 25):
   they were in the folder above.
 - `data` is read-only bytes in the program; `screen"..."` gives screen codes, for writing straight to
   screen memory. `addr(x)` is a pointer to `x`, `len(x)` its length.
-- Globals without an initial value are zeroed at startup.
+- Globals without an initial value are zeroed at startup, except those at a fixed address
+  (`var map: [u8; 256] @ $C000`), which hold what the memory held.
 - `i as u16` widens: `total += i` with `i: u8` and `total: u16` also works (widening is automatic),
   but there is no automatic narrowing.
 
@@ -393,3 +394,7 @@ Functions (cycles include the functions they call):
 - Use `asm` only where Grousy cannot say what you need (a flag test, a cycle-exact raster routine, a
   KERNAL call with an unusual interface), or where `grousy bench` shows the Grousy version is too slow.
   `language.md` section 10 has the rules.
+- Write `inline` on a function with one caller, or on a very small one: the compiler never does it on its own. It
+  saves the `jsr` and `rts`, and often the store and load of the arguments.
+- Copy a computed pointer to a local (`var p: ptr u8 = w as ptr u8`) before a loop. A cast in place,
+  `(w as ptr u8)[i]`, copies the address to zero page again on each use.

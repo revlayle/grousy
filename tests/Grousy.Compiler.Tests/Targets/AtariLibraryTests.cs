@@ -111,6 +111,51 @@ public class AtariLibraryTests
         Assert.Equal(((short)value).ToString(), Text("d", r.U8("n")));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("(SCREEN_CODES = true)")]
+    public void Numbers_in_screen_codes(string parameters)
+    {
+        // Spec 10 (V2 fixes 2): one parameter for every number of text, wide, bcd and float.
+        var r = Run.Program($$"""
+            import text_digits{{parameters}}
+            import text
+            import wide
+            import bcd
+            import float
+            var hex: [u8; 4]
+            var dec: [u8; 6]
+            var long: [u8; 10]
+            var score: [u8; 6]
+            var real: [u8; 16]
+            var w: wide.U32
+            var b: [u8; 3]
+            data f: [u8; _] = float.of(-2.5)
+            var n: u8
+            var m: u8
+            var k: u8
+            fn main() {
+                text.hex16(addr(hex), $A9F0)
+                n = text.dec16s(addr(dec), -1234)
+                w.lo = $E240
+                w.hi = $0001
+                m = wide.dec32(addr(long), addr(w))
+                b[0] = $56
+                b[1] = $34
+                b[2] = $12
+                bcd.text(addr(score), addr(b), 3)
+                k = float.dec(addr(real), addr(f) as ptr float.F32, 2)
+            }
+            """, platform: Targets.Atari, maxCycles: 2_000_000);
+        int less = parameters == "" ? 0 : 32;
+        string Text(string name, int n) => string.Concat(r.Ram.Bytes.AsSpan(r.Address(name), n).ToArray().Select(c => (char)(c + less)));
+        Assert.Equal("A9F0", Text("hex", 4));
+        Assert.Equal("-1234", Text("dec", r.U8("n")));
+        Assert.Equal("123456", Text("long", r.U8("m")));
+        Assert.Equal("123456", Text("score", 6));
+        Assert.Equal("-2.50", Text("real", r.U8("k")));
+    }
+
     [Fact]
     public void Hex_digits_print_as_letters()
     {
@@ -301,6 +346,73 @@ public class AtariLibraryTests
         var run = Runner.Run(result, new RunOptions { Sets = [new(0x0A, (byte)result.HaltAddress), new(0x0B, (byte)(result.HaltAddress >> 8))] });
         Assert.True(run.Returned, run.Stop);
         Assert.Contains("jmp (atari.dosvec)", Listing.Instructions(result, "atari.exit"));
+    }
+
+    /// <summary>The OS's VBI in memory: its entry, SYSVBV counting at $E010 and going on through VVBLKD, and XITVBV.</summary>
+    private static void VbiOs(Ram ram)
+    {
+        new byte[] { 0x48, 0x8A, 0x48, 0x98, 0x48, 0x6C, 0x22, 0x02 }.CopyTo(ram.Bytes, 0xE000);     // pha ... jmp (VVBLKI)
+        ram.Bytes[0xE010] = 0;
+        new byte[] { 0xEE, 0x10, 0xE0, 0x6C, 0x24, 0x02 }.CopyTo(ram.Bytes, 0xE100);                 // inc $E010 / jmp (VVBLKD)
+        new byte[] { 0x4C, 0x00, 0xE1, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40 }.CopyTo(ram.Bytes, 0xE45F);
+        (ram.Bytes[0x0222], ram.Bytes[0x0223], ram.Bytes[0x0224], ram.Bytes[0x0225]) = (0x5F, 0xE4, 0x62, 0xE4);
+    }
+
+    [Theory]
+    [InlineData("set_vbi_fast", "vbi_end", 0x0224, 1)]
+    [InlineData("set_vbi_immediate_fast", "vbi_next", 0x0222, 1)]
+    [InlineData("set_vbi_immediate_fast", "vbi_end", 0x0222, 0)]       // the OS's frame work is left out
+    public void A_fast_vbi_handler_is_a_plain_function_that_ends_the_blank_itself(string install, string end, int vector, int osFrames)
+    {
+        // Spec 10.1, 12.2 (V2 fixes 2): no stub, and nothing saved a second time.
+        var r = RunAtari($$"""
+            import atari
+            var frames: u8
+            var sum: u16
+            var table: [u8; 4] = [3, 5, 7, 11]
+            fn main() { atari.{{install}}(addr(frame)) }
+            fn frame() {
+                var n: u8 = frames & 3
+                frames += 1
+                for i in 0..=n { sum += table[i] as u16 }
+                atari.{{end}}()
+            }
+            """, VbiOs);
+        Assert.Equal(r.Address("frame"), r.Ram.Bytes[vector] | r.Ram.Bytes[vector + 1] << 8);
+        for (int k = 0; k < 5; k++) Nmi(r);
+        Assert.Equal((5, 3 + 8 + 15 + 26 + 3), (r.U8("frames"), r.U16("sum")));
+        Assert.Equal(5 * osFrames, r.Ram.Bytes[0xE010]);
+        var code = Listing.Instructions(r, "frame");
+        Assert.DoesNotContain("pha", code);
+        Assert.Equal(end == "vbi_end" ? "jmp $E462" : "jmp $E45F", code[^1]);
+    }
+
+    [Fact]
+    public void Set_vbi_fast_gives_setvbv_the_address()
+    {
+        var r = RunAtari("""
+            import atari
+            fn main() {
+                atari.set_vbi_fast(addr(one))
+                atari.set_vbi_fast(addr(two))
+                atari.set_vbi_immediate_fast(addr(one))
+            }
+            fn one() { atari.vbi_end() }
+            fn two() { atari.vbi_end() }
+            """, VbiOs);
+        Assert.Equal((r.Address("one"), r.Address("two")), (r.Ram.Bytes[0x0222] | r.Ram.Bytes[0x0223] << 8, r.Ram.Bytes[0x0224] | r.Ram.Bytes[0x0225] << 8));
+        Assert.Equal("txa|pha|tya|tax|pla|tay|lda #$07|jmp $E45C", Listing.Code(r, "atari.set_vbi_fast"));
+    }
+
+    [Fact]
+    public void Vbi_example_goes_on_to_the_os()
+    {
+        // Seen in Altirra on an 800 (PAL) and an 800XL (NTSC): both numbers count together.
+        var path = AsmTests.FindExample("vbi.grousy", "atari");
+        Assert.DoesNotContain("asm", File.ReadAllText(path));
+        var r = GrousyCompiler.Compile(File.ReadAllText(path), new() { Platform = Targets.Atari, SourcePath = path });
+        Assert.Empty(r.Warnings);
+        Assert.Equal("jmp $E45F", Listing.Instructions(r, "blank")[^1]);
     }
 
     [Fact]

@@ -127,7 +127,8 @@ fn main() {
   data. No code; up to `n - 1` bytes of padding, which the report shows (`Aligned chars: $3000
   (@ align(2048)), 200 bytes of padding before it`). Not on locals, never in zero page (so not on a
   pointer that is dereferenced); in an overlay the padding is in its file.
-- Globals with no initial value are zeroed at startup, so `x = 0` at the start of `main` costs nothing.
+- Globals with no initial value are zeroed at startup, so `x = 0` at the start of `main` costs nothing. A
+  variable at a fixed address (`@ $C000`) is not: set it yourself.
 - A local's memory is shared with functions that never run at the same time, so it holds leftovers on
   entry: scalars need an initial value. Local arrays do not, and hold leftovers.
 - A `const` may be declared inside a function too; it is visible to the end of its block. No local or
@@ -681,7 +682,7 @@ band $0004 u8 = 3 ($03)
 - `c64.set_kernal_irq_fast(addr(split))` has no stub in between, up to 36 cycles sooner at the first statement.
   The handler is a plain `fn`, not an `interrupt fn`, and ends by calling `c64.kernal_irq_end()`, or
   `c64.kernal_irq_next()` to go on to the KERNAL's keyboard scan, clock and cursor (once a frame). It may
-  install the next handler itself. A plain `fn` has no `cld`: start it with `asm { cld }` when main uses decimal
+  install the next handler itself, with a plain store: `c64.irq_vector = addr(next)`. A plain `fn` has no `cld`: start it with `asm { cld }` when main uses decimal
   mode and the handler adds or subtracts. `examples/c64/basic_split.grousy` splits the border with BASIC running.
 
 ## 12. Modules
@@ -851,8 +852,8 @@ out $0973 [u8; 3] (3 bytes):
 | `float` | `F32`, 4-byte floats (24-bit mantissa, about 7 digits): `add`, `sub`, `mul`, `div` (`float.mul(addr(v), addr(dt))`, result in the first), `neg`, `abs`, `cmp`, `is_zero`, `copy`, `from_u16`/`from_i16`, `to_`/`round_` `u16`/`i16`, `trunc`, `floor`, `dec` (text); `float.overflow`; constants with `float.F32 { bytes = float.of(9.81) }` |
 | `random` | `seed`, `next8`, `next16`, `below(n)` |
 | `cpu` | `carry()`, `zero()`, `negative()`, `overflow()` after an `asm` block |
-| `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_kernal_irq_fast` with `kernal_irq_end` and `kernal_irq_next`, `cia_irqs_off`, `set_nmi`, `warm_start`, `interrupts_on`, `interrupts_off` |
-| `atari` (Atari) | `put`, `print`, `cursor` (text through the screen editor, in ATASCII); registers `gtia`/`gtia_in`, `pokey`/`pokey_in`, `pia`, `antic`; shadow registers (`color`, `sdmctl`, `sdlst`, `chbas`, ...), `stick`, `strig`, `ch`, `rtclok`, `savmsc`; `wait_frame`, `exit`; `set_dli`, `set_vbi` (after the OS's frame work), `set_vbi_immediate`; display lists: `DL_` and `MODE_` constants, the const fn `display_list(mode, rows, screen, at, dli)` for `data list: [u8; _] @ LIST = ...`, `set_display_list` |
+| `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_kernal_irq_fast` with `kernal_irq_end`, `kernal_irq_next` and `irq_vector`, `cia_irqs_off`, `set_nmi`, `warm_start`, `interrupts_on`, `interrupts_off` |
+| `atari` (Atari) | `put`, `print`, `cursor` (text through the screen editor, in ATASCII); registers `gtia`/`gtia_in`, `pokey`/`pokey_in`, `pia`, `antic`; shadow registers (`color`, `sdmctl`, `sdlst`, `chbas`, ...), `stick`, `strig`, `ch`, `rtclok`, `savmsc`; `wait_frame`, `exit`; `set_dli`, `set_vbi` (after the OS's frame work), `set_vbi_immediate`, and `set_vbi_fast`, `set_vbi_immediate_fast` with `vbi_end` and `vbi_next`; display lists: `DL_` and `MODE_` constants, the const fn `display_list(mode, rows, screen, at, dli)` for `data list: [u8; _] @ LIST = ...`, `set_display_list` |
 | `apple2` (Apple II) | `put` (COUT itself), `print`, `cursor`, `inverse`, `flashing`, `normal`, `home`, `put_hex`, `read_key`, `bell`, `wait`; `TEXT_ROWS`; soft switches `show_text`, `show_graphics`, `show_mixed`, `show_full`, `show_page1`, `show_page2`, `show_lores`, `show_hires`; hi-res: `draw_page` (`$20` or `$40`), `clear`, `plot(x, y)`, `HIRES_ROWS`; `kbd`, `key()`, `click`, `tone`; `mli(command, parameters)`, `exit` |
 | `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; the NMI part `vblank()` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank, with no NMI while an address is set (`SKILL.md`): `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |
 | `uxrom` (NES) | `select(n)`: shows bank n at `$8000-$BFFF` on UxROM (writes n over a table holding n, for the board's bus conflicts) |
@@ -867,7 +868,8 @@ Strings and blocks are passed as a pointer and a length: `text.put(c64.SCREEN, a
 The digits `text`, `wide`, `bcd` and `float` write are `$30`-`$39` (with `-` `$2D` and `.` `$2E`): C64
 screen codes and also ATASCII, so on the Atari print them with `atari.print`; in Atari screen memory
 a digit is `$10`-`$19`. `text.hex8`/`hex16` write A-F as C64 screen codes on the C64 and in ATASCII on
-the Atari (`$41`-`$46`). On the Apple II all of them are `apple2` codes (digits `$B0`-`$B9`, `-` `$AD`,
+the Atari (`$41`-`$46`); `import text_digits(SCREEN_CODES = true)` in the main file makes them all Atari screen
+codes. On the Apple II all of them are `apple2` codes (digits `$B0`-`$B9`, `-` `$AD`,
 `.` `$AE`, A-F `$C1`-`$C6`), which `apple2.print` prints and text screen memory shows. The codes are
 the module `text_digits`, which `platforms/atari/` and `platforms/apple2/` replace.
 The library source is readable Grousy in `lib/`; read it for the exact signatures.

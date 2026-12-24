@@ -577,7 +577,7 @@ public class C64LibraryTests
             var sum: u16
             fn first() {
                 firsts += 1
-                c64.set_kernal_irq_fast(addr(second))
+                c64.irq_vector = addr(second)
                 c64.kernal_irq_end()
             }
             fn second() {
@@ -603,7 +603,7 @@ public class C64LibraryTests
         for (int k = 0; k < 20; k++) for (int i = 0; i < 200; i++) total += i ^ k;
         Assert.Equal(total & 0xFFFF, r.U16("sum"));
         Assert.Equal(0xFF, r.Cpu.SP);   // every interrupt left the stack as it found it
-        Assert.Equal("php|sei|stx $0314|sty $0315|plp|rts", Listing.Code(r, "c64.set_kernal_irq_fast"));
+        Assert.Equal("php|sei|stx c64.irq_vector|sty c64.irq_vector+1|plp|rts", Listing.Code(r, "c64.set_kernal_irq_fast"));
         Assert.Equal("inc firsts", Listing.Instructions(r, "first")[0]);
         Assert.Equal("jmp $EA81", Listing.Instructions(r, "first")[^1]);
         Assert.Equal("jmp $EA31", Listing.Instructions(r, "second")[^1]);

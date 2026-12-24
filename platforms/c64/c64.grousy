@@ -425,14 +425,19 @@ asm fn set_kernal_irq(handler: u16 using XY) {
     stx kernal_handler
     sty kernal_handler+1
     lda #kernal_entry.lo
-    sta $0314
+    sta irq_vector
     lda #kernal_entry.hi
-    sta $0315
+    sta irq_vector+1
     plp
     rts
 }
 
 private var kernal_handler: u16
+
+/// The KERNAL's IRQ vector, for a handler of set_kernal_irq_fast that installs the next one with a plain
+/// store: c64.irq_vector = addr(split). The store is two bytes, so only in a handler, or with interrupts held
+/// off; elsewhere, use set_kernal_irq_fast.
+var irq_vector: u16 @ $0314
 
 /// Reached through $0314: undoes the KERNAL entry's pushes of A, X and Y, then goes to the handler.
 private asm fn kernal_entry() {
@@ -449,8 +454,8 @@ private asm fn kernal_entry() {
 /// take about 36 cycles before its first statement), or one that goes on to the KERNAL's work.
 /// The handler is a plain `fn` with no parameters, not an `interrupt fn`: the KERNAL's IRQ entry has
 /// pushed A, X and Y already, and the handler ends by calling kernal_irq_end() or kernal_irq_next()
-/// itself. It acknowledges its interrupt source, and may call set_kernal_irq_fast to install the next
-/// handler. If main may be in decimal mode, a handler that adds or subtracts starts with asm { cld }.
+/// itself. It acknowledges its interrupt source, and installs the next handler, if there is another,
+/// with c64.irq_vector = addr(next). If main may be in decimal mode, a handler that adds or subtracts starts with asm { cld }.
 ///
 ///     fn split() {
 ///         c64.vic.border = c64.RED
@@ -463,8 +468,8 @@ private asm fn kernal_entry() {
 asm fn set_kernal_irq_fast(handler: u16 using XY) {
     php
     sei
-    stx $0314
-    sty $0315
+    stx irq_vector
+    sty irq_vector+1
     plp
     rts
 }

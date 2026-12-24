@@ -1,11 +1,32 @@
+module text_digits(SCREEN_CODES: bool = false)
+
 //! The codes the library writes numbers with, in ATASCII: 0-9 ($30-$39), the hex letters A-F
 //! ($41-$46), '-' and '.', as atari.print shows them. Replaces lib/text_digits.grousy on the Atari.
+//!
+//! A program that stores its numbers in screen memory itself imports it with SCREEN_CODES = true in the
+//! main file: then text, wide, bcd and float write them in atari_screen codes, for the whole program
+//! (atari.print then shows other characters for them).
+//!
+//!     import text_digits(SCREEN_CODES = true)
+//!     import text
 
-/// The digits 0-9 and A-F in ATASCII: DIGITS[n] is the digit for n.
-data DIGITS = atascii"0123456789ABCDEF"
+/// The digits 0-9 and A-F: DIGITS[n] is the digit for n.
+data DIGITS: [u8; _] = [code(digit(n)) for n in 0..16]
 /// The code of '0', DIGITS[0].
-const ZERO = $30
+const ZERO = code($30)
 /// The code of '-'.
-const MINUS = $2D
+const MINUS = code($2D)
 /// The code of '.'.
-const POINT = $2E
+const POINT = code($2E)
+
+/// What the library writes for an ATASCII character from $20 to $5F: its code, or its screen code, 32 less.
+private const fn code(atascii: int) -> int {
+    if SCREEN_CODES { return atascii - 32 }
+    return atascii
+}
+
+/// The digit for n, 0 to 15, in ATASCII.
+private const fn digit(n: int) -> int {
+    if n < 10 { return $30 + n }
+    return $41 + n - 10
+}
