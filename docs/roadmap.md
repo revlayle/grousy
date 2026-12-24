@@ -46,44 +46,68 @@ Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that 
 
 ### V2 fixes 4: loops, records and inline arguments (after V2 fixes 3, before C64 game kit 1)
 
-Decisions 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4" and "The next release waits for the gap fixes". From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is open:** the spec session adds the gaps of each further program, and closes the list, orders it and splits it if it is more than three coding sessions, before the coding starts. The goal is to fix as many as possible; one that is left out gets its reason in `docs/decisions.md`. First measure the ports again with V2 fixes 3, which may have closed some.
+Decisions 2026-12-24: "Fixes first: release 0.4.6 and V2 fixes 4", "The next release waits for the gap fixes", "`saves` on an `interrupt fn`" and "V2 fixes 4 closed: its questions settled" (with the reason for each gap left out). From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is closed:** gaps of programs ported after this go in a later milestone. Two parts, in this order, each on its own branch with its review and merge.
+
+#### V2 fixes 4a: messages, language and packages
 
 **Errors, first:**
 
 - **`[u8; _]` with `include_bytes`** (spec 4), for `data` and a global `var`. Today the message for a wrong length offers `_`, and the message for `_` then refuses it. Tests: files of 1, 255, 256 and more than 256 bytes, a missing and an empty file, and both messages.
 - **No "imported but not used" for a module that puts something in the program by itself** (spec 13), such as one that has only tiles for the NES's CHR ROM. Following the message today removes the tiles from the cartridge with no error. Tests: a module with only placed `data`, and one with nothing placed, which is still warned.
-- **Any wrong code or misleading message** that the next programs show.
+- **The message for a negative constant in an unsigned type** (`d = -2` with `d: u8`) also offers the cast: "Write -2 as u8 for 254, or use a wider type", when the value fits the signed type of the same size.
+- **The messages for `inline interrupt fn` and `interrupt inline fn`** (spec 6.3) say that code to copy into a handler is a plain `inline fn`: "Remove 'interrupt'".
 
-**Clear enough to build** (the spec session writes their spec 11 rows). The ones marked * were compiled again with V2 fixes 3's compiler and are still there:
+**Language:**
 
-- * a loop with a constant step other than 1 and constant bounds: no test for a carry that cannot come, and the counter in a register; `dex` or `inx` repeated for a small step down to 0 or up
-- * `a | b | c` (and `&`, `^`, `+`) with parts that need A: one temporary, not two
-- * `if a >= 4 { a += 4 }`: the carry is known to be set, so `adc #3`
-- a jump whose flags are known, as a branch (`lda #n` / `bne`), and a compare whose flags are known on every way to it (`tax` / `cpx #0`)
-- the same two values compared twice in a row (`a[i] != b[i]`, then `a[i] >= b[i]`): one load and compare
-- a register parameter stored and loaded again while its register still holds it
-- a jump and a `jsr` around a `main` that never returns, and an `rts` after a call that never returns (this reopens "V2's second gaps", which left the startup code as it is)
-- a `const fn` that reads a field of a `data` table of structs, or a message that says it cannot
-- the `nes` package: `render_on` and `render_off` `inline`; `set_palette` with a `u8` count
-- the `apple2` package: forgetting a waiting key, the display switches `inline`, clearing the lo-res screen, names for the arrow keys, `exit` linked only when it is used
+- **`saves` on an `interrupt fn`** (spec 6.3, 13): `saves A, X`, `saves none`. Tests: each of the 8 sets, in the order written and in another, by what the interrupted code gets back in A, X and Y, `saves X` alone included; no change to a handler without it; a handler that calls a function, with a register promised wrongly (obeyed, no message); `return` in the middle; a handler with its own pushes and pulls; `cld` as before. The errors: on a part, on every other kind of function, with `keeps`, a register twice, a pair, a flag, an empty list, `none` with a register. The warning, and the cases that get none (a call, a `jmp` out, a call that never returns, A beside X or Y). `saves` and `none` as ordinary names.
+- **`addr()` of an element with a constant index** and of its fields (spec 3.4), and the messages for the places that have no one address.
+- **`changes` on a routine at a fixed address** (spec 6.6). Tests: zero page and other RAM, a routine that the program does not use (nothing is kept free), a map that puts code there, a variable placed there with `@`, zero page that no longer fits.
+- **`_ = e`** (spec 5), with the read seen in the listing and in the emulator.
+- **A `const fn` reads a field of a `data` table of structs** (spec 4.1).
 
-**To settle first in a spec session:**
+**Packages** (spec 10.1, 12.2):
 
-- * **A sum that does not change in a loop** (`(v << 4) + i`) is worked out in each pass. Moved out by the compiler, or a rule in the guide and the skill? Moving it takes a byte and makes a line's cost depend on the lines around it (rule 4), but it was the largest loss in one program.
-- **The place of an element in a `linear` array of structs** (`i * 4`) is worked out again for each access. Kept in its register until `i` changes? It is the usual shape for sprites, and C64 game kit 2 needs it.
-- * **Inside an `inline fn`:** an address plus a constant as a known address (`(d + 32)[i]`), also `(addr(x) + n)[i]` outside one; and an argument that nothing changes used where it is, not copied.
-- **A routine at a fixed address that changes memory:** a clause that names it, so that the compiler keeps variables out of it. Today variables can be placed where a ROM routine writes, with no warning.
-- **`addr()` of a field of an element,** `addr(list[2].field)` in a `linear` array: it works and the spec does not promise it; and a program's own layout over `nes.oam`.
-- **A binary with one export and nothing to set up:** may it leave `setup` out, so that its load address is the routine?
-- **Small language points:** a read whose value is not wanted as a statement; a string over several lines; `.hi` of a pointer.
+- `nes`: `vblank` an `inline fn`; `render_on` and `render_off` `inline`; `set_palette` with a `u8` count.
+- `apple2`: `forget_key`, the arrow keys' names, `clear_lores` and `clear_lores_mixed` (the session checks the two ROM routines, and which registers they keep, on the II+ and the IIe); the display switches `inline`; `exit` linked only when it is used.
 
-**Documentation** (the skill by the coding session, the guide by the spec session): `addr()` of a field, once settled; a screenshot taken at the end of a frame in Mesen shows the frame before.
+**Documentation, the skill:**
 
-Done when: every gap on the closed list is fixed with its tests, or has its reason in `docs/decisions.md`; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too. After the merge the spec session updates the guide, and V2's programs are measured again in their own repository.
+- `saves`, with its risk: a register that is changed and not listed comes back changed in the interrupted code, now and then and with no message; the three ways it happens unseen (spec 6.3); and to look at the listing after each change to the handler or to a function it calls.
+- What a call costs a handler (`language.md` 11, `costs.md`, `nes.md`): any `jsr` counts as changing A, X and Y, so the handler saves all three and has a `cld`, and `keeps` on the function does not help; an `inline fn` or `saves` does.
+- A sum that does not change in a loop goes in a local before it (`costs.md`).
+- `addr(list[2].f)` with an `inline fn`, for a program's own layout of `nes.oam` (`nes.md` 5).
+- Color 0 of a sprite palette and of the background palette with the same number are one byte, so a write to `$3F10` sets the screen's color (`nes.md` 3).
+- Mesen (`grousy-emulators/mesen.md`): sprite memory reads 0 in bits 2 to 4 of the attributes, as on the machine, so a comparison with the buffer in RAM can fail for that alone; a screenshot taken at the end of a frame shows the frame before.
+
+Done when: each item has its tests, seen failing first where the old compiler can show it; the examples and validation programs build and give their known results, with `GROUSY_REAL=1` too; the baseline and the skill's outputs are rewritten with each change that moves them.
+
+#### V2 fixes 4b: code shapes
+
+First measure V2's programs again with V2 fixes 3 and 4a, which may have closed some. The shapes are the rows of spec 11 marked "From V2 fixes 4", and spec 6.2. Smaller ones first:
+
+- a loop with a constant step other than 1 and constant bounds
+- three or more parts that need A: one temporary
+- a constant added or subtracted where the carry is known
+- a jump whose flags are known, as a branch; a compare whose flags are known on every way to it
+- the same two values compared twice in a row, with an `else`
+- a register parameter not loaded or stored while its register holds it
+- a `main` that never returns, and no `rts` in a routine that never returns
+- `x += 2` as an add when `x` is loaded next; the same sum twice in a row
+- uses through an `inline fn`'s address parameter counted for zero page (8.2)
+
+Then the larger ones, the last two together, since both are about what an `inline fn`'s parameter stands for:
+
+- the place of an element, remembered in its register
+- an address plus a constant as a known address, inside an `inline fn` and outside
+- an argument that nothing changes, used where it is. Its conditions need tests that would fail without them: a body that assigns the variable, by name, through a pointer and in a function it calls, and a `volatile` one. Random helpers compared with the called form, as in V2 fixes 3.
+
+Done when: every shape is in the listing tests and compared with plain code by its results; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; no function of `examples/` and `validation/` gets longer or slower without its reason in `docs/status.md`; the validation programs give their known results, with `GROUSY_REAL=1` too.
+
+**After both merges, the spec session:** the guide, with V2 fixes 3's part if that is not done yet: `saves` and its risk (2.9 and 10.6), what a call costs a handler, a sum that does not change in a loop (11), `changes`, `_ = e` and `addr()` of an element, a binary whose file starts 3 bytes before the address its host calls, and the grammar (13). V2's programs are measured again in their own repository.
 
 ### The next release (after V2 fixes 4, when the developer says)
 
-Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each.
+Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`.
 
 ### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
 
@@ -253,10 +277,10 @@ Each has a reason to wait; the spec session schedules one when that reason chang
 - **Grids, `g[y][x]` over memory made of fixed-size rows** (decision 2026-11-21): `var screen: [[u8; 40]; 25] @ $0400`; a constant row is `abs,x`, a variable row reads a row-address table the compiler builds, `g[y]` is a pointer to the row. For the screen, colour RAM, tile maps, character sets, sprite data and records; rows not evenly spaced (Apple II screens) through a named row table (`rows apple2.TEXT_ROWS`). Today: a `const fn` row table and a pointer. Scheduled when a port or example does much `[y][x]` work.
 - **Quoted import paths and aliases** (decision 2026-11-09; spec 2.2, planned): `import "levels/level1.grousy"` (relative to the importing file, `/` only) for subfolders, and `import my_io = "./io.grousy"` to use a module under another name. Paths when a program wants subfolders; an alias when renaming a file cannot solve a clash. The points to settle first are in the decision.
 - **The loop counter's register chosen by cost** (decision 2026-11-30; smashy smashy gap 7): keep the counter in memory when X is worth more as an index next to `p[k]`. It needs a cost estimate for the whole loop, and a small edit could change all the loop's code (rule 4). When a program needs it and no simple rewrite works (guide 11.13).
-- **Registers reused in the row-palette DLI's body** (decision 2026-12-08; Galaxy Stars gap 35): a `u8` local used as an index is stored and loaded again, and `v = x + 1` with x already in X compiles to `txa / clc / adc #1 / sta` where `inx / stx` would do. The body stays assembly meanwhile (decision 2026-11-21's rule). Optimizer work, with the run of stores below: after the first release. V2's C64 programs show the same (decision 2026-12-23): a hardware register read into a local, compared and stored, goes through memory with X and Y free, and a local copy of a `volatile` variable is loaded again at each use. V2's Atari programs add a parameter `using X` that is counted down in memory, and a value stored for a parameter in memory and loaded again. The third Atari program adds a constant stored while A is in use, which sends A's value through memory where `ldy #0` / `sty` would not (decision 2026-12-24). In four of V2's first five programs, so a milestone of its own, designed after V2's Apple II and NES programs (decision 2026-12-23, "V2's second gaps").
+- **Registers reused in the row-palette DLI's body** (decision 2026-12-08; Galaxy Stars gap 35): a `u8` local used as an index is stored and loaded again, and `v = x + 1` with x already in X compiles to `txa / clc / adc #1 / sta` where `inx / stx` would do. The body stays assembly meanwhile (decision 2026-11-21's rule). Optimizer work, with the run of stores below: after the first release. V2's C64 programs show the same (decision 2026-12-23): a hardware register read into a local, compared and stored, goes through memory with X and Y free, and a local copy of a `volatile` variable is loaded again at each use. V2's Atari programs add a parameter `using X` that is counted down in memory, and a value stored for a parameter in memory and loaded again. The third Atari program adds a constant stored while A is in use, which sends A's value through memory where `ldy #0` / `sty` would not (decision 2026-12-24). Two values that change places, `old = a[i]`, `a[i] = y`, `y = old`, go through memory twice, where a second register would hold one (decision 2026-12-24). In four of V2's first five programs, so a milestone of its own, designed after V2's Apple II and NES programs (decision 2026-12-23, "V2's second gaps").
 - **A value kept in A across a run of stores** (decision 2026-11-21, question 181; gap 16): `ch + 1`, `ch + 2`, `ch + 3` chained with `adc`, where a known range (`ch` at most 252) shows no carry. What Galaxy Stars' tile and explosion drawing loses to the assembly. Larger optimizer work: after the first release, or when a program needs it.
-- **Control over an `interrupt fn`'s prologue** (decision 2026-12-05, "interrupt prologue control, later"): Galaxy Stars' Atari row-palette DLI must store within about 26 cycles of the interrupt, before an `interrupt fn`'s `cld` and saves, so its head is an `asm fn` that saves A and X, stores, restores and `jmp`s into an `interrupt fn` that saves them again (about 14 cycles a row wasted). The candidate: an assembly head with a save promise (`interrupt fn dli() head saves A, X { asm { ... } } { ... }`): the head runs first, the compiler's prologue then saves only the rest and does `cld` if the body needs it, and the exit restores all. A smaller one with no syntax: leave out `cld` when no code in the program sets decimal mode. It reopens the M6 decision "a handler saves the registers its instructions change ... No override". When a second program needs it, or when Galaxy Stars' Atari front end keeps a Grousy DLI body behind an assembly head.
-- **Counting a `jsr`'s registers in an `interrupt fn`'s prologue** (decision 2026-12-07): today any `jsr` counts as changing A, X and Y (spec 6.3), so a handler that calls a part saves all three. Instead, a call to a compiled `fn`, `inline fn` or part counts the registers the callee and everything it calls change (no recursion, so the call graph is worked from its leaves); an `asm fn` or a routine at a fixed address counts all three less its `keeps`. About 10 cycles per interrupt per register not saved. Not needed for correctness anywhere; it moves the benchmarks' baselines, so it waits until after the first release.
+- **No `cld` in a handler when nothing in the program sets decimal mode** (decisions 2026-12-05 and 2026-12-24; what is left of "control over an `interrupt fn`'s prologue", whose saving `saves` now gives, spec 6.3): 1 byte and 2 cycles in each interrupt. The compiler would have to know that no code it cannot see sets the mode, such as a ROM routine. The NES, whose CPU has no decimal mode, is in M29. When a program needs the 2 cycles.
+- **Counting a `jsr`'s registers in an `interrupt fn`'s prologue** (decision 2026-12-07): today any `jsr` counts as changing A, X and Y (spec 6.3), so a handler that calls a part saves all three. Instead, a call to a compiled `fn`, `inline fn` or part counts the registers the callee and everything it calls change (no recursion, so the call graph is worked from its leaves); an `asm fn` or a routine at a fixed address counts all three less its `keeps`. About 10 cycles per interrupt per register not saved. Not needed for correctness anywhere; it moves the benchmarks' baselines, so it waits until after the first release. A handler that needs the cycles now lists its registers with `saves` (6.3, from V2 fixes 4; decision 2026-12-24).
 - **`@ inpage`, and placing functions** (decision 2026-12-07): `@ inpage` places a function, a `data` item or a global `var` where the compiler would, but so that it does not cross a page (it moves to the next page only when it would straddle one), and functions also take `@ align(n)`, as `var` and `data` do (spec 4). `inpage` is a word only after `@`, like `zp`; the rules are `align`'s (no locals, not with an address or a region), and an item over 256 bytes is an error. The compiler fills the padding in front of a placed item with other items that fit, largest first; a function's size does not depend on its address, so the sizes are known before placing. For code, a cycle-counted loop's branches cost the same wherever it is; for data, `lda table,x` always costs 4 cycles, with less padding than `@ align(256)`. Built when a program needs it: a timed loop in a raster effect or a sample player, or a table read with `abs,x` in a frame-timed path; the stable raster routine is written so it does not need it. Three of V2's programs had a hot loop move across a page when something else changed (decision 2026-12-23); the report names such loops from V2 fixes 2 on, which shows how often this is wanted. V2's sixth program has one too (decision 2026-12-24).
 - **More for the Atari's own screens** (decision 2026-12-23, "V2's second gaps"): a library form for display lists of several modes, `plot` and `clear` for bitmap modes as `apple2` has them, and a counter kept as digits on the screen (any platform). V2's third Atari program has no screen and so said nothing about it (decision 2026-12-24); it waits for a program that needs it.
 - **An unpacker module** (decision 2026-12-24): an LZ unpacker for screens, levels and music, which many programs for these machines carry. Looked at again after V2's Apple II and NES programs.
