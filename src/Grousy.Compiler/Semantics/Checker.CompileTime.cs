@@ -430,20 +430,32 @@ internal sealed partial class Checker : ICompileTimeHost
     private CtValue DataValue(VariableSymbol v, string name, SourcePos pos)
     {
         if (_dataArrays.TryGetValue(v, out var known)) return known;
-        if (v.Type.IsStruct || v.Type.IsStructArray)
-            throw new CompileError(pos, $"'{name}' holds structs, which are not compile-time values.", "Read a table of numbers", "E0259");
         if (v.AddressFills.Count > 0 || _addressInits.Any(a => a.Variable == v))
             throw new CompileError(pos, $"'{name}' holds addresses, which are decided after compile-time evaluation.", "Read a table without addr()", "E0260");
         if (v.InitialBytes is not { } bytes)
             throw new CompileError(pos, $"'{name}' is read while its own initial value is computed, so it depends on itself.", $"Give it a value that does not read '{name}'", "E0261");
+        if (v.Type.IsStruct) return Record(v.Type.Struct!, bytes, 0);
         if (v.Type.Element is not { } element) return FromBytes(v.Type, bytes, 0);
         var items = new CtValue[v.Type.Length];
         for (int k = 0; k < items.Length; k++)
-            items[k] = FromBytes(element, bytes, k * element.Size);
-        var array = new CtArray(items, element.Kind == TypeKind.Bool ? CtType.Bool : CtType.Int);
+            items[k] = element.IsStruct ? Record(element.Struct!, bytes, k * element.Size) : FromBytes(element, bytes, k * element.Size);
+        var array = new CtArray(items, element.IsStruct ? CtType.Record : element.Kind == TypeKind.Bool ? CtType.Bool : CtType.Int);
         _dataArrays[v] = array;
         return array;
     }
+
+    /// <summary>The record at <paramref name="at"/> of a table's bytes, where records are whole; an array field of 16-bit values is split inside it (spec 3.3).</summary>
+    private static CtRecord Record(StructSymbol s, byte[] bytes, int at) => new(s, name =>
+    {
+        if (name == "_" || s.Field(name) is not { } field) return null;
+        int start = at + field.Offset;
+        if (field.Type.IsStruct) return Record(field.Type.Struct!, bytes, start);
+        if (field.Type.Element is not { } element) return FromBytes(field.Type, bytes, start);
+        int n = field.Type.Length;
+        return new CtArray([.. Enumerable.Range(0, n).Select(k =>
+            element.Size == 1 ? FromBytes(element, bytes, start + k) : FromBytes(element, [bytes[start + k], bytes[start + n + k]], 0))],
+            element.Kind == TypeKind.Bool ? CtType.Bool : CtType.Int);
+    });
 
     /// <summary>The compile-time value of one number or bool of <paramref name="type"/> at <paramref name="at"/>.</summary>
     private static CtValue FromBytes(GrousyType type, byte[] bytes, int at) => type.Kind switch

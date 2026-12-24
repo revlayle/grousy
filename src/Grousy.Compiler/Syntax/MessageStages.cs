@@ -17,7 +17,7 @@ internal static class MessageStages
             E0590-0595 E0598 E0709 E0721 E0723-0726 E0732 E0901 E0912-0915 E0922 E0929 E0940 E0951-0956 E0959-0961 E0963 E0973-0977 E0981-0983 E0988-0990 W0001-0010 W0012
             """),
         // const fn, generators, assert.
-        ("compile-time", "E0021-0099 E0206-0261 E0322-0324 E0707-0708"),
+        ("compile-time", "E0021-0099 E0206-0261 E0322-0324 E0707-0708 E0991"),
         // Where things go, in registers and in memory: a free index register, keeps, allocation, placement. After the checks.
         ("layout", "E0001-0020 E0100-0102 E0104-0115 E0710-0718 E0916 E0935 E0957 E0984-0986 W0013"),
         // A platform's or a board's rules, found before or after the checks.

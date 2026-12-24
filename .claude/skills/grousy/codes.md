@@ -273,7 +273,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0256 | compile-time | addr({}) is a label, decided when the program is placed, so it cannot be part of a constant. Use it in a generator's emit |
 | E0257 | compile-time | '{}' is a constant, which has no address. Use the constant itself |
 | E0258 | compile-time | '{}' is a {}, which has no address. Use addr() with a global, data or a function |
-| E0259 | compile-time | '{}' holds structs, which are not compile-time values. Read a table of numbers |
+| E0259 | compile-time | This is a whole record, a {}, which is not a compile-time value. Read one field, as in table[i].field |
 | E0260 | compile-time | '{}' holds addresses, which are decided after compile-time evaluation. Read a table without addr() |
 | E0261 | compile-time | '{}' is read while its own initial value is computed, so it depends on itself. Give it a value that does not read '{}' |
 | E0262 | check | Only the program's main file has 'fn main()'; '{}' is a module. Rename the function |
@@ -986,6 +986,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0988 | check | '_' is not a name: it stands for a value that is not wanted. Choose another name |
 | E0989 | check | '_' cannot be read: a value given to it is dropped. Declare a variable for the value |
 | E0990 | check | This does nothing: the value reads no volatile memory, reads nothing through a pointer and calls no function. Remove it |
+| E0991 | compile-time | Struct '{}' has no field '{}'. Use one of its fields: {} |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
