@@ -30,6 +30,7 @@
     },
     "replace": {
       "type": "object",
+      "propertyNames": { "pattern": "." },
       "additionalProperties": { "type": "string" },
       "description": "Characters the emulator's names cannot hold, each with what is written in its place.",
       "examples": [{ ".": "_" }]

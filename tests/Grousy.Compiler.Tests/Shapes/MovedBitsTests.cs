@@ -162,7 +162,8 @@ public class MovedBitsTests
     [MemberData(nameof(Counts))]
     public void Words_that_share_one_byte(int k)
     {
-        // Fixed addresses may overlap (spec 4): a store to x's high byte changes y's low byte.
+        // A store to x's high byte changes y's low byte. Two variables that overlap so are an error (spec 4, E0963);
+        // it does not find a struct's field, which these shapes leave to the general code.
         // Not y = x >> k | ...: the general code stores y's low byte before it reads x's high one (status, Known limitations).
         const int X = 0x17E9, Y = 0x9617;
         foreach (var (dest, expression, expected) in new[]
@@ -172,7 +173,7 @@ public class MovedBitsTests
             ("y", $"y >> {k} | x << {16 - k}", Y >> k | X << (16 - k)),
         })
         {
-            var r = Run.Program($"var x: u16 @ $C200\nvar y: u16 @ $C201\nfn main() {{\n    x = ${X:X4}\n    y = ${Y:X4}\n    {dest} = {expression}\n}}\n");
+            var r = Run.Program($"struct S {{ w: u16 }}\nvar x: u16 @ $C200\nvar y: S @ $C201\nfn main() {{\n    x = ${X:X4}\n    y.w = ${Y:X4}\n    {(dest == "y" ? "y.w" : dest)} = {expression.Replace("y", "y.w")}\n}}\n");
             Assert.Equal((dest, expression, expected & 0xFFFF), (dest, expression, r.U16(dest)));
         }
     }

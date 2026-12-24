@@ -366,7 +366,7 @@ public static partial class GrousyCompiler
     /// <summary>
     /// A fixed-address variable must not overlap the program, its data or the variables the compiler
     /// places (spec 4); a growing program would otherwise overwrite it silently. Fixed-address
-    /// variables may overlap each other.
+    /// variables may overlap each other (but two 16-bit ones by one byte: <c>Checker.CheckHalfOverlaps</c>).
     /// </summary>
     private static void CheckFixedAddresses(CheckedProgram program, Platform platform, AssembledCode code, RamPlan plan)
     {
