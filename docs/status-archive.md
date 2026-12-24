@@ -4,6 +4,33 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### V2 fixes 1 (merged into `main` at `2434b0d1`)
+
+- **Milestone:** **V2 fixes 1** (roadmap; decision 2026-12-23, "V2's first gaps"; spec 6.5, 6.6, 10.1, 11, 13).
+- **Branch:** `v2-fixes-1`, from `main` at `cf74a3bb`. Every item is done, and the findings of review round 1 are fixed; **ready for review** again. The guide (2, 6, 10, 11, 13 and its figures) is the spec session's, after the merge.
+- **Done** (a commit each, in this order):
+  1. **`-> never`** (spec 6.6): parser (a word only after `->`), checker (E0958-E0961), `jmp` in `GenCall`, the unreachable warning and the missing-return rule (`NeverFinishes`), the interface module of a binary, `implements`, signature help, the VS Code grammar. `atari.exit()` and `apple2.exit()` declare it. A handler that always leaves by a `jmp` gets no exit code. `grousy run` counts a `jmp` to a function's start as a call.
+  2. **Label formats** (question 253): an unknown version is E0962.
+  3. **`c64`:** `set_kernal_irq_fast`, `kernal_irq_end`, `kernal_irq_next`, `warm_start`; `examples/c64/basic_split.grousy`, seen in VICE: the border splits and BASIC's cursor blinks (three screenshots, 330,000 cycles apart). `mem.fill` takes 11 cycles a byte in whole pages.
+  4. **Shapes in the code generator:** an `i8` against a constant (`Compare8`); a term with a low byte of 0, bits moved between variables, bitwise trees (`CodeGen.Bits.cs`, new); the carry (`CodeGen.Carry.cs`, new); a constant pointer indexed (`Lowering.AtConstantAddress`: it becomes an array at that address, `IsConstantPlace`).
+  5. **Shapes in the optimizer:** `inx` / `iny` for the next element (`StepIndex`, with `Plus` in the register analysis); a call in last place as `jmp` (`JumpToLastCalls`, after the other passes; `UsesItsReturnAddress` keeps the `jsr`).
+  6. **Startup:** an array of 4 bytes or more in zero page is cleared with a loop.
+  7. **The skill:** the above, and section 13 of `costs.md` (the small choices the roadmap lists).
+- **Measured:** the benchmarks did not change with any of these: 1,254 bytes and 350,780 cycles before and after each (none has one of the shapes in a counted place). Per function, from the listings of `main` and this branch: Galaxy Stars is 117 bytes shorter on the Apple II and on the NES, smashy smashy 150 and 110, and no function is longer or slower (not compared on the C64 and the Atari).
+- **Tests first, seen failing:** with each shape switched off, 10 shape tests of `HighByteTermTests`, 11 of `MovedBitsTests` and 6 of `BitwiseTreeTests` failed; of `SignedCompareTests`, its 6 shapes. The tests of values passed on the old code too, as they should. The tests of the other items were written with their code and not seen failing.
+- **Known results that moved, looked at:** these games follow their timing, so faster code gives another moment or another game. Smashy smashy on the C64 at frame 2500 (its random seed is the time of a press: another game, 700 points and a high score of 1,200); Galaxy Stars' demos on the Apple II, the Atari and the NES (the same score and time, the player a few steps on). Galaxy Stars' scripted Apple II game now has more sprites on show (18,620 cycles to draw them on average, was 16,497) and loses 5 of 833 ticks, not 0; the test allowed 3 and now allows 6.
+- **Smashy smashy's Apple II paddle loop** crossed a page. The layout follows the call graph, so moving the function in its file changes nothing: eight `nop`s in `title.init`, which is placed before it, move it. In the commits from "An i8 compared with a constant" up to the one before "A call in last place", the 5 tests of that loop and the Apple II demo's known result fail.
+- **Tests:** 13,306 compiler tests passed (20 skipped; 13,073 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, the portable suite without the validation programs: 12,459 passed on each. With `GROUSY_REAL=1`, every emulator check passed: VICE and Mesen (11), Altirra and AppleWin (10); the bars check failed once when several VICE copies ran together, since VICE wrote no screenshot, which the compiler of `main` gives too. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE` and `compare-outputs.ps1` (its outputs differ by design).
+- **Methods over 100 lines:** none new; `GenCall` is 120 (was 116).
+- **Review round 1** (`docs/reviews/v2-fixes-1.md`), all three findings fixed:
+  1. Memory at a constant pointer is always volatile (`VariableSymbol.IsVolatile`), as spec 4 says; the special case for two constant pointers is gone, and so is question 254 (d). The new tests, on the code before the fix: all five handlers (a declared array twice, a variable, a pointer variable, assembly) left main waiting forever, and the test that counts reads and writes failed (one `sta $C000` for two stores, no `lda $C000` for two reads).
+  2. Bits moved between words that overlap by one byte use the general code, which gives what `main` gives; `Words_that_share_one_byte` failed for 12 of its 15 counts before. What the general code gets wrong is under Known limitations.
+  3. `examples/c64/basic_split.grousy`: `TOP = 14`, outside the picture on PAL and NTSC. Seen in VICE on both: blue to the top edge, the split at line 150, the cursor on in one PAL screenshot and off in another.
+  - Tests now: 13,327 compiler tests passed (20 skipped) and 51 CPU tests; on `atari`, `apple2` and `nes`, 12,505 passed on each (without the C64 and validation tests).
+  - `compare-outputs.ps1` against `d196efb4`: of 97 builds, only `basic_split` differs, so the benchmarks, the known results and the `GROUSY_REAL` checks stand; the last were not run again.
+- **Next step:** `/review v2-fixes-1`, then `/merge`. After it: V2's C64 programs are measured again in `../grousy-wild`, and the spec session updates the guide.
+- **Open problems:** none blocking. Question 254 is new.
+
 ### The schemas' address (merged into `main` at `7c75d71f`)
 
 - **Milestone:** **The schemas' address** (roadmap; decision 2026-12-23, "the schemas' address"; spec 12.4).
