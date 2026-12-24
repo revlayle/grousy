@@ -44,21 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### V2 fixes 3: bits tested by the carry, and register parameters (after Release 0.4.5, before V2's Apple II batch)
-
-Decision 2026-12-24, "V2's third gaps". A coding milestone like "V2 fixes 2" (`roadmap-archive.md`), with its rules: each fix measured over the benchmarks before and after, with the totals in its commit message, and nothing from V2's private programs in tests, commits or `docs/status.md`. Spec 6.1, 6.2 and the spec 11 rows marked "From V2 fixes 3". In this order:
-
-- **A bit shifted out, tested by the carry** (spec 11). Extend the mechanism of V2 fixes 2 that keeps what A and the carry hold past a branch: the carry of a shift is a known bit of a known value, also where two ways meet. The goal for the bit reader in the spec's row: 14 bytes and 10 cycles from `lsr bits` to the `bcc` in the usual case, not counting `next()` (as built now: 25 and 21).
-- **A parameter `using X` or `using Y` that stays in its register** (spec 6.1).
-- **A constant argument of an `inline fn`** (spec 6.2), built on `CodeGen.KnownPointers.cs`.
-- **The small shapes:** the flags of a shift in memory; bit 7 by `bmi` / `bpl`; a `bool` from bit 0; `return flag`; `a + b + 1` and `a - b - 1`; `p += 128` and `p -= 128`; the wait loop with its value in A (`wait_frame` of each platform's modules uses it); a condition with a constant part.
-- **E0193 names the function:** "The loop body calls 'step', which can change X.", at the call, with the same suggestion, and that a function that leaves X alone can say so with `keeps X`. The compiler still does not work it out by itself (spec 6.1).
-- **The skill:** test the bit of the value from before the shift; `while true { ... break }` that runs once leaves a block early at no cost; what a parameter `using X` costs when the body calls something.
-
-**Tests:** each shape against C# at edge values (every value of a byte where that is quick), seen in the listing first or seen failing. The cases that must keep the old code: `x & 1` of the new value after `x >>= 1`; a signed shift; a `volatile` variable; a call, an add or a compare between the shift and the test; a label reached with another carry; a parameter that the body assigns, or whose body calls something that does not keep X, or indexes a pointer with Y; a constant argument that wraps in the parameter's type, whose parameter is assigned or named in assembly, and a second copy with another constant; a wait loop with something in its body, and the number and order of its `volatile` reads.
-
-Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one that follows its timing is looked at, not just rewritten. After the merge the spec session updates the guide (5, 6, 11 and its figures), and V2's Atari programs are measured again in their own repository.
-
 ### V2 fixes 4: loops, records and inline arguments (after V2 fixes 3, before C64 game kit 1)
 
 Decisions 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4" and "The next release waits for the gap fixes". From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is open:** the spec session adds the gaps of each further program, and closes the list, orders it and splits it if it is more than three coding sessions, before the coding starts. The goal is to fix as many as possible; one that is left out gets its reason in `docs/decisions.md`. First measure the ports again with V2 fixes 3, which may have closed some.
