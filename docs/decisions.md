@@ -2291,3 +2291,10 @@ Spec 4 and 13; roadmap "Release 0.4.6" and "V2 fixes 4". From V2's Apple II and 
 - **`[u8; _]` takes its length from `include_bytes`.** Reason: the compiler knows it, and one message offers what the other refuses. Rejected: only correcting the first message.
 - **An import is not reported as unused when its module puts something in the program that nothing has to name.** Reason: following the message removed a program's tiles, with no error.
 - **V2 fixes 4 has an open list** until a spec session closes it, since more programs are being ported. The questions in it that change the language or a rule are settled there, not by the coding session.
+
+## 2026-12-24: The next release waits for the gap fixes
+
+Roadmap "V2 fixes 4" and "The next release". The developer's. Replaces the part about release 0.4.6 in the entry above; the two fixes it had are now first in V2 fixes 4.
+
+- **No release until the gaps are found and fixed, and the developer is ready.** Reason: the compiler has no wide use that the developer knows of, and before 1.0.0 a broken build is acceptable. The trade-off: the published 0.4.5 keeps its two cases of wrong code until then; `main` has the fixes once V2 fixes 3 is merged.
+- **Wrong code does not start a patch release by itself** before 1.0.0. It goes first in the next fixes milestone.

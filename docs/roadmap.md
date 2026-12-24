@@ -59,22 +59,15 @@ Decision 2026-12-24, "V2's third gaps". A coding milestone like "V2 fixes 2" (`r
 
 Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one that follows its timing is looked at, not just rewritten. After the merge the spec session updates the guide (5, 6, 11 and its figures), and V2's Atari programs are measured again in their own repository.
 
-### Release 0.4.6 (small, after V2 fixes 3)
+### V2 fixes 4: loops, records and inline arguments (after V2 fixes 3, before C64 game kit 1)
 
-Decision 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4". A small coding milestone like Release 0.4.5 (`roadmap-archive.md`). It ships V2 fixes 3, which corrects two cases of wrong code in 0.4.5, so it does not wait for more.
+Decisions 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4" and "The next release waits for the gap fixes". From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is open:** the spec session adds the gaps of each further program, and closes the list, orders it and splits it if it is more than three coding sessions, before the coding starts. The goal is to fix as many as possible; one that is left out gets its reason in `docs/decisions.md`. First measure the ports again with V2 fixes 3, which may have closed some.
 
-- **`[u8; _]` with `include_bytes`** (spec 4), for `data` and a global `var`. Today the message for a wrong length offers `_`, and the message for `_` then refuses it.
-- **No "imported but not used" for a module that puts something in the program by itself** (spec 13), such as one that has only tiles for the NES's CHR ROM. Following the message today removes the tiles from the cartridge with no error.
-- **Any other wrong code or misleading message** found before the milestone starts. The spec session adds it here.
-- **The release commit,** last, as for 0.4.5. The release notes name the two wrong-code faults of 0.4.5 (`docs/status.md`, V2 fixes 3), with the source that shows each, so that a reader can tell whether a program has them.
+**Errors, first:**
 
-**Tests:** `_` with files of 1, 255, 256 and more than 256 bytes, and a missing or empty file; both messages; the import of a module with only placed `data`, with nothing placed (still warned), and on each platform with such a place.
-
-Done when: the tests pass, the benchmarks do not move, and the version is 0.4.6 in every place `EditorTests` and `ReleaseTests` check. The spec session updates the guide for V2 fixes 3 before the tag; then the developer pushes `main` and the tag, and publishes the draft release.
-
-### V2 fixes 4: loops, records and inline arguments (after Release 0.4.6, before C64 game kit 1)
-
-Decision 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4". From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is open:** the spec session adds the gaps of each further program, and closes the list, orders it and splits it if it is more than three coding sessions, before the coding starts. The goal is to fix as many as possible; one that is left out gets its reason in `docs/decisions.md`. First measure the ports again with V2 fixes 3, which may have closed some.
+- **`[u8; _]` with `include_bytes`** (spec 4), for `data` and a global `var`. Today the message for a wrong length offers `_`, and the message for `_` then refuses it. Tests: files of 1, 255, 256 and more than 256 bytes, a missing and an empty file, and both messages.
+- **No "imported but not used" for a module that puts something in the program by itself** (spec 13), such as one that has only tiles for the NES's CHR ROM. Following the message today removes the tiles from the cartridge with no error. Tests: a module with only placed `data`, and one with nothing placed, which is still warned.
+- **Any wrong code or misleading message** that the next programs show.
 
 **Clear enough to build** (the spec session writes their spec 11 rows). The ones marked * were compiled again with V2 fixes 3's compiler and are still there:
 
@@ -103,6 +96,10 @@ Decision 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4". From V2's Appl
 
 Done when: every gap on the closed list is fixed with its tests, or has its reason in `docs/decisions.md`; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too. After the merge the spec session updates the guide, and V2's programs are measured again in their own repository.
 
+### The next release (after V2 fixes 4, when the developer says)
+
+Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each.
+
 ### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
 
 Decision 2026-12-24, "The C64 game kit". Library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. In this order, and split if it is more than three coding sessions:
@@ -128,7 +125,7 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 - **The original is measured as it is:** its published binary, or one built with its own assembler, runs in the test suite's emulator for its known result, bytes and cycles. The repository keeps the binary (where its license allows) and the numbers, not the assembler; the `README` names the assembler and version used.
 - **"Matches" means the same known result:** memory or the text screen after a set number of frames or cycles, the same for the original and the Grousy version, checked by the suite, and a screenshot on the platform's emulator with `GROUSY_REAL=1`. Bytes and cycles are recorded beside the original's in the `README`; they are not pass or fail.
 - **Differences are sorted:** where Grousy is more than 5% larger or slower than the original (V1's threshold, question 181), the difference is classified as in M17 (optimizer, how the Grousy is written, language, assembly only) in the program's `gaps.md`, and a spec session sorts the gaps as for V1.
-- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). The Apple II and NES batches started on 2026-12-24, in parallel with "V2 fixes 3"; their gaps go to "V2 fixes 4", and wrong code or a misleading message to the next patch release.
+- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). The Apple II and NES batches started on 2026-12-24, in parallel with "V2 fixes 3"; their gaps go to "V2 fixes 4".
 
 Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published later goes in `validation/<platform>/<program>/`, as V1.
 
