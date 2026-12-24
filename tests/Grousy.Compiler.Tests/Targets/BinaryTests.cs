@@ -189,7 +189,7 @@ public class BinaryTests
         // It changes no register, but no caller has a use for one after it, so there is no keeps.
         var b = new Binary("asm fn leave(n: u8 using A) -> never {\n    jmp $FF00\n}\nfn go() { leave(1) }\nexport leave, go", build: Page);
         Assert.Matches(@"fn leave\(n: u8 using A\) -> never @ \$C003\r?\n", b.Result.ApiModule!);
-        Assert.Equal("lda #$01|jmp leave", Listing.Code(b.Result, "go"));
+        Assert.Equal("lda #$01" + Listing.LastCall(b.Result, "go", "leave"), Listing.Code(b.Result, "go"));
     }
 
     [Fact]

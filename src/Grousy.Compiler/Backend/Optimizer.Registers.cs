@@ -14,16 +14,20 @@ internal static partial class Optimizer
 
     /// <summary>
     /// What is known before an instruction: for each register, the operands it equals (immediates
-    /// and bytes of ordinary memory), and which register N and Z were last set from.
+    /// and bytes of ordinary memory), which register N and Z were last set from, and what the carry is (V2 fixes 2).
     /// </summary>
     private sealed class State
     {
         public readonly HashSet<Operand>[] Regs = [[], [], []];
         public Reg? Flags;
+        /// <summary>The carry, where a <c>sec</c>, a <c>clc</c> or the way a branch went shows it.</summary>
+        public bool? Carry;
+        /// <summary>The compare that the carry comes from, and the one that N and Z come from: a register with a value, neither changed since.</summary>
+        public (Reg Register, Operand Value)? CarryFrom, FlagsFrom;
 
         public State Copy()
         {
-            var s = new State { Flags = Flags };
+            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom };
             for (int r = 0; r < 3; r++) s.Regs[r].UnionWith(Regs[r]);
             return s;
         }
@@ -39,18 +43,31 @@ internal static partial class Optimizer
                 changed |= Regs[r].Count != before;
             }
             if (Flags != other.Flags && Flags is not null) { Flags = null; changed = true; }
+            if (Carry != other.Carry && Carry is not null) { Carry = null; changed = true; }
+            if (CarryFrom != other.CarryFrom && CarryFrom is not null) { CarryFrom = null; changed = true; }
+            if (FlagsFrom != other.FlagsFrom && FlagsFrom is not null) { FlagsFrom = null; changed = true; }
             return changed;
         }
 
         public void Forget(Func<Operand, bool> which)
         {
             foreach (var set in Regs) set.RemoveWhere(o => which(o) || o is Plus p && which(p.Base));
+            if (CarryFrom is var (_, c) && which(c)) CarryFrom = null;
+            if (FlagsFrom is var (_, f) && which(f)) FlagsFrom = null;
+        }
+
+        /// <summary>Forgets what <paramref name="r"/> holds and was compared with: it changes.</summary>
+        public void Change(Reg r)
+        {
+            Regs[(int)r].Clear();
+            if (CarryFrom?.Register == r) CarryFrom = null;
+            if (FlagsFrom?.Register == r) FlagsFrom = null;
         }
 
         public void Clear()
         {
             foreach (var set in Regs) set.Clear();
-            Flags = null;
+            (Flags, Carry, CarryFrom, FlagsFrom) = (null, null, null, null);
         }
     }
 
@@ -148,10 +165,10 @@ internal static partial class Optimizer
         var m = i.Mnemonic;
         if (Loaded(m) is Reg load)
         {
-            s.Regs[(int)load].Clear();
+            s.Change(load);
             ForgetIndex(s, load);
             if (Value(i) is { } loaded) s.Regs[(int)load].Add(loaded);
-            s.Flags = load;
+            (s.Flags, s.FlagsFrom) = (load, null);
             return;
         }
         if (Transfer(m) is var (from, to))
@@ -159,11 +176,11 @@ internal static partial class Optimizer
             // The registers now hold the same value, known or not.
             var same = new Same((Reg)Math.Min((int)from, (int)to), (Reg)Math.Max((int)from, (int)to));
             s.Regs[(int)from].Add(same);
-            s.Regs[(int)to].Clear();
+            s.Change(to);
             // Other markers are not copied: "A and X are the same" says nothing about the register copied to.
             s.Regs[(int)to].UnionWith(s.Regs[(int)from].Where(o => o is not Same || o == same));
             ForgetIndex(s, to);
-            s.Flags = to;
+            (s.Flags, s.FlagsFrom) = (to, null);
             return;
         }
 
@@ -203,24 +220,43 @@ internal static partial class Optimizer
                 Plus p => ((p.N + delta) & 0xFF) is not 0 and var n ? new Plus(p.Base, n) : p.Base,
                 _ => (Operand?)null,
             }).OfType<Operand>()];
-            s.Regs[(int)reg].Clear();
+            s.Change(reg);
             ForgetIndex(s, reg);
             s.Regs[(int)reg].UnionWith(known.Where(o => (o is Plus p ? p.Base : o) is not Element { Index: var x } || x != reg));
         }
         // N and Z come from the one register the instruction writes (none: cmp, bit, plp, a shift in memory).
-        if (writes.HasFlag(CpuState.Z)) s.Flags = RegOf(writes);
+        var compared = Compared(m) is Reg c && Value(i) is { } with ? (c, with) : ((Reg, Operand)?)null;
+        if (writes.HasFlag(CpuState.Z)) (s.Flags, s.FlagsFrom) = (RegOf(writes), compared);
+        if (writes.HasFlag(CpuState.C))
+            (s.Carry, s.CarryFrom) = (m == Sec || compared?.Item2 is Imm { Value: 0 } ? true : m == Clc ? false : null, compared);
     }
+
+    /// <summary>The register that <c>cmp</c>, <c>cpx</c> or <c>cpy</c> compares, or null.</summary>
+    private static Reg? Compared(Mnemonic m) => m switch { Cmp => Reg.A, Cpx => Reg.X, Cpy => Reg.Y, _ => null };
 
     /// <summary>
     /// The state where Z is set: the register N and Z were set from is 0 (after <c>iny / bne loop</c>
-    /// falls through, Y is 0).
+    /// falls through, Y is 0), or the two values of a compare are equal, and its carry is set.
     /// </summary>
     private static State IsZero(State s)
     {
-        if (s.Flags is not Reg f) return s;
+        if (s.Flags is null && s.FlagsFrom is null) return s;
         var z = s.Copy();
-        z.Regs[(int)f].Add(new Imm(0));
+        if (s.Flags is Reg f) z.Regs[(int)f].Add(new Imm(0));
+        if (s.FlagsFrom is var (r, value))
+        {
+            z.Regs[(int)r].Add(value);
+            if (s.CarryFrom == s.FlagsFrom) z.Carry = true;
+        }
         return z;
+    }
+
+    /// <summary>The state where the carry is known to be <paramref name="set"/>: where a branch on it went.</summary>
+    private static State CarryIs(State s, bool set)
+    {
+        var known = s.Copy();
+        known.Carry = set;
+        return known;
     }
 
     /// <summary>An asm instruction writes to a code label, so it changes the code itself (or another function patches this one).</summary>
@@ -254,11 +290,12 @@ internal static partial class Optimizer
             if (code[k] is Instr i)
             {
                 Step(s, i, function, selfModifying);
-                // A branch on Z: where it goes with Z set, the register N and Z came from is 0.
+                // A branch on Z: where it goes with Z set, the register N and Z came from is 0. On C: the carry.
                 var row = Instructions.Of(i.Mnemonic);
-                bool onZero = row is { Flow: Flow.Branch, Condition: CpuState.Z };
-                if (ExitsOf(code, k, positions).Inside is int tp) Join(tp, onZero && row.WhenSet ? IsZero(s) : s);
+                bool onZero = row is { Flow: Flow.Branch, Condition: CpuState.Z }, onCarry = row is { Flow: Flow.Branch, Condition: CpuState.C };
+                if (ExitsOf(code, k, positions).Inside is int tp) Join(tp, onZero && row.WhenSet ? IsZero(s) : onCarry ? CarryIs(s, row.WhenSet) : s);
                 if (onZero && !row.WhenSet) s = IsZero(s);
+                if (onCarry) s = CarryIs(s, !row.WhenSet);
             }
             if (FallsThrough(code[k])) Join(k + 1, s);
         }
@@ -300,6 +337,8 @@ internal static partial class Optimizer
                 var (reads, writes) = Instructions.Effects(i.Mnemonic, i.Mode);
                 if ((reads & flags) != 0) return true;
                 if ((writes & flags) == flags) break;
+                // So does a routine that never returns, entered with jmp (spec 6.6).
+                if (EntersFunction(i)) break;
                 var exits = ExitsOf(code, j, positions);
                 if (exits.Elsewhere) return true;
                 if (exits.Returns)
@@ -319,24 +358,36 @@ internal static partial class Optimizer
         return false;
     }
 
+    /// <summary>The compiler's <c>jmp</c> to a function or a routine at an address: a call of one that never returns, with no flag as a parameter.</summary>
+    private static bool EntersFunction(Instr i) =>
+        i is { Mnemonic: Mnemonic.Jmp, Mode: Absolute, AsmPos: null, Operand: AddrOperand or LabelOperand { Label.IsFunction: true } };
+
     /// <summary>
-    /// Removes loads, stores and transfers that change nothing: the register (or the memory) already
-    /// holds the value. N and Z must already match the value, or not be needed. Returns true if
-    /// anything was removed; the caller analyses again until nothing is.
+    /// Removes loads, stores, transfers, compares, <c>sec</c> and <c>clc</c> that change nothing: the register, the memory or the
+    /// flag already holds the value, also past a branch (V2 fixes 2). Flags that an instruction sets must already be
+    /// right, or not be needed. Returns true if anything was removed; the caller analyses again until nothing is.
     /// </summary>
     /// <remarks>
-    /// One analysis serves many removals: a removed instruction changed no register or memory value,
-    /// so the register contents stay right. Only N and Z can differ, after a removed load or transfer,
-    /// so from then on in this pass "N and Z already match" is not trusted, while "N and Z are not
-    /// needed" is still checked on the code itself. (Review M7, finding 2: one removal per analysis
-    /// made the time grow with the cube of the function's size.)
+    /// One analysis serves many removals (review M7, finding 2: one removal per analysis made the time grow with the
+    /// cube of the function's size), so no removal may rest on a flag that another one changes. Hence two passes: the
+    /// first removes only what sets flags nobody needs, and trusts no flag; the second, when the first finds nothing,
+    /// removes only what changes no register and no flag at all. A compare with one flag right and the others not needed
+    /// is removed on its own, last.
     /// </remarks>
     private static bool RemoveRedundant(List<AsmItem> code, FunctionSymbol function)
     {
         var positions = Positions(code);
         var before = Analyse(code, function);
+        return RemoveRedundant(code, function, before, positions, trustFlags: false)
+            || RemoveRedundant(code, function, before, positions, trustFlags: true)
+            || RemoveCompare(code, function, before, positions);
+    }
+
+    /// <param name="trustFlags">Remove what leaves the flags as they are; false: what sets only flags that nobody needs.</param>
+    private static bool RemoveRedundant(List<AsmItem> code, FunctionSymbol function, State?[] before, Dictionary<Label, int> positions, bool trustFlags)
+    {
         var kept = new List<AsmItem>(code.Count);
-        bool flagsChanged = false, replaced = false;
+        bool replaced = false;
         for (int k = 0; k < code.Count; k++)
         {
             if (code[k] is not Instr i || FromAsm(i) || before[k] is not { } s)
@@ -344,23 +395,72 @@ internal static partial class Optimizer
                 kept.Add(code[k]);
                 continue;
             }
-            bool FlagsMatch(HashSet<Operand> value) =>
-                (!flagsChanged && s.Flags is Reg f && s.Regs[(int)f].Overlaps(value)) || !NzLiveAfter(code, k, function, positions);
-            bool redundant = false, setsFlags = true;
+            // The value is there already; N and Z are then right, or not needed.
+            HashSet<Operand>? value = null;
+            bool same = false;
             if (Loaded(i.Mnemonic) is Reg load && Value(i) is { } loaded)
-                redundant = s.Regs[(int)load].Contains(loaded) && FlagsMatch([loaded]);
-            else if (Stored(i.Mnemonic) is Reg st && Value(i) is { } stored)
-                (redundant, setsFlags) = (s.Regs[(int)st].Contains(stored), false);
+                (same, value) = (s.Regs[(int)load].Contains(loaded), [loaded]);
             else if (Transfer(i.Mnemonic) is var (from, to))
-                redundant = s.Regs[(int)from].Overlaps(s.Regs[(int)to]) && FlagsMatch(s.Regs[(int)from]);
-            if (redundant) flagsChanged |= setsFlags;
-            else if (Shorter(i, s) is { } shorter) { kept.Add(shorter); replaced = true; }
+                (same, value) = (s.Regs[(int)from].Overlaps(s.Regs[(int)to]), s.Regs[(int)from]);
+            else if (Stored(i.Mnemonic) is Reg st && Value(i) is { } stored)
+                same = s.Regs[(int)st].Contains(stored);
+            if (same)
+            {
+                bool right = value is null || s.Flags is Reg f && s.Regs[(int)f].Overlaps(value);
+                if (trustFlags ? right : value is null || !NzLiveAfter(code, k, function, positions)) continue;
+                if (right) { kept.Add(i); continue; }
+            }
+            else if (trustFlags && (i.Mnemonic == Sec && s.Carry == true || i.Mnemonic == Clc && s.Carry == false || CompareIsDone(i, s) is (true, true)))
+                continue;
+            if (Shorter(i, s) is { } shorter) { kept.Add(shorter); replaced = true; }
             else kept.Add(i);
         }
         if (kept.Count == code.Count && !replaced) return false;
         code.Clear();
         code.AddRange(kept);
         return true;
+    }
+
+    /// <summary>For a compare: whether the carry, and N and Z, are already what it gives. Null for anything else.</summary>
+    private static (bool Carry, bool Nz)? CompareIsDone(Instr i, State s)
+    {
+        if (Compared(i.Mnemonic) is not Reg r || Value(i) is not { } value) return null;
+        bool zero = value is Imm { Value: 0 };
+        return (s.CarryFrom == (r, value) || zero && s.Carry == true, s.FlagsFrom == (r, value) || zero && s.Flags == r);
+    }
+
+    /// <summary>One compare whose flags are each already right or not needed. True if one was removed.</summary>
+    private static bool RemoveCompare(List<AsmItem> code, FunctionSymbol function, State?[] before, Dictionary<Label, int> positions)
+    {
+        for (int k = 0; k < code.Count; k++)
+        {
+            if (code[k] is not Instr { AsmPos: null } i || before[k] is not { } s || CompareIsDone(i, s) is not var (carry, nz)
+                || !carry && FlagsLiveAfter(code, k, function, positions, CpuState.C)
+                || !nz && NzLiveAfter(code, k, function, positions)) continue;
+            code.RemoveAt(k);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A load of memory that A already holds, there only for N and Z (<c>if v == 5 { } else if v != 0 { }</c>): <c>tax</c> or <c>tay</c>
+    /// where that register is free, else <c>ora #0</c>, which take 2 cycles and no address. After the other changes, which
+    /// may use what X and Y hold. True if one was changed (one at a time, since <c>tax</c> changes X).
+    /// </summary>
+    private static bool TestHeldValue(List<AsmItem> code, FunctionSymbol function)
+    {
+        var before = Analyse(code, function);
+        CpuState[]? live = null;
+        for (int k = 0; k < code.Count; k++)
+        {
+            if (code[k] is not Instr { Mnemonic: Lda, AsmPos: null } i || i.Mode == Immediate || Value(i) is not { } value
+                || before[k] is not { } s || !s.Regs[(int)Reg.A].Contains(value)) continue;
+            live ??= RegistersLive(code, function, Positions(code));
+            code[k] = (live[k + 1] & CpuState.X) == 0 ? new Instr(Tax) : (live[k + 1] & CpuState.Y) == 0 ? new Instr(Tay) : new Instr(Ora, Immediate, new Imm(0));
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

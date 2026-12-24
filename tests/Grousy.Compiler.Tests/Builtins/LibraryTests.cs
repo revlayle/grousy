@@ -82,8 +82,8 @@ public class MemLibraryTests
             Mem.Set16("mem.copy.src", Src);
             Mem.Set16("mem.copy.count", 1000);
             long copy = Mem.Call("mem.copy");
-            // About 15 cycles per byte for fill and 17 for copy (13 and 16 inside whole pages).
-            Assert.Equal((12467, 16777), (fill, copy));
+            // About 12 cycles per byte for fill and 17 for copy (11 and 16 inside whole pages, 14 and 19 in the rest).
+            Assert.Equal((11768, 16777), (fill, copy));
         }
     }
 }
@@ -131,7 +131,7 @@ public class TextLibraryTests
         var cycles = new List<long>();
         lock (Text)
             for (int v = 0; v < 256; v++) cycles.Add(Digits("dec8", v, v.ToString(), returnsCount: true));
-        Assert.Equal((63, 290), Range(cycles));
+        Assert.Equal((61, 258), Range(cycles));
     }
 
     [Trait("Platform", "c64")]
@@ -143,7 +143,7 @@ public class TextLibraryTests
         lock (Text)
             foreach (int v in values.Concat(Enumerable.Range(0, 1772).Select(i => i * 37)))
                 cycles.Add(Digits("dec16", v, v.ToString(), returnsCount: true));
-        Assert.Equal((285, 1521), Range(cycles));
+        Assert.Equal((277, 1449), Range(cycles));
     }
 
     [Trait("Platform", "c64")]

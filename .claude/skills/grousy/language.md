@@ -303,7 +303,7 @@ fn main() {
 
 ```console
 $ grousy run --target c64 fill.grousy --dump '$C000:4' --dump '$C1FC:4' --dump '$C200:1'
-Main returned: 7239 cycles (7231 in main)
+Main returned: 5703 cycles (5695 in main)
 A=$AA X=$02 Y=$00 SP=$FF PC=$0811
 $C000 (4 bytes):
   $C000  AA AA AA AA
@@ -349,12 +349,12 @@ fn main() {
 
 ```console
 $ grousy run --target c64 flow.grousy --dump hits --dump n --dump 'log:10'
-Main returned: 791 cycles (607 in main)
+Main returned: 785 cycles (601 in main)
 A=$1F X=$00 Y=$12 SP=$FF PC=$0825
 hits $0003 u8 = 31 ($1F)
 n $0004 u8 = 18 ($12)
-log $08BD [u8; 16] (10 bytes):
-  $08BD  01 02 03 04 05 06 07 08 08 09
+log $08B8 [u8; 16] (10 bytes):
+  $08B8  01 02 03 04 05 06 07 08 08 09
 ```
 
 - There is no C-style `for (;;)` and no `do`/`until`. `a..b` excludes `b`, `a..=b` includes it.
@@ -805,10 +805,10 @@ fn main() {
 
 ```console
 $ grousy run --target c64 wave.grousy --dump out
-Main returned: 92 cycles (51 in main)
+Main returned: 89 cycles (48 in main)
 A=$20 X=$00 Y=$C3 SP=$FF PC=$081B
-out $0973 [u8; 3] (3 bytes):
-  $0973  FF 50 80
+out $0970 [u8; 3] (3 bytes):
+  $0970  FF 50 80
 ```
 
 - A `const fn` runs while the program compiles; only its results go into the program. Call it from

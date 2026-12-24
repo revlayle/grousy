@@ -47,8 +47,8 @@ fn main() {
 ```console
 $ grousy --target c64 shapes.grousy
 Wrote shapes.prg
-Code and data: $0801-$08D4 (212 bytes)
-Variables after the program: 148 bytes, up to $0968
+Code and data: $0801-$08D1 (209 bytes)
+Variables after the program: 148 bytes, up to $0965
 Zero page:
 $02  1  math.w0
 $03  1  math.w1
@@ -93,9 +93,9 @@ instruction; a pointer is `(p),y`:
                                 ;   23: a[i] = x
 $0859  A5 04     lda x                 ; 3
 $085B  A6 06     ldx i                 ; 3
-$085D  9D D5 08  sta a,x               ; 5
+$085D  9D D2 08  sta a,x               ; 5
                                 ;   24: enemies[i].hp -= 1
-$0860  DE 59 09  dec enemies+32,x      ; 7
+$0860  DE 56 09  dec enemies+32,x      ; 7
                                 ;   25: p = $C000
 $0863  A9 00     lda #$00              ; 2
 $0865  85 0A     sta p                 ; 3
@@ -127,23 +127,22 @@ $0881  85 05     sta y                 ; 3
 main.endif3:
                                 ;   29: for j in 0..10 using X { a[j] = 0 }
 $0883  A2 00     ldx #$00              ; 2
+$0885  8A        txa                   ; 2
 main.for6:
-$0885  A9 00     lda #$00              ; 2
-$0887  9D D5 08  sta a,x               ; 5
+$0886  9D D2 08  sta a,x               ; 5
 main.fnext5:
-$088A  E8        inx                   ; 2
-$088B  E0 0A     cpx #$0A              ; 2
-$088D  D0 F6     bne main.for6         ; 2+
+$0889  E8        inx                   ; 2
+$088A  E0 0A     cpx #$0A              ; 2
+$088C  D0 F8     bne main.for6         ; 2+
 main.fend4:
                                 ;   30: for _ in 0..10 { y += 1 }
                                 ; repeat 10 times
-$088F  A2 0A     ldx #$0A              ; 2
-$0891  A4 05     ldy y                 ; 3
+$088E  A4 05     ldy y                 ; 3
 main.for9:
-$0893  C8        iny                   ; 2
+$0890  C8        iny                   ; 2
 main.fnext8:
-$0894  CA        dex                   ; 2
-$0895  D0 FC     bne main.for9         ; 2+
+$0891  CA        dex                   ; 2
+$0892  D0 FC     bne main.for9         ; 2+
 main.fend7:
 ```
 
@@ -153,27 +152,27 @@ subtract:
 
 ```lst
                                 ;   32: big = math.mul8(x, b)
-$089D  A6 09     ldx b                 ; 3
-$089F  A5 04     lda x                 ; 3
-$08A1  20 BC 08  jsr math.mul8         ; 6
-$08A4  85 0C     sta big               ; 3
-$08A6  86 0D     stx big+1             ; 3
+$089A  A6 09     ldx b                 ; 3
+$089C  A5 04     lda x                 ; 3
+$089E  20 B9 08  jsr math.mul8         ; 6
+$08A1  85 0C     sta big               ; 3
+$08A3  86 0D     stx big+1             ; 3
                                 ;   33: if below(y) { y = 0 }
-$08A8  A5 05     lda y                 ; 3
-$08AA  85 0E     sta below.v           ; 3
-$08AC  20 B6 08  jsr below             ; 6
-$08AF  90 04     bcc main.endif10      ; 2+
-$08B1  A9 00     lda #$00              ; 2
-$08B3  85 05     sta y                 ; 3
+$08A5  A5 05     lda y                 ; 3
+$08A7  85 0E     sta below.v           ; 3
+$08A9  20 B3 08  jsr below             ; 6
+$08AC  90 04     bcc main.endif10      ; 2+
+$08AE  A9 00     lda #$00              ; 2
+$08B0  85 05     sta y                 ; 3
 main.endif10:
                                 ;   18: fn main() {
-$08B5  60        rts                   ; 6
+$08B2  60        rts                   ; 6
                                 ;   16: fn below(v: u8) -> bool { return v < 100 }
 below:
-$08B6  A9 64     lda #$64              ; 2
-$08B8  18        clc                   ; 2
-$08B9  E5 0E     sbc below.v           ; 3
-$08BB  60        rts                   ; 6
+$08B3  A9 64     lda #$64              ; 2
+$08B5  18        clc                   ; 2
+$08B6  E5 0E     sbc below.v           ; 3
+$08B8  60        rts                   ; 6
 ```
 
 Other shapes: `-x` is `lda #0 / sec / sbc x`; `x << 2` is `asl` twice, but a byte shifted by 6 or 7
@@ -198,11 +197,19 @@ More shapes that you get from the plain form, so there is no need for `asm` or f
 - `((a ^ b) & c) ^ b` and other trees of `&`, `|`, `^`, `~` on `u16`s: one byte at a time in A.
 - `lo += x`, then `if lo < x { hi += 1 }`, then `hi += y`: one carry chain, a 32-bit add from two `u16`
   halves in 44 cycles.
+  The numbers may be array elements or struct fields: `lo += K[i]`, `if lo < K[i] { hi += 1 }`, `hi += H[i]`.
+- `w << 1 | b >> 7` with a `u16` and a `u8`: the same way, `lda b / asl / rol w / rol w+1`.
+- `a[2] += 1`, `w.hi -= 1` and a field with a known address: one `inc` or `dec`.
+- `SCREEN + 40` with `const SCREEN: ptr u8`, and `addr(x) + 40`: two immediate loads, with no add.
+- `for i in 0..200 { a[i] = v }`: `v` is loaded once, before the loop. The loop must do nothing else in A, and
+  through a pointer (`p[i] = v`) `v` must be a constant, a local or a parameter, since `p` may point to a global.
+- `if v == 5 { } else if v != 0 { }`, or `if n >= 10 { n -= 10 }`: what A and the carry hold is kept past the
+  branch, so the value is not loaded or compared again. Volatile memory is read each time.
 - `a[i]` then `a[i + 1]` or `a[i + 2]`: `inx` between them.
 - `P[i]` with `const P: ptr u8 = $0400` is `lda $0400,x`, as for an array placed there, with no pointer in zero
   page. It is still memory reached through a pointer, so it is volatile: every read and write in the source
   happens.
-- A call as the last statement, and `return f(x)`, is `jmp f`.
+- A call as the last statement, and `return f(x)`, is `jmp f`, and nothing at all when `f` is placed right after.
 
 Library routines, roughly, in cycles per call (measure your own case with `grousy bench`):
 
@@ -213,9 +220,9 @@ Library routines, roughly, in cycles per call (measure your own case with `grous
 | `math.div8` | 190-245 |
 | `math.mul16` | up to about 850 |
 | `math.div16` | 700-1050 |
-| `text.dec8` / `text.dec16` | up to about 300 / 1600 |
+| `text.dec8` / `text.dec16` | up to about 260 / 1450 |
 | `text.hex8` | about 57 |
-| `mem.copy` / `mem.fill` | 16-19 / 11-17 per byte |
+| `mem.copy` / `mem.fill` | 16-19 / 11-14 per byte |
 | `random.next8` | about 57 |
 | `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 176-180 / 45-130) |
 | `wide.dec32` | about 6600 (NES: about 8900) |
@@ -332,7 +339,7 @@ fn main() {
 ```console
 $ grousy bench --target c64 pages.grousy bytes.grousy --fn same --dump r
 variant       program  same bytes   calls     cycles  per call    zp  other
-pages.grousy       83          35       1       9283      9283     7      0
+pages.grousy       82          34       1       9281      9281     7      0
 bytes.grousy       97          47       1      27703     27703     7      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   pages.grousy: r $0002 bool, same.a $0003 ptr u8, same.b $0005 ptr u8, same.pages $0007 u8, same._loop0 $0008 u8
@@ -453,8 +460,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 flag.grousy break.grousy --fn run --dump steps
 variant       program   run bytes   calls     cycles  per call    zp  other
-flag.grousy        87          46       1       1553      1553     3     64
-break.grousy       73          32       1       1527      1527     2     64
+flag.grousy        82          44       1       1431      1431     3     64
+break.grousy       68          30       1       1405      1405     2     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flag.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8, run.running $0004 bool
   break.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8
@@ -651,8 +658,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain.grousy table.grousy --fn run --dump acc
 variant       program   run bytes   calls     cycles  per call    zp  other
-chain.grousy      289         240       1       3946      3946     1     64
-table.grousy      248         199       1       3110      3110     1     64
+chain.grousy      284         238       1       3818      3818     1     64
+table.grousy      245         199       1       3110      3110     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain.grousy: acc $0002 u8, ops $0A00 [u8; 64]
   table.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -718,8 +725,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain8.grousy table8.grousy --fn run --dump acc
 variant        program   run bytes   calls     cycles  per call    zp  other
-chain8.grousy      157         108       1       2623      2623     1     64
-table8.grousy      153         104       1       2951      2951     1     64
+chain8.grousy      152         106       1       2495      2495     1     64
+table8.grousy      150         104       1       2951      2951     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain8.grousy: acc $0002 u8, ops $0900 [u8; 64]
   table8.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -834,9 +841,9 @@ fn main() {
 ```console
 $ grousy bench --target c64 combine.grousy halves.grousy global.grousy --fn set_row --dump p
 variant         program  set_row bytes   calls     cycles  per call    zp  other
-combine.grousy       72          18       1         31        31     5      0
-halves.grousy        72          18       1         31        31     7      0
-global.grousy        84          26       1         43        43     7      0
+combine.grousy       69          18       1         31        31     5      0
+halves.grousy        69          18       1         31        31     7      0
+global.grousy        81          26       1         43        43     7      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   combine.grousy: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8
   halves.grousy: y $0002 u8, page $0003 u8, col $0004 u8, p $0005 ptr u8, set_row.t $0007 u16
@@ -915,11 +922,11 @@ fn main() {
 ```console
 $ grousy bench --target c64 three.grousy three_x.grousy --fn draw --dump screen:20
 variant         program  draw bytes   calls     cycles  per call    zp  other
-three.grousy        406          82       1       1775      1775     7    256
-three_x.grousy      397          73       1       1625      1625     6    256
+three.grousy        403          82       1       1775      1775     7    256
+three_x.grousy      394          73       1       1664      1664     6    256
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  three.grousy: d $0002 ptr u8, screen $0997 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
-  three_x.grousy: d $0002 ptr u8, screen $098E [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
+  three.grousy: d $0002 ptr u8, screen $0994 [u8; 256], draw.l $0004 ptr u8, draw.a $0006 u8, draw.b $0007 u8, draw.c $0008 u8
+  three_x.grousy: d $0002 ptr u8, screen $098B [u8; 256], draw.l $0004 ptr u8, draw.i $0006 u8, draw.a $0007 u8
 Results:
   three.grousy: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
   three_x.grousy: screen:20 = 0C 0A 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 62 8C EC 00
@@ -976,11 +983,11 @@ fn main() {
 ```console
 $ grousy bench --target c64 one.grousy one_x.grousy --fn draw --dump screen:20
 variant       program  draw bytes   calls     cycles  per call    zp  other
-one.grousy        352          36       1        678       678     3    256
-one_x.grousy      357          41       1        793       793     3    256
+one.grousy        349          36       1        677       677     3    256
+one_x.grousy      354          41       1        793       793     3    256
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  one.grousy: d $0002 ptr u8, screen $0961 [u8; 256], draw.a $0004 u8
-  one_x.grousy: d $0002 ptr u8, screen $0966 [u8; 256], draw.i $0004 u8
+  one.grousy: d $0002 ptr u8, screen $095E [u8; 256], draw.a $0004 u8
+  one_x.grousy: d $0002 ptr u8, screen $0963 [u8; 256], draw.i $0004 u8
 Results:
   one.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
   one_x.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
@@ -996,12 +1003,11 @@ section 6) is the three-byte kind: 2,565 cycles without the helpers and 2,326 wi
   clear it.
 - **A register parameter** (`using A`, `X` or `Y`) for a small function that uses its argument at once: no
   store and no load of a parameter's byte (section 7 has the exception).
-- **Count down when the order does not matter**: `for i in n..0 step -1`, or `while i != 0 { i -= 1 ... }`, ends on
-  the flag the decrement sets. Clearing 100 bytes with a variable count takes 1418 cycles that way, and
-  1512 counting up.
+- **Count down when the order does not matter**: `for i in n..0 step -1 { a[i - 1] = 0 }` ends on the flag the
+  decrement sets. Clearing 100 bytes with a variable count takes 1012 cycles that way, and 1314 counting up.
 - **Whole pages at fixed addresses with a loop of your own.** `mem.fill` takes any address and count, at 11
-  cycles a byte. Four stores in one loop fill the 1,024 bytes of a text screen in 6,919 cycles, against
-  11,376:
+  cycles a byte. Four stores in one loop fill the 1,024 bytes of a text screen in 6,409 cycles, against
+  11,364:
 
 ```grousy
 // pages.grousy

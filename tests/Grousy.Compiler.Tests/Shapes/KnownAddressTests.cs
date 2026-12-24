@@ -32,9 +32,9 @@ public class KnownAddressTests
     [InlineData("p = addr(a) + 3", "lda #(a+3).lo|sta p|lda #(a+3).hi|sta p+1")]
     [InlineData("p = addr(words) - 300 + 1", "lda #(words-299).lo|sta p|lda #(words-299).hi|sta p+1")]
     [InlineData("w = (addr(a) as u16) + 300", "lda #(a+300).lo|sta w|lda #(a+300).hi|sta w+1")]
-    [InlineData("take(P + 40)", "lda #$18|sta take.q|lda #$C4|sta take.q+1|jmp take")]
-    [InlineData("take(addr(a) + 1)", "lda #(a+1).lo|sta take.q|lda #(a+1).hi|sta take.q+1|jmp take")]
-    [InlineData("regs(P + 40)", "ldx #$18|ldy #$C4|jmp regs")]
+    [InlineData("take(P + 40)", "lda #$18|sta take.q|lda #$C4|sta take.q+1")]
+    [InlineData("take(addr(a) + 1)", "lda #(a+1).lo|sta take.q|lda #(a+1).hi|sta take.q+1")]
+    [InlineData("regs(P + 40)", "ldx #$18|ldy #$C4")]
     [InlineData("a[2] += 1", "inc a+2")]
     [InlineData("a[2] -= 1", "dec a+2")]
     [InlineData("w.lo += 1", "inc w")]
@@ -49,7 +49,8 @@ public class KnownAddressTests
     public void The_shape(string statement, string code)
     {
         var r = Run.Compile(Globals + $"fn go() {{ {statement} }}\nfn main() {{\n    go()\n    take(p)\n    regs(p)\n}}\n");
-        Assert.Equal(code + (code.Contains("jmp") ? "" : "|rts"), Listing.Code(r, "go"));
+        string end = statement.StartsWith("take") ? Listing.LastCall(r, "go", "take") : statement.StartsWith("regs") ? Listing.LastCall(r, "go", "regs") : "|rts";
+        Assert.Equal(code + end, Listing.Code(r, "go"));
     }
 
     [Fact]

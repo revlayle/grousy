@@ -24,13 +24,8 @@ fn copy(dst: ptr u8, src: ptr u8, count: u16) {
 /// @param count the number of bytes, 0 to 65535
 fn fill(dst: ptr u8, value: u8, count: u16) {
     for _ in 0..count.hi using X {
-        asm {
-            lda value               // stays in A for the whole page
-            ldy #0
-        .page:
-            sta (dst),y
-            iny
-            bne .page
+        for i in 0..=255 using Y {      // value stays in A for the whole page
+            dst[i] = value
         }
         dst += 256
     }

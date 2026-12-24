@@ -22,6 +22,18 @@ internal static class Listing
     public static string Code(CompileResult result, string function = "main", string separator = "|") =>
         string.Join(separator, Instructions(result, function));
 
+    /// <summary>
+    /// A call in last place as <see cref="Code(Run, string, string)"/> shows it: <c>|jmp f</c>, or nothing where f is placed right
+    /// after <paramref name="function"/>, which then goes on into it (spec 11, V2 fixes 2).
+    /// </summary>
+    public static string LastCall(CompileResult result, string function, string callee, string separator = "|")
+    {
+        var sections = result.Sections.ToDictionary(s => s.Name);
+        return sections[function].Address + sections[function].Size == sections[callee].Address ? "" : $"{separator}jmp {callee}";
+    }
+
+    public static string LastCall(Run run, string function, string callee, string separator = "|") => LastCall(run.Result, function, callee, separator);
+
     public static string Code(Run run, string function = "main", string separator = "|") => Code(run.Result, function, separator);
 
     /// <summary>

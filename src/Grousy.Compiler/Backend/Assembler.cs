@@ -24,6 +24,8 @@ public sealed record PlacedArea(AddressRange Free, int UsedEnd, List<string> Nam
 public sealed record PlacedInstruction(int Address, int Size, string Text, int Cycles, bool MoreCycles, string? File, int? Line, string? Source, string Section,
     CheckedIndex? Index = null, string? Overlay = null)
 {
+    /// <summary>For a branch: where it goes when taken (null for one that the assembler made long).</summary>
+    public int? BranchTarget { get; init; }
     /// <summary>The bank it is in (spec 8.5), or -1 outside banks.</summary>
     public int Bank => CodePlace.BankOf(Overlay);
     /// <summary>Where it is: its address, told apart from the same address in other banks (<see cref="CodePlace"/>).</summary>
@@ -97,6 +99,10 @@ internal static partial class Assembler
         public int Address;
         public int Size;
         public bool LongBranch;
+        /// <summary>A <c>jmp</c> to the function placed right after it: no bytes (<see cref="Instr.GoesOnInto"/>).</summary>
+        public bool LeftOut;
+        /// <summary>It was left out, and then the function no longer came right after it.</summary>
+        public bool Stays;
     }
 
     private sealed record Section(int Start, int End, SectionStart Info);

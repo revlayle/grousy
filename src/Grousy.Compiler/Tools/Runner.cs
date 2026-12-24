@@ -186,8 +186,8 @@ internal static class Runner
         }
 
         /// <summary>
-        /// A <c>jmp</c> to another function's start is a call too: the last one of the function it is in, whose frame
-        /// ends with it. A jump to the start of the running function is a loop.
+        /// A <c>jmp</c> to another function's start, or going on into the one placed next, is a call too: the last one of the
+        /// function it is in, whose frame ends with it. A jump to the start of the running function is a loop.
         /// </summary>
         public void Jumped(int to)
         {

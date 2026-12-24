@@ -111,6 +111,7 @@ internal sealed partial class CodeGen
             if (_optimize && !f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) Optimizer.Run(_out, f, _instructions, startsProgram);
             if (!f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) CheckKeptAfterOptimizer(f);
             if (_optimize && !f.Declaration!.IsAsm && !(f.IsInterrupt && !f.IsPart)) Optimizer.JumpToLastCalls(_out, jsr => Callee(jsr) is { } callee && !UsesItsReturnAddress(callee));
+            if (_optimize && !f.Declaration!.IsAsm && !f.CodePatched) MarkLastJump();
             FunctionItems[f] = _out.ToList();
             all.AddRange(_out);
         }
@@ -119,6 +120,17 @@ internal sealed partial class CodeGen
         DropUnnamedFrameVariables(all);
         foreach (var ((_, original), copy) in _instances) copy.Weight = original.Weight;
         return all;
+    }
+
+    /// <summary>
+    /// Marks the <c>jmp</c> to another function that ends this one (<see cref="Instr.GoesOnInto"/>). Not where it is the only
+    /// instruction: every function keeps an address of its own, by which <c>grousy run</c>'s profile knows it.
+    /// </summary>
+    private void MarkLastJump()
+    {
+        int last = _out.FindLastIndex(i => i is Instr);
+        if (last > _out.FindIndex(i => i is Instr) && _out[last] is Instr { Mnemonic: Mnemonic.Jmp, Mode: Absolute, AsmPos: null, Operand: LabelOperand { Offset: 0, Label.IsFunction: true } } jump)
+            _out[last] = jump with { GoesOnInto = true };
     }
 
     /// <summary>

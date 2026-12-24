@@ -24,7 +24,7 @@ public class NeverReturnsTests
     {
         var r = Run.Program(Quit + "fn main() {\n    code = 1\n    quit(7)\n}\n");
         Assert.Equal(7, r.U8("code"));
-        Assert.Equal("jmp quit", Listing.Instructions(r)[^1]);
+        Assert.EndsWith("lda #$07" + Listing.LastCall(r, "main", "quit"), Listing.Code(r));
         Assert.DoesNotContain("rts", Listing.Instructions(r));
     }
 
@@ -117,7 +117,7 @@ public class NeverReturnsTests
             }
             """);
         Assert.Equal((4, 7), (r.U8("got"), r.U8("code")));
-        Assert.Equal("jmp quit", Listing.Instructions(r, "half")[^1]);
+        Assert.EndsWith("sta code" + Listing.LastCall(r, "half", "quit"), Listing.Code(r, "half"));
     }
 
     [Fact]
