@@ -801,7 +801,7 @@ interrupt fn nmi() {
     }
     if hud_changed {
         hud_changed = false
-        hud_sent = split
+        hud_sent = split && hud[HUD_E_COL] != art.SPACE    // not while draw_hud() is still writing it
         n -= HUD_CELLS
         nes.ppu.address = (($2000 + HUD_ROW * 32) >> 8)
         nes.ppu.address = (($2000 + HUD_ROW * 32) & $FF)

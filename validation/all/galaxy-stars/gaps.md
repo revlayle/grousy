@@ -1617,3 +1617,19 @@ wrapped, so `add_once` (stops at 999999) and `raise_next` (true past 999999) tes
   `player.update` at frame 2,093 instead of 2,091 on the NES, 2,430 instead of 2,426 on the Apple II), so both were
   rewritten; every distinct state of the game sampled at each `player.update` (score, time, galaxy, lives, stars left,
   player, the random generator, the next extra life) is the old build's, in the same order (a throwaway harness test).
+
+## V2 fixes 2 (2026-12-23)
+
+The compiler's new shapes (roadmap "V2 fixes 2") make the game faster, so what follows its timing moved. The game itself
+did not: the state of the player, the score, the stars and the hostiles at each of the first 900 ticks of the demo is the
+old build's on all four machines (a throwaway harness test).
+
+- **Known results:** the C64's, the Apple II's and the NES's demo are sampled at a frame, which is now another moment of
+  the same game. All three were rewritten; the Atari's is unchanged.
+- **The NES's split:** the handler could send the HUD while `draw_hud()` was still writing it. In that one frame, the
+  first of a game, the letter behind the split's marker was not there, the wait for sprite 0 ran to its limit, and the
+  scroll changed at line 90 instead of under the HUD. The old build missed it by its timing only. Now the handler takes
+  the HUD as sent when that letter is in it (`video.nmi`).
+- **The Atari's DLI heads** must share a page (`video.update_sets`). The shorter code before them moved them across one:
+  ten `nop`s at the end of `video.init` move them back. Like smashy smashy's paddle loop, it asks for a way to place code
+  (roadmap, `@ inpage`).
