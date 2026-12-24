@@ -225,6 +225,80 @@ public partial class ValidationTests
         }
 
         [Fact]
+        public void AtariChips_gives_what_altirra_gives()
+        {
+            // V2 fixes 2: this program run in Altirra (4.40, 800, PAL, AltirraOS) printed 1F 1F, 10 11 and 14 14 15 15 15.
+            // NMIST in both vertical blank handlers, after the OS's write to NMIRES; VCOUNT in a DLI after 24 blank
+            // lines, and with two jumps (DL_JMP) before it, a blank line each; and VCOUNT read 0 to 4 nops after WSYNC
+            // lets the CPU go on an odd line: at cycle 105, 6 cycles before it changes.
+            var result = Run.Compile("""
+                import atari
+                data jumps: [u8; _] @ $3C00 = [$70, $70, $70, 1, $06, $3C, 1, $09, $3C, $80, $41, $00, $3C]
+                data plain: [u8; _] @ $3C40 = [$70, $70, $70, $80, $41, $40, $3C]
+                var nmist: [u8; 2]
+                var lines: [u8; 2]
+                var got: [u8; 5]
+                var line: u8
+                var frames: u8
+                fn immediate() {
+                    nmist[0] = atari.antic.nmires
+                    atari.vbi_next()
+                }
+                fn deferred() {
+                    nmist[1] = atari.antic.nmires
+                    frames += 1
+                    atari.vbi_end()
+                }
+                interrupt fn dli() { line = atari.antic.vcount }
+                const fn probe(k: int) {
+                    emit {
+                        ldy #20
+                    .before:
+                        cpy $D40B
+                        beq .before
+                    .wait:
+                        cpy $D40B
+                        bne .wait
+                        sta $D40A
+                        sta $D40A
+                    }
+                    for _ in 0..k { emit { nop } }
+                    emit {
+                        lda $D40B
+                        sta got + k
+                    }
+                }
+                fn wait(n: u8) {
+                    n += frames
+                    while frames != n { }
+                }
+                fn main() {
+                    atari.set_vbi_immediate_fast(addr(immediate))
+                    atari.set_vbi_fast(addr(deferred))
+                    atari.set_dli(addr(dli))
+                    atari.set_display_list(addr(plain))
+                    wait(3)
+                    lines[0] = line
+                    atari.set_display_list(addr(jumps))
+                    wait(3)
+                    lines[1] = line
+                    atari.antic.nmien = 0
+                    asm {
+                        probe(0)
+                        probe(1)
+                        probe(2)
+                        probe(3)
+                        probe(4)
+                    }
+                }
+                """, platform: Targets.Atari);
+            var r = Run.Of(result, maxCycles: 14 * AtariChips.FrameCycles, setup: AtariChips.Os, standIns: true, bus: b => new AtariChips(b, _ => 0));
+            Assert.Equal((0x1F, 0x1F), (r.U8("nmist"), r.U8("nmist", 1)));
+            Assert.Equal((0x10, 0x11), (r.U8("lines"), r.U8("lines", 1)));
+            Assert.Equal([0x14, 0x14, 0x15, 0x15, 0x15], Enumerable.Range(0, 5).Select(i => (int)r.U8("got", i)));
+        }
+
+        [Fact]
         public void AtariChips_gives_the_joystick_from_the_chips_and_the_os_copies_and_no_key()
         {
             // The script's bits, per frame, as the PIA's PORTA (port 1 in bits 0-3, 0 = pressed; port 2 idle) and
