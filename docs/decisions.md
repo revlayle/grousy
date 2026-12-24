@@ -2281,3 +2281,13 @@ Roadmap "C64 game kit 1" to "3" and "C64 Ultimate"; no spec change yet. The deve
 - **Parts that do not touch C64 hardware go in `lib/`** (random numbers by position, collision, line of sight), since the developer expects to adapt the kit to other platforms later.
 - **The REU and the Ultimate's turbo speeds are optional extras,** and a program must be able to run without them. The `reu` module no longer waits for EasyFlash; loading overlays from an REU still does.
 - **Music and larger tiles wait** until a game needs them.
+
+## 2026-12-24: Fixes first: release 0.4.6 and V2 fixes 4
+
+Spec 4 and 13; roadmap "Release 0.4.6" and "V2 fixes 4". From V2's Apple II and NES programs, which are private, so this entry describes only the shapes. The developer's: fix as many of the gaps and errors as possible, before new features.
+
+- **The order is V2 fixes 3, Release 0.4.6, V2 fixes 4, then C64 game kit 1.** This replaces "Kit 1 comes before V2's Apple II batch" in the entry above: those programs are being ported already. Reason: the kit and the developer's games are built on the shapes that these fixes change, such as records for sprites and sums in loops.
+- **0.4.6 is small and does not wait for the other gaps.** Reason: 0.4.5 has two cases of wrong code with no error, fixed in V2 fixes 3.
+- **`[u8; _]` takes its length from `include_bytes`.** Reason: the compiler knows it, and one message offers what the other refuses. Rejected: only correcting the first message.
+- **An import is not reported as unused when its module puts something in the program that nothing has to name.** Reason: following the message removed a program's tiles, with no error.
+- **V2 fixes 4 has an open list** until a spec session closes it, since more programs are being ported. The questions in it that change the language or a rule are settled there, not by the coding session.

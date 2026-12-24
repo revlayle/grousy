@@ -59,7 +59,51 @@ Decision 2026-12-24, "V2's third gaps". A coding milestone like "V2 fixes 2" (`r
 
 Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one that follows its timing is looked at, not just rewritten. After the merge the spec session updates the guide (5, 6, 11 and its figures), and V2's Atari programs are measured again in their own repository.
 
-### C64 game kit 1: a cavern that generates itself (after V2 fixes 3, before V2's Apple II batch)
+### Release 0.4.6 (small, after V2 fixes 3)
+
+Decision 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4". A small coding milestone like Release 0.4.5 (`roadmap-archive.md`). It ships V2 fixes 3, which corrects two cases of wrong code in 0.4.5, so it does not wait for more.
+
+- **`[u8; _]` with `include_bytes`** (spec 4), for `data` and a global `var`. Today the message for a wrong length offers `_`, and the message for `_` then refuses it.
+- **No "imported but not used" for a module that puts something in the program by itself** (spec 13), such as one that has only tiles for the NES's CHR ROM. Following the message today removes the tiles from the cartridge with no error.
+- **Any other wrong code or misleading message** found before the milestone starts. The spec session adds it here.
+- **The release commit,** last, as for 0.4.5. The release notes name the two wrong-code faults of 0.4.5 (`docs/status.md`, V2 fixes 3), with the source that shows each, so that a reader can tell whether a program has them.
+
+**Tests:** `_` with files of 1, 255, 256 and more than 256 bytes, and a missing or empty file; both messages; the import of a module with only placed `data`, with nothing placed (still warned), and on each platform with such a place.
+
+Done when: the tests pass, the benchmarks do not move, and the version is 0.4.6 in every place `EditorTests` and `ReleaseTests` check. The spec session updates the guide for V2 fixes 3 before the tag; then the developer pushes `main` and the tag, and publishes the draft release.
+
+### V2 fixes 4: loops, records and inline arguments (after Release 0.4.6, before C64 game kit 1)
+
+Decision 2026-12-24, "Fixes first: release 0.4.6 and V2 fixes 4". From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is open:** the spec session adds the gaps of each further program, and closes the list, orders it and splits it if it is more than three coding sessions, before the coding starts. The goal is to fix as many as possible; one that is left out gets its reason in `docs/decisions.md`. First measure the ports again with V2 fixes 3, which may have closed some.
+
+**Clear enough to build** (the spec session writes their spec 11 rows). The ones marked * were compiled again with V2 fixes 3's compiler and are still there:
+
+- * a loop with a constant step other than 1 and constant bounds: no test for a carry that cannot come, and the counter in a register; `dex` or `inx` repeated for a small step down to 0 or up
+- * `a | b | c` (and `&`, `^`, `+`) with parts that need A: one temporary, not two
+- * `if a >= 4 { a += 4 }`: the carry is known to be set, so `adc #3`
+- a jump whose flags are known, as a branch (`lda #n` / `bne`), and a compare whose flags are known on every way to it (`tax` / `cpx #0`)
+- the same two values compared twice in a row (`a[i] != b[i]`, then `a[i] >= b[i]`): one load and compare
+- a register parameter stored and loaded again while its register still holds it
+- a jump and a `jsr` around a `main` that never returns, and an `rts` after a call that never returns (this reopens "V2's second gaps", which left the startup code as it is)
+- a `const fn` that reads a field of a `data` table of structs, or a message that says it cannot
+- the `nes` package: `render_on` and `render_off` `inline`; `set_palette` with a `u8` count
+- the `apple2` package: forgetting a waiting key, the display switches `inline`, clearing the lo-res screen, names for the arrow keys, `exit` linked only when it is used
+
+**To settle first in a spec session:**
+
+- * **A sum that does not change in a loop** (`(v << 4) + i`) is worked out in each pass. Moved out by the compiler, or a rule in the guide and the skill? Moving it takes a byte and makes a line's cost depend on the lines around it (rule 4), but it was the largest loss in one program.
+- **The place of an element in a `linear` array of structs** (`i * 4`) is worked out again for each access. Kept in its register until `i` changes? It is the usual shape for sprites, and C64 game kit 2 needs it.
+- * **Inside an `inline fn`:** an address plus a constant as a known address (`(d + 32)[i]`), also `(addr(x) + n)[i]` outside one; and an argument that nothing changes used where it is, not copied.
+- **A routine at a fixed address that changes memory:** a clause that names it, so that the compiler keeps variables out of it. Today variables can be placed where a ROM routine writes, with no warning.
+- **`addr()` of a field of an element,** `addr(list[2].field)` in a `linear` array: it works and the spec does not promise it; and a program's own layout over `nes.oam`.
+- **A binary with one export and nothing to set up:** may it leave `setup` out, so that its load address is the routine?
+- **Small language points:** a read whose value is not wanted as a statement; a string over several lines; `.hi` of a pointer.
+
+**Documentation** (the skill by the coding session, the guide by the spec session): `addr()` of a field, once settled; a screenshot taken at the end of a frame in Mesen shows the frame before.
+
+Done when: every gap on the closed list is fixed with its tests, or has its reason in `docs/decisions.md`; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too. After the merge the spec session updates the guide, and V2's programs are measured again in their own repository.
+
+### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
 
 Decision 2026-12-24, "The C64 game kit". Library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. In this order, and split if it is more than three coding sessions:
 
@@ -84,7 +128,7 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 - **The original is measured as it is:** its published binary, or one built with its own assembler, runs in the test suite's emulator for its known result, bytes and cycles. The repository keeps the binary (where its license allows) and the numbers, not the assembler; the `README` names the assembler and version used.
 - **"Matches" means the same known result:** memory or the text screen after a set number of frames or cycles, the same for the original and the Grousy version, checked by the suite, and a screenshot on the platform's emulator with `GROUSY_REAL=1`. Bytes and cycles are recorded beside the original's in the `README`; they are not pass or fail.
 - **Differences are sorted:** where Grousy is more than 5% larger or slower than the original (V1's threshold, question 181), the difference is classified as in M17 (optimizer, how the Grousy is written, language, assembly only) in the program's `gaps.md`, and a spec session sorts the gaps as for V1.
-- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). Release 0.4.5, "V2 fixes 3" and "C64 game kit 1" come before the Apple II batch.
+- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). The Apple II and NES batches started on 2026-12-24, in parallel with "V2 fixes 3"; their gaps go to "V2 fixes 4", and wrong code or a misleading message to the next patch release.
 
 Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published later goes in `validation/<platform>/<program>/`, as V1.
 
