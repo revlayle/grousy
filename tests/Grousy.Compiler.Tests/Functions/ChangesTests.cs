@@ -65,6 +65,7 @@ public class ChangesTests
         Assert.Empty(VariablesIn(r.Result, Written));
         // Zero page is still used, after the range.
         Assert.InRange(r.Address("total"), 0x61, 0x8F);
+        Assert.Contains("Kept free of variables: $0900-$0AFF, which rom writes to", r.Result.Report);
         // Without the word the routine writes over them, the loop counter too: the program above does need it.
         Assert.Contains("main.i", VariablesIn(Run.Compile(Program("")), Written));
         Assert.ThrowsAny<Exception>(() => ExpectResults(Run.Program(Program(""), maxCycles: 200_000, setup: ram => Rom.CopyTo(ram.Bytes, 0xC000), checkIndexes: false)));

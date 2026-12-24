@@ -29,6 +29,8 @@ public static partial class GrousyCompiler
                       : ""));
             }
             if (placed.Count == 0) report.AppendLine($"Variables {variablesAt}: 0 bytes");
+            foreach (var kept in layout.KeptFree)
+                report.AppendLine($"Kept free of variables: {kept.Range}, which {kept.Routine.Name} writes to");
             foreach (var g in program.Globals.Where(g => g.Alignment > 1).OrderBy(g => g.Address))
                 report.AppendLine($"Aligned {g.Name}: ${g.Address:X4} (@ align({g.Alignment})), {Plural(AlignmentPadding(g, plan, code), "byte", "bytes")} of padding before it");
             foreach (var table in program.Globals.Where(g => g.IsOffsetTable))
