@@ -513,7 +513,7 @@ internal sealed partial class CodeGen
     /// <summary>
     /// An interrupt handler: the body, between code that saves and restores the registers it
     /// changes, then <c>rti</c> (the CPU saved the flags). A call may change every register. Saving
-    /// X or Y goes through A, so A is saved whenever X or Y is.
+    /// X or Y goes through A, so A is saved whenever X or Y is. With <c>saves</c>, exactly the registers it lists.
     /// </summary>
     private void GenInterrupt(FunctionSymbol f)
     {
@@ -532,6 +532,12 @@ internal sealed partial class CodeGen
             changed |= Instructions.Effects(i.Mnemonic, i.Mode).Writes;
         bool x = changed.HasFlag(CpuState.X), y = changed.HasFlag(CpuState.Y);
         bool a = x || y || changed.HasFlag(CpuState.A);
+        if (f.Declaration.Saves is { } saves)
+        {
+            WarnUnchangedSaves(f, saves, changed, start);
+            (a, x, y) = (Listed(Register.A), Listed(Register.X), Listed(Register.Y));
+            bool Listed(Register r) => saves.Any(s => s.Register == r);
+        }
 
         var save = new List<AsmItem>();
         if (a) save.Add(new Instr(Pha));
@@ -557,6 +563,26 @@ internal sealed partial class CodeGen
         if (a) Emit(Pla);
         Emit(Rti);
         _ctx.InterruptExit = null;
+    }
+
+    /// <summary>What code generation warns of (spec 13).</summary>
+    public List<CompileError> Warnings { get; } = [];
+
+    /// <summary>
+    /// Warns of a register in <c>saves</c> that nothing in the handler changes. Not in a handler with a <c>jsr</c>, or one that jumps out
+    /// of its code: code elsewhere may change or pull the register. Nor of A beside X or Y, whose saving changes it.
+    /// </summary>
+    /// <param name="changed">What the handler's code changes, from <paramref name="start"/>.</param>
+    private void WarnUnchangedSaves(FunctionSymbol f, List<(Register Register, SourcePos Pos)> saves, CpuState changed, int start)
+    {
+        if (f.Module?.IsLibrary == true) return;
+        var labels = _out.Skip(start).OfType<LabelDef>().Select(l => l.Label).Append(_ctx.InterruptExit).ToHashSet();
+        if (_out.Skip(start).OfType<Instr>().Any(i => Instructions.Of(i.Mnemonic).Flow is Flow.Call
+                || Instructions.Of(i.Mnemonic).Flow is Flow.Jump or Flow.Branch && !(i.Operand is LabelOperand l && labels.Contains(l.Label)))) return;
+        var unused = saves.Where(s => !changed.HasFlag(State(s.Register)) && (s.Register != Register.A || saves.Count == 1)).ToList();
+        foreach (var (register, pos) in unused)
+            Warnings.Add(new CompileError(pos, $"'{f.Name}' saves {register}, which nothing in it changes.",
+                unused.Count == saves.Count ? "Write 'saves none'" : $"Remove {register} from 'saves'", "W0013") { IsWarning = true });
     }
 
     // ---------- Tree queries: over Node.Descendants, so no expression kind is skipped (review code-quality-semantics 14) ----------

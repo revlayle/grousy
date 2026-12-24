@@ -70,6 +70,7 @@ public static partial class GrousyCompiler
             var code = assembled.Code;
             return new CompileResult
             {
+                Warnings = gen.Warnings,
                 File = file.File,
                 Image = file.Image,
                 Segments = code.Segments,

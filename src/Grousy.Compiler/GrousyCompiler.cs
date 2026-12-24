@@ -239,7 +239,7 @@ public static partial class GrousyCompiler
         try
         {
             var result = Build(program, platform, options.SourcePath, options.Optimize, options.Labels ?? platform.Labels);
-            result.Warnings = checking.Warnings;
+            result.Warnings = checking.WithBuildWarnings(result.Warnings);
             return result;
         }
         catch (CompileError e) when (checking.HasWarnings)
@@ -262,6 +262,14 @@ public static partial class GrousyCompiler
         public bool HasWarnings => _found is { Count: > 0 };
         /// <summary>The warnings, sorted by place.</summary>
         public IReadOnlyList<CompileError> Warnings => _found is null ? [] : _errors.Sort(_found);
+
+        /// <summary><see cref="Warnings"/> with those the build found, thrown as errors with <c>--warnings-as-errors</c>.</summary>
+        public IReadOnlyList<CompileError> WithBuildWarnings(IReadOnlyList<CompileError> build)
+        {
+            _found?.AddRange(build);
+            if (options.Warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
+            return Warnings;
+        }
 
         /// <exception cref="CompileError">The first error, carrying all of them and the warnings.</exception>
         public CheckedProgram Run(string source)

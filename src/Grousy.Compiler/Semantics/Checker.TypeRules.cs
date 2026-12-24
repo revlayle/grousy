@@ -96,7 +96,7 @@ internal sealed partial class Checker
                 // -2 for a u8 is often the byte $FE.
                 bool asPattern = v < 0 && target.IsInteger && v >= -(1L << (8 * target.Size - 1));
                 throw new CompileError(e, $"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}).",
-                    asPattern ? $"Write {v} as {target} for {Normalize(v, target)}, or use a wider type" : "Use a value in that range, or a wider type", "E0544") { Reason = new DoesNotFit(v) };
+                    !asPattern ? "Use a value in that range, or a wider type" : $"Write {v} as {target} for {Normalize(v, target)}, or use a wider type", "E0544") { Reason = new DoesNotFit(v) };
             }
             e.Type = target;
             return;
@@ -342,7 +342,13 @@ internal sealed partial class Checker
             if (!visited.Add(f)) return;
             foreach (var c in f.Callees)
             {
-                if (c.IsInterrupt) { c.IsPart = true; Compiled(c); }
+                if (c.IsInterrupt)
+                {
+                    if (c.Declaration!.Saves is not null)
+                        throw new CompileError(c.Declaration.SavesPos, $"'{c.Name}' is called by '{f.Name}', and the handler that is installed saves the registers.", "Remove 'saves'", "E0973");
+                    c.IsPart = true;
+                    Compiled(c);
+                }
                 else Visit(c);
             }
             foreach (var h in f.UsedInterrupts) Compiled(h);

@@ -569,6 +569,10 @@ internal sealed class FnDecl(
     public Expr? Address { get; init; }
     /// <summary>Registers named after <c>keeps</c>, with their positions.</summary>
     public List<(Register Register, SourcePos Pos)> Keeps { get; init; } = [];
+    /// <summary>The registers after <c>saves</c> on an <c>interrupt fn</c> (spec 6.3), with their positions, none for <c>saves none</c>; null without it.</summary>
+    public List<(Register Register, SourcePos Pos)>? Saves { get; init; }
+    /// <summary>Where <c>saves</c> is written.</summary>
+    public SourcePos SavesPos { get; init; }
     /// <summary>Where <c>never</c> is written in place of a return type (<c>-> never</c>, spec 6.6), or null.</summary>
     public SourcePos? Never { get; init; }
     /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>

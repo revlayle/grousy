@@ -554,7 +554,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0541 | check | Expected bool, found a number. Write true or false, or compare, as in 'x != 0' |
 | E0542 | check | Expected {}, found a number. Use a {} here |
 | E0543 | check | '~' gives {} here, a pattern wider than {}: the value before '~' has bits above {}. Use a value that fits in {} before '~' |
-| E0544 | check | {} does not fit in {} ({} to {}). Write {} as {} for {}, or use a wider type |
+| E0544 | check | {} does not fit in {} ({} to {}). Use a value in that range, or a wider type |
 | E0545 | check | Expected {}, found {}. Convert with 'as {}' |
 | E0546 | check | Expected {}, found {}. Convert with 'as u16' first, then 'as {}' |
 | E0547 | check | Expected {}, found {}. Convert with 'as u16' first, then take .lo or .hi |
@@ -961,6 +961,14 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0963 | check | '{}' at ${} and '{}' at ${} are 16-bit variables one byte apart, so they share only the byte at ${}. Move one of them |
 | E0964 | project | 'replace' has an entry with an empty name, and it replaces the characters its name gives. Remove it, or write the characters to replace as its name |
 | E0965 | syntax | An interrupt fn is never copied: code to copy into a handler is a plain 'inline fn', which a handler may call. Remove 'interrupt' |
+| E0966 | syntax | A handler with 'saves' restores what the list says, so 'keeps' has no use beside it. Remove 'keeps' |
+| E0967 | syntax | 'saves' belongs to 'interrupt fn': only a handler that the CPU runs saves registers. Remove 'saves' |
+| E0968 | syntax | {} is listed twice after 'saves'. Remove one |
+| E0969 | syntax | 'saves' lists the registers one by one, not in pairs. Write {}, {} in place of {} |
+| E0970 | syntax | The CPU saves the flags itself, and rti restores them, so 'saves' lists only A, X and Y. Remove '{}' |
+| E0971 | syntax | Expected a register to save (A, X or Y) or 'none', found {}. Write e.g. 'saves A, X', or 'saves none' |
+| E0972 | syntax | 'none' stands alone after 'saves': the handler saves no register. Remove 'none', or the registers |
+| E0973 | check | '{}' is called by '{}', and the handler that is installed saves the registers. Remove 'saves' |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
@@ -973,3 +981,4 @@ build finds (such as E0719, a wrong interrupt vector).
 | W0010 | check | '{}' is imported but not used. Remove the import |
 | W0011 | platform | 'sed' does nothing on the {}, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic |
 | W0012 | check | This statement is never reached, since {}. Remove it |
+| W0013 | layout | '{}' saves {}, which nothing in it changes. Write 'saves none' |

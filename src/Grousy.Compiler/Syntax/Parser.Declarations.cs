@@ -277,7 +277,7 @@ internal sealed partial class Parser
                 if (At(TokenKind.Inline)) throw InlineInterrupt(t);
                 if (!At(TokenKind.Fn))
                     throw new CompileError(t, At(TokenKind.Asm) ? new Message("An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy.", "Remove 'interrupt'", "E0625") : new Message($"'interrupt' goes before 'fn', e.g. 'interrupt fn raster() {{ ... }}'; found {Describe(Current)}.", "Write 'interrupt fn' or remove 'interrupt'", "E0626"));
-                var d = ParseFn();
+                var d = ParseFn(isInterrupt: true);
                 if (d.Address is not null)
                     throw new CompileError(d, "An interrupt handler needs a body; '@ $addr' declares a routine that is already there.", "Remove 'interrupt' or the address", "E0627");
                 d.IsInterrupt = true;
@@ -594,7 +594,7 @@ internal sealed partial class Parser
     }
 
     /// <param name="first">The declaration's first word, when <c>const</c> comes before <c>fn</c>.</param>
-    private FnDecl ParseFn(bool isAsm = false, Token? first = null)
+    private FnDecl ParseFn(bool isAsm = false, Token? first = null, bool isInterrupt = false)
     {
         var start = first ?? Current;
         Expect(TokenKind.Fn, "'fn'");
@@ -644,6 +644,10 @@ internal sealed partial class Parser
         }
         // keeps on a function with a body (spec 6.1): after the return type, before the body.
         var bodyKeeps = ParseKeeps();
+        var savesPos = Current.Pos;
+        var saves = ParseSaves(isInterrupt);
+        if (saves is not null && (bodyKeeps.Count > 0 || At(TokenKind.Keeps)))
+            throw new CompileError(bodyKeeps.Count > 0 ? bodyKeeps[0].Pos : Current.Pos, "A handler with 'saves' restores what the list says, so 'keeps' has no use beside it.", "Remove 'keeps'", "E0966");
         if (bodyKeeps.Count > 0 && At(TokenKind.At))
             throw new CompileError(Current, "For a routine at a fixed address, 'keeps' comes after the address.", $"Write fn {name.Text}(...) @ $addr keeps {bodyKeeps[0].Register}", "E0662");
 
@@ -655,6 +659,7 @@ internal sealed partial class Parser
                 throw new CompileError(at, "An asm fn at a fixed address is not supported yet.", "Remove 'asm' and the body to declare a routine that is already there, or remove the address", "E0663");
             var address = ParseExpr();
             var keeps = ParseKeeps();
+            ParseSaves(isInterrupt);
             if (At(TokenKind.LBrace))
                 throw new CompileError(at, "A function with a body at a fixed address is not supported yet. Without a body, it declares a routine that is already there.", "Remove the address or the body", "E0664");
             ExpectEndOfStatement();
@@ -668,7 +673,7 @@ internal sealed partial class Parser
         }
 
         var body = isAsm ? new BlockStmt(Current.Pos, [ParseAsmBody(isFn: true)]) : ParseBlock();
-        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, Never = never, NameToken = name };
+        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, Saves = saves, SavesPos = savesPos, Never = never, NameToken = name };
     }
 
     /// <summary><c>keeps A, X, Y</c>, or nothing.</summary>
@@ -680,6 +685,41 @@ internal sealed partial class Parser
             do keeps.Add((ParseRegister(), PeekAt(-1).Pos)); while (Accept(TokenKind.Comma));
         }
         return keeps;
+    }
+
+    /// <summary><c>saves A, X, Y</c> or <c>saves none</c> on an <c>interrupt fn</c> (spec 6.3), or null without it. Both are words only here.</summary>
+    private List<(Register Register, SourcePos Pos)>? ParseSaves(bool isInterrupt)
+    {
+        if (!AtWord(Word.Saves)) return null;
+        var word = Advance();
+        if (!isInterrupt)
+            throw new CompileError(word, "'saves' belongs to 'interrupt fn': only a handler that the CPU runs saves registers.", "Remove 'saves'", "E0967");
+        var saves = new List<(Register Register, SourcePos Pos)>();
+        Token? none = null;
+        do
+        {
+            var t = Current;
+            if (AtWord(Word.None)) none ??= t;
+            else switch (t.Kind == TokenKind.Identifier ? Registers.Named(t.Text) : null)
+            {
+                case Register.A or Register.X or Register.Y:
+                    var register = Registers.Named(t.Text)!.Value;
+                    if (saves.Any(s => s.Register == register))
+                        throw new CompileError(t, $"{register} is listed twice after 'saves'.", "Remove one", "E0968");
+                    saves.Add((register, t.Pos));
+                    break;
+                case Register.AX or Register.AY or Register.XY:
+                    throw new CompileError(t, "'saves' lists the registers one by one, not in pairs.", $"Write {t.Text[0]}, {t.Text[1]} in place of {t.Text}", "E0969");
+                case not null:
+                    throw new CompileError(t, "The CPU saves the flags itself, and rti restores them, so 'saves' lists only A, X and Y.", $"Remove '{t.Text}'", "E0970");
+                default:
+                    throw new CompileError(t, $"Expected a register to save (A, X or Y) or 'none', found {Describe(t)}.", "Write e.g. 'saves A, X', or 'saves none'", "E0971");
+            }
+            Advance();
+        } while (Accept(TokenKind.Comma));
+        if (none is not null && saves.Count > 0)
+            throw new CompileError(none.Value, "'none' stands alone after 'saves': the handler saves no register.", "Remove 'none', or the registers", "E0972");
+        return saves;
     }
 
     private Register ParseRegister()
