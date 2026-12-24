@@ -333,6 +333,8 @@ internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, 
     public int? FixedAddress { get; set; }
     /// <summary>Registers (A, X, Y) a routine at a fixed address promises to leave unchanged.</summary>
     public HashSet<Register> Keeps { get; } = [];
+    /// <summary>The memory a routine at a fixed address writes to (<c>changes</c>, spec 6.6), where the compiler places nothing.</summary>
+    public List<(AddressRange Range, SourcePos Pos)> Changes { get; } = [];
     /// <summary>Constants a routine at a fixed address receives on every call (<c>true using carry</c>, <c>3 using X</c>).</summary>
     public List<(Register Register, long Value)> FixedInputs { get; } = [];
 

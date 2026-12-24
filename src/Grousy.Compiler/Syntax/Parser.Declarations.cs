@@ -651,6 +651,9 @@ internal sealed partial class Parser
         if (bodyKeeps.Count > 0 && At(TokenKind.At))
             throw new CompileError(Current, "For a routine at a fixed address, 'keeps' comes after the address.", $"Write fn {name.Text}(...) @ $addr keeps {bodyKeeps[0].Register}", "E0662");
 
+        if (AtWord(Word.Changes))
+            throw new CompileError(Current, "'changes' comes last, after the address of a routine that is already there; the compiler sees what a function with a body writes.", "Write it after the address, or remove it", "E0978");
+
         // A routine that already exists at a fixed address: no body.
         if (At(TokenKind.At))
         {
@@ -660,6 +663,7 @@ internal sealed partial class Parser
             var address = ParseExpr();
             var keeps = ParseKeeps();
             ParseSaves(isInterrupt);
+            var changes = ParseChanges();
             if (At(TokenKind.LBrace))
                 throw new CompileError(at, "A function with a body at a fixed address is not supported yet. Without a body, it declares a routine that is already there.", "Remove the address or the body", "E0664");
             ExpectEndOfStatement();
@@ -667,6 +671,7 @@ internal sealed partial class Parser
             {
                 Address = address,
                 Keeps = keeps,
+                Changes = changes,
                 Never = never,
                 NameToken = name,
             };
@@ -720,6 +725,26 @@ internal sealed partial class Parser
         if (none is not null && saves.Count > 0)
             throw new CompileError(none.Value, "'none' stands alone after 'saves': the handler saves no register.", "Remove 'none', or the registers", "E0972");
         return saves;
+    }
+
+    /// <summary><c>changes $5E..=$CD, $FB</c> on a routine at a fixed address (spec 6.6), or nothing. A word only here.</summary>
+    private List<ChangedMemory> ParseChanges()
+    {
+        var changes = new List<ChangedMemory>();
+        if (!AtWord(Word.Changes)) return changes;
+        Advance();
+        do
+        {
+            if (Current.Kind is TokenKind.Newline or TokenKind.Semicolon or TokenKind.Eof)
+                throw new CompileError(Current, "Expected an address that the routine writes to after 'changes'.", "Write an address or a range, as in 'changes $5E..=$CD'", "E0979");
+            var first = ParseExpr();
+            bool inclusive = At(TokenKind.DotDotEq);
+            var last = Accept(TokenKind.DotDotEq) || Accept(TokenKind.DotDot) ? ParseExpr() : null;
+            changes.Add(new ChangedMemory(first.Pos, first, last, inclusive));
+        } while (Accept(TokenKind.Comma));
+        if (At(TokenKind.Keeps))
+            throw new CompileError(Current, "'changes' comes last.", "Move 'keeps' and its registers before 'changes'", "E0980");
+        return changes;
     }
 
     private Register ParseRegister()

@@ -136,8 +136,9 @@ public static partial class GrousyCompiler
                         foreach (var (g, label) in imageLabels) g.Address = label.Address;
                         foreach (var block in plan.Blocks)
                             foreach (var (v, offset) in block.Variables) v.Address = block.Start.Address + offset;
-                    }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().ImportedBy!.Pos));
+                    }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().ImportedBy!.Pos), layout.KeptFree.Select(k => k.Range).ToList());
                     if (code is not null) CheckFixedAddresses(program, platform, code, plan);
+                    if (code is not null) CheckKeptFree(code);
                 }
                 catch (CompileError e) when (e.Reason is AreasFull && Output.Rejoined(codeAreas) is { } joined)
                 {
@@ -161,6 +162,19 @@ public static partial class GrousyCompiler
                 if (!Output.Settled(code)) continue;
                 return new Assembled(plan, items, code);
             }
+        }
+
+        /// <summary>Code or data where a routine at a fixed address writes (<c>changes</c>, spec 6.6): the build's map, or the data's own address, puts it there.</summary>
+        private void CheckKeptFree(AssembledCode code)
+        {
+            foreach (var kept in layout.KeptFree)
+                if (code.Sections.FirstOrDefault(s => s.Size > 0 && kept.Range.Overlaps(new AddressRange(s.Address, s.Address + s.Size - 1))) is { } section)
+                {
+                    var at = new AddressRange(section.Address, section.Address + section.Size - 1);
+                    throw new CompileError(kept.Pos, section.IsFixed
+                        ? new Message($"'{kept.Routine.Name}' writes to {kept.Range}, where the program places '{section.Name}' ({at}).", $"Move '{section.Name}'", "E0985")
+                        : new Message($"'{kept.Routine.Name}' writes to {kept.Range}, where the build's memory map puts '{section.Name}' ({at}).", "Add a \"reserved\" range for it to the build's \"memory\" in grousy.json", "E0986"));
+                }
         }
 
         /// <summary>The offsets each variable is read at with an index. Indexed reads only: a store or a read-modify-write takes the same cycles across a page.</summary>

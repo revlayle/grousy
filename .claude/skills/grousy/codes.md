@@ -18,7 +18,7 @@ build finds (such as E0719, a wrong interrupt vector).
 |---|---|---|
 | E0001 | layout | '{}' must be in zero page, but it belongs to the overlay {}, whose variables are set by loading its file, and zero page is not part of the file. Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file |
 | E0002 | layout | '{}' must be in zero page, since it is {}, so it cannot be placed with '@ align({})'. Remove '@ align({})' |
-| E0003 | layout | Zero page is full: {} need {} bytes, {} are free. Users: {}. Remove '@ zp' from some of them |
+| E0003 | layout | Zero page is full: {} need {} bytes, {} are free. Users: {}.{} Remove '@ zp' from some of them |
 | E0004 | layout | '{}' ({} bytes) would cross the end of a zero-page range at ${}. Zero-page ranges: {}. Join the ranges or reorder the variables |
 | E0005 | layout | '{}' at {} overlaps '{}' at {} in '{}'. Move one of them, with '@ {} + offset' |
 | E0006 | layout | {} '{}' ({}, {} bytes) is full: '{}' needs {} bytes at ${}, {} are left. Place it elsewhere or make the {} larger |
@@ -973,6 +973,15 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0975 | check | '{}' is stored as one table per field, so its records have no address. Declare it 'linear var' to store whole records |
 | E0976 | check | '{}' is stored as a table of low bytes and a table of high bytes, so the two bytes of an element have no one address. Declare the array 'linear' to keep them together |
 | E0977 | check | This index is known only at run time, so the element's address is not known when the program is built. Write addr({}) + {} |
+| E0978 | syntax | 'changes' comes last, after the address of a routine that is already there; the compiler sees what a function with a body writes. Write it after the address, or remove it |
+| E0979 | syntax | Expected an address that the routine writes to after 'changes'. Write an address or a range, as in 'changes $5E..=$CD' |
+| E0980 | syntax | 'changes' comes last. Move 'keeps' and its registers before 'changes' |
+| E0981 | check | This range has no address in it. Write the lower address first, and '..=' to include the last one |
+| E0982 | check | An address after 'changes' must be known at compile time. Use a number or a constant |
+| E0983 | check | Address ${} after 'changes' is outside memory. Use an address from $0000 to $FFFF |
+| E0984 | layout | No RAM is left for variables: the memory after 'changes' covers all of {}. Use a smaller range |
+| E0985 | layout | '{}' writes to {}, where the program places '{}' ({}). Move '{}' |
+| E0986 | layout | '{}' writes to {}, where the build's memory map puts '{}' ({}). Add a "reserved" range for it to the build's "memory" in grousy.json |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

@@ -76,7 +76,7 @@ public class ElementAddressTests
             fn main() { row(addr(oam[9].y), 77) }
             """);
         Assert.Equal((77, 77, 0), (r.U8("oam", 36), r.U8("oam", 40), r.U8("oam", 37)));
-        Assert.Equal("lda #77|sta oam+36|sta oam+40|rts", Listing.Code(r));
+        Assert.Equal("lda #$4D|sta oam+36|sta oam+40|rts", Listing.Code(r));
     }
 
     [Theory]

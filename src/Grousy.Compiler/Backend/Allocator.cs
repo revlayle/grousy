@@ -168,7 +168,8 @@ internal static class Allocator
             if (ZpNeeded() <= zpCapacity) return;
             var users = string.Join(", ", inZp.Select(v => $"{v.QualifiedName} ({v.Type.Size})"));
             throw new CompileError(added.First().Pos,
-                $"Zero page is full: {what} need {ZpNeeded()} bytes, {zpCapacity} are free. Users: {users}.", "Remove '@ zp' from some of them", "E0003");
+                $"Zero page is full: {what} need {ZpNeeded()} bytes, {zpCapacity} are free. Users: {users}."
+                    + string.Concat(layout.KeptFree.Where(k => k.Range.First < 0x100).Select(k => $" '{k.Routine.Name}' writes to {k.Range}, which is kept free.")), "Remove '@ zp' from some of them", "E0003");
         }
         Require(placeable.Where(v => v.RequireZeroPage), "'@ zp' variables");
         Require(placeable.Where(v => v.ForcedZeroPage && !v.RequireZeroPage),
@@ -280,6 +281,9 @@ internal static class Allocator
             {
                 foreach (var g in vars.Where(g => g.RegionOffset is null))
                 {
+                    // Past what a routine at a fixed address writes to (changes, spec 6.6); a chr area is the PPU's memory.
+                    while (!chr && layout.KeptFree.FirstOrDefault(k => k.Range.Overlaps(new AddressRange(at, at + g.Type.Size - 1))) is { } written)
+                        at = written.Range.Last + 1;
                     if (at + g.Type.Size - 1 > range.Last)
                         throw new CompileError(g.Pos,
                             $"{(chr ? "The chr area" : "Region")} '{name}' ({range}, {range.Size} bytes) is full: '{g.Name}' needs {g.Type.Size} bytes at ${at:X4}, " + $"{Math.Max(0, range.Last + 1 - at)} are left.", $"Place it elsewhere or make the {(chr ? "area" : "region")} larger", "E0006");
@@ -290,7 +294,7 @@ internal static class Allocator
             }
             var zeroed = inRegion.Where(g => !g.IsData && !g.NoInit).ToList();
             PlaceAll(zeroed);
-            if (at > range.First) plan.RegionClears.Add(new AddressRange(range.First, at - 1));
+            if (at > range.First) plan.RegionClears.AddRange(layout.WithoutKeptFree([new AddressRange(range.First, at - 1)]));
             foreach (var g in zeroed.Where(g => g.RegionOffset is not null))
                 plan.RegionClears.Add(new AddressRange(g.Address, g.Address + g.Type.Size - 1));
             PlaceAll(inRegion.Where(g => !g.IsData && g.NoInit));

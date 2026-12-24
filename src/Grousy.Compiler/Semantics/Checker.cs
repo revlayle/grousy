@@ -422,6 +422,7 @@ internal sealed partial class Checker
         var used = reachable.SelectMany(f => f.UsedGlobals).Concat(kept).Concat(_tableData).ToHashSet();
         // A kept global keeps the globals whose addresses are in its initial value.
         foreach (var g in used.ToList()) used.UnionWith(GlobalsNamedBy(g.Storage));
+        _layout.KeepFree(reachable.SelectMany(f => f.Changes.Select(c => (c.Range, f, c.Pos))));
         return new CheckedProgram(modules, _globals.Where(used.Contains).ToList(), reachable, main) { Layout = _layout, Lowering = lowering, Exports = exports, ExportedAs = exportedAs, ExportTableAddress = exportTable, Implementations = implementations, TextEncoding = _programDefault ?? _platform.DefaultEncoding,
             Reset = startup.Reset, EachBank = startup.EachBank, VectorDefault = startup.VectorDefault, BuildNamesUsed = _buildNamesUsed };
     }

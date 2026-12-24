@@ -519,6 +519,28 @@ internal sealed partial class Checker
             DeclareFixedInput(fn, p, usedRegisters);
 
         DeclareKeeps(decl, fn);
+        foreach (var entry in decl.Changes) fn.Changes.Add((ChangedRange(entry), entry.Pos));
+    }
+
+    /// <summary>The addresses of one entry after <c>changes</c> (spec 6.6).</summary>
+    private AddressRange ChangedRange(ChangedMemory entry)
+    {
+        int first = Address(entry.First);
+        int last = entry.Last is null ? first : Address(entry.Last) - (entry.Inclusive ? 0 : 1);
+        if (last < first)
+            throw new CompileError(entry, "This range has no address in it.", "Write the lower address first, and '..=' to include the last one", "E0981");
+        return new AddressRange(first, last);
+
+        int Address(Expr e)
+        {
+            CheckExpr(e);
+            if (e.ConstValue is not long a)
+                throw new CompileError(e, "An address after 'changes' must be known at compile time.", "Use a number or a constant", "E0982");
+            // The end of a range written '..' may be $10000, just after the last byte of memory.
+            if (a < 0 || a > (e == entry.Last && !entry.Inclusive ? 0x10000 : 0xFFFF))
+                throw new CompileError(e, $"Address ${a:X} after 'changes' is outside memory.", "Use an address from $0000 to $FFFF", "E0983");
+            return (int)a;
+        }
     }
 
     /// <summary>

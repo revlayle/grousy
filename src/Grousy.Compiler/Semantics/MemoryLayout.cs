@@ -11,6 +11,9 @@ public readonly record struct AddressRange(int First, int Last)
     public override string ToString() => First == Last ? $"${First:X4}" : $"${First:X4}-${Last:X4}";
 }
 
+/// <summary>Memory that <paramref name="Routine"/>, at a fixed address, writes to, by its <c>changes</c> at <paramref name="Pos"/> (spec 6.6).</summary>
+internal sealed record KeptFree(AddressRange Range, FunctionSymbol Routine, SourcePos Pos);
+
 /// <summary>
 /// What the program may use of the machine's memory: the platform's default map, changed by the main
 /// file's <c>memory</c> block (spec 8.4).
@@ -23,7 +26,7 @@ internal sealed class MemoryLayout
     /// Zero-page bytes the compiler may allocate (spec 8.2), in the order it fills them: the platform's
     /// order (<see cref="Platform.ZeroPage"/>), or address order for a memory block's zeropage lines.
     /// </summary>
-    public List<AddressRange> ZeroPage { get; private init; } = [];
+    public List<AddressRange> ZeroPage { get; private set; } = [];
     /// <summary>Memory the compiler places nothing in, except what the program puts there with <c>@</c>.</summary>
     public List<AddressRange> Reserved { get; } = [];
     /// <summary>Named areas where variables and data are placed on request (<c>@ name</c>).</summary>
@@ -43,7 +46,12 @@ internal sealed class MemoryLayout
     /// (<see cref="Platform.VariableRam"/>), then the board's (<see cref="Board.WorkRam"/>), each less the memory block's other areas and left out if nothing
     /// remains of it. Each takes one block of variables. Empty when the variables follow the program in <see cref="Program"/>.
     /// </summary>
-    public List<List<AddressRange>> VariableRam { get; private init; } = [];
+    public List<List<AddressRange>> VariableRam { get; private set; } = [];
+    /// <summary>
+    /// The memory that the routines at fixed addresses the program uses write to (<c>changes</c>, spec 6.6): the compiler places
+    /// nothing there. It is no longer in <see cref="ZeroPage"/> and <see cref="VariableRam"/>.
+    /// </summary>
+    public IReadOnlyList<KeptFree> KeptFree { get; private set; } = [];
     /// <summary>
     /// The <c>chr</c> areas (NES): CHR ROM, in the PPU's addresses, so they take no CPU memory. Only
     /// <c>data</c> is placed there, and its bytes go in the image's CHR ROM (spec 12.2).
@@ -57,6 +65,21 @@ internal sealed class MemoryLayout
 
     /// <summary>Whether any of <paramref name="first"/>..=<paramref name="last"/> is volatile, in the platform's areas or the memory block's.</summary>
     public bool IsVolatile(int first, int last) => Volatile.Any(a => first <= a.Last && last >= a.First);
+
+    /// <summary>Takes the memory that the program's routines write to out of what the compiler places variables in.</summary>
+    public void KeepFree(IEnumerable<(AddressRange Range, FunctionSymbol Routine, SourcePos Pos)> written)
+    {
+        KeptFree = written.Select(w => new KeptFree(w.Range, w.Routine, w.Pos)).ToList();
+        if (KeptFree.Count == 0) return;
+        ZeroPage = WithoutKeptFree(ZeroPage);
+        var memories = VariableRam.Select(WithoutKeptFree).Where(m => m.Count > 0).ToList();
+        if (memories.Count == 0 && VariableRam.Count > 0)
+            throw new CompileError(KeptFree[0].Pos, $"No RAM is left for variables: the memory after 'changes' covers all of {List(VariableRam.SelectMany(m => m))}.", "Use a smaller range", "E0984");
+        VariableRam = memories;
+    }
+
+    /// <summary><paramref name="areas"/> less <see cref="KeptFree"/>.</summary>
+    public List<AddressRange> WithoutKeptFree(IEnumerable<AddressRange> areas) => Subtract(areas, KeptFree.Select(k => k.Range));
 
     /// <summary>
     /// The platform's map: one program area from the load address to the end of usable RAM; on a

@@ -389,7 +389,8 @@ public static partial class GrousyCompiler
             foreach (var area in code.Areas)
             {
                 var used = new AddressRange(area.Free.First, area.UsedEnd - 1);
-                if (area.UsedEnd > area.Free.First && range.Overlaps(used))
+                // Memory kept free for a routine at a fixed address has none of them: the program may place its own variable there (spec 6.6).
+                if (area.UsedEnd > area.Free.First && program.Layout.WithoutKeptFree([used]).Any(range.Overlaps))
                     throw new CompileError(g.Pos,
                         $"'{g.Name}' at {range} overlaps the program and its variables at {used}.", $"Move '{g.Name}', or make the program smaller", "E0107") { Reason = new OverlapsPlaced() };
             }
