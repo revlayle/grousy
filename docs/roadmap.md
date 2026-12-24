@@ -44,20 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### Release 0.4.5 (after "V2 fixes 2", before V2's next programs)
-
-Decisions 2026-12-23, "A volatile word shifted by 8, question 254, and release 0.4.5", and 2026-12-24, "Question 255, the `_fast` functions of `wide`, and two errors for 0.4.5". A small coding milestone.
-
-- **The volatile shift** (spec 4): an operation that shifts a `volatile` 16-bit value by 8 or more reads both bytes once, low byte first. All forms: `>>` and `<<`, by 8 and by 9 to 15; stored, combined (`u + (w << 8)`, `u | (w << 8)`), compared, narrowed (`(w >> 8) as u8`), moved bits (`u << 8 | w >> 8`), `w >>= 8`; a declared variable, a variable shared by two roots, an array element, a struct field, a constant pointer and an ordinary pointer. `w.lo`, `w.hi` and `w as u8` still read one byte.
-- **`wide.inc24_fast`, `inc32_fast`, `add32_fast`** (spec 10): `inline fn`s in plain Grousy, with `///` comments; `add32_fast`'s says that its two operands must be different variables. The skill names them, and shows the one-line loop (`for i in 0..count { dst[i] = src[i] }`, a `u8` count) in place of `mem.copy` and `text.put` for up to 255 bytes at known addresses. Measure them, and correct the figures in spec 10 through `docs/status.md` if they differ.
-- **Two 16-bit variables one byte apart are an error** (spec 4): `u16`, `i16` or pointers at fixed addresses that differ by 1, `volatile` or not, in the same module or in two, but not in two overlays of one area. The message names both variables and their addresses.
-- **A label format with an empty name in `replace`** (`{ "": "_" }`) is an error in the format's file, not a .NET exception when the labels are written.
-- **The release commit**, last, as `5cb33dd4` was for 0.4.1: the version in `src/Directory.Build.props`, `.claude-plugin/` (plugin and marketplace), and the VS Code extension; `docs/release-notes/v0.4.5.md` (what "V2 fixes 1", "V2 fixes 2" and this milestone changed, and that `never` is coloured in the editor); the README's latest release and history. The release notes and the README with the `ste-writing` skill.
-
-**Tests:** rows for `VolatileShiftTests` with the reads in order, seen failing first; ordinary words keep their code (the listing); the benchmarks do not move. The `_fast` functions against C# at edge values (each carry, the wrap to 0), on variables in and outside zero page and through a run-time pointer, and their listing. The overlap error for each pair of types, in either order; no error for the same address, a `u8` on either byte, addresses 2 apart, or two overlays of one area. The label format's error.
-
-Done when: the tests pass, the validation programs give their known results, and the version is 0.4.5 in every place `EditorTests` and `ReleaseTests` check. After the merge the spec session adds the `_fast` functions and the overlap error to the guide (chapters 3, 5 and 10), which ships in the release. Then the developer pushes `main` and the tag `v0.4.5`, and publishes the draft release.
-
 ### V2 fixes 3: bits tested by the carry, and register parameters (after Release 0.4.5, before V2's Apple II batch)
 
 Decision 2026-12-24, "V2's third gaps". A coding milestone like "V2 fixes 2" (`roadmap-archive.md`), with its rules: each fix measured over the benchmarks before and after, with the totals in its commit message, and nothing from V2's private programs in tests, commits or `docs/status.md`. Spec 6.1, 6.2 and the spec 11 rows marked "From V2 fixes 3". In this order:
