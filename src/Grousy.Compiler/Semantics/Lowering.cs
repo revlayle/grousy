@@ -59,7 +59,7 @@ internal sealed class Lowering(MemoryLayout layout)
             case IndexExpr ix:
                 ix.Target = Lower(ix.Target);
                 ix.Index = Lower(ix.Index);
-                if (ix.Target.Type.IsPointer && ConstantAddress(ix.Target) is { } address) return AtConstantAddress(ix, address);
+                if (ix.Target.Type.IsPointer && ConstantAddress(ix.Target) is { } address) return AtConstantAddress(ix, address, _function);
                 break;
             case MemberExpr m: m.Target = Lower(m.Target); break;
             case CastExpr c: c.Operand = Lower(c.Operand); break;
@@ -72,7 +72,7 @@ internal sealed class Lowering(MemoryLayout layout)
     }
 
     /// <summary>The address a pointer expression of constants gives (<c>P</c>, <c>P + 40</c>), or null.</summary>
-    private static int? ConstantAddress(Expr e) => e switch
+    public static int? ConstantAddress(Expr e) => e switch
     {
         { ConstValue: long c } => (int)c & 0xFFFF,
         BinaryExpr { Op: TokenKind.Plus } b when ConstantAddress(b.Left) is { } l && ConstantAddress(b.Right) is { } r => (l + r) & 0xFFFF,
@@ -89,7 +89,8 @@ internal sealed class Lowering(MemoryLayout layout)
     /// no copy of the pointer in zero page. The index counts bytes (doubled for a 16-bit element), and a constant one
     /// is part of the address. The array is always addressed with a 16-bit address, since the index may leave zero page.
     /// </summary>
-    private IndexExpr AtConstantAddress(IndexExpr ix, int address)
+    /// <param name="function">The function whose code reaches the memory.</param>
+    public IndexExpr AtConstantAddress(IndexExpr ix, int address, FunctionSymbol function)
     {
         var u8 = GrousyType.U8;
         int stride = ix.Stride != 0 ? ix.Stride : ix.Type.Size;
@@ -116,7 +117,7 @@ internal sealed class Lowering(MemoryLayout layout)
                 InOverlayArea = layout.Overlays.Values.Any(a => a.Overlaps(new AddressRange(address, last))),
             };
         }
-        _function.UsedGlobals.Add(place);
+        function.UsedGlobals.Add(place);
         return new IndexExpr(ix.Pos, new NameExpr(ix.Target.Pos, place.Name) { Symbol = place, Type = place.Type }, index) { Type = ix.Type };
     }
 }

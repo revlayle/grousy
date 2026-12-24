@@ -1,0 +1,144 @@
+using Grousy.Compiler.Semantics;
+using Grousy.Compiler.Syntax;
+
+namespace Grousy.Compiler.Backend;
+
+/// <summary>
+/// In the copy of an <c>inline fn</c>, a pointer parameter that stands for an address known at compile time is replaced by that
+/// address (spec 6.2, V2 fixes 2): <c>p[i]</c> is <c>lda x,y</c>, not <c>lda (p),y</c>, <c>p.lo</c> is the variable's own byte, and the
+/// pointer takes no memory.
+/// </summary>
+internal sealed partial class CodeGen
+{
+    /// <summary>
+    /// The parameters of the inline function <paramref name="f"/> that this call lets the copy do without, each with its argument:
+    /// a pointer that the body never assigns, nor names in assembly, nor takes the address of, given <c>addr()</c> of a variable,
+    /// a field or an element with a constant index, or a constant address, plus or minus a constant.
+    /// </summary>
+    private Dictionary<VariableSymbol, Expr> KnownPointers(FunctionSymbol f, CallExpr call)
+    {
+        var known = new Dictionary<VariableSymbol, Expr>();
+        for (int i = 0; i < call.Args.Count; i++)
+        {
+            var p = f.Parameters[i];
+            var arg = call.Args[i];
+            if (!p.Type.IsPointer || p.AddressTaken || p.AsmZeroPage || Lowering.ConstantAddress(arg) is null && VariableAt(arg) is null) continue;
+            if (f.Declaration!.Body.Descendants().Any(n => n switch
+                {
+                    AssignStmt a => a.Target is NameExpr { Symbol: { } s } && s == p || a.Target is MemberExpr { Target: NameExpr { Symbol: { } m } } && m == p,
+                    AsmStmt asm => asm.Effects!.VariablesRead.Contains(p) || asm.Effects.VariablesWritten.Contains(p)
+                        || asm.Lines.OfType<AsmInstruction>().Any(l => l.Value?.Variable == p),
+                    _ => false,
+                })) continue;
+            known[p] = arg.Type == p.Type ? arg : new CastExpr(arg.Pos, arg, new NamedTypeSyntax(arg.Pos, "u16")) { Type = p.Type, ConstValue = arg.ConstValue };
+        }
+        return known;
+    }
+
+    /// <summary>The variable whose memory <c>addr(x)</c>, plus or minus constants, points to, and the offset in it; null for anything else.</summary>
+    private (VariableSymbol Variable, int Offset)? VariableAt(Expr address) =>
+        AddressBytes(address, 0) is (ImmVarByte { Variable: var v, Offset: var offset }, _) && !v.InChr ? (v, offset) : null;
+
+    /// <summary>The views that stand for the memory at a known pointer, so that the same place is the same symbol.</summary>
+    private readonly Dictionary<(VariableSymbol Variable, int Offset, GrousyType Type, int SecondByte), VariableSymbol> _pointedAt = [];
+
+    /// <summary>Replaces the parameters <paramref name="known"/> in <paramref name="body"/>, which is shared by every copy, until the result is disposed.</summary>
+    private Replaced PointersReplaced(BlockStmt body, Dictionary<VariableSymbol, Expr> known)
+    {
+        var undo = new Replaced();
+        if (known.Count > 0) Visit(body);
+        return undo;
+
+        void Visit(Node node)
+        {
+            switch (node)
+            {
+                case VarDecl { Init: { } init } v: Put(init, e => v.Init = e); break;
+                case AssignStmt a: Put(a.Target, e => a.Target = e); Put(a.Value, e => a.Value = e); break;
+                case ExprStmt s: Put(s.Expr, e => s.Expr = e); break;
+                case IfStmt i: Put(i.Condition, e => i.Condition = e); break;
+                case WhileStmt w: Put(w.Condition, e => w.Condition = e); break;
+                case ForStmt f:
+                    Put(f.From, e => f.From = e);
+                    Put(f.To, e => f.To = e);
+                    if (f.Step is { } step) Put(step, e => f.Step = e);
+                    break;
+                case MatchStmt m: Put(m.Subject, e => m.Subject = e); break;
+                case ReturnStmt { Value: { } value } r: Put(value, e => r.Value = e); break;
+            }
+            foreach (var child in node.Children) if (child is not Expr) Visit(child);
+        }
+
+        void Put(Expr old, Action<Expr> set)
+        {
+            var now = Replace(old);
+            if (ReferenceEquals(now, old)) return;
+            set(now);
+            undo.Add(() => set(old));
+        }
+
+        Expr Replace(Expr e)
+        {
+            switch (e)
+            {
+                case NameExpr { Symbol: { } p } when known.TryGetValue(p, out var address): return address;
+                case UnaryExpr u: Put(u.Operand, x => u.Operand = x); break;
+                case BinaryExpr b: Put(b.Left, x => b.Left = x); Put(b.Right, x => b.Right = x); break;
+                case CallExpr c:
+                    for (int i = 0; i < c.Args.Count; i++) { int at = i; Put(c.Args[at], x => c.Args[at] = x); }
+                    break;
+                case MemberExpr m: Put(m.Target, x => m.Target = x); break;
+                case CastExpr c: Put(c.Operand, x => c.Operand = x); break;
+                case IndexExpr ix:
+                    var target = ix.Target;
+                    Put(ix.Target, x => ix.Target = x);
+                    Put(ix.Index, x => ix.Index = x);
+                    if (ReferenceEquals(target, ix.Target) || !IsPointerIndex(ix)) break;
+                    if (Lowering.ConstantAddress(ix.Target) is { } constant) return _program.Lowering.AtConstantAddress(ix, constant, _ctx.FrameOwner);
+                    if (VariableAt(ix.Target) is var (variable, offset)) return InVariable(ix, variable, offset);
+                    break;
+            }
+            return e;
+        }
+    }
+
+    /// <summary>
+    /// <c>p[i]</c> with p the address of <paramref name="v"/> plus <paramref name="offset"/>: with a constant index a variable, else an
+    /// element of an array, that is a view of v's bytes there. The index counts bytes, as for a pointer.
+    /// </summary>
+    private Expr InVariable(IndexExpr ix, VariableSymbol v, int offset)
+    {
+        int stride = Stride(ix), second = ix.Type.Size == 2 ? ix.SecondByte : 1;
+        offset += ix.Offset;
+        if (ix.Index.ConstValue is long c)
+        {
+            offset += (int)c * stride;
+            if (second == 1) return new NameExpr(ix.Pos, v.Name) { Symbol = View(ix.Type), Type = ix.Type };
+        }
+        var u8 = GrousyType.U8;
+        var index = ix.Index.ConstValue is not null ? new NumberExpr(ix.Index.Pos, 0) { Type = u8, ConstValue = 0 }
+            : stride == 2 ? new BinaryExpr(ix.Index.Pos, TokenKind.Shl, ix.Index, new NumberExpr(ix.Index.Pos, 1) { Type = u8, ConstValue = 1 }) { Type = u8 }
+            : ix.Index;
+        var array = View(GrousyType.ArrayOf(ix.Type, 256));
+        return new IndexExpr(ix.Pos, new NameExpr(ix.Target.Pos, v.Name) { Symbol = array, Type = array.Type }, index) { Type = ix.Type };
+
+        VariableSymbol View(GrousyType type)
+        {
+            // Two arrays of one element type are one view, though their types are made for each access.
+            var key = (v, offset, type.IsArray ? type.Element! : type, type.IsArray ? 256 + second : 0);
+            if (_pointedAt.TryGetValue(key, out var view)) return view;
+            return _pointedAt[key] = new VariableSymbol(v.Name, v.Pos, type, v.Kind, v.Owner) { AliasOf = v, AliasOffset = offset, HighTable = type.IsArray ? second : null, FixedAddress = v.FixedAddress + offset };
+        }
+    }
+
+    /// <summary>What <see cref="PointersReplaced"/> changed in a body, put back when disposed.</summary>
+    private sealed class Replaced : IDisposable
+    {
+        private readonly List<Action> _undo = [];
+        public void Add(Action undo) => _undo.Add(undo);
+        public void Dispose()
+        {
+            for (int i = _undo.Count - 1; i >= 0; i--) _undo[i]();
+        }
+    }
+}

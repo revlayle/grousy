@@ -395,6 +395,7 @@ Functions (cycles include the functions they call):
   KERNAL call with an unusual interface), or where `grousy bench` shows the Grousy version is too slow.
   `language.md` section 10 has the rules.
 - Write `inline` on a function with one caller, or on a very small one: the compiler never does it on its own. It
-  saves the `jsr` and `rts`, and often the store and load of the arguments.
+  saves the `jsr` and `rts`, and often the store and load of the arguments. An `inline fn` given `addr(x)` uses `x`
+  itself, with no pointer (`language.md` section 9).
 - Copy a computed pointer to a local (`var p: ptr u8 = w as ptr u8`) before a loop. A cast in place,
   `(w as ptr u8)[i]`, copies the address to zero page again on each use.

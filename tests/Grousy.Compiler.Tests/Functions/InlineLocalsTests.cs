@@ -184,13 +184,15 @@ public class InlineLocalsTests
                 return s
             }
             interrupt fn h() {
-                hacc += total(hn & 3, addr(data_bytes))
+                var q: ptr u8 = addr(data_bytes)
+                hacc += total(hn & 3, q)
                 hn += 1
             }
             fn main() {
                 {{Install}}
+                var p: ptr u8 = addr(data_bytes)        // known only at run time: addr() itself needs no pointer (V2 fixes 2)
                 for rep in 0..40 {
-                    sum += total(4, addr(data_bytes))
+                    sum += total(4, p)
                 }
                 asm { sei }
             }

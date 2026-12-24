@@ -209,6 +209,9 @@ internal sealed partial class CodeGen
         var temps = new List<VariableSymbol>();
         var early = new Dictionary<int, VariableSymbol>();
 
+        // An inline fn uses the variable behind a pointer directly (spec 6.2): no pointer, so no argument to store.
+        var known = fn.IsInline && !fn.Declaration!.IsAsm ? KnownPointers(fn, call) : [];
+
         // Calls inside arguments run before any parameter is written: the callee of the inner
         // call may share memory with this call's parameters. An argument with a call or a volatile
         // read that a later argument also has goes early too, so they run left to right (spec 5).
@@ -234,7 +237,7 @@ internal sealed partial class CodeGen
         for (int i = 0; i < call.Args.Count; i++)
         {
             var p = fn.Parameters[i];
-            if (p.PassedIn is not null) continue;
+            if (p.PassedIn is not null || known.ContainsKey(p)) continue;
             if (early.TryGetValue(i, out var t))
             {
                 Op(Lda, Var(t)); Op(Sta, Var(p));
@@ -257,7 +260,7 @@ internal sealed partial class CodeGen
         for (int i = 0; i < call.Args.Count; i++)
         {
             var p = fn.Parameters[i];
-            if (p.PassedIn is not { } reg) continue;
+            if (p.PassedIn is not { } reg || known.ContainsKey(p)) continue;
             var arg = call.Args[i];
             // A using loop's variable, passed in its own register: already there (spec 6.6; the checker allows it).
             if (arg is NameExpr { Symbol.Register: { } held } && held == reg && !early.ContainsKey(i)) continue;
@@ -314,7 +317,7 @@ internal sealed partial class CodeGen
 
         if (fn.IsInline)
         {
-            GenInline(fn);
+            GenInline(fn, known);
             MoveInlineFrame(fn, start);
         }
         // A routine that never returns is entered with jmp, by its meaning (spec 6.6), not as an optimization.

@@ -427,7 +427,9 @@ r $0002 u8 = 84 ($54)
   `-> u8 using Y`, `-> u16 using XY`, `-> bool using zero`, `using negative`, `using overflow`.
 - Parameters `using A`, `X` or `Y`; 16-bit ones `using AX`, `AY` or `XY` (low byte first).
 - Recursion is an error. Function addresses: `addr(f)` is a `u16` constant (for vectors and tables).
-- `inline fn` has no `jsr`/`rts`; its locals go in each caller's frame.
+- `inline fn` has no `jsr`/`rts`; its locals go in each caller's frame. A pointer parameter that the body does not
+  assign, given `addr(x)` or a constant address (plus or minus a constant), is no pointer at all: `p[i]` is `x` indexed
+  directly and `p.lo` is `x`'s own byte. So a small helper that takes addresses costs what the same code in place does.
 - `keeps X` after the return type (`fn hits(o: u8) -> bool keeps Y { ... }`) promises the body leaves
   X alone, so a `for ... using X` loop may call it. The compiler checks it on `fn` and `inline fn`
   (the body indexes with the other register; a statement that needs X is an error); on `asm fn` it
