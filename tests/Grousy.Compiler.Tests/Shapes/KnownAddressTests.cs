@@ -53,6 +53,7 @@ public class KnownAddressTests
         Assert.Equal(code + end, Listing.Code(r, "go"));
     }
 
+    [Trait("Platform", "c64")]
     [Fact]
     public void A_constant_pointer_moved_by_a_constant_is_a_constant()
     {
@@ -82,6 +83,7 @@ public class KnownAddressTests
     public void An_address_the_assembler_fills_in_is_not_the_value_of_a_const() =>
         Expect.Error("var x: u8\nconst C: ptr u8 = addr(x) + 40\nfn main() { C[0] = 1 }\n", 2, 27, "The value of 'C' is not known at compile time. Use numbers and constants, or a var for a value computed at run time");
 
+    [Trait("Platform", "c64")]
     [Fact]
     public void Steps_of_bytes_and_words_wrap()
     {

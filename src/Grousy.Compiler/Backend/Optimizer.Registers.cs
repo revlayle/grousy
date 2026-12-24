@@ -446,18 +446,22 @@ internal static partial class Optimizer
     /// <summary>
     /// A load of memory that A already holds, there only for N and Z (<c>if v == 5 { } else if v != 0 { }</c>): <c>tax</c> or <c>tay</c>
     /// where that register is free, else <c>ora #0</c>, which take 2 cycles and no address. After the other changes, which
-    /// may use what X and Y hold. True if one was changed (one at a time, since <c>tax</c> changes X).
+    /// may use what X and Y hold. An interrupt handler saves each register it changes, so it only takes one it changes
+    /// already. True if one was changed (one at a time, since <c>tax</c> changes X).
     /// </summary>
     private static bool TestHeldValue(List<AsmItem> code, FunctionSymbol function)
     {
         var before = Analyse(code, function);
         CpuState[]? live = null;
+        var unused = function.IsInterrupt && !function.IsPart
+            ? ~code.OfType<Instr>().Aggregate(CpuState.None, (w, i) => w | Instructions.Effects(i.Mnemonic, i.Mode).Writes) : CpuState.None;
+        bool Free(int k, CpuState r) => ((live![k + 1] | unused) & r) == 0;
         for (int k = 0; k < code.Count; k++)
         {
             if (code[k] is not Instr { Mnemonic: Lda, AsmPos: null } i || i.Mode == Immediate || Value(i) is not { } value
                 || before[k] is not { } s || !s.Regs[(int)Reg.A].Contains(value)) continue;
             live ??= RegistersLive(code, function, Positions(code));
-            code[k] = (live[k + 1] & CpuState.X) == 0 ? new Instr(Tax) : (live[k + 1] & CpuState.Y) == 0 ? new Instr(Tay) : new Instr(Ora, Immediate, new Imm(0));
+            code[k] = Free(k, CpuState.X) ? new Instr(Tax) : Free(k, CpuState.Y) ? new Instr(Tay) : new Instr(Ora, Immediate, new Imm(0));
             return true;
         }
         return false;

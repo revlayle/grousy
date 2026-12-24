@@ -33,6 +33,27 @@ public class KeptPastBranchTests
         Assert.Equal(code, Listing.Code(r, "go"));
     }
 
+    [Trait("Shape", "nmos6502")]
+    [Fact]
+    public void A_handler_saves_no_register_for_a_test()
+    {
+        // tax would test the value, and cost the handler a save of X.
+        var r = Run.Compile("""
+            var v: u8
+            var w: u8
+            interrupt fn tick() {
+                if v == 5 { w = 1 } else if v != 0 { w = 2 }
+            }
+            fn main() {
+                if addr(tick) == 0 { w = 3 }
+            }
+            """);
+        var code = Listing.Instructions(r, "tick");
+        Assert.Contains("ora #$00", code);
+        Assert.DoesNotContain("tax", code);
+        Assert.Single(code, i => i == "pha");
+    }
+
     [Trait("Platform", "c64")]
     [Trait("Shape", "nmos6502")]
     [Fact]
