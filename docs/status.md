@@ -5,20 +5,25 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **Release 0.4.5** (roadmap; decisions 2026-12-23, "A volatile word shifted by 8, question 254, and release 0.4.5", and 2026-12-24, "Question 255, the `_fast` functions of `wide`, and two errors for 0.4.5"; spec 4, 6.2, 10, 11).
-- **Branch:** `release-0-4-5`, from `main` at `16c7570e`. Every item is done; **ready for review**. The guide (3, 5, 10) is the spec session's, after the merge and before the tag.
+- **Branch:** `release-0-4-5`, from `main` at `16c7570e`. Every item is done, and so are the findings of the first review (`docs/reviews/release-0-4-5.md`); **ready for review again**. The guide (3, 5, 10) is the spec session's, after the merge and before the tag.
 - **Done:**
   1. **The volatile shift** (`CodeGen.LoadOneByte`): the byte that the result does not need costs one instruction, `lda w` before `lda w+1` for `>>`, and `bit w+1` after `lda w` for `<<`, which keeps A. A sum's term (`u + (w >> 8)`, `u + (w << 8)`) has the same one instruction; a tree of bitwise operators and moved bits take the general code. A 16-bit value behind a pointer, or in an element with a variable index, was read whole already.
   2. **`w as u8` reads one byte** (spec 4) also for a volatile element with a variable index and through a pointer: it read both. Found by the shift's test. Only volatile memory takes the new path: an ordinary element's code changed by a byte in smashy smashy with it, which moved its known result.
   3. **`wide.inc24_fast`, `inc32_fast`, `add32_fast`,** with the figures of spec 10 exactly, in and outside zero page (`WideFastTests` holds them). The skill names them, shows the copy loop, and says what an operation on a volatile word reads.
   4. **E0963,** two 16-bit variables one byte apart, for `var`s of the whole program, imported modules' included; only two overlays of one area are left out. Two banks of one area count, since their variables are resident RAM. `data` is left out: a `var` over it, or two of them, is an error already. **E0964,** an empty name in a label format's `replace`; `schema/labels-1.json` refuses it too.
   5. **The release:** the version, `docs/release-notes/v0.4.5.md` and the README, in the last commit.
-- **Measured:** the benchmarks did not move (1,254 bytes, 350,780 cycles). The listings of both games are the same as `main`'s on the four machines. For the release notes, the examples of 0.4.1 built with both compilers: none is larger, smashy smashy is 272 bytes smaller on the C64, 368 on the Atari and 360 on the Apple II.
+- **Review round 1** (the commit "A 16-bit result keeps its old value until a pointer or a function has read it"):
+  - **Finding 1 (must fix):** `CodeGen.ReadsVar` now counts a read through a pointer, when the destination's address is taken or fixed. It also counts a call of a function that names the destination, itself or in a function it calls (`Names`), or any call when a pointer can reach the destination. The call is the same fault, not in the review: `t = (high() as u16) << 2`, with `high()` returning `t.hi`, gave 0. 0.4.1 has both faults in some forms, so the release notes have a paragraph on them.
+  - **Seen failing first** (`PointerToDestinationTests`): 16 of 30 forms with a pointer, the same 16 for a global, a struct's field and a fixed address, and 6 of 9 with a function (a tenth was added after the fix). Random statements against C#, not in the repository: 32,000, half of them with calls, all right after the fix. In 0.4.1, 49 of the 16,000 without calls and 56 of the 16,000 with them were wrong.
+  - **Finding 2:** `X >>= n` and `X <<= n` are in `VolatileByteShiftTests`; they passed at once, as the review says.
+  - **Finding 3:** a known limitation, and question 256.
+- **Measured:** the benchmarks did not move (1,254 bytes, 350,780 cycles). The listings of both games are the same as `main`'s on the four machines. (Compared before the review; after its fixes the validation programs give their known results.) For the release notes, the examples of 0.4.1 built with both compilers: none is larger, smashy smashy is 272 bytes smaller on the C64, 368 on the Atari and 360 on the Apple II.
 - **Tests first, seen failing:** `VolatileByteShiftTests` (163 forms of the shift on 13 kinds of place, the reads in order): 158 of the first 162 forms failed on the seven places that are used in place (`t = X >> 8` read only the high byte, `t = X << 8` only the low one), and `X as u8` on the other six. `HalfOverlapTests` and the label format's: 19 of 62. `WideFastTests` was written with its functions.
 - **`MovedBitsTests.Words_that_share_one_byte`** overlapped two such variables; it now overlaps a variable and a struct's field, which E0963 does not find.
-- **Tests:** 13,564 compiler tests passed (20 skipped; 13,510 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64 and validation tests: 12,671 passed on each. Not run: `GROUSY_REAL`, `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
+- **Tests:** 13,580 compiler tests passed (20 skipped; 13,510 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64 and validation tests: 12,686 passed on each. Not run: `GROUSY_REAL`, `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
 - **Methods over 100 lines:** `GenA` is 106 (was 100): one switch over the kinds of 8-bit expression, which reads best whole.
 - **Next step:** `/review release-0-4-5`, then `/merge`; the guide; then the developer pushes `main` and the tag `v0.4.5`, and publishes the draft release. The README and the release notes give 2026-12-24 as the date: change it if the tag comes later.
-- **Open problems:** none blocking. No new questions.
+- **Open problems:** none blocking. Question 256 is new and does not block.
 
 ## Library numbers
 
@@ -81,6 +86,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 
 ## Known limitations and technical debt
 
+- Two reads through pointers that are not constant can come out of source order in one expression: `t = p[1] + (p[i] >> 8)` reads `p[i]` first, and `b = (p[1] as u8) + (p[i] as u8)` the right side first. Each value is still read once, low byte first. Declared volatile variables, elements, fields and constant pointers keep the order (review of Release 0.4.5, finding 3; question 256).
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
 - **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
@@ -182,6 +188,8 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - Sound is not checked by any session, since the emulator checks run without it: the sound effects of smashy smashy and Galaxy Stars are for the developer to listen to.
 
 ## Questions for the spec session
+
+**Question 256** (not blocking; review of Release 0.4.5, finding 3): spec 5 says that volatile reads happen in source order, and spec 4 counts memory behind a pointer as volatile. Two reads through ordinary pointers in one expression can come out in the other order (`t = p[1] + (p[i] >> 8)`). Should the compiler keep the order, which costs a temporary in such expressions, or should spec 5 say that the order between two ordinary pointers is not promised? As built, on `main` too: not promised. Recommendation: the second, since a program that needs the order can use a constant pointer, a `volatile` variable or two statements.
 
 Question 255 was settled on 2026-12-24 (decisions.md): as built. It is removed here.
 

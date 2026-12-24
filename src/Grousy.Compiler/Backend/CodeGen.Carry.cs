@@ -39,7 +39,7 @@ internal sealed partial class CodeGen
     }
 
     /// <summary>True if storing into <paramref name="place"/> may change what <paramref name="e"/> gives.</summary>
-    private static bool MayChange(ChainPlace place, Expr e)
+    private bool MayChange(ChainPlace place, Expr e)
     {
         if (!ReadsVar(e, place.Variable)) return false;
         // Two elements of one array, each with a constant index of its own.

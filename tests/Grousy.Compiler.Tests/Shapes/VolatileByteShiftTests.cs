@@ -30,7 +30,7 @@ public class VolatileByteShiftTests
         ["field through a pointer"] = new("struct S { pad: u8, f: T }\nvar p: ptr S = $C000 as ptr S", "p.f", 0xC001, 0xC002),
     };
 
-    /// <summary>A statement with the place written X, and what it leaves in t (or in b, a byte) given X's value and u's.</summary>
+    /// <summary>A statement with the place written X, and what it leaves in t (or in b, a byte, or in X itself) given X's value and u's.</summary>
     private sealed record Statement(string Text, Func<int, int, int> Value, string Result = "t", string Type = "u16");
 
     private static readonly List<Statement> Statements = [.. Forms()];
@@ -44,6 +44,9 @@ public class VolatileByteShiftTests
             yield return new($"t = X << {n}", (x, u) => x << n);
             yield return new($"i16: t = (X >> {n}) as u16", (x, u) => (short)x >> n, Type: "i16");
             yield return new($"i16: t = (X << {n}) as u16", (x, u) => x << n, Type: "i16");
+            yield return new($"X >>= {n}", (x, u) => x >> n, "X");
+            yield return new($"X <<= {n}", (x, u) => x << n, "X");
+            yield return new($"i16: X >>= {n}", (x, u) => (short)x >> n, "X", "i16");
         }
         foreach (int k in new[] { 8, 9, 15 })
         {
@@ -134,7 +137,8 @@ public class VolatileByteShiftTests
             if (lo < 0) { lo = Run.Compile(c).Symbols["v"]; hi = lo + 1; }
             var r = Run.Program(c,
                 setup: ram => { ram.Bytes[lo] = V & 0xFF; ram.Bytes[hi] = V >> 8; }, watch: _ => [lo, hi]);
-            int result = s.Result == "b" ? r.Ram.Bytes[r.Address("b")] : r.U16("t"), expected = s.Value(V, U) & (s.Result == "b" ? 0xFF : 0xFFFF);
+            int result = s.Result switch { "b" => r.Ram.Bytes[r.Address("b")], "X" => r.Ram.Bytes[lo] | r.Ram.Bytes[hi] << 8, _ => r.U16("t") };
+            int expected = s.Value(V, U) & (s.Result == "b" ? 0xFF : 0xFFFF);
             string reads = string.Join(" ", r.Log!.Accesses.Where(a => !a.IsWrite).Select(a => a.Address == lo ? "lo" : "hi"));
             string wanted = s.Text.Contains("X.lo") || s.Text.Contains("as u8") && !s.Text.Contains("X >") && !s.Text.Contains("X <") ? "lo" : s.Text.Contains("X.hi") ? "hi" : "lo hi";
             if (result != expected || reads != wanted)

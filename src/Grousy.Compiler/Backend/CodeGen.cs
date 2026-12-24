@@ -572,8 +572,25 @@ internal sealed partial class CodeGen
         return true;
     }
 
-    /// <summary>True if <paramref name="e"/> reads any byte of <paramref name="v"/>'s memory.</summary>
-    private static bool ReadsVar(Expr e, VariableSymbol v) => e.Descendants().Any(n => n is NameExpr { Symbol: { } s } && Overlap(s, v));
+    /// <summary>
+    /// True if <paramref name="e"/> may read any byte of <paramref name="v"/>'s memory: by name, in a function it calls,
+    /// or through a pointer when one can point there, since the program takes v's address or v is at a fixed one.
+    /// </summary>
+    private bool ReadsVar(Expr e, VariableSymbol v)
+    {
+        bool reachable = v.AddressTaken || v.Storage.AddressTaken || v.Storage.FixedAddress is not null;
+        return e.Descendants().Any(n => n switch
+        {
+            NameExpr { Symbol: { } s } => Overlap(s, v),
+            IndexExpr ix => reachable && IsPointerIndex(ix),
+            CallExpr { Function: { } f } => reachable || Names(f, v, []),
+            _ => false,
+        });
+    }
+
+    /// <summary>True if <paramref name="f"/> or a function it calls names a global that shares a byte with <paramref name="v"/>.</summary>
+    private static bool Names(FunctionSymbol f, VariableSymbol v, HashSet<FunctionSymbol> seen) =>
+        seen.Add(f) && (f.UsedGlobals.Any(g => Overlap(g, v)) || f.Callees.Any(c => Names(c, v, seen)));
 
     /// <summary>True if two variables share a byte. Different fields of one struct (views) do not.</summary>
     private static bool Overlap(VariableSymbol a, VariableSymbol b)
