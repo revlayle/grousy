@@ -22,8 +22,8 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// <c>b &lt;&lt; k</c> with k from 8 to 15, <c>x &amp; K</c> with K's low byte 0, or such a constant, as a
-    /// <see cref="ZeroLowTerm"/>; null for anything else, and for volatile 16-bit memory, whose two bytes are each read as
-    /// written (spec 4).
+    /// <see cref="ZeroLowTerm"/>; null for anything else. Both bytes of volatile 16-bit memory are read (spec 4): a shift reads
+    /// the other one too (<see cref="LowOfBoth"/>), and a mask of it is null.
     /// </summary>
     private ZeroLowTerm? ZeroLow(Expr e)
     {
@@ -37,7 +37,9 @@ internal sealed partial class CodeGen
             Expr low = shift.Left is CastExpr { Operand.Type.Size: 1 } widened ? widened.Operand
                 : shift.Left.Type.Size == 1 ? shift.Left
                 : new CastExpr(shift.Left.Pos, shift.Left, new NamedTypeSyntax(shift.Left.Pos, "u8")) { Type = GrousyType.U8 };
-            if (shift.Left.Type.Size == 2 && low is CastExpr && ReadsVolatile(shift.Left)) return null;
+            // Memory reached through a pointer is volatile too.
+            if (shift.Left.Type.Size == 2 && low is CastExpr && (ReadsVolatile(shift.Left) || shift.Left.Descendants().Any(n => n is IndexExpr ix && IsPointerIndex(ix))))
+                return new(() => { LowOfBoth(shift.Left); ShiftA(TokenKind.Shl, k - 8, signed: false); }, null);
             Action<Mnemonic>? operand = k != 8 ? null
                 : Simple1(low) is { } op ? m => Op(m, op)
                 : IndexedOperand(low) is { } element ? m => element(m, 0) : null;
