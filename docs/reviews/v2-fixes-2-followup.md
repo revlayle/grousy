@@ -28,7 +28,7 @@ A `jmp` back now closes a loop, and only branches are named. The coding session 
 
 ## Provisional choices (question 255)
 
-Unchanged since the earlier review: none is costly to undo, and none blocks. The guide should say (e), that a `volatile` index is read each time (spec session, after the merge).
+Unchanged since the earlier review: none is costly to undo, and none blocks. The guide should say (e), that an index past the variable's end through a known pointer follows the rule for arrays (spec session, after the merge).
 
 ## Done when
 
