@@ -110,6 +110,7 @@ data ship = include_bytes("ship.bin")
 
 - `@` always means "located at": an address, `zp`, `align(n)`, or a named region ([3.2](03-memory.md#32-a-builds-memory-map)).
 - `@ align(n)` puts a global `var` or `data` where the compiler would put it, but aligned. `n` is a power of two from 2 to 32768. Use 256 for a page-sized buffer, so that no indexed read crosses a page. Use 64 bytes for C64 sprite data and 2 KB for a character set. Alignment costs no code. The report shows the padding before the item ([10.16](10-behavior.md#1016-alignment-leaves-padding)).
+- The startup code sets a global with no initial value to 0. It does not do this for a variable at a fixed address, or for a `noinit` variable. These hold what was in memory before, so set them before you read them.
 - Locals (other than arrays) need an initial value. Their memory is shared with other functions, so it holds old values when the function starts.
 - The compiler reads and writes volatile memory exactly as the source says. Volatile memory is I/O, `volatile` variables, all memory shared with an interrupt, and all memory accessed through a pointer. The optimizer can keep ordinary memory in registers ([10.13](10-behavior.md#1013-a-fixed-address-is-ordinary-memory-unless-it-is-io)).
 

@@ -61,7 +61,7 @@ fn main() {
 
 The build keeps the compiler off the screen, with the main file's constant in its range: `"memory": { "reserved": [ "SCREEN..=SCREEN + 959" ] }` ([3.2](03-memory.md#32-a-builds-memory-map)).
 
-The list cannot cross a 1 KB boundary, and the screen cannot cross a 4 KB boundary. `display_list` gives a compile error when they do. The `DL_` and `MODE_` constants are for lists that you write by hand. The OS copies its shadow registers (`atari.color`, `atari.sdmctl`, `atari.chbas`, ...) to the chips in every frame. Thus most programs write the shadow registers, not the chips.
+The list cannot cross a 1 KB boundary, and the screen cannot cross a 4 KB boundary. `display_list` gives a compile error when they do. The `DL_` and `MODE_` constants are for lists that you write by hand. In such a list, a `DL_JMP` shows as one blank line, and moves all the rows below it down by one line. The OS copies its shadow registers (`atari.color`, `atari.sdmctl`, `atari.chbas`, ...) to the chips in every frame. Thus most programs write the shadow registers, not the chips.
 
 ## 7.4 Interrupts
 
@@ -197,4 +197,4 @@ A character mode (`MODE_TEXT`, mode 4) gets its 40 character codes on the first 
 
 **PAL and NTSC.** On a PAL machine, `atari.gtia_in.pal & $0E == 0`. The colors are a little different on the two systems (PAL's reds are nearer to magenta). A game timed in frames runs 20% faster on NTSC unless it skips a tick every sixth frame (7.4).
 
-**Sound and random numbers.** The VBI sets POKEY's four channels (`atari.pokey.audf1`, `audc1`, ...) from effect tables. `audctl` joins two channels for finer pitch. `atari.pokey_in.random` gives a new random byte on each read, at no cost. A game that must repeat a run (a test, a replay) keeps its own generator, and seeds it from `random`.
+**Sound and random numbers.** The VBI sets POKEY's four channels (`atari.pokey.audf1`, `audc1`, ...) from effect tables. `audctl` joins two channels for finer pitch. `atari.pokey_in.random` gives a random byte at no cost. Its value moves by one bit in each cycle. Thus two reads that are less than 8 cycles apart have bits in common. When a program needs two independent bytes, put at least 8 cycles of other work between the reads. A game that must repeat a run (a test, a replay) keeps its own generator, and seeds it from `random`.
