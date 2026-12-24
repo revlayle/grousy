@@ -1633,3 +1633,15 @@ old build's on all four machines (a throwaway harness test).
 - **The Atari's DLI heads** must share a page (`video.update_sets`). The shorter code before them moved them across one:
   ten `nop`s at the end of `video.init` move them back. Like smashy smashy's paddle loop, it asks for a way to place code
   (roadmap, `@ inpage`).
+
+## V2 fixes 3 (2026-12-24)
+
+- **The Apple II's joystick loop** (`input.read_stick`) is 2 cycles a pass shorter: `(x | y) < $80` is a `bmi` now, with
+  no `cmp`. `STICK_LOOP`, which comes from the listing, is 32 (it was 34), here and in smashy smashy.
+- **The Atari's DLI heads** moved across a page again. The padding at the end of `video.init` is 42 bytes that are
+  jumped over, in place of ten `nop`s.
+- **Ticks in play at 50 Hz on the Apple II** depend on the game that the script leads to: over 50 scripts, 950 to 1,000
+  of 1,000 frames kept their tick with the old compiler (990 on average) and 960 to 1,000 with this one (994). The
+  test's own script now gives 960, so its bound is 95%, not 98%.
+- **Known result:** the Apple II's demo at frame 3600 is another moment of the same game (the same score, time and
+  stars left); the other three machines' are unchanged.

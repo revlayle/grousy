@@ -49,7 +49,7 @@ var waited: u16                     // passes of the waits for a tick with fire 
 // The paddle timers run about 11 cycles a count, 0-255 (the monitor's PREAD); read_stick()'s loop takes
 // STICK_LOOP cycles a pass, so a count c is c * 11 / STICK_LOOP passes. Left or up below 64, right or down
 // above 192; the centre is about 128.
-const STICK_LOOP = 34              // from the listing
+const STICK_LOOP = 32              // from the listing
 const STICK_LO: u8 = 64 * 11 / STICK_LOOP
 const STICK_HI: u8 = 192 * 11 / STICK_LOOP
 

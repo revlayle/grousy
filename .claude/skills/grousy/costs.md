@@ -209,6 +209,17 @@ More shapes that you get from the plain form, so there is no need for `asm` or f
 - `P[i]` with `const P: ptr u8 = $0400` is `lda $0400,x`, as for an array placed there, with no pointer in zero
   page. It is still memory reached through a pointer, so it is volatile: every read and write in the source
   happens.
+- `old = x`, `x = old >> 1`, then `if old & 1 != 0 { }`: the shift moved that bit into the carry, so it is
+  `lsr x / bcc`, with no `and` and no memory for `old`; `<< 1` with `old & $80` in the same way. Test the value
+  from **before** the shift: `x & 1` after `x >>= 1` is the new bit 0, and costs the `and`. An add, a compare or a
+  call between the shift and the test loses it.
+- `x < 128`, `x >= 128` and `x & $80 != 0`: `lda x / bmi` or `bpl`. `t = x & 1 != 0`: `lda x / and #1 / sta t`.
+- `x >>= 1` or `x <<= 1`, then `if x == 0 { }`: the shift's own flags.
+- `a + b + 1` and `a - b - 1` with bytes: one add or subtract, with the 1 in the carry. `p += 128`:
+  `lda p / eor #$80 / sta p / bmi + / inc p+1`.
+- `var now: u8 = clock`, `while clock == now { }` with a `volatile` `clock`: `now` stays in A.
+- `return flag` with the result in the carry: `lda flag / cmp #1 / rts`.
+- `if c || (DEBUG && d) { }` with `const DEBUG: bool = false`: the same as `if c { }`.
 - A call as the last statement, and `return f(x)`, is `jmp f`, and nothing at all when `f` is placed right after.
 
 Library routines, roughly, in cycles per call (measure your own case with `grousy bench`):
@@ -224,7 +235,7 @@ Library routines, roughly, in cycles per call (measure your own case with `grous
 | `text.hex8` | about 57 |
 | `mem.copy` / `mem.fill` | 16-19 / 11-14 per byte |
 | `random.next8` | about 57 |
-| `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 176-180 / 45-130) |
+| `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 175-179 / 45-132) |
 | `wide.dec32` | about 6600 (NES: about 8900) |
 | `float.add` / `float.sub` | 110-960 |
 | `float.mul` / `float.div` | up to about 2500 / 4400 |
@@ -475,7 +486,10 @@ Results:
 A call costs `jsr` / `rts` (12 cycles) and a store per argument. An `inline fn` puts the body in the
 caller, where the argument often is already in a register, and a `bool` result becomes the caller's
 branch. Every call site gets a copy, so a large function called from many places makes the program
-bigger.
+bigger. In a copy, a constant argument is that constant (and `addr(x)` that address) when the body never assigns
+the parameter: it takes no memory, sums with it are worked out at compile time, and an `if` or `match` arm that
+it rules out is left out. So one `inline fn` with a `bool` or a size as a parameter costs no more than a function
+written for each value.
 
 ```grousy
 // call.grousy
@@ -537,6 +551,34 @@ Results:
   code 1: t:4 = 01 01 01 01
   code 2: t:4 = 01 01 01 01
 ```
+
+The parameter stays in X or Y through the body, as a `for` counter `using X` does, when the body never assigns
+it, does not need the register for something else (`p[i]` needs Y), and calls only functions that keep the
+register. So write `keeps X` on what it calls:
+
+```grousy
+// step.grousy
+var from: [u8; 8]
+var left: [u8; 8]
+var n: u8
+
+fn next_byte() -> u8 keeps X {
+    n += 7
+    return n
+}
+
+fn step(i: u8 using X) {
+    from[i] = next_byte()       // jsr next_byte / sta from,x
+    left[i] -= 1                // dec left,x
+}
+
+fn main() {
+    for i in 0..8 { step(i) }
+}
+```
+
+`step` is 10 bytes and takes 40 cycles with its call. Without `keeps X` on `next_byte` it stores `i` on entry
+and loads it again after the call: 14 bytes, 46 cycles, and a byte of memory.
 
 When the body compares or combines two parameters, one has to go to memory anyway, and plain
 parameters are as fast or faster:
@@ -1042,5 +1084,7 @@ fn main() {
   of `inc24`, `inc32` and `add32`: `add32_fast` takes less than half the cycles, for up to 22 bytes more at each
   call. Its two numbers must be different variables; `add32(addr(a), addr(a))` doubles one. Through a pointer known
   only at run time they gain little or nothing.
+- **Leave a block early with `while true { ... break }`**, a loop that runs once, in place of a flag or nested
+  `if`s. With `break` as its last statement, the loop costs nothing: each `break` in it is one branch.
 - **`data` in a module that nothing names is left out** of the program, so a module can hold more tables
   than one program uses. In the main file it is kept.

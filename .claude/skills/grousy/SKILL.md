@@ -367,7 +367,8 @@ Functions (cycles include the functions they call):
 - **Inside `for ... using X`, only functions that keep X may be called** (`keeps X`); likewise Y.
   A function with a body says so after its return type, `fn hits(o: u8) -> bool keeps Y { ... }`, and
   the compiler checks it (the body indexes with X; `p[i]`, or a call to a function without `keeps Y`,
-  is an error there). On an `asm fn` it is a promise, as on a KERNAL routine. Such a function can take
+  is an error there). `keeps X` also lets a caller hold its own parameter `using X` through the call
+  (`costs.md`, section 7). On an `asm fn` it is a promise, as on a KERNAL routine. Such a function can take
   the loop variable itself in that register (`fn hits(s: u8 using Y) -> bool keeps Y`, called as
   `hits(s)` in a `using Y` loop): the call loads nothing. Any other argument there is an error.
 - **A `bool` can live in a flag.** `-> bool using carry` returns in the carry; an `inline asm fn`

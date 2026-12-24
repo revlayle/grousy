@@ -468,7 +468,7 @@ pre-shifted, masked sprites do not fit, slimmed or not (question 195).
   to draw yet) and 263 on a II+ (a fixed delay after each tick's work).
 - **The map rebuild** has one slice a tick (a slice is up to about 4,400 cycles on the C64). Neither the slice's
   cost nor how long a rebuild takes is measured here yet: no rebuild has run in a test.
-- The joystick's loop takes 34 cycles a pass (from the listing): about 2,100 cycles a tick at most.
+- The joystick's loop takes 32 cycles a pass (from the listing; 34 before V2 fixes 3): about 2,100 cycles a tick at most.
 
 ## V1 batch 4, Apple II step 2: the sprites (2026-11-29)
 

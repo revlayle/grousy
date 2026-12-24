@@ -243,13 +243,15 @@ public partial class ValidationTests
                 Assert.Equal(0, r.U8("demo.on"));
                 // At 60 Hz nearly every tick is kept: the shared logic has no poll(), and between its calls to the front end
                 // it can run past a whole vertical blank (gaps.md). At 50 Hz a tick is a whole frame (20,280 cycles), and a run of heavy ticks
-                // (explosions over the sprites) can owe more than MAX_OWED: about 1% are lost.
+                // (explosions over the sprites) can owe more than MAX_OWED: about 1% are lost on average, and up to 5% in one
+                // game. (Over 50 scripts, each direction held for 20 to 71 frames: 950 to 1,000 ticks, 990 on average, before
+                // V2 fixes 3, and 960 to 1,000, 994, with it.)
                 // How many depends on the game, which follows its timing: 0 lost until V2 fixes 1, whose faster code led to a
                 // game with more sprites on show (18,620 cycles to draw them on average, not 16,497), and 5 lost.
                 if (lines == 262)
                     Assert.InRange(ticks, frames * 5 / 6 - 6, frames * 5 / 6);
                 else
-                    Assert.InRange(ticks, frames * 98 / 100, frames);
+                    Assert.InRange(ticks, frames * 95 / 100, frames);
             }
 
             [Fact]
