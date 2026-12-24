@@ -1023,5 +1023,24 @@ fn main() {
 }
 ```
 
+- **Up to 255 bytes between known addresses with a loop of your own**, in place of `mem.copy` or `text.put`:
+
+```grousy
+// copy.grousy
+var src: [u8; 200]
+var dst: [u8; 200]
+var count: u8 = 200
+
+fn main() {
+    for i in 0..count { dst[i] = src[i] }
+}
+```
+
+  It is as short as the call and about 12% faster (200 bytes: 3,412 cycles against 3,850), and the program does
+  without the library's routine. `count` is a `u8`.
+- **`wide.inc24_fast`, `wide.inc32_fast` and `wide.add32_fast` for a variable's address** (`addr(score)`), in place
+  of `inc24`, `inc32` and `add32`: `add32_fast` takes less than half the cycles, for up to 22 bytes more at each
+  call. Its two numbers must be different variables; `add32(addr(a), addr(a))` doubles one. Through a pointer known
+  only at run time they gain little or nothing.
 - **`data` in a module that nothing names is left out** of the program, so a module can hold more tables
   than one program uses. In the main file it is kept.

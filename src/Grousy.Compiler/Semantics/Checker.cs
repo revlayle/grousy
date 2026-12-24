@@ -118,6 +118,7 @@ internal sealed partial class Checker
         CheckBoardModules(modules);
         var implementations = CheckImplements(modules);
         MarkFixedGlobals();
+        CheckHalfOverlaps();
         var entry = FindEntry(_mainModule);
         CheckBodies(modules);
         var startup = new StartupEntry(null, [], null);
@@ -247,6 +248,26 @@ internal sealed partial class Checker
             if (_layout.IsVolatile(fixedAt, span.Last)) g.InVolatileArea = true;
             if (_layout.Overlays.Values.Any(a => a.Overlaps(span))) g.InOverlayArea = true;
         }
+    }
+
+    /// <summary>
+    /// Two 16-bit variables at fixed addresses one byte apart are an error (spec 4, decision 2026-12-24): 16-bit code stores
+    /// one byte before it reads the other operand's second byte. Two overlays of one area are never loaded together; the
+    /// variables of two banks are resident, so they count.
+    /// </summary>
+    private void CheckHalfOverlaps()
+    {
+        var seen = new List<VariableSymbol>();
+        foreach (var g in _globals.Where(g => g is { FixedAddress: not null, IsData: false, Type: { Size: 2, IsArray: false, IsStruct: false } }))
+        {
+            if (seen.Find(o => Math.Abs(o.FixedAddress!.Value - g.FixedAddress!.Value) == 1 && !NeverTogether(o.Module!, g.Module!)) is { } other)
+                Recover(() => throw new CompileError(g.Pos,
+                    $"'{g.Name}' at ${g.FixedAddress:X4} and '{other.Name}' at ${other.FixedAddress:X4} are 16-bit variables one byte apart, so they share only the byte at ${Math.Max(g.FixedAddress!.Value, other.FixedAddress!.Value):X4}.", "Move one of them", "E0963"));
+            seen.Add(g);
+        }
+
+        static bool NeverTogether(Module a, Module b) =>
+            a.OverlayArea is { } area && area == b.OverlayArea && !a.InBank && a.Unit != b.Unit;
     }
 
     /// <summary>Where the program starts: its main, or the root of a binary's entries, and what it exports (spec 12.3).</summary>

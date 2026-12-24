@@ -207,10 +207,36 @@ internal sealed partial class CodeGen
     }
 
     /// <summary>
+    /// The byte of a 16-bit value that a shift by 8 or more keeps, into A. Both bytes of a volatile value are read, the
+    /// low one first (spec 4): <c>lda v / lda v+1</c> for the high byte, <c>lda v / bit v+1</c> for the low one.
+    /// </summary>
+    private void LoadOneByte(Operand lo, Operand hi, bool high)
+    {
+        bool both = lo is VarOperand { Variable.IsVolatile: true } && hi is VarOperand;
+        if (!high || both) Op(Lda, lo);
+        if (high) Op(Lda, hi);
+        else if (both) Op(Bit, hi);
+    }
+
+    /// <summary>The low byte of a 16-bit value into A, with both bytes read.</summary>
+    private void LowOfBoth(Expr e)
+    {
+        if (Simple2(e) is var (lo, hi))
+        {
+            LoadOneByte(lo, hi, high: false);
+            return;
+        }
+        var t = AcquireTemp(2);
+        Gen16(e, new Loc(t));
+        Op(Lda, Var(t));
+        Release(t);
+    }
+
+    /// <summary>
     /// A 16-bit shift by k = 8 to 15 moves a byte first (spec 11): <c>w = v &lt;&lt; 8</c> is
     /// <c>lda v / sta w+1 / lda #0 / sta w</c>, <c>w = v &gt;&gt; 8</c> is <c>lda v+1 / sta w / lda #0 / sta w+1</c>,
     /// with k - 8 more shifts of the moved byte in A before its store. A signed <c>&gt;&gt;</c> shifts with
-    /// <c>cmp #$80 / ror</c> and fills the high byte from the sign.
+    /// <c>cmp #$80 / ror</c> and fills the high byte from the sign. A volatile v also has its other byte read (<see cref="LoadOneByte"/>).
     /// </summary>
     private void ShiftByBytes(BinaryExpr b, int k, Loc d)
     {
@@ -222,7 +248,7 @@ internal sealed partial class CodeGen
             // The one bit kept comes round through the carry (spec 11): >> 15 is lda v+1 / asl / lda #0 / rol,
             // << 15 is lda v / lsr / lda #0 / ror, into the byte that keeps it; the other byte is 0.
             bool left = b.Op == TokenKind.Shl;
-            Op(Lda, left ? lo : hi);
+            LoadOneByte(lo, hi, high: !left);
             Emit(left ? Lsr : Asl, Accumulator);
             Op(Lda, Byte(0));
             Emit(left ? Ror : Rol, Accumulator);
@@ -233,13 +259,13 @@ internal sealed partial class CodeGen
         }
         if (b.Op == TokenKind.Shl)
         {
-            Op(Lda, lo);
+            LoadOneByte(lo, hi, high: false);
             for (int i = 8; i < k; i++) Emit(Asl, Accumulator);
             Op(Sta, d.Hi);
             Op(Lda, Byte(0)); Op(Sta, d.Lo);
             return;
         }
-        Op(Lda, hi);
+        LoadOneByte(lo, hi, high: true);
         for (int i = 8; i < k; i++)
         {
             if (b.Type.IsSigned) { Op(Cmp, Byte(0x80)); Emit(Ror, Accumulator); }

@@ -36,7 +36,8 @@ internal sealed partial class CodeGen
         }
         var s = (BinaryExpr)e;
         int k = (int)s.Right.ConstValue!.Value;
-        Op(Lda, Simple2(s.Left)!.Value.Hi);
+        var (lo, hi) = Simple2(s.Left)!.Value;
+        LoadOneByte(lo, hi, high: true);
         if (k == 15)
         {
             Emit(Asl, Accumulator); Op(Lda, Byte(0)); Emit(Rol, Accumulator);

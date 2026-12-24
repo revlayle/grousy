@@ -73,6 +73,7 @@ public sealed class LabelFormatTests : TempFolderTest
         { """{ "extension": ".lbl", "line": "{name}", "places": [] }""", "E0849" },
         { """{ "extension": ".lbl", "line": "{name}", "places": { "ram": 1 } }""", "E0849" },
         { """{ "extension": ".lbl", "line": "{name}", "replace": { ".": 1 } }""", "E0849" },
+        { """{ "extension": ".lbl", "line": "{name}", "replace": { "": "_" } }""", "E0964" },
         { """{ "extension": ".lbl" }""", "E0850" },
         { """{ "extension": ".lbl", "line": "{address} {name}" }""", "E0851" },
         { """{ "extension": ".lbl", "line": "{addr:X9} {name}" }""", "E0851" },
@@ -97,6 +98,12 @@ public sealed class LabelFormatTests : TempFolderTest
         Assert.Equal($"'$schema' names {named}, and this compiler reads version 1. Write \"https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-1.json\"", e.Description);
         Assert.Equal((1, 14), (e.Pos.Line, e.Pos.Column));
     }
+
+    /// <summary>It was accepted, and writing the labels stopped with a .NET exception (decision 2026-12-24).</summary>
+    [Fact]
+    public void An_empty_name_in_replace_is_an_error_at_its_entry() =>
+        Expect.Error(() => Read("""{ "extension": ".lbl", "line": "{name}", "replace": { ".": "_", "": "_" } }"""), 1, 65,
+            "'replace' has an entry with an empty name, and it replaces the characters its name gives. Remove it, or write the characters to replace as its name");
 
     [Theory]
     [MemberData(nameof(Formats))]

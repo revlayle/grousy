@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "grousy",
-      "source": { "source": "github", "repo": "revlayle/grousy", "ref": "v0.4.1" },
+      "source": { "source": "github", "repo": "revlayle/grousy", "ref": "v0.4.5" },
       "description": "The Grousy skills: writing, checking and measuring Grousy programs for the 6502 (Commodore 64, Atari 8-bit, Apple II, NES), and running them in their emulators"
     }
   ]

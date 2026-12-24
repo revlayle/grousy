@@ -163,7 +163,11 @@ public sealed partial class LabelFormat
                             foreach (var f in value.Fields) Template($"files.{f.Name}", f.Value, ["image", "bank"]);
                             break;
                         case "places": places = Pairs(field, value); break;
-                        case "replace": replace = Pairs(field, value); break;
+                        case "replace":
+                            replace = Pairs(field, value);
+                            if (value.Fields.FirstOrDefault(f => f.Name == "") is { NamePos: { } empty, Value: not null })
+                                throw new CompileError(empty, "'replace' has an entry with an empty name, and it replaces the characters its name gives.", "Remove it, or write the characters to replace as its name", "E0964");
+                            break;
                         default: throw new CompileError(pos, $"A label format has no field '{field}'.", "Use 'extension', 'files', 'header', 'line', 'places' or 'replace'", "E0848");
                     }
                 }

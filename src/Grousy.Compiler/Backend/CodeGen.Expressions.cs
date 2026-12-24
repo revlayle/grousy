@@ -236,6 +236,12 @@ internal sealed partial class CodeGen
                     GenA(cast.Operand);
                 else if (Simple2(cast.Operand) is { } pair)
                     Op(Lda, pair.Lo);
+                // One byte of a volatile element is read, as for a[i].lo (spec 4); the optimizer drops an ordinary one's other load.
+                else if (WithoutCasts(cast.Operand) is IndexExpr element && (IsPointerIndex(element) || ArrayOf(element).IsVolatile))
+                {
+                    if (IsPointerIndex(element)) PointerByte(element, 0, Lda);
+                    else LoadArrayByte(element, 0);
+                }
                 else
                 {
                     var temp = AcquireTemp(2);
@@ -247,6 +253,9 @@ internal sealed partial class CodeGen
         }
         throw new InvalidOperationException(e.GetType().Name);
     }
+
+    /// <summary>A 16-bit value without the casts between 16-bit types around it, which are no code.</summary>
+    private static Expr WithoutCasts(Expr e) => e is CastExpr { Operand.Type.Size: 2 } cast ? WithoutCasts(cast.Operand) : e;
 
     private static Mnemonic ArithMnemonic(TokenKind op) => op switch
     {
