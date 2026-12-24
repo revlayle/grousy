@@ -175,6 +175,13 @@ asm fn inc24(p: ptr U24) {
 .done:
 }
 
+/// p += 1, as inc24, copied into the caller: faster where p is addr() of a variable, a little longer.
+/// @param p the number that changes; 16777215 wraps to 0
+inline fn inc24_fast(p: ptr U24) {
+    p.lo += 1
+    if p.lo == 0 { p.hi += 1 }
+}
+
 /// True if p < q.
 /// @param p the first number
 /// @param q the second number
@@ -404,6 +411,17 @@ asm fn add32(p: ptr U32, q: ptr U32) {
     bne .loop
 }
 
+/// p += q, as add32, copied into the caller: less than half the cycles where p and q are addr() of variables.
+/// They must be two different variables, since the carry is found by comparing the sum with q: double a number
+/// with add32.
+/// @param p the number that changes; it wraps past 4294967295
+/// @param q the number added, unchanged; not p
+inline fn add32_fast(p: ptr U32, q: ptr U32) {
+    p.lo += q.lo
+    if p.lo < q.lo { p.hi += 1 }
+    p.hi += q.hi
+}
+
 /// p -= q.
 /// @param p the number that changes; it wraps below 0
 /// @param q the number subtracted, unchanged
@@ -480,6 +498,13 @@ asm fn inc32(p: ptr U32) {
     cpy #4
     bcc .loop
 .done:
+}
+
+/// p += 1, as inc32, copied into the caller: faster where p is addr() of a variable, a little longer.
+/// @param p the number that changes; 4294967295 wraps to 0
+inline fn inc32_fast(p: ptr U32) {
+    p.lo += 1
+    if p.lo == 0 { p.hi += 1 }
 }
 
 /// True if p < q.

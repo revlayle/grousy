@@ -122,6 +122,10 @@ fn main() {
 - `@` always means "located at": an address, `zp`, `align(n)`, or a region of the build's `"memory"` map in `grousy.json`.
   `@ buffers + $100` places it at that offset from the region's start (on the NES also in a `chr`
   area); the others in the region are placed in order, and overlapping is an error.
+- Two 16-bit variables (`u16`, `i16`, a pointer) at fixed addresses one byte apart are an error. The same address for
+  both, or a `u8` on one of the bytes, is fine.
+- An operation on a volatile 16-bit variable reads both bytes, low byte first, `w >> 8` and `w << 8` too. For one
+  byte write `w.lo`, `w.hi` or `w as u8`.
 - `@ align(n)` puts a global `var` or `data` where the compiler would, but at a multiple of `n` (a
   power of two, 2 to 32768): `noinit var chars: [u8; 2048] @ align(2048)`, `@ align(64)` for sprite
   data. No code; up to `n - 1` bytes of padding, which the report shows (`Aligned chars: $3000
@@ -849,7 +853,7 @@ out $0970 [u8; 3] (3 bytes):
 | `math` | `mul8`, `mul8_fast` (tables), `mul16`, `div8`, `div16` (remainders in `math.remainder8/16`), `shl8`/`shr8`/`shl16`/`shr16` (variable count), `muls8`, `divs8`, `abs8`, `abs16`, inline `min8`/`max8`/`clamp8` and signed `mins8`/`maxs8`/`clamps8`, `sin8`/`cos8` |
 | `mem` | `copy(dst, src, count: u16)`, `copy_back`, `fill(dst, value, count: u16)` |
 | `text` | `put(dst, src, n)`, `dec8`/`dec16` (return the digit count), signed `dec8s`/`dec16s`, fixed width `dec8z`/`dec16z`, `hex8`/`hex16`, `equal`, `find` |
-| `wide` | `U24`, `U32` structs; `add32(addr(a), addr(b))` and the rest take pointers |
+| `wide` | `U24`, `U32` structs; `add32(addr(a), addr(b))` and the rest take pointers; inline `inc24_fast`, `inc32_fast` and `add32_fast`, for variables (`add32_fast`'s two must be different: double with `add32`) |
 | `bcd` | packed decimal counters of 1-4 bytes for scores: `add`, `sub`, `add_byte`, `sub_byte`, `inc`, `dec` (each returns true when the counter wrapped: `if bcd.add(...)`), `less`, `equal`, `is_zero`, `digits`, `text`; on the NES a version without decimal mode, slower (`nes.md`) |
 | `float` | `F32`, 4-byte floats (24-bit mantissa, about 7 digits): `add`, `sub`, `mul`, `div` (`float.mul(addr(v), addr(dt))`, result in the first), `neg`, `abs`, `cmp`, `is_zero`, `copy`, `from_u16`/`from_i16`, `to_`/`round_` `u16`/`i16`, `trunc`, `floor`, `dec` (text); `float.overflow`; constants with `float.F32 { bytes = float.of(9.81) }` |
 | `random` | `seed`, `next8`, `next16`, `below(n)` |
@@ -867,6 +871,7 @@ out $0970 [u8; 3] (3 bytes):
 | `scroll` (C64) | smooth eight-way character scrolling |
 
 Strings and blocks are passed as a pointer and a length: `text.put(c64.SCREEN, addr(msg), len(msg))`.
+Up to 255 bytes at known addresses copy faster in a loop of your own (`costs.md`, section 13).
 The digits `text`, `wide`, `bcd` and `float` write are `$30`-`$39` (with `-` `$2D` and `.` `$2E`): C64
 screen codes and also ATASCII, so on the Atari print them with `atari.print`; in Atari screen memory
 a digit is `$10`-`$19`. `text.hex8`/`hex16` write A-F as C64 screen codes on the C64 and in ATASCII on
