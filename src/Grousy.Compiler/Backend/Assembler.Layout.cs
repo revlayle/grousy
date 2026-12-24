@@ -359,6 +359,8 @@ internal static partial class Assembler
                 Checked(i, s.Mode), output.Overlay)
             {
                 BranchTarget = s.Mode == AddressingMode.Relative && !s.LongBranch ? OperandValue(i.Operand) : null,
+                JumpsTo = i.Operand is { } to && (s.Mode == AddressingMode.Relative || i.Mnemonic == Mnemonic.Jmp && s.Mode == AddressingMode.Absolute)
+                    ? (to, OperandValue(to)) : null,
             };
         }
 

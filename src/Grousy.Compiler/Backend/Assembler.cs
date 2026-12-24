@@ -26,6 +26,8 @@ public sealed record PlacedInstruction(int Address, int Size, string Text, int C
 {
     /// <summary>For a branch: where it goes when taken (null for one that the assembler made long).</summary>
     public int? BranchTarget { get; init; }
+    /// <summary>For a branch, also a long one, or a <c>jmp</c>: the operand, which tells apart two labels at one address, and its address.</summary>
+    internal (Operand Operand, int Address)? JumpsTo { get; init; }
     /// <summary>The bank it is in (spec 8.5), or -1 outside banks.</summary>
     public int Bank => CodePlace.BankOf(Overlay);
     /// <summary>Where it is: its address, told apart from the same address in other banks (<see cref="CodePlace"/>).</summary>

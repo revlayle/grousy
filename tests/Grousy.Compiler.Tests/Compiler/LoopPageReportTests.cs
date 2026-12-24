@@ -62,4 +62,89 @@ public class LoopPageReportTests
             """)).SelectMany(Loops).Where(l => l.StartsWith("  text.dec16, text.grousy:")).ToList();
         Assert.NotEmpty(found);
     }
+
+    /// <summary>
+    /// An inner loop that a <c>jmp</c> closes costs no more across a page, and the loop around it is not innermost (review
+    /// V2 fixes 2, finding 2); also when both start at the same address.
+    /// </summary>
+    [Trait("Platform", "c64")]
+    [Trait("Shape", "nmos6502")]
+    [Theory]
+    [InlineData("y = 0")]
+    [InlineData("")]
+    public void A_loop_around_one_that_a_jmp_closes_is_not_named(string first)
+    {
+        bool crosses = false;
+        for (int bytes = 190; bytes <= 250; bytes++)
+        {
+            var r = Run.Compile($$"""
+                var a: [u8; 200]
+                var x: u8
+                var y: u8
+                const fn pad(n: int) { for _ in 0..n { emit { nop } } }
+                fn main() {
+                    asm { pad({{bytes}}) }
+                    while true {
+                        {{first}}
+                        while true {
+                            y += 1
+                            if y == 9 { break }
+                            a[y] = y
+                        }
+                        x += 1
+                        if x == 5 { break }
+                    }
+                }
+                """);
+            var code = r.Instructions.Where(i => i.Section == "main").ToList();
+            Assert.Contains(code, i => i.Text.StartsWith("jmp"));
+            crosses |= code.Any(i => i.BranchTarget is int to && to < i.Address && (i.Address + 2) >> 8 != to >> 8);
+            Assert.Empty(Loops(r));
+        }
+        Assert.True(crosses);
+    }
+
+    /// <summary>
+    /// The inner loop's branch back is named when it crosses a page; the outer loop's never is, also when both start at the
+    /// same address, or when a <c>jmp</c> closes the outer one and its <c>continue</c> branches back.
+    /// </summary>
+    [Trait("Platform", "c64")]
+    [Trait("Shape", "nmos6502")]
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("x += 1", "")]
+    [InlineData("x += 1\nif x == 3 { continue }", "a[x] = x")]
+    public void Only_the_inner_of_two_loops_is_named(string first, string last)
+    {
+        bool inner = false, outer = false;
+        for (int bytes = 180; bytes <= 255; bytes++)
+        {
+            var r = Run.Compile($$"""
+                var a: [u8; 200]
+                var x: u8
+                var y: u8
+                const fn pad(n: int) { for _ in 0..n { emit { nop } } }
+                fn main() {
+                    asm { pad({{bytes}}) }
+                    while true {
+                        {{first}}
+                        while true {
+                            y += 1
+                            if y == 9 { break }
+                        }
+                        x += 1
+                        if x == 6 { break }
+                        {{last}}
+                    }
+                }
+                """);
+            // The inner loop's label is the second one, main.while3.
+            var crossing = r.Instructions.Where(i => i.Section == "main" && i.BranchTarget is int to && to < i.Address && (i.Address + 2) >> 8 != to >> 8).ToList();
+            var expected = crossing.Where(i => i.Text.EndsWith("main.while3")).ToList();
+            Assert.Equal(expected.Select(i => $"  main, line {i.Line}: ${i.Address:X4} to ${i.BranchTarget:X4}"), Loops(r));
+            inner |= expected.Count > 0;
+            outer |= crossing.Count > expected.Count;
+        }
+        Assert.True(inner && outer);
+    }
 }

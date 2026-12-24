@@ -69,16 +69,18 @@ public static partial class GrousyCompiler
 
         /// <summary>
         /// The branch back of each innermost loop where it crosses a page (spec 13): a loop is the code from a branch's or
-        /// <c>jmp</c>'s target to the branch, innermost when no other one is inside it. One branch for each loop.
+        /// <c>jmp</c>'s target to the last one that goes there, innermost when no other one is inside it. Two loops may start
+        /// at one address, so their labels tell them apart. One branch for each loop; a <c>jmp</c> costs the same across a page.
         /// </summary>
         private static IEnumerable<PlacedInstruction> LoopsAcrossPages(IReadOnlyList<PlacedInstruction> instructions)
         {
             foreach (var function in instructions.GroupBy(i => (i.Section, i.Overlay)))
             {
-                var back = function.Where(i => i.BranchTarget is int to && to <= i.Address).ToList();
-                foreach (var loop in back.GroupBy(i => i.BranchTarget!.Value))
-                    if (loop.LastOrDefault(b => (b.Address + b.Size) >> 8 != loop.Key >> 8) is { } crosses
-                        && !back.Any(inner => inner.BranchTarget > loop.Key && inner.Address < crosses.Address))
+                var loops = function.Where(i => i.JumpsTo is var (_, to) && to <= i.Address).GroupBy(i => i.JumpsTo!.Value)
+                    .Select(l => (Label: l.Key, Start: l.Key.Address, End: l.Last().Address, Back: l.ToList())).ToList();
+                foreach (var loop in loops)
+                    if (loop.Back.LastOrDefault(b => b.BranchTarget is not null && (b.Address + b.Size) >> 8 != loop.Start >> 8) is { } crosses
+                        && !loops.Any(inner => inner.Label != loop.Label && inner.Start >= loop.Start && inner.End < loop.End))
                         yield return crosses;
             }
         }
