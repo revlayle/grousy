@@ -1434,7 +1434,7 @@ The skill: the new library routines, `-> never`, and short notes on `noinit` for
 
 Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one whose known result depends on its timing is looked at, not just rewritten; the new example runs in VICE with BASIC's cursor blinking. After the merge: V2's C64 programs are measured again in `../grousy-wild` (a session there), and the spec session updates the guide (2, 6, 10, 11, 13, and the README's or guide's figures if they moved).
 
-### V2 fixes 2: wider shapes and the Atari's vertical blank (next, before Release 0.4.5)
+### V2 fixes 2: wider shapes and the Atari's vertical blank (done 2026-12-23)
 
 Decision 2026-12-23, "V2's second gaps". A coding milestone like "V2 fixes 1", with its rules: each fix measured over the benchmarks before and after, with the totals in its commit message, and nothing from V2's private programs in tests, commits or `docs/status.md`. In this order:
 
