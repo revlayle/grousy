@@ -322,7 +322,7 @@ fn main() {
 ```
 
 ```text
-example.grousy:6:5: error: The loop body calls a function, which can change X. Remove 'using X', or call only routines that keep X
+example.grousy:6:36: error: The loop body calls 'twice', which can change X. Remove 'using X', or call only routines that keep X: a function that leaves X alone can say so with 'keeps X'
 1 error
 ```
 

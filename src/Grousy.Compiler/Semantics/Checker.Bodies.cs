@@ -308,9 +308,9 @@ internal sealed partial class Checker
                     $"{(type.IsSigned ? "An" : "A")} {type} loop variable does not fit in {reg}.", $"Remove 'using {reg}', or use bounds that fit in {(type.IsSigned ? "an i8" : "a u8")}", "E0191");
             if (!_body.LoopRegisters.Add(reg))
                 throw new CompileError(f, $"{reg} is already used by an enclosing loop.", "Use the other index register, or leave out 'using'", "E0192");
-            if (ContainsCall(f.Body, reg))
-                throw new CompileError(f,
-                    $"The loop body calls a function, which can change {reg}.", $"Remove 'using {reg}', or call only routines that keep {reg}", "E0193");
+            if (CallThatMayChange(f.Body, reg) is { } call)
+                throw new CompileError(call,
+                    $"The loop body calls '{call.Name}', which can change {reg}.", $"Remove 'using {reg}', or call only routines that keep {reg}: a function that leaves {reg} alone can say so with 'keeps {reg}'", "E0193");
         }
 
         var counter = new VariableSymbol(f.Variable ?? $"_loop{_hiddenCounter++}", f.Pos, type, VariableKind.Local, _body.Function)
@@ -448,12 +448,14 @@ internal sealed partial class Checker
         return v;
     }
 
-    /// <summary>True if the code calls a function that may change <paramref name="reg"/>: any function except one that keeps it or never returns.</summary>
-    private bool ContainsCall(Node node, Register reg) =>
+    /// <summary>The first call in the code of a function that may change <paramref name="reg"/>, or null: any function counts except one that keeps it or never returns.</summary>
+    private CallExpr? CallThatMayChange(Node node, Register reg) =>
         // Not inside assembly (its jsr is checked with the block) or a local const (computed at compile time).
-        node.Descendants(enter: n => n is not (AsmStmt or ConstDecl)).Any(n => n is CallExpr c
+        node.Descendants(enter: n => n is not (AsmStmt or ConstDecl)).OfType<CallExpr>().FirstOrDefault(c =>
             // A name that is not declared is not counted: checking the body reports it (review code-quality-semantics 11).
-            && !BuiltinNames.Contains(c.Name) && Lookup(c.Name) is { } called && !(called is FunctionSymbol f && (f.NeverReturns || f.Keeps.Contains(reg))));
+            !BuiltinNames.Contains(c.Name) && Lookup(c.Name) is { } called
+            // A const fn has no code: its value is worked out at compile time.
+            && called is not ConstFnSymbol && !(called is FunctionSymbol f && (f.NeverReturns || f.Keeps.Contains(reg))));
 
     /// <summary>
     /// The statement that keeps <paramref name="s"/> from finishing, or null if it may finish (spec 13): a

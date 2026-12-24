@@ -169,7 +169,7 @@ internal sealed partial class CodeGen
 
     private void GenWhile(WhileStmt w)
     {
-        if (w.Condition.ConstValue == 0) return;
+        if (w.Condition.ConstValue == 0 || WaitLoop(w)) return;
         var top = NewLabel("while");
         var test = NewLabel("test");
         var end = NewLabel("wend");
@@ -219,6 +219,27 @@ internal sealed partial class CodeGen
         _loopDepth--;
         Place(end);
         ReleaseHeld(held, w.Body);
+    }
+
+    /// <summary>
+    /// <c>while clock == now { }</c> (also <c>!=</c>), with clock a volatile byte and now an ordinary one, which the loop cannot change:
+    /// now stays in A, <c>lda now / + cmp clock / beq +</c> (spec 11, V2 fixes 3). clock is read once for each test, as written. False,
+    /// with no code, for any other loop.
+    /// </summary>
+    private bool WaitLoop(WhileStmt w)
+    {
+        if (w.Body.Code.Count > 0 || w.Condition is not BinaryExpr { Op: TokenKind.EqEq or TokenKind.NotEq } c) return false;
+        var (now, clock) = c.Left is NameExpr ? (c.Left, c.Right) : (c.Right, c.Left);
+        if (IsVolatileByte(now)) (now, clock) = (clock, now);
+        if (now is not NameExpr { Symbol: { InMemory: true, IsVolatile: false }, Type.Size: 1 } || !IsVolatileByte(clock)) return false;
+        var top = NewLabel("while");
+        GenA(now);
+        Place(top);
+        Op(Cmp, Simple1(clock)!);
+        Branch(c.Op == TokenKind.EqEq ? Beq : Bne, top);
+        return true;
+
+        bool IsVolatileByte(Expr e) => e.Type.Size == 1 && Simple1(e) is VarOperand { Variable.IsVolatile: true };
     }
 
     /// <summary>
@@ -467,6 +488,12 @@ internal sealed partial class CodeGen
                 {
                     // The compare left the result in the carry.
                 }
+                else if (_ctx.Function.ReturnRegister == Register.Carry && value is NameExpr or IndexExpr or MemberExpr)
+                {
+                    // A bool in memory, 0 or 1 (spec 11): lda flag / cmp #1.
+                    GenA(value);
+                    Op(Cmp, Byte(1));
+                }
                 else
                 {
                     var isTrue = NewLabel("rtrue");
@@ -553,7 +580,7 @@ internal sealed partial class CodeGen
             return;
         }
         // The shorter forms, in order (spec 11).
-        if (StepHeldRegister(a) || StepMemory(a) || StepByteTwice(a) || StepHighByte(a) || StepElementInX(a) || ShiftInPlace(a)) return;
+        if (StepHeldRegister(a) || StepMemory(a) || StepByteTwice(a) || StepHighByte(a) || StepByHalfPage(a) || StepElementInX(a) || ShiftInPlace(a)) return;
 
         var target = a.Target;
         if (CompoundThroughPointer(a) || CompoundAtExpensiveIndex(a)) return;
@@ -695,6 +722,24 @@ internal sealed partial class CodeGen
             Op(a.Op == TokenKind.PlusEq ? Adc : Sbc, Byte(k));
             Op(Sta, Var(wv, 1));
         }
+        return true;
+    }
+
+    /// <summary>
+    /// w += 128 / w -= 128 on a 16-bit place at an address known at compile time (spec 11, V2 fixes 3): the add turns bit 7 of the low
+    /// byte over, and carries exactly when it was set, <c>lda w / eor #$80 / sta w / bmi + / inc w+1</c>. Not on a volatile one, whose
+    /// bytes are both read and written (spec 4). False when it does not apply.
+    /// </summary>
+    private bool StepByHalfPage(AssignStmt a)
+    {
+        if (!(a.Op is TokenKind.PlusEq or TokenKind.MinusEq && a.Value.ConstValue == 128 && a.Target.Type.Size == 2)
+            || Simple2(a.Target) is not (VarOperand { Variable.IsVolatile: false } lo, VarOperand hi)) return false;
+        bool plus = a.Op == TokenKind.PlusEq;
+        var done = NewLabel(plus ? "inc" : "dec");
+        Op(Lda, lo); Op(Eor, Byte(0x80)); Op(Sta, lo);
+        Branch(plus ? Bmi : Bpl, done);
+        Op(plus ? Inc : Dec, hi);
+        Place(done);
         return true;
     }
 

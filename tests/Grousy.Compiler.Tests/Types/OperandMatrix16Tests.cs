@@ -156,7 +156,7 @@ public class OperandMatrix16Tests
     /// <summary>A part of the error a case must give, or null when it must compile.</summary>
     private static string? ExpectedError(Form form, Place place, string context)
     {
-        if (context != "once" && (form.IsCall || place.Calls)) return $"calls a function, which can change {context[^1]}";
+        if (context != "once" && (form.IsCall || place.Calls)) return $"', which can change {context[^1]}";
         if (place.Writes && !form.Assignable) return "left side of an assignment";
         if (context == "using Y" && (form.Name == "pointer target" || place.Name == "pointer store")) return "needs the Y register";
         return null;

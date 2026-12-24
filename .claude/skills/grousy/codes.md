@@ -207,7 +207,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0190 | check | A loop variable can only use X or Y. Write 'using X' or 'using Y' |
 | E0191 | check | {} {} loop variable does not fit in {}. Remove 'using {}', or use bounds that fit in {} |
 | E0192 | check | {} is already used by an enclosing loop. Use the other index register, or leave out 'using' |
-| E0193 | check | The loop body calls a function, which can change {}. Remove 'using {}', or call only routines that keep {} |
+| E0193 | check | The loop body calls '{}', which can change {}. Remove 'using {}', or call only routines that keep {}: a function that leaves {} alone can say so with 'keeps {}' |
 | E0194 | check | A variable step must be a u8, but this is {}: a variable step cannot be negative. Use a constant negative step to count down |
 | E0195 | check | A variable step must be a u8, but this is {}. Convert with 'as u8' if it always fits |
 | E0196 | check | A variable step needs a u8 loop counter, but the bounds are {}. Use a constant step, or u8 bounds |

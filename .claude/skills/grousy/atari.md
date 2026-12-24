@@ -988,9 +988,9 @@ fn main() {
 ```console
 $ grousy --target atari game.grousy
 Wrote game.xex
-Code and data: $2000-$2114 (277 bytes)
+Code and data: $2000-$2110 (273 bytes)
 Variables after the program: 2048 bytes, up to $2FFF
-Aligned pm: $2800 (@ align(2048)), 1771 bytes of padding before it
+Aligned pm: $2800 (@ align(2048)), 1775 bytes of padding before it
 Zero page:
 $80  1  ship.x
 $81  1  ship.y

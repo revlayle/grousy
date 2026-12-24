@@ -14,7 +14,7 @@ public class ErrorTests
     [InlineData("fn f() -> u8 { if true { return 1 } }\nfn main() { }", 1, 4, "'f' can reach its end without returning a value. Add a 'return' at the end")]
     [InlineData("var w: u16\nvar b: u8\nfn main() { b = w }", 3, 17, "Expected u8, found u16. Convert with 'as u8'")]
     [InlineData("var s: i8\nvar u: u8\nvar r: u8\nfn main() { r = s + u }", 4, 19, "Cannot mix signed and unsigned (i8 and u8); convert one side with 'as'")]
-    [InlineData("fn g() { }\nfn main() { for i in 0..10 using X { g() } }", 2, 13, "The loop body calls a function, which can change X. Remove 'using X', or call only routines that keep X")]
+    [InlineData("fn g() { }\nfn main() { for i in 0..10 using X { g() } }", 2, 38, "The loop body calls 'g', which can change X. Remove 'using X', or call only routines that keep X: a function that leaves X alone can say so with 'keeps X'")]
     [InlineData("fn main() { for i in 0..10 { i = 3 } }", 1, 30, "Loop variable 'i' cannot be changed inside the loop. Use a 'while' loop to change the counter yourself")]
     [InlineData("var x: u8\nfn main() { if x { } }", 2, 16, "A condition must be bool, not u8. Compare it, e.g. 'x != 0'")]
     [InlineData("var a: [u8; 4]\nfn main() { a[4] = 1 }", 2, 15, "Index 4 is past the end of 'a' (length 4). Use an index below 4")]
