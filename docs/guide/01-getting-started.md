@@ -112,7 +112,7 @@ For `game.grousy` the compiler writes the program and label files above, and the
 
 `--labels <format>` writes the labels for a different emulator of the same machine. For example, `--labels fceux` writes FCEUX's files for a NES program ([15.10](15-platform-packages.md#1510-label-formats)).
 
-The compiler also prints a report. The report shows where code and variables went, the zero-page map, and the functions whose memory two roots can reach (main and an interrupt handler).
+The compiler also prints a report. The report shows where code and variables went, the zero-page map, the functions whose memory two roots can reach (main and an interrupt handler), and the loops whose branch back crosses a page ([11.10](11-fast.md#1110-what-not-to-rewrite)).
 
 The listing is the best way to learn what Grousy generates. From the C64 program in the repository's [`README.md`](../../README.md):
 

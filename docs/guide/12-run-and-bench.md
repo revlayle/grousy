@@ -47,11 +47,11 @@ fn main() {
 
 ```
 > grousy run --target c64 sum.grousy --dump total --dump table:4 --screen
-Main returned: 630 cycles (614 in main)
+Main returned: 613 cycles (597 in main)
 A=$02 X=$01 Y=$01 SP=$FF PC=$0817
 total $0002 u16 = 31 ($001F)
-table $08B2 [u8; 8] (4 bytes):
-  $08B2  03 01 04 01
+table $08AD [u8; 8] (4 bytes):
+  $08AD  03 01 04 01
 Screen ($0400, 40 x 25):
   |31                                      |
   |                                        |
@@ -154,23 +154,23 @@ For a run with interrupts, the first line counts them (`50 interrupts`). The cyc
 
 ```
 > grousy run --target c64 sum.grousy --profile
-Main returned: 630 cycles (614 in main)
+Main returned: 613 cycles (597 in main)
 A=$02 X=$01 Y=$01 SP=$FF PC=$0817
 Functions (cycles include the functions they call):
-  main                            1 calls        614 cycles
-  text.dec16                      1 calls        400 cycles
+  main                            1 calls        597 cycles
+  text.dec16                      1 calls        386 cycles
   add_all                         1 calls        183 cycles
 ; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
 ; file         line bytes  cycles     runs run cycles  addresses                source
-  sum.grousy      6     1       6        1          6  $0899                    fn add_all() {
-  sum.grousy      7     7      8+        1         57  $0886-$0887 $0894-$0898  for i in 0..len(table) {
-  sum.grousy      8    12     19+        8        120  $0888-$0893              total += table[i] as u16
+  sum.grousy      6     1       6        1          6  $0894                    fn add_all() {
+  sum.grousy      7     7      8+        1         57  $0881-$0882 $088F-$0893  for i in 0..len(table) {
+  sum.grousy      8    12     19+        8        120  $0883-$088E              total += table[i] as u16
   sum.grousy     13     3       6        1          6  $081A-$081C              add_all()
-  sum.grousy     14    19      25        1         25  $081D-$082F              text.dec16($0400 as ptr u8, total)
-  text.grousy    52     4       5        1          5  $0830-$0833              var n: u8 = 0
+  sum.grousy     14    16      22        1         22  $081D-$082C              text.dec16($0400 as ptr u8, total)
+  text.grousy    52     4       5        1          5  $082D-$0830              var n: u8 = 0
   ...
                   -    13      19        1         16  $080D-$0819              (startup)
-; total 630 cycles
+; total 613 cycles
 ```
 
 The function table is sorted by cycles. In the line table, `cycles` is the cycles of the line's instructions, each counted one time. This is the same number as in the listing. `run cycles` is what they took in this run: `total += ...` ran 8 times for 120 cycles. The line of a loop's header also holds the loop's own test and step. Thus its runs count how often the program entered the loop, and its cycles include every pass. The table also lists library lines, under their own file. Read it with the listing (`.lst`) to find which lines to work on.
@@ -192,7 +192,7 @@ fn main() {
 
 ```
 > grousy run --target c64 bad.grousy
-Main returned: 143 cycles (87 in main)
+Main returned: 135 cycles (79 in main)
 A=$01 X=$05 Y=$C3 SP=$FF PC=$081F
 Index check (the program has no check; the emulator found these):
   bad.grousy:6: Index 4 is outside 'marks', which has 4 elements
@@ -208,11 +208,11 @@ The exit code is 3. The emulator reports each location one time. When the locati
 ```
 > grousy bench --target c64 --decl "import mem" --decl "var buf: [u8; 200]" --code "for i in 0..200 { buf[i] = 0 }" --code "mem.fill(addr(buf), 0, 200)" --dump buf:4
 variant   program  main bytes   calls     cycles  per call    zp  other
-code 1         42          13       1       2807      2807     0    200
-code 2         88          21       1       3446      3446     0    200
+code 1         41          12       1       2409      2409     0    200
+code 2         85          18       1       2846      2846     0    200
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  code 1: buf $082B [u8; 200]
-  code 2: buf $0859 [u8; 200]
+  code 1: buf $082A [u8; 200]
+  code 2: buf $0856 [u8; 200]
 Results:
   code 1: buf:4 = 00 00 00 00
   code 2: buf:4 = 00 00 00 00
@@ -236,7 +236,7 @@ The output shows `--dump` for each variant, so that you can check that the varia
 ```
 > grousy bench --target c64 sum.grousy --fn add_all --dump total
 variant   program  add_all bytes   calls     cycles  per call    zp  other
-sum.grousy      185          20       1        183       183     2      8
+sum.grousy      180          20       1        183       183     2      8
 ...
 Results:
   sum.grousy: total = 31
@@ -261,8 +261,8 @@ To compare two versions of a function in a real program, make a copy of the prog
   "ok": true,
   "returned": true,
   "stop": "main returned",
-  "cycles": 630,
-  "mainCycles": 614,
+  "cycles": 613,
+  "mainCycles": 597,
   "interrupts": 0,
   "interruptCycles": 0,
   "registers": { "a": 2, "x": 1, "y": 1, "sp": 255, "pc": 2071 },

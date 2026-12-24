@@ -40,7 +40,7 @@ To multiply or divide by a constant, you do not need a call. Write shifts and ad
 - `dec8s` and `dec16s` write signed numbers.
 - `hex8` and `hex16` write hex digits.
 
-Digits are in the codes that the platform prints: screen codes on the C64 (the same as PETSCII for `0`-`9`), ATASCII on the Atari, and `apple2` codes on the Apple II. Decimal output uses repeated subtraction, not division.
+Digits are in the codes that the platform prints: screen codes on the C64 (the same as PETSCII for `0`-`9`), ATASCII on the Atari, and `apple2` codes on the Apple II. On the Atari, a program can ask for screen codes instead ([7.3](07-atari.md#73-display-lists)). Decimal output uses repeated subtraction, not division.
 
 ## 5.4 `wide`
 
@@ -83,9 +83,9 @@ Cycles with `jsr`/`rts` for a 3-byte counter, from best to worst over edge value
 | `bcd.inc` | 79 | 45-130 |
 | `bcd.dec` | 85 | 47-127 |
 | `bcd.double_add` | 106 | 147-153 |
-| `wide.dec24` | 4,293-4,390 | 5,606-5,728 |
-| `wide.dec32` | 6,558-6,725 | 8,757-8,960 |
-| `float.dec`, values below 65536 | up to 8,575 | up to 9,914 |
+| `wide.dec24` | 4,275-4,379 | 5,594-5,717 |
+| `wide.dec32` | 6,541-6,717 | 8,748-8,947 |
+| `float.dec`, values below 65536 | up to 8,574 | up to 9,914 |
 
 On the NES, it is even more important to keep a score in `bcd`. An add to a 3-byte counter takes about twice the C64's cycles, and a conversion takes thousands.
 

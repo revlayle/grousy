@@ -61,7 +61,16 @@ fn main() {
 
 The build keeps the compiler off the screen, with the main file's constant in its range: `"memory": { "reserved": [ "SCREEN..=SCREEN + 959" ] }` ([3.2](03-memory.md#32-a-builds-memory-map)).
 
-The list cannot cross a 1 KB boundary, and the screen cannot cross a 4 KB boundary. `display_list` gives a compile error when they do. The `DL_` and `MODE_` constants are for lists that you write by hand. In such a list, a `DL_JMP` shows as one blank line, and moves all the rows below it down by one line. The OS copies its shadow registers (`atari.color`, `atari.sdmctl`, `atari.chbas`, ...) to the chips in every frame. Thus most programs write the shadow registers, not the chips.
+The list cannot cross a 1 KB boundary, and the screen cannot cross a 4 KB boundary. `display_list` gives a compile error when they do. The `DL_` and `MODE_` constants are for lists that you write by hand. In such a list, a `DL_JMP` shows as one blank line, and moves all the rows below it down by one line. A list with several modes can be `data` made from a `struct` of its parts. The skill's Atari page, [`atari.md`](../../.claude/skills/grousy/atari.md), has an example. The OS copies its shadow registers (`atari.color`, `atari.sdmctl`, `atari.chbas`, ...) to the chips in every frame. Thus most programs write the shadow registers, not the chips.
+
+**Numbers on your own screen.** Screen memory holds screen codes (`atari_screen"..."`), but the library writes numbers in ATASCII. A program that writes numbers directly to its screen asks for screen codes in its main file:
+
+```
+import text_digits(SCREEN_CODES = true)
+import text
+```
+
+Then `text`, `wide`, `bcd` and `float` write screen codes in the full program. `atari.print` needs ATASCII, so it does not show these numbers correctly.
 
 ## 7.4 Interrupts
 
@@ -70,7 +79,34 @@ The OS takes every interrupt and calls the program's handlers through vectors. A
 - `atari.set_dli(addr(dli))` installs a display-list interrupt and turns DLIs on. The DLI runs at the end of each row whose display-list byte has `DL_DLI` set.
 - `atari.set_vbi(addr(frame))` installs a handler that runs one time in each frame, after the OS's frame work (shadow registers, clock, controllers). A stub undoes the OS's register pushes, so the handler is a plain `interrupt fn` (about 20 cycles a frame).
 - `atari.set_vbi_immediate(addr(frame))` runs first in the vertical blank. The OS's frame work then does not run.
+- `atari.set_vbi_fast(addr(frame))` and `atari.set_vbi_immediate_fast(addr(frame))` install a handler with no stub (see below).
 - `atari.wait_frame()` waits for the next frame.
+
+**A vertical blank handler with no stub.** The OS saves A, X and Y before it calls a VBI handler. Thus the two `_fast` functions take a plain `fn`, not an `interrupt fn`. The handler itself tells how it ends:
+
+```grousy
+import atari
+
+var frames: u16
+
+fn blank() {                            // a plain fn, not an interrupt fn
+    frames += 1
+    atari.color[4] = frames.lo
+    atari.vbi_next()                    // continue with the OS's frame work
+}
+
+fn main() {
+    atari.set_vbi_immediate_fast(addr(blank))
+    while true { }
+}
+```
+
+- `atari.vbi_end()` ends the vertical blank.
+- `atari.vbi_next()` continues with the OS's frame work. Use it only in a handler that `set_vbi_immediate_fast` installed. Such a handler runs first, and the clock, the shadow registers and the controllers continue to work.
+- Make these two calls only from the handler itself, not from a function that the handler calls ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
+- A plain `fn` has no `cld`. If main can be in decimal mode, start a handler that adds or subtracts with `asm { cld }`.
+
+`examples/atari/vbi.grousy` counts frames in such a handler, and shows its count next to the OS's clock.
 
 `examples/atari/dli.grousy` gives each row of text its own background color. A DLI sets the color of the next row, and a VBI starts the colors again in each frame.
 
@@ -120,7 +156,7 @@ When the program opens a file for writing, the run stops. `--screen` shows the t
 
 ## 7.7 Examples
 
-In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `files.grousy` with `greet.grousy` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
+In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `vbi.grousy` (a vertical blank handler with no stub), `files.grousy` with `greet.grousy` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
 
 Not built yet: the 130XE's extra memory banks, and cartridge images.
 
@@ -193,7 +229,7 @@ A character mode (`MODE_TEXT`, mode 4) gets its 40 character codes on the first 
 
 **Scrolling.** A coarse scroll changes the screen addresses in the display list (a `DL_LMS` on every row). It never copies the screen, and costs 2 bytes a row. A fine scroll sets `atari.antic.hscrol` (0-15 color clocks) or `vscrol` (lines) on rows marked `DL_HSCROLL` / `DL_VSCROLL`. A row with horizontal scrolling gets the bytes of the next wider playfield. Thus its screen rows must be wider, and its DMA increases.
 
-**The vertical blank.** `set_vbi` runs after the OS's frame work: shadow registers, the clock, controllers and attract mode. This work takes about 900 cycles a frame on PAL and 730 on NTSC with AltirraOS. The OS skips it while time-critical I/O runs. A game that needs those cycles uses `set_vbi_immediate`. It copies only the shadow registers that it uses. It reads the joystick from `atari.pia.porta` (player 0 in bits 0-3) and `atari.gtia_in.trig[0]`. Keys still get to `ch`, because an IRQ sets it. But the OS's frame work also counts down the key debounce. Without it, the OS ignores a second press of the same key until the player presses a different key, and keys do not repeat. Set `atari.atract = 0` one time each frame to stop the colors from cycling under the OS's VBI.
+**The vertical blank.** `set_vbi` runs after the OS's frame work: shadow registers, the clock, controllers and attract mode. This work takes about 900 cycles a frame on PAL and 730 on NTSC with AltirraOS. The OS skips it while time-critical I/O runs. A game that needs those cycles uses `set_vbi_immediate`, or `set_vbi_immediate_fast` with `vbi_end()`. It copies only the shadow registers that it uses. It reads the joystick from `atari.pia.porta` (player 0 in bits 0-3) and `atari.gtia_in.trig[0]`. Keys still get to `ch`, because an IRQ sets it. But the OS's frame work also counts down the key debounce. Without it, the OS ignores a second press of the same key until the player presses a different key, and keys do not repeat. Set `atari.atract = 0` one time each frame to stop the colors from cycling under the OS's VBI.
 
 **PAL and NTSC.** On a PAL machine, `atari.gtia_in.pal & $0E == 0`. The colors are a little different on the two systems (PAL's reds are nearer to magenta). A game timed in frames runs 20% faster on NTSC unless it skips a tick every sixth frame (7.4).
 

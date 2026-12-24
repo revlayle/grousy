@@ -222,7 +222,7 @@ data lines: [Line; _] = [
 ]
 ```
 
-**Pointers.** `addr(x)` gives a pointer to a variable, array or field. `p[i]` reads through the pointer with `(zp),Y`. There is no `*p`. Write `p[0]`. Pointer arithmetic is in bytes: `p + sizeof(Enemy)` moves one record. `as` converts any pointer to any other pointer type, at no cost. A pointer becomes a `u16` automatically where a `u16` is expected: `var a: u16 = addr(map)`, an argument, a `[u16; n]` table. This does not occur inside an operator, so write `p as u16 == w`. A `u16` variable needs `as` to become a pointer (`w as ptr u8`). A number or constant does not. The compiler automatically puts pointers that the program dereferences in zero page.
+**Pointers.** `addr(x)` gives a pointer to a variable, array or field. `p[i]` reads through the pointer with `(zp),Y`. There is no `*p`. Write `p[0]`. Pointer arithmetic is in bytes: `p + sizeof(Enemy)` moves one record. `as` converts any pointer to any other pointer type, at no cost. A constant pointer plus a constant is also a constant: `const COLORS: ptr u8 = SCREEN + 800`. For an address inside an array, write `addr(a) + 2`, not `addr(a[2])`. A pointer becomes a `u16` automatically where a `u16` is expected: `var a: u16 = addr(map)`, an argument, a `[u16; n]` table. This does not occur inside an operator, so write `p as u16 == w`. A `u16` variable needs `as` to become a pointer (`w as ptr u8`). A number or constant does not. The compiler automatically puts pointers that the program dereferences in zero page.
 
 ## 2.6 Control flow
 
@@ -271,7 +271,7 @@ inline fn acknowledge() { c64.vic.irq_status = 1 }
 
 - Parameters without `using` are fixed memory in the function. The caller stores the arguments directly into them, then calls. `using A`, `X` or `Y` passes a parameter in a register. A pair, `AX`, `AY` or `XY`, passes 16 bits.
 - Results come back in A (8 bits), A and X (16 bits) or the carry (`bool`). You can write other placements: `-> u8 using Y`, `-> u16 using XY`, `-> bool using zero` or `negative`. `-> bool using overflow` (the V flag) is only for `asm fn`s and routines at a fixed address. The reason is that no instruction sets V by itself.
-- `inline fn` copies the body into each caller.
+- `inline fn` copies the body into each caller. The compiler never does this by itself, so write `inline` where you want it. Good candidates are a very small function, and a function with one caller ([11.5](11-fast.md#115-small-functions-in-a-hot-loop-inline-fn)).
 - Recursion is a compile error. For a recursive algorithm, use an array as an explicit stack.
 
 **Routines that already exist**, such as ROM calls, have a declaration without a body, at their address. A call is a direct `jsr`:

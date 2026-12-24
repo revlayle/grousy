@@ -54,7 +54,19 @@ A `running` flag costs a store where the program sets it, and a load and test on
 
 ## 11.5 Small functions in a hot loop: `inline fn`
 
-A call costs `jsr` / `rts` (12 cycles) and a store for each argument. An `inline fn` puts the body in the caller, where the arguments are frequently already in registers. A `bool` result becomes the caller's branch. To make three small functions inline saves 36% in the `calls` benchmark (`calls.inline`). It also saves bytes, because the program calls each function only one time. Each call site gets its own copy. Thus a large function called from many places makes the program bigger.
+A call costs `jsr` / `rts` (12 cycles) and a store for each argument. An `inline fn` puts the body in the caller, where the arguments are frequently already in registers. A `bool` result becomes the caller's branch. To make three small functions inline saves 35% in the `calls` benchmark (`calls.inline`). It also saves bytes, because the program calls each function only one time. Each call site gets its own copy. Thus a large function called from many places makes the program bigger. The compiler never makes a function inline by itself.
+
+An `inline fn` can also take addresses at no cost. When the argument is `addr(x)` or a constant address, the copy uses the variable directly, and there is no pointer in zero page. The body must not assign the pointer parameter:
+
+```
+inline fn copy(dst: ptr u8, src: ptr u8, count: u8) {
+    for i in 0..count { dst[i] = src[i] }          // lda src,x / sta dst,x
+}
+
+copy(addr(shown), addr(score), 200)
+```
+
+For 200 bytes, this copy is 11% faster than `mem.copy` and 2 bytes shorter than the call. It works for up to 255 bytes. With an address known only at runtime, the pointer stays. An index past the end of the variable follows the rule for arrays ([10.2](10-behavior.md#102-indexes-are-not-checked)).
 
 ## 11.6 `using` on a parameter, only where the body needs that register
 
@@ -80,7 +92,7 @@ For `row * 40` over 25 rows, this is 52% faster than to widen first (`(w << 5) +
 
 ## 11.8 `match` or `indexed match`
 
-A plain `match` tests its values in source order, so put the most frequent value first. `indexed match` costs the same for every value: it subtracts the lowest value, then does the table jump, in about 25 cycles. With values spread evenly, a plain `match` is faster up to about 8 values. With 4 values it is 29% faster than `indexed match`, and with 8 values it is 11% faster. With 16 dense values, `indexed match` is 21% faster and smaller. In the `interp` benchmark (10 opcodes), `indexed match` is 2% faster.
+A plain `match` tests its values in source order, so put the most frequent value first. `indexed match` costs the same for every value: it subtracts the lowest value, then does the table jump, in about 25 cycles. With values spread evenly, a plain `match` is faster up to about 8 values. With 4 values it is 33% faster than `indexed match`, and with 8 values it is 15% faster. With 16 dense values, `indexed match` is 19% faster and smaller. In the `interp` benchmark (10 opcodes), `indexed match` is 2% faster.
 
 `indexed match` does not check its value ([10.14](10-behavior.md#1014-indexed-match-does-not-check-its-value)). List every value that can occur, or mask the value into the span (`indexed match op & 15` with patterns 0 to 15). `_` catches only the values inside the span that no pattern lists.
 
@@ -90,10 +102,10 @@ The compiler never unrolls a loop by itself. Sometimes a loop must finish within
 
 | Version | Bytes | Cycles |
 |---|--:|--:|
-| `_cycle_plain`: loops over rows and columns, through a pointer (kept for comparison. Main does not call it, thus the `_`) | 64 | 29,534 |
+| `_cycle_plain`: loops over rows and columns, through a pointer (kept for comparison. Main does not call it, thus the `_`) | 62 | 29,490 |
 | `cycle_unrolled`: a generator, with one `lda` / `sta` pair for each row in one column loop | 422 | 8,697 |
 
-A PAL frame leaves about 19,000 cycles to the CPU. Thus only the unrolled version moves the colors in every frame, for 358 more bytes. Unroll only what must be fast, because the bytes increase with every row. A branch can go back at most 128 bytes. Thus the example emits a column loop for each group of up to 20 rows.
+A PAL frame leaves about 19,000 cycles to the CPU. Thus only the unrolled version moves the colors in every frame, for 360 more bytes. Unroll only what must be fast, because the bytes increase with every row. A branch can go back at most 128 bytes. Thus the example emits a column loop for each group of up to 20 rows.
 
 ## 11.10 What not to rewrite
 
@@ -103,12 +115,25 @@ The optimizer already does these things, so write the plain form:
 - `a[i + 1]` in a `for` loop is `lda a+1,x`, with no add, when the loop bounds prove that the sum does not wrap.
 - Loop counters, and globals that one function uses in its loop, stay in free registers across the loop.
 - The most-used variables go in zero page. When there is space, the compiler puts arrays where their indexed range does not cross a page.
+- `for i in 0..200 { a[i] = v }` loads `v` one time, before the loop. The loop must do no other work in A.
+- `a[2] += 1` and `w.hi -= 1` are one `inc` or `dec`, as for a variable.
+- `SCREEN + 40` and `addr(x) + 40` are constants. The program does not add.
+- `if v == 5 { } else if v != 0 { }` loads `v` one time. `if n >= 10 { n -= 10 }` has no `sec`, because the compare already set the carry.
 - `return a > b` from a `-> bool` function is `lda a / clc / sbc b / rts`.
-- A call as the last statement of a function is a `jmp`, not `jsr` / `rts`. It saves 1 byte and 9 cycles.
+- A call as the last statement of a function is a `jmp`, not `jsr` / `rts`. It saves 1 byte and 9 cycles. When the called function is directly after the caller, there is no `jmp`.
 - `t[i]`, then `t[i + 1]`, uses `inx` or `iny` between the two accesses.
-- `x = x << 1 | y >> 7` moves a bit from `y` into `x` through the carry: `lda y / asl a / rol x`. Write it as one expression with `|`.
+- `x = x << 1 | y >> 7` moves a bit from `y` into `x` through the carry: `lda y / asl a / rol x`. Write it as one expression with `|`. A `u16` can take its bits from a `u8` in the same way: `w = w << 1 | b >> 7`.
 - `d = ((a ^ b) & c) ^ b` with `u16`s works on one byte at a time in A, with no temporary.
-- `lo += n`, then `if lo < n { hi += 1 }`, tests the carry of the add. When `hi += m` comes next, the three statements are one 32-bit add with no branch.
+- `lo += n`, then `if lo < n { hi += 1 }`, tests the carry of the add. When `hi += m` comes next, the three statements are one 32-bit add with no branch. The numbers can also be array elements or struct fields (`lo += K[i]`).
+
+One cost can change when you change other code. A loop whose branch back crosses a page takes one more cycle on each pass. The compiler's report names these loops:
+
+```
+Loops whose branch back crosses a page (a cycle more on each pass):
+  main, line 214: $08FE to $08F3
+```
+
+Look at this list when a change makes a different function slower. The time of the loop can change again when the code before it changes.
 
 The `bubble.direct` form of the `bubble` benchmark (compare the elements, no locals) is not faster than the plain form. The `bubble.minus` form (`i - 1` instead of `i + 1`) is also not faster.
 
@@ -165,12 +190,11 @@ The counts include the function's `rts`, with tables that do not cross a page. W
 inline fn put(b: u8 using X) { d[0] = (d[0] | opaque[b]) ^ flip[b] }
 ```
 
-The loop's counter then moves to memory, which costs cycles on every pass. Thus the helper can make the loop faster or slower. Each of these loops makes 14 passes:
+The loop's counter then moves to memory, which costs cycles on every pass. Thus the helper can make the loop faster or slower. Each of these loops makes 14 passes. Their source is in section 12 of the skill's [`costs.md`](../../.claude/skills/grousy/costs.md):
 
 | Loop | Without the helper | With it |
 |---|---|---|
-| One byte for each pass, index directly from an array (`image[i]`) | 678 cycles | 793 |
-| One byte for each pass, a different loop | 769 | 744 |
-| Three bytes for each pass (`draw_lines` in `examples/smashy-smashy/src/apple2/sprites.grousy`) | 2,565 | 2,326 |
+| One byte for each pass, index directly from an array (`image[i]`) | 677 cycles | 793 |
+| Three bytes for each pass, with the image read through a pointer | 1,775 | 1,664 |
 
-In the first loop, the helper is slower. Without it, the program loads the index directly into Y and never stores it. Thus the helper has little to save, and the counter in memory still costs cycles. In the other two loops, the helper saves about 2 and 17 cycles for each pass. More work in each pass does not always make the helper faster. Thus compare the two versions of your loop with `grousy bench`.
+In the first loop, the helper is slower. Without it, the program loads the index directly into Y and never stores it. Thus the helper has little to save, and the counter in memory still costs cycles. In the second loop, the helper saves about 8 cycles for each pass. Thus compare the two versions of your loop with `grousy bench`.

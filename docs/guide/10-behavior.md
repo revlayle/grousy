@@ -56,6 +56,8 @@ Index check (the program has no check; the emulator found these):
 
 It does not check pointer accesses and `asm` blocks.
 
+- **In an `inline fn`, a pointer to a known variable follows the rule for arrays.** When the argument is `addr(x)`, the copy uses `x` directly, with no pointer ([11.5](11-fast.md#115-small-functions-in-a-hot-loop-inline-fn)). Thus the optimizer assumes that `p[i]` stays inside `x`. If a helper goes past the end of its variable on purpose, do not make it `inline`.
+
 ## 10.3 Flags after an `asm` block
 
 A function with an empty body that returns `bool using carry` (or `zero`, `negative`, `overflow`) reads the flag that the code before it left. The `cpu` module has one such function for each flag. This is defined only directly after an `asm` block. After compiled Grousy code, the flags are unspecified, because the compiler can change the order of the instructions that you expect, or remove them.
@@ -97,9 +99,9 @@ fn main() {
 ## 10.6 Promises the compiler trusts
 
 - **`keeps` on a routine at a fixed address** (`fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y`) tells which registers the routine does not change. The compiler cannot see the routine's code. Thus it trusts the promise, and keeps values in those registers across the call. Get the registers from the routine's documentation, because a wrong `keeps` breaks the caller. The same applies to `keeps` on an `asm fn`. On a `fn` or `inline fn`, the compiler checks `keeps` against the body, so it is not a promise there ([2.7](02-language.md#27-functions)).
-- **`-> never` on a routine at a fixed address or an `asm fn`** tells that the routine does not return. The compiler does not check it. A call is a `jmp`, which does not change the stack. Some routines pull values that the start of an interrupt pushed, such as `c64.kernal_irq_end()`. Call such a routine only from the handler itself. In a function that the handler calls, a return address is still on the stack, and the routine pulls the wrong bytes. A routine that sets the stack itself, such as `c64.warm_start()`, has no such limit. The `///` comment of each library routine tells where you can call it.
+- **`-> never` on a routine at a fixed address or an `asm fn`** tells that the routine does not return. The compiler does not check it. A call is a `jmp`, which does not change the stack. Some routines pull values that the start of an interrupt pushed, such as `c64.kernal_irq_end()` and `atari.vbi_end()`. Call such a routine only from the handler itself. In a function that the handler calls, a return address is still on the stack, and the routine pulls the wrong bytes. A routine that sets the stack itself, such as `c64.warm_start()`, has no such limit. The `///` comment of each library routine tells where you can call it.
 - **A function that the program gets to only through `addr()`** has no known root. The compiler cannot see when it runs. Its frame shares memory with no other frame, and the globals that it shares with other code are volatile. You must make sure that main and a handler do not both call it (10.8).
-- **An address passed as a handler is a plain `u16`.** `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. The exception is `c64.set_kernal_irq_fast`, whose handler is a plain `fn` that ends with a `-> never` call ([6.4](06-c64.md#64-interrupts)). (On the NES, the compiler checks vectors: [9.3](09-nes.md#93-interrupt-vectors).)
+- **An address passed as a handler is a plain `u16`.** `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. The exceptions are `c64.set_kernal_irq_fast` ([6.4](06-c64.md#64-interrupts)), and `atari.set_vbi_fast` and `atari.set_vbi_immediate_fast` ([7.4](07-atari.md#74-interrupts)). Their handler is a plain `fn` that ends with a `-> never` call. (On the NES, the compiler checks vectors: [9.3](09-nes.md#93-interrupt-vectors).)
 
 ## 10.7 Decimal mode in handlers
 
