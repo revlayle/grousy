@@ -716,8 +716,7 @@ public class StructTests
     [InlineData(E + "var es: [Enemy; 4]\nvar q: ptr u8\nfn main() { q = addr(es[1].name) }", 5, 27, "'es.name' is in an array of structs, which is stored as one table per field, so the record has no address. addr() works on fields of struct variables. Declare the array 'linear' to keep each record in one piece")]
     [InlineData(E + "var es: [Enemy; 4]\nvar q: ptr Point\nfn main() { q = addr(es[1].pos) }", 5, 27, "'es.pos' is in an array of structs, which is stored as one table per field, so the record has no address. addr() works on fields of struct variables. Declare the array 'linear' to keep each record in one piece")]
     [InlineData(E + "var a: Enemy\nvar q: ptr u8\nfn main() { q = addr(a.nope) }", 5, 23, "Struct 'Enemy' has no field 'nope'. Use one of its fields: pos, hp, name, next")]
-    [InlineData("var w: u16\nvar q: ptr u8\nfn main() { q = addr(w.lo) }", 3, 17, "addr() takes the name of a variable, array or data, or a field of a struct variable. Write addr(name)")]
-    [InlineData(E + "var a: Enemy\nvar q: ptr u8\nfn main() { q = addr(a.name[1]) }", 5, 17, "addr() takes the name of a variable, array or data, or a field of a struct variable. Write addr(name)")]
+    [InlineData("var w: u16\nvar q: ptr u8\nfn main() { q = addr(w.lo) }", 3, 17, "addr() takes the name of a variable, array or data, a field of a struct variable, or an element with a constant index. Write addr(name)")]
     [InlineData(E + "var a: Enemy\nvar q: ptr u8\nfn main() { q = addr(a.pos) }", 5, 17, "Expected ptr u8, found ptr Point. Convert with 'as ptr u8'")]
     public void Addr_of_a_field_reports_errors(string source, int line, int column, string expected)
     {

@@ -480,7 +480,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0467 | check | len() needs an array. Use sizeof() for the size of a type |
 | E0468 | check | len() needs an array. Use sizeof() for the size of a type |
 | E0469 | check | include_bytes() can only be the value of data or a global array. Declare data with it: data name = include_bytes("file.bin") |
-| E0470 | check | addr() takes the name of a variable, array or data, or a field of a struct variable. Write addr(name) |
+| E0470 | check | addr() takes the name of a variable, array or data, a field of a struct variable, or an element with a constant index. Write addr(name) |
 | E0471 | check | addr({}) is known only when the program is placed, so it cannot be part of a constant. Use it in a var, data or code |
 | E0472 | check | '{}' is a constant, which has no address. Use data for a value in memory |
 | E0473 | check | '{}' lives in a register and has no address. Remove 'using' to keep it in memory |
@@ -969,6 +969,10 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0971 | syntax | Expected a register to save (A, X or Y) or 'none', found {}. Write e.g. 'saves A, X', or 'saves none' |
 | E0972 | syntax | 'none' stands alone after 'saves': the handler saves no register. Remove 'none', or the registers |
 | E0973 | check | '{}' is called by '{}', and the handler that is installed saves the registers. Remove 'saves' |
+| E0974 | check | This element is reached through a pointer, so it has no fixed address. Write {} + {} |
+| E0975 | check | '{}' is stored as one table per field, so its records have no address. Declare it 'linear var' to store whole records |
+| E0976 | check | '{}' is stored as a table of low bytes and a table of high bytes, so the two bytes of an element have no one address. Declare the array 'linear' to keep them together |
+| E0977 | check | This index is known only at run time, so the element's address is not known when the program is built. Write addr({}) + {} |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
