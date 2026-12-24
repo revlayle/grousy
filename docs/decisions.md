@@ -2270,3 +2270,14 @@ Spec 6.1, 6.2 and 11 (new rows); roadmap "V2 fixes 3", after "Release 0.4.5" and
 Spec 4 and 5; guide 10.12. The developer's, taking the spec session's recommendation.
 
 - **A read through a pointer that is not constant has no promised order relative to the other reads in the same expression.** As built, in `(p[1] as u8) + (q[i] as u8)` the right side is read first. It is wider than the question said: with a declared volatile `b`, `b + (p[i] as u8)` reads `p[i]` first too (checked in the listing). Each value is still read once, low byte first. Reason: most pointers point at ordinary memory, where the order cannot be seen, and keeping it costs a temporary, about 4 bytes and 6 cycles in zero page for that sum. A program that needs the order writes two statements, or uses constant pointers and declared `volatile` variables. Rejected: keeping the order, which every such expression would pay for.
+
+## 2026-12-24: The C64 game kit
+
+Roadmap "C64 game kit 1" to "3" and "C64 Ultimate"; no spec change yet. The developer's, who wants to write games in Grousy by hand and owns a Commodore 64 Ultimate.
+
+- **Library modules and tools for games, driven by two games the developer writes:** a vertical shooter in a generated cavern, then a turn-based roguelike of many screens. Reason: what the games would write by hand is what the kit should have, and a person using the language shows where it is awkward. Each milestone starts with a spec session that settles its interfaces.
+- **Kit 1 comes before V2's Apple II batch.** Reason: the developer wants to start using the language now.
+- **The cavern's rows are generated as the screen scrolls, not kept as a map** (the developer's). Reason: a map 41 columns wide takes about 16 KB for 400 rows. The trade-off: `scroll` reads a map in RAM, so kit 1 needs another scroller, and each row must come from the seed and its number alone, never from the row before, to be the same in both directions. What the player destroys is kept apart, about one bit for each target.
+- **Parts that do not touch C64 hardware go in `lib/`** (random numbers by position, collision, line of sight), since the developer expects to adapt the kit to other platforms later.
+- **The REU and the Ultimate's turbo speeds are optional extras,** and a program must be able to run without them. The `reu` module no longer waits for EasyFlash; loading overlays from an REU still does.
+- **Music and larger tiles wait** until a game needs them.

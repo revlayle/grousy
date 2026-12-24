@@ -59,6 +59,19 @@ Decision 2026-12-24, "V2's third gaps". A coding milestone like "V2 fixes 2" (`r
 
 Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one that follows its timing is looked at, not just rewritten. After the merge the spec session updates the guide (5, 6, 11 and its figures), and V2's Atari programs are measured again in their own repository.
 
+### C64 game kit 1: a cavern that generates itself (after V2 fixes 3, before V2's Apple II batch)
+
+Decision 2026-12-24, "The C64 game kit". Library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. In this order, and split if it is more than three coding sessions:
+
+- **A vertical scroller fed by generated rows.** `scroll` reads a map in RAM and moves at most 1 pixel a frame. The new one keeps no map: it says which row it needs next, at the top or at the bottom, and the program fills a row buffer, over several frames if it likes. To settle: a module of its own or an option of `scroll`; speeds above 1 pixel a frame; the cost of turning around; colour RAM; how it shares the raster handler with `sprites`.
+- **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
+- **`joystick`:** both ports; held, just pressed and just released; the keyboard's clash with port 1.
+- **`sfx`:** sound effects as `data` tables, with priorities, played from the frame interrupt. It leaves room for a music player to share the SID's voices later.
+- **Art import:** sprites and character sets from the files of common editors (SpritePad and CharPad first; the session checks their formats and licenses). To settle: reading files at compile time (spec 4.1's "possible later extension"), a tool that converts them, or `include_bytes` of the editors' raw exports with a guide page.
+- **A starter project:** a small C64 game that builds and runs, to copy and change. To settle: a command (such as `grousy new`) or a folder in `examples/`.
+
+Done when: an example scrolls generated rows down and back up with multiplexed sprites over them, flown by the joystick and with sound effects, without visible glitches in VICE; a test shows each row the same in both directions; each module's cost is in the spec and the skill. After the merge the spec session writes the guide's part (chapter 6).
+
 ### V2: Programs from the wild (after the guide proofreading, before Cartridges 1)
 
 Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs written for it; V2 checks it against assembly that people wrote for their own reasons. Small assembly programs found "in the wild", with their source, are written again in Grousy, and each Grousy version must give the original's result. V1's rules for others' code hold (the license check, the developer's approval, a port in natural Grousy written from the `grousy` skill in a session that does not change the compiler, a known result, a `gaps.md`), with these additions:
@@ -71,11 +84,41 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 - **The original is measured as it is:** its published binary, or one built with its own assembler, runs in the test suite's emulator for its known result, bytes and cycles. The repository keeps the binary (where its license allows) and the numbers, not the assembler; the `README` names the assembler and version used.
 - **"Matches" means the same known result:** memory or the text screen after a set number of frames or cycles, the same for the original and the Grousy version, checked by the suite, and a screenshot on the platform's emulator with `GROUSY_REAL=1`. Bytes and cycles are recorded beside the original's in the `README`; they are not pass or fail.
 - **Differences are sorted:** where Grousy is more than 5% larger or slower than the original (V1's threshold, question 181), the difference is classified as in M17 (optimizer, how the Grousy is written, language, assembly only) in the program's `gaps.md`, and a spec session sorts the gaps as for V1.
-- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). Release 0.4.5 and "V2 fixes 3" come before the Apple II batch.
+- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). Release 0.4.5, "V2 fixes 3" and "C64 game kit 1" come before the Apple II batch.
 
 Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published later goes in `validation/<platform>/<program>/`, as V1.
 
 Done when (privately): every program on the list has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed. Then the developer decides what is published; if numbers are, the README's and the guide's figure against assembly comes from these programs, or names both sets (the spec session updates the text).
+
+### C64 game kit 2: moving things (after kit 1, when the cavern game needs it)
+
+Decision 2026-12-24, "The C64 game kit". Starts with a spec session, from what the developer's game wrote by hand.
+
+- **`actors`:** position with a fraction, speed, animation frames and box collision, feeding `sprites`. The collision and movement parts are portable where they can be.
+- **What is at a pixel:** the character under a point, for walls and targets, and changing it on the screen, with either scroller.
+- **A status panel** that stays still above or below the scrolling field.
+
+Done when: the cavern example has enemies, targets that stay destroyed on the way back, and a panel, in VICE without visible glitches.
+
+### C64 game kit 3: a roguelike (after kit 2, when the developer starts that game)
+
+Decision 2026-12-24, "The C64 game kit". For a single-player, turn-based RPG of many screens. Starts with a spec session.
+
+- **Rooms:** each generated from the world's seed and its number (kit 1's random numbers), with only the changes stored; moving from room to room.
+- **Text:** a message log and menus.
+- **Line of sight** over a grid of cells. Portable, in `lib/`. See also "Grids, `g[y][x]`" (Not scheduled), which this game may be the reason to build.
+- **Saved games** through `io`.
+
+Done when: an example with several rooms can be left, saved, loaded and entered again with its changes kept.
+
+### C64 Ultimate: the REU and turbo speeds (after C64 game kit 1)
+
+Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultimate. Optional extras: a program that uses them must still be able to run on an ordinary C64. Starts with a spec session that checks the facts below against the machine's documentation and the machine.
+
+- **`reu`:** block copies between RAM and a RAM Expansion Unit by DMA (`reu.fetch`, `reu.stash`), finding whether there is one and its size. Tested in VICE. Loading overlays from it (8.5) stays with EasyFlash (Not scheduled).
+- **Turbo:** finds whether a program may set the speed, sets it, and goes back to 1 MHz for cycle-counted code (`c64.stable()`, the KERNAL's serial routines). From the Ultimate's documentation: `$D031` holds a speed index (bits 0-3) and turns badlines off (bit 7), only when the machine's Turbo Mode setting allows it, and reads `$FF` otherwise; the top speed is 64 MHz on the Ultimate 64 Elite-II and 48 MHz on the Ultimate 64. To check: the index table, which differs between two sources; what the C64 Ultimate's firmware does; the multiplexer's timing at speed.
+
+Done when: an example uses each when it is there and runs without it, `reu` in VICE, and both on the developer's C64 Ultimate (the developer's check, since no emulator we use is known to have the turbo registers).
 
 ### Cartridges 1: standard C64 and Atari cartridges (after V2)
 
@@ -199,7 +242,8 @@ Each has a reason to wait; the spec session schedules one when that reason chang
 - **A small ProDOS file loader in the `apple2` module** (decision 2026-11-30, question 197): it takes the path, the 1 KB file buffer, the address and the size, so a program can use memory that is free only during the load, as smashy smashy's `title.load()` does. `io` keeps its own buffer. Scheduled when a second program needs it.
 - **Raw NES binaries** (decision 2026-11-30): a NES main file with `export` and no `main` builds a binary with no iNES header. It is included when another ROM is built (such as a sound driver for a program not written in Grousy), not loaded at run time, or is a step towards a music file such as NSF. Until it is built, such a program is an error (MMC1 follow-up); Grousy programs share code by importing modules. A future feature the developer wants. A spec session settles it first: the output format (raw bytes, NSF or both), where the code goes and whether it can be in a bank, which RAM and zero page it may use next to the host's, how initial values are copied from ROM, and what the board, the startup code and the vectors mean for it. Replacing the error breaks no program that builds. The Famicom Disk System loads files from disk, so it would be a target of its own, not part of this; it is not planned.
 - **Atari RAM banks** (decision 2026-11-13): a spec session settles them, reusing the NES session's bank syntax: the 130XE's four 16 KB banks at `$4000–$7FFF`, selected through PORTB, with separate CPU and ANTIC access (bits 4 and 5), and perhaps the larger third-party expansions that extend the scheme. Cartridges were settled on their own (decision 2026-12-13, Cartridges 1 and 2).
-- **An `reu` library module** (decision 2026-11-13): block copies between C64 RAM and a RAM Expansion Unit by DMA (`reu.fetch`, `reu.stash`), and the REU as a place overlays are loaded from (8.5). Not bank switching: the 6502 cannot run code or read data in the REU directly. GeoRAM (a 256-byte window at `$DE00`) is considered with it. Scheduled with or after EasyFlash.
+- **Overlays loaded from an REU, and GeoRAM** (decisions 2026-11-13, 2026-12-24): the REU as a place overlays are loaded from (8.5), and GeoRAM (a 256-byte window at `$DE00`). Not bank switching: the 6502 cannot run code or read data in the REU directly. Scheduled with or after EasyFlash. The `reu` module itself is in "C64 Ultimate" above.
+- **More for the C64 game kit** (decision 2026-12-24): `music`, a player for tunes exported from a tracker such as GoatTracker, sharing the SID's voices with `sfx`; `tiles`, maps built from blocks of 2 x 2 characters or larger; and the kit's modules for the other platforms, each with its own hardware part. When a game needs them.
 
 After the compiler is complete (far off, not planned):
 
