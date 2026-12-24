@@ -44,34 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### V2 fixes 2: wider shapes and the Atari's vertical blank (next, before Release 0.4.5)
-
-Decision 2026-12-23, "V2's second gaps". A coding milestone like "V2 fixes 1", with its rules: each fix measured over the benchmarks before and after, with the totals in its commit message, and nothing from V2's private programs in tests, commits or `docs/status.md`. In this order:
-
-Library and docs:
-
-- **`atari.set_vbi_fast`, `set_vbi_immediate_fast`, `vbi_end`, `vbi_next`** (spec 10.1, 12.2), and an example beside `examples/atari/dli.grousy` with no `asm`: an immediate handler that goes on to the OS's work. Check in Altirra on PAL and NTSC that the handler, its locals and the OS's clock work.
-- **`c64.irq_vector`** (spec 10.1), used by `examples/c64/basic_split.grousy`'s handlers.
-- **`text_digits(SCREEN_CODES = true)`** on the Atari (spec 10): `text`, `wide`, `bcd` and `float` in screen codes; without it, the same bytes as today.
-- **The skill:** a variable at a fixed address is not zeroed (`SKILL.md`, `language.md`); `random`'s reads at least 8 cycles apart (`atari.md`, and the `///` comment in `atari.grousy`); `DL_JMP` is a blank line; `atari_screen"..."`; a display list of several modes as `data` from a `struct` of its parts; `inline` for a function with one caller; a pointer local, not a cast to a pointer in place.
-- **The test harness** (`Harness/AtariChips.cs`) against Altirra: the line that a `DL_JMP` takes, `WSYNC` letting the CPU go at cycle 105, and `NMIST` as the OS leaves it for the vertical blank's handler.
-
-Compiler (spec 3.4 and the spec 11 rows marked "From V2 fixes 2"):
-
-- **A constant pointer plus a constant**, in code, in an argument and in a `const`; `addr(x) + constant` in code.
-- **`inc` / `dec` for a byte at a known address.**
-- **The carry shape for array elements and fields.**
-- **Moved bits of a 16-bit and an 8-bit value.**
-- **A fill loop's value loaded once.** If `mem.fill` in plain Grousy then gives its assembly's code, make it plain.
-- **A and the carry past a branch.** One mechanism in the optimizer, not a pattern for each example.
-- **The small ones:** an index loaded into Y or X from a table; no `jmp` to the next instruction (check `grousy run`'s profile, which counts a `jmp` to a function's start as a call); a result in A stored in a temporary and loaded again before a `jmp` to a routine that never returns.
-- **The report's loops that cross a page** (spec 13), also in `--json`.
-- **An `inline fn` that uses the variable behind its pointer** (spec 6.2), last. Measure `inline` forms of `wide.inc24`, `inc32` and `add32`, and of `mem.copy` and `text.put` for up to 256 bytes, and put the numbers in `docs/status.md` for the spec session; add none to the library.
-
-**Tests:** each shape against C# at edge values, seen failing or seen in the listing first; the cases that must keep the old code: `volatile` values and memory through a pointer, `x` and `y` in the same array, an index that the statements change, a label reached from two places, a loop whose body calls a function or changes the value, a pointer parameter that the body assigns. Constant addresses across a page and at `$FFFF`. For the inlined pointer: arrays, `linear` arrays, structs, 16-bit values, a variable shared with a handler, and the same variable given for two parameters.
-
-Done when: each item has its tests and matches its spec text; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; the validation programs give their known results, with `GROUSY_REAL=1` too, and one that follows its timing is looked at, not just rewritten; the new example runs in Altirra. After the merge the spec session updates the guide (2, 5, 6, 7, 11 and its figures).
-
 ### Release 0.4.5 (after "V2 fixes 2", before V2's next programs)
 
 Decision 2026-12-23, "A volatile word shifted by 8, question 254, and release 0.4.5". A small coding milestone.
