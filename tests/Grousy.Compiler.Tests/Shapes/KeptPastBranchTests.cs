@@ -128,6 +128,49 @@ public class KeptPastBranchTests
             }
     }
 
+    /// <summary>
+    /// A routine that takes the carry as a fixed input reads it (spec 6.6), called and entered with <c>jmp</c>, though the
+    /// instruction table says that a <c>jsr</c> only writes it (review V2 fixes 2, finding 1).
+    /// </summary>
+    [Trait("Platform", "c64")]
+    [Theory]
+    [InlineData("""
+        fn read(true using carry) -> u8 using A @ $C100
+        fn go(k: u8) {
+            match (k + 4) & 3 {
+                0 => { w = read() }
+                1 => { w = 1 }
+                _ => { w = 2 }
+            }
+        }
+        """)]
+    [InlineData("""
+        fn read(true using carry) -> u8 using A @ $C100 keeps X, Y
+        fn go(k: u8) {
+            for x in 5..=0 step -1 using X {
+                if x == 0 { w = read() }
+                a[x] = k
+            }
+        }
+        """)]
+    [InlineData("""
+        fn die(true using carry) -> never @ $C100
+        fn go(k: u8) {
+            for x in 5..=0 step -1 using X {
+                if x == 0 { die() }
+                a[x] = k
+            }
+        }
+        """)]
+    public void A_routine_gets_the_carry_it_takes(string source)
+    {
+        var carries = new List<bool>();
+        // The carry is clear before the call, so only the routine's own sec sets it.
+        Run.Program(Globals + source + "\nfn main() {\n    v = 4\n    asm { clc }\n    go(v)\n}\n",
+            traps: new Dictionary<int, Action<Run>> { [0xC100] = run => carries.Add(run.Cpu.C) });
+        Assert.Equal([true], carries);
+    }
+
     public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, 24)];
 
     /// <summary>

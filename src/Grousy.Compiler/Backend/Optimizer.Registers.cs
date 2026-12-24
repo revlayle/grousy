@@ -336,6 +336,8 @@ internal static partial class Optimizer
                 // A call and rti set N and Z (the callee, the flags pulled).
                 var (reads, writes) = Instructions.Effects(i.Mnemonic, i.Mode);
                 if ((reads & flags) != 0) return true;
+                // A routine at an address may take the carry as a fixed input (spec 6.6), which the instruction does not say.
+                if (flags.HasFlag(CpuState.C) && i is { Mnemonic: Jsr or Mnemonic.Jmp, Mode: Absolute, Operand: AddrOperand }) return true;
                 if ((writes & flags) == flags) break;
                 // So does a routine that never returns, entered with jmp (spec 6.6).
                 if (EntersFunction(i)) break;
@@ -358,7 +360,7 @@ internal static partial class Optimizer
         return false;
     }
 
-    /// <summary>The compiler's <c>jmp</c> to a function or a routine at an address: a call of one that never returns, with no flag as a parameter.</summary>
+    /// <summary>The compiler's <c>jmp</c> to a function or a routine at an address: a call of one that never returns. Only a routine at an address can take a flag, the carry.</summary>
     private static bool EntersFunction(Instr i) =>
         i is { Mnemonic: Mnemonic.Jmp, Mode: Absolute, AsmPos: null, Operand: AddrOperand or LabelOperand { Label.IsFunction: true } };
 
