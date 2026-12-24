@@ -540,6 +540,14 @@ internal sealed partial class CodeGen
             return;
         }
 
+        // addr(x) + 40: the assembler fills in both bytes (spec 11).
+        if (e is BinaryExpr && AddressBytes(e, 0) is var (addressLo, addressHi))
+        {
+            Op(Lda, addressLo); Op(Sta, d.Lo);
+            Op(Lda, addressHi); Op(Sta, d.Hi);
+            return;
+        }
+
         if (e is BinaryExpr eb && InSourceOrder(eb.Left, eb.Right, l => eb.Left = l, () => Gen16(eb, d))) return;
         if (e is BinaryExpr sum && FoldedSum(sum, d) is var (rest, k))
         {
