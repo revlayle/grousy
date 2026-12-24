@@ -139,7 +139,8 @@ public class InlineConstantTests
         var random = new Random(seed);
         string Pick(params string[] of) => of[random.Next(of.Length)];
         string U8(int d) => d > 2 ? Pick("n", "m", "k", "(7 as u8)") : Pick("n", "m", "k", "(255 as u8)", "(s as u8)", "v.lo", "v.hi", "bytes[n & 15]", "bytes[k & 15]",
-            $"({U8(d + 1)} {Pick("+", "-", "&", "|", "^")} {U8(d + 1)})", $"({U8(d + 1)} {Pick("<<", ">>")} {random.Next(1, 8)})", $"(~{U8(d + 1)})", $"(-{U8(d + 1)})", $"({U16(d + 1)} as u8)");
+            $"({U8(d + 1)} {Pick("+", "-", "&", "|", "^")} {U8(d + 1)})", $"({U8(d + 1)} {Pick("<<", ">>")} {random.Next(1, 8)})", $"(~{U8(d + 1)})", $"(-{U8(d + 1)})", $"({U16(d + 1)} as u8)",
+            $"({U8(d + 1)} - {U8(d + 1)} - 1)", $"({U8(d + 1)} + {U8(d + 1)} + 1)", $"({Pick("n", "m")} + {U8(d + 1)} + {U8(d + 1)})", $"({U8(d + 1)} + 1)");
         string U16(int d) => d > 2 ? Pick("v", "w", "(n as u16)") : Pick("v", "w", $"({U16(d + 1)} {Pick("+", "-", "&", "|", "^")} {U16(d + 1)})", $"({U16(d + 1)} {Pick("<<", ">>")} {random.Next(1, 16)})", $"({U8(d + 1)} as u16)", "(s as u16)");
         string I8(int d) => d > 2 ? Pick("s", "z") : Pick("s", "z", $"({I8(d + 1)} {Pick("+", "-")} {I8(d + 1)})", $"({I8(d + 1)} >> {random.Next(1, 7)})", $"(-{I8(d + 1)})", $"({U8(d + 1)} as i8)");
         string Bool(int d) => random.Next(d > 2 ? 4 : 8) switch
@@ -152,7 +153,7 @@ public class InlineConstantTests
             _ => $"({Bool(d + 1)}) {Pick("&&", "||")} ({Bool(d + 1)})",
         };
         string Compare() => Pick("==", "!=", "<", "<=", ">", ">=");
-        string Statement(int depth) => random.Next(depth > 1 ? 6 : 10) switch
+        string Statement(int depth) => random.Next(depth > 1 ? 7 : 11) switch
         {
             0 => $"out {Pick("=", "+=", "-=", "^=")} {U8(0)}",
             1 => $"w {Pick("=", "+=", "-=", "|=")} {U16(0)}",
@@ -160,8 +161,9 @@ public class InlineConstantTests
             3 => $"bytes[{Pick("n & 15", "k & 15", "3")}] {Pick("=", "+=")} {U8(0)}",
             4 => $"t = {Bool(0)}",
             5 => $"k += {Pick("n", "m", "1")}",
-            6 or 7 => $"if {Bool(0)} {{\n{Block(depth + 1)}}} else {{\n{Block(depth + 1)}}}",
-            8 => $"for i{depth} in 0..{Pick("n & 7", "4", "m & 3")} {{\n{Block(depth + 1)} bytes[i{depth}] += n\n}}",
+            6 => $"out ^= {Pick("n", "m")} + ({Pick("k", "bytes[k & 15]", "z as u8")} {Pick("- k - 1", "- w.lo - 1", "+ w.lo + 1", "+ k + 1", "- 1")}) + {Pick("1", "k", "w.lo", "n")}",
+            7 or 8 => $"if {Bool(0)} {{\n{Block(depth + 1)}}} else {{\n{Block(depth + 1)}}}",
+            9 => $"for i{depth} in 0..{Pick("n & 7", "4", "m & 3")} {{\n{Block(depth + 1)} bytes[i{depth}] += n\n}}",
             _ => $"match {Pick("n", "m", "k")} {{\n 0 => {{\n{Block(depth + 1)}}}\n 1..=9 => {{\n{Block(depth + 1)}}}\n 255 => {{ out ^= m }}\n _ => {{ out += 1 }}\n}}",
         } + "\n";
         string Block(int depth) => string.Concat(Enumerable.Range(0, random.Next(1, 4)).Select(_ => Statement(depth)));

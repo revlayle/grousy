@@ -300,12 +300,15 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// True if <see cref="GenA"/> of e ends with the carry clear: an <c>asl</c> that shifts out a 0
-    /// bit (x &lt;&lt; k with x &lt;&lt; k below 256), or an <c>adc</c> whose sum cannot pass 255.
+    /// bit (x &lt;&lt; k with x &lt;&lt; k below 256), or an <c>adc</c> whose sum cannot pass 255. For a sum with its 1 in
+    /// the carry (<see cref="WithoutOne"/>) that is the add of the other two values, and a subtract says nothing.
     /// </summary>
     private bool CarryClearAfter(Expr e) => e.ConstValue is null && e.Type is { Size: 1, IsSigned: false } && e switch
     {
         BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } b => k >= 1 && MaxOf(b.Left) << (int)k <= 255,
-        BinaryExpr { Op: TokenKind.Plus } b => MaxOf(b.Left) + MaxOf(b.Right) <= 255,
+        BinaryExpr { Op: TokenKind.Plus } b => WithoutOne(b) is { } sum
+            ? sum.Op == TokenKind.Plus && MaxOf(sum.Left) + MaxOf(sum.Right) + 1 <= 255
+            : MaxOf(b.Left) + MaxOf(b.Right) <= 255,
         _ => false,
     };
 

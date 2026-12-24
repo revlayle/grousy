@@ -159,6 +159,78 @@ public class OneInTheCarryTests
         }
     }
 
+    /// <summary>
+    /// A sum with a term known to be 0 cannot pass 255 by its operands, but with the 1 in the carry it is a subtract, or an add of two
+    /// other values, whose carry is not known: the next add sets its own (review V2 fixes 3, finding 1). Every value of a, edge values in b.
+    /// </summary>
+    [Theory]
+    [InlineData("f(0)", "n + (a - b - 1) + 1")]
+    [InlineData("f(0)", "n + (a - b - 1) + b")]
+    [InlineData("f(0)", "n + (a + b + 1) + 1")]
+    [InlineData("f(0)", "n + (a + b + 1) + b")]
+    [InlineData("f(0)", "(a - b - 1 + n) + arr[i]")]
+    [InlineData("f(0)", "Z + (a - b - 1) + 1")]
+    [InlineData("f(0)", "Z + (a + b + 1) + b")]
+    [InlineData("f(1)", "n + (a + b) + b")]
+    public void The_add_after_it_sets_its_own_carry(string call, string sum)
+    {
+        var r = Run.Program(Globals + $$"""
+            const Z: u8 = 0
+            data BS: [u8; 8] = [0, 1, 2, 127, 128, 129, 254, 255]
+            var wrong: u16
+            var wide: u16
+            inline fn f(n: u8) {
+                c = {{sum}}
+                w = 1000
+                w += ({{sum}}) as u16
+            }
+            fn plain(n: u8) {
+                var x: u8 = n
+                {{(sum.Contains("a - b - 1") ? "x += a\n    x -= b\n    x -= 1" : sum.Contains("+ 1)") ? "x += a\n    x += b\n    x += 1" : "x += a\n    x += b")}}
+                x += {{sum[(sum.LastIndexOf('+') + 2)..]}}
+                if c != x { wrong += 1 }
+                wide = x
+                wide += 1000
+                if w != wide { wrong += 1 }
+            }
+            fn main() {
+                arr[3] = 77
+                i = 3
+                for k in 0..=255 {
+                    a = k
+                    for m in 0..8 {
+                        b = BS[m]
+                        {{call}}
+                        {{call.Replace("f", "plain")}}
+                    }
+                }
+            }
+            """, maxCycles: 50_000_000);
+        Assert.Equal(0, r.U16("wrong"));
+    }
+
+    /// <summary>A shift by 6 or 7 that shifts out only 0 bits ends in a <c>ror</c> with the carry clear: the add after it has no <c>clc</c>.</summary>
+    [Theory]
+    [InlineData(1, 7)]
+    [InlineData(3, 6)]
+    public void An_add_after_a_shift_by_6_or_7(int mask, int count)
+    {
+        var r = Run.Program(Globals + $$"""
+            var sums: [u16; 256]
+            fn go() {
+                for k in 0..=255 {
+                    w = 1000
+                    sums[k] = w + ((k & {{mask}}) << {{count}})
+                    c = ((k & {{mask}}) << {{count}}) + 5
+                    if c != (((k & {{mask}}) << {{count}}) ^ 5) { a += 1 }
+                }
+            }
+            fn main() { go() }
+            """);
+        Assert.Equal(0, r.U8("a"));
+        for (int k = 0; k < 256; k++) Assert.Equal((k, 1000 + ((k & mask) << count)), (k, r.U16At("sums", k, 256)));
+    }
+
     /// <summary>The wait loop reads the clock once before it and once for each test, in that order.</summary>
     [Trait("Platform", "c64")]
     [Theory]

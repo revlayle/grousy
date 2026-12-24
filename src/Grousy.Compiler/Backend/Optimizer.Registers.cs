@@ -573,8 +573,10 @@ internal static partial class Optimizer
             if (before[k] is not { Flags: Reg.A } state || ShiftAt(k + 1, state) is not var (l1, a1) || ShiftAt(p + 1, state) is not var (l2, a2)) continue;
 
             code[k] = new Instr(branch.Mnemonic == Bpl ? Bcc : Bcs, branch.Mode, branch.Operand);
-            foreach (int remove in new[] { a2, l2, a1, l1 }.Where(r => r >= 0).OrderByDescending(r => r)) code.RemoveAt(remove);
-            code.Insert(k, new Instr(Asl, Accumulator));
+            var removed = new[] { a2, l2, a1, l1 }.Where(r => r >= 0).OrderByDescending(r => r).ToList();
+            foreach (int remove in removed) code.RemoveAt(remove);
+            // Before the branch, which has moved back where its label is before it.
+            code.Insert(k - removed.Count(r => r < k), new Instr(Asl, Accumulator));
             return true;
         }
         return false;

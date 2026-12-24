@@ -40,14 +40,15 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// <see cref="CarryClearAfter"/> said the code just emitted for a value ends with the carry clear: the
-    /// last instruction that sets the carry must be the <c>asl</c> or <c>adc</c> the prediction is about.
+    /// last instruction that sets the carry must be the <c>asl</c> or <c>adc</c> the prediction is about, or the <c>ror</c>
+    /// that ends a shift left by 6 or 7 (<see cref="ShiftA"/>).
     /// </summary>
     [Conditional("DEBUG")]
     private void CheckCarryClear(Expr e)
     {
         var expected = e is BinaryExpr { Op: TokenKind.Shl } ? Asl : Adc;
         var last = _out.OfType<Instr>().LastOrDefault(i => (Instructions.Effects(i.Mnemonic, i.Mode).Writes & CpuState.C) != 0);
-        if (last?.Mnemonic != expected)
+        if (last?.Mnemonic != expected && !(last?.Mnemonic == Ror && e is BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: 6 or 7 }))
             throw new InvalidOperationException(
                 $"CodeGen predicted the carry clear after '{expected.ToString().ToLowerInvariant()}', but the carry was last set by '{last?.Mnemonic.ToString().ToLowerInvariant() ?? "nothing"}'");
     }
