@@ -309,6 +309,14 @@ internal sealed partial class CodeGen
             if (fallback is not null) GenBlock(fallback.Body);
             return;
         }
+        if (m.Subject.ConstValue is long known)
+        {
+            // Only the arm it selects. Patterns are in unsigned order, as below.
+            known += m.Subject.Type.IsSigned ? 128 : 0;
+            var arm = arms.FirstOrDefault(a => a.Patterns.Any(p => p.From <= known && known <= p.To)) ?? fallback;
+            if (arm is not null) GenBlock(arm.Body);
+            return;
+        }
         var labels = arms.ToDictionary(a => a, _ => NewLabel("case"));
         var otherwise = fallback is null ? end : NewLabel("default");
 

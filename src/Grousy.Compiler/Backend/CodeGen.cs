@@ -474,7 +474,7 @@ internal sealed partial class CodeGen
     /// own frame, so the call graph and memory sharing are the same as for a call. Its temporaries
     /// are kept apart from the caller's, since they are in its frame.
     /// </summary>
-    /// <param name="known">The pointer parameters that stand for an address known at compile time, each with that address.</param>
+    /// <param name="known">The parameters that stand for an address or a constant known at compile time, each with it.</param>
     private void GenInline(FunctionSymbol f, Dictionary<VariableSymbol, Expr> known)
     {
         var caller = _ctx;
@@ -493,7 +493,7 @@ internal sealed partial class CodeGen
         int keeps = isAsm ? 0 : StartKeeping(f);
         // The registers of its counters are chosen for each copy: with a variable for a pointer, others are free.
         var counters = isAsm ? [] : f.Declaration.Body.Descendants().OfType<ForStmt>().Select(l => l.Symbol!).Where(c => c.Register is null).ToList();
-        using (PointersReplaced(f.Declaration!.Body, known)) GenBlock(f.Declaration.Body);
+        using (ArgumentsReplaced(f.Declaration!.Body, known)) GenBlock(f.Declaration.Body);
         foreach (var c in counters) c.Register = null;
         EndKeeping(keeps);
         if (reserved) _reserved.Remove(kept!.Value);

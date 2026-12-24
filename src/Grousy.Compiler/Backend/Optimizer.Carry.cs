@@ -65,6 +65,7 @@ internal static partial class Optimizer
         var before = Analyse(code, function);
         CpuState[]? live = null;
         Dictionary<Label, int>? positions = null;
+        bool changed = false;
         for (int k = 0; k < code.Count; k++)
         {
             if (code[k] is not Instr { Mnemonic: Beq or Bne or Bpl or Bmi, AsmPos: null } branch || before[k] is not { Flags: Reg r } s
@@ -73,11 +74,16 @@ internal static partial class Optimizer
             live ??= RegistersLive(code, function, positions);
             if ((live[k] & Flag(r)) != 0 || NzLiveAfter(code, k - 1, function, positions, branchAt: k)) continue;
             code[k] = branch with { Mnemonic = branch.Mnemonic is Beq or Bpl ? Bcc : Bcs };
-            if (RemoveValueBefore(code, k, r)) return true;
-            code[k] = branch;
+            // What is known after the branch of a value that goes was not read, so it does no harm there.
+            if (RemoveValueBefore(code, k, r)) changed = true;
+            else code[k] = branch;
         }
-        return false;
+        if (changed) code.RemoveAll(i => ReferenceEquals(i, Removed));
+        return changed;
     }
+
+    /// <summary>Stands in for a removed item until the pass ends, so that the positions it uses stay right.</summary>
+    private static readonly Comment Removed = new("removed");
 
     /// <summary>
     /// A load, an <c>and</c>, an <c>ora</c> or an <c>eor</c> whose register and N and Z are not read on any way from there: what a
@@ -88,6 +94,7 @@ internal static partial class Optimizer
     {
         CpuState[]? live = null;
         Dictionary<Label, int>? positions = null;
+        bool changed = false;
         for (int k = code.Count - 1; k >= 0; k--)
         {
             if (code[k] is not Instr { AsmPos: null } i || Value(i) is null
@@ -96,15 +103,16 @@ internal static partial class Optimizer
             positions ??= Positions(code);
             live ??= RegistersLive(code, function, positions);
             if ((live[k + 1] & Flag(r)) != 0 || NzLiveAfter(code, k, function, positions)) continue;
-            code.RemoveAt(k);
-            return true;
+            code[k] = Removed;
+            changed = true;
         }
-        return false;
+        if (changed) code.RemoveAll(i => ReferenceEquals(i, Removed));
+        return changed;
     }
 
     /// <summary>
     /// Removes the code right before <paramref name="k"/> that only gives <paramref name="r"/> its value, which nothing reads from
-    /// there on, nor N and Z: operations on it, and then its load or transfer. True if there was any.
+    /// there on, nor N and Z: operations on it, and then its load or transfer. They become <see cref="Removed"/>. True if there was any.
     /// </summary>
     private static bool RemoveValueBefore(List<AsmItem> code, int k, Reg r)
     {
@@ -113,10 +121,9 @@ internal static partial class Optimizer
         {
             bool loads = Loaded(i.Mnemonic) == r && Value(i) is not null || Transfer(i.Mnemonic) is var (_, to) && to == r;
             if (!loads && !(r == Reg.A && i.Mnemonic is And or Ora or Eor && Value(i) is not null)) break;
-            code.RemoveAt(t);
+            code[t] = Removed;
             removed = true;
             if (loads) break;
-            k = t;
         }
         return removed;
     }

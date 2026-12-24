@@ -102,6 +102,7 @@ public class InlineLocalsTests
         {
             var r = GrousyCompiler.Compile($$"""
                 var out: u8
+                var n: u8
                 inline fn f(x: u8) -> u8 {
                     var t: u8 = x + 1
                     return t + x
@@ -110,9 +111,9 @@ public class InlineLocalsTests
                 """);
             return r.Report.Split('\n').Count(l => l.Contains("main.f."));
         }
-        int one = Variables("out = f(1)");
+        int one = Variables("out = f(n)");
         Assert.True(one > 0);
-        Assert.Equal(one, Variables("out = f(1)\nout += f(2)\nout += f(f(3))"));
+        Assert.Equal(one, Variables("out = f(n)\nout += f(out)\nout += f(f(n))"));
     }
 
     [Trait("Platform", "c64")]
