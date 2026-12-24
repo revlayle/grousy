@@ -68,6 +68,7 @@
       }
     },
     "startup": { "$ref": "#/$defs/sourceFile", "description": "The platform's startup file (spec 12.2): a .grousy file in the package's folder whose asm fn reset() the compiler places first. A board's or a build's own replaces it; with none, a program starts in the compiler's part.", "examples": ["startup.grousy"] },
+    "startupUses": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } }, "description": "Bool parameters of the startup file that say what the program uses: from a parameter to a list of library modules (io) and names in them (apple2.exit). It is true in a program that imports one of the modules or names one of the names, and false in any other.", "examples": [{ "QUITS": ["apple2.exit", "io"] }] },
     "plugin": { "type": "string", "pattern": "^[^/\\\\]+\\.[Dd][Ll][Ll]$", "description": "The package's plug-in: a DLL in the package's folder, its dependencies beside it. It runs inside the compiler when a program is built or run for the platform.", "examples": ["vic20.dll"] },
     "labels": { "type": "string", "description": "The label file's format: the one the machine's main emulator loads.", "examples": ["vice", "mads", "applewin", "mesen"] },
     "run": {

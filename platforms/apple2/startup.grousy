@@ -1,6 +1,8 @@
 //! The Apple II's startup file (spec 12.2, "Startup files"): ProDOS loads the system file at $2000 and starts it
 //! there. The areas that belong elsewhere are moved into place first; then 40-column text, page 1, the whole window
-//! and the ROM's hooks, and reset closes the files and quits. The program sets the prefix itself (io.set_prefix).
+//! and the ROM's hooks. In a program that quits or uses files (QUITS), reset closes the files and quits; in any other
+//! it starts the machine again. The program sets the prefix itself (io.set_prefix).
+module startup(QUITS: bool = false)
 
 import apple2
 
@@ -34,11 +36,25 @@ asm fn reset() {
     jsr SETVID
     jsr SETKBD
     jsr HOME
-    lda #apple2.exit.lo             // reset closes the files and quits
-    sta SOFTEV
-    lda #apple2.exit.hi
-    sta SOFTEV+1
-    eor #$A5
-    sta PWREDUP
+    set_reset()
     jmp build.setup
+}
+
+/// What the Reset key does: apple2.exit() with QUITS; else the vector is made invalid, so that the ROM starts the machine again.
+const fn set_reset() {
+    if QUITS {
+        emit {
+            lda #apple2.exit.lo
+            sta SOFTEV
+            lda #apple2.exit.hi
+            sta SOFTEV+1
+            eor #$A5
+            sta PWREDUP
+        }
+    } else {
+        emit {
+            lda SOFTEV+1            // never equal to itself EOR $A5
+            sta PWREDUP
+        }
+    }
 }

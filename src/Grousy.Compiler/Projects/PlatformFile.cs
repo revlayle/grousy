@@ -49,7 +49,7 @@ internal static partial class PlatformFile
 
     private static readonly string[] Required = ["name", "title", "description", "cpu", "load", "memory", "labels"];
     private static readonly string[] Fields =
-        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "labels", "plugin", "startup", "run", "variants", "extends"];
+        ["$schema", "name", "version", "title", "description", "cpu", "load", "header", "memory", "encoding", "file", "plain", "boards", "labels", "plugin", "startup", "startupUses", "run", "variants", "extends"];
 
     /// <summary>The kinds of memory a platform's map has (spec 8.4): <c>rom</c> and <c>ram</c> only here.</summary>
     private static readonly string[] MemoryKinds = ["program", "zeropage", "volatile", "rom", "ram"];
@@ -126,6 +126,7 @@ internal static partial class PlatformFile
             var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;
             var plugin = v.TryGetValue("plugin", out var pl) ? Try(() => Plugin(pl)) : null;
             var startup = v.TryGetValue("startup", out var st) ? Try(() => SourceFileName("startup", st)) : null;
+            var startupUses = v.TryGetValue("startupUses", out var uses) ? Try(() => StartupUses(uses)) : null;
             string? extends = v.TryGetValue("extends", out var ex) ? Try(() => Extends(ex, name)) : null;
             var texts = _variantTexts ?? (v.TryGetValue("variants", out var vs) ? Try(() => ReadVariants(vs)) ?? [] : []);
             _readTexts = texts;
@@ -149,7 +150,7 @@ internal static partial class PlatformFile
                 Writer = format, FileExtension = extension, PlainWriter = plain, BinaryExtension = plainExtension,
                 Boards = boards ?? [],
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
-                Plugin = plugin, Startup = startup,
+                Plugin = plugin, Startup = startup, StartupUses = startupUses ?? new Dictionary<string, (IReadOnlyList<string>, SourcePos)>(),
                 Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
                 Extends = extends, ExtendsAt = ex?.Pos ?? default, ParentParameters = _parentParameters.Values,
             };
@@ -331,6 +332,19 @@ internal static partial class PlatformFile
             foreach (var board in boards ?? [])
                 if (board.Writer is null)
                     throw new CompileError(value.Pos, $"The board '{board.Name}' names no writer, and the platform has no 'file' of its own.", $"Add \"file\": {{ \"writer\": ..., \"extension\": ... }} to the board '{board.Name}'", "E0924");
+        }
+
+        /// <summary><c>startupUses</c> (provisional, question 257): from a bool parameter of the startup file to the names and modules whose use makes it true.</summary>
+        private static Dictionary<string, (IReadOnlyList<string> Names, SourcePos Pos)> StartupUses(JsonValue value)
+        {
+            Expect("startupUses", value, JsonKind.Object, "an object from a parameter of the startup file to a list of names");
+            var all = new Dictionary<string, (IReadOnlyList<string>, SourcePos)>();
+            foreach (var (parameter, pos, names) in value.Fields)
+            {
+                Expect($"startupUses.{parameter}", names, JsonKind.Array, "a list of names, each 'module' or 'module.name'");
+                all[parameter] = ([.. names.Items.Select(n => String($"startupUses.{parameter}", n))], pos);
+            }
+            return all;
         }
 
         /// <summary>

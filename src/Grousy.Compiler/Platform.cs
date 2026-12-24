@@ -63,6 +63,11 @@ public sealed class Platform
     /// then its parents' (<see cref="PlatformCatalog.LibraryFolders"/>); null when programs start in the compiler's part.
     /// </summary>
     public string? Startup { get; init; }
+    /// <summary>
+    /// Bool parameters of the startup file that say what the program uses (<c>startupUses</c>; provisional, question 257): each is true when a module
+    /// other than the one that has it names one of its <c>module.name</c>s, or imports one of its <c>module</c>s.
+    /// </summary>
+    public IReadOnlyDictionary<string, (IReadOnlyList<string> Names, SourcePos Pos)> StartupUses { get; init; } = new Dictionary<string, (IReadOnlyList<string>, SourcePos)>();
     /// <summary>The package's startup and per-bank files (its own and its boards'), which a build adds and no import loads.</summary>
     public IEnumerable<string> BuildFileNames => Boards.SelectMany(b => new[] { b.Startup, b.EachBankFile }).Append(Startup).OfType<string>().Distinct();
     /// <summary>

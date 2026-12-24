@@ -91,6 +91,8 @@ internal sealed partial class Checker
     /// <summary>Takes the warnings (spec 13), found once the checks found no error; null: none are worked out.</summary>
     private List<CompileError>? _warnings;
     private bool _warnLibrary;
+    /// <summary>Every file of the program, the main file last.</summary>
+    private List<Module> _modules = [];
 
     /// <param name="modules">The main file and its modules, each module before the files that import it.</param>
     /// <param name="errors">
@@ -108,6 +110,7 @@ internal sealed partial class Checker
 
     private CheckedProgram Run(List<Module> modules)
     {
+        _modules = modules;
         _mainModule = modules[^1];
         DeclareNames(modules);
         // Declarations file by file. A constant (or, for len(), a global) that another declaration
