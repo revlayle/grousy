@@ -975,7 +975,7 @@ fn main() {
 
 ```console
 $ grousy run --target nes check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.score
-Main returned: 107247 cycles (47593 in main)
+Main returned: 106145 cycles (46493 in main)
 A=$00 X=$01 Y=$C3 SP=$FF PC=$C055
 after_right $0004 u8 = 240 ($F0)
 after_up_left $0005 u8 = 32 ($20)
@@ -1042,16 +1042,16 @@ fn main() {
 ```console
 $ grousy --target nes game.grousy
 Wrote build/game/game.nes
-Code and data: $C000-$C23C, $FFFA-$FFFF (579 bytes)
+Code and data: $C000-$C23A, $FFFA-$FFFF (577 bytes)
 Cartridge: nrom (mapper 0), vertical mirroring, 16 KB of PRG ROM at $C000-$FFFF, 8 KB of CHR ROM; the startup code copies 4 bytes of initial values to RAM
 Variables in RAM: 260 bytes, up to $0303, from $0200, placed so that indexed reads do not cross a page: ship.score $0300
 Aligned nes.oam: $0200 (@ align(256)), 0 bytes of padding before it
 Program areas:
-  $C000-$FFF9: 573 of 16378 bytes used
+  $C000-$FFF9: 571 of 16378 bytes used
   $8000-$BFFF: 0 of 16384 bytes used
 Chr area art $0000-$1FFF: 176 of 8192 bytes used
 Loops whose branch back crosses a page (a cycle more on each pass):
-  ship.add_point, ship.grousy:16: $C10B to $C0FB
+  ship.add_point, ship.grousy:16: $C109 to $C0F9
 Zero page:
 $00  1  nes.frames
 $01  1  ship.x

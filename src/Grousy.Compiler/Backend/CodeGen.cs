@@ -73,7 +73,7 @@ internal sealed partial class CodeGen
         _mainFile = program.Modules[^1].Path;
         // A routine at a fixed address is never placed: its label already has its address.
         foreach (var f in program.Functions)
-            _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, IsFunction = true };
+            _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, Function = f };
     }
 
     public Label LabelOf(FunctionSymbol f) => _functionLabels[f];

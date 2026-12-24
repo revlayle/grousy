@@ -276,8 +276,8 @@ public class WideTests
     /// mode. A change in any of them fails here.
     /// </summary>
     [Theory]
-    [InlineData("c64", "dec24 4275-4379, dec24z 4320-4320, dec32 6541-6717, dec32z 6595-6595")]
-    [InlineData("nes", "dec24 5594-5717, dec24z 5639-5666, dec32 8748-8947, dec32z 8802-8850")]
+    [InlineData("c64", "dec24 4227-4331, dec24z 4272-4272, dec32 6481-6657, dec32z 6535-6535")]
+    [InlineData("nes", "dec24 5558-5680, dec24z 5603-5628, dec32 8703-8902, dec32z 8757-8805")]
     public void Dec_cycle_counts(string target, string expected)
     {
         var lib = Lib(target);

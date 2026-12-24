@@ -307,8 +307,9 @@ public class OptimizerTests
         Assert.Equal(a, r.U8("set_arm"));
         Assert.Equal(b, r.U8("clear_arm"));
         Assert.Equal(c, r.U8("plain"));
-        // Two folded tests: no "and #$80" is left except the one-armed test, which has no second shift to share.
-        Assert.Equal(1, Listing.Code(r, separator: " / ").Split("and #$80").Length - 1);
+        // Two folded tests: bit 7 is tested by its load only in the one-armed test, which has no second shift to share.
+        Assert.Single(Listing.Instructions(r), i => i.StartsWith("bpl") || i.StartsWith("bmi"));
+        Assert.DoesNotContain("and #$80", Listing.Instructions(r));
         Assert.Contains("asl a / bcc ", Listing.Code(r, separator: " / "));
         Assert.Contains("asl a / bcs ", Listing.Code(r, separator: " / "));
     }

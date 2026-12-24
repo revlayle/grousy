@@ -125,6 +125,7 @@ internal sealed partial class CodeGen
             right = new NumberExpr(right.Pos, c + 1) { Type = right.Type, ConstValue = c + 1 };
             op = op == TokenKind.Greater ? TokenKind.GreaterEq : TokenKind.Less;
         }
+        if (BitSevenTest(left, right, op, target)) return;
         // An unsigned u16 w > K or w <= K with K's low byte $FF is w >= K + 1 or w < K + 1, whose low byte
         // is 0, so only the high byte is compared (Compare16; spec 11).
         if (type.Size == 2 && !signed && op is TokenKind.Greater or TokenKind.LessEq && left.ConstValue is null
@@ -192,6 +193,34 @@ internal sealed partial class CodeGen
         if (type.Size == 1) Compare8(left, right, op, signed, target);
         else Compare16(left, right, op, signed, target);
     }
+
+    /// <summary>
+    /// Bit 7 of a byte tested by <c>bmi</c> or <c>bpl</c> after its load, with no <c>cmp</c> or <c>and</c> (spec 11, V2 fixes 3):
+    /// an unsigned <c>x &lt; 128</c> or <c>x &gt;= 128</c>, and <c>x &amp; $80</c> against 0. Not a compare of a value held in X or Y,
+    /// which <c>cpx</c> does without A. False, with no code, for anything else.
+    /// </summary>
+    private bool BitSevenTest(Expr left, Expr right, TokenKind op, Label target)
+    {
+        if (left.Type.Size != 1 || left.ConstValue is not null) return false;
+        Expr? tested = null;
+        if (op is TokenKind.Less or TokenKind.GreaterEq && right.ConstValue == 128 && !left.Type.IsSigned && left is not NameExpr { Symbol.Register: not null })
+            tested = left;
+        else if (op is TokenKind.EqEq or TokenKind.NotEq && right.ConstValue == 0 && MaskedBy(left, 0x80) is { } masked)
+            tested = masked;
+        if (tested is null) return false;
+        GenA(tested);
+        if (!FlagsMatchA()) Op(Cmp, Byte(0));
+        Branch(op is TokenKind.GreaterEq or TokenKind.NotEq ? Bmi : Bpl, target);
+        return true;
+    }
+
+    /// <summary>The x of a one-byte <c>x &amp; K</c> or <c>K &amp; x</c> with K the byte <paramref name="mask"/>, or null.</summary>
+    private static Expr? MaskedBy(Expr e, int mask) => e switch
+    {
+        BinaryExpr { Op: TokenKind.Amp, Type.Size: 1, Right.ConstValue: long k, Left.ConstValue: null } b when (k & 0xFF) == mask => b.Left,
+        BinaryExpr { Op: TokenKind.Amp, Type.Size: 1, Left.ConstValue: long k, Right.ConstValue: null } b when (k & 0xFF) == mask => b.Right,
+        _ => null,
+    };
 
     /// <summary>
     /// A signed <c>s &gt; 0</c> (<paramref name="positive"/>) or <c>s &lt;= 0</c> from the flags of the

@@ -23,7 +23,7 @@ internal static partial class Optimizer
         RemoveUnreachable(code);
         Improve(code, function, instructions);
         MoveParameterToIndex(code, function, instructions);
-        while (StepIndex(code, function) || LoadIndexDirectly(code, function, instructions) || LoadBeforeLoop(code, function) || TestHeldValue(code, function))
+        while (StepIndex(code, function) || LoadIndexDirectly(code, function, instructions) || ShiftInMemory(code, function, instructions) || LoadBeforeLoop(code, function) || TestHeldValue(code, function))
             Improve(code, function, instructions);
         // After the other changes, which may use what the stores tell them (A holds x after sta x).
         if (startsProgram && RemoveStoresOfStartupZeros(code)) Improve(code, function, instructions);
@@ -82,7 +82,7 @@ internal static partial class Optimizer
 
     private static void Improve(List<AsmItem> code, FunctionSymbol function, InstructionSet instructions)
     {
-        while (RemoveRedundant(code, function) | FoldShiftTests(code, function) | UseOperandInA(code, function)
+        while (RemoveRedundant(code, function) | TestShiftedBit(code, function) | RemoveDeadValues(code, function) | FoldShiftTests(code, function) | UseOperandInA(code, function)
             | RemoveDeadLoads(code, function) | RemoveDeadTransfers(code, function) | ReuseIncDecFlags(code, function) | TestCarryDirectly(code, function) | KeepComputedIndex(code, function) | RemoveDeadStores(code, function) | ReadCopiesFromSource(code, function, instructions)
             | SinkStoresFromLoops(code, function) | StoreWhereComputed(code, function) | RemoveJumpsToNext(code) | InvertBranchesOverJumps(code) | GroupConstantStores(code)
             | ThreadJumpsAgain(code)) { }

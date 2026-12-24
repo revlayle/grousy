@@ -403,6 +403,13 @@ internal sealed partial class CodeGen
     /// <summary>Puts a bool expression's value (0 or 1) in A.</summary>
     private void GenBoolValue(Expr e)
     {
+        // x & 1 != 0 is bit 0 itself (spec 11, V2 fixes 3): lda x / and #1.
+        if (e is BinaryExpr { Op: TokenKind.NotEq } test
+            && (test.Right.ConstValue == 0 ? test.Left : test.Left.ConstValue == 0 ? test.Right : null) is { } bit && MaskedBy(bit, 1) is not null)
+        {
+            GenA(bit);
+            return;
+        }
         var isFalse = NewLabel("f");
         var done = NewLabel("b");
         GenCond(e, isFalse, false);

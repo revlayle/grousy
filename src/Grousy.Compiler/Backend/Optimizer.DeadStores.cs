@@ -358,7 +358,7 @@ internal static partial class Optimizer
 
     /// <summary>
     /// The registers (A, X, Y) that may be read before they are written, before each item. A call
-    /// may read all three (arguments); <c>rts</c> reads the return value's registers, or what the
+    /// reads those its arguments are in, and passes on those the function keeps (<see cref="LiveBeforeCall"/>); <c>rts</c> reads the return value's registers, or what the
     /// labels of a jump table read; anything the analysis cannot follow reads all three.
     /// </summary>
     private static CpuState[] RegistersLive(List<AsmItem> code, FunctionSymbol function, Dictionary<Label, int> positions)
@@ -383,13 +383,29 @@ internal static partial class Optimizer
                     if (exits.Entries) foreach (int u in unknown) after |= live[u];
                     if (exits.Elsewhere) after = all;
                     var (reads, writes) = Instructions.Effects(i.Mnemonic, i.Mode);
-                    result = Instructions.Of(i.Mnemonic).Flow == Flow.Call ? all : ((after & ~writes) | reads) & all;
+                    result = Instructions.Of(i.Mnemonic).Flow == Flow.Call ? LiveBeforeCall(i, after) : ((after & ~writes) | reads) & all;
                 }
                 else result = after;
                 if (result != live[k]) { live[k] = result; changed = true; }
             }
         }
         return live;
+    }
+
+    /// <summary>
+    /// The registers read by a call, or after it when the function called keeps them (V2 fixes 3): of one of the program's
+    /// functions, those its parameters and fixed inputs name. All three for a routine at an address, and for assembly.
+    /// </summary>
+    private static CpuState LiveBeforeCall(Instr call, CpuState after)
+    {
+        if (FromAsm(call) || call.Operand is not LabelOperand { Offset: 0, Label.Function: { } f }) return CpuState.Registers;
+        var live = CpuState.None;
+        foreach (var r in new[] { Register.A, Register.X, Register.Y })
+            if (f.Parameters.Any(p => p.PassedIn?.Uses(r) == true) || f.FixedInputs.Any(i => i.Register.Uses(r)) || f.Keeps.Contains(r) && (after & State(r)) != 0)
+                live |= State(r);
+        return live;
+
+        static CpuState State(Register r) => r switch { Register.A => CpuState.A, Register.X => CpuState.X, _ => CpuState.Y };
     }
 
     /// <summary>
