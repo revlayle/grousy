@@ -5,7 +5,26 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **V2 fixes 3** (roadmap; decision 2026-12-24, "V2's third gaps"; spec 6.1, 6.2, 11).
-- **Branch:** `v2-fixes-3`, from `main` at `9701c025`. In progress.
+- **Branch:** `v2-fixes-3`, from `main` at `9701c025`. Every item is done; **ready for review**. The guide (5, 6, 11 and its figures) is the spec session's, after the merge.
+- **Done:**
+  1. **A bit shifted out, tested by the carry** (`Optimizer.Carry.cs`, new): the optimizer's state has the values that the carry is a bit of (`State.CarryBits`), also where two ways meet. The bit reader of the spec's row is its goal exactly: 14 bytes, 10 cycles. It rests on a few smaller changes, which gave most of the bytes below: `lda x / lsr a / sta x` is `lsr x` where A is free; a call reads the registers its parameters are in, not all three, and passes on those it keeps (`CallRegisters`); a load or an `and`, `ora` or `eor` that no way reads is left out (`RemoveDeadValues`).
+  2. **A parameter `using X` or `using Y` stays in its register** past calls, assembly and loops that keep it (`CodeGen.KeepsRegister`).
+  3. **A constant argument of an `inline fn`** (`CodeGen.KnownArguments`, `Folded`): sums, conditions, `match` arms and `addr(song) + size` are worked out in the copy.
+  4. **The small shapes** (`OneInTheCarryTests`): bit 7 by `bmi` / `bpl`, a `bool` from bit 0, the flags of a shift in memory, `return flag`, `a + b + 1`, `p += 128`, the wait loop (`WaitLoop`; each `wait_frame` gets it with no change to its source), and a condition with a constant part (`Lowering.WithoutConstantPart`).
+  5. **E0193** names the function, at the call. A `const fn` in such a loop is no longer reported by it, since it has no code; it gets the error that says so.
+  6. **The skill:** `costs.md` 1, 6, 7 and 13, and `SKILL.md`.
+- **Wrong code found and fixed, which `main` (0.4.5) has too:**
+  - A copy of an `inline fn` with a parameter `using X`, in a `for ... using X` loop that gives it the counter: the code after it in the loop could take X. A loop of 8 passes ran once (`KeptParameterTests.A_copy_in_a_loop_that_holds_the_register`).
+  - A `for` loop with constant bounds that runs once (`0..1`): another index in its body could take the counter's register, so `a[i]` wrote another element (`OnePassLoopTests`).
+- **Measured:** the benchmarks did not move with any change (1,254 bytes, 350,780 cycles). The projects in `examples/` and `validation/` are 596 bytes smaller than `main`'s in all, and no function is longer. A loop of assembly or of the library can take a cycle more a pass where its new place crosses a page (`bcd.inc` on the NES, some `float` figures).
+- **Tests first, seen failing:** 14 of the 62 cases of `ShiftedOutBitTests`, 6 shapes of `KeptParameterTests`, 18 of the 64 cases of `InlineConstantTests`, 18 of the 46 of `OneInTheCarryTests` (the others are shapes that item 1's commit had already built). The tests of values, and of the cases that keep the old code, passed on the old code too, as they should. `OnePassLoopTests` was written with its fix; the old compiler gives the wrong element for its first case.
+- **Random checks:** in the repository, 24 programs of shifts and bit tests against the plain code, 24 bodies with the parameter in X, in Y and in memory, called and `inline`, and 32 helpers with constants copied against called. Not in the repository: 750 more of these and of `KeptPastBranchTests`' programs, none wrong at the end.
+- **Known results that moved, looked at** (`gaps.md` of Galaxy Stars): the Apple II's joystick loop is 2 cycles a pass shorter, so `STICK_LOOP` is 32 in both games; the Atari's DLI heads needed other padding to share a page; Galaxy Stars' demo on the Apple II is another moment of the same game; smashy smashy on the C64 is another game (its random seed is the time of a press, and the level's layout differs). Galaxy Stars' ticks at 50 Hz on the Apple II: the test's one script now keeps 960 of 1,000, but over 50 scripts this compiler keeps more than `main`'s (994 on average against 990, the least 960 against 950), so the test's bound is 95%, not 98%.
+- **Tests:** 13,804 compiler tests passed (20 skipped; 13,580 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64 and validation tests: 13,351 passed on each. With `GROUSY_REAL=1`: 38 of the 39 emulator checks passed in one run; in the other VICE itself crashed three times (exit code `0xC0000374`, no screenshot, as in V2 fixes 2), and it passed when run again alone. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
+- **In between:** in the commits from the first one up to "The games follow their new timing", up to 10 checks of the two games fail (their timing).
+- **Methods over 100 lines:** new are `Optimizer.Step` 107 (what one instruction changes, in order) and `GenCompare` 103 (the forms of a compare, in order); `GenMatch` is 109 (was 101).
+- **Next step:** `/review v2-fixes-3`, then `/merge`. After the merge: the guide, and V2's Atari programs measured again in their own repository.
+- **Open problems:** none blocking, and no new question. For the developer: the two faults above are in 0.4.5, whose tag `v0.4.5` is on `main` at `9701c025`; whether they ask for a release of their own is yours to decide.
 
 ## Library numbers
 
@@ -41,8 +60,8 @@ Including `jsr` and `rts`; from the tests.
 | `wide.copy32` | 77 | |
 | `wide.mul24` / `mul32` | 1212-2100 / 1998-3566 | edge values |
 | `wide.div24` / `div32` | 1958-2966 / 3183-4943 | edge values |
-| `wide.dec24` / `dec32` | 4275-4379 / 6541-6717 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5594-5717 / 8748-8947 (V2 fixes 1: the last call is a `jmp`; before `nes-bcd` 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
-| `bcd.add` (3 bytes) | 88 | `sub` 94, `add_byte` 76, `sub_byte` 88, `inc` 79, `dec` 85 (`bcd-wrap`: the subtractions invert the carry to return the wrap; `BcdTests.Cycle_counts`). NES (`bcd-wrap`): `add` 176-180, `sub` 187-194, `add_byte` 60-146, `sub_byte` 64-149, `inc` 45-130, `dec` 47-127 |
+| `wide.dec24` / `dec32` | 4227-4331 / 6481-6657 | doubling with `bcd.double_add` (`nes-decimal`; was 2535-2639 / 3871-4047); convert when the value changes. NES: 5558-5680 / 8703-8902 (V2 fixes 1: the last call is a `jmp`; before `nes-bcd` 6206-6351 / 9781-10007; `WideTests.Dec_cycle_counts`) |
+| `bcd.add` (3 bytes) | 88 | `sub` 94, `add_byte` 76, `sub_byte` 88, `inc` 79, `dec` 85 (`bcd-wrap`: the subtractions invert the carry to return the wrap; `BcdTests.Cycle_counts`). NES (`bcd-wrap`): `add` 175-179, `sub` 185-193, `add_byte` 60-146, `sub_byte` 64-149, `inc` 45-132, `dec` 47-127 |
 | `bcd.text` (3 bytes) | 395-635 | |
 
 ### M24: float sizes and cycles
@@ -51,19 +70,19 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 
 | Routine | Bytes | Cycles | Notes |
 |---|---|---|---|
-| `add` / `sub` | 22 / 28, + 329 shared | 108-960 / 116-950 | the most after cancelling, with a long normalization |
+| `add` / `sub` | 22 / 28, + 329 shared | 108-961 / 116-951 | the most after cancelling, with a long normalization |
 | `mul` | 32 + 128 | 153-2490 | 153 when an operand is 0 |
-| `div` | 37 + 146 | 218-4449 | 32 steps of shift-and-subtract |
+| `div` | 37 + 146 | 218-4418 | 32 steps of shift-and-subtract |
 | `neg` / `abs` | 14 / 9 | 22-36 / 27 | |
 | `cmp` | 94 | 58-138 | |
 | `is_zero` | 5 | 19 | |
 | `copy` | 10 | 77 | |
 | `from_u16` / `from_i16` | 19 / 36, + 34 shared | 102-509 / 106-524 | |
-| `to_u16` / `round_u16` | 13 / 13, + 55 + 130 shared | 157-461 / 157-487 | `to_unsigned`, `int_part` |
-| `to_i16` / `round_i16` | 13 / 13, + 76 + `int_part` | 163-469 / 163-495 | |
-| `trunc` | 31 + 60 + 8 | 95-306 | `chop` and a mask table |
+| `to_u16` / `round_u16` | 13 / 13, + 55 + 130 shared | 158-461 / 158-487 | `to_unsigned`, `int_part` |
+| `to_i16` / `round_i16` | 13 / 13, + 76 + `int_part` | 164-469 / 164-495 | |
+| `trunc` | 31 + 60 + 8 | 94-306 | `chop` and a mask table |
 | `floor` | 116 + `chop` + 8 | 94-394 | |
-| `dec` | 225 + 363 + 16 (before `nes-decimal`; not measured again) | 1245-8574 below 65536; up to 102369 (`nes-decimal`, doubling with `bcd.double_add`; was 1239-7618, 91101). NES: below 65536 up to 10532, up to 156872 | the most for 39-digit values near 1.7e38; the 16 are `text_digits.DIGITS`, shared with `text` and `wide` |
+| `dec` | 225 + 363 + 16 (before `nes-decimal`; not measured again) | 1205-8473 below 65536; up to 101786 (`nes-decimal`, doubling with `bcd.double_add`; was 1239-7618, 91101). NES: below 65536 up to 10532, up to 156872 | the most for 39-digit values near 1.7e38; the 16 are `text_digits.DIGITS`, shared with `text` and `wide` |
 | `of` | none | none | compile time |
 
 ## Known limitations and technical debt
@@ -71,7 +90,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
 - **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
-- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 120, `GenCall` 123, `GenA` 106, `CheckBinary` 112, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 101: each a sequence of cases of one construct, a few lines over; `Gen16` 119: one switch over the expression kinds, each case a call or a few lines.
+- Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113 and `Interpreter.Exec` 105: one switch over token or statement kinds; `CheckCall` 120, `GenCall` 123, `GenA` 106, `CheckBinary` 112, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 109, `GenCompare` 103, `Optimizer.Step` 107: each a sequence of cases of one construct, a few lines over; `Gen16` 119: one switch over the expression kinds, each case a call or a few lines.
 - `grousy` writes in the console's code page on Windows without `--json`, so a text message quoting a non-ASCII character can show '?'; with `--json` it writes UTF-8 (R6, `b5a8785`). The name error names the code point too.
 - `GrousyCompiler.Compile` starts a thread for each compile (`OnLargeStack`), about 0.1 ms; callers that catch `CompileError` see it rethrown with its stack trace kept.
 
