@@ -187,7 +187,7 @@ public class OperandMatrixTests
     private static string? ExpectedError(Form form, Place place, string context, int v)
     {
         // A call in a using loop (spec 6.6).
-        if (context != "once" && (form.IsCall || place.Calls)) return $"calls a function, which can change {context[^1]}";
+        if (context != "once" && (form.IsCall || place.Calls)) return $"', which can change {context[^1]}";
         // A call or a constant on the left of an assignment.
         if (place.Writes && !form.Assignable) return "left side of an assignment";
         // A constant range that counts up and never runs (spec 5.1).

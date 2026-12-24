@@ -25,9 +25,12 @@ internal static partial class Optimizer
         /// <summary>The compare that the carry comes from, and the one that N and Z come from: a register with a value, neither changed since.</summary>
         public (Reg Register, Operand Value)? CarryFrom, FlagsFrom;
 
+        /// <summary>The values that the carry is a bit of, after a shift (V2 fixes 3).</summary>
+        public HashSet<CarryBit> CarryBits = [];
+
         public State Copy()
         {
-            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom };
+            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom, CarryBits = [.. CarryBits] };
             for (int r = 0; r < 3; r++) s.Regs[r].UnionWith(Regs[r]);
             return s;
         }
@@ -42,6 +45,7 @@ internal static partial class Optimizer
                 Regs[r].IntersectWith(other.Regs[r]);
                 changed |= Regs[r].Count != before;
             }
+            changed |= CarryBits.RemoveWhere(b => !other.CarryBits.Contains(b)) > 0;
             if (Flags != other.Flags && Flags is not null) { Flags = null; changed = true; }
             if (Carry != other.Carry && Carry is not null) { Carry = null; changed = true; }
             if (CarryFrom != other.CarryFrom && CarryFrom is not null) { CarryFrom = null; changed = true; }
@@ -51,7 +55,8 @@ internal static partial class Optimizer
 
         public void Forget(Func<Operand, bool> which)
         {
-            foreach (var set in Regs) set.RemoveWhere(o => which(o) || o is Plus p && which(p.Base));
+            foreach (var set in Regs) set.RemoveWhere(o => which(o) || o is Plus p && which(p.Base) || o is Masked m && which(m.Base));
+            CarryBits.RemoveWhere(b => which(b.Value));
             if (CarryFrom is var (_, c) && which(c)) CarryFrom = null;
             if (FlagsFrom is var (_, f) && which(f)) FlagsFrom = null;
         }
@@ -60,6 +65,7 @@ internal static partial class Optimizer
         public void Change(Reg r)
         {
             Regs[(int)r].Clear();
+            CarryBits.RemoveWhere(b => b.Value is Held h && h.Register == r);
             if (CarryFrom?.Register == r) CarryFrom = null;
             if (FlagsFrom?.Register == r) FlagsFrom = null;
         }
@@ -68,6 +74,7 @@ internal static partial class Optimizer
         {
             foreach (var set in Regs) set.Clear();
             (Flags, Carry, CarryFrom, FlagsFrom) = (null, null, null, null);
+            CarryBits.Clear();
         }
     }
 
@@ -168,6 +175,7 @@ internal static partial class Optimizer
             s.Change(load);
             ForgetIndex(s, load);
             if (Value(i) is { } loaded) s.Regs[(int)load].Add(loaded);
+            CopyCarryBits(i.Operand!, new Held(load));
             (s.Flags, s.FlagsFrom) = (load, null);
             return;
         }
@@ -180,11 +188,21 @@ internal static partial class Optimizer
             // Other markers are not copied: "A and X are the same" says nothing about the register copied to.
             s.Regs[(int)to].UnionWith(s.Regs[(int)from].Where(o => o is not Same || o == same));
             ForgetIndex(s, to);
+            CopyCarryBits(new Held(from), new Held(to));
             (s.Flags, s.FlagsFrom) = (to, null);
             return;
         }
 
         var (_, writes) = Instructions.Effects(m, i.Mode);
+        if (writes.HasFlag(CpuState.C)) s.CarryBits = ShiftedOut(s, i);
+        // One bit of what A holds, which the carry may be.
+        List<Operand> masked = [];
+        bool maskedIsCarry = false;
+        if (i is { Mnemonic: And, Mode: Immediate, Operand: Imm { Value: var bit } } && bit is 1 or 0x80)
+        {
+            masked = [.. s.Regs[(int)Reg.A].Where(o => o is VarOperand or Element).Select(o => new Masked(o, bit))];
+            maskedIsCarry = CarryIsBitOf(s, Reg.A, bit);
+        }
         var use = MemoryUse.Of(i);
         if (use.Writes)
         {
@@ -192,7 +210,11 @@ internal static partial class Optimizer
             {
                 case MemoryTarget.Byte:
                     ForgetWrite(s, use.Operand!.Variable, function, use.Operand.Offset);
-                    if (Stored(m) is Reg st && Trackable(i)) s.Regs[(int)st].Add(i.Operand!);
+                    if (Stored(m) is Reg st && Trackable(i))
+                    {
+                        s.Regs[(int)st].Add(i.Operand!);
+                        CopyCarryBits(new Held(st), i.Operand!);
+                    }
                     break;
                 case MemoryTarget.Element:
                     // An indexed write changes only the array (an index outside it is not supported,
@@ -224,11 +246,20 @@ internal static partial class Optimizer
             ForgetIndex(s, reg);
             s.Regs[(int)reg].UnionWith(known.Where(o => (o is Plus p ? p.Base : o) is not Element { Index: var x } || x != reg));
         }
+        s.Regs[(int)Reg.A].UnionWith(masked);
+        if (maskedIsCarry) s.CarryBits.Add(new(new Held(Reg.A), AnyBit));
         // N and Z come from the one register the instruction writes (none: cmp, bit, plp, a shift in memory).
         var compared = Compared(m) is Reg c && Value(i) is { } with ? (c, with) : ((Reg, Operand)?)null;
         if (writes.HasFlag(CpuState.Z)) (s.Flags, s.FlagsFrom) = (RegOf(writes), compared);
         if (writes.HasFlag(CpuState.C))
             (s.Carry, s.CarryFrom) = (m == Sec || compared?.Item2 is Imm { Value: 0 } ? true : m == Clc ? false : null, compared);
+
+        // The value goes on into another place, where the carry is the same bit of it.
+        void CopyCarryBits(Operand from, Operand to)
+        {
+            if (s.CarryBits.Count == 0) return;
+            foreach (var b in s.CarryBits.Where(b => b.Value == from).ToList()) s.CarryBits.Add(b with { Value = to });
+        }
     }
 
     /// <summary>The register that <c>cmp</c>, <c>cpx</c> or <c>cpy</c> compares, or null.</summary>
@@ -307,11 +338,12 @@ internal static partial class Optimizer
     /// jumps and both ways of a branch; gives up (true) on anything it cannot follow, and after a
     /// fixed number of steps.
     /// </summary>
-    private static bool NzLiveAfter(List<AsmItem> code, int k, FunctionSymbol function, Dictionary<Label, int> positions) =>
-        FlagsLiveAfter(code, k, function, positions, CpuState.N | CpuState.Z);
+    private static bool NzLiveAfter(List<AsmItem> code, int k, FunctionSymbol function, Dictionary<Label, int> positions, int branchAt = -1) =>
+        FlagsLiveAfter(code, k, function, positions, CpuState.N | CpuState.Z, branchAt);
 
     /// <summary>As <see cref="NzLiveAfter"/>, for any of <paramref name="flags"/>: true if one may be read before something sets them all.</summary>
-    private static bool FlagsLiveAfter(List<AsmItem> code, int k, FunctionSymbol function, Dictionary<Label, int> positions, CpuState flags)
+    /// <param name="branchAt">A branch that is to test another flag: what it reads does not count, only what follows it both ways.</param>
+    private static bool FlagsLiveAfter(List<AsmItem> code, int k, FunctionSymbol function, Dictionary<Label, int> positions, CpuState flags, int branchAt = -1)
     {
         // A bool returned in a flag (-> bool using zero, a bool in the carry) is read after rts.
         bool returnsInNz = function.ReturnRegister switch
@@ -335,7 +367,7 @@ internal static partial class Optimizer
                 if (code[j] is not Instr i) continue;
                 // A call and rti set N and Z (the callee, the flags pulled).
                 var (reads, writes) = Instructions.Effects(i.Mnemonic, i.Mode);
-                if ((reads & flags) != 0) return true;
+                if ((reads & flags) != 0 && j != branchAt) return true;
                 // A routine at an address may take the carry as a fixed input (spec 6.6), which the instruction does not say.
                 if (flags.HasFlag(CpuState.C) && i is { Mnemonic: Jsr or Mnemonic.Jmp, Mode: Absolute, Operand: AddrOperand }) return true;
                 if ((writes & flags) == flags) break;
@@ -511,8 +543,8 @@ internal static partial class Optimizer
     }
 
     /// <summary>
-    /// <c>and #$80</c> / <c>beq else</c> followed on both paths by <c>lda x</c> / <c>asl a</c>, where A
-    /// already holds x: the shift tests bit 7 itself. The two shifts become one, before the branch,
+    /// <c>bpl else</c>, with N from A, followed on both paths by <c>asl a</c> (or <c>lda x</c> / <c>asl a</c>, where A
+    /// already holds x): the shift tests bit 7 itself. The two shifts become one, before the branch,
     /// and the branch tests the carry (<c>asl a</c> / <c>bcc else</c>). Every register and flag has the
     /// value it had after the shifts it replaces. For <c>if x &amp; $80 != 0 { x = x &lt;&lt; 1 ... } else { x = x &lt;&lt; 1 }</c> (CRC loops).
     /// </summary>
@@ -530,43 +562,41 @@ internal static partial class Optimizer
 
         for (int k = 0; k < code.Count; k++)
         {
-            if (code[k] is not Instr { Mnemonic: And, Mode: Immediate, Operand: Imm { Value: 0x80 }, AsmPos: null }) continue;
-            int b = NextReal(code, k + 1);
-            if (b >= code.Count || code[b] is not Instr { Mnemonic: Beq or Bne } branch || FromAsm(branch)) continue;
+            if (code[k] is not Instr { Mnemonic: Bpl or Bmi } branch || FromAsm(branch)) continue;
             if (Target(branch) is not { } label || references[label] != 1 || unknown.Contains(label) || !positions.TryGetValue(label, out int p)) continue;
-
-            int l1 = NextReal(code, b + 1);
-            if (l1 >= code.Count || code[l1] is not Instr { Mnemonic: Lda, Mode: Absolute or ZeroPage, Operand: VarOperand { Variable.IsVolatile: false } x } load1 || FromAsm(load1)) continue;
-            int a1 = NextReal(code, l1 + 1);
-            if (a1 >= code.Count || code[a1] is not Instr { Mnemonic: Asl, Mode: Accumulator, AsmPos: null }) continue;
-
-            int l2 = NextReal(code, p + 1);
-            if (l2 >= code.Count || code[l2] is not Instr { Mnemonic: Lda, AsmPos: null } load2 || load2.Operand != x || load2.Mode != load1.Mode) continue;
-            int a2 = NextReal(code, l2 + 1);
-            if (a2 >= code.Count || code[a2] is not Instr { Mnemonic: Asl, Mode: Accumulator, AsmPos: null }) continue;
 
             // The first path must not run on into the label, or the second shift would be needed there.
             int before2 = PreviousReal(code, p - 1);
             if (before2 < 0 || code[before2] is not Instr last || FallsThrough(last)) continue;
-            // The label's code must not be entered from anywhere else.
-            if (code.GetRange(p + 1, l2 - p - 1).Any(item => item is LabelDef)) continue;
-
             before ??= Analyse(code, function);
-            if (before[k] is not { } state || !state.Regs[(int)Reg.A].Contains(x)) continue;
+            // N is that of A, whatever A holds; a load of it again, where one is left, goes too.
+            if (before[k] is not { Flags: Reg.A } state || ShiftAt(k + 1, state) is not var (l1, a1) || ShiftAt(p + 1, state) is not var (l2, a2)) continue;
 
-            code[k] = new Instr(Asl, Accumulator);
-            code[b] = new Instr(branch.Mnemonic == Beq ? Bcc : Bcs, branch.Mode, branch.Operand);
-            foreach (int remove in new[] { a2, l2, a1, l1 }.OrderByDescending(r => r)) code.RemoveAt(remove);
+            code[k] = new Instr(branch.Mnemonic == Bpl ? Bcc : Bcs, branch.Mode, branch.Operand);
+            var removed = new[] { a2, l2, a1, l1 }.Where(r => r >= 0).OrderByDescending(r => r).ToList();
+            foreach (int remove in removed) code.RemoveAt(remove);
+            // Before the branch, which has moved back where its label is before it.
+            code.Insert(k - removed.Count(r => r < k), new Instr(Asl, Accumulator));
             return true;
         }
         return false;
+
+        // asl a at j, or after a load of what A holds there: the places of the load (or -1) and the asl.
+        (int Load, int Shift)? ShiftAt(int j, State state)
+        {
+            int load = -1;
+            j = NextReal(code, j);
+            if (j < code.Count && code[j] is Instr { Mnemonic: Lda, AsmPos: null } l && Trackable(l) && state.Regs[(int)Reg.A].Contains(l.Operand!))
+                (load, j) = (j, NextReal(code, j + 1));
+            return j < code.Count && code[j] is Instr { Mnemonic: Asl, Mode: Accumulator, AsmPos: null } ? (load, j) : null;
+        }
     }
 
     // ---------- Flags ----------
 
     /// <summary>
-    /// <c>inc</c> or <c>dec</c> of a byte, then a load of the same byte that is there only for N and Z
-    /// (the register it loads is not read after it): the load goes, since the <c>inc</c> or <c>dec</c>
+    /// <c>inc</c>, <c>dec</c>, <c>lsr</c> or <c>asl</c> of a byte in memory, then a load of the same byte that is there only for N and Z
+    /// (the register it loads is not read after it): the load goes, since the first instruction
     /// set N and Z for the same value (spec 11: <c>x -= 1</c> then <c>if x == 0</c> is <c>dec x / bne skip</c>).
     /// Not for volatile memory, which covers hardware (the platform's volatile areas); a fixed address outside
     /// them is ordinary memory (spec 4), such as a table at <c>@ $C600</c>. Returns true if a load was removed.
@@ -577,7 +607,7 @@ internal static partial class Optimizer
         CpuState[]? live = null;
         for (int k = 0; k < code.Count; k++)
         {
-            if (code[k] is not Instr { Mnemonic: Inc or Dec, AsmPos: null } step || step.Mode == Accumulator
+            if (code[k] is not Instr { Mnemonic: Inc or Dec or Lsr or Asl, AsmPos: null } step || step.Mode == Accumulator
                 || step.Operand is not VarOperand { Variable.IsVolatile: false })
                 continue;
             int j = NextReal(code, k + 1);

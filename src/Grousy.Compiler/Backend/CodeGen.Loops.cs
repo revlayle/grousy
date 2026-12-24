@@ -137,7 +137,10 @@ internal sealed partial class CodeGen
             {
                 if (f.Variable is not null) SetCounter(c, f.From);
                 _loops.Add((end, end));
+                // The body's other indexes leave a counter in a register alone, as in a loop of more passes.
+                bool reserved = c.Register is { } held && _reserved.Add(held);
                 GenBlock(f.Body);
+                if (reserved) _reserved.Remove(c.Register!.Value);
                 _loops.RemoveAt(_loops.Count - 1);
                 Place(end);
                 return true;
@@ -202,6 +205,7 @@ internal sealed partial class CodeGen
     private Operand LoopStep(ForStmt f, VariableSymbol c, out VariableSymbol? stepTemp)
     {
         stepTemp = null;
+        if (f.Step!.ConstValue is long known) return Byte(known);
         if (f.Step is NameExpr { Symbol: { InMemory: true, AliasOf: null, Kind: VariableKind.Local or VariableKind.Parameter } sv }
             && sv.Type.Size == 1 && sv != c && !sv.AddressTaken && !AssignsVar(f.Body, sv))
             return Var(sv);

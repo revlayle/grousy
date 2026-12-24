@@ -6,23 +6,26 @@ namespace Grousy.Compiler.Backend;
 /// <summary>
 /// In the copy of an <c>inline fn</c>, a pointer parameter that stands for an address known at compile time is replaced by that
 /// address (spec 6.2, V2 fixes 2): <c>p[i]</c> is <c>lda x,y</c>, not <c>lda (p),y</c>, <c>p.lo</c> is the variable's own byte, and the
-/// pointer takes no memory.
+/// pointer takes no memory. So is an integer or <c>bool</c> parameter that stands for a constant (V2 fixes 3), and what it is then
+/// part of is worked out at compile time.
 /// </summary>
 internal sealed partial class CodeGen
 {
     /// <summary>
     /// The parameters of the inline function <paramref name="f"/> that this call lets the copy do without, each with its argument:
-    /// a pointer that the body never assigns, nor names in assembly, nor takes the address of, given <c>addr()</c> of a variable,
-    /// a field or an element with a constant index, or a constant address, plus or minus a constant.
+    /// one in memory that the body never assigns, nor names in assembly, nor takes the address of, and that is a pointer given
+    /// <c>addr()</c> of a variable, a field or an element with a constant index, or a constant address, plus or minus a constant, or
+    /// an integer or <c>bool</c> given a constant, which has the parameter's type.
     /// </summary>
-    private Dictionary<VariableSymbol, Expr> KnownPointers(FunctionSymbol f, CallExpr call)
+    private Dictionary<VariableSymbol, Expr> KnownArguments(FunctionSymbol f, CallExpr call)
     {
         var known = new Dictionary<VariableSymbol, Expr>();
         for (int i = 0; i < call.Args.Count; i++)
         {
             var p = f.Parameters[i];
             var arg = call.Args[i];
-            if (!p.Type.IsPointer || p.AddressTaken || p.AsmZeroPage || Lowering.ConstantAddress(arg) is null && VariableAt(arg) is null) continue;
+            if (p.AddressTaken || p.AsmZeroPage || !(p.Type.IsPointer ? Lowering.ConstantAddress(arg) is not null || VariableAt(arg) is not null
+                    : (p.Type.IsInteger || p.Type.Kind == TypeKind.Bool) && p.PassedIn is null && arg.ConstValue is not null)) continue;
             if (f.Declaration!.Body.Descendants().Any(n => n switch
                 {
                     AssignStmt a => a.Target is NameExpr { Symbol: { } s } && s == p || a.Target is MemberExpr { Target: NameExpr { Symbol: { } m } } && m == p,
@@ -30,9 +33,38 @@ internal sealed partial class CodeGen
                         || asm.Lines.OfType<AsmInstruction>().Any(l => l.Value?.Variable == p),
                     _ => false,
                 })) continue;
-            known[p] = arg.Type == p.Type ? arg : new CastExpr(arg.Pos, arg, new NamedTypeSyntax(arg.Pos, "u16")) { Type = p.Type, ConstValue = arg.ConstValue };
+            known[p] = !p.Type.IsPointer ? Constant(arg.Pos, arg.ConstValue!.Value, p.Type) : arg.Type == p.Type ? arg : new CastExpr(arg.Pos, arg, new NamedTypeSyntax(arg.Pos, "u16")) { Type = p.Type, ConstValue = arg.ConstValue };
         }
         return known;
+    }
+
+    private static NumberExpr Constant(SourcePos pos, long value, GrousyType type)
+    {
+        value = Checker.Normalize(value, type);
+        return new NumberExpr(pos, value) { Type = type, ConstValue = value };
+    }
+
+    /// <summary>The value of an expression that a constant in place of a parameter makes constant, wrapped to its type as at run time; null for any other.</summary>
+    private static long? Folded(Expr e)
+    {
+        long? value = e switch
+        {
+            UnaryExpr { Operand.ConstValue: long v } u => u.Op switch { TokenKind.Bang => v == 0 ? 1 : 0, TokenKind.Minus => -v, TokenKind.Tilde => ~v, _ => v },
+            MemberExpr { Target.ConstValue: long w } m => m.Member == "hi" ? w >> 8 & 0xFF : w & 0xFF,
+            CastExpr { Operand.ConstValue: long v } => v,
+            BinaryExpr { Left.ConstValue: long l, Right.ConstValue: long r } b => b.Op switch
+            {
+                TokenKind.Plus => l + r, TokenKind.Minus => l - r, TokenKind.Amp => l & r, TokenKind.Pipe => l | r, TokenKind.Caret => l ^ r,
+                TokenKind.Shl => l << (int)r, TokenKind.Shr => l >> (int)r,
+                TokenKind.EqEq => Bit(l == r), TokenKind.NotEq => Bit(l != r), TokenKind.Less => Bit(l < r), TokenKind.LessEq => Bit(l <= r),
+                TokenKind.Greater => Bit(l > r), TokenKind.GreaterEq => Bit(l >= r),
+                _ => null,
+            },
+            _ => null,
+        };
+        return value is long known ? Checker.Normalize(known, e.Type) : null;
+
+        static long Bit(bool b) => b ? 1 : 0;
     }
 
     /// <summary>The variable whose memory <c>addr(x)</c>, plus or minus constants, points to, and the offset in it; null for anything else.</summary>
@@ -43,7 +75,7 @@ internal sealed partial class CodeGen
     private readonly Dictionary<(VariableSymbol Variable, int Offset, GrousyType Type, int SecondByte), VariableSymbol> _pointedAt = [];
 
     /// <summary>Replaces the parameters <paramref name="known"/> in <paramref name="body"/>, which is shared by every copy, until the result is disposed.</summary>
-    private Replaced PointersReplaced(BlockStmt body, Dictionary<VariableSymbol, Expr> known)
+    private Replaced ArgumentsReplaced(BlockStmt body, Dictionary<VariableSymbol, Expr> known)
     {
         var undo = new Replaced();
         if (known.Count > 0) Visit(body);
@@ -98,7 +130,12 @@ internal sealed partial class CodeGen
                     if (VariableAt(ix.Target) is var (variable, offset)) return InVariable(ix, variable, offset);
                     break;
             }
-            return e;
+            if (e.ConstValue is null && Folded(e) is long value)
+            {
+                e.ConstValue = value;
+                undo.Add(() => e.ConstValue = null);
+            }
+            return Lowering.WithoutConstantPart(e);
         }
     }
 
@@ -131,7 +168,7 @@ internal sealed partial class CodeGen
         }
     }
 
-    /// <summary>What <see cref="PointersReplaced"/> changed in a body, put back when disposed.</summary>
+    /// <summary>What <see cref="ArgumentsReplaced"/> changed in a body, put back when disposed.</summary>
     private sealed class Replaced : IDisposable
     {
         private readonly List<Action> _undo = [];

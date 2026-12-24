@@ -159,8 +159,10 @@ public class KeepsTests
     [InlineData("var n: u8\ninterrupt fn h() keeps A { n += 1 }\nfn main() { }", 2, 24, "'h' is an interrupt fn that only the CPU runs, and it saves and restores what it changes, so 'keeps' has no use. Remove 'keeps'")]
     [InlineData("fn f() keeps X @ $C000\nfn main() { }", 1, 16, "For a routine at a fixed address, 'keeps' comes after the address. Write fn f(...) @ $addr keeps X")]
     [InlineData("const fn f() -> int keeps X { return 1 }\nfn main() { }", 1, 27, "A const fn runs at compile time, so it has no registers to keep. Remove 'keeps'")]
-    [InlineData("fn f() keeps X { }\nfn main() { for i in 0..3 using Y { f() } }", 2, 13, "The loop body calls a function, which can change Y. Remove 'using Y', or call only routines that keep Y")]
+    [InlineData("fn f() keeps X { }\nfn main() { for i in 0..3 using Y { f() } }", 2, 37, "The loop body calls 'f', which can change Y. Remove 'using Y', or call only routines that keep Y: a function that leaves Y alone can say so with 'keeps Y'")]
     [InlineData("fn f(v: u8 using Y) keeps Y { }\nfn main() { for i in 0..3 using Y { f(i + 1) } }", 2, 37, "'f' takes 'v' in Y, which holds the loop variable. Remove 'using Y' from the loop")]
+    // It has no code, so it is not a call that may change the register: what is wrong is said instead.
+    [InlineData("var a: [u8; 4]\nconst fn f(n: int) -> int { return n * 2 }\nfn main() { for i in 0..4 using X { a[i] = f(3) } }", 3, 44, "'f' is a const fn, which runs only at compile time. Use it in a constant, in data or in a global's initial value")]
     public void Reports_errors(string source, int line, int column, string? expected)
     {
         if (expected is null) Run.Program(source);

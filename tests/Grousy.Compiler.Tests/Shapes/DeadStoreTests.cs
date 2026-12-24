@@ -340,7 +340,7 @@ public class DeadStoreTests
         var other = new Label("other");
         Assert.Equal("lda #$01|jmp other", Optimize(Imm(Lda, 1), Abs(Sta, T), new Instr(Mnemonic.Jmp, Absolute, new LabelOperand(other))));
         // An interrupt handler's body falls into the register restore, which is added after optimizing.
-        Assert.Equal("lda #$01", Optimize(Imm(Lda, 1), Abs(Sta, T)));
+        Assert.Equal("", Optimize(Imm(Lda, 1), Abs(Sta, T)));
     }
 
     [Trait("Platform", "c64")]

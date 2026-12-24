@@ -2,7 +2,10 @@ using Grousy.Compiler.Syntax;
 
 namespace Grousy.Compiler.Semantics;
 
-/// <summary>Replaces every checked expression that has a <see cref="Expr.Lowered"/> form with that form.</summary>
+/// <summary>
+/// Replaces every checked expression that has a <see cref="Expr.Lowered"/> form with that form, and a condition that has a constant
+/// part with the rest of it.
+/// </summary>
 /// <param name="layout">The memory map, for the volatile and overlay areas a constant pointer may reach.</param>
 internal sealed class Lowering(MemoryLayout layout)
 {
@@ -51,8 +54,8 @@ internal sealed class Lowering(MemoryLayout layout)
         e = e.Lowered ?? e;
         switch (e)
         {
-            case UnaryExpr u: u.Operand = Lower(u.Operand); break;
-            case BinaryExpr b: b.Left = Lower(b.Left); b.Right = Lower(b.Right); break;
+            case UnaryExpr u: u.Operand = Lower(u.Operand); return WithoutConstantPart(u);
+            case BinaryExpr b: b.Left = Lower(b.Left); b.Right = Lower(b.Right); return WithoutConstantPart(b);
             case CallExpr c:
                 for (int i = 0; i < c.Args.Count; i++) c.Args[i] = Lower(c.Args[i]);
                 break;
@@ -69,6 +72,30 @@ internal sealed class Lowering(MemoryLayout layout)
             default: throw new InvalidOperationException($"Lowering does not know a {e.GetType().Name}");
         }
         return e;
+    }
+
+    /// <summary>
+    /// A condition with a constant part (<c>c || (K &amp;&amp; d)</c>) as what is left of it (spec 11, V2 fixes 3): <c>c</c> when K is false. The
+    /// right side of <c>&amp;&amp;</c> or <c>||</c> decides only where the left one has nothing to do: no call, and no read of volatile memory.
+    /// </summary>
+    public static Expr WithoutConstantPart(Expr e)
+    {
+        switch (e)
+        {
+            case { ConstValue: not null }: return e;
+            case UnaryExpr { Op: TokenKind.Bang, Operand.ConstValue: long v }: return Truth(v == 0);
+            case BinaryExpr { Op: TokenKind.AmpAmp or TokenKind.PipePipe } b:
+                bool and = b.Op == TokenKind.AmpAmp;
+                if (b.Left.ConstValue is long l) return (l != 0) == and ? b.Right : Truth(!and);
+                if (b.Right.ConstValue is long r) return (r != 0) == and ? b.Left : HasNoEffect(b.Left) ? Truth(!and) : e;
+                return e;
+            default: return e;
+        }
+
+        BoolExpr Truth(bool value) => new(e.Pos, value) { Type = GrousyType.Bool, ConstValue = value ? 1 : 0 };
+
+        static bool HasNoEffect(Expr x) => !x.Descendants().Any(n => n
+            is CallExpr { Function: not null } or NameExpr { Symbol.IsVolatile: true } or IndexExpr { Target.Type.IsPointer: true });
     }
 
     /// <summary>The address a pointer expression of constants gives (<c>P</c>, <c>P + 40</c>), or null.</summary>

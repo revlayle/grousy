@@ -172,13 +172,14 @@ public class InlineTests
         // since they never run at the same time; h is called inside f's copy, so it follows f.
         var r = Run.Program("""
             var out: u8
+            var three: u8 = 3
             fn h(k: u8) -> u8 { return k + 1 }
             inline fn f(a: u8) -> u8 {
                 var t: u8 = a
                 return h(t) + t
             }
             fn g(b: u8) -> u8 { return b }
-            fn main() { out = f(3) + g(4) }
+            fn main() { out = f(three) + g(4) }
             """);
         Assert.Equal(3 + 1 + 3 + 4, r.U8("out"));
         var s = r.Result.Symbols;
@@ -195,15 +196,16 @@ public class InlineTests
             var r = GrousyCompiler.Compile($$"""
                 var a: [u8; 4] = [1, 2, 3, 4]
                 var out: u8
+                var n: u8
                 fn g(v: u8) -> u8 { return v + 1 }
                 inline fn f(i: u8) -> u8 { return a[i] + g(i) + a[i ^ 1] + g(i + 1) }
                 fn main() { {{calls}} }
                 """);
             return r.Report.Split('\n').Count(l => l.Contains("f._t"));
         }
-        int one = Temps("out = f(0)");
+        int one = Temps("out = f(n)");
         Assert.True(one > 0);
-        Assert.Equal(one, Temps("out = f(0)\n out = f(1)\n out = f(2)"));
+        Assert.Equal(one, Temps("out = f(n)\n out = f(n + 1)\n out = f(n + 2)"));
         var run = Run.Program("""
             var a: [u8; 4] = [1, 2, 3, 4]
             var out: [u8; 3]

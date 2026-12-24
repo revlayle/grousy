@@ -59,7 +59,7 @@ public class LoopRegisterArgumentTests
     // Another value would overwrite the loop variable.
     [InlineData("fn f(v: u8 using Y) keeps Y { }\nfn main() { for i in 0..3 using Y { f(i + 1) } }", 2, 37, "'f' takes 'v' in Y, which holds the loop variable. Remove 'using Y' from the loop")]
     // The function does not keep Y.
-    [InlineData("fn f(v: u8 using Y) { }\nfn main() { for i in 0..3 using Y { f(i) } }", 2, 13, "The loop body calls a function, which can change Y. Remove 'using Y', or call only routines that keep Y")]
+    [InlineData("fn f(v: u8 using Y) { }\nfn main() { for i in 0..3 using Y { f(i) } }", 2, 37, "The loop body calls 'f', which can change Y. Remove 'using Y', or call only routines that keep Y: a function that leaves Y alone can say so with 'keeps Y'")]
     // The loop's register, but another parameter's.
     [InlineData("fn f(v: u8 using X) keeps X, Y { }\nfn main() { for i in 0..3 using Y { f(i) } }", 2, 37, null)]
     public void Other_arguments_are_errors(string source, int line, int column, string? expected)

@@ -43,8 +43,8 @@ public class DeadLoadTests
     [Theory]
     [InlineData(Register.A, "lda #$05|rts")]
     [InlineData(Register.AX, "ldx #$00|lda #$05|rts")]
-    [InlineData(Register.Zero, "ldx #$00|lda #$05|rts")]      // N and Z are the result
-    [InlineData(Register.Negative, "ldx #$00|lda #$05|rts")]
+    [InlineData(Register.Zero, "lda #$05|rts")]      // N and Z are the result, those of the last load
+    [InlineData(Register.Negative, "lda #$05|rts")]
     [InlineData(Register.X, "ldx #$00|rts")]
     [InlineData(Register.Carry, "rts")]
     [InlineData(null, "rts")]

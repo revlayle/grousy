@@ -209,8 +209,8 @@ internal sealed partial class CodeGen
         var temps = new List<VariableSymbol>();
         var early = new Dictionary<int, VariableSymbol>();
 
-        // An inline fn uses the variable behind a pointer directly (spec 6.2): no pointer, so no argument to store.
-        var known = fn.IsInline && !fn.Declaration!.IsAsm ? KnownPointers(fn, call) : [];
+        // An inline fn uses the variable behind a pointer, and a constant, directly (spec 6.2): no argument to store.
+        var known = fn.IsInline && !fn.Declaration!.IsAsm ? KnownArguments(fn, call) : [];
 
         // Calls inside arguments run before any parameter is written: the callee of the inner
         // call may share memory with this call's parameters. An argument with a call or a volatile

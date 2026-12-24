@@ -262,7 +262,7 @@ public class RoutineTests
     [InlineData("fn f() @ $10000\nfn main() { }", 1, 10, "Address $10000 is outside memory. Use an address from $0000 to $FFFF")]
     [InlineData("fn main() @ $1000", 1, 1, "'main' must have a body. Remove the address and write the body")]
     [InlineData("fn f() @ $C000 keeps\nfn main() { }", 2, 1, "Expected a register or flag (A, X, Y, AX, AY, XY, carry, zero, negative, overflow), found 'fn'")]
-    [InlineData("fn f(v: u8 using A) @ $C000 keeps Y\nfn main() { for i in 0..3 using X { f(i) } }", 2, 13, "The loop body calls a function, which can change X. Remove 'using X', or call only routines that keep X")]
+    [InlineData("fn f(v: u8 using A) @ $C000 keeps Y\nfn main() { for i in 0..3 using X { f(i) } }", 2, 37, "The loop body calls 'f', which can change X. Remove 'using X', or call only routines that keep X: a function that leaves X alone can say so with 'keeps X'")]
     [InlineData("fn f(v: u8 using X) @ $C000 keeps X\nfn main() { for i in 0..3 using X { f(1) } }", 2, 37, "'f' takes 'v' in X, which holds the loop variable. Remove 'using X' from the loop")]
     // Review code-quality-semantics 11: a misspelled call is reported as such, not as a call that changes X.
     [InlineData("var out: u8\nfn helper(v: u8) -> u8 { return v }\nfn main() { for i in 0..3 using X { out += helpr(i) } }", 3, 44, "'helpr' is not a function. Check the spelling, or declare it")]

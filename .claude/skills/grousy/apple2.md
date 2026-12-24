@@ -155,9 +155,9 @@ fn main() {
 ```console
 $ grousy bench --target apple2 score.grousy --fn put_at
 variant       program  put_at bytes   calls     cycles  per call    zp  other
-score.grousy      352          33       2        262       131     7      5
+score.grousy      348          33       2        262       131     7      5
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  score.grousy: digits $2160 [u8; 5], put_at.row $0051 u8, put_at.col $0052 u8, put_at.s $0053 ptr u8, put_at.n $0055 u8, put_at.p $0056 ptr u8
+  score.grousy: digits $215C [u8; 5], put_at.row $0051 u8, put_at.col $0052 u8, put_at.s $0053 ptr u8, put_at.n $0055 u8, put_at.p $0056 ptr u8
 ```
 
 That is 131 cycles a call for 5 characters, 26 each with the call, and less each in a longer text.
@@ -978,7 +978,7 @@ fn main() {
 
 ```console
 $ grousy run --target apple2 overlays.grousy --dump level1.started
-Main returned: 15553 cycles (2036 in main)
+Main returned: 15514 cycles (2033 in main)
 A=$00 X=$00 Y=$0A SP=$FF PC=$086E
 level1.started $4004 u8 = 1 ($01)
 ```
@@ -1149,11 +1149,11 @@ fn main() {
 ```console
 $ grousy --target apple2 game.grousy
 Wrote build/game/game.system
-Code and data: $0800-$0F01 (1794 bytes)
-System file: 1794 bytes, loaded at $2000-$2701; the startup code copies 1 area into place: $2000 to $0800, 1794 bytes
-Variables after the program: 6 bytes, up to $1005, from $1000, placed so that indexed reads do not cross a page: drawn $1000, drawn_x $1002, drawn_y $1004
+Code and data: $0800-$0EE9 (1770 bytes)
+System file: 1770 bytes, loaded at $2000-$26E9; the startup code copies 1 area into place: $2000 to $0800, 1770 bytes
+Variables after the program: 6 bytes, up to $0F05, from $0F00, placed so that indexed reads do not cross a page: drawn $0F00, drawn_x $0F02, drawn_y $0F04
 Program areas:
-  $0800-$1FFF: 2054 of 6144 bytes used
+  $0800-$1FFF: 1798 of 6144 bytes used
   $6000-$BEFF: 0 of 24320 bytes used
 Zero page:
 $50  1  apple2.draw_page

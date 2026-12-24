@@ -300,18 +300,27 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// True if <see cref="GenA"/> of e ends with the carry clear: an <c>asl</c> that shifts out a 0
-    /// bit (x &lt;&lt; k with x &lt;&lt; k below 256), or an <c>adc</c> whose sum cannot pass 255.
+    /// bit (x &lt;&lt; k with x &lt;&lt; k below 256), or an <c>adc</c> whose sum cannot pass 255. For a sum with its 1 in
+    /// the carry (<see cref="WithoutOne"/>) that is the add of the other two values, and a subtract says nothing.
     /// </summary>
     private bool CarryClearAfter(Expr e) => e.ConstValue is null && e.Type is { Size: 1, IsSigned: false } && e switch
     {
         BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } b => k >= 1 && MaxOf(b.Left) << (int)k <= 255,
-        BinaryExpr { Op: TokenKind.Plus } b => MaxOf(b.Left) + MaxOf(b.Right) <= 255,
+        BinaryExpr { Op: TokenKind.Plus } b => WithoutOne(b) is { } sum
+            ? sum.Op == TokenKind.Plus && MaxOf(sum.Left) + MaxOf(sum.Right) + 1 <= 255
+            : MaxOf(b.Left) + MaxOf(b.Right) <= 255,
         _ => false,
     };
 
-    private void GenBinaryA(BinaryExpr b)
+    /// <param name="one">Of a sum, one more: <c>a + b + 1</c>, or <c>a - b - 1</c> for a subtract. It goes in with the carry.</param>
+    private void GenBinaryA(BinaryExpr b, bool one = false)
     {
-        if (InSourceOrder(b.Left, b.Right, l => b.Left = l, () => GenBinaryA(b))) return;
+        if (!one && WithoutOne(b) is { } sum)
+        {
+            GenBinaryA(sum, one: true);
+            return;
+        }
+        if (InSourceOrder(b.Left, b.Right, l => b.Left = l, () => GenBinaryA(b, one))) return;
         if (b.Op is TokenKind.Shl or TokenKind.Shr)
         {
             GenA(b.Left);
@@ -333,7 +342,7 @@ internal sealed partial class CodeGen
         if (right is null && commutative && Simple1(b.Left) is { } left)
         {
             GenA(b.Right);
-            CarryFor(b.Op, b.Right);
+            Carry(b.Right);
             Op(m, left);
             return;
         }
@@ -344,14 +353,14 @@ internal sealed partial class CodeGen
         {
             GenA(b.Right);
             Op(Eor, Byte(0xFF));
-            Emit(Sec);
+            Emit(one ? Clc : Sec);
             useLeft(Adc);
             return;
         }
         if (right is not null)
         {
             GenA(b.Left);
-            CarryFor(b.Op, b.Left);
+            Carry(b.Left);
             Op(m, right);
             return;
         }
@@ -362,7 +371,7 @@ internal sealed partial class CodeGen
         if (indexed is not null)
         {
             GenA(other);
-            CarryFor(b.Op, other);
+            Carry(other);
             indexed(m, 0);
             return;
         }
@@ -370,9 +379,27 @@ internal sealed partial class CodeGen
         GenA(b.Right);
         Op(Sta, Var(temp));
         GenA(b.Left);
-        CarryFor(b.Op, b.Left);
+        Carry(b.Left);
         Op(m, Var(temp));
         Release(temp);
+
+        // The carry that the add or subtract starts with, after the code for last.
+        void Carry(Expr last)
+        {
+            if (one) Emit(b.Op == TokenKind.Plus ? Sec : Clc);
+            else CarryFor(b.Op, last);
+        }
+    }
+
+    /// <summary>
+    /// <c>a + b + 1</c> as <c>a + b</c> and <c>a - b - 1</c> as <c>a - b</c> (8-bit, the constants anywhere in the sum), whose add or subtract then
+    /// takes the 1 in the carry (spec 11, V2 fixes 3). Null for any other expression.
+    /// </summary>
+    private static BinaryExpr? WithoutOne(BinaryExpr b)
+    {
+        if (b.Op is not (TokenKind.Plus or TokenKind.Minus) || b.Type.Size != 1) return null;
+        var (rest, k, constants, negated) = WithoutConstants(b);
+        return constants > 0 && !negated && rest is BinaryExpr r && (r.Op, k & 0xFF) is (TokenKind.Plus, 1) or (TokenKind.Minus, 0xFF) ? r : null;
     }
 
     private void ShiftA(TokenKind op, long count, bool signed)
@@ -403,6 +430,13 @@ internal sealed partial class CodeGen
     /// <summary>Puts a bool expression's value (0 or 1) in A.</summary>
     private void GenBoolValue(Expr e)
     {
+        // x & 1 != 0 is bit 0 itself (spec 11, V2 fixes 3): lda x / and #1.
+        if (e is BinaryExpr { Op: TokenKind.NotEq } test
+            && (test.Right.ConstValue == 0 ? test.Left : test.Left.ConstValue == 0 ? test.Right : null) is { } bit && MaskedBy(bit, 1) is not null)
+        {
+            GenA(bit);
+            return;
+        }
         var isFalse = NewLabel("f");
         var done = NewLabel("b");
         GenCond(e, isFalse, false);
@@ -740,19 +774,28 @@ internal sealed partial class CodeGen
     private (Expr Terms, long K)? FoldedSum(BinaryExpr e, Loc d)
     {
         if (e.Op is not (TokenKind.Plus or TokenKind.Minus) || e.Type.Size != 2) return null;
-        int constants = 0;
-        bool negated = false;
-        var (rest, k) = Strip(e);
+        var (rest, k, constants, negated) = WithoutConstants(e);
         if (rest is null || constants == 0 || negated) return null;
         bool alreadyLast = constants == 1 && e.Right.ConstValue is not null;
         bool highByteAdd = (k & 0xFF) == 0 && rest is BinaryExpr { Op: TokenKind.Plus } q && ByteAddend(q, d) is not null;
         return alreadyLast && !highByteAdd ? null : (rest, k);
+    }
 
-        // x as rest + k; rest is null for 0.
+    /// <summary>
+    /// A sum as <c>Terms + K</c>, its constant terms added together and the others in their order: Terms is null for 0. With how many
+    /// constants there were, and whether a term is subtracted from one (<c>K - x</c>), which leaves it as it is.
+    /// </summary>
+    private static (Expr? Terms, long K, int Constants, bool Negated) WithoutConstants(BinaryExpr e)
+    {
+        int constants = 0;
+        bool negated = false;
+        var (rest, k) = Strip(e);
+        return (rest, k, constants, negated);
+
         (Expr? Terms, long K) Strip(Expr x)
         {
             if (x.ConstValue is long c) { constants++; return (null, c); }
-            if (x is not BinaryExpr { Op: TokenKind.Plus or TokenKind.Minus, Type.Size: 2 } b) return (x, 0);
+            if (x is not BinaryExpr { Op: TokenKind.Plus or TokenKind.Minus } b || b.Type.Size != e.Type.Size) return (x, 0);
             var (l, kl) = Strip(b.Left);
             var (r, kr) = Strip(b.Right);
             bool plus = b.Op == TokenKind.Plus;

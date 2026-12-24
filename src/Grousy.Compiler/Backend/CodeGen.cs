@@ -73,7 +73,7 @@ internal sealed partial class CodeGen
         _mainFile = program.Modules[^1].Path;
         // A routine at a fixed address is never placed: its label already has its address.
         foreach (var f in program.Functions)
-            _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, IsFunction = true };
+            _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, Function = f };
     }
 
     public Label LabelOf(FunctionSymbol f) => _functionLabels[f];
@@ -323,7 +323,7 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// A parameter passed in X or Y stays there when the body allows it, like a <c>for ... using X</c>
-    /// counter: the body calls nothing, has no asm block and no loop held in a register, never assigns
+    /// counter (spec 6.1): everything in the body keeps the register (<see cref="KeepsRegister"/>), and the body never assigns
     /// the parameter or takes its address, and does not return a value in that register. One such
     /// parameter per function, so that the other index register stays free. Returns its register.
     /// </summary>
@@ -337,7 +337,7 @@ internal sealed partial class CodeGen
             && !f.Keeps.Contains(p.PassedIn == Register.X ? Register.Y : Register.X));
         Register? kept = null;
         // In Y, every pointer access must be exactly p[param]; others need to load Y.
-        if (p is not null && KeepsIndexRegistersFree(body) && (p.PassedIn != Register.Y || PointerIndexes(body, p).Other == 0))
+        if (p is not null && KeepsRegister(body, p) && (p.PassedIn != Register.Y || PointerIndexes(body, p).Other == 0))
         {
             kept = p.PassedIn!.Value;
             p.Register = kept;
@@ -345,6 +345,26 @@ internal sealed partial class CodeGen
         }
         _keptRegisters[f] = kept;
         return kept;
+    }
+
+    /// <summary>
+    /// True if the calls, assembly and loops in <paramref name="body"/> leave the register that <paramref name="p"/> is passed in alone (V2 fixes 3):
+    /// each function called keeps it (<c>keeps</c>, spec 6.1) and takes nothing else in it, no assembly changes it or names
+    /// <paramref name="p"/>, and a loop held in a register uses the other one and needs no index register besides the two.
+    /// </summary>
+    private bool KeepsRegister(BlockStmt body, VariableSymbol p)
+    {
+        var reg = p.PassedIn!.Value;
+        return body.Descendants().All(n => n switch
+        {
+            CallExpr { Function: { } f } call => f.Keeps.Contains(reg) && !f.FixedInputs.Any(i => i.Register.Uses(reg))
+                && !f.Parameters.Where((q, i) => q.PassedIn?.Uses(reg) == true && !(q.PassedIn == reg && call.Args[i] is NameExpr { Symbol: { } arg } && arg == p)).Any(),
+            AsmStmt asm => (asm.Effects!.Writes & State(reg)) == 0 && !asm.Effects.VariablesRead.Contains(p)
+                && !asm.Lines.OfType<AsmInstruction>().Any(l => l.Value?.Variable == p),
+            ForStmt { UsingRegister: { } held } loop => held != reg && IndexesHeld(loop.Body, loop.Symbol!, p, reg)
+                && !loop.Body.Descendants().Any(m => m is MatchStmt || m is IndexExpr ix && IsPointerIndex(ix)),
+            _ => true,
+        });
     }
 
     /// <summary>
@@ -454,7 +474,7 @@ internal sealed partial class CodeGen
     /// own frame, so the call graph and memory sharing are the same as for a call. Its temporaries
     /// are kept apart from the caller's, since they are in its frame.
     /// </summary>
-    /// <param name="known">The pointer parameters that stand for an address known at compile time, each with that address.</param>
+    /// <param name="known">The parameters that stand for an address or a constant known at compile time, each with it.</param>
     private void GenInline(FunctionSymbol f, Dictionary<VariableSymbol, Expr> known)
     {
         var caller = _ctx;
@@ -468,14 +488,15 @@ internal sealed partial class CodeGen
         bool isAsm = f.Declaration!.IsAsm;
         var kept = isAsm ? null : KeptRegister(f);
         if (!isAsm) StoreRegisterParameters(f, known);
-        if (kept is { } k) _reserved.Add(k);
+        // A loop around the copy may hold the register already, and still does after it.
+        bool reserved = kept is { } k && _reserved.Add(k);
         int keeps = isAsm ? 0 : StartKeeping(f);
         // The registers of its counters are chosen for each copy: with a variable for a pointer, others are free.
         var counters = isAsm ? [] : f.Declaration.Body.Descendants().OfType<ForStmt>().Select(l => l.Symbol!).Where(c => c.Register is null).ToList();
-        using (PointersReplaced(f.Declaration!.Body, known)) GenBlock(f.Declaration.Body);
+        using (ArgumentsReplaced(f.Declaration!.Body, known)) GenBlock(f.Declaration.Body);
         foreach (var c in counters) c.Register = null;
         EndKeeping(keeps);
-        if (kept is { } r) _reserved.Remove(r);
+        if (reserved) _reserved.Remove(kept!.Value);
         if (_out[^1] is Instr { Mnemonic: Mnemonic.Jmp, Operand: LabelOperand { Label: var l } } && l == end)
             _out.RemoveAt(_out.Count - 1);
         Place(end);
