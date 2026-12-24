@@ -23,7 +23,9 @@ internal sealed partial class CodeGen
     private void CheckUnchanged(int from, CpuState state, string prediction, int to = -1)
     {
         for (int i = from; i < (to < 0 ? _out.Count : to); i++)
-            if (_out[i] is Instr ins && (Instructions.Effects(ins.Mnemonic, ins.Mode).Writes & state) != 0)
+            if (_out[i] is Instr ins && (Instructions.Effects(ins.Mnemonic, ins.Mode).Writes & state) != 0
+                // A call of a function that keeps the register (spec 6.1).
+                && !(ins.Mnemonic == Jsr && Callee(ins)?.Keeps.Any(r => State(r) == state) == true))
                 throw new InvalidOperationException(
                     $"CodeGen predicted that {prediction}, but emitted '{ins.Mnemonic.ToString().ToLowerInvariant()}', which changes {Instructions.Describe(state)}");
     }
@@ -54,8 +56,8 @@ internal sealed partial class CodeGen
     /// A variable the compiler chose to hold in a register (a loop counter, a variable held for a loop,
     /// a kept parameter) through the code of <paramref name="body"/>, emitted from <paramref name="from"/>
     /// to <paramref name="to"/>: <see cref="KeepsIndexRegistersFree"/>, <see cref="IndexesHeld"/> and
-    /// <see cref="Served"/> said the body needs no call and leaves the register to the variable, so the
-    /// code calls nothing, and when the body never assigns the variable, nothing in it changes the register.
+    /// <see cref="Served"/> said the body needs no call, or only calls that keep the register (<see cref="KeepsRegister"/>), and leaves
+    /// the register to the variable, so the code calls nothing else, and when the body never assigns the variable, nothing in it changes the register.
     /// Nothing to check when <paramref name="v"/> is in memory.
     /// </summary>
     [Conditional("DEBUG")]
@@ -63,8 +65,8 @@ internal sealed partial class CodeGen
     {
         if (v?.Register is not { } reg) return;
         for (int i = from; i < to; i++)
-            if (_out[i] is Instr { Mnemonic: Jsr })
-                throw new InvalidOperationException($"CodeGen held '{v.Name}' in {reg} for code that has no call, but emitted 'jsr'");
+            if (_out[i] is Instr { Mnemonic: Jsr } call && Callee(call)?.Keeps.Contains(reg) != true)
+                throw new InvalidOperationException($"CodeGen held '{v.Name}' in {reg} for code that has no call that changes it, but emitted 'jsr'");
         if (!AssignsVar(body, v))
             CheckUnchanged(from, reg == Register.X ? CpuState.X : CpuState.Y, $"nothing changes {reg}, which holds '{v.Name}'", to);
     }
