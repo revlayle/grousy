@@ -102,9 +102,30 @@ public class MovedBitsTests
         WordShapes.Check("a", $"a << {k} | (f() as u16) >> {16 - k}", (a, b, c, e) => a << k | c >> (16 - k));
     }
 
+    [Theory]
+    [MemberData(nameof(Bytes))]
+    public void A_byte_s_bits_into_a_word(int k, string dest)
+    {
+        // V2 fixes 2: 24 bits, a 16-bit value above an 8-bit one. dest: t, or a (x) in place, or b (y), which is neither.
+        dest = dest switch { "x" => "a", "y" => "b", _ => "t" };
+        WordShapes.Check(dest, $"a << {k} | c >> {8 - k}", (a, b, c, e) => a << k | c >> (8 - k));
+        WordShapes.Check(dest, $"(c >> {8 - k}) as u16 | a << {k}", (a, b, c, e) => a << k | c >> (8 - k));
+        WordShapes.Check(dest, $"a << {k} | a.hi >> {8 - k}", (a, b, c, e) => a << k | a >> (16 - k));       // a rotate
+        WordShapes.Check(dest, $"a << {k} | b.lo >> {8 - k}", (a, b, c, e) => a << k | (b & 0xFF) >> (8 - k));
+        WordShapes.Check(dest, $"(e as u16) << {k} | c >> {8 - k}", (a, b, c, e) => e << k | c >> (8 - k));
+        // Not this shape: a call, a signed byte, counts that do not add up, a plus.
+        WordShapes.Check(dest, $"a << {k} | f() >> {8 - k}", (a, b, c, e) => a << k | c >> (8 - k));
+        WordShapes.Check(dest, $"a << {k} | ((c as i8) >> {8 - k}) as u16", (a, b, c, e) => a << k | (sbyte)c >> (8 - k));
+        WordShapes.Check(dest, $"a << {k} | c >> {(k == 7 ? 2 : 7 - k)}", (a, b, c, e) => a << k | c >> (k == 7 ? 2 : 7 - k));
+        WordShapes.Check(dest, $"(a << {k}) + (c >> {8 - k})", (a, b, c, e) => (a << k) + (c >> (8 - k)));
+    }
+
     [Trait("Shape", "nmos6502")]
     [Theory]
     [InlineData("x = x << 1 | y >> 7", "lda y|asl a|rol x")]
+    [InlineData("a = a << 1 | x >> 7", "lda x|asl a|rol a|rol a+1")]
+    [InlineData("a = a << 2 | (x >> 6) as u16", "lda x|asl a|rol a|rol a+1|asl a|rol a|rol a+1")]
+    [InlineData("w = a << 7 | x >> 1", "lda a+1|lsr a|lda a|ror a|sta w+1|lda x|ror a|sta w")]
     [InlineData("x = y >> 7 | x << 1", "lda y|asl a|rol x")]
     [InlineData("x = x >> 2 | y << 6", "lda y|lsr a|ror x|lsr a|ror x")]
     [InlineData("y = x << 1 | y >> 7", "lda x|asl y|rol a|sta y")]

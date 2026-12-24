@@ -134,16 +134,21 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// The operands of <c>a &lt;&lt; k | b &gt;&gt; (n - k)</c> (either order), with n the bits of the type: a, b and k. Null
-    /// for anything else, and for volatile operands, which these shapes read in another order (spec 4).
+    /// for anything else, and for volatile operands, which these shapes read in another order (spec 4). Also <c>a &lt;&lt; k | b &gt;&gt; (8 - k)</c>
+    /// with a 16-bit a and an 8-bit b (V2 fixes 2).
     /// </summary>
     private static (Expr A, Expr B, int K)? MovedBits(BinaryExpr e)
     {
         if (e.Op != TokenKind.Pipe || e.Type.IsSigned || ReadsVolatile(e)) return null;
         int bits = 8 * e.Type.Size;
         foreach (var (x, y) in new[] { (e.Left, e.Right), (e.Right, e.Left) })
-            if (x is BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } up && y is BinaryExpr { Op: TokenKind.Shr, Right.ConstValue: long j, Type.IsSigned: false } down
-                && k + j == bits && k > 0 && j > 0 && up.Type.Size == e.Type.Size && down.Type.Size == e.Type.Size)
+        {
+            if (x is not BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k and > 0 } up || up.Type.Size != e.Type.Size) continue;
+            if (y is BinaryExpr { Op: TokenKind.Shr, Right.ConstValue: long j and > 0, Type.IsSigned: false } down && k + j == bits && down.Type.Size == e.Type.Size)
                 return (up.Left, down.Left, (int)k);
+            if (bits == 16 && NarrowByte(y) is BinaryExpr { Op: TokenKind.Shr, Right.ConstValue: long i and > 0 } small && k + i == 8)
+                return (up.Left, small.Left, (int)k);
+        }
         return null;
     }
 
@@ -155,7 +160,9 @@ internal sealed partial class CodeGen
     /// </summary>
     private bool MovedBits16(BinaryExpr e, Loc d)
     {
-        if (d.Offset != 0 || d.Var.IsVolatile || MovedBits(e) is not var (a, b, k) || Simple2(a) is not { } high || Simple2(b) is not { } low) return false;
+        if (d.Offset != 0 || d.Var.IsVolatile || MovedBits(e) is not var (a, b, k) || Simple2(a) is not { } high) return false;
+        // A byte is the high byte of a word whose low byte is 0.
+        if ((b.Type.Size == 2 ? Simple2(b) : Simple1(b) is { } only ? (Byte(0), only) : null) is not { } low) return false;
         // A word at a fixed address that shares one byte with d changes when that byte of d is stored.
         if (e.Descendants().Any(n => n is NameExpr { Symbol: { } s } && s != d.Var && Overlap(s, d.Var))) return false;
         Operand[] bytes = [low.Lo, low.Hi, high.Lo, high.Hi];
