@@ -58,6 +58,12 @@ internal sealed partial class Checker
             case VarDecl v: CheckLocal(v); break;
             case ConstDecl c: DeclareConst(c); break;
             case AssignStmt a: CheckAssign(a); break;
+            case ExprStmt { Discards: true } e:
+                CheckExpr(e.Expr);
+                RequireValue(e.Expr);
+                if (!e.Expr.Type.IsScalar && e.Expr.Type.Kind is not (TypeKind.IntLiteral or TypeKind.Error)) Coerce(e.Expr, GrousyType.U8);
+                if (e.Expr.Type.Kind != TypeKind.Error && !HasAnEffect(e.Expr)) throw DiscardsNothing(e);
+                break;
             case ExprStmt e:
                 if (e.Expr is not CallExpr)
                     throw new CompileError(e, "Only a function call can be used as a statement.", "Assign the value to a variable, or remove it", "E0166");
@@ -112,6 +118,18 @@ internal sealed partial class Checker
                 throw new InvalidOperationException(stmt.GetType().Name);
         }
     }
+
+    /// <summary>True if working out <paramref name="e"/> reads <c>volatile</c> memory, reads through a pointer or calls a function, which <c>_ = e</c> is for (spec 5).</summary>
+    private static bool HasAnEffect(Expr e) => Unwrap(e) is var x && x.ConstValue is null && x switch
+    {
+        NameExpr n => n.Symbol?.IsVolatile == true,
+        CallExpr c => c.Function is not null,
+        IndexExpr { Target.Type.IsPointer: true } => true,
+        _ => x.Children.OfType<Expr>().Any(HasAnEffect),
+    };
+
+    private static CompileError DiscardsNothing(ExprStmt s) =>
+        new(s, "This does nothing: the value reads no volatile memory, reads nothing through a pointer and calls no function.", "Remove it", "E0990");
 
     private void CheckLocal(VarDecl decl, bool inAsmFn = false)
     {

@@ -647,6 +647,7 @@ internal sealed partial class Interpreter
                 return Flow.Normal;
             }
             case AssignStmt a: Assign(a); return Flow.Normal;
+            case ExprStmt { Discards: true } e: Eval(e.Expr); return Flow.Normal;
             case ExprStmt e:
                 Call(e.Expr as CallExpr ?? throw new InvalidOperationException("The checker allows only calls as statements in a const fn"), statement: true);
                 return Flow.Normal;

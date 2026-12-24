@@ -42,6 +42,8 @@ internal sealed partial class Checker
     private void Declare(Symbol symbol, string? name = null)
     {
         name ??= symbol.Name;
+        if (name == Word.Discard)
+            throw new CompileError(symbol.Pos, "'_' is not a name: it stands for a value that is not wanted.", "Choose another name", "E0988");
         var scope = _scopes.Count > 0 ? _scopes[^1] : _module.Scope;
         if (_module.Imports.ContainsKey(name))
             throw new CompileError(symbol.Pos, $"'{name}' is the name of an imported module;", "Choose another name", "E0301");
@@ -143,6 +145,8 @@ internal sealed partial class Checker
     {
         if (_module.Imports.ContainsKey(name))
             return new CompileError(pos, $"'{name}' is a module;", $"Use the names in it as {name}.name", "E0304");
+        if (name == Word.Discard)
+            return new CompileError(pos, "'_' cannot be read: a value given to it is dropped.", "Declare a variable for the value", "E0989");
         int dot = name.IndexOf('.');
         if (dot <= 0) return new CompileError(pos, $"'{name}' is not declared.", "Check the spelling, or declare it", "E0305") { Reason = new NotDeclared(name) };
         // s.a() where s is declared: a field or member, not a function in a module.

@@ -115,6 +115,9 @@ internal sealed partial class Checker : ICompileTimeHost
                     Name(c.Name, c.Pos);
                     break;
                 case AssignStmt or AssertStmt: break;
+                case ExprStmt { Discards: true } e:
+                    if (!e.Expr.Descendants().Any(n => n is CallExpr)) throw DiscardsNothing(e);
+                    break;
                 case ExprStmt e:
                     if (e.Expr is not CallExpr)
                         throw new CompileError(e, "Only a function call can be used as a statement.", "Assign the value to a variable, or remove it", "E0217");

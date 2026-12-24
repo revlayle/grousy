@@ -982,6 +982,10 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0984 | layout | No RAM is left for variables: the memory after 'changes' covers all of {}. Use a smaller range |
 | E0985 | layout | '{}' writes to {}, where the program places '{}' ({}). Move '{}' |
 | E0986 | layout | '{}' writes to {}, where the build's memory map puts '{}' ({}). Add a "reserved" range for it to the build's "memory" in grousy.json |
+| E0987 | syntax | '_' has no value to change: it takes a value that is not wanted. Write '_ = ...' |
+| E0988 | check | '_' is not a name: it stands for a value that is not wanted. Choose another name |
+| E0989 | check | '_' cannot be read: a value given to it is dropped. Declare a variable for the value |
+| E0990 | check | This does nothing: the value reads no volatile memory, reads nothing through a pointer and calls no function. Remove it |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

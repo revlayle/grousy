@@ -51,6 +51,7 @@ internal sealed partial class CodeGen
                 if (v.Init is not null) Assign(new NameExpr(v.Pos, v.Name) { Symbol = v.Symbol, Type = v.Symbol!.Type }, v.Init);
                 break;
             case AssignStmt a: GenAssign(a); break;
+            case ExprStmt { Discards: true, Expr: not CallExpr { Function: not null } } e: GenRead(e.Expr); break;
             case ExprStmt e: GenCall((CallExpr)e.Expr); break;
             case BlockStmt b: GenBlock(b); break;
             case IfStmt i: GenIf(i); break;
@@ -63,6 +64,19 @@ internal sealed partial class CodeGen
             case AsmStmt a: GenAsm(a); break;
             default: throw new InvalidOperationException(stmt.GetType().Name);
         }
+    }
+
+    /// <summary><c>_ = e</c>: works out <paramref name="e"/> for what reading it does. The stores of a 16-bit value, which nothing reads, are left out by the optimizer.</summary>
+    private void GenRead(Expr e)
+    {
+        if (e.Type.Size == 1)
+        {
+            GenA(e);
+            return;
+        }
+        var t = AcquireTemp(2);
+        Gen16(e, new Loc(t));
+        Release(t);
     }
 
     private void GenIf(IfStmt i)

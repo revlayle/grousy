@@ -303,6 +303,8 @@ internal sealed class ExprStmt(SourcePos pos, Expr expr) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Expr];
     public Expr Expr { get; set; } = expr;
+    /// <summary>Written <c>_ = e</c> (spec 5): any expression, whose value is dropped. Without it, a call.</summary>
+    public bool Discards { get; init; }
 }
 internal sealed class BlockStmt(SourcePos pos, List<Stmt> statements) : Stmt(pos)
 {
