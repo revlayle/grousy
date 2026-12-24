@@ -4,6 +4,46 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### V2 fixes 2 (merged into `main` at `bfbb8c21`)
+
+- **Milestone:** **V2 fixes 2** (roadmap; decision 2026-12-23, "V2's second gaps"; spec 3.4, 6.2, 10, 10.1, 11, 12.2, 13).
+- **Branch:** `v2-fixes-2`, from `main` at `4e4a737b`. Every item is done, and the review's two must-fix findings are fixed; **ready for the re-review**. The guide (2, 5, 6, 7, 11 and its figures) is the spec session's, after the merge.
+- **Done:**
+  1. **The Atari's fast vertical blank:** `set_vbi_fast`, `set_vbi_immediate_fast`, `vbi_end`, `vbi_next`, and `examples/atari/vbi.grousy` with no assembly. Seen in Altirra on an 800 (PAL) and an 800XL (NTSC): the handler's count of frames and the OS's clock are the same number, and the border fades.
+  2. **`c64.irq_vector`**, used by `basic_split`'s handlers (seen in VICE), and **`text_digits(SCREEN_CODES = true)`** on the Atari.
+  3. **The skill:** the roadmap's list, and each new shape in `costs.md`.
+  4. **The Atari harness** (`AtariChips`): a probe program run in Altirra gave `NMIST` `$1F` in both vertical blank handlers, a line for each `DL_JMP`, and `VCOUNT` 6 cycles after `WSYNC` lets go; a test runs the same program. No game's known result moved with it.
+  5. **Shapes in the code generator:** a constant pointer plus a constant (`Checker.CheckPointerArithmetic`), `inc` / `dec` at a known address (`StepMemory`), the carry with elements and fields (`CodeGen.Carry.cs`), moved bits of a word and a byte (`CodeGen.Bits.cs`).
+  6. **Shapes in the optimizer:** what A and the carry hold past a branch, one analysis (`State.Carry`, `CarryFrom`, `FlagsFrom` in `Optimizer.Registers.cs`); a value loaded before its loop (`Optimizer.Loops.cs`, new); an index straight into X or Y (`LoadIndexDirectly`); no flags needed at a `jmp` to a routine that never returns. `RemoveRedundant` now works in two passes, since one removal could rest on a flag that another one in the same pass changed. `mem.fill` is plain Grousy.
+  7. **No `jmp` to the next function:** the assembler leaves it out (`Assembly.LeaveOutJumps`), the listing says "goes on into f, which follows", and `grousy run`'s profile counts it as a call.
+  8. **The report's loops that cross a page,** also in `--json`, whose `report` has the report's lines.
+  9. **An `inline fn` uses the variable behind its pointer** (`CodeGen.KnownPointers.cs`, new).
+- **Fixes after the review** (`docs/reviews/v2-fixes-2.md`):
+  - **Finding 1** (`5e26fec4`): `FlagsLiveAfter` counts a `jsr` or `jmp` to an address as a read of the carry, as the review proposed. Only a routine at an address can have a fixed input. Test first: `KeptPastBranchTests.A_routine_gets_the_carry_it_takes`, the three forms, each with the carry clear where it must be set before the fix. The review's program gives `$0705` again.
+  - **Finding 2** (`7f2a581b`): a `jmp` back closes a loop too, and only branches are named. Two more forms named the outer loop, found with the tests and fixed with it: both loops start at one address (their labels now tell them apart), and a `jmp` closes the outer loop while its `continue` branches back across the page. Tests first: 4 of the 5 new cases of `LoopPageReportTests` failed; the fifth is the plain form.
+  - The benchmarks and the skill's outputs did not change. `GROUSY_REAL=1` was not run again.
+- **Measured:** the benchmarks are the same after each change: 1,254 bytes and 350,780 cycles (none has one of the shapes in a counted place). Per function, from the listings of the old compiler and this one, over the examples and both games on the four machines: Galaxy Stars is 98 to 191 bytes shorter, smashy smashy 192 to 267, and no function is longer or slower, but `video.nmi` of the NES's Galaxy Stars, whose source changed.
+- **Inline forms of library helpers** (for the spec session; none is in the library). A call with `addr()` of variables in zero page (`mem.copy` and `text.put`: arrays outside it), in a function of its own with its `rts`:
+
+  | Helper | The library's, called: bytes at the call, cycles | Inline: bytes, cycles |
+  |---|---|---|
+  | `wide.inc24` | 8, 36 | 22, 22 |
+  | `wide.inc32` | 8, 36 | 27, 22 |
+  | `wide.add32` | 16, 123 | 38, 56 |
+  | `mem.copy`, 200 bytes | 24, 3,911 | 22, 3,417 |
+  | `text.put`, 100 bytes (a variable count) | 20, 1,938 | 22, 1,718 |
+  | `text.put`, 40 bytes | 20, 797 | 22, 697 |
+
+  The inline source is `p.lo += 1` / `if p.lo == 0 { p.hi += 1 }`; the carry shape; and `for i in 0..count { dst[i] = src[i] }` with a `u8` count. The increments' cycles are the usual case, with no carry. The copies are as short as the call and 13% faster, and the program loses the library's routine (14 to 42 bytes) when nothing else calls it.
+- **Tests first, seen failing:** 22 of the 25 `KnownAddressTests`, the 5 shapes of `CarryTestTests` with elements, 11 of `KeptPastBranchTests` and `FillLoopTests` and 7 more with the loop pass alone switched off, and the harness's test (`NMIST` `$40` for `$1F`). The moved bits were seen in the listing first (29 bytes and 51 cycles by 1 in place, now 8 and 21). The tests of values passed on the old code too, as they should. `InlinePointerTests`, `NextFunctionTests` and `LoopPageReportTests` were written with their code and not seen failing.
+- **Checks of the optimizer beyond the shapes:** 24 random programs of compares, steps, branches and loops against the unoptimized code (`KeptPastBranchTests`), and 22 uses of `inline` helpers against the same as calls, all memory compared (`InlinePointerTests`).
+- **Known results that moved, looked at:** Galaxy Stars' demo on the C64, the Apple II and the NES. Its state (player, score, stars, hostiles) at each of the first 900 ticks is the old compiler's on all four machines, so it is the same game at another moment. Two places in its source depended on timing or placement and were changed (`gaps.md`): the NES's handler could take a half-written HUD for a sent one, and the Atari's DLI heads moved across a page (ten `nop`s). Smashy smashy's results are unchanged.
+- **Tests:** 13,510 compiler tests passed (20 skipped; 13,327 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64 and validation tests: 12,662 passed on each. With `GROUSY_REAL=1`, before the review: 38 of the 39 emulator checks passed in one run; in the other, VICE itself crashed three times (exit code `0xC0000374`, no screenshot), and it passed when run again alone. After that run one change went in (a handler does not take X or Y for a test); both games' builds are the same with it. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE` and `compare-outputs.ps1` (its outputs differ by design).
+- **In between:** in the commits from "A constant pointer plus a constant" up to the one before "Galaxy Stars: known results", up to 7 checks of the two games fail (their timing and layout).
+- **Methods over 100 lines:** none new; `GenCall` is 123 (was 120), `Gen16` 119 (was 111).
+- **Next step:** `/review v2-fixes-2`, then `/merge`. After it, Release 0.4.5 (roadmap).
+- **Open problems:** none blocking. Question 255 is new.
+
 ### V2 fixes 1 (merged into `main` at `2434b0d1`)
 
 - **Milestone:** **V2 fixes 1** (roadmap; decision 2026-12-23, "V2's first gaps"; spec 6.5, 6.6, 10.1, 11, 13).
