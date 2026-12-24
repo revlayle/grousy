@@ -297,7 +297,10 @@ tidy.grousy:12:5: warning: This statement is never reached, since the 'return' o
   public module declarations are never warned, nor is anything in the library.
 - **Unused import**: a file imports a module and names nothing of it. An import that sets module
   parameters (`import sprites(COUNT = 40)`) is not warned, nor is one that places a module in an
-  overlay or a bank (`import level1 @ levels`), even when only other modules use it or nothing does.
+  overlay or a bank (`import level1 @ levels`), even when only other modules use it or nothing does, nor one of a
+  module with `data` placed by `@`, which is in the program though nothing names it (tiles in the NES's `chr` area).
+- **A register in `saves` that the handler never changes** (`language.md` section 11). The build finds it, so `--check` does
+  not show it. There is no warning for the opposite, a register that is changed and not listed.
 - **Unreachable statement**: one after `return`, `break`, `continue`, a `while true` with no `break`
   of its own, or an `if`/`else` (a `match` with `_`) none of whose branches finishes. Conditions are
   not evaluated: `if DEBUG { return }` finishes, and so does an `asm` block. One warning per block.

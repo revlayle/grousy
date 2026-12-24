@@ -164,6 +164,9 @@ Mesen shows 1712 at 60 Hz, as `grousy run` gives, and 1916 at 50 Hz. The differe
   `const fn` can read a `data` table or an `include_bytes` file, as `digits.grousy` does for its 10
   tiles. Its values must fit in the table's type, so add `& $FF` when a shift can go past 8 bits.
 - **Color 0 is the same everywhere:** the background's color, `$3F00`. In a sprite it is transparent.
+  **Color 0 of a sprite palette and of the background palette with the same number are one byte** of the PPU's memory
+  (`$3F10` and `$3F00`, `$3F14` and `$3F04`, ...), so a write to `$3F10` sets the screen's color. `set_palette` writes all 32
+  bytes in order: the sprite palettes' color 0 come last and win, so give them the background's values.
 - **A background palette covers 16 x 16 pixels:** 2 x 2 tiles, aligned. There are four of them, with
   three colors each. The attribute bytes pick it, at `$23C0` for the nametable at `$2000`: each one has
   four squares, with their bits in the order of `quarter` below. So cells of 16 x 16 pixels, aligned to
@@ -227,6 +230,10 @@ palettes.attributes $0200 [u8; 64] (64 bytes):
 ```
 
 ## 4. Changing the screen in vblank
+
+A handler's own cost comes first: any call (`jsr`) counts as changing A, X and Y, so the handler saves all three and starts
+with a `cld`, and `keeps` on the function does not help. `nes.vblank()` is an `inline fn`, so a handler with that alone takes 30
+cycles beside the DMA. For your own functions, use `inline fn`, or `saves` with its risk (`language.md` section 11).
 
 With rendering on, write `$2006` and `$2007` **only in vblank, from the NMI handler**, after
 `nes.vblank()` and before the scroll. `main` prepares what to send, and the handler sends it.
@@ -427,6 +434,30 @@ cells).
   handler leave out `nes.vblank()` while it is set (then also do not change the scroll that goes with
   the sprites). The PPU shows the old sprites for one more frame. But `nes.frames` then does not
   count either, so count the game's ticks in a variable of your own (section 8).
+- **A part of the buffer for each object** is `addr(nes.oam[n].y)`, a constant address, given to an `inline fn`: it
+  costs what the stores in place cost, with no pointer. Here an object of two sprites starts at sprite 9:
+
+```grousy
+// parts.grousy
+import nes
+
+const SHIP = 9                      // the ship's sprites are 9 and 10
+
+inline fn place(at: ptr u8, x: u8, y: u8) {
+    at[0] = y - 1                   // y, tile, attributes, x; then the next sprite
+    at[3] = x
+    at[4] = y - 1
+    at[7] = x + 8
+}
+
+fn main() { place(addr(nes.oam[SHIP].y), 100, 60) }
+```
+
+```json
+// grousy.json
+{ "builds": { "parts": { "target": "nes", "main": "parts.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+```
+
 - **8 x 16 sprites** (`nes.SPRITES_8X16`) need half as many sprites for a 16 x 16 object. Each is a pair
   of tiles, one above the other. Bit 0 of the sprite's tile number is the table (1 for `$1000`), so pair
   `n` of the table at `$1000` is `(n << 1) | 1`. `SPRITE_TILES_1000` does nothing in this mode.

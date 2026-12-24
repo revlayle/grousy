@@ -57,6 +57,8 @@ there: count frames or cycles in the program.
   alone.
 - **Soft switches.** `$C000-$CFFF` is volatile without a keyword. An access changes the display, so
   use `apple2.show_*()` rather than your own writes. The speaker needs a read: `apple2.click()`.
+- **Ctrl-Reset** starts the machine again, unless the program names `apple2.exit` or `apple2.mli` or imports `io`: then it
+  closes the files and quits to ProDOS.
 - **No interrupts and no timer** without a card. The program counts frames itself (section 7).
 - **No sprites, no scrolling.** Everything is drawn by the CPU, so the drawing sets the frame rate.
 - **Which machine.** Two ROM bytes tell: `$FBB3` is `$06` on a IIe, IIc or IIgs (`$EA` on a II+), and
@@ -808,7 +810,7 @@ fn init() {
 // The joystick's directions.
 fn read_stick() -> u8 {
     var j: u8 = LEFT | UP
-    var _start: u8 = ptrig
+    _ = ptrig                       // the read starts the timers
     for n in 0..HIGH {
         var x: u8 = paddle[0]
         var y: u8 = paddle[1]
@@ -1185,13 +1187,14 @@ $63  1  controls.read.down
 $63  1  draw.y
 $64  1  controls.read_stick.j
 $64  2  draw.base
-$65  1  controls.read_stick._start
-$66  1  controls.read_stick.x
+$65  1  controls.read_stick.x
+$66  1  controls.read_stick.y
 $66  1  draw.i
-$67  1  controls.read_stick.y
 $67  1  draw._t1
 ```
 
+- The report names `read_stick`'s loop: here its branch back crosses a page, so a pass takes a cycle more than `LOOP`
+  says. Move the function, for instance to another place in its file, or count the cycle in `LOOP`.
 - In `grousy run` this program stops at `apple2.wait`, a ROM routine with no stand-in, or waits forever
   for a blank. Run it in AppleWin.
 - Use the arrow keys on a IIe, or a joystick on either machine. An Apple key or a joystick button
