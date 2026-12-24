@@ -10,7 +10,7 @@ internal static class MessageStages
     private static readonly (string Stage, string Codes)[] Table =
     [
         // The lexer and the parser.
-        ("syntax", "E0599-0619 E0621 E0623-0637 E0643-0706 E0730-0731 E0774-0776 E0821-0822 E0947-0950 E0958"),
+        ("syntax", "E0599-0619 E0621 E0623-0637 E0643-0706 E0730-0731 E0774-0776 E0821-0822 E0947-0950 E0958 E0965"),
         // Names, types, the call graph, asm operands: the checker, before anything is placed.
         ("check", """
             E0119-0205 E0262 E0264 E0268-0321 E0325-0405 E0407-0561 E0567-0568 E0570-0572 E0576 E0580 E0582-0588

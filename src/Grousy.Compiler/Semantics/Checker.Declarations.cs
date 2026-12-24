@@ -569,11 +569,11 @@ internal sealed partial class Checker
         // A string or include_bytes() gives a [u8; N] array, which may be longer than 256 bytes.
         var bytes = decl.Init is null ? null : ByteSource(decl.Init);
         bool longBytes = !decl.IsLinear && !decl.IsIndexed;
-        // [T; _] takes its length from a list or a string (spec 4).
+        // [T; _] takes its length from a list, a string or a file (spec 4).
         int? listLength = decl is { TypeSyntax: ArrayTypeSyntax { Length: null } } ? decl.Init switch
         {
             ArrayLiteralExpr list => list.Elements.Count,
-            StringExpr => bytes!.Length,
+            _ when bytes is not null => bytes.Length,
             { } other when IsCompileTimeArray(other) => CompileTimeArray(other).Items.Length,
             _ => null,
         } : null;
@@ -948,7 +948,7 @@ internal sealed partial class Checker
                 if (a.Length is null)
                 {
                     len = listLength ?? throw new CompileError(a,
-                        "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'.", "Write the length here", "E0398");
+                        "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'.", "Write the length here", "E0398");
                 }
                 else
                 {

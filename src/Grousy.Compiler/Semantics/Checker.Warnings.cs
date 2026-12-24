@@ -72,16 +72,22 @@ internal sealed partial class Checker
             }
 
             // Unused imports. One that sets module parameters is used by the module itself; one that places
-            // a module in an overlay or a bank (@ area, @ area[n]) decides where its code goes (spec 8.5).
+            // a module in an overlay or a bank (@ area, @ area[n]) decides where its code goes (spec 8.5); one whose
+            // module, or a module it imports, has placed data puts that in the program (KeptGlobals).
             foreach (var import in syntax.Imports)
             {
                 if (import.Args.Count > 0 || import.Area is not null || !module.Imports.ContainsKey(import.Name)) continue;
+                if (HasPlacedData(module.Imports[import.Name], [])) continue;
                 if (_usedImports.Contains((module, import.Name)) || module.IsMain && exported.Contains(import.Name)) continue;
                 Warn(import.Pos, $"'{import.Name}' is imported but not used.", "Remove the import", "W0010");
             }
         }
         return warnings;
     }
+
+    /// <summary>True if <paramref name="module"/>, or a module it imports, has <c>data</c> that is in the program with nothing naming it (<see cref="IsPlacedData"/>).</summary>
+    private bool HasPlacedData(Module module, HashSet<Module> seen) =>
+        seen.Add(module) && (_globals.Any(g => g.Module == module && IsPlacedData(g)) || module.Imports.Values.Any(m => HasPlacedData(m, seen)));
 
     /// <summary>
     /// Each <c>sed</c> in the assembly of a file, on a CPU without decimal mode (the NES's, spec 13): it does

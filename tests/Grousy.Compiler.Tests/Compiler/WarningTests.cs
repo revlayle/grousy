@@ -310,6 +310,32 @@ public sealed class WarningTests : TempFolderTest
             """));
     }
 
+    /// <summary>
+    /// A module whose placed <c>data</c> is in the program though nothing names it (spec 13, V2 fixes 4): without the import it would
+    /// be gone, with no error. So is a module that only imports such a module.
+    /// </summary>
+    [Fact]
+    public void An_import_that_puts_placed_data_in_the_program_is_not_warned()
+    {
+        const string build = """{ "cartridge": { "board": "nrom", "options": [ "vertical" ] }, "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""";
+        CompileResult Nes(string source)
+        {
+            File.WriteAllText(Path.Combine(_dir.FullName, "font.grousy"), "data glyphs: [u8; 4] @ tiles + $10 = [1, 2, 3, 4]\n");
+            File.WriteAllText(Path.Combine(_dir.FullName, "art.grousy"), "import font\n");
+            File.WriteAllText(Path.Combine(_dir.FullName, "loose.grousy"), "data table: [u8; 4] = [1, 2, 3, 4]\nvar port: u8 @ $4016\n");
+            return GrousyCompiler.Compile(source, new() { SourcePath = MainPath, Platform = Targets.Nes, Warnings = WarningMode.Report, Build = TestTarget.Build(source, Targets.Nes, build, MainPath) });
+        }
+
+        foreach (var name in new[] { "font", "art" })
+        {
+            var r = Nes($"import {name}\nfn main() {{ }}");
+            Assert.Empty(r.Warnings);
+            Assert.Equal([1, 2, 3, 4], r.File[(16 + 0x4000 + 0x10)..(16 + 0x4000 + 0x14)]);
+        }
+        // Nothing of this module is in the program: its data has no place, and its variable takes no memory.
+        Assert.Equal(["1: 'loose' is imported but not used. Remove the import"], Nes("import loose\nfn main() { }").Warnings.Select(Line));
+    }
+
     /// <summary>A C64 program with <paramref name="imports"/> and a <c>main</c> that does <paramref name="body"/>, built with <see cref="Overlays"/>.</summary>
     private static string WithOverlays(string imports, string body = "") => $$"""
         {{imports}}

@@ -260,6 +260,7 @@ internal sealed partial class Parser
             case TokenKind.Inline:
             {
                 var t = Advance();
+                if (At(TokenKind.Interrupt)) throw InlineInterrupt(t);
                 bool isAsm = At(TokenKind.Asm) && PeekAt(1).Kind == TokenKind.Fn;
                 if (isAsm) Advance();
                 if (!At(TokenKind.Fn))
@@ -273,6 +274,7 @@ internal sealed partial class Parser
             case TokenKind.Interrupt:
             {
                 var t = Advance();
+                if (At(TokenKind.Inline)) throw InlineInterrupt(t);
                 if (!At(TokenKind.Fn))
                     throw new CompileError(t, At(TokenKind.Asm) ? new Message("An interrupt handler in assembly is an 'asm fn' that saves what it changes and ends with rti; 'interrupt' is for handlers in Grousy.", "Remove 'interrupt'", "E0625") : new Message($"'interrupt' goes before 'fn', e.g. 'interrupt fn raster() {{ ... }}'; found {Describe(Current)}.", "Write 'interrupt fn' or remove 'interrupt'", "E0626"));
                 var d = ParseFn();
@@ -292,6 +294,10 @@ internal sealed partial class Parser
                 throw new CompileError(Current, $"Expected 'const', 'var', 'data', 'struct' or 'fn', found {Describe(Current)}.", "Check that statements are inside a function, and that each '{' has its '}'", "E0629");
         }
     }
+
+    /// <summary><c>inline interrupt fn</c> or <c>interrupt inline fn</c>, at its first word (spec 6.3).</summary>
+    private static CompileError InlineInterrupt(Token first) =>
+        new(first, "An interrupt fn is never copied: code to copy into a handler is a plain 'inline fn', which a handler may call.", "Remove 'interrupt'", "E0965");
 
     /// <summary>
     /// <c>noinit</c> and <c>volatile</c> before a variable (spec 4), in any order: the words, then the

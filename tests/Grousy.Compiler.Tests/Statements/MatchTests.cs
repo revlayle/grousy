@@ -477,7 +477,7 @@ public class MatchTests
     [InlineData("var x: u8\nfn main() { match x { 0..5 => x = 1 } }", 2, 24, "A range in a match includes its end. Write 'low..=high'")]
     [InlineData("var x: u8\nfn main() { match x { 5..=3 => x = 1 } }", 2, 23, "The range 5..=3 is empty; write the smaller value first")]
     [InlineData("var x: u8\nfn main() { match x { 300 => x = 1 } }", 2, 23, "300 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
-    [InlineData("var x: u8\nfn main() { match x { -1 => x = 1 } }", 2, 23, "-1 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
+    [InlineData("var x: u8\nfn main() { match x { -1 => x = 1 } }", 2, 23, "-1 does not fit in u8 (0 to 255). Write -1 as u8 for 255, or use a wider type")]
     [InlineData("var s: i8\nfn main() { match s { 200 => s = 1 } }", 2, 23, "200 does not fit in i8 (-128 to 127). Use a value in that range, or a wider type")]
     [InlineData("var x: u8\nfn main() { match x { 0 x = 1 } }", 2, 25, "Expected '=>' after the match pattern, found 'x'")]
     [InlineData("var x: u8\nfn main() { match x { 0 => } }", 2, 28, "Expected a statement or '{ }' after '=>'. Write what the arm does, or '{ }' to do nothing")]

@@ -377,6 +377,67 @@ public class DataTests
         }
     }
 
+    /// <summary>Spec 4 (V2 fixes 4): the length of <c>include_bytes</c> is the file's, also past the 256 bytes of an indexed array.</summary>
+    [Theory]
+    [InlineData(1, "data")]
+    [InlineData(255, "data")]
+    [InlineData(256, "data")]
+    [InlineData(700, "data")]
+    [InlineData(1, "var")]
+    [InlineData(255, "var")]
+    [InlineData(256, "var")]
+    public void An_array_length_of_underscore_is_taken_from_a_file(int size, string kind)
+    {
+        var dir = Directory.CreateTempSubdirectory("grousy");
+        try
+        {
+            var bytes = Enumerable.Range(0, size).Select(i => (byte)(i * 7 + 3)).ToArray();
+            File.WriteAllBytes(Path.Combine(dir.FullName, "font.bin"), bytes);
+            var r = Run.Program($$"""
+                {{kind}} font: [u8; _] = include_bytes("font.bin")
+                var size: u16
+                var last: u8
+                fn main() {
+                    size = len(font)
+                    var p: ptr u8 = addr(font) + {{size - 1}}
+                    last = p[0]
+                }
+                """, sourcePath: Path.Combine(dir.FullName, "game.grousy"));
+            Assert.Equal(size, r.U16("size"));
+            Assert.Equal(bytes[^1], r.U8("last"));
+            Assert.Equal(bytes, Bytes(r, "font", size));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    /// <summary>The message for a wrong length offers '_', which <see cref="An_array_length_of_underscore_is_taken_from_a_file"/> obeys; the others name the file or the type.</summary>
+    [Theory]
+    [InlineData("data d: [u8; 3] = include_bytes(\"two.bin\")\nfn main() { }", 1, 19, "Expected 3 bytes, found 2. Change the length to 2, or write '_' to take it from the value")]
+    [InlineData("data d: [u8; _] = include_bytes(\"empty.bin\")\nfn main() { }", 1, 33, "'empty.bin' is empty. Use a file with at least one byte")]
+    [InlineData("data d: [u16; _] = include_bytes(\"two.bin\")\nfn main() { }", 1, 20, "This value is a [u8; 2] array, but 'd' is [u16; 2]. Change the type to [u8; 2]")]
+    [InlineData("var d: [u8; _] = include_bytes(\"long.bin\")\nfn main() { }", 1, 18, "'d' is a long byte array (300 bytes), which is zeroed at startup and has no initial value. Fill it at run time, or declare it with 'data'")]
+    [InlineData("fn main() { var d: [u8; _] = include_bytes(\"two.bin\") }", 1, 20, "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
+    public void Errors_of_a_length_from_a_file(string source, int line, int column, string expected)
+    {
+        var dir = Directory.CreateTempSubdirectory("grousy");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir.FullName, "empty.bin"), []);
+            File.WriteAllBytes(Path.Combine(dir.FullName, "two.bin"), [1, 2]);
+            File.WriteAllBytes(Path.Combine(dir.FullName, "long.bin"), new byte[300]);
+            Expect.Error(() => Run.Compile(source, sourcePath: Path.Combine(dir.FullName, "x.grousy")), line, column, expected);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void A_missing_file_with_a_length_of_underscore_names_its_path()
+    {
+        string path = Path.GetFullPath("no-such-file.bin");
+        Expect.Error("data d: [u8; _] = include_bytes(\"no-such-file.bin\")\nfn main() { }", 1, 33,
+            $"Cannot read 'no-such-file.bin' ({path}): Could not find file '{path}'. Check the file name, relative to the source file");
+    }
+
     [Fact]
     public void An_array_length_of_underscore_is_taken_from_the_list()
     {
@@ -456,11 +517,11 @@ public class DataTests
     }
 
     [Theory]
-    [InlineData("data d: [u8; _] = 5\nfn main() { }", 1, 9, "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
-    [InlineData("var d: [u8; _]\nfn main() { }", 1, 8, "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
-    [InlineData("fn main() { var d: [u8; _] }", 1, 20, "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
-    [InlineData("fn f(p: ptr [u8; _]) { }\nfn main() { }", 1, 13, "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
-    [InlineData("struct S { a: [u8; _] }\nvar s: S\nfn main() { }", 1, 15, "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
+    [InlineData("data d: [u8; _] = 5\nfn main() { }", 1, 9, "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
+    [InlineData("var d: [u8; _]\nfn main() { }", 1, 8, "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
+    [InlineData("fn main() { var d: [u8; _] }", 1, 20, "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
+    [InlineData("fn f(p: ptr [u8; _]) { }\nfn main() { }", 1, 13, "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
+    [InlineData("struct S { a: [u8; _] }\nvar s: S\nfn main() { }", 1, 15, "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here")]
     [InlineData("var t: [u8; 9] = screen\"GALAXY 00\\0\"\nfn main() { }", 1, 18, "Expected 9 bytes, found 10. Change the length to 10, or write '_' to take it from the value")]
     [InlineData("data d: [u8; _] = []\nfn main() { }", 1, 9, "Array length must be 1 to 256, not 0. Use a length in that range")]
     [InlineData("var d: [u8; _] = [1, 2, 300]\nfn main() { }", 1, 25, "300 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]

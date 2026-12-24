@@ -433,8 +433,11 @@ internal sealed partial class Checker
     /// </summary>
     private List<VariableSymbol> KeptGlobals(Module mainModule) =>
         mainModule.Scope.Values.OfType<VariableSymbol>()
-            .Concat(_globals.Where(g => g.IsData && (g.FixedAddress is not null || g.Region is not null) && g.Module != mainModule))
+            .Concat(_globals.Where(g => IsPlacedData(g) && g.Module != mainModule))
             .ToList();
+
+    /// <summary><c>data</c> with an address or a region, which is in the program whether or not code names it.</summary>
+    private static bool IsPlacedData(VariableSymbol g) => g.IsData && (g.FixedAddress is not null || g.Region is not null);
 
     private static List<VariableSymbol> GlobalsNamedBy(VariableSymbol g)
     {

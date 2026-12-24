@@ -408,7 +408,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0395 | check | '{}' is not a type. Use a number type, bool, ptr, an array or a struct |
 | E0396 | check | A pointer must point to a number, bool, pointer or struct. Use the array's element type: ptr u8 |
 | E0397 | check | Array elements must be numbers, bool, pointers or structs. Use one array per row, or a longer array |
-| E0398 | check | The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here |
+| E0398 | check | The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here |
 | E0399 | check | Array length must be known at compile time. Use a number or a constant |
 | E0400 | check | An array of {} has at most 256 elements. Only a global var or data of u8 or i8 may be longer (spec 3.2), and it is used through a pointer. Split it into arrays of at most 256 |
 | E0401 | check | Array length must be 1 to 256, not {}. Use a length in that range |
@@ -554,7 +554,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0541 | check | Expected bool, found a number. Write true or false, or compare, as in 'x != 0' |
 | E0542 | check | Expected {}, found a number. Use a {} here |
 | E0543 | check | '~' gives {} here, a pattern wider than {}: the value before '~' has bits above {}. Use a value that fits in {} before '~' |
-| E0544 | check | {} does not fit in {} ({} to {}). Use a value in that range, or a wider type |
+| E0544 | check | {} does not fit in {} ({} to {}). Write {} as {} for {}, or use a wider type |
 | E0545 | check | Expected {}, found {}. Convert with 'as {}' |
 | E0546 | check | Expected {}, found {}. Convert with 'as u16' first, then 'as {}' |
 | E0547 | check | Expected {}, found {}. Convert with 'as u16' first, then take .lo or .hi |
@@ -960,6 +960,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0962 | project | '$schema' names {}, and this compiler reads version {}. Write "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-{}.json" |
 | E0963 | check | '{}' at ${} and '{}' at ${} are 16-bit variables one byte apart, so they share only the byte at ${}. Move one of them |
 | E0964 | project | 'replace' has an entry with an empty name, and it replaces the characters its name gives. Remove it, or write the characters to replace as its name |
+| E0965 | syntax | An interrupt fn is never copied: code to copy into a handler is a plain 'inline fn', which a handler may call. Remove 'interrupt' |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

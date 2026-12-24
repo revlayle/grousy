@@ -121,7 +121,7 @@ public sealed class ModuleParameterTests : TempFolderTest
     [InlineData("import sprites(COUNT = 65)\nfn main() { }", 1, 8, "sprites.COUNT must be 8 to 64 (assert at sprites.grousy:2:1)")]
     [InlineData("import sprites(COUNT = 256)\nfn main() { }", 1, 24, "256 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
     [InlineData("import sprites(DELTA = 128)\nfn main() { }", 1, 24, "128 does not fit in i8 (-128 to 127). Use a value in that range, or a wider type")]
-    [InlineData("import sprites(WIDE = -1)\nfn main() { }", 1, 23, "-1 does not fit in u16 (0 to 65535). Use a value in that range, or a wider type")]
+    [InlineData("import sprites(WIDE = -1)\nfn main() { }", 1, 23, "-1 does not fit in u16 (0 to 65535). Write -1 as u16 for 65535, or use a wider type")]
     [InlineData("import sprites(FLICKER = 1)\nfn main() { }", 1, 26, "Expected bool, found a number. Write true or false, or compare, as in 'x != 0'")]
     [InlineData("import sprites(COUNT = true)\nfn main() { }", 1, 24, "Expected u8, found bool. Write 1 for true, 0 for false")]
     [InlineData("import sprites(SIZE = 10)\nfn main() { }", 1, 16, "Module 'sprites' has no parameter 'SIZE'; its parameters are COUNT, WIDE, FLICKER, DELTA. Use one of those names")]

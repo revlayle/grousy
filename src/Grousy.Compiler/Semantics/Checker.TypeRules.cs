@@ -92,7 +92,12 @@ internal sealed partial class Checker
             if (e.IsBitPattern && v < 0 && !target.IsSigned)
                 throw new CompileError(e, $"'~' gives {v} here, a pattern wider than {target}: the value before '~' has bits above {target}.", $"Use a value that fits in {target} before '~'", "E0543");
             if (v < target.MinValue || v > target.MaxValue)
-                throw new CompileError(e, $"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}).", "Use a value in that range, or a wider type", "E0544") { Reason = new DoesNotFit(v) };
+            {
+                // -2 for a u8 is often the byte $FE.
+                bool asPattern = v < 0 && target.IsInteger && v >= -(1L << (8 * target.Size - 1));
+                throw new CompileError(e, $"{v} does not fit in {target} ({target.MinValue} to {target.MaxValue}).",
+                    asPattern ? $"Write {v} as {target} for {Normalize(v, target)}, or use a wider type" : "Use a value in that range, or a wider type", "E0544") { Reason = new DoesNotFit(v) };
+            }
             e.Type = target;
             return;
         }
