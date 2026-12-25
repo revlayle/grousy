@@ -1551,3 +1551,18 @@ Then the larger ones, the last two together, since both are about what an `inlin
 Done when: every shape is in the listing tests and compared with plain code by its results; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; no function of `examples/` and `validation/` gets longer or slower without its reason in `docs/status.md`; the validation programs give their known results, with `GROUSY_REAL=1` too.
 
 **After both merges, the spec session:** the guide, with V2 fixes 3's part if that is not done yet: `saves` and its risk (2.9 and 10.6), what a call costs a handler, a sum that does not change in a loop (11), `changes`, `_ = e` and `addr()` of an element, a binary whose file starts 3 bytes before the address its host calls, and the grammar (13). V2's programs are measured again in their own repository.
+
+### Game fixes 1: the gaps of a whole game (after the Apple II's reset, before the next release)
+
+Decision 2026-12-25, "The gaps of a whole game (Emberline)". Found by writing a whole C64 game; one or two coding sessions. In this order:
+
+1. **The crash with two routines at one fixed address** (`RegisterUse._routines`, keyed by address): a program with `export`, or an overlay with `implements`, that calls both `c64.load` and `io.load` gives "Internal error (ArgumentException)". A `jsr` to an address that several routines declare keeps only the registers that all of them promise to keep. Look for other tables keyed by a routine's address.
+2. **Code shapes** (spec 11, the three rows marked "From "Game fixes 1""): `inc` and `dec` of a 16-bit element's high byte, an `i8` added to a 16-bit value, and two indexes in memory.
+3. **`include_bytes` into a struct and a `linear` array of structs** (4.1).
+4. **`excludes` on an `interrupt fn`** (6.3, 8.1).
+5. **Several modules in one overlay**, `import song1 @ level1` (8.5), and the report's line for a resident module that only one overlay or bank uses (13).
+6. **The skill, the grammar's words and the language server:** `language.md` and `costs.md` for each of the above; `excludes` and the names after `@` in completion and hover.
+
+Tests: the crash with `export` and with `implements`, and what `keeps` says then; the code shapes at the edges (a signed byte of 0, 127, -1 and -128 with sums that carry and borrow; the index in X and in Y; each layout; `volatile` keeps its reads and writes); a struct from a file with 16-bit fields, a gap and an array field, read by the program and by a `const fn`, and the wrong sizes; two excluded handlers that share a private variable and frames, three handlers with one pair not excluded, and each error; an overlay of two modules on each platform with overlays, loaded over another one, with variables set again by the load and fixed `data` in both; the report's line for direct use, use through another module, and none where resident code uses the module too.
+
+Done when: the tests pass; the baselines that move are rewritten, with the totals in the commit message; and the six programs of the gap file, as spec and decisions correct them, build and run. After the merge the spec session puts files into structs, `excludes` and its risk, and modules in one overlay in the guide (chapters 2, 3 and 10, and the grammar in 13).
