@@ -119,6 +119,91 @@ public class TwoIndexesTests
         Assert.Equal((0, 0, 7, 4, 3), (r.U8("lx", 3), r.U8("lx", 7), r.U8("e"), r.U8("v"), r.U8("m")));
     }
 
+    /// <summary>The counter has its register where most passes may not do the copies: they are in an <c>if</c>, or after a <c>continue</c>.</summary>
+    [Theory]
+    [InlineData("for i in 0..200 { if m == i { lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0 } }")]
+    [InlineData("for _ in 0..200 { if n == 1 { lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; m += 1 } }")]
+    [InlineData("for i in 0..200 { if m == i { lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0 } else if n == i { ly[e] = vx[v]; lx[e] = vy[v]; vx[v] = 1 } }")]
+    [InlineData("for i in 0..200 { if m != i { continue }; lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; ly[e] = 1 }")]
+    [InlineData("for i in 0..200 { if m != i { n = 2; continue }; lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; ly[e] = 1 }")]
+    [InlineData("for i in 0..200 { if m == i && lx[e] == vx[v] && ly[e] == vy[v] && lx[e] == vy[v] { n = 1 } }")]
+    // What the counter is read for costs more than the indexes save.
+    [InlineData("for i in 0..8 { lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; m = i }")]
+    public void A_counter_keeps_its_register_for_copies_that_not_every_pass_does(string loop)
+    {
+        var code = Listing.Instructions(Go(loop), "go");
+        Assert.DoesNotContain(code, i => i.StartsWith("inc go.") || i.StartsWith("dec go."));
+    }
+
+    /// <summary>The copies outside an <c>if</c> count, with one beside them, and so do those before a <c>continue</c> or after a <c>break</c>.</summary>
+    [Theory]
+    [InlineData("if m == i { n = 1 }; lx[e] = vx[v]; ly[e] = vy[v]; o[e].x = vx[v]; o[e].y = vy[v]; lx[e] = 0")]
+    [InlineData("lx[e] = vx[v]; ly[e] = vy[v]; o[e].x = vx[v]; o[e].y = vy[v]; if m == 9 { continue }; n = 1")]
+    [InlineData("if m == 9 { break }; lx[e] = vx[v]; ly[e] = vy[v]; o[e].x = vx[v]; o[e].y = vy[v]")]
+    public void Copies_that_every_pass_does_still_count(string body) =>
+        Assert.Contains("inc go.i", Listing.Instructions(Go($"for i in 0..100 {{ {body} }}"), "go"));
+
+    /// <summary>In a handler, the counter goes to memory only where the two indexes then get X and Y.</summary>
+    [Fact]
+    public void A_handler_leaves_its_counter_in_memory_only_where_it_takes_Y()
+    {
+        List<string> Code(string body) => [.. Listing.Instructions(Run.Compile(Declarations + $"interrupt fn irq() {{ {body} }}\nfn main() {{ }}"), "irq")];
+        const string loop = "for i in 0..100 { lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; ly[e] = 1 }";
+        Assert.DoesNotContain("inc irq.i", Code(loop));
+        var code = Code("f(); " + loop);
+        Assert.Contains("inc irq.i", code);
+        Assert.Equal((1, 1), (code.Count(i => i is "ldx e" or "ldy e"), code.Count(i => i is "ldx v" or "ldy v")));
+    }
+
+    /// <summary>A handler that saves Y in any case, for a call or because its <c>saves</c> lists it, takes Y as other functions do.</summary>
+    [Fact]
+    public void A_handler_that_saves_Y_anyway_takes_it()
+    {
+        const string three = "lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; ly[e] = m";
+        (int, int) Loads(string header, string body)
+        {
+            var code = Listing.Instructions(Run.Compile(Declarations + $"inline fn copied() {{ f() }}\ninline fn plain() {{ n = 2 }}\ninterrupt fn irq() {header} {{ {body} }}\nfn main() {{ }}"), "irq");
+            return (code.Count(i => i is "ldx e" or "ldy e"), code.Count(i => i is "ldx v" or "ldy v"));
+        }
+        Assert.Equal((1, 1), Loads("", "f(); " + three));
+        Assert.Equal((1, 1), Loads("", "copied(); " + three));
+        Assert.Equal((1, 1), Loads("", "asm { jsr f }; " + three));
+        Assert.Equal((1, 1), Loads("saves A, X, Y", three));
+        Assert.Equal((3, 3), Loads("", three));
+        Assert.Equal((3, 3), Loads("", "plain(); " + three));
+        Assert.Equal((3, 3), Loads("saves A, X", "f(); " + three));
+    }
+
+    /// <summary>
+    /// Random loops with copies in and out of ifs, continues and reads of the counter: none takes more cycles than with its counter
+    /// held in X by <c>using X</c>, apart from the few that starting the counter takes.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void A_loop_is_no_slower_than_with_its_counter_in_X(int seed)
+    {
+        var random = new Random(seed);
+        string Pick(params string[] of) => of[random.Next(of.Length)];
+        string Index() => Pick("e", "v");
+        string Place() => Pick("lx", "ly", "vx", "vy") + $"[{Index()}]";
+        string Statement(int depth) => random.Next(depth > 1 ? 8 : 12) switch
+        {
+            < 6 => $"{Place()} = {Pick(Place(), Place(), Place(), random.Next(256).ToString())}",
+            6 => $"{Place()} += {Place()}",
+            7 => Pick("m = i", "m ^= i", "m += 1", $"{Place()} = i"),
+            8 or 9 => $"if {Pick("n == i", "i < 3", "m == 7", $"{Place()} == {Place()}")} {{ {Statement(depth + 1)}; {Statement(depth + 1)}; {Statement(depth + 1)} }}",
+            10 => $"if {Pick("n == i", "i > 5", "m > 7")} {{ {Statement(depth + 1)}; {Statement(depth + 1)} }} else {{ {Statement(depth + 1)}; {Statement(depth + 1)} }}",
+            _ => $"if {Pick("n != i", "i > 5", "m > 7")} {{ continue }}",
+        };
+        string body = string.Join("; ", Enumerable.Range(0, random.Next(1, 7)).Select(_ => Statement(0)));
+        long Cycles(string held) => Run.Program(Declarations.Replace("var p: ptr u8 @ zp = addr(vy)", "") + $$"""
+            fn go() { for i in 0..200{{held}} { {{body}} } }
+            fn main() { e = 3; v = 5; n = 77; go() }
+            """).Cpu.Cycles;
+        long free = Cycles(""), inX = Cycles(" using X");
+        Assert.True(free <= inX + 8, $"{free} cycles, {inX} with 'using X': {body}");
+    }
+
     /// <summary>
     /// Random statements over two or three indexes, with ifs, steps, stores to an index and calls: the harness runs each program
     /// a second time without the optimizer, which does not choose registers, and compares every variable.

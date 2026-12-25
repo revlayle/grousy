@@ -29,6 +29,21 @@ internal sealed partial class CodeGen
     private bool HandlerMayTakeY => !InHandler || _ctx.FrameOwner.Declaration?.Saves is not { } saves || saves.Any(s => s.Register == Register.Y);
 
     /// <summary>
+    /// The handler being generated saves Y whatever its code uses: its <c>saves</c> lists Y, or, with no list, it has a <c>jsr</c>,
+    /// which counts as changing every register (spec 6.3).
+    /// </summary>
+    private bool HandlerSavesY => _ctx.FrameOwner.Declaration?.Saves is { } saves ? saves.Any(s => s.Register == Register.Y) : HasJsr(_ctx.FrameOwner);
+
+    /// <summary>True if the code of <paramref name="f"/>, with the inline functions copied into it, calls a function with <c>jsr</c>.</summary>
+    private static bool HasJsr(FunctionSymbol f) => f.Callees.Any(c => c.IsInline ? HasJsr(c) : !c.NeverReturns);
+
+    /// <summary>
+    /// The statements of <paramref name="run"/> get X and Y. Not with fewer than three turns, since each index is loaded once in X too,
+    /// nor in a handler that would save and restore Y only for this, 13 cycles, when it saves fewer.
+    /// </summary>
+    private bool TakesBothRegisters(IndexRun run) => run.Turns >= 3 && (!InHandler || HandlerSavesY || 3 * (run.Turns - 2) > 13);
+
+    /// <summary>
     /// Looks for statements from <paramref name="k"/> on that use two indexes in turn and nothing else that needs X or Y:
     /// <c>lx[e] = vx[v]</c> and <c>ly[e] = vy[v]</c>. Fills <see cref="_indexIn"/> when it finds them. Returns the statement to look at next.
     /// </summary>
@@ -42,10 +57,9 @@ internal sealed partial class CodeGen
             if (run.UsedFirst) lastOfFirst = end;
             end++;
         }
-        // Fewer than three turns: each index is loaded once in X too. A run that starts after the first index's last use may still go on further.
+        // A run that starts after the first index's last use may still go on further.
         if (run.Turns < 3) return Math.Max(k + 1, end == s.Count ? end : lastOfFirst + 1);
-        // A handler that takes Y for it saves and restores Y too, 13 cycles.
-        if (InHandler && 3 * (run.Turns - 2) <= 13) return end;
+        if (!TakesBothRegisters(run)) return end;
         var (first, second) = run.InX == run.Indexes[1] ? (Register.Y, Register.X) : (Register.X, Register.Y);
         _indexIn[run.Indexes[0]] = first;
         _indexIn[run.Indexes[1]] = second;
@@ -54,23 +68,27 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// True when the statements of a loop's body use two indexes, neither of them the counter, so often in turn that X and Y serve them better:
-    /// a load of an index is 3 cycles or more, and the counter in memory takes 6 to 8 more on each pass.
+    /// a load of an index is 3 cycles or more, and the counter in memory takes 6 to 8 more on each pass, and 2 more for each time the
+    /// body reads it. Only the loads that every pass does count: not those in an <c>if</c>, or after a <c>continue</c>.
     /// </summary>
     private bool TwoIndexesSaveMore(BlockStmt body, VariableSymbol counter)
     {
         if (!_optimize || !HandlerMayTakeY) return false;
         var s = body.Code;
         int saved = 0;
+        bool afterContinue = false;
         for (int k = 0; k < s.Count;)
         {
-            var run = new IndexRun(this);
+            var run = new IndexRun(this) { AfterContinue = afterContinue };
             int end = k;
             while (end < s.Count && run.Add(s[end])) end++;
             if (run.Indexes.Contains(PlaceOf(counter))) return false;
-            saved += 3 * Math.Max(0, run.Turns - 2);
-            k = Math.Max(end, k + 1);
+            if (TakesBothRegisters(run)) saved += 3 * Math.Max(0, run.TurnsOfEveryPass - 2);
+            end = Math.Max(end, k + 1);
+            afterContinue |= s.Take(end).Skip(k).Any(stmt => stmt.Descendants().Any(n => n is ContinueStmt));
+            k = end;
         }
-        return saved > 8;
+        return saved > 8 + 2 * body.Descendants().Count(n => n is NameExpr { Symbol: { } read } && read == counter);
     }
 
     /// <summary><c>t[e] = q[v]</c> of 16-bit elements with e and v in X and Y: each byte straight from one to the other. False when it does not apply.</summary>
@@ -91,32 +109,49 @@ internal sealed partial class CodeGen
         public List<(VariableSymbol Storage, int Offset)> Indexes { get; private set; } = [];
         /// <summary>How often the code goes from one index to another, with the first one.</summary>
         public int Turns { get; private set; }
+        /// <summary>As <see cref="Turns"/>, without the code that a pass may leave out: in an <c>if</c>, after a <c>continue</c>, right of <c>&amp;&amp;</c>.</summary>
+        public int TurnsOfEveryPass { get; private set; }
         /// <summary>The index that <c>inc</c> or <c>dec</c> needs in X, or null.</summary>
         public (VariableSymbol Storage, int Offset)? InX { get; private set; }
         /// <summary>The statement added last uses the first index.</summary>
         public bool UsedFirst { get; private set; }
-        private (VariableSymbol Storage, int Offset)? _last;
+        private (VariableSymbol Storage, int Offset)? _last, _lastOfEveryPass;
+        /// <summary>The code looked at is in an <c>if</c> or right of <c>&amp;&amp;</c>.</summary>
+        private bool _conditional;
+        /// <summary>A <c>continue</c> before the code looked at may leave it out.</summary>
+        public bool AfterContinue { get; set; }
 
         /// <summary>Adds a statement; false, with nothing changed, when it is not of this kind.</summary>
         public bool Add(Stmt stmt)
         {
-            var (indexes, turns, inX, last) = (Indexes, Turns, InX, _last);
+            var before = (Indexes, Turns, TurnsOfEveryPass, InX, _last, _lastOfEveryPass);
             Indexes = [.. Indexes];
             UsedFirst = false;
             if (Statement(stmt)) return true;
-            (Indexes, Turns, InX, _last) = (indexes, turns, inX, last);
+            (Indexes, Turns, TurnsOfEveryPass, InX, _last, _lastOfEveryPass) = before;
             return false;
         }
 
         private bool Statement(Stmt stmt) => stmt switch
         {
             BlockStmt b => b.Code.All(Statement),
-            IfStmt i => Value(i.Condition) && Statement(i.Then) && (i.Else is null || Statement(i.Else)),
+            IfStmt i => Value(i.Condition) && Conditional(() => Statement(i.Then) && (i.Else is null || Statement(i.Else))),
             VarDecl { Init: { } value, Symbol: { InMemory: true } v } => Value(value) && Unchanged(v),
-            VarDecl { Init: null } or BreakStmt or ContinueStmt => true,
+            VarDecl { Init: null } or BreakStmt => true,
+            ContinueStmt => AfterContinue = true,
             AssignStmt a => Assignment(a),
             _ => false,
         };
+
+        /// <summary>Looks at code that a pass may leave out.</summary>
+        private bool Conditional(Func<bool> look)
+        {
+            bool outside = _conditional;
+            _conditional = true;
+            bool fits = look();
+            _conditional = outside;
+            return fits;
+        }
 
         private bool Assignment(AssignStmt a)
         {
@@ -154,6 +189,7 @@ internal sealed partial class CodeGen
                 case MemberExpr m: return Value(m.Target);
                 case CastExpr c: return Value(c.Operand);
                 case UnaryExpr u: return Value(u.Operand);
+                case BinaryExpr { Op: TokenKind.AmpAmp or TokenKind.PipePipe } b: return Value(b.Left) && Conditional(() => Value(b.Right));
                 case BinaryExpr b: return Value(b.Left) && Value(b.Right);
                 default: return false;
             }
@@ -174,6 +210,9 @@ internal sealed partial class CodeGen
             UsedFirst |= index == Indexes[0];
             if (_last != index) Turns++;
             _last = index;
+            if (_conditional || AfterContinue) return true;
+            if (_lastOfEveryPass != index) TurnsOfEveryPass++;
+            _lastOfEveryPass = index;
             return true;
         }
     }
