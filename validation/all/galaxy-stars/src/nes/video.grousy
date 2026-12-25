@@ -189,6 +189,7 @@ fn clear_screen() {
     nes.ppu_address($23C0 + HUD_LIVES_X / 4)
     nes.ppu.value = (art.P_YELLOW << 6) | (art.P_YELLOW << 4)
     if started {
+        _ = nes.ppu.status              // a vblank that has started already: its NMI would come at once, and run past the vblank's end
         nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16
     }
 }
@@ -899,6 +900,7 @@ const PASSES_60HZ: u16 = 1800
 fn start_frame_irq() {
     // Turns the NMI on, then times a frame: 29,781 cycles at 60 Hz, 33,248 (or 35,464 on a clone) at 50 Hz.
     started = true
+    _ = nes.ppu.status                  // as in clear_screen()
     nes.ppu.ctrl = nes.NMI_ON | nes.SPRITES_8X16
     nes.wait_frame()
     var passes: u16 = 0

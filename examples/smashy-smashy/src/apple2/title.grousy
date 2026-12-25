@@ -36,16 +36,12 @@ data INSERT_DISK = screen"insert the disk"
 
 fn init() {
     asm {
-        // Eight bytes that only move input.read_stick, which is placed after this function, so that its timing
+        // 51 bytes that only move input.read_stick, which is placed after this function, so that its timing
         // loop stays in one page (a branch to another page takes a cycle more; the suite checks it).
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
-        nop
+        jmp .on
+        .word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        .word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        .on:
     }
     input.init()                    // here: the shared game calls no input.init()
 }

@@ -315,14 +315,14 @@ jump through `VDSLST` add about 18.
 
 ```lst
                                 ;   10: var c: u8 = ROW_COLOR[row]
-$206B  A6 82     ldx row               ; 3
-$206D  BD 8B 20  lda ROW_COLOR,x       ; 4+
+$2065  A6 82     ldx row               ; 3
+$2067  BD 85 20  lda ROW_COLOR,x       ; 4+
                                 ;   11: row += 1
-$2070  E6 82     inc row               ; 5
+$206A  E6 82     inc row               ; 5
                                 ;   12: atari.antic.wsync = c           // any value works; storing c leaves it in A
-$2072  8D 0A D4  sta atari.antic+10    ; 4
+$206C  8D 0A D4  sta atari.antic+10    ; 4
                                 ;   13: atari.gtia.colpf[2] = c         // 4 cycles after WSYNC lets go
-$2075  8D 18 D0  sta atari.gtia+24     ; 4
+$206F  8D 18 D0  sta atari.gtia+24     ; 4
 ```
 
 **Chained handlers.** When the rows need different work, a handler per row is faster than one
@@ -442,11 +442,11 @@ the row's last line, which is still being drawn):
 
 ```lst
                                 ;   13: pha
-$20A9  48        pha                   ; 3
+$20A3  48        pha                   ; 3
                                 ;   14: lda nxt2
-$20AA  A5 83     lda nxt2              ; 3
+$20A4  A5 83     lda nxt2              ; 3
                                 ;   15: sta atari.antic+10              // WSYNC: wait for the end of the line
-$20AC  8D 0A D4  sta atari.antic+10    ; 4
+$20A6  8D 0A D4  sta atari.antic+10    ; 4
 ```
 
 The DLI runs 23 times a frame, so its rest counts too. Galaxy Stars' Atari front end
