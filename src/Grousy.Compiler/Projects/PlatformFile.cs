@@ -73,6 +73,8 @@ internal static partial class PlatformFile
     {
         var errors = new ErrorList();
         string? Find(string file) => folders.Select(f => Path.Combine(f, file)).FirstOrDefault(System.IO.File.Exists);
+        // The case counts, as in an import (E0594), also where file names ignore it: ProgramUses compares the names exactly.
+        string? FindModule(string file) => folders.SelectMany(f => Directory.GetFiles(f, "*.grousy")).FirstOrDefault(path => Path.GetFileName(path) == file);
         List<Platform> forms = [package, .. package.Variants.SelectMany(g => g.Variants).Select(v => package.WithVariants([v.Name]))];
         // A startup file that is not there is an error of the build that needs it (E0922).
         var startups = forms.SelectMany(p => p.Boards.Select(b => b.Startup).Append(p.Startup)).OfType<string>().Distinct().Select(Find).ToList();
@@ -84,7 +86,7 @@ internal static partial class PlatformFile
                     errors.Add(new CompileError(pos, $"The package has no startup file with a bool parameter '{parameter}'.",
                         $"Declare it in the startup file's header, 'module startup({parameter}: bool = false)', or remove it from \"startupUses\"", "E0992"));
                 foreach (var (name, namePos) in names)
-                    if (WrongUse(name, namePos, Find) is { } error) errors.Add(error);
+                    if (WrongUse(name, namePos, FindModule) is { } error) errors.Add(error);
             }
             catch (CompileError e) { errors.Add(e); }
         }
