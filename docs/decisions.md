@@ -2355,3 +2355,14 @@ Spec 3.4, 4.1, 5, 6.6 and 13. All accepted as built.
 - **(d) In a `const fn`,** `_ = f()` runs the call, and the fields of a single `data` struct can be read, as those of a table's element.
 - **(e) The cast is offered where a constant is given to the type** (`d = -2`), not where it is combined with a variable (`d + -2`, `d == -2`): those messages name the variable to convert.
 - **(f) No warning for a listed register in a library module's handler.** Reason: the person who builds the program cannot change it.
+
+## 2026-12-24: Questions 259-261, zero-page gaps, arguments in a bank, and shapes of V2 fixes 4b
+
+Spec 6.2, 8.4 and 11. All accepted as built.
+
+- **259: a required variable goes to a later zero-page range when `changes` takes bytes out of zero page.** In every other program one that would cross a gap stays an error (question 140). Reason: the programmer did not write that gap, and skipping to the next range everywhere would lose bytes without saying so.
+- **260: an `inline fn`'s argument that is a variable of a bank or overlay module is copied,** unless the function that has the copy is in the same module. Reason: the body may show another bank, and the variable's address then holds something else.
+- **261 (a): a jump becomes a branch by a known carry too** (`bcs`, `bcc`). Reason: the same byte is saved.
+- **261 (b): a loop whose last add carries past the end of the type ends on the carry,** with no compare. 2 bytes less.
+- **261 (c): a global pointer given to an `inline fn` and used in place must be in zero page.** The trade-off: a program with almost no zero page left may get the error for it where the copy shared a frame's bytes. Reason: it is what reading through the global by name asks for, and a local copy of the pointer gives the old form.
+- **261 (d): a `main` with a `return` inside its `while true` is called as before.** Reason: the `return` needs somewhere to go.
