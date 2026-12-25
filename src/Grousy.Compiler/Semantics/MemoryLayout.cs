@@ -52,6 +52,8 @@ internal sealed class MemoryLayout
     /// nothing there. It is no longer in <see cref="ZeroPage"/> and <see cref="VariableRam"/>.
     /// </summary>
     public IReadOnlyList<KeptFree> KeptFree { get; private set; } = [];
+    /// <summary>Whether <see cref="KeptFree"/> took bytes out of <see cref="ZeroPage"/>, so that its ranges are not the ones the platform or the build lists.</summary>
+    public bool ZeroPageSplit { get; private set; }
     /// <summary>
     /// The <c>chr</c> areas (NES): CHR ROM, in the PPU's addresses, so they take no CPU memory. Only
     /// <c>data</c> is placed there, and its bytes go in the image's CHR ROM (spec 12.2).
@@ -71,7 +73,9 @@ internal sealed class MemoryLayout
     {
         KeptFree = written.Select(w => new KeptFree(w.Range, w.Routine, w.Pos)).ToList();
         if (KeptFree.Count == 0) return;
-        ZeroPage = WithoutKeptFree(ZeroPage);
+        var zeroPage = WithoutKeptFree(ZeroPage);
+        ZeroPageSplit = !zeroPage.SequenceEqual(ZeroPage);
+        ZeroPage = zeroPage;
         var memories = VariableRam.Select(WithoutKeptFree).Where(m => m.Count > 0).ToList();
         if (memories.Count == 0 && VariableRam.Count > 0)
             throw new CompileError(KeptFree[0].Pos, $"No RAM is left for variables: the memory after 'changes' covers all of {List(VariableRam.SelectMany(m => m))}.", "Use a smaller range", "E0984");

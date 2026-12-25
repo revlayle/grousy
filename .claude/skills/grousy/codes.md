@@ -18,7 +18,7 @@ build finds (such as E0719, a wrong interrupt vector).
 |---|---|---|
 | E0001 | layout | '{}' must be in zero page, but it belongs to the overlay {}, whose variables are set by loading its file, and zero page is not part of the file. Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file |
 | E0002 | layout | '{}' must be in zero page, since it is {}, so it cannot be placed with '@ align({})'. Remove '@ align({})' |
-| E0003 | layout | Zero page is full: {} need {} bytes, {} are free. Users: {}.{} Remove '@ zp' from some of them |
+| E0003 | layout | Zero page is full: {} need {} bytes, {} are free. Users: {}. Each must lie in one range, and the free ranges are {}.{} Remove '@ zp' from some of them |
 | E0004 | layout | '{}' ({} bytes) would cross the end of a zero-page range at ${}. Zero-page ranges: {}. Join the ranges or reorder the variables |
 | E0005 | layout | '{}' at {} overlaps '{}' at {} in '{}'. Move one of them, with '@ {} + offset' |
 | E0006 | layout | {} '{}' ({}, {} bytes) is full: '{}' needs {} bytes at ${}, {} are left. Place it elsewhere or make the {} larger |
