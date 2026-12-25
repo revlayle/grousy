@@ -78,7 +78,7 @@ public static partial class GrousyCompiler
                 Platform = platform,
                 FileExtension = (layout.Cartridge?.Board.FileExtension ?? platform.FileExtension)!,
                 Entry = Output.Entry,
-                HaltAddress = halt.Address,
+                HaltAddress = !binary && gen.MainNeverReturns ? CompileResult.NeverHalts : halt.Address,
                 SourceFiles = program.Modules.Where(m => m.Path is not null).Select(m => m.Path!).ToList(),
                 Listing = code.Listing,
                 Symbols = symbols,
@@ -213,7 +213,7 @@ public static partial class GrousyCompiler
         private (List<AsmItem> Items, Dictionary<VariableSymbol, Label> ImageLabels) Items(List<AsmItem> functionCode, RamPlan plan)
         {
             var items = binary ? JumpTable(plan) : Startup(plan);
-            items.AddRange(functionCode);
+            items.AddRange(binary || !gen.MainNeverReturns ? functionCode : MainFirst(functionCode));
             items.AddRange(Output.AfterCode());
             // Code in ROM (Platform.VariableRam): the initial values the startup code copies to RAM.
             foreach (var block in plan.Blocks.Where(b => b.CopiedSize > 0)) items.AddRange(InitialValues(block, gen.LabelOf));
@@ -271,9 +271,26 @@ public static partial class GrousyCompiler
             return items;
         }
 
-        /// <summary><c>jsr main</c>, then the halt loop: the first time it is placed, else a jump to it.</summary>
+        /// <summary>The functions with main before the others, so that the startup code goes on into it.</summary>
+        private List<AsmItem> MainFirst(List<AsmItem> functions)
+        {
+            int at = functions.FindIndex(i => i is SectionStart s && s.Name == program.Main.Name);
+            int end = functions.FindIndex(at + 1, i => i is SectionStart);
+            if (end < 0) end = functions.Count;
+            return [.. functions[at..end], .. functions[..at], .. functions[end..]];
+        }
+
+        /// <summary>
+        /// <c>jsr main</c>, then the halt loop: the first time it is placed, else a jump to it. A main that never returns is entered with
+        /// <c>jmp</c>, which the assembler leaves out where main follows, and there is no halt loop.
+        /// </summary>
         private void CallMain(List<AsmItem> items, bool first)
         {
+            if (gen.MainNeverReturns)
+            {
+                items.Add(new Instr(Jmp, Absolute, new LabelOperand(gen.LabelOf(program.Main))) { GoesOnInto = true });
+                return;
+            }
             items.Add(new Instr(Jsr, Absolute, new LabelOperand(gen.LabelOf(program.Main))));
             if (first) items.Add(new LabelDef(halt));
             items.Add(new Instr(Jmp, Absolute, new LabelOperand(halt)));

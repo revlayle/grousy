@@ -78,6 +78,14 @@ internal sealed partial class CodeGen
 
     public Label LabelOf(FunctionSymbol f) => _functionLabels[f];
 
+    /// <summary>
+    /// True if main never returns (spec 11, V2 fixes 4): its end is never reached, as in the warning for an unreachable statement (spec 13), no
+    /// <c>return</c> leaves it, and no assembly in it could, or uses the return address of a call. Known once the functions are generated.
+    /// </summary>
+    public bool MainNeverReturns => _program.Main is { Declaration.Body: var body } main
+        && Checker.NeverFinishes(body, constantConditions: false) is not null && !body.Descendants().Any(n => n is ReturnStmt)
+        && !UsesItsReturnAddress(main) && !FunctionItems[main].Any(i => i is Instr { AsmPos: not null } a && Instructions.Of(a.Mnemonic).Flow is Flow.Return or Flow.ReturnFromInterrupt);
+
     /// <summary>The code of each compiled function, after optimization (for the register use of a binary's entries).</summary>
     public Dictionary<FunctionSymbol, List<AsmItem>> FunctionItems { get; } = [];
 
@@ -266,13 +274,13 @@ internal sealed partial class CodeGen
         Place(_functionLabels[f]);
 
         // An asm fn: register parameters stay where they arrive. An rts is added unless the
-        // block ends with rts, rti or jmp, or with bytes after one.
+        // block ends with rts, rti or jmp, or with bytes after one, or the function never returns (spec 6.6).
         if (f.Declaration!.IsAsm)
         {
             var block = (AsmStmt)f.Declaration.Body.Statements[0];
             GenAsm(block);
             var end = block.Lines.LastOrDefault() is AsmBytes ? block.Lines.FindLast(l => l is AsmInstruction) : block.Lines.LastOrDefault();
-            if (end is not AsmInstruction last || Instructions.FallsThrough(last.Mnemonic)) Emit(Rts);
+            if (!f.NeverReturns && (end is not AsmInstruction last || Instructions.FallsThrough(last.Mnemonic))) Emit(Rts);
             return;
         }
 

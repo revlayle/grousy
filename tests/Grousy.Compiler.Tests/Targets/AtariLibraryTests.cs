@@ -341,7 +341,7 @@ public class AtariLibraryTests
     [Fact]
     public void Exit_jumps_through_dosvec()
     {
-        var result = GrousyCompiler.Compile("import atari\nfn main() { atari.exit() }\n", new() { Platform = Targets.Atari });
+        var result = GrousyCompiler.Compile("import atari\nvar n: u8\nfn main() { if n == 0 { atari.exit() } }\n", new() { Platform = Targets.Atari });
         // DOS's address is the halt loop, so the run ends as if main had returned.
         var run = Runner.Run(result, new RunOptions { Sets = [new(0x0A, (byte)result.HaltAddress), new(0x0B, (byte)(result.HaltAddress >> 8))] });
         Assert.True(run.Returned, run.Stop);

@@ -39,8 +39,10 @@ public sealed class CompileResult
     public required string FileExtension { get; init; }
     /// <summary>Where execution starts.</summary>
     public required int Entry { get; init; }
-    /// <summary>The address main returns to; -1 for a binary, which has no main.</summary>
+    /// <summary>The address main returns to; -1 for a binary, which has no main, and <see cref="NeverHalts"/> for a main that never returns.</summary>
     public required int HaltAddress { get; init; }
+    /// <summary>A <see cref="HaltAddress"/> that the program counter never has: past the end of memory.</summary>
+    public const int NeverHalts = 0x10000;
     public required string Listing { get; init; }
     /// <summary>Variable and function addresses by name (locals as "function.name").</summary>
     public required IReadOnlyDictionary<string, int> Symbols { get; init; }

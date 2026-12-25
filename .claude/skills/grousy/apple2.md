@@ -980,7 +980,7 @@ fn main() {
 
 ```console
 $ grousy run --target apple2 overlays.grousy --dump level1.started
-Main returned: 15514 cycles (2033 in main)
+Main returned: 15496 cycles (2033 in main)
 A=$00 X=$00 Y=$0A SP=$FF PC=$086E
 level1.started $4004 u8 = 1 ($01)
 ```
@@ -1151,14 +1151,14 @@ fn main() {
 ```console
 $ grousy --target apple2 game.grousy
 Wrote build/game/game.system
-Code and data: $0800-$0EA5 (1702 bytes)
-System file: 1702 bytes, loaded at $2000-$26A5; the startup code copies 1 area into place: $2000 to $0800, 1702 bytes
+Code and data: $0800-$0E9F (1696 bytes)
+System file: 1696 bytes, loaded at $2000-$269F; the startup code copies 1 area into place: $2000 to $0800, 1696 bytes
 Variables after the program: 6 bytes, up to $0F05, from $0F00, placed so that indexed reads do not cross a page: drawn $0F00, drawn_x $0F02, drawn_y $0F04
 Program areas:
   $0800-$1FFF: 1798 of 6144 bytes used
   $6000-$BEFF: 0 of 24320 bytes used
 Loops whose branch back crosses a page (a cycle more on each pass):
-  controls.read_stick, controls.grousy:32: $0B10 to $0AE4
+  controls.read_stick, controls.grousy:32: $0B0A to $0ADE
 Zero page:
 $50  1  apple2.draw_page
 $51  1  controls.has_stick

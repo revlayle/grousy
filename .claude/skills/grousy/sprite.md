@@ -152,7 +152,7 @@ fn main() {
 ```console
 $ grousy --target c64 game.grousy
 Wrote game.prg
-Code and data: $0801-$0914 (276 bytes)
+Code and data: $0801-$090E (270 bytes)
 Variables after the program: 0 bytes
 Zero page:
 $02  2  ship.x
@@ -180,8 +180,8 @@ $06  1  ship.move.joy
 
 ```console
 $ grousy run --target c64 game.grousy --cycles 20000 --dump pointer0 --dump '$D000:2' --dump '$D015:1'
-Stopped after 20000 cycles; main had not returned: 20000 cycles (19972 in main)
-A=$18 X=$3F Y=$C3 SP=$FB PC=$08A7
+Stopped after 20000 cycles; main had not returned: 20001 cycles (19979 in main)
+A=$18 X=$3F Y=$C3 SP=$FD PC=$08A4
 pointer0 $07F8 u8 = 13 ($0D)
 $D000 (2 bytes):
   $D000  A0 8C
