@@ -264,6 +264,15 @@ public class ChangesTests
         Assert.Contains(Enumerable.Range(0, 80), i => r.Address($"w{i}") is > 0x41 and < 0x100);
     }
 
+    /// <summary>What E0003 advises when only skipped bytes are missing: the program of its first message, with the larger array first.</summary>
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void The_larger_ones_first_fit()
+    {
+        var r = Run.Compile("fn rom() @ $C000 changes $60\nvar b: [u8; 90] @ zp\nvar s: [u8; 40] @ zp\nfn main() { rom()\n s[1] = 1\n b[1] = 1 }");
+        Assert.Equal((0x02, 0x61), (r.Symbols["b"], r.Symbols["s"]));
+    }
+
     /// <summary><c>changes</c> is a word only after the address.</summary>
     [Fact]
     public void Changes_is_an_ordinary_name()
@@ -283,6 +292,8 @@ public class ChangesTests
     [InlineData("fn rom() @ $C000 changes 2..=$FF\nvar p: ptr u8\nfn main() { rom()\n p[0] = 1 }", 2, 1, "Zero page is full: '@ zp' variables, dereferenced pointers and zero-page assembly operands need 2 bytes, 0 are free. Users: p (2). 'rom' writes to $0002-$00FF, which is kept free. Remove '@ zp' from some of them")]
     [InlineData("fn rom() @ $C000 changes $20..=$2F\nvar a: [u8; 100] @ zp\nfn main() { rom()\n a[1] = 1 }", 2, 1, "Zero page is full: '@ zp' variables need 100 bytes, 130 are free. Users: a (100). Each must lie in one range, and the free ranges are $02-$1F, $30-$8F, $FB-$FE. 'rom' writes to $0020-$002F, which is kept free. Remove '@ zp' from some of them")]
     [InlineData("fn rom() @ $C000 changes $03..=$8F\nvar a: ptr u8\nvar b: ptr u8\nfn f(c: ptr u8) { c[0] = 1 }\nfn main() { rom()\n a[0] = 1\n b[0] = 1\n f(a) }", 2, 1, "Zero page is full: '@ zp' variables, dereferenced pointers and zero-page assembly operands need 6 bytes, 5 are free. Users: a (2), b (2), f.c (2). 'rom' writes to $0003-$008F, which is kept free. Remove '@ zp' from some of them")]
+    [InlineData("fn rom() @ $C000 changes $60\nvar s: [u8; 40] @ zp\nvar b: [u8; 90] @ zp\nfn main() { rom()\n s[1] = 1\n b[1] = 1 }", 2, 1, "Zero page is full: '@ zp' variables need 130 bytes, 145 are free. Users: s (40), b (90). Each must lie in one range, and the free ranges are $02-$5F, $61-$8F, $FB-$FE. 'rom' writes to $0060, which is kept free. Declare the larger ones first, or remove '@ zp' from some of them")]
+    [InlineData("fn rom() @ $C000 changes $60\nvar b: [u8; 90] @ zp\nvar s: [u8; 50] @ zp\nfn main() { rom()\n s[1] = 1\n b[1] = 1 }", 2, 1, "Zero page is full: '@ zp' variables need 140 bytes, 145 are free. Users: b (90), s (50). Each must lie in one range, and the free ranges are $02-$5F, $61-$8F, $FB-$FE. 'rom' writes to $0060, which is kept free. Remove '@ zp' from some of them")]
     [InlineData("fn rom() @ $C000 changes $07..=$8F, $FC\nvar a: ptr u8\nvar b: ptr u8\nvar d: ptr u8\nvar e: ptr u8\nfn main() { rom()\n a[0] = 1\n b[0] = 1\n d[0] = 1\n e[0] = 1 }", 2, 1, "Zero page is full: '@ zp' variables, dereferenced pointers and zero-page assembly operands need 8 bytes, 8 are free. Users: a (2), b (2), d (2), e (2). Each must lie in one range, and the free ranges are $02-$06, $FB, $FD-$FE. 'rom' writes to $0007-$008F, which is kept free. 'rom' writes to $00FC, which is kept free. Remove '@ zp' from some of them")]
     public void Errors_of_the_places(string source, int line, int column, string expected) => Expect.Error(source, line, column, expected);
 

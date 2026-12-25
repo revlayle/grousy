@@ -160,10 +160,12 @@ internal static class Allocator
             var users = string.Join(", ", inZp.Select(v => $"{v.QualifiedName} ({v.Type.Size})"));
             // Without the bytes skipped at the ends of the ranges, which the message explains when only they are missing.
             int needed = FillZeroPage(program, callers, inZp, skip: false);
+            // The larger ones first leave fewer bytes between them (review V2 fixes 4a follow-up, finding 4).
+            bool reorder = needed <= zpCapacity && FillZeroPage(program, callers, inZp, layout.ZeroPageSplit, largerFirst: true) <= zpCapacity;
             throw new CompileError(added.First().Pos,
                 $"Zero page is full: {what} need {needed} bytes, {zpCapacity} are free. Users: {users}."
                     + (needed <= zpCapacity ? $" Each must lie in one range, and the free ranges are {MemoryLayout.ListZeroPage(layout.ZeroPage)}." : "")
-                    + string.Concat(layout.KeptFree.Where(k => k.Range.First < 0x100).Select(k => $" '{k.Routine.Name}' writes to {k.Range}, which is kept free.")), "Remove '@ zp' from some of them", "E0003");
+                    + string.Concat(layout.KeptFree.Where(k => k.Range.First < 0x100).Select(k => $" '{k.Routine.Name}' writes to {k.Range}, which is kept free.")), reorder ? "Declare the larger ones first, or remove '@ zp' from some of them" : "Remove '@ zp' from some of them", "E0003");
         }
         Require(placeable.Where(v => v.RequireZeroPage), "'@ zp' variables");
         Require(placeable.Where(v => v.ForcedZeroPage && !v.RequireZeroPage),
@@ -188,8 +190,9 @@ internal static class Allocator
     /// </summary>
     /// <param name="skip">A variable that would cross the end of a range goes to a later one, so the bytes it skips count too; else it may cross.</param>
     /// <param name="place">Gets each variable and the number of its first byte.</param>
+    /// <param name="largerFirst">As if the globals, and each function's variables, were declared from the largest to the smallest.</param>
     private static int FillZeroPage(CheckedProgram program, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, HashSet<VariableSymbol> inZp,
-        bool skip, Action<VariableSymbol, int>? place = null)
+        bool skip, Action<VariableSymbol, int>? place = null, bool largerFirst = false)
     {
         // The numbers where a range starts; the bytes past the last range count as one more.
         var starts = new HashSet<int>();
@@ -200,6 +203,9 @@ internal static class Allocator
             if (skip) starts.Add(capacity);
         }
         var taken = new bool[capacity + inZp.Sum(v => v.Type.Size)];
+
+        IEnumerable<VariableSymbol> InOrder(IEnumerable<VariableSymbol> variables) =>
+            largerFirst ? variables.Where(inZp.Contains).OrderByDescending(v => v.Type.Size) : variables.Where(inZp.Contains);
 
         int Take(VariableSymbol v, int from)
         {
@@ -213,7 +219,7 @@ internal static class Allocator
         }
 
         int needed = 0;
-        foreach (var g in program.Globals.Where(inZp.Contains))
+        foreach (var g in InOrder(program.Globals))
             needed = Math.Max(needed, Take(g, 0) + g.Type.Size);
         int firstFree = Array.IndexOf(taken, false);
         if (firstFree < 0) return needed;       // no byte is left, so no frame has a variable here
@@ -221,7 +227,7 @@ internal static class Allocator
         FrameOffsets(program.Functions, callers, (f, offset) =>
         {
             int end = firstFree + offset;
-            var own = f.FrameVariables.Where(inZp.Contains).Select(v => (At: Take(v, firstFree + offset), v.Type.Size)).ToList();
+            var own = InOrder(f.FrameVariables).Select(v => (At: Take(v, firstFree + offset), v.Type.Size)).ToList();
             foreach (var (at, size) in own)
             {
                 end = Math.Max(end, at + size);
