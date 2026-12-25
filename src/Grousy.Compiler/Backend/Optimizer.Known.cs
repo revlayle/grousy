@@ -30,12 +30,13 @@ internal static partial class Optimizer
 
     /// <summary>
     /// What A holds after <paramref name="i"/>, from what it held (<paramref name="s"/>, the state before): each value that A had, shifted, masked or
-    /// added to. Only for a shift of A and an operation with a constant; for an add or a subtract the carry must be known.
+    /// added to. Only for a shift of A and an operation with a constant; for an add or a subtract the carry must be known, and decimal mode off.
     /// </summary>
     private static List<Operand> ComputedInA(State s, Instr i)
     {
         int n = i.Operand is Imm { Value: var v } && i.Mode == Immediate ? v & 0xFF : -1;
         if (i.Mode != Accumulator && n < 0 || i.Mnemonic is not (Asl or Lsr or And or Ora or Eor or Adc or Sbc)) return [];
+        if (s.Decimal && i.Mnemonic is (Adc or Sbc)) return [];
         int? add = i.Mnemonic is Adc or Sbc && s.Carry is bool c ? i.Mnemonic == Adc ? n + (c ? 1 : 0) : -n - (c ? 0 : 1) : null;
         var values = new List<Operand>();
         foreach (var held in s.Regs[(int)Reg.A])
@@ -142,7 +143,7 @@ internal static partial class Optimizer
 
     /// <summary>
     /// <c>clc / adc #n</c> where the carry is known to be set is <c>adc #n-1</c>, and <c>sec / sbc #n</c> where it is known to be clear is
-    /// <c>sbc #n-1</c> (<c>if a >= 4 { a += 4 }</c>). The result and the carry are the same. V is not where n is $80, which is left alone. True if any changed.
+    /// <c>sbc #n-1</c> (<c>if a >= 4 { a += 4 }</c>). The result and the carry are the same, but not in decimal mode. V is not where n is $80, which is left alone. True if any changed.
     /// </summary>
     private static bool AddWithKnownCarry(List<AsmItem> code, FunctionSymbol function)
     {
@@ -157,7 +158,7 @@ internal static partial class Optimizer
             if (j >= code.Count || code[j] is not Instr { Mode: Immediate, AsmPos: null, Operand: Imm { Value: var value } } sum || sum.Mnemonic != (carry.Mnemonic == Clc ? Adc : Sbc)
                 || (value & 0xFF) is 0 or 0x80) continue;
             before ??= Analyse(code, function);
-            if (before[k]?.Carry != (carry.Mnemonic == Clc)) continue;
+            if (before[k] is not { Decimal: false } s || s.Carry != (carry.Mnemonic == Clc)) continue;
             // Going from the end; each change leaves the carry after the add as it was.
             code[j] = sum with { Operand = new Imm((value & 0xFF) - 1) };
             code.RemoveAt(k);
@@ -199,17 +200,22 @@ internal static partial class Optimizer
 
     /// <summary>
     /// <c>inc x / inc x / lda x</c> (<c>x += 2</c> where x is loaded next) is <c>lda x / clc / adc #2 / sta x</c>, and with <c>dec</c> <c>lda x / sec /
-    /// sbc #2 / sta x</c>: 3 cycles less in zero page. Only where the carry and V are not read before they are set again. True if any changed.
+    /// sbc #2 / sta x</c>: 3 cycles less in zero page. Only where the carry and V are not read before they are set again, and not in decimal mode, which <c>inc</c> and
+    /// <c>dec</c> do not follow. True if any changed.
     /// </summary>
     private static bool AddWhereLoadedNext(List<AsmItem> code, FunctionSymbol function)
     {
         Dictionary<Label, int>? positions = null;
+        State?[]? before = null;
         bool changed = false;
         for (int k = code.Count - 3; k >= 0; k--)
         {
             if (code[k] is not Instr { Mnemonic: Inc or Dec, Mode: Absolute, AsmPos: null, Operand: VarOperand { Variable.IsVolatile: false } x } step) continue;
             int second = NextReal(code, k + 1), load = NextReal(code, second + 1);
             if (load >= code.Count || code[second] is not Instr again || !again.Equals(step) || code[load] is not Instr { Mnemonic: Lda, Mode: Absolute, AsmPos: null } next || next.Operand != x) continue;
+            // Going from the end, the states up to k stay as they were.
+            before ??= Analyse(code, function);
+            if (before[k] is not { Decimal: false }) continue;
             // Going from the end, the positions after k are looked up again.
             positions = Positions(code);
             if (FlagsLiveAfter(code, load, function, positions, CpuState.C) || FlagsLiveAfter(code, load, function, positions, CpuState.V)) continue;

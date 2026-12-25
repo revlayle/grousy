@@ -74,6 +74,18 @@ internal sealed partial class CodeGen
         // A routine at a fixed address is never placed: its label already has its address.
         foreach (var f in program.Functions)
             _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, Function = f };
+        bool decimalMode = instructions.DecimalMode && program.Functions.Any(MayLeaveDecimalOn);
+        foreach (var f in program.Functions) f.MayBeDecimal = decimalMode;
+    }
+
+    /// <summary>
+    /// True if <paramref name="f"/>'s assembly may leave decimal mode on: any with a <c>sed</c>, but a library's only where no <c>cld</c>
+    /// comes after it, since the library's routines turn it off again (spec 10.1).
+    /// </summary>
+    private static bool MayLeaveDecimalOn(FunctionSymbol f)
+    {
+        var modes = f.Declaration?.Body.Descendants().OfType<AsmInstruction>().Select(i => i.Mnemonic).Where(m => m is Mnemonic.Sed or Mnemonic.Cld).ToList() ?? [];
+        return f.Module?.IsLibrary == true ? modes.LastOrDefault() == Mnemonic.Sed : modes.Contains(Mnemonic.Sed);
     }
 
     public Label LabelOf(FunctionSymbol f) => _functionLabels[f];
@@ -240,6 +252,8 @@ internal sealed partial class CodeGen
         if (_out.Count == 0 || _out[^1] is not Instr i || Instructions.Of(i.Mnemonic).Flow != Flow.Next) return false;
         // An instruction that writes A sets N and Z from it (lda, adc, txa, pla, asl a, ...).
         var writes = Instructions.Effects(i.Mnemonic, i.Mode).Writes;
+        // But for a decimal sum, whose Z is that of the binary one.
+        if (i.Mnemonic is Adc or Sbc && _ctx.Function.MayBeDecimal) return false;
         return writes.HasFlag(CpuState.A) && writes.HasFlag(CpuState.N) && writes.HasFlag(CpuState.Z);
     }
 

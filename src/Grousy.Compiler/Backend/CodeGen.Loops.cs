@@ -98,7 +98,8 @@ internal sealed partial class CodeGen
         Place(cont);
         Source(f); // the step and the test belong to the loop's line (source map)
 
-        if (type.Size == 1 && d > 1 && from is long first && to is long bounded && !f.VariableStep)
+        // In decimal mode the counter takes other values, which may pass over the one after the last.
+        if (type.Size == 1 && d > 1 && !_ctx.Function.MayBeDecimal && from is long first && to is long bounded && !f.VariableStep)
             StepBetweenConstants(c, f.StepValue, first, inclusive ? bounded : up ? bounded - 1 : bounded + 1, top);
         else if (type.IsSigned)
             StepSigned(c, up, d, inclusive, from, to, bound, flipped, top, end);
@@ -147,7 +148,7 @@ internal sealed partial class CodeGen
                 Place(end);
                 return true;
             }
-            if (f.Variable is null && count <= (type.Size == 1 ? 256 : 65535))
+            if (f.Variable is null && (d == 1 || !_ctx.Function.MayBeDecimal) && count <= (type.Size == 1 ? 256 : 65535))
             {
                 GenRepeat(f, c, count, top, cont, end);
                 return true;

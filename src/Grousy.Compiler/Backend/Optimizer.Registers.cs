@@ -32,12 +32,15 @@ internal static partial class Optimizer
         /// <summary>The carry is the bit that a shift just moved out of A, which has not changed since.</summary>
         public bool CarryOfA;
 
+        /// <summary>Decimal mode may be on: a sum is not the binary one, and Z is not that of the value.</summary>
+        public bool Decimal;
+
         /// <summary>The values that the carry is a bit of, after a shift (V2 fixes 3).</summary>
         public HashSet<CarryBit> CarryBits = [];
 
         public State Copy()
         {
-            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom, CarryBits = [.. CarryBits], FlagsOf = [.. FlagsOf], Zero = Zero, CarryOfA = CarryOfA };
+            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom, CarryBits = [.. CarryBits], FlagsOf = [.. FlagsOf], Zero = Zero, CarryOfA = CarryOfA, Decimal = Decimal };
             for (int r = 0; r < 3; r++) s.Regs[r].UnionWith(Regs[r]);
             return s;
         }
@@ -56,6 +59,7 @@ internal static partial class Optimizer
             changed |= FlagsOf.RemoveWhere(o => !other.FlagsOf.Contains(o)) > 0;
             if (Zero != other.Zero && Zero is not null) { Zero = null; changed = true; }
             if (CarryOfA && !other.CarryOfA) { CarryOfA = false; changed = true; }
+            if (!Decimal && other.Decimal) { Decimal = true; changed = true; }
             if (Flags != other.Flags && Flags is not null) { Flags = null; changed = true; }
             if (Carry != other.Carry && Carry is not null) { Carry = null; changed = true; }
             if (CarryFrom != other.CarryFrom && CarryFrom is not null) { CarryFrom = null; changed = true; }
@@ -84,6 +88,7 @@ internal static partial class Optimizer
             if (FlagsFrom?.Register == r) FlagsFrom = null;
         }
 
+        /// <summary>Forgets everything but <see cref="Decimal"/>, which no value depends on.</summary>
         public void Clear()
         {
             foreach (var set in Regs) set.Clear();
@@ -181,6 +186,9 @@ internal static partial class Optimizer
     /// <summary>The state after <paramref name="i"/>, given the state before it.</summary>
     private static void Step(State s, Instr i, FunctionSymbol function, bool selfModifying)
     {
+        // A call may turn decimal mode on where some assembly does, and plp too.
+        if (i.Mnemonic is Sed or Cld) s.Decimal = i.Mnemonic == Sed;
+        else if (function.MayBeDecimal && (i.Mnemonic == Plp || ChangesAnything(i))) s.Decimal = true;
         if (selfModifying && FromAsm(i))
         {
             // Assembly that patches its own code (sta .label+1): a later instruction may not be what it says.
@@ -281,7 +289,13 @@ internal static partial class Optimizer
         if (maskedIsCarry) s.CarryBits.Add(new(new Held(Reg.A), AnyBit));
         // N and Z come from the one register the instruction writes (none: cmp, bit, plp, a shift in memory).
         var compared = Compared(m) is Reg c && Value(i) is { } with ? (c, with) : ((Reg, Operand)?)null;
-        if (writes.HasFlag(CpuState.Z))
+        if (s.Decimal && m is (Adc or Sbc))
+        {
+            // Z is that of the binary sum, on an NMOS 6502.
+            (s.Flags, s.FlagsFrom) = (null, null);
+            s.SetFlagsOf([]);
+        }
+        else if (writes.HasFlag(CpuState.Z))
         {
             (s.Flags, s.FlagsFrom) = (RegOf(writes), compared);
             s.SetFlagsOf(RegOf(writes) is Reg written ? s.Regs[(int)written].Append(new Held(written))
@@ -346,9 +360,10 @@ internal static partial class Optimizer
         var positions = Positions(code);
         var unknown = UnknownEntries(code);
         var before = new State?[code.Count + 1];
-        before[0] = new State();
+        before[0] = new State { Decimal = function.MayBeDecimal };
+        bool decimalInside = function.MayBeDecimal || code.Any(i => i is Instr { Mnemonic: Sed });
         foreach (var l in unknown)
-            if (positions.TryGetValue(l, out int p)) before[p] = new State();
+            if (positions.TryGetValue(l, out int p)) before[p] = new State { Decimal = decimalInside };
 
         var work = new Stack<int>();
         void Join(int k, State s)

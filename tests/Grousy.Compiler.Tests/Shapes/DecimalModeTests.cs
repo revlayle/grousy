@@ -1,0 +1,96 @@
+namespace Grousy.Compiler.Tests;
+
+/// <summary>
+/// Arithmetic while the program's assembly has decimal mode on (spec 6.3): <c>adc</c> and <c>sbc</c> give decimal values and
+/// <c>x += 2</c> is still two <c>inc</c>s, whatever the optimizer knows (review V2 fixes 4b, finding 1). On a CPU with no decimal
+/// mode (the NES's) the same programs give the binary values.
+/// </summary>
+public class DecimalModeTests
+{
+    private const string Globals = """
+        var a: u8
+        var b: u8
+        var c: u8
+        var n: u8
+        asm fn on() {
+            sed
+        }
+        asm fn off() {
+            cld
+        }
+
+        """;
+
+    private static readonly bool HasDecimalMode = TestTarget.Default.InstructionSet.DecimalMode;
+
+    private static void Check(string more, string body, int[] expected, int[] binary)
+    {
+        var r = Run.Program(Globals + more + $"fn main() {{\n    {body.Replace("; ", "\n    ")}\n}}\n");
+        Assert.Equal(HasDecimalMode ? expected : binary, new int[] { r.U8("b"), r.U8("c") });
+    }
+
+    [Theory]
+    // A decimal sum is not the binary one after cld, nor the binary one the decimal one after sed.
+    [InlineData("a = $19; asm { sed }; b = a + 1; asm { cld }; c = a + 1", 0x20, 0x1A, 0x1A, 0x1A)]
+    [InlineData("a = $19; on(); b = a + 1; off(); c = a + 1", 0x20, 0x1A, 0x1A, 0x1A)]
+    [InlineData("a = $19; b = a + 1; asm { sed }; c = a + 1; asm { cld }", 0x1A, 0x20, 0x1A, 0x1A)]
+    [InlineData("a = $19; asm { sed }; b = a - 10; asm { cld }; c = a - 10", 0x09, 0x0F, 0x0F, 0x0F)]
+    [InlineData("a = $19; on(); b = a + 1; c = a + 1; off()", 0x20, 0x20, 0x1A, 0x1A)]
+    // On one way only.
+    [InlineData("a = $19; if n == 0 { on() }; b = a + 1; off(); c = a + 1", 0x20, 0x1A, 0x1A, 0x1A)]
+    [InlineData("a = $19; if n == 0 { asm { sed } }; b = a + 1; asm { cld }; c = a + 1", 0x20, 0x1A, 0x1A, 0x1A)]
+    // plp brings it back.
+    [InlineData("a = $19; asm { sed; php; cld }; b = a + 1; asm { plp }; c = a + 1; off()", 0x1A, 0x20, 0x1A, 0x1A)]
+    // A constant less one with the carry set is not the same decimal sum.
+    [InlineData("a = $19; asm { sed }; if a >= 4 { b = a + 16 }; asm { cld }", 0x29, 0, 0x29, 0)]
+    [InlineData("a = $19; asm { sed }; if a < $20 { b = a - 16 }; asm { cld }", 0x09, 0, 0x09, 0)]
+    // inc does not follow decimal mode.
+    [InlineData("a = $18; asm { sed }; a += 2; b = a; asm { cld }", 0x1A, 0, 0x1A, 0)]
+    [InlineData("a = $10; asm { sed }; a -= 2; b = a; asm { cld }", 0x0E, 0, 0x0E, 0)]
+    // Z after a decimal sum is not that of the value.
+    [InlineData("a = $99; asm { sed }; b = a + 1; asm { cld }; if b == 0 { c = 1 }", 0, 1, 0x9A, 0)]
+    [InlineData("a = $99; on(); if a + 1 == 0 { c = 1 }; off()", 0, 1, 0, 0)]
+    [InlineData("a = $99; on(); if a + 1 != 0 { c = 1 }; off()", 0, 0, 0, 1)]
+    // A loop's step is decimal, and its end is still found.
+    [InlineData("on(); for i in 0..$25 step 5 { b += 1; c = i }; off()", 5, 0x20, 8, 0x23)]
+    [InlineData("on(); for i in 0..=$90 step $10 { b += 1; c = i }; off()", 10, 0x90, 10, 0x90)]
+    [InlineData("on(); for i in 0..200 step 50 { b += 1; c = i }; off()", 4, 0x96, 4, 0x96)]
+    [InlineData("on(); for i in $90..=0 step -$10 { b += 1; c = i }; off()", 10, 0, 10, 0)]
+    [InlineData("on(); for _ in 0..$30 step 5 { b += 1 }; off()", 6, 0, 10, 0)]
+    public void Values(string body, int b, int c, int binaryB, int binaryC) => Check("", body, [b, c], [binaryB, binaryC]);
+
+    /// <summary>The arithmetic of <c>asm</c> itself.</summary>
+    [Theory]
+    [InlineData("a = $19", "sed; lda a; clc; adc #1; sta b; cld", "c = a + 1", 0x20, 0x1A, 0x1A, 0x1A)]
+    [InlineData("a = $19", "sed; lda a; sec; sbc #$0A; sta b; cld", "c = a - 10", 0x09, 0x0F, 0x0F, 0x0F)]
+    [InlineData("a = $99", "sed; lda a; clc; adc #1; sta b; cld", "if b == 0 { c = 1 }", 0, 1, 0x9A, 0)]
+    public void Values_of_assembly(string before, string asm, string after, int b, int c, int binaryB, int binaryC) =>
+        Check("", $"{before}; asm {{; {asm}; }}; {after}", [b, c], [binaryB, binaryC]);
+
+    /// <summary>The function with the sum has no <c>sed</c>, nor one it calls: its caller, an <c>inline fn</c> or a generator has it.</summary>
+    [Theory]
+    [InlineData("fn add() {\n    if a >= 4 { b = a + 16 }\n}\n", "a = $19; on(); add(); off(); c = a + 1", 0x29, 0x1A, 0x29, 0x1A)]
+    [InlineData("fn add() {\n    a += 2\n    b = a\n}\n", "a = $18; on(); add(); off()", 0x1A, 0, 0x1A, 0)]
+    [InlineData("inline fn turn_on() {\n    asm { sed }\n}\n", "a = $19; turn_on(); if a >= 4 { b = a + 16 }; off()", 0x29, 0, 0x29, 0)]
+    [InlineData("const fn turn_on() {\n    emit { sed }\n}\n", "a = $19; asm { turn_on() }; if a >= 4 { b = a + 16 }; off()", 0x29, 0, 0x29, 0)]
+    public void Values_in_another_function(string more, string body, int b, int c, int binaryB, int binaryC) => Check(more, body, [b, c], [binaryB, binaryC]);
+
+    /// <summary>The library turns decimal mode off again, so a program that uses <c>bcd</c> keeps the shapes.</summary>
+    [Trait("Shape", "nmos6502")]
+    [Theory]
+    [InlineData("", "adc #$0F")]
+    [InlineData("asm { sed }", "adc #$10")]
+    public void Only_the_programs_own_sed_costs_the_shapes(string own, string add)
+    {
+        var r = Run.Compile("import bcd\nvar a: u8\nvar b: u8\nvar s: [u8; 3]\nfn go() {\n    if a >= 4 { b = a + 16 }\n}\n"
+            + $"fn main() {{\n    {own}\n    go()\n    asm {{ cld }}\n    bcd.inc(addr(s), 3)\n}}\n");
+        Assert.Contains(HasDecimalMode ? add : "adc #$0F", Listing.Code(r, "go"));
+    }
+
+    public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, 24)];
+
+    /// <summary>The random programs of <see cref="KnownAgainTests"/>, with decimal mode turned on and off between their statements.</summary>
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Random_programs_do_what_plain_code_does(int seed) => Run.Program(KnownAgainTests.RandomProgram(seed, decimalMode: true), maxCycles: 20_000_000);
+}

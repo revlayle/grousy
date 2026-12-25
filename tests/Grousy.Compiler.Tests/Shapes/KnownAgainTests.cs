@@ -93,7 +93,10 @@ public class KnownAgainTests
     /// <summary>Random statements of these kinds: the harness compares the optimized program with the plain one, all variables.</summary>
     [Theory]
     [MemberData(nameof(Seeds))]
-    public void Random_programs_do_what_plain_code_does(int seed)
+    public void Random_programs_do_what_plain_code_does(int seed) => Run.Program(RandomProgram(seed), maxCycles: 20_000_000);
+
+    /// <param name="decimalMode">Turn decimal mode on and off between the statements (<see cref="DecimalModeTests"/>).</param>
+    internal static string RandomProgram(int seed, bool decimalMode = false)
     {
         var random = new Random(seed);
         string Pick(params string[] of) => of[random.Next(of.Length)];
@@ -116,10 +119,12 @@ public class KnownAgainTests
             10 => $"if {Var()} == b {{\n{Block(depth + 1)}}} else if {Var()} > b {{\n{Block(depth + 1)}}} else {{\n{Block(depth + 1)}}}",
             _ => $"if {Condition()} {{\n{Block(depth + 1)}}}" + (random.Next(2) == 0 ? "" : $" else {{\n{Block(depth + 1)}}}"),
         } + "\n";
-        string Block(int depth) => string.Concat(Enumerable.Range(0, random.Next(1, 5)).Select(_ => Statement(depth)));
+        string Mode() => decimalMode && random.Next(3) == 0 ? Pick("on()\n", "off()\n", "asm { sed }\n", "asm { cld }\n") : "";
+        string Block(int depth) => string.Concat(Enumerable.Range(0, random.Next(1, 5)).Select(_ => Mode() + Statement(depth)));
         // A loop's own counter as an index.
         string body = Regex.Replace(string.Concat(Enumerable.Range(0, 6).Select(_ => Block(0))), @"for ([km]\d)([^{]*\{)((?:(?!for ).)*?)KK", "for $1$2$3$1", RegexOptions.Singleline);
         body = body.Replace("KK", "d");
-        Run.Program(Globals + $"fn call() {{\n    c ^= 5\n    list[2].tile += 1\n}}\nfn main() {{\n    a = {random.Next(256)}\n    b = {random.Next(256)}\n    c = {random.Next(16)}\n    i = {random.Next(16)}\n    s = -3\n    for n in 0..=255 {{ far[n] = n ^ $5A }}\n{body}}}\n", maxCycles: 20_000_000);
+        string modes = decimalMode ? "asm fn on() {\n    sed\n}\nasm fn off() {\n    cld\n}\n" : "";
+        return Globals + modes + $"fn call() {{\n    c ^= 5\n    list[2].tile += 1\n}}\nfn main() {{\n    a = {random.Next(256)}\n    b = {random.Next(256)}\n    c = {random.Next(16)}\n    i = {random.Next(16)}\n    s = -3\n    for n in 0..=255 {{ far[n] = n ^ $5A }}\n{body}{(decimalMode ? "off()\n" : "")}}}\n";
     }
 }
