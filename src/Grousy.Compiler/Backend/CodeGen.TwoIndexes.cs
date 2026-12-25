@@ -34,14 +34,43 @@ internal sealed partial class CodeGen
     /// </summary>
     private bool HandlerSavesY => _ctx.FrameOwner.Declaration?.Saves is { } saves ? saves.Any(s => s.Register == Register.Y) : HasJsr(_ctx.FrameOwner);
 
-    /// <summary>True if the code of <paramref name="f"/>, with the inline functions copied into it, calls a function with <c>jsr</c>.</summary>
-    private static bool HasJsr(FunctionSymbol f) => f.Callees.Any(c => c.IsInline ? HasJsr(c) : !c.NeverReturns);
+    /// <summary>True if the code of <paramref name="f"/>, with the inline functions copied into it, has a <c>jsr</c>.</summary>
+    private static bool HasJsr(FunctionSymbol f) => f.HasJsr || f.Callees.Any(c => c.IsInline && HasJsr(c));
+
+    /// <summary>
+    /// The code being generated is code that an interrupt may leave out: in an <c>if</c> or a <c>match</c>, or after a <c>return</c> or a
+    /// <c>continue</c> in one. Kept only in a handler. A loop counts as run, and what follows a <c>break</c> or a <c>return</c> in it as done.
+    /// </summary>
+    private bool _mayBeLeftOut;
+
+    /// <summary>Generates code that runs only for some values of a condition (<see cref="_mayBeLeftOut"/>).</summary>
+    private void Sometimes(Action gen)
+    {
+        bool outside = _mayBeLeftOut;
+        _mayBeLeftOut = true;
+        gen();
+        _mayBeLeftOut = outside;
+    }
+
+    /// <summary>True if <paramref name="s"/> may leave out the statements after it: it has a <c>continue</c>, or, outside a loop, a <c>return</c>.</summary>
+    private bool MayLeaveOutTheRest(Stmt? s) => s switch
+    {
+        ContinueStmt => true,
+        ReturnStmt => _loops.Count == 0,
+        BlockStmt b => b.Code.Any(MayLeaveOutTheRest),
+        IfStmt { Condition.ConstValue: long constant } i => MayLeaveOutTheRest(constant != 0 ? i.Then : i.Else),
+        IfStmt i => MayLeaveOutTheRest(i.Then) || MayLeaveOutTheRest(i.Else),
+        MatchStmt m => m.Arms.Any(a => MayLeaveOutTheRest(a.Body)),
+        WhileStmt or ForStmt => _loops.Count == 0 && s.Descendants().Any(n => n is ReturnStmt),
+        _ => false,
+    };
 
     /// <summary>
     /// The statements of <paramref name="run"/> get X and Y. Not with fewer than three turns, since each index is loaded once in X too,
-    /// nor in a handler that would save and restore Y only for this, 13 cycles, when it saves fewer.
+    /// nor in a handler that would save and restore Y only for this, 13 cycles, when what every interrupt does of them saves fewer.
     /// </summary>
-    private bool TakesBothRegisters(IndexRun run) => run.Turns >= 3 && (!InHandler || HandlerSavesY || 3 * (run.Turns - 2) > 13);
+    private bool TakesBothRegisters(IndexRun run) =>
+        run.Turns >= 3 && (!InHandler || HandlerSavesY || !_mayBeLeftOut && 3 * (run.TurnsOfEveryPass - 2) > 13);
 
     /// <summary>
     /// Looks for statements from <paramref name="k"/> on that use two indexes in turn and nothing else that needs X or Y:

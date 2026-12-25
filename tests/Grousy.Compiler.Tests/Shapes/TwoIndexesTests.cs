@@ -174,6 +174,124 @@ public class TwoIndexesTests
         Assert.Equal((3, 3), Loads("saves A, X", "f(); " + three));
     }
 
+    private const string Three = "lx[e] = vx[v]; ly[e] = vy[v]; vx[v] = 0; ly[e] = m", Seven = Three + "; lx[v] = vy[e]; ly[v] = vx[e]; vx[e] = 1; ly[v] = 2";
+
+    private static CompileResult Handler(string body) =>
+        Run.Compile(Declarations + $"inline fn copied(to: u8) {{ if to == 9 {{ return }}; {Seven} }}\nconst NO = false\ninterrupt fn irq() {{ {body} }}\nfn main() {{ }}");
+
+    /// <summary>
+    /// "Has a <c>jsr</c>" (spec 6.3) is meant as written: one to any address counts, in assembly too, and a <c>jmp</c> does not, nor a
+    /// <c>jsr</c> in code that is left out.
+    /// </summary>
+    [Theory]
+    [InlineData("asm { jsr $C000 }; ", true)]
+    [InlineData("asm { jsr f }; ", true)]
+    [InlineData("if m == 9 { asm { jsr $C000 } }; ", true)]
+    [InlineData("if m == 9 { asm { jmp f } }; ", false)]
+    [InlineData("if m == 9 { asm { jmp $C000 } }; ", false)]
+    [InlineData("if NO { asm { jsr $C000 } }; ", false)]
+    [InlineData("if NO { f() }; ", false)]
+    public void A_handler_with_a_jsr_to_any_address_takes_Y(string before, bool takes)
+    {
+        var code = Listing.Instructions(Handler(before + Three), "irq");
+        Assert.Equal(takes ? 1 : 3, code.Count(i => i is "ldx e" or "ldy e"));
+        Assert.Equal(takes, code.Any(i => i is "ldy v" or "ldy e"));
+    }
+
+    /// <summary>
+    /// A handler that would save Y only for the two indexes does not for copies that an interrupt may leave out: in an <c>if</c> or a
+    /// <c>match</c>, right of <c>&amp;&amp;</c>, or after a <c>return</c>.
+    /// </summary>
+    [Theory]
+    [InlineData($"if m == 9 {{ {Seven} }}", false)]
+    [InlineData($"if m == 9 {{ n = 1 }} else {{ {Seven} }}", false)]
+    [InlineData($"if m == 9 {{ n = 1 }} else if m == 8 {{ {Seven} }}", false)]
+    [InlineData($"if NO {{ n = 1 }} else if m == 8 {{ {Seven} }}", false)]
+    [InlineData($"m += n; if m < n {{ {Seven} }}", false)]
+    [InlineData($"match m {{\n 1 => {{ {Seven} }}\n _ => {{ n = 1 }}\n }}", false)]
+    [InlineData($"{Three}; if m == 9 {{ {Seven} }}", false)]
+    [InlineData($"if m == 9 {{ return }}; {Seven}", false)]
+    [InlineData($"if m == 9 {{ if n == 1 {{ return }}; n = 1 }}; {Seven}", false)]
+    [InlineData($"for i in 0..9 {{ if i == m {{ return }} }}; {Seven}", false)]
+    [InlineData("copied(m)", false)]
+    // Each interrupt does them.
+    [InlineData(Seven, true)]
+    [InlineData($"if m == 9 {{ n = 1 }}; {Seven}", true)]
+    [InlineData($"{Seven}; if m == 9 {{ return }}; n = 1", true)]
+    [InlineData($"if NO {{ return }} else {{ {Seven} }}", true)]
+    [InlineData($"if NO {{ return }}; {Seven}", true)]
+    [InlineData($"for i in 0..9 {{ if i == m {{ continue }} }}; {Seven}", true)]
+    // Y is saved in any case.
+    [InlineData($"f(); if m == 9 {{ {Seven} }}", true)]
+    [InlineData($"f(); if m == 9 {{ return }}; {Seven}", true)]
+    public void A_handler_saves_Y_only_for_copies_that_every_interrupt_does(string body, bool takes) =>
+        Assert.Equal(takes, Listing.Instructions(Handler(body), "irq").Any(i => i is "ldy v" or "ldy e"));
+
+    /// <summary>In a loop too, whose counter then has its register, and Y is there for the indexes.</summary>
+    [Theory]
+    [InlineData($"for i in 0..9 {{ {Seven} }}", true)]
+    [InlineData($"for i in 0..9 {{ if i == m {{ return }}; {Seven} }}", true)]
+    [InlineData($"for i in 0..9 {{ if i == m {{ continue }}; {Seven} }}", false)]
+    [InlineData($"if m == 9 {{ for i in 0..9 {{ {Seven} }} }}", false)]
+    [InlineData($"if m == 9 {{ return }}; for i in 0..9 {{ {Seven} }}", false)]
+    public void A_handler_leaves_a_counter_in_memory_only_in_a_loop_that_every_interrupt_does(string body, bool inMemory) =>
+        Assert.Equal(inMemory, Listing.Instructions(Handler(body), "irq").Contains("inc irq.i"));
+
+    /// <summary>
+    /// Random handlers, run several times with other values: none takes more cycles than with <c>saves A, X</c>, which leaves Y out, apart
+    /// from 2 an interrupt where the optimizer drops a copy that was counted (<c>vx[v] = vx[v]</c>).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void A_handler_is_no_slower_than_without_Y(int seed)
+    {
+        var random = new Random(seed);
+        string Pick(params string[] of) => of[random.Next(of.Length)];
+        string Place() => Pick("lx", "ly", "vx", "vy") + $"[{Pick("e", "v")}]";
+        string Copies(int most) => string.Join("; ", Enumerable.Range(0, random.Next(1, most)).Select(_ => $"{Place()} = {Pick(Place(), Place(), Place(), "m", "7")}"));
+        string Statement() => random.Next(8) switch
+        {
+            < 3 => Copies(7),
+            3 or 4 => $"if {Pick("m == 3", "m < 6", "n == m", "m == 2 && n == 1")} {{ {Copies(8)} }}",
+            5 => $"if m == {random.Next(8)} {{ {Copies(8)} }} else {{ {Copies(8)} }}",
+            6 => $"if {Pick("m == 3", "m < 6", "n != m")} {{ return }}",
+            _ => $"match m {{\n {random.Next(8)} => {{ {Copies(8)} }}\n _ => {{ n = 1 }}\n }}",
+        };
+        string body = string.Join("; ", Enumerable.Range(0, random.Next(1, 5)).Select(_ => Statement()));
+        long Cycles(string saves) => Run.Program($$"""
+            var lx: [u8; 8]
+            var ly: [u8; 8]
+            var vx: [u8; 8]
+            var vy: [u8; 8]
+            var e: u8 = 3
+            var v: u8 = 5
+            var n: u8 = 1
+            var m: u8
+            interrupt fn irq() {{saves}} { m = (m + 1) & 7; {{body}} }
+            fn main() {
+                for _ in 0..16 {
+                    asm {
+                        jsr .enter
+                        jmp .done
+                    .enter:
+                        // The rti returns to the rts, with the flags pushed here.
+                        lda #.back.hi
+                        pha
+                        lda #.back.lo
+                        pha
+                        php
+                        jmp irq
+                    .back:
+                        rts
+                    .done:
+                    }
+                }
+            }
+            """).Cpu.Cycles;
+        long free = Cycles(""), without = Cycles("saves A, X");
+        Assert.True(free <= without + 16 * 2, $"{free} cycles, {without} with 'saves A, X': {body}");
+    }
+
     /// <summary>
     /// Random loops with copies in and out of ifs, continues and reads of the counter: none takes more cycles than with its counter
     /// held in X by <c>using X</c>, apart from the few that starting the counter takes.

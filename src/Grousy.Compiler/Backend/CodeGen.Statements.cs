@@ -17,7 +17,7 @@ internal sealed partial class CodeGen
         // A local const has no code, and is not "the statement before" the next one.
         var statements = block.Code;
         // Statements that use two indexes keep them in X and Y; a block inside one goes on with its choice.
-        bool chosenOutside = _indexIn.Count > 0;
+        bool chosenOutside = _indexIn.Count > 0, leftOutOutside = _mayBeLeftOut;
         int choose = from;
         for (int k = from; k < statements.Count; k++)
         {
@@ -28,13 +28,16 @@ internal sealed partial class CodeGen
             }
             if (AddThenTestCarry(statements, k) is > 0 and var generated)
             {
+                if (InHandler) _mayBeLeftOut |= MayLeaveOutTheRest(statements[k + 1]);
                 k += generated - 1;
                 continue;
             }
             _previous = (k > 0 ? statements[k - 1] : null, statements[k]);
             GenStmt(statements[k]);
+            if (InHandler) _mayBeLeftOut |= MayLeaveOutTheRest(statements[k]);
         }
         if (!chosenOutside) _indexIn.Clear();
+        _mayBeLeftOut = leftOutOutside;
         _previous = default;
     }
 
@@ -63,9 +66,11 @@ internal sealed partial class CodeGen
             case ExprStmt { Discards: true } e: GenRead(e.Expr); break;
             case ExprStmt e: GenCall((CallExpr)e.Expr); break;
             case BlockStmt b: GenBlock(b); break;
+            case IfStmt { Condition.ConstValue: null } i: Sometimes(() => GenIf(i)); break;
             case IfStmt i: GenIf(i); break;
             case WhileStmt w: GenWhile(w); break;
             case ForStmt f: GenFor(f); break;
+            case MatchStmt { Subject.ConstValue: null } m: Sometimes(() => GenMatch(m)); break;
             case MatchStmt m: GenMatch(m); break;
             case BreakStmt: Jmp(_loops[^1].Break); break;
             case ContinueStmt: Jmp(_loops[^1].Continue); break;

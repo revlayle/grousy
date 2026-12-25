@@ -92,12 +92,12 @@ internal sealed partial class CodeGen
         var end = NewLabel("endif");
         var otherwise = test.Else is null ? end : NewLabel("else");
         Branch(Bcc, otherwise);
-        GenBlock(test.Then);
+        Sometimes(() => GenBlock(test.Then));
         if (test.Else is not null)
         {
             if (!EndsWithJump()) Jmp(end);
             Place(otherwise);
-            GenStmt(test.Else);
+            Sometimes(() => GenStmt(test.Else));
         }
         Place(end);
         return 2;

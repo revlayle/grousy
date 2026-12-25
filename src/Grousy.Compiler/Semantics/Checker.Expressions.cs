@@ -678,7 +678,11 @@ internal sealed partial class Checker
                 throw new CompileError(c, $"'{fn.Name}' takes a fixed input in {reg}, which holds the loop variable.", $"Remove 'using {reg}' from the loop", "E0481");
         c.Function = fn;
         c.Type = fn.ReturnType;
-        if (_body.Function is not null) AddCall(_body.Function, fn, c.Pos);
+        if (_body.Function is not null)
+        {
+            AddCall(_body.Function, fn, c.Pos);
+            if (!_body.Dead && fn is { IsInline: false, NeverReturns: false }) _body.Function.HasJsr = true;
+        }
     }
 
     /// <summary>Calls from an overlay's function to an inline function of another module, for <see cref="CheckInlineCallsBetweenOverlays"/>.</summary>

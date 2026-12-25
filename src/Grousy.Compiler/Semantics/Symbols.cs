@@ -302,6 +302,11 @@ internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, 
     /// <summary>All variables in this function's frame: parameters, locals and temporaries.</summary>
     public List<VariableSymbol> FrameVariables { get; } = [];
     public HashSet<FunctionSymbol> Callees { get; } = [];
+    /// <summary>
+    /// Its own code has a <c>jsr</c>: a call, or one in assembly, to any address. Not so for each of <see cref="Callees"/>: assembly may
+    /// jump to one or take its address, and an inline one is copied.
+    /// </summary>
+    public bool HasJsr { get; set; }
     /// <summary>Global variables this function names; only globals used by reachable functions go into the program.</summary>
     public HashSet<VariableSymbol> UsedGlobals { get; } = [];
     public FnDecl? Declaration { get; set; }
