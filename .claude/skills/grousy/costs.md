@@ -200,6 +200,12 @@ More shapes that you get from the plain form, so there is no need for `asm` or f
   The numbers may be array elements or struct fields: `lo += K[i]`, `if lo < K[i] { hi += 1 }`, `hi += H[i]`.
 - `w << 1 | b >> 7` with a `u16` and a `u8`: the same way, `lda b / asl / rol w / rol w+1`.
 - `a[2] += 1`, `w.hi -= 1` and a field with a known address: one `inc` or `dec`.
+- `t[i] += 256`, `o[i].x -= 256` and `o[i].x.hi -= 1` on 16-bit elements and fields: `ldx i / dec hi,x`. With the index in Y (`for i
+  in ... using Y`) an add of the high byte alone, since there is no `dec hi,y`.
+- `w += v as i16` (or `as u16`) with an `i8` `v`, and `o[i].x += o[i].dx as u16`: no temporary, `lda v / bpl + / dec w+1 / + clc /
+  adc w / sta w / bcc + / inc w+1`. It is the way to move something by a signed speed.
+- `lx[e] = vx[v]`, then `ly[e] = vy[v]` and more statements with the same two indexes: `ldx v / ldy e` once, and each copy is
+  `lda vx,x / sta lx,y`. A call, a pointer, a third index or a change of `v` or `e` between them ends it.
 - `SCREEN + 40` with `const SCREEN: ptr u8`, and `addr(x) + 40`: two immediate loads, with no add.
 - `for i in 0..200 { a[i] = v }`: `v` is loaded once, before the loop. The loop must do nothing else in A, and
   through a pointer (`p[i] = v`) `v` must be a constant, a local or a parameter, since `p` may point to a global.

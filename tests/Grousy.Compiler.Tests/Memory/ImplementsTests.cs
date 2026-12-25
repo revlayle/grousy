@@ -705,6 +705,40 @@ public class ImplementsTests
         Expect.Error(() => GrousyCompiler.Compile("import level1 implements\nfn main() { }"), 2, 1, "Expected the name of an interface module after 'implements', found 'fn'");
     }
 
+    /// <summary>Two routines at one address ($FFD5 is c64.load's and io.load's), called from resident code; and what an entry that calls one of two keeps.</summary>
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void A_program_that_loads_with_both_libraries_builds()
+    {
+        var r = Build($$"""
+            import c64
+            import io
+            {{Header}}
+            data NAME = "OV"
+            var a: bool
+            fn main() {
+                load(1)
+                a = c64.load(addr(NAME), 2, 8)
+                a = io.load(addr(NAME), 2, 8, $C000)
+                level_api.init(1)
+            }
+            """);
+        Assert.Equal(["level1", "level2"], r.Overlays.Select(o => o.Name));
+    }
+
+    [Fact]
+    public void An_entry_keeps_what_all_the_routines_at_an_address_keep()
+    {
+        Assert.Equal("'level1.init' changes X, which 'level_api.init' promises to keep. Change the function so that it leaves X alone, or remove X from the routine's 'keeps' list",
+            Message($$"""
+                {{Header}}
+                fn other(n: u8 using X) @ $C100 keeps Y
+                fn main() { load(1); other(2) }
+                """, Files(api: Api.Replace("@ $6000", "@ $6000 keeps X"),
+                    level1: "fn put(n: u8 using A) @ $C100 keeps X, Y\n" + Level1.Replace("count = n", "put(n)"),
+                    level2: Level2)));
+    }
+
     // ---------- Warnings ----------
 
     [Fact]

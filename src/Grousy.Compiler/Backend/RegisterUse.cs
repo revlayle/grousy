@@ -12,8 +12,9 @@ internal sealed class RegisterUse(CodeGen gen, IEnumerable<FunctionSymbol> funct
 {
     private const CpuState Registers = CpuState.A | CpuState.X | CpuState.Y;
     private readonly Dictionary<FunctionSymbol, CpuState> _known = [];
-    private readonly Dictionary<int, FunctionSymbol> _routines =
-        functions.Where(f => f.FixedAddress is not null).ToDictionary(f => f.FixedAddress!.Value);
+    /// <summary>The routines at each fixed address: a program may declare one routine more than once, with other inputs.</summary>
+    private readonly ILookup<int, FunctionSymbol> _routines =
+        functions.Where(f => f.FixedAddress is not null).ToLookup(f => f.FixedAddress!.Value);
 
     public CpuState Changed(FunctionSymbol f)
     {
@@ -53,7 +54,8 @@ internal sealed class RegisterUse(CodeGen gen, IEnumerable<FunctionSymbol> funct
                 if (callee is null) return CpuState.None;     // a label inside the function
                 return callee == caller ? CpuState.None : Changed(callee);
             case AddrOperand a:
-                return _routines.TryGetValue(a.Address, out var routine) ? Changed(routine) : Registers;
+                // What any routine declared there may change: all of them must promise to keep a register.
+                return _routines.Contains(a.Address) ? _routines[a.Address].Aggregate(CpuState.None, (all, r) => all | Changed(r)) : Registers;
             default:
                 return Registers;                              // jmp (vector), or an address we cannot name
         }

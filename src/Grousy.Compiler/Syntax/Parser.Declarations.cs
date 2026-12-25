@@ -648,6 +648,7 @@ internal sealed partial class Parser
         var saves = ParseSaves(isInterrupt);
         if (saves is not null && (bodyKeeps.Count > 0 || At(TokenKind.Keeps)))
             throw new CompileError(bodyKeeps.Count > 0 ? bodyKeeps[0].Pos : Current.Pos, "A handler with 'saves' restores what the list says, so 'keeps' has no use beside it.", "Remove 'keeps'", "E0966");
+        var excludes = ParseExcludes(isInterrupt);
         if (bodyKeeps.Count > 0 && At(TokenKind.At))
             throw new CompileError(Current, "For a routine at a fixed address, 'keeps' comes after the address.", $"Write fn {name.Text}(...) @ $addr keeps {bodyKeeps[0].Register}", "E0662");
 
@@ -663,6 +664,7 @@ internal sealed partial class Parser
             var address = ParseExpr();
             var keeps = ParseKeeps();
             ParseSaves(isInterrupt);
+            ParseExcludes(isInterrupt);
             var changes = ParseChanges();
             if (At(TokenKind.LBrace))
                 throw new CompileError(at, "A function with a body at a fixed address is not supported yet. Without a body, it declares a routine that is already there.", "Remove the address or the body", "E0664");
@@ -678,7 +680,7 @@ internal sealed partial class Parser
         }
 
         var body = isAsm ? new BlockStmt(Current.Pos, [ParseAsmBody(isFn: true)]) : ParseBlock();
-        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, Saves = saves, SavesPos = savesPos, Never = never, NameToken = name };
+        return new FnDecl(start.Pos, name.Text, parameters, returnType, returnUsing, body) { IsAsm = isAsm, Keeps = bodyKeeps, Saves = saves, SavesPos = savesPos, Excludes = excludes, Never = never, NameToken = name };
     }
 
     /// <summary><c>keeps A, X, Y</c>, or nothing.</summary>
@@ -725,6 +727,28 @@ internal sealed partial class Parser
         if (none is not null && saves.Count > 0)
             throw new CompileError(none.Value, "'none' stands alone after 'saves': the handler saves no register.", "Remove 'none', or the registers", "E0972");
         return saves;
+    }
+
+    /// <summary><c>excludes game_irq, irq.page</c> on an <c>interrupt fn</c> (spec 6.3), or nothing. A word only here.</summary>
+    private List<(string Name, SourcePos Pos)> ParseExcludes(bool isInterrupt)
+    {
+        var excludes = new List<(string, SourcePos)>();
+        if (!AtWord(Word.Excludes)) return excludes;
+        var word = Advance();
+        if (!isInterrupt)
+            throw new CompileError(word, "'excludes' belongs to 'interrupt fn': it names other handlers, which never run at the same time.", "Remove 'excludes'", "E0998");
+        do
+        {
+            if (!At(TokenKind.Identifier))
+                throw new CompileError(Current, $"Expected the name of a handler after 'excludes', found {Describe(Current)}.", "Write e.g. 'excludes game_irq'", "E0999");
+            var name = Advance();
+            string text = name.Text;
+            if (Accept(TokenKind.Dot)) text += "." + Expect(TokenKind.Identifier, $"the name of a handler in module '{name.Text}' after '.'").Text;
+            excludes.Add((text, name.Pos));
+        } while (Accept(TokenKind.Comma));
+        if (AtWord(Word.Saves))
+            throw new CompileError(Current, "'saves' comes before 'excludes'.", "Write it first: 'saves A, X excludes game_irq'", "E1000");
+        return excludes;
     }
 
     /// <summary><c>changes $5E..=$CD, $FB</c> on a routine at a fixed address (spec 6.6), or nothing. A word only here.</summary>

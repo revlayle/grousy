@@ -20,17 +20,19 @@ internal sealed class Module
     public Dictionary<string, Symbol> Scope { get; } = new();
     /// <summary>The <c>import</c> in the main file that loads this module (its arguments set the module's parameters), or null.</summary>
     public ImportDecl? ImportedBy { get; set; }
-    /// <summary>The overlay or bank area the main file places this module in (<c>import name @ area</c>, <c>@ area[n]</c>), or null for a resident module.</summary>
-    public string? OverlayArea => ImportedBy?.Area;
+    /// <summary>The overlay's module whose file this one goes in (<c>import song1 @ level1</c>, spec 8.5), or null.</summary>
+    public Module? Host { get; set; }
+    /// <summary>The overlay or bank area the main file places this module in (<c>import name @ area</c>, <c>@ area[n]</c>, or that of its <see cref="Host"/>), or null for a resident module.</summary>
+    public string? OverlayArea => (Host ?? this).ImportedBy?.Area;
     /// <summary>Placed in a bank of a bank area (<c>@ area[n]</c>, spec 8.5): in ROM, so its variables are resident.</summary>
     public bool InBank => ImportedBy?.Bank is not null;
     /// <summary>The bank's number, once the checker has worked it out.</summary>
     public int? Bank => ImportedBy?.BankNumber;
     /// <summary>
-    /// What is present as a whole in its area: an overlay module alone, or the modules of one bank
+    /// What is present as a whole in its area: an overlay, by the name of its own module, or the modules of one bank
     /// ("levels[1]"). Two units of one area are never present together (spec 8.5); null for a resident module.
     /// </summary>
-    public string? Unit => OverlayArea is null ? null : InBank ? Backend.CodePlace.BankUnit(OverlayArea, Bank) : Name;
+    public string? Unit => OverlayArea is null ? null : InBank ? Backend.CodePlace.BankUnit(OverlayArea, Bank) : (Host ?? this).Name;
     /// <summary>A module found in the compiler's library folders (spec 2.2): never warned about (spec 13).</summary>
     public bool IsLibrary { get; init; }
     /// <summary>A module in the target platform's package folder or in a parent's: its parameters are the variants' and board options' to set.</summary>
@@ -165,7 +167,19 @@ internal static class ModuleLoader
             });
         }
         Visit(main);
+        SetHosts(main);
         return order;
+    }
+
+    /// <summary>
+    /// <c>import song1 @ level1</c>: song1 goes in level1's overlay (spec 8.5). An area's name may not be a module's (8.4), so the
+    /// name after '@' tells the two apart; the checker reports a name that is no overlay's module.
+    /// </summary>
+    private static void SetHosts(Module main)
+    {
+        foreach (var import in main.Syntax.Imports)
+            if (import.Area is not null && main.Imports.GetValueOrDefault(import.Name) is { } placed && main.Imports.GetValueOrDefault(import.Area) is { } host && host != placed)
+                placed.Host = host;
     }
 
     /// <summary>A startup or per-bank file's module name, for its labels: the file's name, with '_' for any character a name cannot have (provisional).</summary>

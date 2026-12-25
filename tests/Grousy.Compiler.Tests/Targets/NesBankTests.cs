@@ -316,7 +316,7 @@ public class NesBankTests : TempFolderTest
             Platform = Targets.C64, SourcePath = path,
             Build = TestTarget.Build("", Targets.C64, """{ "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "lv": "$6000..=$6FFF" } } }""", path),
         }));
-        Assert.Equal("'lv' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]'", e.Description);
+        Assert.Equal("'lv' is an overlay area, which holds one overlay at a time, loaded from disk; it has no banks. Remove '[...]'", e.Description);
     }
 
     [Fact]

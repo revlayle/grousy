@@ -82,6 +82,7 @@
         { "name": "storage.modifier.grousy", "match": "\\b(private|inline|interrupt|asm|linear|indexed|noinit|volatile|keeps|using|align)\\b" },
         { "match": "\\b(changes)(?=\\s+[$0-9A-Z])", "captures": { "1": { "name": "storage.modifier.grousy" } } },
         { "match": "\\b(saves)\\s+(?:(none)|[AXY])\\b", "captures": { "1": { "name": "storage.modifier.grousy" }, "2": { "name": "constant.language.grousy" } } },
+        { "match": "\\b(excludes)(?=\\s+(?!as\\b)[A-Za-z_])", "captures": { "1": { "name": "storage.modifier.grousy" } } },
         { "name": "support.type.primitive.grousy", "match": "(?<=->\\s*)(never)\\b" },
         { "name": "support.type.primitive.grousy", "match": "\\b(u8|i8|u16|i16|bool|ptr|int|real)\\b" },
         { "name": "constant.language.grousy", "match": "\\b(true|false|zp)\\b" },

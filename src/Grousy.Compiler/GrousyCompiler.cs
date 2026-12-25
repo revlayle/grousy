@@ -8,10 +8,15 @@ using static Grousy.Cpu.Mnemonic;
 namespace Grousy.Compiler;
 
 /// <summary>
-/// One overlay module's file (spec 8.5): its code, data and variables with initial values, loading at the start of its area.
+/// One overlay's file (spec 8.5): its modules' code, data and variables with initial values, loading at the start of its area.
+/// It is named after the overlay's own module.
 /// <see cref="File"/> is the file in the platform's format (<c>name.prg</c>, or <c>name.xex</c> without a run address).
 /// </summary>
-public sealed record OverlayFile(string Name, string Area, int LoadAddress, byte[] Image, byte[] File);
+public sealed record OverlayFile(string Name, string Area, int LoadAddress, byte[] Image, byte[] File)
+{
+    /// <summary>The modules in the file: the overlay's own, then those placed in it (<c>import song1 @ level1</c>) that have code or data.</summary>
+    public IReadOnlyList<string> Modules { get; init; } = [Name];
+}
 
 /// <summary>A variable's place: its type as written (<c>u16</c>, <c>[u8; 10]</c>), and the function whose frame holds it (null for a global).</summary>
 /// <param name="InChr">Tile data in a NES chr area: <paramref name="Address"/> is in the PPU's memory, not the CPU's.</param>
@@ -57,7 +62,7 @@ public sealed class CompileResult
     public required IReadOnlyList<PlacedSection> Sections { get; init; }
     /// <summary>The program areas the compiler filled and how much of each is used.</summary>
     public required IReadOnlyList<PlacedArea> Areas { get; init; }
-    /// <summary>One file for each module placed in an overlay area that has code or data in the program; the file is <c>name.prg</c> or <c>name.xex</c>.</summary>
+    /// <summary>One file for each overlay (<c>import m @ area</c>) that has code or data in the program; the file is <c>name.prg</c> or <c>name.xex</c>.</summary>
     public IReadOnlyList<OverlayFile> Overlays { get; init; } = [];
     /// <summary>For a binary without <c>main</c>: the jump table, <c>setup</c> first, then the exports, each with its address.</summary>
     public IReadOnlyList<(string Name, int Address)> Entries { get; init; } = [];

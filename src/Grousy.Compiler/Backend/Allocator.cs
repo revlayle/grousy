@@ -128,7 +128,7 @@ internal static class Allocator
         foreach (var g in program.Globals.Where(g => g.IsOverlayImage))
             if (g.RequireZeroPage || g.ForcedZeroPage)
                 throw new CompileError(g.Pos,
-                    $"'{g.Name}' must be in zero page, but it belongs to the overlay {g.Module!.Name}, whose variables are set by loading its file, and zero page is not part of the file.", "Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file", "E0001");
+                    $"'{g.Name}' must be in zero page, but it belongs to the overlay {g.OverlayUnit}, whose variables are set by loading its file, and zero page is not part of the file.", "Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file", "E0001");
 
         foreach (var g in program.Globals.Where(g => g.Alignment > 1 && g.ForcedZeroPage && !g.RequireZeroPage))
             throw new CompileError(g.Pos,
@@ -538,9 +538,11 @@ internal static class Allocator
     /// Each function's frame starts after the frames of all its callers. An interrupt handler can
     /// run at any moment, so its frame starts after every frame placed before it (main's, and
     /// earlier handlers'); the functions it calls follow it. Functions reached from two roots (main and
-    /// a handler, or two handlers; spec 8.1) can be active while any function of those roots is, and
+    /// a handler, or two handlers that may overlap; spec 8.1) can be active while any function of those roots is, and
     /// functions reached from an address-taken function may be called from anywhere, so their frames
     /// come last and overlap nothing.
+    /// Two handlers of which one <c>excludes</c> the other (spec 6.3) are never active at the same time: a handler starts after the
+    /// frames of the roots that it may overlap only, and a function that only such handlers reach follows its callers.
     /// </summary>
     /// <param name="frameEnd">Where a function's frame ends when it starts at this offset; called once for each function, after its callers.</param>
     private static Dictionary<FunctionSymbol, int> FrameOffsets(
@@ -550,7 +552,9 @@ internal static class Allocator
         var ends = new Dictionary<FunctionSymbol, int>();
         int end = 0;
         // A shared function's callees are reached from its roots too, so they are shared and follow it.
-        bool PlacedLast(FunctionSymbol f) => f.Isolated || f.Roots.Count > 1;
+        bool PlacedLast(FunctionSymbol f) => f.Isolated || f.HasTwoRoots;
+        // Reached from several handlers that all exclude each other: placed once all their own functions are.
+        bool Shared(FunctionSymbol f) => !PlacedLast(f) && f.Roots.Count > 1;
 
         // A routine at a fixed address has no frame; it may be called from main and from handlers.
         // One with implementations (spec 8.5) follows its callers, so that the implementations do too;
@@ -562,15 +566,35 @@ internal static class Allocator
             return placed.Count == 0 ? 0 : placed.Max(c => ends[c]);
         }
 
-        foreach (var f in callersFirst.Where(f => !PlacedLast(f)).Concat(callersFirst.Where(PlacedLast)))
+        // After the frames placed so far of the functions that can be active while a function of these roots is.
+        int AfterOthers(HashSet<FunctionSymbol> roots) =>
+            offsets.Keys.Where(f => f.Isolated || f.Roots.Any(r => roots.Any(r.MayOverlap))).Select(f => ends[f]).DefaultIfEmpty(0).Max();
+
+        void Place(FunctionSymbol f, int offset)
         {
-            offsets[f] = (f.IsInterrupt && !f.IsPart) || PlacedLast(f) ? end
-                : f.FixedAddress is not null ? RoutineOffset(f)
-                : callers[f].Count == 0 ? 0
-                : callers[f].Max(c => ends[c]);
-            ends[f] = frameEnd(f, offsets[f]);
+            offsets[f] = offset;
+            ends[f] = frameEnd(f, offset);
             end = Math.Max(end, ends[f]);
         }
+
+        foreach (var f in callersFirst.Where(f => !PlacedLast(f) && !Shared(f)))
+            Place(f, f.IsInterrupt && !f.IsPart ? (f.Excludes.Count == 0 ? end : AfterOthers([f]))
+                : f.FixedAddress is not null ? RoutineOffset(f)
+                : callers[f].Count == 0 ? 0
+                : callers[f].Max(c => ends[c]));
+
+        // A caller first, wherever the list has it: another handler's function may call one that the first handler reaches.
+        int EndOf(FunctionSymbol caller)
+        {
+            if (caller.FixedAddress is not null) return callers[caller].Select(EndOf).DefaultIfEmpty(0).Max();
+            if (!offsets.ContainsKey(caller)) PlaceShared(caller);
+            return ends[caller];
+        }
+        void PlaceShared(FunctionSymbol f) => Place(f, Math.Max(AfterOthers(f.Roots), callers[f].Select(EndOf).DefaultIfEmpty(0).Max()));
+        foreach (var f in callersFirst.Where(Shared))
+            if (!offsets.ContainsKey(f)) PlaceShared(f);
+
+        foreach (var f in callersFirst.Where(PlacedLast)) Place(f, end);
         return offsets;
     }
 

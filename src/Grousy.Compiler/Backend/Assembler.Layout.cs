@@ -59,7 +59,7 @@ internal static partial class Assembler
             // always finishes.
             do LayOut(); while (GrowBranches() || LeaveOutJumps());
 
-            var placed = sections.Select(s => new PlacedSection(s.Info.Name, slots[s.Start].Address, SizeOf(s), s.Info.FixedAddress is not null, s.Info.Overlay)).ToList();
+            var placed = sections.Select(s => new PlacedSection(s.Info.Name, slots[s.Start].Address, SizeOf(s), s.Info.FixedAddress is not null, s.Info.Overlay, s.Info.Module)).ToList();
             CheckFixedOverlaps(placed);
             beforeEncode?.Invoke();
             return Encode(placed);
@@ -192,18 +192,16 @@ internal static partial class Assembler
                 size += end - slots[section.Start].Address;
                 pos = end;
             }
-            // A bank ("levels[1]") holds the modules placed in it; its sections are named module.name.
-            if (!fits && CodePlace.Bank(module.Key) is (string bankArea, int bankNumber))
-            {
-                var sizes = module.GroupBy(s => s.Info.Module ?? s.Info.Name)
-                    .Select(g => $"{g.Key} ({g.Sum(s => SizeOf(s))} bytes)");
+            if (fits) return;
+            // A bank ("levels[1]") holds the modules placed in it, and so may an overlay.
+            var sizes = module.GroupBy(s => s.Info.Module ?? s.Info.Name).Select(g => $"{g.Key} ({g.Sum(s => SizeOf(s))} bytes)").ToList();
+            if (CodePlace.Bank(module.Key) is (string bankArea, int bankNumber))
                 throw new CompileError(overlayImports?.GetValueOrDefault(module.Key) ?? new SourcePos(1, 1),
                     $"Bank {bankNumber} of '{bankArea}' needs {size} bytes, but a bank has {area.Size}: {string.Join(", ", sizes)}.", "Move a module to another bank, or make one smaller", "E0010");
-            }
-            if (!fits)
-                throw new CompileError(overlayImports?.GetValueOrDefault(module.Key) ?? new SourcePos(1, 1),
-                    $"The overlay '{module.Key}' needs {size} bytes" + (fixedHere.Count > 0 ? $" of code, data and variables, plus {fixedHere.Sum(r => r.Size)} bytes of fixed data," : "") +
-                    $" but its area {area} has {area.Size}.", "Make the area larger, or split the module", "E0713");
+            throw new CompileError(overlayImports?.GetValueOrDefault(module.Key) ?? new SourcePos(1, 1),
+                $"The overlay '{module.Key}' needs {size} bytes" + (fixedHere.Count > 0 ? $" of code, data and variables, plus {fixedHere.Sum(r => r.Size)} bytes of fixed data," : "") +
+                $" but its area {area} has {area.Size}" + (sizes.Count > 1 ? $": {string.Join(", ", sizes)}." : "."),
+                sizes.Count > 1 ? "Make the area larger, or leave one of the modules out of it" : "Make the area larger, or split the module", "E0713");
         }
 
         /// <summary>

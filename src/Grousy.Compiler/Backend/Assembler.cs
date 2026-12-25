@@ -7,8 +7,9 @@ using Encoder = Grousy.Cpu.Encoder;
 namespace Grousy.Compiler.Backend;
 
 /// <summary>A section (a function, a global's initial value, the startup code) at the address it was placed.</summary>
-/// <param name="Overlay">The overlay module the section is part of, or null.</param>
-public sealed record PlacedSection(string Name, int Address, int Size, bool IsFixed, string? Overlay = null);
+/// <param name="Overlay">The overlay or bank the section is part of, or null.</param>
+/// <param name="Module">The module it comes from; null or empty for the main file and the compiler's own sections.</param>
+public sealed record PlacedSection(string Name, int Address, int Size, bool IsFixed, string? Overlay = null, string? Module = null);
 
 /// <summary>A stretch of a program area that code, data and variables were placed in.</summary>
 /// <param name="UsedEnd">The address after the last byte placed in <paramref name="Free"/>.</param>

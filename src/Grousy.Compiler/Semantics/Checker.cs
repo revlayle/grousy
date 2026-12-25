@@ -120,6 +120,7 @@ internal sealed partial class Checker
         CheckPlacedImports(_mainModule);
         CheckBoardModules(modules);
         var implementations = CheckImplements(modules);
+        CheckExcludes(modules);
         MarkFixedGlobals();
         CheckHalfOverlaps();
         var entry = FindEntry(_mainModule);
@@ -210,17 +211,18 @@ internal sealed partial class Checker
         if (_platform.CartridgeRequired && mainModule.Syntax.Memory is null && !mainModule.Syntax.HasSyntaxErrors)
             Recover(() => throw new CompileError(new SourcePos(1, 1, mainModule.Path), MemoryLayout.NeedsCartridge(_platform)));
 
-        // "@ name" means a region or an address, never either depending on other declarations (spec 8.4).
-        foreach (var line in mainModule.Syntax.Memory?.Lines.Where(l => l.Kind is MemoryKind.Region or MemoryKind.Chr) ?? [])
+        // "@ name" means a region or an address, an area or a module, never either depending on other declarations (spec 8.4).
+        foreach (var line in mainModule.Syntax.Memory?.Lines.Where(l => l.Kind.HasName()) ?? [])
             if (mainModule.Scope.TryGetValue(line.Name!, out var clash) && clash is not ErrorSymbol || mainModule.Imports.ContainsKey(line.Name!))
                 Recover(() => throw new CompileError(line,
-                    $"The {(line.Kind == MemoryKind.Chr ? "chr area" : "region")} '{line.Name}' has the name of {(clash is null ? "an imported module" : $"a {KindName(clash)} of the main file (line {clash.Pos.Line})")}, so '@ {line.Name}' would be ambiguous.", "Rename the region", "E0268"));
+                    $"The {(line.Kind == MemoryKind.Region ? "region" : $"{line.Kind.Word()} area")} '{line.Name}' has the name of {(clash is null ? "an imported module" : $"a {KindName(clash)} of the main file (line {clash.Pos.Line})")}, so '@ {line.Name}' would be ambiguous.", $"Rename the {(line.Kind == MemoryKind.Region ? "region" : "area")}", "E0268"));
     }
 
-    /// <summary>The areas named by the main file's imports (<c>import m @ area</c>, <c>@ area[n]</c>, spec 8.5).</summary>
+    /// <summary>The areas and modules named by the main file's imports (<c>import m @ area</c>, <c>@ area[n]</c>, <c>@ module</c>, spec 8.5).</summary>
     private void CheckPlacedImports(Module mainModule)
     {
-        foreach (var import in mainModule.Syntax.Imports.Where(i => i.Area is not null))
+        // Those that name a module last: their messages give a bank's number.
+        foreach (var import in mainModule.Syntax.Imports.Where(i => i.Area is not null).OrderBy(i => mainModule.Imports.ContainsKey(i.Area!)))
         {
             // The block had an error: its areas are not known (review M27, suggestion 9).
             if (_memoryFailed) break;
@@ -228,7 +230,7 @@ internal sealed partial class Checker
             {
                 if (import.Bank is not null)
                     Recover(() => throw new CompileError(import.Bank,
-                        $"'{import.Area}' is an overlay area, which holds one module at a time, loaded from disk; it has no banks.", "Remove '[...]'", "E0269"));
+                        $"'{import.Area}' is an overlay area, which holds one overlay at a time, loaded from disk; it has no banks.", "Remove '[...]'", "E0269"));
                 continue;
             }
             if (_layout.Banks.ContainsKey(import.Area!))
@@ -236,9 +238,37 @@ internal sealed partial class Checker
                 Recover(() => InModule(mainModule, () => import.BankNumber = BankNumber(import)));
                 continue;
             }
+            if (mainModule.Imports.ContainsKey(import.Area!))
+            {
+                Recover(() => CheckHost(mainModule, import));
+                continue;
+            }
             Recover(() => throw new CompileError(import.AreaPos, _layout.Regions.ContainsKey(import.Area!) ? new Message($"'{import.Area}' is a region, not an overlay area; '@' on an import names an area of the build's \"overlays\".", "Use the name of an overlay area", "E0270") : new Message($"The build's map has no overlay area '{import.Area}'.", $"Add \"overlays\": {{ \"{import.Area}\": \"first..=last\" }} to the build's \"memory\"", "E0271")));
         }
         CheckSharedRom(mainModule);
+    }
+
+    /// <summary><c>import song1 @ level1</c>: level1 is a module that the main file places in an overlay area directly.</summary>
+    private void CheckHost(Module mainModule, ImportDecl import)
+    {
+        ImportDecl? HostOf(ImportDecl i) => mainModule.Syntax.Imports.Find(h => h.Name == i.Area);
+        var host = HostOf(import)!;
+        if (import.Bank is not null)
+            throw new CompileError(import.Bank, $"'{import.Area}' is a module, which has no banks.", "Remove '[...]'", "E1006");
+        // The module whose own import names an area, through the names on the way: none when they go round.
+        var last = host;
+        for (var seen = new HashSet<ImportDecl> { import }; seen.Add(last) && last.Area is not null && HostOf(last) is { } next;) last = next;
+        if (last == import || last.Area is not null && HostOf(last) is not null)
+            throw new CompileError(import.AreaPos, $"'@ {import.Area}' puts '{import.Name}' in its own overlay, so no area is named.", "Write the name of an overlay area, or of a module that is placed in one", "E1007");
+        if (host.Area is null)
+            throw new CompileError(import.AreaPos, $"'{import.Area}' is a resident module, not an overlay.", $"Place it with 'import {import.Area} @ area', or remove '@ {import.Area}'", "E1008");
+        if (last.Area is null || !_layout.Banks.ContainsKey(last.Area) && !_layout.Overlays.ContainsKey(last.Area)) throw new FollowOnError();   // that import has the error
+        if (_layout.Banks.ContainsKey(last.Area))
+            throw new CompileError(import.AreaPos, $"'{import.Area}' is in a bank of '{last.Area}', whose modules share it by its number.", $"Write '@ {last.Area}[{last.BankNumber?.ToString() ?? "n"}]'", "E1009");
+        if (last != host)
+            throw new CompileError(import.AreaPos, $"'{import.Area}' is in the overlay '{last.Name}'.", $"Write '@ {last.Name}'", "E1010");
+        if (import.Implements.Count > 0)
+            throw new CompileError(import.Implements[0].Pos, $"'{import.Name}' is in the overlay '{host.Name}', and the table of an interface belongs to the overlay's own module.", $"Write 'implements' on the import of '{host.Name}'", "E1011");
     }
 
     /// <summary>Marks the fixed-address globals in a volatile or an overlay area.</summary>
@@ -418,6 +448,7 @@ internal sealed partial class Checker
         var kept = KeptGlobals(mainModule);
         MarkParts(main, mainModule, tableTargets, kept);
         var reachable = OrderRoots(main, mainModule, tableTargets, kept, startup.Roots);
+        CheckExcludedParts();
         if (exports.Count > 0 && exportTable is null) reachable.Remove(main);   // the root of a binary's entries has no code
         CheckPrivateGlobalsPerRoot(modules, reachable);
         CheckBankSelection(modules, reachable);

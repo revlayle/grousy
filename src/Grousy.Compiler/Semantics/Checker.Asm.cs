@@ -365,7 +365,11 @@ internal sealed partial class Checker
                 writes &= ~(kept switch { Register.A => CpuState.A, Register.X => CpuState.X, _ => CpuState.Y });
         effects.Reads |= reads;
         effects.Writes |= writes;
-        if (ins.Mnemonic == Mnemonic.Jsr) effects.Calls = true;
+        if (ins.Mnemonic == Mnemonic.Jsr)
+        {
+            effects.Calls = true;
+            if (!_body.Dead && _body.Function is { } function) function.HasJsr = true;
+        }
         // sta g+1: the assembly patches the code of g, so the optimizer cannot trust g's own instructions.
         if (ins.Value?.Function is { } patched && (Instructions.WritesMemory(ins.Mnemonic, ins.Mode) || Instructions.WritesThroughPointer(ins.Mnemonic, ins.Mode)))
             patched.CodePatched = true;

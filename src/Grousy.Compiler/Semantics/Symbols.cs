@@ -302,6 +302,11 @@ internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, 
     /// <summary>All variables in this function's frame: parameters, locals and temporaries.</summary>
     public List<VariableSymbol> FrameVariables { get; } = [];
     public HashSet<FunctionSymbol> Callees { get; } = [];
+    /// <summary>
+    /// Its own code has a <c>jsr</c>: a call, or one in assembly, to any address. Not so for each of <see cref="Callees"/>: assembly may
+    /// jump to one or take its address, and an inline one is copied.
+    /// </summary>
+    public bool HasJsr { get; set; }
     /// <summary>Global variables this function names; only globals used by reachable functions go into the program.</summary>
     public HashSet<VariableSymbol> UsedGlobals { get; } = [];
     public FnDecl? Declaration { get; set; }
@@ -331,9 +336,15 @@ internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, 
     public bool Isolated { get; set; }
     /// <summary>
     /// The roots it is reached from: main and interrupt handlers (not address-taken functions, whose
-    /// callers are unknown). More than one is allowed only for a function with no memory (spec 8.1).
+    /// callers are unknown). More than one is allowed (spec 8.1).
     /// </summary>
     public HashSet<FunctionSymbol> Roots { get; } = [];
+    /// <summary>For a handler: those that never run at the same time as it (<c>excludes</c>, spec 6.3), whichever of the two says so.</summary>
+    public HashSet<FunctionSymbol> Excludes { get; } = [];
+    /// <summary>For two roots: one can be active while the other is (spec 8.1).</summary>
+    public bool MayOverlap(FunctionSymbol other) => this != other && !Excludes.Contains(other);
+    /// <summary>Reached from two roots that can be active at the same time: handlers that all exclude each other count as one.</summary>
+    public bool HasTwoRoots => Roots.Count > 1 && Roots.Any(r => Roots.Any(r.MayOverlap));
     /// <summary>Set for a routine that already exists at this address (<c>fn f() @ $FFD2</c>). It has no body or frame.</summary>
     public int? FixedAddress { get; set; }
     /// <summary>Registers (A, X, Y) a routine at a fixed address promises to leave unchanged.</summary>
