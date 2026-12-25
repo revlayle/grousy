@@ -377,6 +377,11 @@ data msg = "GAME OVER"
 ### 4.1 Compile-time evaluation
 
 **Constant expressions** may use every operator including `*`, `/` and `%`, plus `include_bytes`, which loads a file into a `data` table: `data ship = include_bytes("ship.bin")`. Tables can be built with external tools and loaded this way.
+From "Game fixes 1" (decision 2026-12-25), the file may also fill one struct, `data head: Head = include_bytes("head.bin")`, or a `linear` array of structs, `linear data waves: [Wave; 20] = include_bytes("waves.bin")`.
+- **The file holds the bytes as they are in memory:** the fields at their offsets (3.3), 16-bit values low byte first, gaps left by `@` included, and an array field with 16-bit elements split inside the record, as 3.3 describes. The compiler converts nothing and checks no values; a `bool` field's byte must be 0 or 1.
+- The file's size must be exactly `sizeof(Head)`, or the array's length times `sizeof(Wave)`. Anything else is an error with both sizes.
+- An array of structs without `linear` is stored as one table per byte (3.3), so a file of records does not match it: an error that says to use `linear`.
+- `@`, `align(n)` and overlays work as for any `data`, and a `const fn` reads the fields as it does those of a struct literal.
 
 **`const fn`** (M22). A function the compiler runs during compilation. Only its result goes into the program; the function itself never becomes 6502 code. It is mainly for building lookup tables.
 
@@ -568,6 +573,12 @@ inline fn wait_frame() { ... }
   - **On a part it is an error** ("'top' is called by 'frame', and the handler that is installed saves the registers. Remove 'saves'"), as it would do nothing. On any other kind of function it is an error too: `saves` belongs to `interrupt fn`.
   - A handler that saves for itself, for instance to store to a register of the machine within a set number of cycles, is `saves none` with the pushes in an `asm` block at its start and the pulls in one at its end. A `return` between them would skip the pulls.
   - `saves` is a word only there, and `none` only after it; elsewhere both are ordinary names.
+- **`excludes` names handlers that never run at the same time as this one** (from "Game fixes 1"; decision 2026-12-25): `interrupt fn page_irq() excludes game_irq { ... }`, e.g. two handlers of which only one is installed at a time. It comes after `saves`, if there is one, and takes one or more names separated by commas; a handler of another module by its qualified name.
+  - **What it does:** between the two handlers, the compiler treats them as never active at the same time (8.1). A module's `private` variable may be used from both, and their frames may share memory.
+  - **It holds for the pair, in both directions,** so one of the two says it. It does not pass on: if `a` excludes `b` and `b` excludes `c`, `a` and `c` may still overlap. It says nothing about main.
+  - **It is the programmer's promise, obeyed and not checked,** as `saves` is. If one of the two does interrupt the other, they overwrite each other's memory with no message. The I flag does not stop an NMI: a handler of an NMI can interrupt an IRQ's, and on the Atari a display list interrupt can interrupt the vertical blank's. A handler with `cli` in it lets another IRQ in.
+  - **Errors:** on a function that is not an `interrupt fn`; on a part, or naming one ("'top' is called by 'frame'. Write 'excludes' on 'frame'", since the installed handler is the root); a name that is not an `interrupt fn`; the handler itself; the same name twice.
+  - `excludes` is a word only there; elsewhere it is an ordinary name.
 - The handler starts with `cld`, since main may be in decimal mode (the `bcd` library, or an asm block with `sed`) when the interrupt arrives. Decimal mode only changes `adc` and `sbc`, so `cld` is left out when the handler executes neither: no `adc` or `sbc` in its code or asm blocks, and no `jsr`. `saves` does not change this rule: `cld` is about the flags, which the CPU saves, and it comes before the registers are saved.
 - Code the compiler cannot follow, such as an asm `jmp` out of the handler, saves and restores registers itself, and clears decimal mode itself: a `jmp` does not count as a `jsr` for the `cld` rule. A handler that chains to other code (`jmp $EA31`) and may interrupt decimal-mode code puts `cld` in its asm block.
 - A handler cannot be called from ordinary code, neither from Grousy nor with `jsr`. Naming it in assembly (`lda #raster.lo`) or with `addr(raster)` is not a call.
@@ -686,6 +697,7 @@ if collides(n) { ... }             // jsr collides / bcc skip
 - Every function has a static frame: its parameters, locals and compiler temporaries, at fixed addresses.
 - **Two frames may share memory if the functions can never be active at the same time**, that is, neither is reachable from the other in the call graph. This is computed from the call graph, so total RAM use is the deepest call path, similar to a stack, but with absolute addressing.
 - Interrupt handlers are separate roots. Their frames never overlap with frames reachable from the main program.
+- **Two handlers of which one `excludes` the other** (6.3; from "Game fixes 1"; decision 2026-12-25) are never active at the same time, so the rule above lets their frames share memory. Where this section speaks of two roots, such a pair does not count as two: a function, a `private` variable or a global that only handlers excluding each other use is treated as used from one root, and is neither an error, nor volatile for that reason, nor in the report's list. With three or more handlers, each pair must be excluded.
 - **A function reachable from two roots** (main and a handler, or two handlers) is allowed, with no error or warning. It can be active while any function of either root is, so its frame shares memory with no frame reachable from those roots. It has one frame, not one per root: if a handler calls it while main is inside it, the handler's call overwrites the memory main's call is using (memory parameters, locals, loop counters in memory, the compiler's temporaries), and main's call goes on with those values. Making that impossible is the program's responsibility (decision 2026-11-12), as is any timing between main and a handler. The ways (developer guide): call it in main only with interrupts off (`sei` ... `cli`); make it an `inline fn`, whose variables are in each caller's frame (6.2); give it no memory of its own (register parameters, `using X`/`using Y` loop counters, no locals or temporaries), since the handler saves the registers; or write a second function for the handler. The compiler never copies a function for a second root (14.2). The report (13) lists each function with memory reachable from two roots, with its roots; this is information, not a warning, since the safe ways above would have no way to silence one. Routines at a fixed address may be called from any root.
 - **A module's `private` variable used from two roots** is a compile error, e.g. the library's work bytes (`math.w0`-`w2`): the two sides would overwrite each other's values. Public variables and `data` may be shared.
   - Exception: when one of the two roots is an `interrupt fn` declared in the variable's own module, sharing is allowed. A function of that module called only from the module's own `interrupt fn`s (directly or through other such functions) counts as that side too, so a handler's helpers need not be `interrupt fn`s themselves. The module's author wrote both sides, so the sharing is by design, e.g. a `timer` module whose handler counts `private var ticks` and whose `now()` reads it. The variable is volatile, as below.
@@ -743,7 +755,7 @@ A platform's own map (`platform.json`, roadmap "Platform packages") uses the sam
 - Ranges may not overlap, except that a `volatile` range may lie in any other kind.
 - **Several `program` areas:** code and initialized `data` fill the areas in the list's order; the variables, as one block, go in the first area that has room after its code (on the NES's `mmc1` board, one block in each of its two memories, 12.2). `@ region` places a variable elsewhere.
 - **Zero page** is allocated in order through the `zeropage` ranges: a build's ranges in address order, a platform's own ranges in the order its description in 12.2 lists them (the Apple II fills `$50–$FF` first). A variable the program requires in zero page that would cross the gap between two ranges is an error; one the compiler chose for zero page goes to RAM instead, and a required one that does not fit moves the compiler's choices placed before it to RAM, so the error comes only when the required variables themselves reach the gap (decision 2026-11-13, question 140). In a program where `changes` of a routine it uses (6.6) takes bytes out of the free zero page, a required variable that would cross any gap goes to a later range instead, and the error comes only when no range has room (decision 2026-12-24, question 259).
-- A region, overlay, bank or chr name may not be the name of a constant or other symbol of the main file; that is an error, so `@ name` has one meaning. Names are unique across the four kinds. A declaration in any module may be placed in a region by name (`noinit var buf: [u8; 16] @ buffers`, `data font @ tiles` in a font module). A region name that a module uses after `@` may not also be the name of a symbol of that module; that is an error too.
+- A region, overlay, bank or chr name may not be the name of a constant or other symbol of the main file, or of a module it imports; that is an error, so `@ name` has one meaning. Names are unique across the four kinds. A declaration in any module may be placed in a region by name (`noinit var buf: [u8; 16] @ buffers`, `data font @ tiles` in a font module). A region name that a module uses after `@` may not also be the name of a symbol of that module; that is an error too.
 - A program with `main` starts at the platform's code start (C64: `$0801`, with the BASIC line), so its first `program` area must begin there.
 
 **`data` at a fixed address**: `data sprite @ $2000 = [...]` places the bytes there, in a `program` or `reserved` area (the usual case: VIC graphics in a reserved range), or, for a module placed in an overlay area, in that area (8.5). The program file covers every byte from its lowest to its highest used address, so a gap between areas is filled with zeros and makes the file longer; the report shows the file size.
@@ -764,8 +776,17 @@ import level2 @ levels
 ```
 
 - **One build.** The whole program, overlays included, is compiled together, so the call graph, frame sharing (8.1) and zero-page allocation work as everywhere else.
-- **Output:** one file per overlay module, named after it (`level1.prg`), loading at the start of its area. It holds the module's code, `data` and global variables with their initial values (zeros included), so loading it also sets its variables. Startup code never touches an overlay's variables.
+- **Output:** one file per overlay, named after its module (`level1.prg`), loading at the start of its area. It holds the module's code, `data` and global variables with their initial values (zeros included), so loading it also sets its variables. Startup code never touches an overlay's variables.
 - **What is in an overlay:** only the placed modules. Modules they import stay resident unless placed too. The main file cannot be in an overlay.
+- **Several modules in one overlay** (from "Game fixes 1"; decision 2026-12-25): `@` followed by the name of an overlay's module, in place of the area's, puts a module in that overlay's file:
+  ```
+  import level1 @ levels
+  import song1  @ level1          // in level1.prg, with level1
+  ```
+  - The two are one overlay: loaded together, they may call each other and use each other's variables and `data`. Everything this section says of an overlay's module holds for each of them, so every load sets `song1`'s variables again. The file is named after `level1`, and starts at the area's start.
+  - The imports may be in any order. As for a bank, the compiler chooses the modules' order in the file, the report lists them, and an import that places a module is never warned as unused (13).
+  - A module is in one place only. Code and `data` that two overlays use stay resident, or go in an overlay of another area.
+  - Errors: a name after `@` that is neither an area nor a module that the main file places in an overlay area directly (for `@ song1`: "'song1' is in the overlay 'level1'. Write '@ level1'"; for a module in a bank: write the bank, `@ levels[1]`, which modules already share); `implements` on `song1` ("Write 'implements' on the import of 'level1'"); an overlay that does not fit its area, which lists its modules and their sizes.
 - **Calls:**
   - An overlay may call resident code, its own code and overlays in other areas.
   - A call between two overlays in the same area is an error, since they are never loaded together.
@@ -900,7 +921,7 @@ asm fn fill(value: u8 using A, count: u8 using X) {
 | `sizeof(T)` | Size of a type in bytes |
 | `len(a)` | Number of elements in an array or string, a constant with no type (3.1) |
 | `offset(T.field)` | Offset of a field from the start of struct `T` in bytes, a constant with no type, like `sizeof`; nested fields too: `offset(Enemy.pos.x)`. For assembly through a pointer: `ldy #offset(Enemy.hp)` / `lda (p),y` (9) |
-| `include_bytes("file")` | The bytes of a file, as the initial value of `data`; the path is relative to the source file (4.1) |
+| `include_bytes("file")` | The bytes of a file, as the initial value of `data`, also of a struct or a `linear` array of structs (4.1); the path is relative to the source file (4.1) |
 
 ### 10.1 Standard library
 
@@ -1323,6 +1344,9 @@ These are the intended translations. The optimizer may produce something shorter
 | `p += 128`, `p -= 128` (16-bit in memory, not `volatile`) | From V2 fixes 3 (decision 2026-12-24): `lda p` / `eor #$80` / `sta p` / `bmi +` / `inc p+1` (`bpl +` / `dec p+1` for `-=`): the add of `$80` turns bit 7 over, and it carries exactly when bit 7 was set |
 | `v += 2`, `v -= 2` (one-byte variable held in X or Y, e.g. a loop counter) | `inx` / `inx`, `dex` / `dex` (`iny`, `dey` for Y) |
 | `p += 256`, `w -= 256` | `inc p+1`, `dec w+1` |
+| `o[i].x -= 256`, `t[i] += 256`, `o[i].x.hi -= 1` (16-bit elements and fields, not `volatile`, the index in X) | From "Game fixes 1" (decision 2026-12-25): `ldx i` / `dec hi,x` (`inc` for `+=`), where `hi` is the table or place of the high bytes, as for a variable and for `a[i] -= 1`. With the index in Y, which `inc` and `dec` do not have, the add or subtract touches only the high byte |
+| `w += v as i16` (`v` an `i8`, `w` 16-bit and not `volatile`; also `as i16 as u16`, and an element with its index in X) | From "Game fixes 1" (decision 2026-12-25): no temporaries: `lda v` / `bpl +` / `dec w+1` / `+` `clc` / `adc w` / `sta w` / `bcc +` / `inc w+1` |
+| `lx[e] = vx[v]` then `ly[e] = vy[v]` and more statements with the same two indexes, both in memory | From "Game fixes 1" (decision 2026-12-25): `ldx v` / `ldy e` once, then `lda vx,x` / `sta lx,y` / `lda vy,x` / `sta ly,y` ..., where nothing between them needs X or Y for another value or changes `v` or `e` |
 | `b = a[i + 1]` in `for i in 0..last` (last: u8) | `lda a+1,x` / `sta b` (3.2) |
 | `a[i]` then `a[i + 1]`, `p[i]` then `p[i + 1]` (also `+ 2`), the register still holding the index and not needed for `i` again | From V2 fixes 1 (decision 2026-12-23): `inx` or `iny` between the two accesses (twice for `+ 2`), in place of `txa` / `clc` / `adc #1` / `tax`. The index wraps at 256 in both |
 | `a[i] = v` | `ldx i` / `lda v` / `sta a,x` |
@@ -1707,7 +1731,7 @@ source → lexer → parser → AST
   - the program file (`.prg` for the C64, `.xex` for the Atari, `.system` for the Apple II),
   - a listing (`.lst`) with source lines, addresses, bytes and cycles,
   - a label file in the format of the platform's main emulator, which loads it: `.vs` for the C64, in VICE's format; `.lbl` for the Atari, a MADS label table, which Altirra loads by itself with the `.xex` of the same name; for the Apple II, AppleWin's symbol format (checked in AppleWin in M26),
-  - a report: bytes and cycle estimates per function, zero-page map, overlay map, the functions with memory reachable from two roots (8.1), and, from V2 fixes 2 (decision 2026-12-23), each innermost loop whose branch back crosses a page, with its function and line, since every pass then takes a cycle more.
+  - a report: bytes and cycle estimates per function, zero-page map, overlay map, the functions with memory reachable from two roots (8.1), from "Game fixes 1" (decision 2026-12-25) each resident module that only one overlay or one ROM bank uses, directly or through other such modules, with its bytes ("Used only by the overlay 'stage1', but resident: song1, 6012 bytes"; information, not a warning, and the compiler never moves a module by itself), and, from V2 fixes 2 (decision 2026-12-23), each innermost loop whose branch back crosses a page, with its function and line, since every pass then takes a cycle more.
 
 - **Platform packages** (P1; decision 2026-12-15, "installing platform packages"). A target is a platform package (roadmap "P1"), found in one of three places:
   - **built-in**: `platforms/` next to the compiler, shipped with Grousy; they cannot be uninstalled, and their names are reserved;

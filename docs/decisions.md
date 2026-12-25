@@ -2375,3 +2375,19 @@ Spec 3.1 and 12.3; guide 10.21. The developer's.
 - **A host calls a binary's or a plug-in's entries with decimal mode off** (12.3). Reason: a `cld` in every entry would cost every binary for a case that is rare.
 - **No change to the compiler.** What V2 fixes 4b built for 8-bit sums where decimal mode may be on (`MayBeDecimal`) stays, but is no promise: later work need not extend it to other shapes, and may remove it.
 - **Rejected:** making every sum decimal, first recorded the same day and replaced: more special cases, and longer code in each program with a `sed`, for what `bcd` does already. Also not done: a warning for an `asm` block that leaves decimal mode on.
+
+## 2026-12-25: The gaps of a whole game (Emberline): files into structs, `excludes`, modules in one overlay
+
+Spec 4.1, 6.3, 8.1, 8.5, 11 and 13; roadmap "Game fixes 1". The developer agreed to each. The gaps were found by a session that wrote a C64 run-and-gun game of five stages from one prompt (`c64-run-and-gun`, `gaps.md`, compiler 0.4.5 at `be3821f1`), and each was built again here first.
+
+- **`include_bytes` may fill a struct, or a `linear` array of structs,** byte for byte, with the exact size. Reason: data made by a tool for a struct otherwise needs a literal for each field, or a byte array and offsets. An array of structs without `linear` stays an error: its memory is one table per byte, and turning a file of records into that would make the file something other than the bytes in memory.
+- **`excludes` on an `interrupt fn` says that two handlers never overlap,** and the compiler obeys it without a check, as with `saves`. Reason: a game that changes its handler between its play and its text pages could not call the same sound module from both. Their frames may then share memory too. Rejected: no error between two handlers without a `cli`, since an NMI interrupts an IRQ's handler whatever the I flag is, and on the Atari a display list interrupt can interrupt the vertical blank's; and making the module's variables public, which works only for a module of one's own.
+  - Settled here: it holds for the pair in both directions and does not pass on to a third handler; it is an error on a part.
+- **`import song1 @ level1` puts a module in another module's overlay.** Reason: a module that only an overlay used stayed resident with nothing to say so (6 KB in this game), and placing it in the area made it an overlay of its own, which replaces the one that needs it. The only way was to write everything in one module. It needs no new word, and a name after `@` still has one meaning, since an area may not have a module's name. Spec 8.5 called an overlay "a set of modules" and gave each module its own file; now the first is true.
+  - Rejected: `@ stage with stage1`, a new word for the same thing; and moving such a module by itself, since each load would then set its variables again, which the source does not show.
+  - Settled here: `implements` stays on the import of the overlay's own module.
+- **The report names a resident module that only one overlay or bank uses,** with its bytes. Not a warning, since it is often meant.
+- **Three code shapes** (spec 11): adding or subtracting 256 on a 16-bit element, and 1 on its high byte, as `inc` or `dec`; adding an `i8` to a 16-bit value with no temporaries; and two indexes in memory, kept in X and Y over several statements.
+  - The gap file gives `o[i].x.hi -= 1` as the way to get the `dec`. It is not: that is 13 cycles too, in the game's own listing.
+  - It also says that two arrays with two indexes always load X again. They do so only when both indexes are in memory; an index that lives in a register already gets the short form.
+- **A fault, not a decision:** two routines declared at one fixed address (`io.kernal_load` and `io.kernal_load_own`) end the compiler with an internal error where it works out `keeps`: with `implements`, and in any program with `export`.

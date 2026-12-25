@@ -58,7 +58,22 @@ Tests: the startup code and what reset does with each variant, in a program that
 
 Done when: the tests pass; the baselines and known results that move are rewritten, with the bytes given in the commit message; reset is checked in AppleWin with both variants. After the merge the spec session puts the variant in the guide's Apple II chapter, and a variant that sets a startup file's parameter in chapter 15.
 
-### The next release (after V2 fixes 4 and the Apple II's reset, when the developer says)
+### Game fixes 1: the gaps of a whole game (after the Apple II's reset, before the next release)
+
+Decision 2026-12-25, "The gaps of a whole game (Emberline)". Found by writing a whole C64 game; one or two coding sessions. In this order:
+
+1. **The crash with two routines at one fixed address** (`RegisterUse._routines`, keyed by address): a program with `export`, or an overlay with `implements`, that calls both `c64.load` and `io.load` gives "Internal error (ArgumentException)". A `jsr` to an address that several routines declare keeps only the registers that all of them promise to keep. Look for other tables keyed by a routine's address.
+2. **Code shapes** (spec 11, the three rows marked "From "Game fixes 1""): `inc` and `dec` of a 16-bit element's high byte, an `i8` added to a 16-bit value, and two indexes in memory.
+3. **`include_bytes` into a struct and a `linear` array of structs** (4.1).
+4. **`excludes` on an `interrupt fn`** (6.3, 8.1).
+5. **Several modules in one overlay**, `import song1 @ level1` (8.5), and the report's line for a resident module that only one overlay or bank uses (13).
+6. **The skill, the grammar's words and the language server:** `language.md` and `costs.md` for each of the above; `excludes` and the names after `@` in completion and hover.
+
+Tests: the crash with `export` and with `implements`, and what `keeps` says then; the code shapes at the edges (a signed byte of 0, 127, -1 and -128 with sums that carry and borrow; the index in X and in Y; each layout; `volatile` keeps its reads and writes); a struct from a file with 16-bit fields, a gap and an array field, read by the program and by a `const fn`, and the wrong sizes; two excluded handlers that share a private variable and frames, three handlers with one pair not excluded, and each error; an overlay of two modules on each platform with overlays, loaded over another one, with variables set again by the load and fixed `data` in both; the report's line for direct use, use through another module, and none where resident code uses the module too.
+
+Done when: the tests pass; the baselines that move are rewritten, with the totals in the commit message; and the six programs of the gap file, as spec and decisions correct them, build and run. After the merge the spec session puts files into structs, `excludes` and its risk, and modules in one overlay in the guide (chapters 2, 3 and 10, and the grammar in 13).
+
+### The next release (after the Apple II's reset and Game fixes 1, when the developer says)
 
 Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`.
 
