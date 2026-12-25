@@ -2344,3 +2344,14 @@ Spec 12.2 (startup files, Apple II) and 12.4; roadmap "The Apple II's reset as a
 - **Quitting is the default.** Reason: a forgotten line then costs bytes; with the other default it could leave a file open. A file built with no project gets the default too.
 - **`startupUses` in `platform.json` is removed** before a release has it. Reason: only the Apple II used it, and no other platform has a use for it that we know of.
 - **A variant, not a new field.** Reason: a group of variants is already a named choice with a default, which any platform can offer and which sets module parameters. Rejected: `options` on a build, a second way to say the same thing.
+
+## 2026-12-24: Question 258, small choices in V2 fixes 4a
+
+Spec 3.4, 4.1, 5, 6.6 and 13. All accepted as built.
+
+- **(a) `addr(map[300])` works for a long byte array.** Reason: its address is known when the program is built, so the limit of an index (3.2) does not matter.
+- **(b) `_` cannot be the name of a variable, constant, parameter or function.** Reason: `_ = e` would be a store to it, and `_` would have two meanings (rule 3). No file of the repository had one.
+- **(c) `changes` and a region:** a variable placed with `@ region` and no offset skips the memory; with an offset it is the program's choice. `data` at an address or an offset there is an error. Reason: the compiler avoids the memory wherever it chooses the address, and the routine would overwrite `data`.
+- **(d) In a `const fn`,** `_ = f()` runs the call, and the fields of a single `data` struct can be read, as those of a table's element.
+- **(e) The cast is offered where a constant is given to the type** (`d = -2`), not where it is combined with a variable (`d + -2`, `d == -2`): those messages name the variable to convert.
+- **(f) No warning for a listed register in a library module's handler.** Reason: the person who builds the program cannot change it.
