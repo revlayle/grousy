@@ -11,7 +11,7 @@ The must-fix item and the suggestion of the first review are fixed, with tests. 
 Also run for this review:
 
 - `TwoIndexesTests` in a Release build with `GROUSY_SEEDS=3000` (6,027 tests): all passed.
-- 5,600 random programs built with `main`'s compiler and the branch's, both in Release, comparing the globals and the cycles: loops with copies in and out of `if`, `&&`, `||`, `continue`, `break`, an inner loop, reads of the counter, calls and inline calls. About 60% were functions and 40% handlers, 2,000 of the latter with indexes that only the handler uses. No result differs. The two large runs (3,500 mixed programs, 2,000 handlers) take 63,095,793 cycles on `main` and 61,766,227 on the branch. 84 of those 5,500 are slower, by at most 9%; see "Checked".
+- About 5,600 random programs built with `main`'s compiler and the branch's, both in Release, comparing the globals and the cycles: loops with copies in and out of `if`, `&&`, `||`, `continue`, `break`, an inner loop, reads of the counter, calls and inline calls. 3,600 were a mix, about 60% functions and 40% handlers; 2,000 more were handlers with indexes that only the handler uses. No result differs. The two large runs (3,500 mixed programs, 2,000 handlers) take 63,095,793 cycles on `main` and 61,766,227 on the branch. 84 of those 5,500 are slower, by at most 9%; see "Checked".
 
 The `GROUSY_REAL` checks and the runs with `GROUSY_TARGET` were not repeated.
 
@@ -54,7 +54,7 @@ A handler that does its work once in several interrupts is common, and its raste
 
 ## Checked, with no finding
 
-- **The slower programs** (84 of 5,500). The listings of ten were read. None has a counter that moved to memory. The causes are: the index that an inner loop uses was left in X by the statements before it on `main`, by chance, and is now in Y, so the inner loop loads it (3 cycles a pass); `inx` for `e + 1` became `tya` / `clc` / `adc` / `tax`, since `e` is in Y; and arrays that moved over a page. The same choice helps other programs as often: `lx[e] = vx[v]; ly[e] = vy[v]; while n < 100 { lx[e] += 2; n += 1 }` goes from 2,152 to 1,846 cycles.
+- **The slower programs** (84 of 5,500). The listings of eleven were read, the slowest ones among them. None has a counter that moved to memory. The causes there are: the index that an inner loop uses was left in X by the statements before it on `main`, by chance, and is now in Y, so the inner loop loads it (3 cycles a pass); `inx` for `e + 1` became `tya` / `clc` / `adc` / `tax`, since `e` is in Y; and arrays that moved over a page. The same choice helps other programs as often: `lx[e] = vx[v]; ly[e] = vy[v]; while n < 100 { lx[e] += 2; n += 1 }` goes from 2,152 to 1,846 cycles.
 - **`AfterContinue`** is not put back when a statement does not fit the run. That is right: the run ends there, and the caller looks at the statement again.
 - **`saves`** without Y: never chosen, also in a loop. With Y in the list: taken.
 - **A handler's volatile indexes** (used by main or another handler too): read each time, as before.
