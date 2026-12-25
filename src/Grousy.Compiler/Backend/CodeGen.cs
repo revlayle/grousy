@@ -126,7 +126,7 @@ internal sealed partial class CodeGen
         // An inline function has no frame of its own: what it used is in its callers' frames.
         foreach (var f in _program.Functions.Where(f => f.IsInline)) f.FrameVariables.Clear();
         DropUnnamedFrameVariables(all);
-        foreach (var ((_, original), copy) in _instances) copy.Weight = original.Weight;
+        foreach (var ((_, original), copy) in _instances) (copy.Weight, copy.Dereferenced) = (original.Weight, original.Dereferenced);
         return all;
     }
 
@@ -301,7 +301,7 @@ internal sealed partial class CodeGen
         _ctx.AParameter = inA is null ? null : (inA, _out.Count);
         int bodyStart = _out.Count;
         int keeps = StartKeeping(f);
-        GenBlock(f.Declaration!.Body);
+        using (ArgumentsReplaced(f.Declaration!.Body, [])) GenBlock(f.Declaration.Body);
         EndKeeping(keeps);
         CheckHeld(bodyStart, _out.Count, kept is null ? null : f.Parameters.First(p => p.Register == kept), f.Declaration!.Body);
         _ctx.AParameter = null;
@@ -527,7 +527,7 @@ internal sealed partial class CodeGen
     {
         int start = _out.Count;
         _ctx.InterruptExit = NewLabel("exit");
-        GenBlock(f.Declaration!.Body);
+        using (ArgumentsReplaced(f.Declaration!.Body, [])) GenBlock(f.Declaration.Body);
         if (_out[^1] is Instr { Mnemonic: Mnemonic.Jmp, Operand: LabelOperand { Label: var l } } && l == _ctx.InterruptExit)
             _out.RemoveAt(_out.Count - 1);
         var body = _out.GetRange(start, _out.Count - start);

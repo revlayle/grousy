@@ -111,9 +111,9 @@ public class InlineLocalsTests
                 """);
             return r.Report.Split('\n').Count(l => l.Contains("main.f."));
         }
-        int one = Variables("out = f(n)");
+        int one = Variables("out = f(n + 1)");
         Assert.True(one > 0);
-        Assert.Equal(one, Variables("out = f(n)\nout += f(out)\nout += f(f(n))"));
+        Assert.Equal(one, Variables("out = f(n + 1)\nout += f(out + 1)\nout += f(f(n + 1))"));
     }
 
     [Trait("Platform", "c64")]
@@ -175,6 +175,7 @@ public class InlineLocalsTests
         var r = Run.Program($$"""
             var data_bytes: [u8; 4] = [9, 7, 5, 3]
             var sum: u8
+            var off: u8        // 0: a pointer plus a variable is no pointer variable, so it needs the parameter (V2 fixes 4)
             var hacc: u8
             var hn: u8
             inline fn total(n: u8, p: ptr u8) -> u8 {
@@ -186,14 +187,14 @@ public class InlineLocalsTests
             }
             interrupt fn h() {
                 var q: ptr u8 = addr(data_bytes)
-                hacc += total(hn & 3, q)
+                hacc += total(hn & 3, q + off)
                 hn += 1
             }
             fn main() {
                 {{Install}}
                 var p: ptr u8 = addr(data_bytes)        // known only at run time: addr() itself needs no pointer (V2 fixes 2)
                 for rep in 0..40 {
-                    sum += total(4, p)
+                    sum += total(4, p + off)
                 }
                 asm { sei }
             }
