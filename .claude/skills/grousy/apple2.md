@@ -598,7 +598,7 @@ Memory (zp: zero page bytes, other: the rest; the measured function's variables 
 - **Masks** give the object a black edge one pixel wide to its left and right, which keeps it readable
   over tiles. `spread()` works along a line, so there is no edge above or below, and the edge stops at
   the end of a byte. The last two methods draw exactly the same pixels (checked on all 7 shifts).
-- **Shifting through tables** costs about 5% more time than pre-shifted masks here, and 16 bytes an
+- **Shifting through tables** costs about 18% more time than pre-shifted masks here, and 16 bytes an
   image instead of 336. With these sizes it takes less memory from the 7th image on. smashy smashy
   has 31 images of 28 bytes; pre-shifted with masks they did not fit at all.
 - **`inline fn ... (b: u8 using X)`** keeps the byte in X for both tables. Written as plain
