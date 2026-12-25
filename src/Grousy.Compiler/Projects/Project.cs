@@ -206,7 +206,7 @@ internal sealed partial class Project
                     platforms = _installed.WithProject(packages);
                     // A project package's parent is installed or another of the project's packages. Packages that lead to the same fault give the same error, kept once.
                     foreach (var package in packages)
-                        if ((platforms.ParentError(package, inProject: true) ?? platforms.ParentParameterError(package)) is { } wrong) errors.Add(wrong);
+                        if ((platforms.ParentError(package, inProject: true) ?? platforms.OutsideError(package)) is { } wrong) errors.Add(wrong);
                 }
                 catch (CompileError e) { errors.Add(e); }
             }

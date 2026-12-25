@@ -63,6 +63,49 @@ internal static partial class PlatformFile
         return all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " or " + all[^1];
     }
 
+    /// <summary>
+    /// Checks what <paramref name="package"/>'s <c>startupUses</c> names, also in the changes of its variants: a <c>bool</c> parameter of one of its
+    /// startup files, and modules and names in them that a program can use.
+    /// </summary>
+    /// <param name="folders">The folders where <c>import</c> looks: the package's, its parents' and the standard library.</param>
+    /// <exception cref="CompileError">Every error, sorted by place.</exception>
+    public static void CheckStartupUses(Platform package, IReadOnlyList<string> folders)
+    {
+        var errors = new ErrorList();
+        string? Find(string file) => folders.Select(f => Path.Combine(f, file)).FirstOrDefault(System.IO.File.Exists);
+        List<Platform> forms = [package, .. package.Variants.SelectMany(g => g.Variants).Select(v => package.WithVariants([v.Name]))];
+        // A startup file that is not there is an error of the build that needs it (E0922).
+        var startups = forms.SelectMany(p => p.Boards.Select(b => b.Startup).Append(p.Startup)).OfType<string>().Distinct().Select(Find).ToList();
+        foreach (var (parameter, (names, pos)) in forms.SelectMany(p => p.StartupUses))
+        {
+            try
+            {
+                if (startups.All(file => file is not null && HeaderOf(file)?.Parameters.Any(p => p.Name == parameter && p.Type is NamedTypeSyntax { Name: "bool" }) != true))
+                    errors.Add(new CompileError(pos, $"The package has no startup file with a bool parameter '{parameter}'.",
+                        $"Declare it in the startup file's header, 'module startup({parameter}: bool = false)', or remove it from \"startupUses\"", "E0992"));
+                foreach (var (name, namePos) in names)
+                    if (WrongUse(name, namePos, Find) is { } error) errors.Add(error);
+            }
+            catch (CompileError e) { errors.Add(e); }
+        }
+        errors.ThrowIfAny();
+    }
+
+    /// <summary>The error for a <paramref name="name"/> in <c>startupUses</c>, <c>module</c> or <c>module.name</c>, that no program can use, or null.</summary>
+    /// <param name="find">Finds a module's file, or gives null.</param>
+    private static CompileError? WrongUse(string name, SourcePos pos, Func<string, string?> find)
+    {
+        var (module, member) = name.IndexOf('.') is var dot and >= 0 ? (name[..dot], name[(dot + 1)..]) : (name, null);
+        if (find(module + ".grousy") is not { } file)
+            return new CompileError(pos, $"There is no module '{module}' in the package, in a package it extends or in the standard library.", "Check the spelling, or remove it from \"startupUses\"", "E0993");
+        if (member is null) return null;
+        var syntax = Parser.Parse(System.IO.File.ReadAllText(file), file);
+        bool declared = syntax.Consts.Select(c => c.Name).Concat(syntax.Globals.Select(g => g.Name)).Concat(syntax.Functions.Select(f => f.Name)).Concat(syntax.ConstFns.Select(f => f.Name))
+            .Concat(syntax.Header?.Parameters.Select(p => p.Name) ?? []).Contains(member);
+        return declared && !syntax.PrivateNames.Contains(member) ? null
+            : new CompileError(pos, $"The module '{module}' has no constant, variable or function '{member}' that a program can name.", "Check the spelling, or remove it from \"startupUses\"", "E0994");
+    }
+
     private sealed partial class Reader(string folder, ErrorList errors, PackageSource source, bool anyFolder)
     {
         private readonly Dictionary<string, (int First, int Last)[]> _memory = [];
@@ -150,7 +193,7 @@ internal static partial class PlatformFile
                 Writer = format, FileExtension = extension, PlainWriter = plain, BinaryExtension = plainExtension,
                 Boards = boards ?? [],
                 Labels = labels, LabelFormats = formats, Run = run ?? RunSection.None, Folder = folder, Source = source,
-                Plugin = plugin, Startup = startup, StartupUses = startupUses ?? new Dictionary<string, (IReadOnlyList<string>, SourcePos)>(),
+                Plugin = plugin, Startup = startup, StartupUses = startupUses ?? new Dictionary<string, (IReadOnlyList<(string, SourcePos)>, SourcePos)>(),
                 Variants = groups, ApplyVariants = apply, ChosenVariants = _chosen, Parameters = _parameters,
                 Extends = extends, ExtendsAt = ex?.Pos ?? default, ParentParameters = _parentParameters.Values,
             };
@@ -334,15 +377,18 @@ internal static partial class PlatformFile
                     throw new CompileError(value.Pos, $"The board '{board.Name}' names no writer, and the platform has no 'file' of its own.", $"Add \"file\": {{ \"writer\": ..., \"extension\": ... }} to the board '{board.Name}'", "E0924");
         }
 
-        /// <summary><c>startupUses</c> (provisional, question 257): from a bool parameter of the startup file to the names and modules whose use makes it true.</summary>
-        private static Dictionary<string, (IReadOnlyList<string> Names, SourcePos Pos)> StartupUses(JsonValue value)
+        /// <summary>
+        /// <c>startupUses</c> (provisional, question 257): from a bool parameter of the startup file to the names and modules whose use makes
+        /// it true. Whether they are there is found when the packages it extends are known (<see cref="CheckStartupUses"/>).
+        /// </summary>
+        private static Dictionary<string, (IReadOnlyList<(string Name, SourcePos Pos)> Names, SourcePos Pos)> StartupUses(JsonValue value)
         {
             Expect("startupUses", value, JsonKind.Object, "an object from a parameter of the startup file to a list of names");
-            var all = new Dictionary<string, (IReadOnlyList<string>, SourcePos)>();
+            var all = new Dictionary<string, (IReadOnlyList<(string, SourcePos)>, SourcePos)>();
             foreach (var (parameter, pos, names) in value.Fields)
             {
                 Expect($"startupUses.{parameter}", names, JsonKind.Array, "a list of names, each 'module' or 'module.name'");
-                all[parameter] = ([.. names.Items.Select(n => String($"startupUses.{parameter}", n))], pos);
+                all[parameter] = ([.. names.Items.Select(n => (String($"startupUses.{parameter}", n), n.Pos))], pos);
             }
             return all;
         }

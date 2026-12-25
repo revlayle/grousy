@@ -230,6 +230,58 @@ public sealed class SamplePackageTests : TempFolderTest
         }
     }
 
+    /// <summary>
+    /// <c>startupUses</c> names a bool parameter of a startup file of the package, and modules and names that an import finds
+    /// (review V2 fixes 4a, finding 2): a mistake is an error at its place, at install and in a project, and not a parameter that stays false.
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "QUITS": [ "plus", "plus.ONE", "plus.go", "plus.twice", "plus.count", "vic20", "mem", "mem.fill" ] }""", null, null)]
+    [InlineData("""{ "QUITS": [ "plus" ], "BIG": [ "mem" ] }""", null, null)]       // in the startup file that the variant names
+    [InlineData("""{ "QUIT": [ "plus" ] }""", "\"QUIT\"", "E0992: The package has no startup file with a bool parameter 'QUIT'. Declare it in the startup file's header, 'module startup(QUIT: bool = false)', or remove it from \"startupUses\"")]
+    [InlineData("""{ "COUNT": [ "plus" ] }""", "\"COUNT\"", "E0992: The package has no startup file with a bool parameter 'COUNT'. Declare it in the startup file's header, 'module startup(COUNT: bool = false)', or remove it from \"startupUses\"")]
+    [InlineData("""{ "QUITS": [ "plus", "pluss" ] }""", "\"pluss\"", "E0993: There is no module 'pluss' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from \"startupUses\"")]
+    [InlineData("""{ "QUITS": [ "pluss.ONE" ] }""", "\"pluss.ONE\"", "E0993: There is no module 'pluss' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from \"startupUses\"")]
+    [InlineData("""{ "QUITS": [ "plus.TWO" ] }""", "\"plus.TWO\"", "E0994: The module 'plus' has no constant, variable or function 'TWO' that a program can name. Check the spelling, or remove it from \"startupUses\"")]
+    [InlineData("""{ "QUITS": [ "plus.HIDDEN" ] }""", "\"plus.HIDDEN\"", "E0994: The module 'plus' has no constant, variable or function 'HIDDEN' that a program can name. Check the spelling, or remove it from \"startupUses\"")]
+    public void A_mistake_in_what_the_startup_file_is_told_is_an_error(string startupUses, string? at, string? message)
+    {
+        Assert.Equal(0, Grousy("platform", "install", Targets.SampleFolder).Code);
+        string child = Child("{ }"), file = Path.Combine(child, "platform.json");
+        File.AppendAllText(Path.Combine(child, "plus.grousy"), """
+            private const HIDDEN = 2
+            /// A count.
+            var count: u8
+            /// Does nothing.
+            fn go() { }
+            /// Twice a number.
+            const fn twice(n: int) -> int { return n * 2 }
+
+            """);
+        File.WriteAllText(Path.Combine(child, "start.grousy"), "module start(QUITS: bool = false, COUNT: u8 = 1)\nasm fn reset() { jmp build.setup }\n");
+        File.WriteAllText(Path.Combine(child, "big.grousy"), "module big(BIG: bool = false)\nasm fn reset() { rts }\n");
+        string text = File.ReadAllText(file).Replace("\"labels\": \"vice\"", $"\"labels\": \"vice\", \"startup\": \"start.grousy\", \"startupUses\": {startupUses}")
+            .Replace("\"title\": \"Big\"", "\"title\": \"Big\", \"startup\": \"big.grousy\"");
+        File.WriteAllText(file, text);
+
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "program")).FullName, project = Path.Combine(folder, "grousy.json");
+        File.WriteAllText(Path.Combine(folder, "main.grousy"), "fn main() { }\n");
+        File.WriteAllText(project, $$"""{ "platforms": [ {{Json(child)}} ], "builds": { "a": { "target": "vicplus", "main": "main.grousy" } } }""");
+        Projects.Project Read() => Projects.Project.Read(project, PlatformCatalog.Installed(Path.Combine(_dir.FullName, "home")));
+        var (exit, output, error) = Grousy("platform", "install", child, "--json");
+        if (message is null)
+        {
+            Assert.True(exit == 0, output + error);
+            Assert.Single(Read().Builds);
+            return;
+        }
+        Assert.Equal(1, exit);
+        var installed = Assert.Single(System.Text.Json.Nodes.JsonNode.Parse(output)!["diagnostics"]!.AsArray())!;
+        Assert.Equal(message, $"{installed["code"]}: {installed["message"]} {installed["suggestion"]}");
+        var e = Assert.Single(Assert.Throws<CompileError>(() => { Read(); }).All, x => x.Parts.Code != "E0794");
+        Assert.Equal(message, $"{e.Parts.Code}: {e.Description}");
+        Assert.StartsWith(at!, text.Split('\n')[e.Pos.Line - 1][(e.Pos.Column - 1)..]);
+    }
+
     private static string Json(string folder) => System.Text.Json.JsonSerializer.Serialize(folder.Replace('\\', '/'));
 
     /// <summary>A package that extends the sample package, with a module of its own; its variant "big" sets <paramref name="parameters"/>.</summary>

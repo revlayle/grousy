@@ -181,7 +181,7 @@ public sealed class PlatformFileTests : TempFolderTest
     public void Startup_uses_name_modules_and_names()
     {
         var uses = Read(Valid.Replace("\"labels\": \"vice\"", "\"labels\": \"vice\", \"startupUses\": { \"QUITS\": [ \"disk\", \"vic20.exit\" ] }")).StartupUses;
-        Assert.Equal(["disk", "vic20.exit"], uses["QUITS"].Names);
+        Assert.Equal(["disk", "vic20.exit"], uses["QUITS"].Names.Select(n => n.Name));
         Assert.Single(uses);
     }
 

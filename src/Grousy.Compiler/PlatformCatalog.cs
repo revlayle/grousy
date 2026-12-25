@@ -19,7 +19,7 @@ public sealed class PlatformCatalog
     /// <summary>
     /// Why the platform <paramref name="name"/> cannot be used: the errors of its installed package, or of one it extends; null when
     /// they read, or when there is no such platform. Or a package missing on the way (<see cref="ParentError"/>), or the parameters
-    /// it sets that no package it extends has.
+    /// it sets that no package it extends has, or what its <c>startupUses</c> names that is not there.
     /// </summary>
     /// <param name="inProject">A project names the platform, so a parent may be one of its packages.</param>
     public Syntax.CompileError? ErrorOf(string name, bool inProject = false)
@@ -27,18 +27,22 @@ public sealed class PlatformCatalog
         var seen = new HashSet<string>();
         for (string? n = name; n is not null && seen.Add(n); n = ByName(n)?.Extends)
             if (ByName(n) is null && Broken.FirstOrDefault(b => b.Name == n) is { } broken) return broken.Error;
-        return ByName(name) is { } platform ? ParentError(platform, inProject) ?? ParentParameterError(platform) : null;
+        return ByName(name) is { } platform ? ParentError(platform, inProject) ?? OutsideError(platform) : null;
     }
 
     /// <summary>
-    /// The errors in the parameters that <paramref name="platform"/>'s variants and board options set of its parents' modules
-    /// (decision 2026-12-20, question 248 (g)): E0898, E0899 and E0946 at their places in its <c>platform.json</c>. Null for none, and
-    /// when a parent is not there, which is another error (<see cref="ParentError"/>).
+    /// The errors in what <paramref name="platform"/>'s <c>platform.json</c> says of other files, at their places in it: the parameters
+    /// that its variants and board options set of its parents' modules (decision 2026-12-20, question 248 (g); E0898, E0899 and E0946),
+    /// then its <c>startupUses</c> (E0992 to E0994). Null for none, and when a parent is not there, which is another error (<see cref="ParentError"/>).
     /// </summary>
-    internal Syntax.CompileError? ParentParameterError(Platform platform)
+    internal Syntax.CompileError? OutsideError(Platform platform)
     {
-        if (platform.ParentParameters.Count == 0 || LibraryPackages(platform) is not [.., { Extends: null }] packages) return null;
-        try { Projects.PlatformFile.CheckParentParameters(platform, packages); }
+        if (LibraryPackages(platform) is not [.., { Extends: null }] packages) return null;
+        try
+        {
+            Projects.PlatformFile.CheckParentParameters(platform, packages);
+            Projects.PlatformFile.CheckStartupUses(platform, [.. packages.Select(p => p.Folder), GrousyCompiler.DefaultLibraryDirectory]);
+        }
         catch (Syntax.CompileError e) { return e; }
         return null;
     }
