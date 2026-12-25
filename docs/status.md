@@ -5,7 +5,7 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **V2 fixes 4a: messages, language and packages** (roadmap; decisions 2026-12-24, "Fixes first", "`saves` on an `interrupt fn`" and "V2 fixes 4 closed"; spec 3.4, 4, 4.1, 5, 6.3, 6.6, 10.1, 12.2, 13).
-- **Branch:** `v2-fixes-4a`, from `main` at `bc792749`. Every item is done; **ready for review**.
+- **Branch:** `v2-fixes-4a`, from `main` at `bc792749`. Every item is done, and the review's must-fix finding is fixed; **ready for review again**.
 - **Done:**
   1. **Messages.** `[u8; _]` with `include_bytes`; no "imported but not used" for a module that has placed `data`, or that imports one that has (`HasPlacedData`); the cast in E0544; `inline interrupt fn` (E0965).
   2. **`saves`** (parser; `GenInterrupt`): the errors E0966 to E0972 are the parser's, E0973 (on a part) the call graph's. The warning W0013 is the first one that the code generator finds: `CodeGen.Warnings` goes through `CompileResult` to `Checking.WithBuildWarnings`, so the warning modes hold for it.
@@ -15,13 +15,16 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
   6. **A `const fn` reads a field of a table of structs** (`CtRecord`; E0259 has a new text, E0991 is an unknown field). A single struct's fields too.
   7. **Packages.** `nes`: `vblank`, `render_on`, `render_off` inline, `set_palette` with its own loop. `apple2`: `forget_key`, `KEY_LEFT` to `KEY_DOWN`, `clear_lores`, `clear_lores_mixed`, the switches as one `sta` each, and `exit` linked only where it is used (question 257). **The two ROM routines checked:** `$F832` and `$F836` are the same code in the ROMs of the II, the II+, the IIe and the enhanced IIe (which clears its color byte with `stz`), as in AppleWin; both change A and Y and keep X, and write only the monitor's bytes `$26`, `$27`, `$2D`, `$2E` and `$30`.
   8. **The skill:** every item of the roadmap's list, and what the new parts of the language are.
+- **Review round 1** (`docs/reviews/v2-fixes-4a.md`):
+  - **Finding 1 (must fix), fixed:** "A variable goes past a range that a routine changes in zero page". `Allocator.FillZeroPage` places the variables for both the count and the addresses. When `changes` split zero page (`MemoryLayout.ZeroPageSplit`), a global or a frame variable that would cross starts in a later range, and a later variable that fits takes the bytes left before. E0003 names the free ranges when only the skipped bytes are missing, and the routine. **Tests first:** all 8 new tests in `ChangesTests` failed with E0004, the review's programs among them (pointers with a range of 1, 2 and 17 bytes at every address of `$02-$8F`; frames with a shared function for a byte at `$02` to `$20`); 3 more give the messages for programs that do not fit. Without `changes` nothing moved: the 73 program files that the examples and validation programs give, and their listings, are the same bytes as before.
+  - **Findings 2 and 3 (suggestions), not done:** `startupUses` with a wrong name, and the temporary of `_ = g() + 1`. This session was for the must-fix finding.
 - **Measured:** the benchmarks did not move (1,254 bytes, 350,780 cycles). An Apple II program that does not quit or use files is 34 bytes smaller. Of the 70 builds in `examples/` and `validation/`, the 21 for the Apple II and the NES are 470 bytes smaller in all, none is larger, and the others did not change.
 - **Tests first, seen failing:** the messages: 24 tests, among them each of the 7 sizes of `[u8; _]` and the tiles' import. `saves`, `changes`, `_ = e`, `addr(a[i])` and `t[i].f` were syntax or type errors before, so their tests could only fail; `ChangesTests` also shows that its program goes wrong without the word.
 - **Known results that moved, looked at:** Galaxy Stars' demo on the Apple II is another moment of the same game, since its code moved by 34 bytes. In its scripted game at 60 Hz it now loses 8 ticks of 833, not 5; over the same 50 scripts it keeps 831.3 on average (825 at least), and `main`'s 831.5 (828). The test's bound at 60 Hz is 1%, not 6 ticks.
-- **Tests:** 14,005 compiler tests passed (20 skipped; 13,813 at the start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64, validation and skill tests: 13,042 passed on each. With `GROUSY_REAL=1`: all of the emulator checks passed (VICE, Altirra, AppleWin, Mesen). `clear_lores` and `clear_lores_mixed` were also looked at in AppleWin, on an enhanced IIe and a II+. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
+- **Tests:** 14,016 compiler tests passed (20 skipped; 13,813 at the milestone's start) and 51 CPU tests. With `GROUSY_TARGET` set to `atari`, `apple2` and `nes`, without the C64, validation and skill tests: 13,042 passed on each. With `GROUSY_REAL=1`, before the review: all of the emulator checks passed (VICE, Altirra, AppleWin, Mesen); not run again after it, since the programs are the same bytes. `clear_lores` and `clear_lores_mixed` were also looked at in AppleWin, on an enhanced IIe and a II+. Not run: `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
 - **Methods over 100 lines:** `ParseStatementBody` is 114 (with `_ = e`; one switch over the statements' first tokens), `CheckCall` 125 (was 120).
 - **Next step:** `/review v2-fixes-4a`, then `/merge`; then V2 fixes 4b on its own branch.
-- **Open problems:** none blocking. Questions 257 and 258 are new and do not block.
+- **Open problems:** none blocking. Questions 257, 258 and 259 are new and do not block.
 
 ## Library numbers
 
@@ -195,6 +198,8 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - (d) In a `const fn`, `_ = f()` runs the call, and the fields of a single `data` struct can be read (`p.x`), as those of a table's element.
 - (e) The cast is offered where the constant is given to the type (`d = -2`), not where it is combined with a variable (`d + -2`, `d == -2`), whose messages name the variable to convert.
 - (f) A listed register is not warned in a library module's handler.
+
+**Question 259 (not blocking): a required variable that would cross two zero-page ranges, when `changes` made one of them.** Spec 8.4 says that it is an error; spec 6.6 says that the compiler places its variables elsewhere. Built, provisional: when a used routine's `changes` takes bytes out of the free zero page, no variable crosses any gap, also not one that the platform or the build lists: it goes to a later range. In every other program 8.4 holds as written (E0004). Should 8.4's error go for those too? The allocator can do it by one argument, and the Apple II's `$FF`/`$00` would then need no care from the program. Either way 8.4 needs a sentence.
 
 Question 256 was settled on 2026-12-24 (decisions.md): as built, the order is not promised. It is removed here.
 
