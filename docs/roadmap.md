@@ -44,67 +44,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### V2 fixes 4: loops, records and inline arguments (after V2 fixes 3, before C64 game kit 1)
-
-Decisions 2026-12-24: "Fixes first: release 0.4.6 and V2 fixes 4", "The next release waits for the gap fixes", "`saves` on an `interrupt fn`" and "V2 fixes 4 closed: its questions settled" (with the reason for each gap left out). From V2's Apple II and NES programs, with the rules of "V2 fixes 3": each fix measured over the benchmarks before and after, and nothing from the private programs in tests, commits or `docs/status.md`. **The list is closed:** gaps of programs ported after this go in a later milestone. Two parts, in this order, each on its own branch with its review and merge.
-
-#### V2 fixes 4a: messages, language and packages
-
-**Errors, first:**
-
-- **`[u8; _]` with `include_bytes`** (spec 4), for `data` and a global `var`. Today the message for a wrong length offers `_`, and the message for `_` then refuses it. Tests: files of 1, 255, 256 and more than 256 bytes, a missing and an empty file, and both messages.
-- **No "imported but not used" for a module that puts something in the program by itself** (spec 13), such as one that has only tiles for the NES's CHR ROM. Following the message today removes the tiles from the cartridge with no error. Tests: a module with only placed `data`, and one with nothing placed, which is still warned.
-- **The message for a negative constant in an unsigned type** (`d = -2` with `d: u8`) also offers the cast: "Write -2 as u8 for 254, or use a wider type", when the value fits the signed type of the same size.
-- **The messages for `inline interrupt fn` and `interrupt inline fn`** (spec 6.3) say that code to copy into a handler is a plain `inline fn`: "Remove 'interrupt'".
-
-**Language:**
-
-- **`saves` on an `interrupt fn`** (spec 6.3, 13): `saves A, X`, `saves none`. Tests: each of the 8 sets, in the order written and in another, by what the interrupted code gets back in A, X and Y, `saves X` alone included; no change to a handler without it; a handler that calls a function, with a register promised wrongly (obeyed, no message); `return` in the middle; a handler with its own pushes and pulls; `cld` as before. The errors: on a part, on every other kind of function, with `keeps`, a register twice, a pair, a flag, an empty list, `none` with a register. The warning, and the cases that get none (a call, a `jmp` out, a call that never returns, A beside X or Y). `saves` and `none` as ordinary names.
-- **`addr()` of an element with a constant index** and of its fields (spec 3.4), and the messages for the places that have no one address.
-- **`changes` on a routine at a fixed address** (spec 6.6). Tests: zero page and other RAM, a routine that the program does not use (nothing is kept free), a map that puts code there, a variable placed there with `@`, zero page that no longer fits.
-- **`_ = e`** (spec 5), with the read seen in the listing and in the emulator.
-- **A `const fn` reads a field of a `data` table of structs** (spec 4.1).
-
-**Packages** (spec 10.1, 12.2):
-
-- `nes`: `vblank` an `inline fn`; `render_on` and `render_off` `inline`; `set_palette` with a `u8` count.
-- `apple2`: `forget_key`, the arrow keys' names, `clear_lores` and `clear_lores_mixed` (the session checks the two ROM routines, and which registers they keep, on the II+ and the IIe); the display switches `inline`; `exit` linked only when it is used.
-
-**Documentation, the skill:**
-
-- `saves`, with its risk: a register that is changed and not listed comes back changed in the interrupted code, now and then and with no message; the three ways it happens unseen (spec 6.3); and to look at the listing after each change to the handler or to a function it calls.
-- What a call costs a handler (`language.md` 11, `costs.md`, `nes.md`): any `jsr` counts as changing A, X and Y, so the handler saves all three and has a `cld`, and `keeps` on the function does not help; an `inline fn` or `saves` does.
-- A sum that does not change in a loop goes in a local before it (`costs.md`).
-- `addr(list[2].f)` with an `inline fn`, for a program's own layout of `nes.oam` (`nes.md` 5).
-- Color 0 of a sprite palette and of the background palette with the same number are one byte, so a write to `$3F10` sets the screen's color (`nes.md` 3).
-- Mesen (`grousy-emulators/mesen.md`): sprite memory reads 0 in bits 2 to 4 of the attributes, as on the machine, so a comparison with the buffer in RAM can fail for that alone; a screenshot taken at the end of a frame shows the frame before.
-
-Done when: each item has its tests, seen failing first where the old compiler can show it; the examples and validation programs build and give their known results, with `GROUSY_REAL=1` too; the baseline and the skill's outputs are rewritten with each change that moves them.
-
-#### V2 fixes 4b: code shapes
-
-First measure V2's programs again with V2 fixes 3 and 4a, which may have closed some. The shapes are the rows of spec 11 marked "From V2 fixes 4", and spec 6.2. Smaller ones first:
-
-- a loop with a constant step other than 1 and constant bounds
-- three or more parts that need A: one temporary
-- a constant added or subtracted where the carry is known
-- a jump whose flags are known, as a branch; a compare whose flags are known on every way to it
-- the same two values compared twice in a row, with an `else`
-- a register parameter not loaded or stored while its register holds it
-- a `main` that never returns, and no `rts` in a routine that never returns
-- `x += 2` as an add when `x` is loaded next; the same sum twice in a row
-- uses through an `inline fn`'s address parameter counted for zero page (8.2)
-
-Then the larger ones, the last two together, since both are about what an `inline fn`'s parameter stands for:
-
-- the place of an element, remembered in its register
-- an address plus a constant as a known address, inside an `inline fn` and outside
-- an argument that nothing changes, used where it is. Its conditions need tests that would fail without them: a body that assigns the variable, by name, through a pointer and in a function it calls, and a `volatile` one. Random helpers compared with the called form, as in V2 fixes 3.
-
-Done when: every shape is in the listing tests and compared with plain code by its results; the benchmark baseline and the skill's outputs are rewritten with each change that moves them; no function of `examples/` and `validation/` gets longer or slower without its reason in `docs/status.md`; the validation programs give their known results, with `GROUSY_REAL=1` too.
-
-**After both merges, the spec session:** the guide, with V2 fixes 3's part if that is not done yet: `saves` and its risk (2.9 and 10.6), what a call costs a handler, a sum that does not change in a loop (11), `changes`, `_ = e` and `addr()` of an element, a binary whose file starts 3 bytes before the address its host calls, and the grammar (13). V2's programs are measured again in their own repository.
-
 ### The next release (after V2 fixes 4, when the developer says)
 
 Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`.
