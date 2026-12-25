@@ -24,8 +24,8 @@ internal sealed partial class CodeGen
     {
         for (int i = from; i < (to < 0 ? _out.Count : to); i++)
             if (_out[i] is Instr ins && (Instructions.Effects(ins.Mnemonic, ins.Mode).Writes & state) != 0
-                // A call of a function that keeps the register (spec 6.1).
-                && !(ins.Mnemonic == Jsr && Callee(ins)?.Keeps.Any(r => State(r) == state) == true))
+                // A call of a function that keeps the register (spec 6.1). The one called is not known by name here when several are at its address.
+                && !(ins.Mnemonic == Jsr && Callees(ins).Any(c => c.Keeps.Any(r => State(r) == state))))
                 throw new InvalidOperationException(
                     $"CodeGen predicted that {prediction}, but emitted '{ins.Mnemonic.ToString().ToLowerInvariant()}', which changes {Instructions.Describe(state)}");
     }
@@ -66,7 +66,7 @@ internal sealed partial class CodeGen
     {
         if (v?.Register is not { } reg) return;
         for (int i = from; i < to; i++)
-            if (_out[i] is Instr { Mnemonic: Jsr } call && Callee(call)?.Keeps.Contains(reg) != true)
+            if (_out[i] is Instr { Mnemonic: Jsr } call && !Callees(call).Any(c => c.Keeps.Contains(reg)))
                 throw new InvalidOperationException($"CodeGen held '{v.Name}' in {reg} for code that has no call that changes it, but emitted 'jsr'");
         if (!AssignsVar(body, v))
             CheckUnchanged(from, reg == Register.X ? CpuState.X : CpuState.Y, $"nothing changes {reg}, which holds '{v.Name}'", to);

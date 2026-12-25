@@ -53,8 +53,10 @@ internal sealed partial class CodeGen
             {
                 if (ins.Mnemonic == Jsr)
                 {
-                    var callee = Callee(ins);
-                    if (callee?.Keeps.Contains(reg) == true) continue;
+                    // At an address that several routines declare, all of them must keep it.
+                    var callees = Callees(ins).ToList();
+                    var callee = callees.Find(c => !c.Keeps.Contains(reg));
+                    if (callee is null && callees.Count > 0) continue;
                     throw new CompileError(stmt, callee is null ? new Message($"This calls a routine that can change {reg}, which '{f.Name}' keeps.", $"Remove 'keeps {reg}' from '{f.Name}', or leave out the call", "E0017") : new Message($"'{callee.Name}' can change {reg}, which '{f.Name}' keeps.", $"Write 'keeps {reg}' on '{callee.Name}' if it leaves {reg} alone, or remove 'keeps {reg}' from '{f.Name}'", "E0018"));
                 }
                 if ((Instructions.Effects(ins.Mnemonic, ins.Mode).Writes & State(reg)) != 0)
@@ -70,10 +72,13 @@ internal sealed partial class CodeGen
     private static CpuState State(Register reg) => reg switch { Register.A => CpuState.A, Register.X => CpuState.X, _ => CpuState.Y };
 
     /// <summary>The function a <c>jsr</c> calls: one of the program's, or a routine at a fixed address. Null if it is neither.</summary>
-    private FunctionSymbol? Callee(Instr jsr) => jsr.Operand switch
+    private FunctionSymbol? Callee(Instr jsr) => Callees(jsr).FirstOrDefault();
+
+    /// <summary>The functions a <c>jsr</c> may call: one, or each routine declared at its fixed address.</summary>
+    private IEnumerable<FunctionSymbol> Callees(Instr jsr) => jsr.Operand switch
     {
-        LabelOperand l => FunctionOf(l.Label),
-        AddrOperand a => _program.Functions.FirstOrDefault(f => f.FixedAddress == a.Address),
-        _ => null,
+        LabelOperand l => FunctionOf(l.Label) is { } f ? [f] : [],
+        AddrOperand a => _program.Functions.Where(f => f.FixedAddress == a.Address),
+        _ => [],
     };
 }
