@@ -122,7 +122,7 @@ internal sealed partial class CodeGen
                 return Register.Y;
             }
         }
-        var reg = FreeIndexRegister(index.Pos);
+        var reg = ChosenRegister(index) ?? FreeIndexRegister(index.Pos);
         if (Simple1(index) is { } op)
             Op(reg == Register.X ? Ldx : Ldy, op);
         else
@@ -682,6 +682,11 @@ internal sealed partial class CodeGen
                 // ((i as u16) << 4) + e with e an unsigned byte: the shift into d, then d += e (spec 11).
                 Gen16(shifted, d);
                 AddByte16(b, added, d);
+                return;
+
+            case BinaryExpr when !d.Var.IsVolatile && d.Offset == 0 && SignedAddend(e, x => WithoutCasts(x) is NameExpr { Symbol: { } w } && w == d.Var) is { } signed:
+                SignedIntoA(signed);
+                AddSignedByte((m, b) => Op(m, b == 0 ? d.Lo : d.Hi));
                 return;
 
             case BinaryExpr b when b.Op is TokenKind.Plus or TokenKind.Minus && AddsByteTo(b, d) is { } small:

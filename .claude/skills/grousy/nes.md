@@ -220,8 +220,8 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_palettes.grousy --dump palettes.attributes
-Main returned: 60128 cycles (545 in main)
-A=$08 X=$3F Y=$C3 SP=$FF PC=$C042
+Main returned: 60118 cycles (535 in main)
+A=$08 X=$3F Y=$02 SP=$FF PC=$C042
 palettes.attributes $0200 [u8; 64] (64 bytes):
   $0200  35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
   $0210  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

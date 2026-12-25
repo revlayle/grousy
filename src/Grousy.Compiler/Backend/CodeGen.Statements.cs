@@ -16,8 +16,16 @@ internal sealed partial class CodeGen
     {
         // A local const has no code, and is not "the statement before" the next one.
         var statements = block.Code;
+        // Statements that use two indexes keep them in X and Y; a block inside one goes on with its choice.
+        bool chosenOutside = _indexIn.Count > 0;
+        int choose = from;
         for (int k = from; k < statements.Count; k++)
         {
+            if (!chosenOutside && k >= choose)
+            {
+                _indexIn.Clear();
+                choose = ChooseIndexRegisters(statements, k);
+            }
             if (AddThenTestCarry(statements, k) is > 0 and var generated)
             {
                 k += generated - 1;
@@ -26,6 +34,7 @@ internal sealed partial class CodeGen
             _previous = (k > 0 ? statements[k - 1] : null, statements[k]);
             GenStmt(statements[k]);
         }
+        if (!chosenOutside) _indexIn.Clear();
         _previous = default;
     }
 
@@ -669,139 +678,6 @@ internal sealed partial class CodeGen
         }
     }
 
-    /// <summary>x += 1 / x -= 1 on a variable held in a register for a loop: inx / dex / iny / dey; x += 2 / x -= 2 twice (spec 11). False when it does not apply.</summary>
-    private bool StepHeldRegister(AssignStmt a)
-    {
-        var target = a.Target;
-        if (!(a.Op is TokenKind.PlusEq or TokenKind.MinusEq && a.Value.ConstValue is 1 or 2
-            && target is NameExpr { Symbol.Register: Register.X or Register.Y } held))
-            return false;
-        bool x = held.Symbol!.Register == Register.X;
-        for (long k = 0; k < a.Value.ConstValue; k++) Emit(a.Op == TokenKind.PlusEq ? (x ? Inx : Iny) : (x ? Dex : Dey));
-        return true;
-    }
-
-    /// <summary>
-    /// x += 1 / x -= 1 on memory at an address known at compile time: inc / dec. x is a variable, an element with a constant
-    /// index, a field, or a half of a 16-bit one of these. False when it does not apply.
-    /// </summary>
-    private bool StepMemory(AssignStmt a)
-    {
-        var target = a.Target;
-        bool byOne = a.Value.ConstValue == 1 && a.Op is TokenKind.PlusEq or TokenKind.MinusEq;
-        if (!byOne) return false;
-        if (target.Type.Size == 1)
-        {
-            if (Simple1(target) is not VarOperand place) return false;
-            Op(a.Op == TokenKind.PlusEq ? Inc : Dec, place);
-            return true;
-        }
-        if (Simple2(target) is not (VarOperand lo, VarOperand hi)) return false;
-        if (lo.Variable.IsVolatile)
-        {
-            // inc / bne / inc would write the high byte only on a carry, and lda / bne / dec / dec would read
-            // the low byte twice: every byte is read and written once (spec 4), so the add or subtraction instead.
-            Assign(target, new BinaryExpr(a.Pos, a.Op == TokenKind.PlusEq ? TokenKind.Plus : TokenKind.Minus, target, a.Value) { Type = target.Type });
-        }
-        else if (a.Op == TokenKind.PlusEq)
-        {
-            var done = NewLabel("inc");
-            Op(Inc, lo);
-            Branch(Bne, done);
-            Op(Inc, hi);
-            Place(done);
-        }
-        else
-        {
-            var done = NewLabel("dec");
-            Op(Lda, lo);
-            Branch(Bne, done);
-            Op(Dec, hi);
-            Place(done);
-            Op(Dec, lo);
-        }
-        return true;
-    }
-
-    /// <summary>x += 2 / x -= 2 on a byte in memory: two inc / dec, shorter than the add at the same cycles (spec 11). Not on a volatile byte, where the value in between would be written to the hardware. False when it does not apply.</summary>
-    private bool StepByteTwice(AssignStmt a)
-    {
-        var target = a.Target;
-        if (!(a.Op is TokenKind.PlusEq or TokenKind.MinusEq && a.Value.ConstValue == 2
-            && target is NameExpr { Symbol: { InMemory: true, Type.Size: 1, IsVolatile: false } v2 }))
-            return false;
-        Op(a.Op == TokenKind.PlusEq ? Inc : Dec, Var(v2));
-        Op(a.Op == TokenKind.PlusEq ? Inc : Dec, Var(v2));
-        return true;
-    }
-
-    /// <summary>w += 256 / w -= 256 on a 16-bit variable: inc w+1 / dec w+1; another multiple of 256 adds to the high byte only. Not on a volatile variable, whose low byte is read and written too (spec 4). False when it does not apply.</summary>
-    private bool StepHighByte(AssignStmt a)
-    {
-        var target = a.Target;
-        if (!(a.Op is TokenKind.PlusEq or TokenKind.MinusEq && target is NameExpr { Symbol: { InMemory: true, Type.Size: 2, IsVolatile: false } wv }
-            && a.Value.ConstValue is long whole && (whole & 0xFF) == 0 && whole is > 0 and <= 0xFF00))
-            return false;
-        long k = whole >> 8;
-        if (k == 1) Op(a.Op == TokenKind.PlusEq ? Inc : Dec, Var(wv, 1));
-        else
-        {
-            Op(Lda, Var(wv, 1));
-            CarryFor(a.Op == TokenKind.PlusEq ? TokenKind.Plus : TokenKind.Minus);
-            Op(a.Op == TokenKind.PlusEq ? Adc : Sbc, Byte(k));
-            Op(Sta, Var(wv, 1));
-        }
-        return true;
-    }
-
-    /// <summary>
-    /// w += 128 / w -= 128 on a 16-bit place at an address known at compile time (spec 11, V2 fixes 3): the add turns bit 7 of the low
-    /// byte over, and carries exactly when it was set, <c>lda w / eor #$80 / sta w / bmi + / inc w+1</c>. Not on a volatile one, whose
-    /// bytes are both read and written (spec 4). False when it does not apply.
-    /// </summary>
-    private bool StepByHalfPage(AssignStmt a)
-    {
-        if (!(a.Op is TokenKind.PlusEq or TokenKind.MinusEq && a.Value.ConstValue == 128 && a.Target.Type.Size == 2)
-            || Simple2(a.Target) is not (VarOperand { Variable.IsVolatile: false } lo, VarOperand hi)) return false;
-        bool plus = a.Op == TokenKind.PlusEq;
-        var done = NewLabel(plus ? "inc" : "dec");
-        Op(Lda, lo); Op(Eor, Byte(0x80)); Op(Sta, lo);
-        Branch(plus ? Bmi : Bpl, done);
-        Op(plus ? Inc : Dec, hi);
-        Place(done);
-        return true;
-    }
-
-    /// <summary>a[i] += 1 / a[i] -= 1 with the index in X: inc a,x / dec a,x (there is no inc a,y). False when it does not apply.</summary>
-    private bool StepElementInX(AssignStmt a)
-    {
-        var target = a.Target;
-        bool byOne = a.Value.ConstValue == 1 && a.Op is TokenKind.PlusEq or TokenKind.MinusEq;
-        if (!(byOne && target is IndexExpr { Type.Size: 1 } incx && !IsPointerIndex(incx) && incx.Index.ConstValue is null
-            && FoldIndexOffset(incx.Index, ArrayOf(incx)) is var (incIndex, incShift) && IndexIsCheap(incIndex)
-            && (incIndex is NameExpr { Symbol.Register: Register.X } || (incIndex is not NameExpr { Symbol.Register: not null } && !_reserved.Contains(Register.X)))))
-            return false;
-        var incReg = LoadIndex(incIndex);
-        CheckRegister(incReg, Register.X, "the index of inc a,x loads into X");
-        Emit(a.Op == TokenKind.PlusEq ? Inc : Dec, AbsoluteX, Indexed(ArrayOf(incx), 0, incShift, incIndex));
-        return true;
-    }
-
-    /// <summary>
-    /// Shifts of a memory byte: shift in place. A volatile byte only by one, so no value in between is written.
-    /// Not by 6 or 7, which go through A and the carry (spec 11). False when it does not apply.
-    /// </summary>
-    private bool ShiftInPlace(AssignStmt a)
-    {
-        var target = a.Target;
-        if (!(a.Op is TokenKind.ShlEq or TokenKind.ShrEq && target is NameExpr { Symbol: { InMemory: true } sv }
-            && sv.Type.Size == 1 && !(a.Op == TokenKind.ShrEq && sv.Type.IsSigned) && !(sv.IsVolatile && a.Value.ConstValue != 1)
-            && a.Value.ConstValue is not (6 or 7)))
-            return false;
-        for (int i = 0; i < a.Value.ConstValue; i++) Op(a.Op == TokenKind.ShlEq ? Asl : Lsr, Var(sv));
-        return true;
-    }
-
     /// <summary>p[i] op= v: read, change and write the element with one Y load. False when it does not apply.</summary>
     private bool CompoundThroughPointer(AssignStmt a)
     {
@@ -905,6 +781,8 @@ internal sealed partial class CodeGen
                 break;
             case IndexExpr ix:
             {
+                if (AddSignedByteToElement(ix, value)) break;
+                if (CopyBetweenIndexes(ix, value)) break;
                 var arr = ArrayOf(ix);
                 // a[i] = b[j] + c[k]: each byte straight into the element (lda b,x / adc c,x / sta a,x).
                 // Not when i reads a: the element's index is loaded for each byte, after the low store.
