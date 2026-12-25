@@ -159,11 +159,7 @@ fn main() {
 ### 3.1 Arithmetic rules
 
 - All integer arithmetic **wraps**. There is no integer promotion: `u8 + u8` is `u8`.
-- **Decimal mode** (decision 2026-12-24, question 262; built in the milestone "Decimal mode: every sum"). While decimal mode is on, `+`, `-`, `+=` and `-=` on 8-bit and 16-bit values give what a decimal `adc` or `sbc` gives, whatever the code around them: `$09 + 1` is `$10`, and `$0999 + 1` is `$1000`. So in a program where it may be on, the compiler leaves out each shape of section 11 that gives only the binary result (`inc` for `x += 1`, a carry into the high byte by `inc`, constants of a sum added together), except where it can show that decimal mode is off, as in the code of an `interrupt fn`, which clears it (6.3).
-  - It may be on where the program's own assembly has a `sed`, or where a library module's has one with no `cld` after it. `bcd` clears it, so a program that only uses `bcd` keeps every shape.
-  - Not promised in decimal mode: an index, pointer arithmetic, a loop's counter, and `*`. An address needs a binary sum, so a program turns decimal mode on around its sums only. A constant expression is always binary.
-  - The compiler does not see decimal mode that is turned on another way (`.byte $F8`, a `plp`, a ROM routine that leaves it on): it is the program's responsibility.
-  - The NES's CPU has no decimal mode (12.1).
+- **Grousy's arithmetic is binary** (decision 2026-12-24, question 262). While decimal mode is on (`sed`), the result of `+`, `-` and every other operator, index and pointer step is not promised: some of the code for them is `adc` or `sbc`, which decimal mode changes, and some is not (`inc` for `x += 1`). Decimal arithmetic is the `bcd` library's (10.1) or the program's own `asm`, with the whole sum in assembly and `cld` at its end. The compiler does not warn about it.
 - Mixing `u8` with `u16` widens the `u8` to `u16`, and the result is `u16`.
 - Narrowing must be explicit: `x = big as u8`. `as` on integers keeps the low bits.
 - Mixing signed and unsigned operands is a compile error. Cast one side.

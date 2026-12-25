@@ -237,3 +237,48 @@ The same expression can give different results in a `const fn` and in a function
 ## 10.20 `sed` does nothing on the NES
 
 The NES's CPU is a 6502 without decimal mode. `sed` sets the flag, but `adc` and `sbc` still add in binary. Code for the other machines that adds BCD with `sed` gives wrong digits on the NES, with no error. The compiler warns about a `sed` in an `asm` block (or in a generator's `emit`) in a NES build. Use the `bcd` library, which has a NES version with the same results ([5.5](05-library.md#55-bcd)). Alternatively, keep a NES copy of the module that adds in binary ([2.11](02-language.md#211-modules)).
+
+## 10.21 Grousy's operators are binary, also after `sed`
+
+Do not use `+`, `-` or other Grousy operators while decimal mode is on. The compiler makes binary arithmetic, and some of its code does not use `adc` or `sbc`. Thus some results are decimal and some are binary, with no error or warning:
+
+```
+var x: u8 = $09
+var w: u16 = $0999
+
+fn wrong() {
+    asm { sed }
+    x += 1                   // $0A, not $10: the code is inc
+    w += 1                   // $099A, not $1000
+    asm { cld }
+}
+```
+
+Indexes and pointers can also be wrong, because the compiler calculates addresses with `adc`.
+
+There are two correct ways to do decimal arithmetic:
+
+- **Use the `bcd` library** ([5.5](05-library.md#55-bcd)). It has counters of any length, gives the same results on all four machines, and always leaves decimal mode off.
+- **Write your own routine in assembly.** Do the full calculation in one `asm` block, from `sed` to `cld`:
+
+```
+var score: u16 = $0999       // 4 digits
+
+fn add_points(points: u8) {
+    asm {
+        sed
+        clc
+        lda score
+        adc points
+        sta score
+        lda score+1
+        adc #0
+        sta score+1
+        cld                  // before the next Grousy statement
+    }
+}
+```
+
+`add_points($01)` changes `score` to `$1000`. This routine does not work on the NES, which has no decimal mode (10.20).
+
+If other code calls your binary or plug-in ([10.10](#1010-binaries-plug-ins-and-exports)), that code must turn decimal mode off before each call.
