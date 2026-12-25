@@ -75,6 +75,31 @@ public class DecimalModeTests
     [InlineData("const fn turn_on() {\n    emit { sed }\n}\n", "a = $19; asm { turn_on() }; if a >= 4 { b = a + 16 }; off()", 0x29, 0, 0x29, 0)]
     public void Values_in_another_function(string more, string body, int b, int c, int binaryB, int binaryC) => Check(more, body, [b, c], [binaryB, binaryC]);
 
+    /// <summary>The index of the next element is a decimal sum too, not an <c>inx</c> of the register that holds the one before (review V2 fixes 4b, follow-up, finding 1).</summary>
+    [Theory]
+    [InlineData("i = 3", "b = list[i].attr; far[(i << 2) + 1] -= 5", 0x13, 0x0D)]
+    [InlineData("i = 3", "b = list[i].attr; far[(i << 2) + 1] = $FB", 0x13, 0x0D)]
+    [InlineData("i = $19", "b = far[i]; far[i + 1] = $FB", 0x20, 0x1A)]
+    [InlineData("i = $19", "b = far[i]; far[i + 2] = $FB", 0x21, 0x1B)]
+    public void Index_of_the_next_element(string before, string body, int changed, int binary)
+    {
+        var r = Run.Program($$"""
+            struct Spr { y: u8, tile: u8, attr: u8, x: u8 }
+            linear var list: [Spr; 16]
+            var b: u8
+            var i: u8
+            var far: [u8; 256]
+            fn main() {
+                {{before}}
+                asm { sed }
+                {{body.Replace("; ", "\n    ")}}
+                asm { cld }
+            }
+
+            """);
+        Assert.Equal([HasDecimalMode ? changed : binary], Enumerable.Range(0, 256).Where(k => r.U8("far", k) != 0));
+    }
+
     /// <summary>The library turns decimal mode off again, so a program that uses <c>bcd</c> keeps the shapes.</summary>
     [Trait("Shape", "nmos6502")]
     [Theory]
@@ -87,7 +112,8 @@ public class DecimalModeTests
         Assert.Contains(HasDecimalMode ? add : "adc #$0F", Listing.Code(r, "go"));
     }
 
-    public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, 24)];
+    // The last four stepped an index with inx in decimal mode (review V2 fixes 4b, follow-up).
+    public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, 24), 7039, 7104, 7144, 7447];
 
     /// <summary>The random programs of <see cref="KnownAgainTests"/>, with decimal mode turned on and off between their statements.</summary>
     [Theory]

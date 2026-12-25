@@ -5,7 +5,7 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **V2 fixes 4b: code shapes** (roadmap; decisions 2026-12-24, "V2 fixes 4 closed"; spec 5.1, 6.2, 8.2 and the rows of 11 marked "From V2 fixes 4").
-- **Branch:** `v2-fixes-4b`, from `main` at `3d99177e`. Every item of the list is done, and the review's must-fix finding is fixed; **ready for review again**.
+- **Branch:** `v2-fixes-4b`, from `main` at `3d99177e`. Every item of the list is done, and the must-fix findings of the review and of its follow-up are fixed; **ready for review again**.
 - **V2's programs measured first,** with V2 fixes 3 and 4a, from their own repository (built in a copy; nothing of them is here). Closed already: the same two values compared twice with an `else`, for ordinary memory (what was left is the compare with its sides turned round, item 4 below; a value reached through a pointer is volatile and is read each time), and register parameters loaded or stored while their register holds them (looked for in 18 forms: `n << 1` is `asl a`, and what is still stored is needed after a call, a loop or a change of A).
 - **Done:**
   1. **A loop with a constant step other than 1** (`StepBetweenConstants`, `StepsInRegister`): also for `i8`, and `for _` with a step, which repeats its count. Past the end of the type a step above 4 (and one of 4 where that is shorter) is tested by the add's carry, with no compare.
@@ -29,6 +29,8 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
   - `DecimalModeTests` (new, 53 tests), run on the code before the fix: 28 failed, among them the review's programs, the loops, and 4 of 24 random programs that turn decimal mode on and off. 400 more seeds passed after it.
   - Finding 2, a suggestion, is not done: it is question 261 (c).
 - **Tests after the fix:** 14,279 compiler tests passed (20 skipped) and 51 CPU tests, on the C64. On the Atari, the Apple II and the NES only the decimal, `bcd`, `wide`, `float`, constant step and known value tests were run again (235 each). `GROUSY_REAL` was not run again.
+- **Follow-up review fix (`docs/reviews/v2-fixes-4b-followup.md`, finding 1):** `StepIndex` leaves the `adc` of the next element's index where decimal mode may be on (`State.Decimal`), as `inx` is another value there. In `DecimalModeTests`, 8 new tests (four programs, and the review's seeds 7039, 7104, 7144 and 7447), run before the fix: all 8 failed. The other passes that match an `adc` were read again: they look at `State.Decimal`, or only exchange the two values of the sum. Finding 2, a suggestion (`CarryClearAfter` in decimal mode; the same on `main`), is not done.
+- **Tests after the follow-up fix:** 14,287 compiler tests passed (20 skipped) and 51 CPU tests, on the C64. On the Atari, the Apple II and the NES only the decimal, known value, `bcd` and `wide` tests were run again (188 each). `GROUSY_REAL` was not run again. No baseline moved.
 - **Methods over 100 lines:** `Optimizer.Step` is 127 (was 107): one instruction's effect on each part of the state, in order.
 - **Next step:** `/review v2-fixes-4b`, then `/merge`; then the spec session's guide work (roadmap, "After both merges").
 - **Open problems:** none blocking. Questions 260 to 262 are new and do not block.

@@ -11,8 +11,8 @@ internal static partial class Optimizer
     /// <summary>
     /// <c>a[i]</c> then <c>a[i + 1]</c> (or <c>+ 2</c>; V2 fixes 1, spec 11): <c>lda i / clc / adc #1 / tax</c>, or the same from <c>txa</c> or
     /// <c>tya</c>, while the register it goes to still holds i, is <c>inx</c> (twice for 2); likewise into Y with <c>iny</c>.
-    /// The index wraps at 256 in both. Only where A, the carry and V are not read before they are set again. True if any
-    /// code was changed; a third element (<c>a[i + 2]</c>) is found by the next pass.
+    /// The index wraps at 256 in both. Not where decimal mode may be on. Only where A, the carry and V
+    /// are not read before they are set again. True if any code was changed; a third element (<c>a[i + 2]</c>) is found by the next pass.
     /// </summary>
     private static bool StepIndex(List<AsmItem> code, FunctionSymbol function)
     {
@@ -30,7 +30,7 @@ internal static partial class Optimizer
         bool changed = false;
         foreach (var (k, to, add) in Enumerable.Reverse(found))
         {
-            if (before[k] is not { } s || Distance(s, (Instr)code[k], to) is not { } n) continue;
+            if (before[k] is not { Decimal: false } s || Distance(s, (Instr)code[k], to) is not { } n) continue;
             int step = (n + add) & 0xFF;
             if (step is not (1 or 2)) continue;
             int end = k + 3;
