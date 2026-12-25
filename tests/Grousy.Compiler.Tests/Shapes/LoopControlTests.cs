@@ -127,7 +127,8 @@ public class LoopControlTests
             }
             """);
         Assert.Equal(Math.Max(0, bound - start), r.U8("passes"));
-        Assert.Equal(!known, Listing.Code(r).Contains("jmp"));
+        // The jump is a branch where the constant's flags are known (V2 fixes 4).
+        Assert.Equal(!known, System.Text.RegularExpressions.Regex.IsMatch(Listing.Code(r), @"(jmp|bne|beq) main\.test"));
     }
 
     [Trait("Shape", "nmos6502")]

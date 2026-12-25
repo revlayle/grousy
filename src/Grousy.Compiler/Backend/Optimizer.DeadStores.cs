@@ -918,7 +918,7 @@ internal static partial class Optimizer
     /// <summary>True if execution can go on to the next item.</summary>
     private static bool FallsThrough(AsmItem item) => item switch
     {
-        Instr i => Instructions.FallsThrough(i.Mnemonic),
+        Instr i => !i.Always && Instructions.FallsThrough(i.Mnemonic),
         LabelTable or DataBytes or AddressByte => false,
         _ => true,
     };

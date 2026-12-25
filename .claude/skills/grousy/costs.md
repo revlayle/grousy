@@ -471,8 +471,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 flag.grousy break.grousy --fn run --dump steps
 variant       program   run bytes   calls     cycles  per call    zp  other
-flag.grousy        82          44       1       1431      1431     3     64
-break.grousy       68          30       1       1405      1405     2     64
+flag.grousy        81          43       1       1431      1431     3     64
+break.grousy       67          29       1       1405      1405     2     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flag.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8, run.running $0004 bool
   break.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8
@@ -700,10 +700,10 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain.grousy table.grousy --fn run --dump acc
 variant       program   run bytes   calls     cycles  per call    zp  other
-chain.grousy      284         238       1       3818      3818     1     64
+chain.grousy      237         191       1       3586      3586     1     64
 table.grousy      245         199       1       3110      3110     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  chain.grousy: acc $0002 u8, ops $0A00 [u8; 64]
+  chain.grousy: acc $0002 u8, ops $0900 [u8; 64]
   table.grousy: acc $0002 u8, ops $0900 [u8; 64]
 Results:
   chain.grousy: acc = 208
@@ -767,7 +767,7 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain8.grousy table8.grousy --fn run --dump acc
 variant        program   run bytes   calls     cycles  per call    zp  other
-chain8.grousy      152         106       1       2495      2495     1     64
+chain8.grousy      142          96       1       2431      2431     1     64
 table8.grousy      150         104       1       2951      2951     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain8.grousy: acc $0002 u8, ops $0900 [u8; 64]

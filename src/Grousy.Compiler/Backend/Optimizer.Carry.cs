@@ -11,7 +11,7 @@ internal static partial class Optimizer
     /// <summary>What a register holds, whatever that is, as the value of a <see cref="CarryBit"/>: known until the register changes.</summary>
     private sealed record Held(Reg Register) : Operand;
 
-    /// <summary>What <paramref name="Base"/> holds with only the bits of <paramref name="Mask"/>: A after <c>lda x / and #1</c>.</summary>
+    /// <summary>What <paramref name="Base"/> holds with only the bits of <paramref name="Mask"/>: A after <c>lda x / and #1</c>. One of the values of <see cref="ComputedInA"/>.</summary>
     private sealed record Masked(Operand Base, int Mask) : Operand;
 
     /// <summary>The carry is set exactly when <paramref name="Value"/> has a bit of <paramref name="Mask"/> set (<see cref="AnyBit"/>: when it is not 0).</summary>

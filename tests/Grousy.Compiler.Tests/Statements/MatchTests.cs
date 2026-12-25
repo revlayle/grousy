@@ -447,10 +447,10 @@ public class MatchTests
     // The last test is inverted, so the last arm's body follows the chain.
     [InlineData("match x {\n 0 => r = 1\n }", "lda x|bne main.mend0|main.case1:|lda #$01|sta r|main.mend0:|rts")]
     [InlineData("match x {\n 0 => r = 1\n 5 => r = 2\n _ => r = 3\n }",
-        "lda x|beq main.case1|cmp #$05|bne main.default3|main.case2:|lda #$02|sta r|jmp main.mend0|main.case1:|lda #$01|sta r|jmp main.mend0|main.default3:|lda #$03|sta r|main.mend0:|rts")]
+        "lda x|beq main.case1|cmp #$05|bne main.default3|main.case2:|lda #$02|sta r|bne main.mend0|main.case1:|lda #$01|sta r|bne main.mend0|main.default3:|lda #$03|sta r|main.mend0:|rts")]
     // Ranges: one compare at either end of the byte, two in the middle.
     [InlineData("match x {\n 0..=9 => r = 1\n 250..=255 => r = 2\n 20..=29 => r = 3\n }",
-        "lda x|cmp #$0A|bcc main.case1|cmp #$FA|bcs main.case2|cmp #$14|bcc main.mend0|cmp #$1E|bcs main.mend0|main.case3:|lda #$03|sta r|jmp main.mend0|main.case1:|lda #$01|sta r|jmp main.mend0|main.case2:|lda #$02|sta r|main.mend0:|rts")]
+        "lda x|cmp #$0A|bcc main.case1|cmp #$FA|bcs main.case2|cmp #$14|bcc main.mend0|cmp #$1E|bcs main.mend0|main.case3:|lda #$03|sta r|bne main.mend0|main.case1:|lda #$01|sta r|bne main.mend0|main.case2:|lda #$02|sta r|main.mend0:|rts")]
     [InlineData("match s {\n -1 => r = 1\n }", "lda s|eor #$80|cmp #$7F|bne main.mend0|main.case1:|lda #$01|sta r|main.mend0:|rts")]
     public void Code_shapes(string statement, string expected)
     {

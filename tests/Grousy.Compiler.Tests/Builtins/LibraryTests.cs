@@ -143,7 +143,7 @@ public class TextLibraryTests
         lock (Text)
             foreach (int v in values.Concat(Enumerable.Range(0, 1772).Select(i => i * 37)))
                 cycles.Add(Digits("dec16", v, v.ToString(), returnsCount: true));
-        Assert.Equal((277, 1449), Range(cycles));
+        Assert.Equal((275, 1447), Range(cycles));
     }
 
     [Trait("Platform", "c64")]

@@ -23,13 +23,13 @@ public class KeptPastBranchTests
     [InlineData("if n >= 10 { n -= 10 }", "lda n|cmp #$0A|bcc go.endif0|sbc #$0A|sta n|clc|rts")]
     [InlineData("if n < 10 { n += 3 }", "lda n|cmp #$0A|bcs go.endif0|adc #$03|sta n|clc|rts")]
     [InlineData("if v == w { n = w }", "lda v|cmp w|bne go.endif0|sta n|clc|rts")]
-    [InlineData("if v == w { n -= 1 } else if v < w { n = 0 }", "lda v|cmp w|bne go.else1|dec n|jmp go.endif0|bcs go.endif2|lda #$00|sta n|clc|rts")]
+    [InlineData("if v == w { n -= 1 } else if v < w { n = 0 }", "lda v|cmp w|bne go.else1|dec n|bcs go.endif0|bcs go.endif2|lda #$00|sta n|clc|rts")]
     [InlineData("if v == 7 { w = 7 }", "lda v|cmp #$07|bne go.endif0|sta w|clc|rts")]
     public void The_shape(string statement, string code)
     {
         var r = Run.Compile(Globals + $"fn go() -> bool using carry {{\n    {statement}\n    return false\n}}\nfn main() {{ go() }}\n");
         // The rts of each way out is the same instruction or its own, as the jumps fall.
-        if (statement.Contains("w = 2")) code = "lda v|cmp #$05|bne go.else1|lda #$01|sta w|jmp go.endif0|tax|beq go.endif2|lda #$02|sta w|clc|rts";
+        if (statement.Contains("w = 2")) code = "lda v|cmp #$05|bne go.else1|lda #$01|sta w|bne go.endif0|tax|beq go.endif2|lda #$02|sta w|clc|rts";
         Assert.Equal(code, Listing.Code(r, "go"));
     }
 

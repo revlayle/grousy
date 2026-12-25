@@ -356,12 +356,12 @@ fn main() {
 
 ```console
 $ grousy run --target c64 flow.grousy --dump hits --dump n --dump 'log:10'
-Main returned: 785 cycles (601 in main)
+Main returned: 741 cycles (557 in main)
 A=$1F X=$00 Y=$12 SP=$FF PC=$0825
 hits $0003 u8 = 31 ($1F)
 n $0004 u8 = 18 ($12)
-log $08B8 [u8; 16] (10 bytes):
-  $08B8  01 02 03 04 05 06 07 08 08 09
+log $08A5 [u8; 16] (10 bytes):
+  $08A5  01 02 03 04 05 06 07 08 08 09
 ```
 
 - There is no C-style `for (;;)` and no `do`/`until`. `a..b` excludes `b`, `a..=b` includes it.
@@ -543,7 +543,7 @@ fn main() {
 
 ```console
 $ grousy run --target c64 flags.grousy --dump count
-Main returned: 95 cycles (77 in main)
+Main returned: 91 cycles (73 in main)
 A=$6F X=$5A Y=$C3 SP=$FF PC=$0819
 count $0002 u8 = 111 ($6F)
 ```

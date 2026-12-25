@@ -55,7 +55,7 @@ public class OneInTheCarryTests
     [InlineData("if $80 & a == 0 { c = 1 }", "lda a|bmi go.endif0|lda #$01|sta c|rts")]
     [InlineData("if v & $80 != 0 { c = 1 }", "lda v|bpl go.endif0|lda #$01|sta c|rts")]
     [InlineData("while v < 128 { }", "lda v|bpl go.while0|rts")]
-    [InlineData("if a >= 128 { c = 1 } else if a == 0 { c = 2 }", "lda a|bpl go.else1|lda #$01|sta c|rts|bne go.endif2|lda #$02|sta c|rts")]
+    [InlineData("if a >= 128 { c = 1 } else if a == 0 { c = 2 }", "lda a|bpl go.else1|lda #$01|sta c|bne go.endif0|bne go.endif2|lda #$02|sta c|rts")]
     // A bool that is bit 0.
     [InlineData("t = a & 1 != 0", "lda a|and #$01|sta t|rts")]
     [InlineData("t = 0 != 1 & arr[i]", "ldx i|lda arr,x|and #$01|sta t|rts")]
@@ -71,7 +71,7 @@ public class OneInTheCarryTests
     public void The_shape(string body, string code)
     {
         string Normal(string x) => System.Text.RegularExpressions.Regex.Replace(x, @"go\.[a-z]+\d+", "L");
-        Assert.Equal(Normal(code.Replace("|rts|bne", "|jmp L|bne")), Normal(Code(body)));
+        Assert.Equal(Normal(code), Normal(Code(body)));
     }
 
     [Trait("Shape", "nmos6502")]

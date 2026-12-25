@@ -150,7 +150,7 @@ fn main() {
 
 ```console
 $ grousy run --target nes frame.grousy --dump passes
-Main returned: 149544 cycles (89961 in main), 3 interrupts
+Main returned: 149541 cycles (89958 in main), 3 interrupts
 A=$1E X=$00 Y=$04 SP=$FF PC=$C042
 passes $0001 u16 = 1713 ($06B1)
 ```
@@ -396,15 +396,15 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_cells.grousy --dump waiting_1 --dump waiting_2 --profile
-Main returned: 120039 cycles (60456 in main), 2 interrupts
+Main returned: 120036 cycles (60453 in main), 2 interrupts
 A=$00 X=$03 Y=$C3 SP=$FF PC=$C042
 waiting_1 $0003 u8 = 2 ($02)
 waiting_2 $0004 u8 = 0 ($00)
 Functions (cycles include the functions they call):
-  main                            1 calls      60456 cycles
-  nes.wait_frame                  2 calls      59502 cycles
-  frame                           2 calls       2706 cycles
-  cells.send                      2 calls       1483 cycles
+  main                            1 calls      60453 cycles
+  nes.wait_frame                  2 calls      59499 cycles
+  frame                           2 calls       2685 cycles
+  cells.send                      2 calls       1461 cycles
   cells.draw                     13 calls        564 cycles
   nes.scroll                      2 calls         48 cycles
 ; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
@@ -618,7 +618,7 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_camera.grousy --dump seen
-Main returned: 60127 cycles (544 in main)
+Main returned: 60121 cycles (538 in main)
 A=$05 X=$04 Y=$C3 SP=$FF PC=$C042
 seen $0200 [u8; 5] (5 bytes):
   $0200  00 00 01 40 40

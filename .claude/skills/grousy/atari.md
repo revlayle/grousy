@@ -868,7 +868,7 @@ fn main() {
 ```console
 $ grousy bench --target atari sound.grousy --fn sound_tick
 variant       program  sound_tick bytes   calls     cycles  per call    zp  other
-sound.grousy       82          30      10        352        35     1      0
+sound.grousy       81          29      10        352        35     1      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sound.grousy: step $0080 u8
 ```
@@ -988,9 +988,11 @@ fn main() {
 ```console
 $ grousy --target atari game.grousy
 Wrote game.xex
-Code and data: $2000-$2110 (273 bytes)
+Code and data: $2000-$210E (271 bytes)
 Variables after the program: 2048 bytes, up to $2FFF
-Aligned pm: $2800 (@ align(2048)), 1775 bytes of padding before it
+Aligned pm: $2800 (@ align(2048)), 1777 bytes of padding before it
+Loops whose branch back crosses a page (a cycle more on each pass):
+  mem.fill, mem.grousy:32: $2103 to $20FE
 Zero page:
 $80  1  ship.x
 $81  1  ship.y
