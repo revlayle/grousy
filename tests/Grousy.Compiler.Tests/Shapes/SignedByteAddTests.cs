@@ -125,12 +125,16 @@ public class SignedByteAddTests
         int at = high == 1 ? 0 : 3;
         foreach (int v in new[] { 5, -5 })
         {
-            var r = Run.Program(Declarations + $$"""
-                fn go() { {{statement}} }
-                fn main() { i = 3; v = {{v}}; go() }
+            // What the startup code does to that memory (the NES clears all of it) is in both runs.
+            var (with, without) = (Go(statement), Go(""));
+            foreach (int b in new[] { at, at + high })
+                Assert.Equal((1, 1), (with.Log!.Reads(with.Address(name) + b) - without.Log!.Reads(without.Address(name) + b),
+                    with.Log.Writes(with.Address(name) + b).Count - without.Log.Writes(without.Address(name) + b).Count));
+
+            Run Go(string body) => Run.Program(Declarations + $$"""
+                fn go() { {{body}} }
+                fn main() { i = 3; hard[0] = 0; v = {{v}}; go() }
                 """, watch: c => [c.Symbols[name] + at, c.Symbols[name] + at + high]);
-            foreach (int b in new[] { r.Address(name) + at, r.Address(name) + at + high })
-                Assert.Equal((1, 1), (r.Log!.Reads(b), r.Log.Writes(b).Count));
         }
     }
 }

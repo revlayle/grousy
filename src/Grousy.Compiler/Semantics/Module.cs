@@ -167,11 +167,19 @@ internal static class ModuleLoader
             });
         }
         Visit(main);
-        // import song1 @ level1: the area's name may not be a module's (spec 8.4), so the name after '@' tells the two apart. The checker checks them.
+        SetHosts(main);
+        return order;
+    }
+
+    /// <summary>
+    /// <c>import song1 @ level1</c>: song1 goes in level1's overlay (spec 8.5). An area's name may not be a module's (8.4), so the
+    /// name after '@' tells the two apart; the checker reports a name that is no overlay's module.
+    /// </summary>
+    private static void SetHosts(Module main)
+    {
         foreach (var import in main.Syntax.Imports)
             if (import.Area is not null && main.Imports.GetValueOrDefault(import.Name) is { } placed && main.Imports.GetValueOrDefault(import.Area) is { } host && host != placed)
                 placed.Host = host;
-        return order;
     }
 
     /// <summary>A startup or per-bank file's module name, for its labels: the file's name, with '_' for any character a name cannot have (provisional).</summary>

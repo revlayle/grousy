@@ -62,13 +62,16 @@ public class HighByteStepTests
     [InlineData("for k in 3..4 using Y { v[k] -= 256 }")]
     public void A_volatile_element_keeps_its_reads_and_writes(string statement)
     {
-        var r = Run.Program(Declarations + $$"""
-            fn go() { {{statement}} }
-            fn main() { i = 3; go() }
+        // What the startup code does to that memory (the NES clears all of it) is in both runs.
+        var (with, without) = (Go(statement), Go(""));
+        foreach (int at in new[] { 3, 9 })
+            Assert.Equal((1, 1), (with.Log!.Reads(with.Address("v") + at) - without.Log!.Reads(without.Address("v") + at),
+                with.Log.Writes(with.Address("v") + at).Count - without.Log.Writes(without.Address("v") + at).Count));
+
+        static Run Go(string body) => Run.Program(Declarations + $$"""
+            fn go() { {{body}} }
+            fn main() { i = 3; v[0] = 0; go() }
             """, watch: c => [c.Symbols["v"] + 3, c.Symbols["v"] + 9]);
-        int v = r.Address("v");
-        foreach (int at in new[] { v + 3, v + 9 })
-            Assert.Equal((1, 1), (r.Log!.Reads(at), r.Log.Writes(at).Count));
     }
 
     /// <summary>Every layout, with the index in X, in Y, constant and computed: the same as the sum worked out here.</summary>

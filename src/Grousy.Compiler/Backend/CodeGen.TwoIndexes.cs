@@ -20,13 +20,21 @@ internal sealed partial class CodeGen
         _indexIn.Count > 0 && index is NameExpr { Symbol: VariableSymbol { InMemory: true } v } && _indexIn.TryGetValue(PlaceOf(v), out var r)
             && !_reserved.Contains(r) ? r : null;
 
+    /// <summary>The code is a handler's own, or copied into one, which saves the registers it changes; a part and a function it calls save none.</summary>
+    private bool InHandler => _ctx.FrameOwner is { IsInterrupt: true, IsPart: false };
+
+    /// <summary>
+    /// False in a handler whose <c>saves</c> leaves Y out (spec 6.3): the compiler obeys the list, so it does not choose Y where X would do.
+    /// </summary>
+    private bool HandlerMayTakeY => !InHandler || _ctx.FrameOwner.Declaration?.Saves is not { } saves || saves.Any(s => s.Register == Register.Y);
+
     /// <summary>
     /// Looks for statements from <paramref name="k"/> on that use two indexes in turn and nothing else that needs X or Y:
     /// <c>lx[e] = vx[v]</c> and <c>ly[e] = vy[v]</c>. Fills <see cref="_indexIn"/> when it finds them. Returns the statement to look at next.
     /// </summary>
     private int ChooseIndexRegisters(IReadOnlyList<Stmt> s, int k)
     {
-        if (!_optimize || _reserved.Count > 0) return k + 1;
+        if (!_optimize || _reserved.Count > 0 || !HandlerMayTakeY) return k + 1;
         var run = new IndexRun(this);
         int end = k, lastOfFirst = k;
         while (end < s.Count && run.Add(s[end]))
@@ -36,6 +44,8 @@ internal sealed partial class CodeGen
         }
         // Fewer than three turns: each index is loaded once in X too. A run that starts after the first index's last use may still go on further.
         if (run.Turns < 3) return Math.Max(k + 1, end == s.Count ? end : lastOfFirst + 1);
+        // A handler that takes Y for it saves and restores Y too, 13 cycles.
+        if (InHandler && 3 * (run.Turns - 2) <= 13) return end;
         var (first, second) = run.InX == run.Indexes[1] ? (Register.Y, Register.X) : (Register.X, Register.Y);
         _indexIn[run.Indexes[0]] = first;
         _indexIn[run.Indexes[1]] = second;
@@ -48,7 +58,7 @@ internal sealed partial class CodeGen
     /// </summary>
     private bool TwoIndexesSaveMore(BlockStmt body, VariableSymbol counter)
     {
-        if (!_optimize) return false;
+        if (!_optimize || !HandlerMayTakeY) return false;
         var s = body.Code;
         int saved = 0;
         for (int k = 0; k < s.Count;)

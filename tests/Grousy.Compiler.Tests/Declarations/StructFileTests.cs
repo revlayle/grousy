@@ -134,7 +134,7 @@ public class StructFileTests : TempFolderTest
     [InlineData("linear data d: [Two; _] = include_bytes(\"three.bin\")", 41, "'three.bin' has 3 bytes, which is not a whole number of Two records of 2 bytes. Use a file whose size is a multiple of 2")]
     [InlineData("data d: [Two; 3] = include_bytes(\"six.bin\")", 20, "'d' is stored as one table for each byte of a Two, so a file of whole records does not match it. Declare it with 'linear data d'")]
     [InlineData("var d: [Two; _] = include_bytes(\"six.bin\")", 19, "'d' is stored as one table for each byte of a Two, so a file of whole records does not match it. Declare it with 'linear var d'")]
-    [InlineData("data d: Two = \"AB\"", 15, "This value is a [u8; 2] array, but 'd' is Two. Change the type to [u8; 2]")]
+    [InlineData("data d: Two = petscii\"AB\"", 15, "This value is a [u8; 2] array, but 'd' is Two. Change the type to [u8; 2]")]
     [InlineData("linear data d: [u16; 3] = include_bytes(\"six.bin\")", 27, "This value is a [u8; 6] array, but 'd' is [u16; 3]. Change the type to [u8; 6]")]
     public void Reports_errors(string declaration, int column, string message)
     {

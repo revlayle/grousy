@@ -206,7 +206,7 @@ internal sealed partial class CodeGen
         if (!IndexesInX(index)) return false;
         // v from memory, itself with an index in Y: after the index, so that its load sets N.
         bool sameIndex = v is IndexExpr vx && !IsPointerIndex(vx) && SamePlace(vx.Index, ix.Index);
-        bool inPlace = Simple1(v) is not null || sameIndex || IndexedOperand(v) is not null && !_reserved.Contains(Register.Y);
+        bool inPlace = Simple1(v) is not null || sameIndex || IndexedOperand(v) is not null && !_reserved.Contains(Register.Y) && HandlerMayTakeY;
         if (inPlace)
         {
             LoadIndexInX(index);

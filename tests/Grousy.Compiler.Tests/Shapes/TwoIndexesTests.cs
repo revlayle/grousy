@@ -62,6 +62,20 @@ public class TwoIndexesTests
         }
     }
 
+    /// <summary>A handler takes Y only where that saves more than saving Y costs, and never when its <c>saves</c> leaves Y out (spec 6.3).</summary>
+    [Fact]
+    public void A_handler_takes_Y_only_where_it_pays()
+    {
+        const string two = "lx[e] = vx[v]; ly[e] = vy[v]", four = two + "; o[e].x = vx[v]; o[e].y = vy[v]", speed = "t[e] += vx[v] as i8 as u16";
+        bool TakesY(string header, string body) => Listing.Instructions(Run.Compile(Declarations + $"interrupt fn irq() {header} {{ {body} }}\nfn main() {{ }}"), "irq").Any(i => i is "ldy v" or "ldy e");
+        Assert.False(TakesY("", two));
+        Assert.True(TakesY("", four));
+        Assert.True(TakesY("saves A, X, Y", four));
+        Assert.False(TakesY("saves A, X", four));
+        Assert.True(TakesY("", speed));
+        Assert.False(TakesY("saves A, X", speed));
+    }
+
     /// <summary>A volatile index is read as often as the source reads it.</summary>
     [Fact]
     public void A_volatile_index_is_read_each_time()
