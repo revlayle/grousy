@@ -141,6 +141,11 @@ fn main() {
 - `data` cannot be written. `include_bytes("ship.bin")` loads a file: `data ship = include_bytes("ship.bin")`.
 - `[u8; _]` takes the length from the value, for a global `var` or `data` with a list, a string or a file:
   `data script: [u8; _] = [3, 1, 4]`, `data font: [u8; _] = include_bytes("font.bin")`.
+- **A file may fill a struct, or an array of structs with `linear`:** `data head: Head = include_bytes("head.bin")`,
+  `linear data waves: [Wave; _] = include_bytes("waves.bin")`. The file is the bytes in memory: the fields at their offsets,
+  16-bit values low byte first, a gap from `@` included, and in an array field of 16-bit values all the low bytes, then all the
+  high ones. Its size must be exact, and no value is checked (a `bool`'s byte must be 0 or 1). Without `linear` an array of
+  structs is one table per byte, so a file of records is an error.
 - An initial value may hold addresses, filled in when the program is placed: `addr()` of a global, data,
   a field of a struct global, an element with a constant index or a function, alone, plus or minus a constant, or its `.lo` / `.hi`:
   `data rows: [ptr u8; 2] = [addr(map), addr(map) + 40]`, `data jlo: [u8; 1] = [(addr(f) - 1).lo]`.
@@ -724,6 +729,42 @@ seconds $0004 u8 = 3 ($03)
   The build warns of the opposite, a listed register that nothing changes. A handler that must store to a register of the machine
   at once is `saves none`, with its own pushes in an `asm` block at its start and the pulls in one at its end
   (with no `return` between them). A part has no `saves`.
+- **`excludes game_irq`** after the `()` and `saves` says that this handler and the ones named never run at the same time, e.g.
+  since only one is installed:
+
+```grousy
+// pages.grousy
+import c64
+
+var games: u8
+var pages: u8
+var ticks: u8
+
+fn tick() {                                // both handlers call it: one frame, shared by the two
+    var step: [u8; 2]
+    step[games & 1] = 1
+    ticks += step[games & 1]
+}
+
+interrupt fn game_irq() { _ = c64.cia1.icr; tick(); games += 1 }
+interrupt fn page_irq() excludes game_irq { _ = c64.cia1.icr; tick(); pages += 1 }
+
+fn main() {
+    c64.kernal_off()
+    c64.set_irq(addr(game_irq))
+    c64.interrupts_on()
+    while games < 2 { }
+    c64.set_irq(addr(page_irq))
+    while pages < 2 { }
+}
+```
+
+  Both may then use a module with `private` variables, such as a sound player, which is an error for two handlers otherwise
+  (E0560), and their frames may share memory. It holds for the pair in both directions, so one of them says it; with three
+  handlers each pair needs it, and main is never excluded. A handler of a module is `excludes irq.page`.
+  **The compiler does not check it.** If one does interrupt the other, each overwrites the other's memory with no
+  message: an NMI interrupts an IRQ's handler whatever the I flag is, on the Atari a display list interrupt can interrupt the
+  vertical blank's, and a handler with `cli` lets another IRQ in. A part has no `excludes`; write it on the handler that calls it.
 - A function called from main and from a handler has one frame for both: the handler's call
   overwrites the memory of a call in main that it interrupts (turn interrupts off around main's
   call, or use an `inline fn`). A global used by both is volatile.
@@ -801,6 +842,13 @@ a $0003 u8 = 21 ($15)
   calls `level_api.update()` and whichever level is loaded answers. Each function must match its
   routine's registers and `keeps`; each `volatile var` of the interface is `data` of the same name,
   type and address in the module. See `examples/c64/stages.grousy`.
+- **A module that only an overlay uses stays resident unless you place it too.** `import song1 @ level1` puts it in level1's
+  overlay: one file, `level1.prg`, loaded together, so the two may call each other, and each load sets the variables of both
+  again. The name after `@` is the overlay's own module, one placed in an area directly; `implements` stays on that module's
+  import. The report says which resident modules only one overlay or bank uses, with their bytes:
+  `Used only by the overlay 'level1', but resident: song1, 6012 bytes`. Placing them there frees that memory. Two overlays that
+  use one module need it resident (or in an overlay of another area). An area may not have the name of a module or of
+  anything in the main file.
 - Banks (NES, UxROM and MMC1): `import level1 @ levels[0]` puts a module in bank 0 of the bank area
   `levels` (`"banks": { "levels": "$8000..=$BFFF" }` in a build whose board is `uxrom` or `mmc1`). It is not loaded: the
   program shows the bank with `uxrom.select(0)` (`mmc1.select(0)`) before calling into it, and the compiler does not

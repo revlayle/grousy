@@ -42,6 +42,27 @@ internal sealed partial class CodeGen
         return end;
     }
 
+    /// <summary>
+    /// True when the statements of a loop's body use two indexes, neither of them the counter, so often in turn that X and Y serve them better:
+    /// a load of an index is 3 cycles or more, and the counter in memory takes 6 to 8 more on each pass.
+    /// </summary>
+    private bool TwoIndexesSaveMore(BlockStmt body, VariableSymbol counter)
+    {
+        if (!_optimize) return false;
+        var s = body.Code;
+        int saved = 0;
+        for (int k = 0; k < s.Count;)
+        {
+            var run = new IndexRun(this);
+            int end = k;
+            while (end < s.Count && run.Add(s[end])) end++;
+            if (run.Indexes.Contains(PlaceOf(counter))) return false;
+            saved += 3 * Math.Max(0, run.Turns - 2);
+            k = Math.Max(end, k + 1);
+        }
+        return saved > 8;
+    }
+
     /// <summary><c>t[e] = q[v]</c> of 16-bit elements with e and v in X and Y: each byte straight from one to the other. False when it does not apply.</summary>
     private bool CopyBetweenIndexes(IndexExpr to, Expr value)
     {

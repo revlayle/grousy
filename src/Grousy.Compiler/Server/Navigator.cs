@@ -36,14 +36,15 @@ internal sealed partial class Navigator(Module module, IReadOnlyList<Module> mod
         // '@ name': a region, overlay, bank or chr of the build's map.
         if (i > 0 && _tokens[i - 1].Kind == TokenKind.At && placements?.FirstOrDefault(pl => pl.Name == name.Text) is { } placement)
             return OfPlacement(placement);
-        // import name: the module.
-        if (i > 0 && _tokens[i - 1].Kind == TokenKind.Import)
+        // import name, and import song1 @ level1: the module.
+        if (i > 0 && (_tokens[i - 1].Kind == TokenKind.Import || _tokens[i - 1].Kind == TokenKind.At && Importing(i) is not null))
             return module.Imports.TryGetValue(name.Text, out var imported) ? OfModule(imported) : null;
         // An assembly label, '.name' with a space or nothing before the dot.
         if (i > 0 && _tokens[i - 1].Kind == TokenKind.Dot && !Attached(i - 1))
             return Label(name.Text, _tokens[i - 1].Start);
         var chain = Chain(i);
-        return chain is null ? null : Resolve(chain, name.Start);
+        // After 'excludes', a handler of the file or of a module: no local of the function hides it.
+        return chain is null ? null : Resolve(chain, InExcludes(i) ? 0 : name.Start);
     }
 
     /// <summary>The name at the place, or null when there is none.</summary>

@@ -35,8 +35,12 @@ internal sealed partial class Navigator
         var t = _tokens[before];
         if (t.Kind == TokenKind.Dot) return AfterDot(before);
         // After '@': the build's region, overlay, bank and chr names (spec 13).
+        // On an import, also the modules whose overlay it may go in (spec 8.5).
         if (t.Kind == TokenKind.At)
-            return [.. (placements ?? []).Select(p => new CompletionEntry(p.Name, ValueKind, $"{p.Kind}, {p.Range}", null)).OrderBy(e => e.Label, StringComparer.Ordinal)];
+            return [.. (placements ?? []).Select(p => new CompletionEntry(p.Name, ValueKind, $"{p.Kind}, {p.Range}", null))
+                .Concat(Importing(before) is { } importing ? OverlayModules(importing) : []).OrderBy(e => e.Label, StringComparer.Ordinal)];
+        // After 'excludes' and each comma after it: handlers, and the modules that have one.
+        if ((t.Kind == TokenKind.Comma || Word.Is(t, Word.Excludes)) && InExcludes(before + 1)) return Handlers(before);
         // A new name is declared here: nothing in scope is what is wanted.
         if (t.Kind is TokenKind.Fn or TokenKind.Var or TokenKind.Const or TokenKind.Data or TokenKind.Struct or TokenKind.For
             or TokenKind.Import or TokenKind.Module) return [];
@@ -53,12 +57,53 @@ internal sealed partial class Navigator
         var found = Find(chain, _tokens[dot - 1].Start);
         if (found is null) return null;
         if (found is Module m)
-            return m.Scope.Where(s => s.Value is not ErrorSymbol && !m.Syntax.PrivateNames.Contains(s.Key))
+            return m.Scope.Where(s => s.Value is not ErrorSymbol && !m.Syntax.PrivateNames.Contains(s.Key) && (!InExcludes(dot) || IsHandler(s.Value)))
                 .Select(s => Entry(s.Key, s.Value)).OrderBy(e => e.Label, StringComparer.Ordinal).ToList();
         var type = TypeOf(found);
         if (type is { IsPointer: true, Element.IsStruct: true }) type = type.Element;
         if (type is not { IsStruct: true }) return [];
         return [.. type.Struct!.Fields.Select(f => Entry(f.Name, FieldKind, Describe(new Field(type.Struct, f))))];
+    }
+
+    /// <summary>The module that the <c>import</c> line around the token at <paramref name="at"/> names, or null elsewhere.</summary>
+    private string? Importing(int at)
+    {
+        int first = at;
+        while (first > 0 && _tokens[first - 1].Pos.Line == _tokens[at].Pos.Line) first--;
+        return _tokens[first].Kind == TokenKind.Import && first + 1 < _tokens.Count ? _tokens[first + 1].Text : null;
+    }
+
+    /// <summary>The modules that this file places in an overlay area directly, for <c>import song1 @ level1</c>.</summary>
+    private IEnumerable<CompletionEntry> OverlayModules(string importing) =>
+        module.Imports.Values.Where(m => m.Name != importing && m.ImportedBy is { Area: not null, Bank: null } && m.Host is null)
+            .Select(m => new CompletionEntry(m.Name, ModuleKind, $"the overlay {m.Name} in {m.OverlayArea}", null));
+
+    private static bool IsHandler(Symbol s) => s is FunctionSymbol { IsInterrupt: true };
+
+    /// <summary>The token at <paramref name="at"/> is in the list after <c>excludes</c>: after the word, only names, dots and commas.</summary>
+    private bool InExcludes(int at)
+    {
+        for (int i = at - 1; i > 0; i--)
+        {
+            if (Word.Is(_tokens[i], Word.Excludes))
+            {
+                // A word only in the header of an interrupt fn: after its parameters, its 'saves' or a return type.
+                while (i > 0 && _tokens[i].Kind is not (TokenKind.Fn or TokenKind.LBrace or TokenKind.RBrace)) i--;
+                return i > 0 && _tokens[i].Kind == TokenKind.Fn && _tokens[i - 1].Kind == TokenKind.Interrupt;
+            }
+            if (_tokens[i].Kind is not (TokenKind.Identifier or TokenKind.Dot or TokenKind.Comma)) return false;
+        }
+        return false;
+    }
+
+    /// <summary>What <c>excludes</c> may name: the file's other handlers, and the modules that have one.</summary>
+    private List<CompletionEntry> Handlers(int before)
+    {
+        int fn = _tokens.FindLastIndex(before, t => t.Kind == TokenKind.Fn);
+        string own = _tokens[fn + 1].Text;
+        return [.. module.Scope.Where(s => IsHandler(s.Value) && s.Key != own).Select(s => Entry(s.Key, s.Value))
+            .Concat(module.Imports.Where(m => m.Value.Scope.Any(s => IsHandler(s.Value) && !m.Value.Syntax.PrivateNames.Contains(s.Key))).Select(m => Entry(m.Key, ModuleKind, OfModule(m.Value))))
+            .OrderBy(e => e.Label, StringComparer.Ordinal)];
     }
 
     /// <summary>

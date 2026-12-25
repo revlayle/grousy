@@ -291,12 +291,14 @@ internal sealed partial class CodeGen
     /// allows it: a one-byte counter with a step as <see cref="StepsInRegister"/>, no calls, asm blocks or loops in the body, its address
     /// not taken, no value returned in that register, and no register already held, so that the other
     /// index register stays free. Y if every pointer access in the body is <c>p[counter]</c> (and
-    /// there is one), X otherwise: other pointer accesses compute Y themselves.
+    /// there is one), X otherwise: other pointer accesses compute Y themselves. Not when two other
+    /// indexes in X and Y save more (<see cref="TwoIndexesSaveMore"/>).
     /// </summary>
     private void ChooseCounterRegister(ForStmt f, VariableSymbol c)
     {
         if (c.Type.Size != 1 || !StepsInRegister(f) || c.AddressTaken
             || f.Body.Descendants().Any(n => n is ForStmt or WhileStmt) || !KeepsIndexRegistersFree(f.Body)) return;
+        if (_reserved.Count == 0 && TwoIndexesSaveMore(f.Body, c)) return;
         Register reg;
         if (_reserved.Count == 0)
         {

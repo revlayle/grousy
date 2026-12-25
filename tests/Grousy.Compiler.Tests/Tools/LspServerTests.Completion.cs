@@ -229,6 +229,58 @@ public sealed partial class LspServerTests
         Assert.Empty(Complete(uri, source, "    rts", 4));
     }
 
+    /// <summary>After <c>excludes</c> (spec 6.3): the other handlers of the file, the modules that have one, and after such a module's name its handlers.</summary>
+    [Fact]
+    public void Completion_and_hover_know_the_handlers_after_excludes()
+    {
+        Write("irq.grousy", "/// A page of text.\ninterrupt fn page() { n += 1 }\ninterrupt fn other() { }\nprivate interrupt fn own() { }\nvar n: u8\nfn go() { }\n");
+        Write("plain.grousy", "fn go() { }\n");
+        const string source = """
+            import irq
+            import plain
+            /// While a stage runs.
+            interrupt fn game() { }
+            interrupt fn title() saves A excludes game, irq.page { var game: u8 = 1; irq.n = game }
+            var count: u8
+            fn main() { count = 1; plain.go() }
+            """;
+        string uri = Open("main.grousy", source);
+        Assert.Equal(["game", "irq"], Labels(Complete(uri, source, "excludes game", "excludes ".Length)));
+        Assert.Equal(["game", "irq"], Labels(Complete(uri, source, "excludes game", "excludes ga".Length)));
+        Assert.Equal(["game", "irq"], Labels(Complete(uri, source, ", irq.page", 2)));
+        Assert.Equal(["other", "page"], Labels(Complete(uri, source, "irq.page", "irq.".Length)));
+        Assert.Contains("n", Labels(Complete(uri, source, "irq.n", "irq.".Length)));        // not in the list
+        // The handler, not the local of the same name.
+        Assert.Contains("While a stage runs.", Hover(uri, source, "game, irq"));
+        Assert.Contains("A page of text.", Hover(uri, source, "page {"));
+        Assert.Contains("interrupt fn title() saves A excludes game, irq.page", Hover(uri, source, "title"));
+    }
+
+    /// <summary>After <c>@</c> on an import (spec 8.5): the build's areas, and the modules placed in one, whose overlay the module may go in.</summary>
+    [Fact]
+    public void Completion_and_hover_know_the_overlays_after_an_import()
+    {
+        WriteProject("""{ "builds": { "game": { "target": "c64", "main": "main.grousy", "memory": { "program": [ "$0801..=$4FFF" ], "overlays": { "levels": "$5000..=$5FFF" } } } } }""");
+        foreach (string name in new[] { "level1", "level2", "song1", "plain" }) Write(name + ".grousy", $"//! The module {name}.\nfn go() {{ }}\n");
+        const string source = """
+            import level1 @ levels
+            import level2 @ levels
+            import song1 @ level1
+            import plain
+            var x: u8 @ $C000
+            fn main() { level1.go(); level2.go(); song1.go(); plain.go(); x = 1 }
+            """;
+        string uri = Open("main.grousy", source);
+        Assert.Empty(Diagnostics(uri));
+        Assert.Equal(["level1", "level2", "levels"], Labels(Complete(uri, source, "@ level1", 2)));
+        Assert.Equal(["level2", "levels"], Labels(Complete(uri, source, "@ levels", 2)));
+        Assert.Equal("the overlay level1 in levels", (string)Item(Complete(uri, source, "@ level1", 2), "level1")["detail"]!);
+        Assert.Equal(["levels"], Labels(Complete(uri, source, "@ $C000", 2)));
+        Assert.Contains("The module level1.", Hover(uri, source, "level1\nimport plain"));
+        Assert.Contains("overlay, $5000", Hover(uri, source, "levels\nimport level2"));
+        Assert.EndsWith("level1.grousy", (string)Definition(uri, source, "level1\nimport plain")!["uri"]!);
+    }
+
     private JsonArray Complete(string uri, string source, string at, int offset)
     {
         var (line, column) = Place(source, at, offset);

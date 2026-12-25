@@ -77,6 +77,34 @@ public class TwoIndexesTests
         Assert.DoesNotContain("ldx v", Listing.Instructions(r, "go"));
     }
 
+    /// <summary>In a loop, a counter that is no index stays in memory where the two indexes save more; with fewer turns it has its register.</summary>
+    [Fact]
+    public void A_loop_leaves_its_counter_in_memory_for_two_indexes()
+    {
+        const string more = "lx[e] = vx[v]; ly[e] = vy[v]; o[e].x = vx[v]; o[e].y = vy[v]; e += 1; v += 1";
+        var code = Listing.Instructions(Go($"for _ in 0..3 {{ {more} }}"), "go");
+        Assert.Equal((1, 1), (code.Count(i => i is "ldx e" or "ldy e"), code.Count(i => i is "ldx v" or "ldy v")));
+        code = Listing.Instructions(Go($"for i in 0..3 {{ {more}; m = i }}"), "go");
+        Assert.Contains("inc go.i", code);
+        Assert.DoesNotContain("inc go.i", Listing.Instructions(Go("for i in 0..3 { lx[e] = vx[v]; m = i }"), "go"));
+        // The counter is one of the indexes.
+        Assert.DoesNotContain("inc go.i", Listing.Instructions(Go("for i in 0..3 { lx[i] = vx[v]; ly[i] = vy[v]; o[i].x = vx[v]; o[i].y = vy[v] }"), "go"));
+        var r = Run.Program($$"""
+            struct Thing { x: u8, y: u8 }
+            var lx: [u8; 8]
+            var ly: [u8; 8]
+            var vx: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8]
+            var vy: [u8; 8] = [11, 12, 13, 14, 15, 16, 17, 18]
+            var o: [Thing; 8]
+            var e: u8 = 4
+            var v: u8 = 1
+            var m: u8
+            fn main() { for i in 0..3 { {{more}}; m += i } }
+            """);
+        Assert.Equal((2, 3, 4, 12, 13, 14), (r.U8("lx", 4), r.U8("lx", 5), r.U8("lx", 6), r.U8("ly", 4), r.U8("ly", 5), r.U8("ly", 6)));
+        Assert.Equal((0, 0, 7, 4, 3), (r.U8("lx", 3), r.U8("lx", 7), r.U8("e"), r.U8("v"), r.U8("m")));
+    }
+
     /// <summary>
     /// Random statements over two or three indexes, with ifs, steps, stores to an index and calls: the harness runs each program
     /// a second time without the optimizer, which does not choose registers, and compares every variable.
@@ -109,7 +137,7 @@ public class TwoIndexesTests
         // The comparison with plain code leaves out programs that take an address.
         Run.Program(Declarations.Replace("var p: ptr u8 @ zp = addr(vy)\n", "").Replace("var p: ptr u8 @ zp = addr(vy)\r\n", "") + $$"""
             fn go() {
-                {{body}}
+                {{(seed % 3 == 0 ? $"for z in 0..3 {{\n    {body}\n    m += z\n    }}" : body)}}
             }
             fn main() {
                 for i in 0..8 {
