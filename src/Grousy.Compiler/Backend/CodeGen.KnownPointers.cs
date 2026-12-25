@@ -52,12 +52,14 @@ internal sealed partial class CodeGen
     /// <summary>
     /// True if the parameter <paramref name="p"/> of the inline function <paramref name="f"/> may be the variable <paramref name="arg"/> itself: one of the
     /// same type, not volatile, that nothing in the body changes (<see cref="MayChange"/>). A pointer that the body reads through is one that
-    /// can be in zero page, where it then goes as if the source read through it by name (spec 8.2): not a field.
+    /// can be in zero page, where it then goes as if the source read through it by name (spec 8.2): not a field. A variable of a bank or an
+    /// overlay is copied outside it, since the body may show another bank there.
     /// </summary>
     private bool StandsFor(FunctionSymbol f, VariableSymbol p, Expr arg) =>
         p.PassedIn is null && arg is NameExpr { ConstValue: null, Symbol: { IsVolatile: false } v } && arg.Type.SameAs(p.Type)
         && (p.Type.IsInteger || p.Type.IsPointer || p.Type.Kind == TypeKind.Bool)
         && (!p.Dereferenced || DirectPointer(arg) is not null && v.FixedAddress is null)
+        && (v.Storage.OverlayArea is null && !v.Storage.InOverlayArea || v.Storage.Module == _ctx.FrameOwner.Module)
         && !MayChange(f, v);
 
     /// <summary>

@@ -241,9 +241,9 @@ public class NeverReturnsTests
         Assert.DoesNotContain(r.Instructions, i => i.Text is "jsr main" or "jmp main" or "jmp halt");
         Assert.DoesNotContain("rts", Listing.Instructions(r));
         Assert.Equal(CompileResult.NeverHalts, r.HaltAddress);
-        var run = Run.Of(r, until: x => x.Cpu.Cycles > 60_000);
+        var run = Run.Of(r, until: x => x.Cpu.Cycles > 200_000);   // the NES waits for two frames first
         Assert.True(run.Cpu.SP >= 0xFD, "nothing was called for good");
-        Assert.Equal(body.Contains("stop()") ? body.StartsWith("if") ? 0 : 3 : 200, run.U8("n") is var n && body.Contains("== 7") && n < 200 ? 200 : n);
+        Assert.Equal(body.StartsWith("if") ? 0 : body.StartsWith("n = 3") ? 3 : 200, run.U8("n"));
     }
 
     /// <summary>The end of main can be reached, or it may use its return address: it is called, and the halt loop follows.</summary>

@@ -393,55 +393,6 @@ internal sealed partial class CodeGen
     }
 
     /// <summary>
-    /// <c>(a &lt;&lt; 1) | (b &gt;&gt; 1) | (c &lt;&lt; 2)</c> and other sums (<c>|</c>, <c>&amp;</c>, <c>^</c>, <c>+</c>) with three or more parts that each need A
-    /// (spec 11, V2 fixes 4): each part is joined to the result as soon as it is worked out, so there is one temporary. The parts that need A run
-    /// in the order written. False for any other expression, and where a part that is an operand would be read out of its order (spec 5).
-    /// </summary>
-    private bool JoinParts(BinaryExpr b, bool one)
-    {
-        if (b.Op is not (TokenKind.Plus or TokenKind.Pipe or TokenKind.Amp or TokenKind.Caret) || b.Type.Size != 1) return false;
-        var parts = new List<Expr>();
-        Split(b);
-        var operands = parts.Where(p => Simple1(p) is not null || IndexedOperand(p) is not null).ToList();
-        var needA = parts.Except(operands).ToList();
-        if (needA.Count < 3 || operands.Any(HasEffect) && parts.Count(HasEffect) > 1) return false;
-
-        var m = ArithMnemonic(b.Op);
-        GenA(needA[0]);
-        for (int i = 0; i < operands.Count; i++)
-        {
-            Carry(i == 0 ? needA[0] : null);
-            if (Simple1(operands[i]) is { } simple) Op(m, simple);
-            else IndexedOperand(operands[i])!(m, 0);
-        }
-        var temp = AcquireTemp(1);
-        foreach (var p in needA.Skip(1))
-        {
-            Op(Sta, Var(temp));
-            GenA(p);
-            Carry(p);
-            Op(m, Var(temp));
-        }
-        Release(temp);
-        return true;
-
-        void Split(Expr e)
-        {
-            if (e is BinaryExpr x && x.Op == b.Op && x.Type.Size == 1 && x.ConstValue is null && MovedBits(x) is null) { Split(x.Left); Split(x.Right); }
-            else parts.Add(e);
-        }
-
-        // For an add: the carry it starts with, after the code for last. The 1 goes in with the first.
-        void Carry(Expr? last)
-        {
-            if (one) Emit(Sec);
-            else if (last is null) CarryFor(b.Op);
-            else CarryFor(b.Op, last);
-            one = false;
-        }
-    }
-
-    /// <summary>
     /// <c>a + b + 1</c> as <c>a + b</c> and <c>a - b - 1</c> as <c>a - b</c> (8-bit, the constants anywhere in the sum), whose add or subtract then
     /// takes the 1 in the carry (spec 11, V2 fixes 3). Null for any other expression.
     /// </summary>
