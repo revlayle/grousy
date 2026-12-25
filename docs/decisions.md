@@ -2335,3 +2335,12 @@ Spec 3.4, 4.1, 5, 6.2, 6.3, 6.6, 10.1 (`nes`, `apple2`), 11 (new and wider rows)
   - *`.hi` of a pointer.* Reason: `p.name` is a field of what `p` points to (3.4); `(p as u16).hi` costs nothing in place, and the message gives it.
   - *A bit added through the carry* (`a + b + bit`), 4 bytes in one program whose better form does not need it.
   - *Two values that change places through a register* goes with the registers milestone.
+
+## 2026-12-24: Question 257, what the Apple II's reset does is a variant
+
+Spec 12.2 (startup files, Apple II) and 12.4; roadmap "The Apple II's reset as a variant". The developer's: a default, and an override that the platform offers in the project file.
+
+- **Reset closes the files and quits, and a build changes that with `"variants": [ "reset_restarts" ]`.** Replaces "`apple2.exit` is linked when the program names it or `apple2.mli`, or imports `io`" ("V2 fixes 4 closed"). Reason: the choice is seen in the project file, and a name in code that is not compiled no longer changes what reset does. The trade-off: a program that never quits is about 25 bytes larger until its build has the line.
+- **Quitting is the default.** Reason: a forgotten line then costs bytes; with the other default it could leave a file open. A file built with no project gets the default too.
+- **`startupUses` in `platform.json` is removed** before a release has it. Reason: only the Apple II used it, and no other platform has a use for it that we know of.
+- **A variant, not a new field.** Reason: a group of variants is already a named choice with a default, which any platform can offer and which sets module parameters. Rejected: `options` on a build, a second way to say the same thing.
