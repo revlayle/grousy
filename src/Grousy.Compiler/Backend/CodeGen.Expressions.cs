@@ -281,7 +281,8 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// The largest value of an unsigned one-byte expression, from constants and the enclosing
-    /// <c>for</c> counters' bounds (as for <see cref="FoldIndexOffset"/>); 255 when nothing is known.
+    /// <c>for</c> counters' bounds (as for <see cref="FoldIndexOffset"/>); 255 when nothing is known,
+    /// and for a sum that may be decimal, which can be larger than the binary one.
     /// </summary>
     private long MaxOf(Expr e)
     {
@@ -292,7 +293,7 @@ internal sealed partial class CodeGen
             NameExpr { Symbol: VariableSymbol v } when _counterMax.TryGetValue(v, out long m) => m,
             BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } b => Math.Min(255, MaxOf(b.Left) << (int)k),
             BinaryExpr { Op: TokenKind.Shr, Right.ConstValue: long k } b => MaxOf(b.Left) >> (int)k,
-            BinaryExpr { Op: TokenKind.Plus } b => Math.Min(255, MaxOf(b.Left) + MaxOf(b.Right)),
+            BinaryExpr { Op: TokenKind.Plus } b when !_ctx.Function.MayBeDecimal => Math.Min(255, MaxOf(b.Left) + MaxOf(b.Right)),
             BinaryExpr { Op: TokenKind.Amp } b => Math.Min(MaxOf(b.Left), MaxOf(b.Right)),
             _ => 255,
         };
@@ -302,11 +303,12 @@ internal sealed partial class CodeGen
     /// True if <see cref="GenA"/> of e ends with the carry clear: an <c>asl</c> that shifts out a 0
     /// bit (x &lt;&lt; k with x &lt;&lt; k below 256), or an <c>adc</c> whose sum cannot pass 255. For a sum with its 1 in
     /// the carry (<see cref="WithoutOne"/>) that is the add of the other two values, and a subtract says nothing.
+    /// A sum that may be decimal says nothing either: it passes 99 where the binary one stays below 256.
     /// </summary>
     private bool CarryClearAfter(Expr e) => e.ConstValue is null && e.Type is { Size: 1, IsSigned: false } && e switch
     {
         BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } b => k >= 1 && MaxOf(b.Left) << (int)k <= 255,
-        BinaryExpr { Op: TokenKind.Plus } b => WithoutOne(b) is { } sum
+        BinaryExpr { Op: TokenKind.Plus } b when !_ctx.Function.MayBeDecimal => WithoutOne(b) is { } sum
             ? sum.Op == TokenKind.Plus && MaxOf(sum.Left) + MaxOf(sum.Right) + 1 <= 255
             : MaxOf(b.Left) + MaxOf(b.Right) <= 255,
         _ => false,

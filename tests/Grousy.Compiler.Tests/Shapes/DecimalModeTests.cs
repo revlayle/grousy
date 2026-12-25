@@ -59,6 +59,33 @@ public class DecimalModeTests
     [InlineData("on(); for _ in 0..$30 step 5 { b += 1 }; off()", 6, 0, 10, 0)]
     public void Values(string body, int b, int c, int binaryB, int binaryC) => Check("", body, [b, c], [binaryB, binaryC]);
 
+    /// <summary>
+    /// A decimal sum passes 99 where the binary one stays below 256, so the add after it, or after a shift of it, needs its <c>clc</c>
+    /// (review V2 fixes 4b, second follow-up, finding 1). The expected values are constants: plain code comes from the same code generator.
+    /// </summary>
+    [Theory]
+    [InlineData("a = $79; c = 1; on(); b = (a & $7F) + $30 + c; off()", 0x10, 1, 0xAA, 1)]
+    [InlineData("a = $07; c = 1; on(); b = (((a & $07) + $03) << 4) + c; off()", 0x01, 1, 0xA1, 1)]
+    // With the 1 of a sum in the carry, below a mask, and in the low byte of a u16 sum.
+    [InlineData("a = $79; n = $20; w = $0100; on(); v = w + ((a & $7F) + (n & $3F) + 1) as u16; off(); b = v.lo; c = v.hi", 0x00, 0x01, 0x9A, 0x01)]
+    [InlineData("a = $07; c = 1; on(); b = ((((a & $07) + $03) & $1F) << 4) + c; off()", 0x01, 1, 0xA1, 1)]
+    [InlineData("a = $79; w = $0100; on(); v = w + ((a & $7F) + $30) as u16; off(); b = v.lo; c = v.hi", 0x09, 0x01, 0xA9, 0x01)]
+    // A counter with a decimal step goes to $80, not $7D.
+    [InlineData("on(); for i in 0..$82 step 5 { b = (i << 1) + c }; off()", 0x00, 0, 0xFA, 0)]
+    public void Carry_of_a_sum(string body, int b, int c, int binaryB, int binaryC) => Check("var w: u16\nvar v: u16\n", body, [b, c], [binaryB, binaryC]);
+
+    /// <summary>With no <c>sed</c> of its own a program keeps the sum with no second <c>clc</c>.</summary>
+    [Trait("Shape", "nmos6502")]
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("asm { sed }", 2)]
+    public void Only_the_programs_own_sed_costs_the_clc(string own, int decimalClcs)
+    {
+        var r = Run.Compile("import bcd\nvar a: u8\nvar b: u8\nvar c: u8\nvar s: [u8; 3]\nfn go() {\n    b = (a & $7F) + $30 + c\n}\n"
+            + $"fn main() {{\n    {own}\n    go()\n    asm {{ cld }}\n    bcd.inc(addr(s), 3)\n}}\n");
+        Assert.Equal(HasDecimalMode ? decimalClcs : 1, Listing.Code(r, "go").Split("clc").Length - 1);
+    }
+
     /// <summary>The arithmetic of <c>asm</c> itself.</summary>
     [Theory]
     [InlineData("a = $19", "sed; lda a; clc; adc #1; sta b; cld", "c = a + 1", 0x20, 0x1A, 0x1A, 0x1A)]
