@@ -358,7 +358,7 @@ public class OptimizerTests
         Assert.Equal(op == 0 ? 10 : op == 1 ? 20 : 30, r.U8("out"));
         var code = Listing.Code(r, separator: " / ");
         Assert.DoesNotContain("jmp main.endif", code);
-        Assert.Contains("lda #$0A / sta out / jmp main.mend0 /", code);   // straight to the match's end
+        Assert.Contains("lda #$0A / sta out / bne main.mend0 /", code);   // straight to the match's end
     }
 
     [Fact]
@@ -787,12 +787,13 @@ public class LoopRegisterTests
     [Theory]
     [InlineData("for i in 0..4 { g()\n a[i] = 1 }")]          // a call
     [InlineData("for i in 0..4 { asm {\n nop\n }\n a[i] = 1 }")] // an asm block
-    [InlineData("for i in 0..8 step 2 { a[i] = 1 }")]         // a step other than 1
+    [InlineData("for i in 0..n step 2 { a[i] = 1 }")]         // a step other than 1 to an end that is not constant
     [InlineData("for i in 0..4 { var p: ptr u8 = addr(i)\n a[i] = p[0] }")] // address taken
     public void A_counter_stays_in_memory_when_the_body_needs_it(string loop)
     {
         var r = Run.Program($$"""
             var a: [u8; 8]
+            var n: u8 = 8
             fn g() { }
             fn main() {
                 {{loop}}

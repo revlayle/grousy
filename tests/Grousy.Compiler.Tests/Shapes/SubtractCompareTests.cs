@@ -87,7 +87,7 @@ public class SubtractCompareTests
             }
             """);
         Assert.Matches(@"^lda a\|sec\|sbc b\|bcc at_least\.endif\d+\|sta d\|inc n\|rts$", Listing.Code(r, "at_least"));
-        Assert.Matches(@"^lda a\|sec\|sbc b\|bcs less_else\.else\d+\|lda #\$00\|sta n\|jmp less_else\.endif\d+\|less_else\.else\d+:\|sta d\|less_else\.endif\d+:\|rts$",
+        Assert.Matches(@"^lda a\|sec\|sbc b\|bcs less_else\.else\d+\|lda #\$00\|sta n\|beq less_else\.endif\d+\|less_else\.else\d+:\|sta d\|less_else\.endif\d+:\|rts$",
             Listing.CodeWithLabels(r, "less_else"));
         // Not the same subtract, or a volatile value read twice as written: the compare stays.
         Assert.StartsWith("lda a|cmp b|bcc", Listing.Code(r, "other_operands"));

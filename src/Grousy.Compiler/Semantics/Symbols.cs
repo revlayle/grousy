@@ -313,6 +313,11 @@ internal sealed class FunctionSymbol(string name, SourcePos pos) : Symbol(name, 
     public bool IsInline { get; set; }
     /// <summary>Assembly writes into this function's code (<c>sta f+1</c>): the optimizer trusts none of its instructions.</summary>
     public bool CodePatched { get; set; }
+    /// <summary>
+    /// It may run in decimal mode (spec 6.3), where <c>adc</c> and <c>sbc</c> give other values, and Z not that of the value: some assembly of
+    /// the program may leave decimal mode on. Set by the code generator, for every function alike.
+    /// </summary>
+    public bool MayBeDecimal { get; set; }
     /// <summary>Interrupt handlers this function names in assembly (to install them); they are kept in the program.</summary>
     public HashSet<FunctionSymbol> UsedInterrupts { get; } = [];
     /// <summary>Functions whose address this function takes (<c>addr(f)</c>, <c>#f.lo</c>); they are kept in the program as roots.</summary>

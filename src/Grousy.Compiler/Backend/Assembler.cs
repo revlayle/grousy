@@ -251,10 +251,16 @@ internal static partial class Assembler
     private static (string Text, int Cycles, bool More) ListInstruction(StringBuilder listing, Slot s, Instr i, byte[] encoded, InstructionSet instructions)
     {
         string hex = string.Join(" ", encoded.Take(3).Select(b => b.ToString("X2")));
-        string text = s.LongBranch
+        string text = s.LongBranch && i.Always ? $"jmp {i.Operand}" : s.LongBranch
             ? $"{Instructions.Inverse(i.Mnemonic).ToString().ToLowerInvariant()} *+5 / jmp {i.Operand}"
             : $"{i.Mnemonic.ToString().ToLowerInvariant()} {FormatOperand(i.Operand, s.Mode)}".TrimEnd();
         instructions.TryGet(i.Mnemonic, s.Mode, out var info);
+        // A branch that always goes takes 3 cycles, as the jmp does.
+        if (i.Always)
+        {
+            listing.AppendLine($"${s.Address:X4}  {hex,-9} {text,-22}; {(s.LongBranch ? "3" : "3+")}");
+            return (text, 3, !s.LongBranch);
+        }
         string cycles = s.LongBranch ? "2+3" : info.Mode == AddressingMode.Relative ? "2+" : info.PageCrossPenalty ? $"{info.Cycles}+" : $"{info.Cycles}";
         listing.AppendLine($"${s.Address:X4}  {hex,-9} {text,-22}; {cycles}");
         return (text, s.LongBranch ? 2 : info.Cycles, s.LongBranch || info.Mode == AddressingMode.Relative || info.PageCrossPenalty);

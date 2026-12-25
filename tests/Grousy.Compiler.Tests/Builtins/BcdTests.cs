@@ -437,7 +437,7 @@ public class BcdTests
     /// in memory. A change in any of them fails here.
     /// </summary>
     [Theory]
-    [InlineData("c64", "add 88-88, sub 94-94, add_byte 76-76, sub_byte 88-88, inc 79-79, dec 85-85, double_add 106-106")]
+    [InlineData("c64", "add 88-88, sub 94-94, add_byte 77-77, sub_byte 88-88, inc 79-79, dec 85-85, double_add 106-106")]
     [InlineData("nes", "add 175-179, sub 185-193, add_byte 60-146, sub_byte 64-149, inc 45-132, dec 47-127, double_add 147-153")]
     public void Cycle_counts(string target, string expected)
     {

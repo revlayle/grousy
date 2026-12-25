@@ -74,7 +74,7 @@ internal static partial class Assembler
                 s.Address = pc;
                 s.Size = s.Item switch
                 {
-                    Instr => s.LeftOut ? 0 : s.LongBranch ? 5 : InstructionSet.OperandSize(s.Mode) + 1,
+                    Instr => s.LeftOut ? 0 : s.LongBranch ? ((Instr)s.Item).Always ? 3 : 5 : InstructionSet.OperandSize(s.Mode) + 1,
                     DataBytes d => d.Bytes.Length,
                     InlineBytes b => b.Operands.Count * b.Size,
                     LabelTable t => t.Labels.Count,
@@ -351,7 +351,9 @@ internal static partial class Assembler
                     throw Generated(i.CalledFrom, at, $"jmp ({i.Operand}) at ${OperandValue(i.Operand):X4} reads its high byte from ${OperandValue(i.Operand) & 0xFF00:X4} on the 6502, since the address ends in $FF.",
                         "Move the label, or use a 'var' for the vector", "E0957");
             }
-            if (s.LongBranch)
+            if (s.LongBranch && i.Always)
+                Encoder.Encode(cpu, Mnemonic.Jmp, AddressingMode.Absolute, OperandValue(i.Operand), s.Address, bytes);
+            else if (s.LongBranch)
             {
                 // bne far  ->  beq +3 / jmp far
                 Encoder.Encode(cpu, Instructions.Inverse(i.Mnemonic), AddressingMode.Relative, s.Address + 5, s.Address, bytes);

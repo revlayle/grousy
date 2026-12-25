@@ -74,9 +74,29 @@ internal sealed partial class CodeGen
         // A routine at a fixed address is never placed: its label already has its address.
         foreach (var f in program.Functions)
             _functionLabels[f] = new Label(f.Name) { Address = f.FixedAddress ?? -1, Function = f };
+        bool decimalMode = instructions.DecimalMode && program.Functions.Any(MayLeaveDecimalOn);
+        foreach (var f in program.Functions) f.MayBeDecimal = decimalMode;
+    }
+
+    /// <summary>
+    /// True if <paramref name="f"/>'s assembly may leave decimal mode on: any with a <c>sed</c>, but a library's only where no <c>cld</c>
+    /// comes after it, since the library's routines turn it off again (spec 10.1).
+    /// </summary>
+    private static bool MayLeaveDecimalOn(FunctionSymbol f)
+    {
+        var modes = f.Declaration?.Body.Descendants().OfType<AsmInstruction>().Select(i => i.Mnemonic).Where(m => m is Mnemonic.Sed or Mnemonic.Cld).ToList() ?? [];
+        return f.Module?.IsLibrary == true ? modes.LastOrDefault() == Mnemonic.Sed : modes.Contains(Mnemonic.Sed);
     }
 
     public Label LabelOf(FunctionSymbol f) => _functionLabels[f];
+
+    /// <summary>
+    /// True if main never returns (spec 11, V2 fixes 4): its end is never reached, as in the warning for an unreachable statement (spec 13), no
+    /// <c>return</c> leaves it, and no assembly in it could, or uses the return address of a call. Known once the functions are generated.
+    /// </summary>
+    public bool MainNeverReturns => _program.Main is { Declaration.Body: var body } main
+        && Checker.NeverFinishes(body, constantConditions: false) is not null && !body.Descendants().Any(n => n is ReturnStmt)
+        && !UsesItsReturnAddress(main) && !FunctionItems[main].Any(i => i is Instr { AsmPos: not null } a && Instructions.Of(a.Mnemonic).Flow is Flow.Return or Flow.ReturnFromInterrupt);
 
     /// <summary>The code of each compiled function, after optimization (for the register use of a binary's entries).</summary>
     public Dictionary<FunctionSymbol, List<AsmItem>> FunctionItems { get; } = [];
@@ -118,7 +138,7 @@ internal sealed partial class CodeGen
         // An inline function has no frame of its own: what it used is in its callers' frames.
         foreach (var f in _program.Functions.Where(f => f.IsInline)) f.FrameVariables.Clear();
         DropUnnamedFrameVariables(all);
-        foreach (var ((_, original), copy) in _instances) copy.Weight = original.Weight;
+        foreach (var ((_, original), copy) in _instances) (copy.Weight, copy.Dereferenced) = (original.Weight, original.Dereferenced);
         return all;
     }
 
@@ -232,6 +252,8 @@ internal sealed partial class CodeGen
         if (_out.Count == 0 || _out[^1] is not Instr i || Instructions.Of(i.Mnemonic).Flow != Flow.Next) return false;
         // An instruction that writes A sets N and Z from it (lda, adc, txa, pla, asl a, ...).
         var writes = Instructions.Effects(i.Mnemonic, i.Mode).Writes;
+        // But for a decimal sum, whose Z is that of the binary one.
+        if (i.Mnemonic is Adc or Sbc && _ctx.Function.MayBeDecimal) return false;
         return writes.HasFlag(CpuState.A) && writes.HasFlag(CpuState.N) && writes.HasFlag(CpuState.Z);
     }
 
@@ -266,13 +288,13 @@ internal sealed partial class CodeGen
         Place(_functionLabels[f]);
 
         // An asm fn: register parameters stay where they arrive. An rts is added unless the
-        // block ends with rts, rti or jmp, or with bytes after one.
+        // block ends with rts, rti or jmp, or with bytes after one, or the function never returns (spec 6.6).
         if (f.Declaration!.IsAsm)
         {
             var block = (AsmStmt)f.Declaration.Body.Statements[0];
             GenAsm(block);
             var end = block.Lines.LastOrDefault() is AsmBytes ? block.Lines.FindLast(l => l is AsmInstruction) : block.Lines.LastOrDefault();
-            if (end is not AsmInstruction last || Instructions.FallsThrough(last.Mnemonic)) Emit(Rts);
+            if (!f.NeverReturns && (end is not AsmInstruction last || Instructions.FallsThrough(last.Mnemonic))) Emit(Rts);
             return;
         }
 
@@ -293,7 +315,7 @@ internal sealed partial class CodeGen
         _ctx.AParameter = inA is null ? null : (inA, _out.Count);
         int bodyStart = _out.Count;
         int keeps = StartKeeping(f);
-        GenBlock(f.Declaration!.Body);
+        using (ArgumentsReplaced(f.Declaration!.Body, [])) GenBlock(f.Declaration.Body);
         EndKeeping(keeps);
         CheckHeld(bodyStart, _out.Count, kept is null ? null : f.Parameters.First(p => p.Register == kept), f.Declaration!.Body);
         _ctx.AParameter = null;
@@ -519,7 +541,7 @@ internal sealed partial class CodeGen
     {
         int start = _out.Count;
         _ctx.InterruptExit = NewLabel("exit");
-        GenBlock(f.Declaration!.Body);
+        using (ArgumentsReplaced(f.Declaration!.Body, [])) GenBlock(f.Declaration.Body);
         if (_out[^1] is Instr { Mnemonic: Mnemonic.Jmp, Operand: LabelOperand { Label: var l } } && l == _ctx.InterruptExit)
             _out.RemoveAt(_out.Count - 1);
         var body = _out.GetRange(start, _out.Count - start);

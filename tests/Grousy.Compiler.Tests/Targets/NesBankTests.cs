@@ -66,6 +66,29 @@ public class NesBankTests : TempFolderTest
         }
         """;
 
+    /// <summary>An argument that is in a bank is read before the body of an inline fn shows another bank (spec 6.2, V2 fixes 4).</summary>
+    [Fact]
+    public void An_inline_fn_that_selects_a_bank_has_the_value_of_the_call()
+    {
+        var r = RunMain("""
+            import uxrom
+            import level1 @ levels[0]
+            import level2 @ levels[1]
+            var a: u8
+            var b: u8
+            inline fn show(n: u8) {
+                uxrom.select(1)
+                a = n
+            }
+            fn main() {
+                uxrom.select(0)
+                show(level1.INFO.n)
+                b = level2.INFO.n
+            }
+            """, "struct Info { n: u8, m: u8 }\ndata INFO = Info { n = 77, m = 1 }\n", "struct Info { n: u8, m: u8 }\ndata INFO = Info { n = 5, m = 1 }\n");
+        Assert.Equal((77, 5), (r.U8("a"), r.U8("b")));
+    }
+
     /// <summary>
     /// FCEUX's labels (decision 2026-12-16, question 238 (h)): a file per 16 KB bank of PRG ROM, named with the bank in hex, and one
     /// for the addresses below $8000; each label at its address as the CPU sees it while its bank is mapped.

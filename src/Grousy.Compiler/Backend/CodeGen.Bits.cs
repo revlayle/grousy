@@ -122,8 +122,15 @@ internal sealed partial class CodeGen
         else
         {
             term.IntoA();
-            // a - t is a + ~t + 1, so t needs no temporary.
-            if (b.Op == TokenKind.Minus) { Op(Eor, Byte(0xFF)); Emit(Sec); a(Adc, 1); }
+            // a - t is a + ~t + 1, so t needs no temporary; not in decimal mode.
+            if (b.Op == TokenKind.Minus && _ctx.Function.MayBeDecimal)
+            {
+                var t = AcquireTemp(1);
+                Op(Sta, Var(t));
+                a(Lda, 1); Emit(Sec); Op(Sbc, Var(t));
+                Release(t);
+            }
+            else if (b.Op == TokenKind.Minus) { Op(Eor, Byte(0xFF)); Emit(Sec); a(Adc, 1); }
             else { CarryFor(b.Op); a(m, 1); }
         }
         Op(Sta, d.Hi);

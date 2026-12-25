@@ -171,7 +171,7 @@ fn main() {
 
 ```console
 $ grousy run --target c64 count.grousy --dump total --screen
-Main returned: 3085 cycles (3069 in main)
+Main returned: 3083 cycles (3067 in main)
 A=$04 X=$00 Y=$03 SP=$FF PC=$0817
 total $0002 u16 = 5050 ($13BA)
 Screen ($0400, 40 x 25):
@@ -321,11 +321,11 @@ ran and the cycles it took in the run. The same table without the run counts is 
 
 ```console
 $ grousy run --target c64 count.grousy --profile
-Main returned: 3085 cycles (3069 in main)
+Main returned: 3083 cycles (3067 in main)
 A=$04 X=$00 Y=$03 SP=$FF PC=$0817
 Functions (cycles include the functions they call):
-  main                            1 calls       3069 cycles
-  text.dec16                      1 calls        661 cycles
+  main                            1 calls       3067 cycles
+  text.dec16                      1 calls        659 cycles
   text.put                        1 calls        278 cycles
 ; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
 ; file          line bytes  cycles     runs run cycles  addresses                source
@@ -333,10 +333,10 @@ Functions (cycles include the functions they call):
   count.grousy    11    10     17+      100       1376  $081C-$0825              total += i as u16
   count.grousy    13    23      31        1         31  $082B-$0841              text.put(c64.SCREEN, addr(title), len(title))
   count.grousy    14    16      22        1         22  $0842-$0851              text.dec16(c64.SCREEN + 15, total)
-  text.grousy     13     1       6        1          6  $08B5                    fn put(dst: ptr u8, src: ptr u8, n: u8) {
+  text.grousy     13     1       6        1          6  $08B3                    fn put(dst: ptr u8, src: ptr u8, n: u8) {
 ...
                    -    13      19        1         16  $080D-$0819              (startup)
-; total 3085 cycles
+; total 3083 cycles
 ```
 
 ## 3. Rules you would not guess

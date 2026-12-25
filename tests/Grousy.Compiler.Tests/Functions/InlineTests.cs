@@ -179,9 +179,9 @@ public class InlineTests
                 return h(t) + t
             }
             fn g(b: u8) -> u8 { return b }
-            fn main() { out = f(three) + g(4) }
+            fn main() { out = f(three - 1) + g(4) }
             """);
-        Assert.Equal(3 + 1 + 3 + 4, r.U8("out"));
+        Assert.Equal(2 + 1 + 2 + 4, r.U8("out"));
         var s = r.Result.Symbols;
         Assert.NotEqual(s["main.f.t"], s["h.k"]);
         Assert.NotEqual(s["main.f.a"], s["h.k"]);

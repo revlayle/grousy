@@ -191,6 +191,19 @@ internal sealed partial class CodeGen
                 else IndexedOperand(neg.Operand)!(Sbc, 0);
                 return;
 
+            // ~v + 1 is not 0 - v in decimal mode.
+            case UnaryExpr { Op: TokenKind.Minus } neg when _ctx.Function.MayBeDecimal:
+            {
+                var temp = AcquireTemp(1);
+                GenA(neg.Operand);
+                Op(Sta, Var(temp));
+                Op(Lda, Byte(0));
+                Emit(Sec);
+                Op(Sbc, Var(temp));
+                Release(temp);
+                return;
+            }
+
             case UnaryExpr u:
                 GenA(u.Operand);
                 switch (u.Op)
@@ -281,7 +294,8 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// The largest value of an unsigned one-byte expression, from constants and the enclosing
-    /// <c>for</c> counters' bounds (as for <see cref="FoldIndexOffset"/>); 255 when nothing is known.
+    /// <c>for</c> counters' bounds (as for <see cref="FoldIndexOffset"/>); 255 when nothing is known,
+    /// and for a sum that may be decimal, which can be larger than the binary one.
     /// </summary>
     private long MaxOf(Expr e)
     {
@@ -292,7 +306,7 @@ internal sealed partial class CodeGen
             NameExpr { Symbol: VariableSymbol v } when _counterMax.TryGetValue(v, out long m) => m,
             BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } b => Math.Min(255, MaxOf(b.Left) << (int)k),
             BinaryExpr { Op: TokenKind.Shr, Right.ConstValue: long k } b => MaxOf(b.Left) >> (int)k,
-            BinaryExpr { Op: TokenKind.Plus } b => Math.Min(255, MaxOf(b.Left) + MaxOf(b.Right)),
+            BinaryExpr { Op: TokenKind.Plus } b when !_ctx.Function.MayBeDecimal => Math.Min(255, MaxOf(b.Left) + MaxOf(b.Right)),
             BinaryExpr { Op: TokenKind.Amp } b => Math.Min(MaxOf(b.Left), MaxOf(b.Right)),
             _ => 255,
         };
@@ -302,11 +316,12 @@ internal sealed partial class CodeGen
     /// True if <see cref="GenA"/> of e ends with the carry clear: an <c>asl</c> that shifts out a 0
     /// bit (x &lt;&lt; k with x &lt;&lt; k below 256), or an <c>adc</c> whose sum cannot pass 255. For a sum with its 1 in
     /// the carry (<see cref="WithoutOne"/>) that is the add of the other two values, and a subtract says nothing.
+    /// A sum that may be decimal says nothing either: it passes 99 where the binary one stays below 256.
     /// </summary>
     private bool CarryClearAfter(Expr e) => e.ConstValue is null && e.Type is { Size: 1, IsSigned: false } && e switch
     {
         BinaryExpr { Op: TokenKind.Shl, Right.ConstValue: long k } b => k >= 1 && MaxOf(b.Left) << (int)k <= 255,
-        BinaryExpr { Op: TokenKind.Plus } b => WithoutOne(b) is { } sum
+        BinaryExpr { Op: TokenKind.Plus } b when !_ctx.Function.MayBeDecimal => WithoutOne(b) is { } sum
             ? sum.Op == TokenKind.Plus && MaxOf(sum.Left) + MaxOf(sum.Right) + 1 <= 255
             : MaxOf(b.Left) + MaxOf(b.Right) <= 255,
         _ => false,
@@ -320,6 +335,7 @@ internal sealed partial class CodeGen
             GenBinaryA(sum, one: true);
             return;
         }
+        if (JoinParts(b, one)) return;
         if (InSourceOrder(b.Left, b.Right, l => b.Left = l, () => GenBinaryA(b, one))) return;
         if (b.Op is TokenKind.Shl or TokenKind.Shr)
         {
@@ -347,8 +363,8 @@ internal sealed partial class CodeGen
             return;
         }
         // x - v with v in A (a using A parameter), or v needing code and x in place: eor #$FF / sec / adc x,
-        // which is x + ~v + 1 with the carry of sbc, so v is not stored (V1 fixes 2).
-        if (b.Op == TokenKind.Minus && (AHolds(b.Right) || (right is null && IndexedOperand(b.Right) is null))
+        // which is x + ~v + 1 with the carry of sbc, so v is not stored (V1 fixes 2). In decimal mode that is another value.
+        if (b.Op == TokenKind.Minus && !_ctx.Function.MayBeDecimal && (AHolds(b.Right) || (right is null && IndexedOperand(b.Right) is null))
             && (Simple1(b.Left) is { } l ? m2 => Op(m2, l) : IndexedOperand(b.Left) is { } el ? (Action<Mnemonic>)(m2 => el(m2, 0)) : null) is { } useLeft)
         {
             GenA(b.Right);
@@ -393,11 +409,12 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// <c>a + b + 1</c> as <c>a + b</c> and <c>a - b - 1</c> as <c>a - b</c> (8-bit, the constants anywhere in the sum), whose add or subtract then
-    /// takes the 1 in the carry (spec 11, V2 fixes 3). Null for any other expression.
+    /// takes the 1 in the carry (spec 11, V2 fixes 3). Null for any other expression, and for a sum that may be decimal: its constants
+    /// are not added as binary ones, nor its parts grouped in another way.
     /// </summary>
-    private static BinaryExpr? WithoutOne(BinaryExpr b)
+    private BinaryExpr? WithoutOne(BinaryExpr b)
     {
-        if (b.Op is not (TokenKind.Plus or TokenKind.Minus) || b.Type.Size != 1) return null;
+        if (b.Op is not (TokenKind.Plus or TokenKind.Minus) || b.Type.Size != 1 || _ctx.Function.MayBeDecimal) return null;
         var (rest, k, constants, negated) = WithoutConstants(b);
         return constants > 0 && !negated && rest is BinaryExpr r && (r.Op, k & 0xFF) is (TokenKind.Plus, 1) or (TokenKind.Minus, 0xFF) ? r : null;
     }

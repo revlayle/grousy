@@ -152,7 +152,7 @@ fn main() {
 ```console
 $ grousy --target c64 game.grousy
 Wrote game.prg
-Code and data: $0801-$0915 (277 bytes)
+Code and data: $0801-$090E (270 bytes)
 Variables after the program: 0 bytes
 Zero page:
 $02  2  ship.x
@@ -180,8 +180,8 @@ $06  1  ship.move.joy
 
 ```console
 $ grousy run --target c64 game.grousy --cycles 20000 --dump pointer0 --dump '$D000:2' --dump '$D015:1'
-Stopped after 20000 cycles; main had not returned: 20001 cycles (19973 in main)
-A=$18 X=$3F Y=$C3 SP=$FB PC=$08A7
+Stopped after 20000 cycles; main had not returned: 20001 cycles (19979 in main)
+A=$18 X=$3F Y=$C3 SP=$FD PC=$08A4
 pointer0 $07F8 u8 = 13 ($0D)
 $D000 (2 bytes):
   $D000  A0 8C
@@ -263,7 +263,7 @@ Memory (zp: zero page bytes, other: the rest; the measured function's variables 
 $ grousy bench --target c64 check.grousy alt/check.grousy --fn ship.move --dump after_right --dump after_up_left --dump ship.x
 variant           program  ship.move bytes   calls     cycles  per call    zp  other
 check.grousy          170          83     301      20634        68     4      0
-alt/check.grousy      176          89     301      19604        65     4      0
+alt/check.grousy      174          87     301      19604        65     4      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   check.grousy: after_right $0006 u16, after_up_left $0008 u8, ship.move.joy $000B u8
   alt/check.grousy: after_right $0006 u16, after_up_left $0008 u8, ship.move.joy $000B u8

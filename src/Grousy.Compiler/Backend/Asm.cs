@@ -99,6 +99,10 @@ internal sealed record Instr(Mnemonic Mnemonic, AddressingMode Mode = Addressing
     /// right after it (spec 11). Not part of the identity.
     /// </summary>
     public bool GoesOnInto { get; init; }
+    /// <summary>
+    /// A branch whose flag is known, in place of a <c>jmp</c> (spec 11): it always goes, and out of reach it is that <c>jmp</c>. Not part of the identity.
+    /// </summary>
+    public bool Always { get; init; }
     public bool Equals(Instr? other) => other is not null && Mnemonic == other.Mnemonic && Mode == other.Mode && Equals(Operand, other.Operand) && AsmPos == other.AsmPos;
     public override int GetHashCode() => HashCode.Combine(Mnemonic, Mode, Operand, AsmPos);
 }

@@ -348,10 +348,10 @@ public class Apple2LibraryTests
         // (Spec 9, "Bytes lines"; question 244 (a).)
         var r = GrousyCompiler.Compile("import apple2\nfn main() { apple2.exit() }\n", new() { Platform = Targets.Apple2 });
         Assert.DoesNotContain("apple2.mli", Listing.Sections(r));
-        Assert.Equal("jsr $BF00|inc $03F4|jsr $BF00|rts", Listing.Code(r, "apple2.exit"));
+        Assert.Equal("jsr $BF00|inc $03F4|jsr $BF00", Listing.Code(r, "apple2.exit"));
         int at = r.Symbols["apple2.exit"] - r.LoadAddress, close = r.Symbols["apple2.CLOSE_ALL"], quit = r.Symbols["apple2.QUIT_STANDARD"];
-        Assert.Equal([0x20, 0x00, 0xBF, 0xCC, (byte)close, (byte)(close >> 8), 0xEE, 0xF4, 0x03, 0x20, 0x00, 0xBF, 0x65, (byte)quit, (byte)(quit >> 8), 0x60],
-            r.Image[at..(at + 16)]);
+        Assert.Equal([0x20, 0x00, 0xBF, 0xCC, (byte)close, (byte)(close >> 8), 0xEE, 0xF4, 0x03, 0x20, 0x00, 0xBF, 0x65, (byte)quit, (byte)(quit >> 8)],
+            r.Image[at..(at + 15)]);
     }
 
     /// <summary>Every module that is not platform-specific (spec 10.1), used once; on the C64 and the Apple II the variables must agree, apart from text.</summary>

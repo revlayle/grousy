@@ -219,6 +219,15 @@ More shapes that you get from the plain form, so there is no need for `asm` or f
   `lda p / eor #$80 / sta p / bmi + / inc p+1`.
 - `var now: u8 = clock`, `while clock == now { }` with a `volatile` `clock`: `now` stays in A.
 - `return flag` with the result in the carry: `lda flag / cmp #1 / rts`.
+- `for i in 0..32 step 4`: the counter is in a register, with four `inx` and `cpx #32`. Up to a step of 4; a larger one is an
+  add. Bounds that are not constant cost more: the counter stays in memory unless you write `using X`.
+- `list[i].f` then `list[i].g` with a `linear` array, `a[i << 2]` twice: the place is worked out once for as long as neither
+  `i` nor its register changes, also past a branch. A call, or a write through a pointer when `i` is a global, ends it. The same
+  for a sum, `b = y + 8` then `c = y + 8`, while A has it.
+- `(a << 1) | (b >> 1) | (c << 2)`: one temporary for any number of parts.
+- `if a >= 4 { a += 4 }`: `adc #3`, since the carry is known. `if a == b { } else if a > b { } else { }`: one compare.
+- `x += 2` is two `inc`s, and an add where `x` is loaded next.
+- A `main` that ends in `while true` with no `break` and no `return` follows the startup code: no `jsr`, and no loop after it.
 - `if c || (DEBUG && d) { }` with `const DEBUG: bool = false`: the same as `if c { }`.
 - A call as the last statement, and `return f(x)`, is `jmp f`, and nothing at all when `f` is placed right after.
 
@@ -471,8 +480,8 @@ fn main() {
 ```console
 $ grousy bench --target c64 flag.grousy break.grousy --fn run --dump steps
 variant       program   run bytes   calls     cycles  per call    zp  other
-flag.grousy        82          44       1       1431      1431     3     64
-break.grousy       68          30       1       1405      1405     2     64
+flag.grousy        81          43       1       1431      1431     3     64
+break.grousy       67          29       1       1405      1405     2     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flag.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8, run.running $0004 bool
   break.grousy: steps $0002 u8, codes $0900 [u8; 64], run.pc $0003 u8
@@ -489,7 +498,11 @@ branch. Every call site gets a copy, so a large function called from many places
 bigger. In a copy, a constant argument is that constant (and `addr(x)` that address) when the body never assigns
 the parameter: it takes no memory, sums with it are worked out at compile time, and an `if` or `match` arm that
 it rules out is left out. So one `inline fn` with a `bool` or a size as a parameter costs no more than a function
-written for each value.
+written for each value. An argument that is a variable of the parameter's type is that variable, with no store,
+while nothing in the body can change it: it is copied when the body assigns it, when it is a global that a function called
+in the body assigns, when its address is taken and the body writes through a pointer or calls a function, and when it is
+`volatile`. Any other expression (`v + 1`) is copied once. `(p + 32)[i]` with `p` given `addr(x)` is `x+32,y`, and
+`(addr(x) + 32)[i]` is the same outside an `inline fn`.
 
 ```grousy
 // call.grousy
@@ -700,10 +713,10 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain.grousy table.grousy --fn run --dump acc
 variant       program   run bytes   calls     cycles  per call    zp  other
-chain.grousy      284         238       1       3818      3818     1     64
+chain.grousy      237         191       1       3586      3586     1     64
 table.grousy      245         199       1       3110      3110     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  chain.grousy: acc $0002 u8, ops $0A00 [u8; 64]
+  chain.grousy: acc $0002 u8, ops $0900 [u8; 64]
   table.grousy: acc $0002 u8, ops $0900 [u8; 64]
 Results:
   chain.grousy: acc = 208
@@ -767,7 +780,7 @@ fn main() {
 ```console
 $ grousy bench --target c64 chain8.grousy table8.grousy --fn run --dump acc
 variant        program   run bytes   calls     cycles  per call    zp  other
-chain8.grousy      152         106       1       2495      2495     1     64
+chain8.grousy      142          96       1       2431      2431     1     64
 table8.grousy      150         104       1       2951      2951     1     64
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   chain8.grousy: acc $0002 u8, ops $0900 [u8; 64]
@@ -1035,8 +1048,8 @@ Results:
   one_x.grousy: screen:20 = 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62 00 00 00
 ```
 
-The helper writes through a global pointer, with one function for each offset: a pointer or an offset
-passed as a plain parameter would be stored on every call. smashy smashy's `draw_lines` (`apple2.md`,
+One helper with the pointer and the offset as parameters, `inline fn put(p: ptr u8, k: u8, b: u8 using X)` called as
+`put(d, 1, a ^ 5)`, gives the same code: neither is stored (section 6). smashy smashy's `draw_lines` (`apple2.md`,
 section 6) is the three-byte kind: 2,565 cycles without the helpers and 2,326 with them.
 
 ## 13. Small choices that add up

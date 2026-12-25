@@ -25,12 +25,22 @@ internal static partial class Optimizer
         /// <summary>The compare that the carry comes from, and the one that N and Z come from: a register with a value, neither changed since.</summary>
         public (Reg Register, Operand Value)? CarryFrom, FlagsFrom;
 
+        /// <summary>The values that N and Z are those of (V2 fixes 4): registers, as <see cref="Held"/>, and memory.</summary>
+        public HashSet<Operand> FlagsOf = [];
+        /// <summary>Z, where a value or the way a branch went shows it.</summary>
+        public bool? Zero;
+        /// <summary>The carry is the bit that a shift just moved out of A, which has not changed since.</summary>
+        public bool CarryOfA;
+
+        /// <summary>Decimal mode may be on: a sum is not the binary one, and Z is not that of the value.</summary>
+        public bool Decimal;
+
         /// <summary>The values that the carry is a bit of, after a shift (V2 fixes 3).</summary>
         public HashSet<CarryBit> CarryBits = [];
 
         public State Copy()
         {
-            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom, CarryBits = [.. CarryBits] };
+            var s = new State { Flags = Flags, Carry = Carry, CarryFrom = CarryFrom, FlagsFrom = FlagsFrom, CarryBits = [.. CarryBits], FlagsOf = [.. FlagsOf], Zero = Zero, CarryOfA = CarryOfA, Decimal = Decimal };
             for (int r = 0; r < 3; r++) s.Regs[r].UnionWith(Regs[r]);
             return s;
         }
@@ -46,6 +56,10 @@ internal static partial class Optimizer
                 changed |= Regs[r].Count != before;
             }
             changed |= CarryBits.RemoveWhere(b => !other.CarryBits.Contains(b)) > 0;
+            changed |= FlagsOf.RemoveWhere(o => !other.FlagsOf.Contains(o)) > 0;
+            if (Zero != other.Zero && Zero is not null) { Zero = null; changed = true; }
+            if (CarryOfA && !other.CarryOfA) { CarryOfA = false; changed = true; }
+            if (!Decimal && other.Decimal) { Decimal = true; changed = true; }
             if (Flags != other.Flags && Flags is not null) { Flags = null; changed = true; }
             if (Carry != other.Carry && Carry is not null) { Carry = null; changed = true; }
             if (CarryFrom != other.CarryFrom && CarryFrom is not null) { CarryFrom = null; changed = true; }
@@ -55,7 +69,8 @@ internal static partial class Optimizer
 
         public void Forget(Func<Operand, bool> which)
         {
-            foreach (var set in Regs) set.RemoveWhere(o => which(o) || o is Plus p && which(p.Base) || o is Masked m && which(m.Base));
+            foreach (var set in Regs) set.RemoveWhere(o => Rests(o, which));
+            FlagsOf.RemoveWhere(o => Rests(o, which));
             CarryBits.RemoveWhere(b => which(b.Value));
             if (CarryFrom is var (_, c) && which(c)) CarryFrom = null;
             if (FlagsFrom is var (_, f) && which(f)) FlagsFrom = null;
@@ -65,16 +80,30 @@ internal static partial class Optimizer
         public void Change(Reg r)
         {
             Regs[(int)r].Clear();
+            // What was worked out from it is no longer what it holds.
+            Forget(o => o is Held h && h.Register == r);
+            if (r == Reg.A) CarryOfA = false;
             CarryBits.RemoveWhere(b => b.Value is Held h && h.Register == r);
             if (CarryFrom?.Register == r) CarryFrom = null;
             if (FlagsFrom?.Register == r) FlagsFrom = null;
         }
 
+        /// <summary>Forgets everything but <see cref="Decimal"/>, which no value depends on.</summary>
         public void Clear()
         {
             foreach (var set in Regs) set.Clear();
             (Flags, Carry, CarryFrom, FlagsFrom) = (null, null, null, null);
             CarryBits.Clear();
+            FlagsOf.Clear();
+            Zero = null;
+            CarryOfA = false;
+        }
+
+        /// <summary>N and Z are now those of <paramref name="values"/>.</summary>
+        public void SetFlagsOf(IEnumerable<Operand> values)
+        {
+            FlagsOf = [.. values.Where(o => o is not Same)];
+            Zero = FlagsOf.OfType<Imm>().FirstOrDefault() is { } known ? (known.Value & 0xFF) == 0 : null;
         }
     }
 
@@ -140,7 +169,7 @@ internal static partial class Optimizer
         if (fixedAt && written.Storage.InOverlayArea)
         {
             // RAM that something else shares, e.g. an overlay's file (spec 8.5): like a write through a pointer.
-            s.Forget(op => op is VarOperand or Element);
+            s.Forget(op => op is VarOperand or Element or ElementAt);
             return;
         }
         bool Shared(VariableSymbol v) => (callee && v.Owner is { } vo && vo != function) || (fixedAt && v.FixedAddress is not null);
@@ -149,6 +178,7 @@ internal static partial class Optimizer
         {
             VarOperand { Variable: var v, Offset: var at } => (v == written && (offset is null || at == offset)) || Shared(v),
             Element { Base.Variable: var v } => v == written || Shared(v),
+            ElementAt { Table.Variable: var v } => v == written || Shared(v),
             _ => false,
         });
     }
@@ -156,6 +186,9 @@ internal static partial class Optimizer
     /// <summary>The state after <paramref name="i"/>, given the state before it.</summary>
     private static void Step(State s, Instr i, FunctionSymbol function, bool selfModifying)
     {
+        // A call may turn decimal mode on where some assembly does, and plp too.
+        if (i.Mnemonic is Sed or Cld) s.Decimal = i.Mnemonic == Sed;
+        else if (function.MayBeDecimal && (i.Mnemonic == Plp || ChangesAnything(i))) s.Decimal = true;
         if (selfModifying && FromAsm(i))
         {
             // Assembly that patches its own code (sta .label+1): a later instruction may not be what it says.
@@ -174,9 +207,16 @@ internal static partial class Optimizer
         {
             s.Change(load);
             ForgetIndex(s, load);
-            if (Value(i) is { } loaded) s.Regs[(int)load].Add(loaded);
+            if (Value(i) is { } loaded)
+            {
+                // An element is known by what its index holds too, which stays true when the index register changes.
+                if (loaded is Element { Base: var table, Index: var x })
+                    s.Regs[(int)load].UnionWith(s.Regs[(int)x].Where(o => o is not (Same or ElementAt)).Append(new Held(x)).Select(at => new ElementAt(table, at)).ToList());
+                if (loaded is not Element { Index: var own } || own != load) s.Regs[(int)load].Add(loaded);
+            }
             CopyCarryBits(i.Operand!, new Held(load));
             (s.Flags, s.FlagsFrom) = (load, null);
+            s.SetFlagsOf(s.Regs[(int)load].Append(new Held(load)));
             return;
         }
         if (Transfer(m) is var (from, to))
@@ -190,19 +230,17 @@ internal static partial class Optimizer
             ForgetIndex(s, to);
             CopyCarryBits(new Held(from), new Held(to));
             (s.Flags, s.FlagsFrom) = (to, null);
+            s.SetFlagsOf(s.Regs[(int)to].Append(new Held(to)).Append(new Held(from)));
             return;
         }
 
         var (_, writes) = Instructions.Effects(m, i.Mode);
         if (writes.HasFlag(CpuState.C)) s.CarryBits = ShiftedOut(s, i);
         // One bit of what A holds, which the carry may be.
-        List<Operand> masked = [];
+        var computed = ComputedInA(s, i);
         bool maskedIsCarry = false;
         if (i is { Mnemonic: And, Mode: Immediate, Operand: Imm { Value: var bit } } && bit is 1 or 0x80)
-        {
-            masked = [.. s.Regs[(int)Reg.A].Where(o => o is VarOperand or Element).Select(o => new Masked(o, bit))];
             maskedIsCarry = CarryIsBitOf(s, Reg.A, bit);
-        }
         var use = MemoryUse.Of(i);
         if (use.Writes)
         {
@@ -213,6 +251,7 @@ internal static partial class Optimizer
                     if (Stored(m) is Reg st && Trackable(i))
                     {
                         s.Regs[(int)st].Add(i.Operand!);
+                        if (s.FlagsOf.Contains(new Held(st))) s.FlagsOf.Add(i.Operand!);
                         CopyCarryBits(new Held(st), i.Operand!);
                     }
                     break;
@@ -224,7 +263,7 @@ internal static partial class Optimizer
                     break;
                 default:
                     // Through a pointer, at a fixed numeric address, or into code: any memory may change.
-                    s.Forget(op => op is VarOperand or Element);
+                    s.Forget(op => op is VarOperand or Element or ElementAt);
                     break;
             }
         }
@@ -238,19 +277,30 @@ internal static partial class Optimizer
             List<Operand> known = delta == 0 ? [] : [.. s.Regs[(int)reg].Select(o => o switch
             {
                 Imm c => new Imm((c.Value + delta) & 0xFF),
-                VarOperand or Element => new Plus(o, delta & 0xFF),
-                Plus p => ((p.N + delta) & 0xFF) is not 0 and var n ? new Plus(p.Base, n) : p.Base,
-                _ => (Operand?)null,
+                Same or ImmVarByte or ImmLabelByte => (Operand?)null,
+                _ => Added(o, delta),
             }).OfType<Operand>()];
             s.Change(reg);
             ForgetIndex(s, reg);
-            s.Regs[(int)reg].UnionWith(known.Where(o => (o is Plus p ? p.Base : o) is not Element { Index: var x } || x != reg));
+            s.Regs[(int)reg].UnionWith(known.Where(o => !Rests(o, b => b is Element { Index: var x } && x == reg || b is Held h && h.Register == reg)));
         }
-        s.Regs[(int)Reg.A].UnionWith(masked);
+        s.Regs[(int)Reg.A].UnionWith(computed);
+        if (writes.HasFlag(CpuState.C)) s.CarryOfA = i is { Mnemonic: Asl or Lsr, Mode: Accumulator };
         if (maskedIsCarry) s.CarryBits.Add(new(new Held(Reg.A), AnyBit));
         // N and Z come from the one register the instruction writes (none: cmp, bit, plp, a shift in memory).
         var compared = Compared(m) is Reg c && Value(i) is { } with ? (c, with) : ((Reg, Operand)?)null;
-        if (writes.HasFlag(CpuState.Z)) (s.Flags, s.FlagsFrom) = (RegOf(writes), compared);
+        if (s.Decimal && m is (Adc or Sbc))
+        {
+            // Z is that of the binary sum, on an NMOS 6502.
+            (s.Flags, s.FlagsFrom) = (null, null);
+            s.SetFlagsOf([]);
+        }
+        else if (writes.HasFlag(CpuState.Z))
+        {
+            (s.Flags, s.FlagsFrom) = (RegOf(writes), compared);
+            s.SetFlagsOf(RegOf(writes) is Reg written ? s.Regs[(int)written].Append(new Held(written))
+                : m is Inc or Dec or Asl or Lsr or Rol or Ror && Value(i) is { } changed ? [changed] : []);
+        }
         if (writes.HasFlag(CpuState.C))
             (s.Carry, s.CarryFrom) = (m == Sec || compared?.Item2 is Imm { Value: 0 } ? true : m == Clc ? false : null, compared);
 
@@ -271,15 +321,24 @@ internal static partial class Optimizer
     /// </summary>
     private static State IsZero(State s)
     {
-        if (s.Flags is null && s.FlagsFrom is null) return s;
         var z = s.Copy();
+        z.Zero = true;
         if (s.Flags is Reg f) z.Regs[(int)f].Add(new Imm(0));
+        foreach (var held in s.FlagsOf.OfType<Held>()) z.Regs[(int)held.Register].Add(new Imm(0));
         if (s.FlagsFrom is var (r, value))
         {
             z.Regs[(int)r].Add(value);
             if (s.CarryFrom == s.FlagsFrom) z.Carry = true;
         }
         return z;
+    }
+
+    /// <summary>The state where Z is clear.</summary>
+    private static State IsNotZero(State s)
+    {
+        var known = s.Copy();
+        known.Zero = false;
+        return known;
     }
 
     /// <summary>The state where the carry is known to be <paramref name="set"/>: where a branch on it went.</summary>
@@ -301,9 +360,10 @@ internal static partial class Optimizer
         var positions = Positions(code);
         var unknown = UnknownEntries(code);
         var before = new State?[code.Count + 1];
-        before[0] = new State();
+        before[0] = new State { Decimal = function.MayBeDecimal };
+        bool decimalInside = function.MayBeDecimal || code.Any(i => i is Instr { Mnemonic: Sed });
         foreach (var l in unknown)
-            if (positions.TryGetValue(l, out int p)) before[p] = new State();
+            if (positions.TryGetValue(l, out int p)) before[p] = new State { Decimal = decimalInside };
 
         var work = new Stack<int>();
         void Join(int k, State s)
@@ -324,8 +384,8 @@ internal static partial class Optimizer
                 // A branch on Z: where it goes with Z set, the register N and Z came from is 0. On C: the carry.
                 var row = Instructions.Of(i.Mnemonic);
                 bool onZero = row is { Flow: Flow.Branch, Condition: CpuState.Z }, onCarry = row is { Flow: Flow.Branch, Condition: CpuState.C };
-                if (ExitsOf(code, k, positions).Inside is int tp) Join(tp, onZero && row.WhenSet ? IsZero(s) : onCarry ? CarryIs(s, row.WhenSet) : s);
-                if (onZero && !row.WhenSet) s = IsZero(s);
+                if (ExitsOf(code, k, positions).Inside is int tp) Join(tp, onZero ? row.WhenSet ? IsZero(s) : IsNotZero(s) : onCarry ? CarryIs(s, row.WhenSet) : s);
+                if (onZero) s = row.WhenSet ? IsNotZero(s) : IsZero(s);
                 if (onCarry) s = CarryIs(s, !row.WhenSet);
             }
             if (FallsThrough(code[k])) Join(k + 1, s);
@@ -440,7 +500,7 @@ internal static partial class Optimizer
                 same = s.Regs[(int)st].Contains(stored);
             if (same)
             {
-                bool right = value is null || s.Flags is Reg f && s.Regs[(int)f].Overlaps(value);
+                bool right = value is null || s.Flags is Reg f && s.Regs[(int)f].Overlaps(value) || s.FlagsOf.Overlaps(value);
                 if (trustFlags ? right : value is null || !NzLiveAfter(code, k, function, positions)) continue;
                 if (right) { kept.Add(i); continue; }
             }
@@ -460,7 +520,7 @@ internal static partial class Optimizer
     {
         if (Compared(i.Mnemonic) is not Reg r || Value(i) is not { } value) return null;
         bool zero = value is Imm { Value: 0 };
-        return (s.CarryFrom == (r, value) || zero && s.Carry == true, s.FlagsFrom == (r, value) || zero && s.Flags == r);
+        return (s.CarryFrom == (r, value) || zero && s.Carry == true, s.FlagsFrom == (r, value) || zero && (s.Flags == r || s.FlagsOf.Contains(new Held(r)) || s.FlagsOf.Overlaps(s.Regs[(int)r])));
     }
 
     /// <summary>One compare whose flags are each already right or not needed. True if one was removed.</summary>

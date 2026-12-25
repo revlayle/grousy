@@ -7,7 +7,8 @@ namespace Grousy.Compiler.Backend;
 /// In the copy of an <c>inline fn</c>, a pointer parameter that stands for an address known at compile time is replaced by that
 /// address (spec 6.2, V2 fixes 2): <c>p[i]</c> is <c>lda x,y</c>, not <c>lda (p),y</c>, <c>p.lo</c> is the variable's own byte, and the
 /// pointer takes no memory. So is an integer or <c>bool</c> parameter that stands for a constant (V2 fixes 3), and what it is then
-/// part of is worked out at compile time.
+/// part of is worked out at compile time, and a parameter that stands for a variable that nothing in the body changes (V2 fixes 4).
+/// A known address is used directly outside an <c>inline fn</c> too: <c>addr(x)[i]</c>, <c>(p + 32)[i]</c>.
 /// </summary>
 internal sealed partial class CodeGen
 {
@@ -15,7 +16,7 @@ internal sealed partial class CodeGen
     /// The parameters of the inline function <paramref name="f"/> that this call lets the copy do without, each with its argument:
     /// one in memory that the body never assigns, nor names in assembly, nor takes the address of, and that is a pointer given
     /// <c>addr()</c> of a variable, a field or an element with a constant index, or a constant address, plus or minus a constant, or
-    /// an integer or <c>bool</c> given a constant, which has the parameter's type.
+    /// an integer or <c>bool</c> given a constant, which has the parameter's type, or any of these given a variable (<see cref="StandsFor"/>).
     /// </summary>
     private Dictionary<VariableSymbol, Expr> KnownArguments(FunctionSymbol f, CallExpr call)
     {
@@ -24,8 +25,10 @@ internal sealed partial class CodeGen
         {
             var p = f.Parameters[i];
             var arg = call.Args[i];
-            if (p.AddressTaken || p.AsmZeroPage || !(p.Type.IsPointer ? Lowering.ConstantAddress(arg) is not null || VariableAt(arg) is not null
-                    : (p.Type.IsInteger || p.Type.Kind == TypeKind.Bool) && p.PassedIn is null && arg.ConstValue is not null)) continue;
+            var at = p.Type.IsPointer && Lowering.ConstantAddress(arg) is null ? VariableAt(arg) : null;
+            var variable = at is null && StandsFor(f, p, arg) ? ((NameExpr)arg).Symbol : null;
+            if (p.AddressTaken || p.AsmZeroPage || !(variable is not null || (p.Type.IsPointer ? Lowering.ConstantAddress(arg) is not null || at is not null
+                    : (p.Type.IsInteger || p.Type.Kind == TypeKind.Bool) && p.PassedIn is null && arg.ConstValue is not null))) continue;
             if (f.Declaration!.Body.Descendants().Any(n => n switch
                 {
                     AssignStmt a => a.Target is NameExpr { Symbol: { } s } && s == p || a.Target is MemberExpr { Target: NameExpr { Symbol: { } m } } && m == p,
@@ -33,9 +36,58 @@ internal sealed partial class CodeGen
                         || asm.Lines.OfType<AsmInstruction>().Any(l => l.Value?.Variable == p),
                     _ => false,
                 })) continue;
+            // Its uses are uses of the variable, for zero page (spec 8.2).
+            if ((variable ?? at?.Variable) is { } used) used.Weight += p.Weight * (long)Math.Pow(8, Math.Min(_loopDepth, 5));
+            if (variable is not null)
+            {
+                variable.Dereferenced |= p.Dereferenced;
+                known[p] = arg;
+                continue;
+            }
             known[p] = !p.Type.IsPointer ? Constant(arg.Pos, arg.ConstValue!.Value, p.Type) : arg.Type == p.Type ? arg : new CastExpr(arg.Pos, arg, new NamedTypeSyntax(arg.Pos, "u16")) { Type = p.Type, ConstValue = arg.ConstValue };
         }
         return known;
+    }
+
+    /// <summary>
+    /// True if the parameter <paramref name="p"/> of the inline function <paramref name="f"/> may be the variable <paramref name="arg"/> itself: one of the
+    /// same type, not volatile, that nothing in the body changes (<see cref="MayChange"/>). A pointer that the body reads through is one that
+    /// can be in zero page, where it then goes as if the source read through it by name (spec 8.2): not a field. A variable of a bank or an
+    /// overlay is copied outside it, since the body may show another bank there.
+    /// </summary>
+    private bool StandsFor(FunctionSymbol f, VariableSymbol p, Expr arg) =>
+        p.PassedIn is null && arg is NameExpr { ConstValue: null, Symbol: { IsVolatile: false } v } && arg.Type.SameAs(p.Type)
+        && (p.Type.IsInteger || p.Type.IsPointer || p.Type.Kind == TypeKind.Bool)
+        && (!p.Dereferenced || DirectPointer(arg) is not null && v.FixedAddress is null)
+        && (v.Storage.OverlayArea is null && !v.Storage.InOverlayArea || v.Storage.Module == _ctx.FrameOwner.Module)
+        && !MayChange(f, v);
+
+    /// <summary>
+    /// True if the body of <paramref name="f"/> may change <paramref name="v"/>: it assigns it, by name or in assembly, or calls a function that does; or v can
+    /// be reached through a pointer (its address is taken, or fixed) and the body writes through one, has assembly or calls a function.
+    /// </summary>
+    private bool MayChange(FunctionSymbol f, VariableSymbol v)
+    {
+        bool reachable = v.AddressTaken || v.Storage.AddressTaken || v.Storage.FixedAddress is not null;
+        return AssignedBy(f).Any(w => Overlap(w, v))
+            || reachable && (f.Callees.Count > 0 || f.Declaration!.Body.Descendants().Any(n => n is AsmStmt or CallExpr { Function: not null }
+                || n is AssignStmt { Target: var to } && to.Descendants().Any(t => t is IndexExpr ix && IsPointerIndex(ix))));
+    }
+
+    private readonly Dictionary<FunctionSymbol, HashSet<VariableSymbol>> _assignedBy = [];
+
+    /// <summary>The variables that a function and those it calls assign, by name or in assembly. What is written through a pointer is not among them.</summary>
+    private HashSet<VariableSymbol> AssignedBy(FunctionSymbol f)
+    {
+        if (_assignedBy.TryGetValue(f, out var known)) return known;
+        var assigned = _assignedBy[f] = [];
+        foreach (var n in f.Declaration?.Body.Descendants() ?? [])
+        {
+            if (n is AssignStmt a && BaseVar(a.Target) is { } target) assigned.Add(target);
+            if (n is AsmStmt { Effects: { } effects }) assigned.UnionWith(effects.VariablesWritten);
+        }
+        foreach (var callee in f.Callees) assigned.UnionWith(AssignedBy(callee));
+        return assigned;
     }
 
     private static NumberExpr Constant(SourcePos pos, long value, GrousyType type)
@@ -74,11 +126,14 @@ internal sealed partial class CodeGen
     /// <summary>The views that stand for the memory at a known pointer, so that the same place is the same symbol.</summary>
     private readonly Dictionary<(VariableSymbol Variable, int Offset, GrousyType Type, int SecondByte), VariableSymbol> _pointedAt = [];
 
-    /// <summary>Replaces the parameters <paramref name="known"/> in <paramref name="body"/>, which is shared by every copy, until the result is disposed.</summary>
+    /// <summary>
+    /// Replaces the parameters <paramref name="known"/> in <paramref name="body"/>, which is shared by every copy, and each element at an address known at
+    /// compile time (<c>addr(x)[i]</c>), until the result is disposed.
+    /// </summary>
     private Replaced ArgumentsReplaced(BlockStmt body, Dictionary<VariableSymbol, Expr> known)
     {
         var undo = new Replaced();
-        if (known.Count > 0) Visit(body);
+        Visit(body);
         return undo;
 
         void Visit(Node node)
@@ -122,14 +177,14 @@ internal sealed partial class CodeGen
                 case MemberExpr m: Put(m.Target, x => m.Target = x); break;
                 case CastExpr c: Put(c.Operand, x => c.Operand = x); break;
                 case IndexExpr ix:
-                    var target = ix.Target;
                     Put(ix.Target, x => ix.Target = x);
                     Put(ix.Index, x => ix.Index = x);
-                    if (ReferenceEquals(target, ix.Target) || !IsPointerIndex(ix)) break;
+                    if (!IsPointerIndex(ix)) break;
                     if (Lowering.ConstantAddress(ix.Target) is { } constant) return _program.Lowering.AtConstantAddress(ix, constant, _ctx.FrameOwner);
                     if (VariableAt(ix.Target) is var (variable, offset)) return InVariable(ix, variable, offset);
                     break;
             }
+            if (known.Count == 0) return e;
             if (e.ConstValue is null && Folded(e) is long value)
             {
                 e.ConstValue = value;

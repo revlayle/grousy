@@ -22,7 +22,10 @@ public class NeverReturnsTests
     [Fact]
     public void A_call_from_main_is_a_jmp_with_no_rts()
     {
-        var r = Run.Program(Quit + "fn main() {\n    code = 1\n    quit(7)\n}\n");
+        // main never returns, so quit has no address to return to: it stops where it is.
+        var result = Run.Compile(Quit.Replace("rts", ".stop:\n    jmp .stop") + "fn main() {\n    code = 1\n    quit(7)\n}\n");
+        int stop = result.Instructions.Single(i => i.Text.StartsWith("jmp quit.stop")).Address;
+        var r = Run.Of(result, until: run => run.Cpu.PC == stop);
         Assert.Equal(7, r.U8("code"));
         Assert.EndsWith("lda #$07" + Listing.LastCall(r, "main", "quit"), Listing.Code(r));
         Assert.DoesNotContain("rts", Listing.Instructions(r));
@@ -126,6 +129,7 @@ public class NeverReturnsTests
         // code is read by whatever runs after the jmp, so its last store stays.
         var r = Run.Program("""
             var code: u8 = 3
+            var other: u8
             asm fn quit(a: u8 using A, x: u8 using X, y: u8 using Y) -> never {
                 clc
                 adc code
@@ -140,7 +144,7 @@ public class NeverReturnsTests
             }
             fn main() {
                 code = 40
-                quit(code + 1, code + 2, 3)
+                if other == 0 { quit(code + 1, code + 2, 3) }
             }
             """);
         Assert.Equal(40 + 41 + 42 + 3, r.U8("code"));
@@ -150,14 +154,15 @@ public class NeverReturnsTests
     [Fact]
     public void A_routine_at_a_fixed_address_with_fixed_inputs()
     {
-        var r = Run.Program("""
+        var result = Run.Compile("""
             var after: u8
             fn leave(v: u8 using A, true using carry) -> never @ $C100
             fn main() {
                 leave(5)
             }
-            """, traps: new Dictionary<int, Action<Run>> { [0xC100] = run => { run.Ram.Bytes[0xC200] = (byte)(run.Cpu.A + (run.Cpu.C ? 1 : 0)); } });
-        Assert.Equal(6, r.Ram.Bytes[0xC200]);
+            """);
+        var r = Run.Of(result, until: run => run.Cpu.PC == 0xC100);
+        Assert.Equal((5, true), (r.Cpu.A, r.Cpu.C));
         Assert.Equal("lda #$05|sec|jmp $C100", Listing.Code(r));
     }
 
@@ -201,11 +206,72 @@ public class NeverReturnsTests
     }
 
     [Fact]
-    public void An_asm_fn_still_gets_its_rts_under_the_rule_of_section_9()
+    public void An_asm_fn_that_never_returns_gets_no_rts()
     {
-        var r = Run.Program("var n: u8\nasm fn quit() -> never {\n    inc n\n}\nfn main() {\n    n = 1\n    quit()\n}\n");
-        Assert.Equal(2, r.U8("n"));
-        Assert.Equal("inc n|rts", Listing.Code(r, "quit"));
+        var r = Run.Compile("var n: u8\nasm fn quit() -> never {\n    inc n\n}\nfn main() {\n    n = 1\n    quit()\n}\n");
+        Assert.Equal("inc n", Listing.Code(r, "quit"));
+    }
+
+    // ---------- A main that never returns (spec 11, V2 fixes 4) ----------
+
+    private const string Game = """
+        var n: u8
+        asm fn stop() -> never {
+            .stop:
+            jmp .stop
+        }
+        inline fn step() {
+            if n == 200 { return }
+            n += 1
+        }
+
+        """;
+
+    /// <summary>main follows the startup code, with no call, no halt loop and no <c>rts</c>.</summary>
+    [Theory]
+    [InlineData("while true { step() }")]
+    [InlineData("while true {\n while true {\n step()\n if n == 7 { break }\n }\n }")]
+    [InlineData("n = 3\n stop()")]
+    [InlineData("if n == 0 { stop() } else {\n while true { step() }\n }")]
+    public void Main_follows_the_startup_code(string body)
+    {
+        var r = Run.Compile(Game + $"fn main() {{\n    {body}\n}}\n");
+        var sections = r.Sections.ToDictionary(s => s.Name);
+        Assert.Equal(sections["startup"].Address + sections["startup"].Size, sections["main"].Address);
+        Assert.DoesNotContain(r.Instructions, i => i.Text is "jsr main" or "jmp main" or "jmp halt");
+        Assert.DoesNotContain("rts", Listing.Instructions(r));
+        Assert.Equal(CompileResult.NeverHalts, r.HaltAddress);
+        var run = Run.Of(r, until: x => x.Cpu.Cycles > 200_000);   // the NES waits for two frames first
+        Assert.True(run.Cpu.SP >= 0xFD, "nothing was called for good");
+        Assert.Equal(body.StartsWith("if") ? 0 : body.StartsWith("n = 3") ? 3 : 200, run.U8("n"));
+    }
+
+    /// <summary>The end of main can be reached, or it may use its return address: it is called, and the halt loop follows.</summary>
+    [Theory]
+    [InlineData("n = 1")]
+    [InlineData("while true {\n n += 1\n if n == 9 { break }\n }")]
+    [InlineData("while true {\n n += 1\n if n == 9 { return }\n }")]
+    [InlineData("while n != 9 { n += 1 }")]
+    [InlineData("while true {\n n += 1\n asm {\n lda n\n cmp #9\n bne .on\n rts\n .on:\n }\n }")]
+    [InlineData("if n == 5 { stop() }")]
+    public void Main_that_may_return_is_called(string body)
+    {
+        var r = Run.Program(Game + $"fn main() {{\n    {body}\n}}\n");
+        Assert.Contains(r.Result.Instructions, i => i.Text == "jsr main");
+        Assert.InRange(r.Result.HaltAddress, 1, 0xFFFF);
+        Assert.Equal(body == "n = 1" ? 1 : body.StartsWith("if") ? 0 : 9, r.U8("n"));
+    }
+
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void Main_that_has_no_room_after_the_startup_code_is_entered_with_a_jmp()
+    {
+        string body = string.Concat(Enumerable.Range(0, 40).Select(i => $"        a[{i}] = n + {i}\n"));
+        var r = Run.Compile($"var n: u8 = 2\nvolatile var a: [u8; 40]\nfn main() {{\n    while true {{\n{body}    }}\n}}\n",
+            build: """{ "memory": { "program": [ "$0801..=$0880", "$4000..=$4FFF" ] } }""");
+        Assert.Equal(0x4000, r.Sections.Single(s => s.Name == "main").Address);
+        Assert.Contains(r.Instructions, i => i.Text == "jmp main" && i.Section == "startup");
+        Assert.Equal(41, Run.Of(r, until: x => x.Cpu.Cycles > 20_000).U8("a", 39));
     }
 
     [Fact]
