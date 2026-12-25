@@ -136,7 +136,7 @@ public static partial class GrousyCompiler
                         foreach (var (g, label) in imageLabels) g.Address = label.Address;
                         foreach (var block in plan.Blocks)
                             foreach (var (v, offset) in block.Variables) v.Address = block.Start.Address + offset;
-                    }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => g.First().ImportedBy!.Pos), layout.KeptFree.Select(k => k.Range).ToList());
+                    }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => (g.First().Host ?? g.First()).ImportedBy!.Pos), layout.KeptFree.Select(k => k.Range).ToList());
                     if (code is not null) CheckFixedAddresses(program, platform, code, plan);
                     if (code is not null) CheckKeptFree(code);
                 }
@@ -349,7 +349,7 @@ public static partial class GrousyCompiler
             }
             foreach (var g in plan.FixedImageGlobals)
             {
-                items.Add(new SectionStart(g.Name, g.Address, Overlay: g.OverlayUnit));
+                items.Add(new SectionStart(g.Name, g.Address, Overlay: g.OverlayUnit, Module: g.Module?.Name));
                 items.AddRange(ImageBytes(g, gen.LabelOf));
             }
             // Overlay modules: their variables are bytes of the file, zeros where there is no initial value.
@@ -357,7 +357,7 @@ public static partial class GrousyCompiler
             {
                 var label = new Label(g.Name);
                 imageLabels[g] = label;
-                items.Add(new SectionStart(g.Name, Overlay: g.Module!.Name));
+                items.Add(new SectionStart(g.Name, Overlay: g.OverlayUnit, Module: g.Module!.Name));
                 if (ImagePadding(g) is { } padding) items.Add(padding);
                 items.Add(new LabelDef(label));
                 items.AddRange(ImageBytes(g, gen.LabelOf));
@@ -505,18 +505,21 @@ public static partial class GrousyCompiler
             return others;
         }
 
-        /// <summary>One file for each module in an overlay area (not a bank) that has code or data, loading at its area's start.</summary>
+        /// <summary>One file for each overlay that has code or data, named after its own module (spec 8.5), loading at its area's start.</summary>
         private List<OverlayFile> OverlayFiles(AssembledCode code)
         {
             var overlayFiles = new List<OverlayFile>();
-            foreach (var module in program.Modules.Where(m => m.OverlayArea is not null && !m.InBank))
+            foreach (var module in program.Modules.Where(m => m.OverlayArea is not null && !m.InBank && m.Host is null))
             {
                 if (!code.Overlays.TryGetValue(module.Name, out var segments)) continue;
                 int first = Math.Min(segments.Min(s => s.Address), layout.Overlays[module.OverlayArea!].First);
                 var overlayImage = new byte[segments.Max(s => s.Address + s.Bytes.Length) - first];
                 foreach (var (address, bytes) in segments) bytes.CopyTo(overlayImage, address - first);
                 overlayFiles.Add(new OverlayFile(module.Name, module.OverlayArea!, first, overlayImage,
-                    PlainFormat.FileOf(first, overlayImage, [(first, overlayImage)], null)));
+                    PlainFormat.FileOf(first, overlayImage, [(first, overlayImage)], null))
+                {
+                    Modules = [module.Name, .. program.Modules.Where(m => m.Host == module && code.Sections.Any(s => s.Module == m.Name && s.Size > 0)).Select(m => m.Name)],
+                });
             }
             return overlayFiles;
         }

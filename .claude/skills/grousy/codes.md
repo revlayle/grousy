@@ -278,8 +278,8 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0261 | compile-time | '{}' is read while its own initial value is computed, so it depends on itself. Give it a value that does not read '{}' |
 | E0262 | check | Only the program's main file has 'fn main()'; '{}' is a module. Rename the function |
 | E0264 | check | Only the program's main file may export functions; '{}' is a module. Move the 'export' line to the main file |
-| E0268 | check | The {} '{}' has the name of {}, so '@ {}' would be ambiguous. Rename the region |
-| E0269 | check | '{}' is an overlay area, which holds one module at a time, loaded from disk; it has no banks. Remove '[...]' |
+| E0268 | check | The {} '{}' has the name of {}, so '@ {}' would be ambiguous. Rename the {} |
+| E0269 | check | '{}' is an overlay area, which holds one overlay at a time, loaded from disk; it has no banks. Remove '[...]' |
 | E0270 | check | '{}' is a region, not an overlay area; '@' on an import names an area of the build's "overlays". Use the name of an overlay area |
 | E0271 | check | The build's map has no overlay area '{}'. Add "overlays": { "{}": "first..=last" } to the build's "memory" |
 | E0272 | check | A binary's jump table is at the start of its first program area, so its 'export' line has no address. Remove the '@' and the address, or add 'fn main()' for a program whose table plug-ins call |
@@ -715,7 +715,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0710 | layout | Branch to {} is out of range ({} bytes; a branch reaches -128 to 127). Use jmp |
 | E0711 | layout | The address {} is {}${}, outside memory. Use a smaller offset |
 | E0712 | layout | '{}' at {} overlaps the {} at {}, which must be at the start of the first program area. Give the export table an address after ${} |
-| E0713 | layout | The overlay '{}' needs {} bytes of code, data and variables, plus {} bytes of fixed data, but its area {} has {}. Make the area larger, or split the module |
+| E0713 | layout | The overlay '{}' needs {} bytes of code, data and variables, plus {} bytes of fixed data, but its area {} has {}: {}. Make the area larger, or leave one of the modules out of it |
 | E0714 | layout | The variables need {} bytes, but the RAM for variables, {} ({} bytes), has room for {}. Make arrays smaller, use 'data' for tables that never change (they stay in ROM), or put small variables in zero page with '@ zp' |
 | E0715 | layout | A program with 'main' starts at ${}, where the {} {} goes, but its first program area begins at ${}. Start the build's first "program" range at ${} |
 | E0716 | layout | '{}.setup' promises to keep {}, but the binary's startup code changes it. Remove {} from its 'keeps' list |
@@ -1001,6 +1001,12 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1003 | check | '{}' is named twice after 'excludes'. Remove one |
 | E1004 | check | '{}' is called by '{}'. Write 'excludes' on '{}' |
 | E1005 | check | '{}' is called by '{}', so it is not a handler by itself. Remove it |
+| E1006 | check | '{}' is a module, which has no banks. Remove '[...]' |
+| E1007 | check | '@ {}' puts '{}' in its own overlay, so no area is named. Write the name of an overlay area, or of a module that is placed in one |
+| E1008 | check | '{}' is a resident module, not an overlay. Place it with 'import {} @ area', or remove '@ {}' |
+| E1009 | check | '{}' is in a bank of '{}', whose modules share it by its number. Write '@ {}[{}]' |
+| E1010 | check | '{}' is in the overlay '{}'. Write '@ {}' |
+| E1011 | check | '{}' is in the overlay '{}', and the table of an interface belongs to the overlay's own module. Write 'implements' on the import of '{}' |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

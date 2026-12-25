@@ -49,6 +49,7 @@ public static partial class GrousyCompiler
                 report.AppendLine($"Export table at ${exportTable:X4}:");
                 foreach (var (name, address) in entries) report.AppendLine($"  ${address:X4}  {name}");
             }
+            UsedByOneUnit(report, code);
             // Information, not a warning (spec 8.1): a call from one root can overwrite another root's call in progress.
             var shared = program.Functions.Where(f => f.HasTwoRoots && !f.IsInline && f.FrameVariables.Sum(v => v.Type.Size) > 0).ToList();
             if (shared.Count > 0)
@@ -67,6 +68,53 @@ public static partial class GrousyCompiler
             report.AppendLine("Zero page:");
             report.Append(plan.ZeroPageMap);
             return report.ToString();
+        }
+
+        /// <summary>
+        /// Each resident module that only one overlay or one bank uses, directly or through other such modules, with its bytes in the
+        /// program (spec 13): the main file could place it there. Information, since it is often meant.
+        /// </summary>
+        private void UsedByOneUnit(StringBuilder report, AssembledCode code)
+        {
+            if (program.Modules.All(m => m.Unit is null)) return;
+            // Who uses each resident module: units, or "" for code or data that is always there.
+            var users = new Dictionary<Module, HashSet<Module>>();
+            var always = new HashSet<Module>();
+            void Uses(Module? user, Symbol used, bool present = false)
+            {
+                if (used.Module is not { Unit: null } module || module == user) return;
+                if (user is null or { IsMain: true } or { Unit: null, Role: not ModuleRole.Ordinary } || present && user.Unit is null) always.Add(module);
+                else (users.TryGetValue(module, out var set) ? set : users[module] = []).Add(user);
+            }
+            foreach (var f in program.Functions)
+                foreach (var used in f.Callees.Concat(f.UsedAddresses).Concat(f.UsedInterrupts).Concat<Symbol>(f.UsedGlobals.Select(g => g.Storage))) Uses(f.Module, used);
+            // Data with an address or a region is in the program with nothing naming it.
+            foreach (var g in program.Globals)
+                foreach (var fill in g.AddressFills) Uses(g.Module, (Symbol?)fill.Function ?? fill.Variable!, present: g.FixedAddress is not null || g.Region is not null);
+
+            // The units that use a module, through resident ones too: a module that one of them reaches goes on to its users.
+            HashSet<string> UnitsOf(Module module)
+            {
+                var units = new HashSet<string>();
+                var seen = new HashSet<Module>();
+                void Visit(Module m)
+                {
+                    if (!seen.Add(m)) return;
+                    if (always.Contains(m)) units.Add("");
+                    foreach (var user in users.GetValueOrDefault(m) ?? [])
+                        if (user.Unit is { } unit) units.Add(unit);
+                        else Visit(user);
+                }
+                Visit(module);
+                return units;
+            }
+            foreach (var module in program.Modules.Where(m => m is { IsMain: false, Unit: null, Role: ModuleRole.Ordinary }))
+            {
+                int bytes = code.Sections.Where(s => s.Overlay is null && s.Module == module.Name).Sum(s => s.Size);
+                if (bytes == 0 || UnitsOf(module) is not { Count: 1 } units || units.Single() is not { Length: > 0 } only) continue;
+                string where = CodePlace.Bank(only) is var (area, bank) ? $"bank {bank} of '{area}'" : $"the overlay '{only}'";
+                report.AppendLine($"Used only by {where}, but resident: {module.Name}, {Plural(bytes, "byte", "bytes")}");
+            }
         }
 
         /// <summary>
@@ -118,7 +166,7 @@ public static partial class GrousyCompiler
                 var inArea = overlayFiles.Where(o => o.Area == area.Key).ToList();
                 report.AppendLine($"Overlay area {area.Key} {area.Value}" + (inArea.Count == 0 ? ": no overlay" : ":"));
                 foreach (var o in inArea)
-                    report.AppendLine($"  {o.Name}{platform.BinaryExtension}: {o.Image.Length} of {area.Value.Size} bytes (${o.LoadAddress:X4}-${o.LoadAddress + o.Image.Length - 1:X4})");
+                    report.AppendLine($"  {o.Name}{platform.BinaryExtension}{(o.Modules.Count > 1 ? $" ({string.Join(", ", o.Modules)})" : "")}: {o.Image.Length} of {area.Value.Size} bytes (${o.LoadAddress:X4}-${o.LoadAddress + o.Image.Length - 1:X4})");
             }
         }
     }
