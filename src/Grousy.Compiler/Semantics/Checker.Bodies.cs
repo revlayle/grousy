@@ -120,7 +120,7 @@ internal sealed partial class Checker
     }
 
     /// <summary>True if working out <paramref name="e"/> reads <c>volatile</c> memory, reads through a pointer or calls a function, which <c>_ = e</c> is for (spec 5).</summary>
-    private static bool HasAnEffect(Expr e) => Unwrap(e) is var x && x.ConstValue is null && x switch
+    internal static bool HasAnEffect(Expr e) => Unwrap(e) is var x && x.ConstValue is null && x switch
     {
         NameExpr n => n.Symbol?.IsVolatile == true,
         CallExpr c => c.Function is not null,

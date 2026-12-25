@@ -5,7 +5,10 @@ public class DiscardTests
 {
     private const string Nothing = "This does nothing: the value reads no volatile memory, reads nothing through a pointer and calls no function. Remove it";
 
-    /// <summary>Each form, its code, and the reads of $C100-$C11F the emulator sees, in order.</summary>
+    /// <summary>
+    /// Each form, its code, and the reads of $C100-$C11F the emulator sees, in order. An operator's parts are read, and what it
+    /// makes of them is not worked out, so none takes memory; the right side of && runs only when the left one is true.
+    /// </summary>
     [Trait("Platform", "c64")]
     [Theory]
     [InlineData("_ = port", "lda port", "C100")]
@@ -23,7 +26,27 @@ public class DiscardTests
     [InlineData("_ = next(3)", null, "C100")]
     [InlineData("for _ in 0..3 { _ = port }", null, "C100 C100 C100")]
     [InlineData("match i { 3 => _ = port\n _ => _ = regs[0] }", null, "C100")]
-    [InlineData("_ = regs[0] + port", null, "C110 C100")]
+    [InlineData("_ = regs[0] + port", "lda regs|lda port", "C110 C100")]
+    [InlineData("_ = next(3) + 1", null, "C100")]
+    [InlineData("_ = i as u16 + next(3)", null, "C100")]
+    [InlineData("_ = next(3) << 2", null, "C100")]
+    [InlineData("_ = ~next(3)", null, "C100")]
+    [InlineData("_ = (next(3) + 1) as u8", null, "C100")]
+    [InlineData("_ = (next(3) + 1).hi", null, "C100")]
+    [InlineData("_ = next(3) == 5", null, "C100")]
+    [InlineData("_ = touch() + touch()", null, "C100 C100")]
+    [InlineData("_ = next(3) + next(4)", null, "C100 C100")]
+    [InlineData("_ = wide + next(3)", null, "C102 C103 C100")]
+    [InlineData("_ = port as u16 + next(3)", null, "C100 C100")]
+    [InlineData("_ = words[0] + 1", "ldy #$00|lda (words),y|iny|lda (words),y", "C108 C109")]
+    [InlineData("_ = p[0] as u16 + 1", "ldy #$00|lda (p),y", "C108")]
+    [InlineData("_ = wide << 8", "lda wide|lda wide+1", "C102 C103")]
+    [InlineData("_ = wide == $1234", "lda wide|lda wide+1", "C102 C103")]
+    [InlineData("_ = (wide + 1) as u8", "lda wide|lda wide+1", "C102 C103")]
+    [InlineData("_ = (wide as i16) as u8", "lda wide", "C102")]
+    [InlineData("_ = addr(port) + next(3)", null, "C100")]
+    [InlineData("_ = port == 1 && touch() == 1", "lda port|cmp #$01|bne read.f0|jsr touch|rts", "C100")]
+    [InlineData("_ = port != 1 && touch() != 1", null, "C100 C100")]
     public void The_value_is_read_and_dropped(string statement, string? code, string reads)
     {
         var r = Run.Program($$"""
@@ -49,6 +72,7 @@ public class DiscardTests
         Assert.Equal(reads, string.Join(' ', r.Log!.Accesses.Where(a => !a.IsWrite).Select(a => a.Address.ToString("X4"))));
         if (code is not null) Assert.Equal(code + "|rts", Listing.Code(r, "read").Replace("jmp touch", "jsr touch|rts"));
         Assert.DoesNotContain(r.Result.Variables.Values, v => v.Function == "read");
+        Assert.DoesNotContain("read._t", r.Result.Listing);        // the temporaries, which are no variables of the program
     }
 
     /// <summary>The read stays where it is among other reads and stores.</summary>
