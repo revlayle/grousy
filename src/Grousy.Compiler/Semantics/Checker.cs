@@ -91,6 +91,8 @@ internal sealed partial class Checker
     /// <summary>Takes the warnings (spec 13), found once the checks found no error; null: none are worked out.</summary>
     private List<CompileError>? _warnings;
     private bool _warnLibrary;
+    /// <summary>Every file of the program, the main file last.</summary>
+    private List<Module> _modules = [];
 
     /// <param name="modules">The main file and its modules, each module before the files that import it.</param>
     /// <param name="errors">
@@ -108,6 +110,7 @@ internal sealed partial class Checker
 
     private CheckedProgram Run(List<Module> modules)
     {
+        _modules = modules;
         _mainModule = modules[^1];
         DeclareNames(modules);
         // Declarations file by file. A constant (or, for len(), a global) that another declaration
@@ -422,6 +425,7 @@ internal sealed partial class Checker
         var used = reachable.SelectMany(f => f.UsedGlobals).Concat(kept).Concat(_tableData).ToHashSet();
         // A kept global keeps the globals whose addresses are in its initial value.
         foreach (var g in used.ToList()) used.UnionWith(GlobalsNamedBy(g.Storage));
+        _layout.KeepFree(reachable.SelectMany(f => f.Changes.Select(c => (c.Range, f, c.Pos))));
         return new CheckedProgram(modules, _globals.Where(used.Contains).ToList(), reachable, main) { Layout = _layout, Lowering = lowering, Exports = exports, ExportedAs = exportedAs, ExportTableAddress = exportTable, Implementations = implementations, TextEncoding = _programDefault ?? _platform.DefaultEncoding,
             Reset = startup.Reset, EachBank = startup.EachBank, VectorDefault = startup.VectorDefault, BuildNamesUsed = _buildNamesUsed };
     }
@@ -433,8 +437,11 @@ internal sealed partial class Checker
     /// </summary>
     private List<VariableSymbol> KeptGlobals(Module mainModule) =>
         mainModule.Scope.Values.OfType<VariableSymbol>()
-            .Concat(_globals.Where(g => g.IsData && (g.FixedAddress is not null || g.Region is not null) && g.Module != mainModule))
+            .Concat(_globals.Where(g => IsPlacedData(g) && g.Module != mainModule))
             .ToList();
+
+    /// <summary><c>data</c> with an address or a region, which is in the program whether or not code names it.</summary>
+    private static bool IsPlacedData(VariableSymbol g) => g.IsData && (g.FixedAddress is not null || g.Region is not null);
 
     private static List<VariableSymbol> GlobalsNamedBy(VariableSymbol g)
     {

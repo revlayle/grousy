@@ -224,8 +224,8 @@ public class InlineTests
 
     [Theory]
     [InlineData("inline var x: u8\nfn main() { }", 1, 1, "'inline' goes before 'fn', e.g. 'inline fn wait_frame() { ... }'; found 'var'. Write 'inline fn' or remove 'inline'")]
-    [InlineData("inline interrupt fn f() { }\nfn main() { }", 1, 1, "'inline' goes before 'fn', e.g. 'inline fn wait_frame() { ... }'; found 'interrupt'. Write 'inline fn' or remove 'inline'")]
-    [InlineData("interrupt inline fn f() { }\nfn main() { }", 1, 1, "'interrupt' goes before 'fn', e.g. 'interrupt fn raster() { ... }'; found 'inline'. Write 'interrupt fn' or remove 'interrupt'")]
+    [InlineData("inline interrupt fn f() { }\nfn main() { }", 1, 1, "An interrupt fn is never copied: code to copy into a handler is a plain 'inline fn', which a handler may call. Remove 'interrupt'")]
+    [InlineData("interrupt inline fn f() { }\nfn main() { }", 1, 1, "An interrupt fn is never copied: code to copy into a handler is a plain 'inline fn', which a handler may call. Remove 'interrupt'")]
     [InlineData("fn main() { inline fn f() { } }", 1, 13, "'inline fn' must be declared outside functions. Move it to the top level of the file")]
     [InlineData("inline fn main() { }", 1, 8, "'main' cannot be inline: nothing calls it. Remove 'inline'")]
     [InlineData("inline fn f() @ $1000\nfn main() { }", 1, 11, "An inline function needs a body; '@ $addr' declares a routine that is already there. Remove 'inline' or the address")]

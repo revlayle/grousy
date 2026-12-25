@@ -27,6 +27,8 @@
   "plain": { "writer": "raw", "extension": ".bin" },
   "labels": "applewin",
   "startup": "startup.grousy",
+  // Reset closes the files and quits in these programs; in any other it starts the machine again.
+  "startupUses": { "QUITS": [ "apple2.exit", "apple2.mli", "io" ] },
   "run": {
     "load": "file",                 // the system file at $2000, which its startup code moves into place
     "startupCallsRom": true,        // SETNORM, INIT, SETVID, SETKBD and HOME

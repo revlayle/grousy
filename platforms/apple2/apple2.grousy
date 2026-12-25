@@ -123,7 +123,7 @@ fn normal() {
 
 // ---------- Soft switches ----------
 //
-// Each switch changes the display when the program touches its address; these write it.
+// Each switch changes the display when the program touches its address; these write it, which costs one sta.
 
 private var sw_graphics: u8 @ $C050
 private var sw_text: u8 @ $C051
@@ -135,21 +135,47 @@ private var sw_lores: u8 @ $C056
 private var sw_hires: u8 @ $C057
 
 /// Show graphics, as the other switches say.
-fn show_graphics() { sw_graphics = 0 }
+inline asm fn show_graphics() keeps A, X, Y {
+    sta sw_graphics
+}
 /// Show text.
-fn show_text() { sw_text = 0 }
+inline asm fn show_text() keeps A, X, Y {
+    sta sw_text
+}
 /// Show graphics on the whole screen.
-fn show_full() { sw_full = 0 }
+inline asm fn show_full() keeps A, X, Y {
+    sta sw_full
+}
 /// Show graphics with 4 rows of text at the bottom.
-fn show_mixed() { sw_mixed = 0 }
+inline asm fn show_mixed() keeps A, X, Y {
+    sta sw_mixed
+}
 /// Show page 1 (text at $0400, hi-res at $2000).
-fn show_page1() { sw_page1 = 0 }
+inline asm fn show_page1() keeps A, X, Y {
+    sta sw_page1
+}
 /// Show page 2 (text at $0800, hi-res at $4000).
-fn show_page2() { sw_page2 = 0 }
+inline asm fn show_page2() keeps A, X, Y {
+    sta sw_page2
+}
 /// Show lo-res graphics.
-fn show_lores() { sw_lores = 0 }
+inline asm fn show_lores() keeps A, X, Y {
+    sta sw_lores
+}
 /// Show hi-res graphics.
-fn show_hires() { sw_hires = 0 }
+inline asm fn show_hires() keeps A, X, Y {
+    sta sw_hires
+}
+
+// ---------- Lo-res graphics ----------
+//
+// 40 x 48 blocks of 16 colors, two in each byte of the text page: the upper block in bits 0-3.
+
+/// Clear the lo-res screen, page 1, to black: all 48 rows of blocks, which are the 24 text rows (CLRSCR).
+fn clear_lores() @ $F832 keeps X
+
+/// Clear the lo-res screen, page 1, to black, but not the 4 rows of text at its bottom (show_mixed): 40 rows of blocks (CLRTOP).
+fn clear_lores_mixed() @ $F836 keeps X
 
 // ---------- Hi-res graphics ----------
 //
@@ -233,6 +259,20 @@ fn key() -> u8 {
     kbdstrb = 0
     return k
 }
+
+/// Forget the waiting key, if there is one: the next one is what key() gives.
+inline asm fn forget_key() keeps A, X, Y {
+    sta kbdstrb
+}
+
+/// The left arrow key, as key() gives it.
+const KEY_LEFT = $88
+/// The right arrow key, as key() gives it.
+const KEY_RIGHT = $95
+/// The up arrow key, as key() gives it; the II+ has none.
+const KEY_UP = $8B
+/// The down arrow key, as key() gives it; the II+ has none.
+const KEY_DOWN = $8A
 
 /// Move the speaker's cone once: a click. Only a read moves it reliably, so this is assembly.
 asm fn click() {

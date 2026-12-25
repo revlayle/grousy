@@ -117,7 +117,7 @@ public class Apple2Tests
 
     [Trait("Shape", "nmos6502")]
     [Fact]
-    public void The_startup_sets_up_40_column_text_and_points_reset_at_a_routine_that_quits()
+    public void The_startup_sets_up_40_column_text()
     {
         var r = RunApple2("fn main() { }");
         var listing = Listing.Text(r, Listing.Startup);
@@ -129,13 +129,33 @@ public class Apple2Tests
         var order = calls.Select(c => listing.IndexOf($"jsr ${c:X4}", StringComparison.Ordinal)).ToList();
         Assert.All(order, i => Assert.True(i > 0));
         Assert.Equal(order.Order(), order);
-        int quit = r.Ram.Bytes[0x3F2] | r.Ram.Bytes[0x3F3] << 8;
-        Assert.Equal(r.Ram.Bytes[0x3F3] ^ 0xA5, r.Ram.Bytes[0x3F4]);
-        // The routine is the library's apple2.exit (the startup file's, spec 12.2): MLI CLOSE (all files), the power-up byte made invalid, MLI QUIT.
-        Assert.Equal(r.Address("apple2.exit"), quit);
         // The startup file calls build.move_areas first, and ends with a jmp to the compiler's part.
         Assert.Contains("jsr build.move_areas", listing);
         Assert.Contains("jmp setup", listing);
+    }
+
+    /// <summary>
+    /// Reset (spec 12.2, V2 fixes 4): in a program that names apple2.exit or apple2.mli or imports io, it closes the files and quits;
+    /// in any other the quit routine is not linked, and the power-up byte is invalid, so that the ROM starts the machine again.
+    /// </summary>
+    [Theory]
+    [InlineData("fn main() { }", false)]
+    [InlineData("import apple2\nfn main() { apple2.home() }", false)]
+    [InlineData("import apple2\nfn main() { if false { apple2.exit() } }", true)]
+    [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { apple2.exit() } }", true)]
+    [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { asm {\n jmp apple2.exit\n } } }", true)]
+    [InlineData("import apple2\nvar at: u16\nfn main() { at = addr(apple2.exit) }", true)]
+    [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { n = apple2.mli(apple2.MLI_CLOSE, 0) } }", true)]
+    [InlineData("import io\nfn main() { }", true)]
+    public void Reset_quits_only_in_a_program_that_quits_or_uses_files(string source, bool quits)
+    {
+        // $00 at $03F3 and $A5 at $03F4: what the machine had is a valid vector.
+        var r = Run.Program(source, setup: ram => { ram.Bytes[0x3F3] = 0; ram.Bytes[0x3F4] = 0xA5; }, platform: Targets.Apple2);
+        bool valid = (r.Ram.Bytes[0x3F3] ^ 0xA5) == r.Ram.Bytes[0x3F4];
+        Assert.Equal(quits, valid);
+        Assert.Equal(quits, r.Result.Symbols.ContainsKey("apple2.exit"));
+        if (quits) Assert.Equal(r.Address("apple2.exit"), r.Ram.Bytes[0x3F2] | r.Ram.Bytes[0x3F3] << 8);
+        else Assert.DoesNotContain("$BF00", r.Result.Listing);
     }
 
     [Fact]
@@ -307,7 +327,7 @@ public class Apple2Tests
                 }
             }
             """));
-        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$2030 in the system file. Start the first program area at $2000, or leave $2000-$2030 out of the program areas");
+        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$2049 in the system file. Start the first program area at $2000, or leave $2000-$2049 out of the program areas");
     }
 
     [Fact]
@@ -331,7 +351,7 @@ public class Apple2Tests
             }
             """));
         // The build's memory map placed the areas, so the error points at it (review M26, suggestion 6).
-        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEE8 first). Start the first program area at $2000, or place the areas further from $2000-$85E8");
+        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEC6 first). Start the first program area at $2000, or place the areas further from $2000-$85C6");
     }
 
     [Fact]

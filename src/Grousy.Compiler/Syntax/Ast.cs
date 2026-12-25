@@ -303,6 +303,8 @@ internal sealed class ExprStmt(SourcePos pos, Expr expr) : Stmt(pos)
 {
     public override IEnumerable<Node> Children => [Expr];
     public Expr Expr { get; set; } = expr;
+    /// <summary>Written <c>_ = e</c> (spec 5): any expression, whose value is dropped. Without it, a call.</summary>
+    public bool Discards { get; init; }
 }
 internal sealed class BlockStmt(SourcePos pos, List<Stmt> statements) : Stmt(pos)
 {
@@ -567,13 +569,30 @@ internal sealed class FnDecl(
     public bool IsInline { get; set; }
     /// <summary>For a routine at a fixed address (<c>fn f() @ $FFD2</c>): the address. Such a function has no body.</summary>
     public Expr? Address { get; init; }
+    /// <summary>The memory after <c>changes</c> on a routine at a fixed address (spec 6.6).</summary>
+    public List<ChangedMemory> Changes { get; init; } = [];
     /// <summary>Registers named after <c>keeps</c>, with their positions.</summary>
     public List<(Register Register, SourcePos Pos)> Keeps { get; init; } = [];
+    /// <summary>The registers after <c>saves</c> on an <c>interrupt fn</c> (spec 6.3), with their positions, none for <c>saves none</c>; null without it.</summary>
+    public List<(Register Register, SourcePos Pos)>? Saves { get; init; }
+    /// <summary>Where <c>saves</c> is written.</summary>
+    public SourcePos SavesPos { get; init; }
     /// <summary>Where <c>never</c> is written in place of a return type (<c>-> never</c>, spec 6.6), or null.</summary>
     public SourcePos? Never { get; init; }
     /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>
     public DocComment? Doc { get; set; }
     public FunctionSymbol? Symbol { get; set; }
+}
+
+/// <summary>One entry after <c>changes</c>: an address, or <c>a..b</c> or <c>a..=b</c>.</summary>
+/// <param name="last">The end of the range; null for one address.</param>
+/// <param name="inclusive">Written <c>..=</c>: <paramref name="last"/> is in the range.</param>
+internal sealed class ChangedMemory(SourcePos pos, Expr first, Expr? last, bool inclusive) : Node(pos)
+{
+    public override IEnumerable<Node> Children => Of(First, Last);
+    public Expr First { get; } = first;
+    public Expr? Last { get; } = last;
+    public bool Inclusive { get; } = inclusive;
 }
 
 internal sealed class ImportDecl(SourcePos pos, string name) : Node(pos)

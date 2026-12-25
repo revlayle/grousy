@@ -176,6 +176,15 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal(("$1E00 on the VIC-20", "nothing pressed", "VIC"), (machine.ScreenHelp, machine.IdleInput, machine.UnmodelledChips));
     }
 
+    /// <summary><c>startupUses</c>: the startup file's parameters that say what the program uses (V2 fixes 4; the Apple II's QUITS, whose programs are in Apple2Tests).</summary>
+    [Fact]
+    public void Startup_uses_name_modules_and_names()
+    {
+        var uses = Read(Valid.Replace("\"labels\": \"vice\"", "\"labels\": \"vice\", \"startupUses\": { \"QUITS\": [ \"disk\", \"vic20.exit\" ] }")).StartupUses;
+        Assert.Equal(["disk", "vic20.exit"], uses["QUITS"].Names.Select(n => n.Name));
+        Assert.Single(uses);
+    }
+
     /// <summary>
     /// The run section's text screen, which <c>--screen</c> reads: at an address or through a pointer, rows that follow
     /// each other or at their own addresses, and each screen code's character ('#' for codes the package does not give).
@@ -405,6 +414,8 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "Q": 0 } } } }|""", "E0841", 0, 0)]
     [InlineData("""|"run": { "routines": { "$FFD2": { "routine": "return", "set": { "C": 2 } } } }|""", "E0868", 0, 0)]
     [InlineData("""|"run": { "routines": { "FFD2": { "routine": "return" } } }|""", "E0830", 0, 0)]
+    [InlineData("""|"startupUses": [ "io" ]|""", "E0846", 0, 0)]
+    [InlineData("""|"startupUses": { "QUITS": "io" }|""", "E0846", 0, 0)]
     [InlineData("""|"plugin": "lib/vic20.dll"|""", "E0879", 0, 0)]
     [InlineData("""|"extends": "vic20"|""", "E0906", 0, 0)]
     [InlineData("""|"extends": "C64"|""", "E0833", 0, 0)]

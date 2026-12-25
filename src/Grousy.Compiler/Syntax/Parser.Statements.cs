@@ -151,9 +151,19 @@ internal sealed partial class Parser
                 return block;
             }
         }
+        // _ = e reads a value that is not wanted (spec 5).
+        if (AtWord(Word.Discard) && PeekAt(1).Kind is var after && (after == TokenKind.Eq || IsCompoundAssignment(after)))
+        {
+            var discard = Advance();
+            var assignment = Advance();
+            if (assignment.Kind != TokenKind.Eq)
+                throw new CompileError(assignment, "'_' has no value to change: it takes a value that is not wanted.", "Write '_ = ...'", "E0987");
+            var read = ParseExpr();
+            ExpectEndOfStatement();
+            return new ExprStmt(discard.Pos, read) { Discards = true };
+        }
         var expr = ParseExpr();
-        if (Current.Kind is TokenKind.Eq or TokenKind.PlusEq or TokenKind.MinusEq or TokenKind.AmpEq
-            or TokenKind.PipeEq or TokenKind.CaretEq or TokenKind.ShlEq or TokenKind.ShrEq)
+        if (Current.Kind == TokenKind.Eq || IsCompoundAssignment(Current.Kind))
         {
             var op = Advance();
             var value = ParseExpr();
@@ -163,6 +173,9 @@ internal sealed partial class Parser
         ExpectEndOfStatement();
         return new ExprStmt(expr.Pos, expr);
     }
+
+    private static bool IsCompoundAssignment(TokenKind kind) =>
+        kind is TokenKind.PlusEq or TokenKind.MinusEq or TokenKind.AmpEq or TokenKind.PipeEq or TokenKind.CaretEq or TokenKind.ShlEq or TokenKind.ShrEq;
 
     private IfStmt ParseIf()
     {

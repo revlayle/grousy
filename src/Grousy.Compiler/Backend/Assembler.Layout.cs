@@ -20,6 +20,8 @@ internal static partial class Assembler
         private readonly InstructionSet cpu;
         private readonly IReadOnlyDictionary<string, AddressRange>? overlayAreas;
         private readonly IReadOnlyDictionary<string, SourcePos>? overlayImports;
+        /// <summary>Memory in the areas where no variables go.</summary>
+        private readonly IReadOnlyList<AddressRange> keptFree;
 
         /// <summary>The slots from one <see cref="SectionStart"/> to the next; the first <see cref="Reserve"/> ends the last one.</summary>
         private readonly List<Section> sections = [];
@@ -29,9 +31,9 @@ internal static partial class Assembler
         private List<PlacedVariables> variables = [];
 
         public Assembly(IReadOnlyList<AsmItem> items, IReadOnlyList<AddressRange> areas, InstructionSet cpu,
-            IReadOnlyDictionary<string, AddressRange>? overlayAreas, IReadOnlyDictionary<string, SourcePos>? overlayImports)
+            IReadOnlyDictionary<string, AddressRange>? overlayAreas, IReadOnlyDictionary<string, SourcePos>? overlayImports, IReadOnlyList<AddressRange> keptFree)
         {
-            (this.areas, this.cpu, this.overlayAreas, this.overlayImports) = (areas, cpu, overlayAreas, overlayImports);
+            (this.areas, this.cpu, this.overlayAreas, this.overlayImports, this.keptFree) = (areas, cpu, overlayAreas, overlayImports, keptFree);
             slots = items.Select(i => new Slot(i)).ToList();
             foreach (var s in slots)
                 if (s.Item is Instr instr)
@@ -217,16 +219,20 @@ internal static partial class Assembler
                 var block = (Reserve)slot.Item;
                 int first = block.Ram.Count > 0 ? placedAreas.Count : 0;
                 placedAreas.AddRange(block.Ram.Select(a => new PlacedArea(a, a.First, [])));
-                int area = placedAreas.FindIndex(first, a => StartIn(block, a.UsedEnd, a.Free.Last) is not null);
+                int area = placedAreas.FindIndex(first, a => Start(a) is not null);
                 if (area < 0 && first > 0 && block.Size > block.Ram.Max(a => a.Size)) throw NoRam(block);
                 if (area < 0 && block.Modulus > 1) throw new NoPageStart();
                 if (area < 0) throw first > 0 ? NoRam(block) : NoRoom(null, block.Size, free, used, names);
                 var (range, after, inArea) = placedAreas[area];
-                int at = StartIn(block, after, range.Last)!.Value;
+                int at = Start(placedAreas[area])!.Value;
                 placedAreas[area] = new PlacedArea(range, at + block.Size, block.Size > 0 ? [.. inArea, "variables"] : inArea);
                 block.Label.Address = at;
                 slot.Address = at;
                 if (block.Size > 0 || at > after) variables.Add(new PlacedVariables(block, new AddressRange(at, at + block.Size - 1), after));
+
+                // The whole block goes before or after memory that is kept free.
+                int? Start(PlacedArea a) => MemoryLayout.Subtract([new AddressRange(a.UsedEnd, a.Free.Last)], keptFree)
+                    .Select(room => StartIn(block, room.First, room.Last)).FirstOrDefault(start => start is not null);
             }
         }
 

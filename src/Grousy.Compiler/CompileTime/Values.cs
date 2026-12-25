@@ -5,12 +5,13 @@ using Grousy.Compiler.Syntax;
 namespace Grousy.Compiler.CompileTime;
 
 /// <summary>The kinds of compile-time values (spec 4.1). None of them exists at run time.</summary>
-internal enum CtKind { Int, Real, Bool, Label, Array }
+internal enum CtKind { Int, Real, Bool, Label, Array, Record }
 
 /// <summary>A compile-time type: <c>int</c>, <c>real</c>, <c>bool</c>, <c>label</c>, or an array of one of them.</summary>
 internal sealed class CtType
 {
-    public static readonly CtType Int = new(CtKind.Int), Real = new(CtKind.Real), Bool = new(CtKind.Bool), Label = new(CtKind.Label);
+    public static readonly CtType Int = new(CtKind.Int), Real = new(CtKind.Real), Bool = new(CtKind.Bool), Label = new(CtKind.Label),
+        Record = new(CtKind.Record);
 
     public CtKind Kind { get; }
     /// <summary>For an array: the elements' type.</summary>
@@ -93,6 +94,18 @@ internal sealed class CtArray(CtValue[] items, CtType element) : CtValue
     public override CtType Type => CtType.ArrayOf(Element);
     public override CtValue Copy() => new CtArray(Items.Select(i => i.Copy()).ToArray(), Element);
     public override string ToString() => $"an array of {Items.Length}";
+}
+
+/// <summary>
+/// A record of a <c>data</c> table, or one inside another, read field by field (spec 4.1). It is never the value of an expression:
+/// <see cref="Interpreter"/> takes a field of it, or reports it.
+/// </summary>
+/// <param name="read">The value of a field by its name; null if there is none.</param>
+internal sealed class CtRecord(StructSymbol type, Func<string, CtValue?> read) : CtValue
+{
+    public StructSymbol Struct { get; } = type;
+    public CtValue? Field(string name) => read(name);
+    public override CtType Type => CtType.Record;
 }
 
 /// <summary>What the interpreter needs from the checker: the program's names, outside the const fn's own variables.</summary>

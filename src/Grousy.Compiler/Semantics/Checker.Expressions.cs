@@ -126,11 +126,16 @@ internal sealed partial class Checker
         if (arr.Type.Length > 256)
             throw new CompileError(ix,
                 $"'{arr.Name}' has {arr.Type.Length} elements, too many for a u8 index.", $"Read it through a pointer: addr({arr.Name})", "E0429");
-        if (ix.Index.ConstValue is long idx && idx >= arr.Type.Length)
-            throw new CompileError(ix.Index, $"Index {idx} is past the end of '{arr.Name}' (length {arr.Type.Length}).", $"Use an index below {arr.Type.Length}", "E0430");
+        CheckConstantIndex(ix, arr);
         CheckLoopIndex(ix.Index, arr.Name, arr.Type.Length);
         ix.Type = arr.Type.Element!;
         if (arr.Type.Linear) ix.Lowered = LinearIndex(ix);
+    }
+
+    private static void CheckConstantIndex(IndexExpr ix, VariableSymbol arr)
+    {
+        if (ix.Index.ConstValue is long idx && idx >= arr.Type.Length)
+            throw new CompileError(ix.Index, $"Index {idx} is past the end of '{arr.Name}' (length {arr.Type.Length}).", $"Use an index below {arr.Type.Length}", "E0430");
     }
 
     /// <summary><c>.lo</c>, <c>.hi</c>, or a field of a struct.</summary>
@@ -495,7 +500,17 @@ internal sealed partial class Checker
             IndexExpr { Target.Type.IsArray: true } => new StructPlace(PlaceKind.Table, 0),
             _ => new StructPlace(PlaceKind.Pointer, 0),
         };
-        switch (place?.Kind)
+        CheckHasAddress(field, name, place?.Kind);
+        var view = place is { Kind: PlaceKind.Memory } at
+            ? View(at.Base!, at.Offset, field.Type, name)
+            : ((NameExpr)Unwrap(field)).Symbol!;
+        TakeAddress(c, (VariableSymbol)view);
+    }
+
+    /// <summary>A field at a place that is not one address known when the program is built is an error (spec 3.4).</summary>
+    private static void CheckHasAddress(Expr field, string name, PlaceKind? kind)
+    {
+        switch (kind)
         {
             case PlaceKind.Pointer:
                 throw new CompileError(field,
@@ -507,10 +522,37 @@ internal sealed partial class Checker
                 throw new CompileError(field,
                     $"'{name}' has a variable index, so its address is not known at compile time.", "Use a constant index, or add the record's offset to the array's address", "E0465");
         }
-        var view = place is { Kind: PlaceKind.Memory } at
-            ? View(at.Base!, at.Offset, field.Type, name)
-            : ((NameExpr)Unwrap(field)).Symbol!;
-        TakeAddress(c, (VariableSymbol)view);
+    }
+
+    /// <summary>
+    /// <c>addr(buf[4])</c>, <c>addr(list[2])</c>: an element with a constant index, whose address is known when the program is built
+    /// (spec 3.4). A long byte array, which code cannot index, has such elements too.
+    /// </summary>
+    private void CheckAddrOfElement(CallExpr c, IndexExpr ix)
+    {
+        CheckExpr(ix.Target);
+        CheckHasAddress(ix.Target, DescribePlace(ix.Target), ix.Target.Place?.Kind);
+        if (ix.Target.Type.IsPointer || Unwrap(ix.Target) is not NameExpr { Symbol: VariableSymbol { Type.IsArray: true } arr })
+        {
+            CheckExpr(ix);
+            string? pointer = Describe(ix.Target), by = Describe(ix.Index);
+            throw new CompileError(ix, "This element is reached through a pointer, so it has no fixed address.",
+                ix.Type.Size == 1 && pointer is not null && by is not null ? $"Write {pointer} + {by}" : "Add the element's offset in bytes to the pointer", "E0974");
+        }
+        CheckExpr(ix.Index);
+        var element = ix.Type = arr.Type.Element!;
+        string array = DescribePlace(ix.Target);
+        if (element.IsStruct && !arr.Type.Linear)
+            throw new CompileError(ix, $"'{array}' is stored as one table per field, so its records have no address.", "Declare it 'linear var' to store whole records", "E0975");
+        if (element.Size == 2 && !element.IsStruct && !arr.Type.Linear)
+            throw new CompileError(ix, $"'{array}' is stored as a table of low bytes and a table of high bytes, so the two bytes of an element have no one address.",
+                arr.AliasOf is null ? "Declare the array 'linear' to keep them together" : $"Use addr({array}) for the table of low bytes", "E0976");
+        if (ix.Index.ConstValue is not long i)
+            throw new CompileError(ix.Index, "This index is known only at run time, so the element's address is not known when the program is built.",
+                element.Size == 1 && !element.IsStruct ? $"Write addr({array}) + {Describe(ix.Index) ?? "the index"}" : "Use a constant index, or add the element's offset in bytes to the array's address", "E0977");
+        Coerce(ix.Index, i > 255 && arr.Type.Length > 256 ? GrousyType.U16 : GrousyType.U8);
+        CheckConstantIndex(ix, arr);
+        TakeAddress(c, View(arr.AliasOf ?? arr, arr.AliasOffset + (int)i * element.Size, element, $"{array}[{i}]"));
     }
 
     private void CheckCall(CallExpr c)
@@ -548,8 +590,13 @@ internal sealed partial class Checker
                     CheckAddrOfField(c, field);
                     return;
                 }
+                if (c.Args.Count == 1 && c.Args[0] is IndexExpr element)
+                {
+                    CheckAddrOfElement(c, element);
+                    return;
+                }
                 if (c.Args.Count != 1 || c.Args[0] is not NameExpr name)
-                    throw new CompileError(c, "addr() takes the name of a variable, array or data, or a field of a struct variable.", "Write addr(name)", "E0470");
+                    throw new CompileError(c, "addr() takes the name of a variable, array or data, a field of a struct variable, or an element with a constant index.", "Write addr(name)", "E0470");
                 switch (Lookup(name.Name))
                 {
                     // Constants are declared before the file's functions.

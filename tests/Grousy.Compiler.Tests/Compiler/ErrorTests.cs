@@ -5,9 +5,31 @@ namespace Grousy.Compiler.Tests;
 /// <summary>Errors with no feature file of their own (spec 13): lexer, parser and general type errors, habits from other languages, and nesting limits.</summary>
 public class ErrorTests
 {
+    /// <summary>The cast that the message for a negative constant offers (V2 fixes 4) gives the value it names, wherever the message can come.</summary>
+    [Fact]
+    public void A_negative_constant_cast_to_the_unsigned_type()
+    {
+        var r = Run.Program("""
+            var a: u8 = -2 as u8
+            var b: u8
+            var c: u16
+            var d: u8
+            fn main() {
+                b = -128 as u8
+                c = -32768 as u16
+                match a { -2 as u8 => d = 7 }
+            }
+            """);
+        Assert.Equal((254, 128, 32768, 7), (r.U8("a"), r.U8("b"), r.U16("c"), r.U8("d")));
+    }
+
     [Theory]
     [InlineData("var x: u8 = 300\nfn main() { }", 1, 13, "300 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
-    [InlineData("var x: u8 = -1\nfn main() { }", 1, 13, "-1 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
+    [InlineData("var x: u8 = -1\nfn main() { }", 1, 13, "-1 does not fit in u8 (0 to 255). Write -1 as u8 for 255, or use a wider type")]
+    [InlineData("var x: u8\nfn main() { x = -2 }", 2, 17, "-2 does not fit in u8 (0 to 255). Write -2 as u8 for 254, or use a wider type")]
+    [InlineData("var x: u8 = -128\nfn main() { }", 1, 13, "-128 does not fit in u8 (0 to 255). Write -128 as u8 for 128, or use a wider type")]
+    [InlineData("var x: u8 = -129\nfn main() { }", 1, 13, "-129 does not fit in u8 (0 to 255). Use a value in that range, or a wider type")]
+    [InlineData("var x: u16 = -32768\nfn main() { }", 1, 14, "-32768 does not fit in u16 (0 to 65535). Write -32768 as u16 for 32768, or use a wider type")]
     [InlineData("var x: u8\nvar y: u8\nfn main() { x = x * y }", 3, 19, "'*' only works on constants. Use a library function at run time (mul8, div8, ...), or shifts for powers of two")]
     [InlineData("var x: u8\nfn main() { x = x << x }", 2, 22, "The shift count must be a constant. Use shl8/shr8 for a variable count")]
     [InlineData("fn a() { b() }\nfn b() { a() }\nfn main() { a() }", 1, 1, "Recursion is not allowed: a -> b -> a. Use a loop instead, with an array as the stack if needed")]

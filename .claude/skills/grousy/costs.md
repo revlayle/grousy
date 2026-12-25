@@ -1041,6 +1041,56 @@ section 6) is the three-byte kind: 2,565 cycles without the helpers and 2,326 wi
 
 ## 13. Small choices that add up
 
+- **A sum that does not change in a loop goes in a local before it.** The compiler works it out again on each pass, as the
+  source says. Here the local takes 1 byte of memory and the code no byte more, and the program is 22% faster:
+
+```grousy
+// within.grousy
+var xs: [u8; 100]
+var near: u8
+var left: u8 = 40
+var width: u8 = 20
+
+fn main() {
+    for i in 0..100 { xs[i] = i + i }
+    for i in 0..100 {
+        if xs[i] < left + width { near += 1 }
+    }
+}
+```
+
+```grousy
+// before.grousy
+var xs: [u8; 100]
+var near: u8
+var left: u8 = 40
+var width: u8 = 20
+
+fn main() {
+    for i in 0..100 { xs[i] = i + i }
+    var right: u8 = left + width
+    for i in 0..100 {
+        if xs[i] < right { near += 1 }
+    }
+}
+```
+
+```console
+$ grousy bench --target c64 within.grousy before.grousy --dump near
+variant        program  main bytes   calls     cycles  per call    zp  other
+within.grousy       84          43       1       5044      5044     3    100
+before.grousy       84          43       1       3955      3955     4    100
+Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
+  within.grousy: near $0002 u8, left $0003 u8, width $0004 u8, xs $0900 [u8; 100]
+  before.grousy: near $0002 u8, left $0003 u8, width $0004 u8, xs $0900 [u8; 100], main.right $0005 u8
+Results:
+  within.grousy: near = 30
+  before.grousy: near = 30
+```
+
+- **A call in an `interrupt fn` costs the handler more than the call:** any `jsr` counts as changing A, X and Y, so the
+  handler saves all three (22 cycles more than A alone) and starts with a `cld`, and `keeps` on the function does not
+  help. Make the function an `inline fn`, or list the registers with `saves` (`language.md` section 11, with its risk).
 - **`noinit` on an array the program fills itself** (`noinit var buffer: [u8; 1000]`): the startup code does not
   clear it.
 - **A register parameter** (`using A`, `X` or `Y`) for a small function that uses its argument at once: no

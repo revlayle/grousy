@@ -18,7 +18,7 @@ build finds (such as E0719, a wrong interrupt vector).
 |---|---|---|
 | E0001 | layout | '{}' must be in zero page, but it belongs to the overlay {}, whose variables are set by loading its file, and zero page is not part of the file. Use a local variable in the function that needs it, name a zero-page address (var p: ptr u8 @ $FB), or move the variable to the main file |
 | E0002 | layout | '{}' must be in zero page, since it is {}, so it cannot be placed with '@ align({})'. Remove '@ align({})' |
-| E0003 | layout | Zero page is full: {} need {} bytes, {} are free. Users: {}. Remove '@ zp' from some of them |
+| E0003 | layout | Zero page is full: {} need {} bytes, {} are free. Users: {}. Each must lie in one range, and the free ranges are {}.{} Declare the larger ones first, or remove '@ zp' from some of them |
 | E0004 | layout | '{}' ({} bytes) would cross the end of a zero-page range at ${}. Zero-page ranges: {}. Join the ranges or reorder the variables |
 | E0005 | layout | '{}' at {} overlaps '{}' at {} in '{}'. Move one of them, with '@ {} + offset' |
 | E0006 | layout | {} '{}' ({}, {} bytes) is full: '{}' needs {} bytes at ${}, {} are left. Place it elsewhere or make the {} larger |
@@ -273,7 +273,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0256 | compile-time | addr({}) is a label, decided when the program is placed, so it cannot be part of a constant. Use it in a generator's emit |
 | E0257 | compile-time | '{}' is a constant, which has no address. Use the constant itself |
 | E0258 | compile-time | '{}' is a {}, which has no address. Use addr() with a global, data or a function |
-| E0259 | compile-time | '{}' holds structs, which are not compile-time values. Read a table of numbers |
+| E0259 | compile-time | This is a whole record, a {}, which is not a compile-time value. Read one field, as in table[i].field |
 | E0260 | compile-time | '{}' holds addresses, which are decided after compile-time evaluation. Read a table without addr() |
 | E0261 | compile-time | '{}' is read while its own initial value is computed, so it depends on itself. Give it a value that does not read '{}' |
 | E0262 | check | Only the program's main file has 'fn main()'; '{}' is a module. Rename the function |
@@ -408,7 +408,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0395 | check | '{}' is not a type. Use a number type, bool, ptr, an array or a struct |
 | E0396 | check | A pointer must point to a number, bool, pointer or struct. Use the array's element type: ptr u8 |
 | E0397 | check | Array elements must be numbers, bool, pointers or structs. Use one array per row, or a longer array |
-| E0398 | check | The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here |
+| E0398 | check | The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'. Write the length here |
 | E0399 | check | Array length must be known at compile time. Use a number or a constant |
 | E0400 | check | An array of {} has at most 256 elements. Only a global var or data of u8 or i8 may be longer (spec 3.2), and it is used through a pointer. Split it into arrays of at most 256 |
 | E0401 | check | Array length must be 1 to 256, not {}. Use a length in that range |
@@ -480,7 +480,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0467 | check | len() needs an array. Use sizeof() for the size of a type |
 | E0468 | check | len() needs an array. Use sizeof() for the size of a type |
 | E0469 | check | include_bytes() can only be the value of data or a global array. Declare data with it: data name = include_bytes("file.bin") |
-| E0470 | check | addr() takes the name of a variable, array or data, or a field of a struct variable. Write addr(name) |
+| E0470 | check | addr() takes the name of a variable, array or data, a field of a struct variable, or an element with a constant index. Write addr(name) |
 | E0471 | check | addr({}) is known only when the program is placed, so it cannot be part of a constant. Use it in a var, data or code |
 | E0472 | check | '{}' is a constant, which has no address. Use data for a value in memory |
 | E0473 | check | '{}' lives in a register and has no address. Remove 'using' to keep it in memory |
@@ -960,6 +960,36 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0962 | project | '$schema' names {}, and this compiler reads version {}. Write "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/labels-{}.json" |
 | E0963 | check | '{}' at ${} and '{}' at ${} are 16-bit variables one byte apart, so they share only the byte at ${}. Move one of them |
 | E0964 | project | 'replace' has an entry with an empty name, and it replaces the characters its name gives. Remove it, or write the characters to replace as its name |
+| E0965 | syntax | An interrupt fn is never copied: code to copy into a handler is a plain 'inline fn', which a handler may call. Remove 'interrupt' |
+| E0966 | syntax | A handler with 'saves' restores what the list says, so 'keeps' has no use beside it. Remove 'keeps' |
+| E0967 | syntax | 'saves' belongs to 'interrupt fn': only a handler that the CPU runs saves registers. Remove 'saves' |
+| E0968 | syntax | {} is listed twice after 'saves'. Remove one |
+| E0969 | syntax | 'saves' lists the registers one by one, not in pairs. Write {}, {} in place of {} |
+| E0970 | syntax | The CPU saves the flags itself, and rti restores them, so 'saves' lists only A, X and Y. Remove '{}' |
+| E0971 | syntax | Expected a register to save (A, X or Y) or 'none', found {}. Write e.g. 'saves A, X', or 'saves none' |
+| E0972 | syntax | 'none' stands alone after 'saves': the handler saves no register. Remove 'none', or the registers |
+| E0973 | check | '{}' is called by '{}', and the handler that is installed saves the registers. Remove 'saves' |
+| E0974 | check | This element is reached through a pointer, so it has no fixed address. Write {} + {} |
+| E0975 | check | '{}' is stored as one table per field, so its records have no address. Declare it 'linear var' to store whole records |
+| E0976 | check | '{}' is stored as a table of low bytes and a table of high bytes, so the two bytes of an element have no one address. Declare the array 'linear' to keep them together |
+| E0977 | check | This index is known only at run time, so the element's address is not known when the program is built. Write addr({}) + {} |
+| E0978 | syntax | 'changes' comes last, after the address of a routine that is already there; the compiler sees what a function with a body writes. Write it after the address, or remove it |
+| E0979 | syntax | Expected an address that the routine writes to after 'changes'. Write an address or a range, as in 'changes $5E..=$CD' |
+| E0980 | syntax | 'changes' comes last. Move 'keeps' and its registers before 'changes' |
+| E0981 | check | This range has no address in it. Write the lower address first, and '..=' to include the last one |
+| E0982 | check | An address after 'changes' must be known at compile time. Use a number or a constant |
+| E0983 | check | Address ${} after 'changes' is outside memory. Use an address from $0000 to $FFFF |
+| E0984 | layout | No RAM is left for variables: the memory after 'changes' covers all of {}. Use a smaller range |
+| E0985 | layout | '{}' writes to {}, where the program places '{}' ({}). Move '{}' |
+| E0986 | layout | '{}' writes to {}, where the build's memory map puts '{}' ({}). Add a "reserved" range for it to the build's "memory" in grousy.json |
+| E0987 | syntax | '_' has no value to change: it takes a value that is not wanted. Write '_ = ...' |
+| E0988 | check | '_' is not a name: it stands for a value that is not wanted. Choose another name |
+| E0989 | check | '_' cannot be read: a value given to it is dropped. Declare a variable for the value |
+| E0990 | check | This does nothing: the value reads no volatile memory, reads nothing through a pointer and calls no function. Remove it |
+| E0991 | compile-time | Struct '{}' has no field '{}'. Use one of its fields: {} |
+| E0992 | project | The package has no startup file with a bool parameter '{}'. Declare it in the startup file's header, 'module startup({}: bool = false)', or remove it from "startupUses" |
+| E0993 | project | There is no module '{}' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from "startupUses" |
+| E0994 | project | The module '{}' has no constant, variable or function '{}' that a program can name. Check the spelling, or remove it from "startupUses" |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
@@ -972,3 +1002,4 @@ build finds (such as E0719, a wrong interrupt vector).
 | W0010 | check | '{}' is imported but not used. Remove the import |
 | W0011 | platform | 'sed' does nothing on the {}, whose CPU has no decimal mode. Remove it, and use 'bcd' for decimal arithmetic |
 | W0012 | check | This statement is never reached, since {}. Remove it |
+| W0013 | layout | '{}' saves {}, which nothing in it changes. Write 'saves none' |

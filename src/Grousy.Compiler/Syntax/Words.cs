@@ -11,9 +11,10 @@ internal static class Word
 {
     public const string Memory = "memory", Cartridge = "cartridge", Encoding = "encoding", Default = "default",
         Target = "target",
-        Indexed = "indexed", Align = "align", Step = "step", Emit = "emit", Ptr = "ptr", Never = "never";
+        Indexed = "indexed", Align = "align", Step = "step", Emit = "emit", Ptr = "ptr", Never = "never",
+        Saves = "saves", None = "none", Changes = "changes";
 
-    /// <summary>The name that names nothing: <c>for _ in</c>, the <c>match</c> arm for every other value.</summary>
+    /// <summary>The name that names nothing: <c>for _ in</c>, the <c>match</c> arm for every other value, <c>_ = e</c>.</summary>
     public const string Discard = "_";
 
     /// <summary>True if <paramref name="t"/> is the word <paramref name="word"/>.</summary>

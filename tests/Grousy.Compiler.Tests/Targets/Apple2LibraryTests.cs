@@ -214,7 +214,63 @@ public class Apple2LibraryTests
         for (int k = 0; k < names.Length; k++)
         {
             Assert.Equal(0xC050 + k, r.Symbols[$"apple2.sw_{names[k]}"]);
-            Assert.Contains($"sta apple2.sw_{names[k]}", Listing.Instructions(r, $"apple2.show_{names[k]}"));
+        }
+        // Each is one store in place of its call, whatever A holds (V2 fixes 4).
+        Assert.Equal([.. names.Select(n => $"sta apple2.sw_{n}"), "rts"], Listing.Instructions(r));
+    }
+
+    /// <summary>V2 fixes 4: the strobe alone, keeping the registers; the arrow keys' codes are key()'s, bit 7 set.</summary>
+    [Fact]
+    public void Forget_key_and_the_arrow_keys()
+    {
+        var r = RunApple2("""
+            import apple2
+            var hits: [u8; 4]
+            var k: u8
+            fn main() {
+                k = apple2.key()
+                if k == apple2.KEY_LEFT { hits[0] = 1 }
+                for i in 0..1 using X {
+                    apple2.forget_key()
+                    hits[1] = i
+                }
+            }
+            """, ram => { ram.Bytes[0xC000] = 0x88; ram.Bytes[0xC010] = 0x55; });
+        Assert.Equal((0x88, 1), (r.U8("k"), r.U8("hits")));
+        Assert.Contains("sta apple2.kbdstrb", Listing.Instructions(r));
+        Assert.DoesNotContain("jsr apple2.forget_key", r.Result.Listing);
+        var codes = Run.Compile("import apple2\ndata C: [u8; 4] = [apple2.KEY_LEFT, apple2.KEY_RIGHT, apple2.KEY_UP, apple2.KEY_DOWN]\nfn main() { }", platform: Targets.Apple2);
+        int at = codes.Symbols["C"] - codes.LoadAddress;
+        Assert.Equal([0x88, 0x95, 0x8B, 0x8A], codes.Image[at..(at + 4)]);
+    }
+
+    /// <summary>The ROM's two lo-res clears, which leave X alone, so a loop may hold its counter there.</summary>
+    [Fact]
+    public void The_lo_res_clears_are_the_roms()
+    {
+        var calls = new List<int>();
+        var r = Run.Program("""
+            import apple2
+            var n: u8
+            fn main() {
+                for i in 0..3 using X {
+                    apple2.clear_lores()
+                    n += i
+                }
+                apple2.clear_lores_mixed()
+            }
+            """, platform: Targets.Apple2, standIns: true, traps: new Dictionary<int, Action<Run>>
+            {
+                [0xF832] = run => { calls.Add(0xF832); Return(run); },
+                [0xF836] = run => { calls.Add(0xF836); Return(run); },
+            });
+        Assert.Equal([0xF832, 0xF832, 0xF832, 0xF836], calls);
+        Assert.Equal(3, r.U8("n"));
+
+        // What both ROM routines leave in A and Y.
+        static void Return(Run run)
+        {
+            (run.Cpu.A, run.Cpu.Y) = (0x2F, 0xFF);
         }
     }
 
@@ -289,8 +345,8 @@ public class Apple2LibraryTests
     [Fact]
     public void Exit_has_its_commands_after_its_calls_and_does_not_bring_in_mli()
     {
-        // The startup's reset uses exit too, so this is in every program (spec 9, "Bytes lines"; question 244 (a)).
-        var r = GrousyCompiler.Compile("fn main() { }\n", new() { Platform = Targets.Apple2 });
+        // (Spec 9, "Bytes lines"; question 244 (a).)
+        var r = GrousyCompiler.Compile("import apple2\nfn main() { apple2.exit() }\n", new() { Platform = Targets.Apple2 });
         Assert.DoesNotContain("apple2.mli", Listing.Sections(r));
         Assert.Equal("jsr $BF00|inc $03F4|jsr $BF00|rts", Listing.Code(r, "apple2.exit"));
         int at = r.Symbols["apple2.exit"] - r.LoadAddress, close = r.Symbols["apple2.CLOSE_ALL"], quit = r.Symbols["apple2.QUIT_STANDARD"];

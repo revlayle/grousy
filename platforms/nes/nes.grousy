@@ -142,9 +142,9 @@ asm fn hide_sprites() {
 /// Frames counted by vblank().
 var frames: u8
 
-/// The part of the program's NMI handler that comes first in vblank: sends the sprite buffer to the
-/// PPU by DMA and counts the frame (spec 6.3).
-interrupt fn vblank() {
+/// For the program's NMI handler, first in vblank: sends the sprite buffer to the PPU by DMA and
+/// counts the frame. It is copied into the handler, which then saves only what the copy and its own code change (A, for this alone).
+inline fn vblank() {
     asm {
         lda #0
         sta $2003
@@ -211,7 +211,10 @@ fn ppu_fill(dest: u16, value: u8, n: u16) {
 /// Sets the 32 palette bytes (4 background palettes, then 4 sprite palettes) from p.
 /// @param p the 32 palette bytes, each a color $00 to $3F
 fn set_palette(p: ptr u8) {
-    ppu_copy(p, $3F00, 32)
+    ppu_address($3F00)
+    for i in 0..32 using Y {
+        ppu.value = p[i]
+    }
 }
 
 /// Sets the scroll position. Writes to the PPU address change it, so this comes last in vblank.
@@ -226,12 +229,12 @@ fn scroll(x: u8, y: u8) {
 }
 
 /// Draws the background and the sprites, also in the leftmost 8 pixels.
-fn render_on() {
+inline fn render_on() {
     ppu.mask = SHOW_BG | SHOW_SPRITES | SHOW_LEFT_BG | SHOW_LEFT_SPRITES
 }
 
 /// Stops drawing, so that PPU memory can be written outside vblank too (see ppu_address for the NMI).
-fn render_off() {
+inline fn render_off() {
     ppu.mask = 0
 }
 

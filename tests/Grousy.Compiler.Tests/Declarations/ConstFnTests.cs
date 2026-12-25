@@ -621,6 +621,56 @@ public sealed class ConstFnTests : TempFolderTest
         Assert.Equal(mix % 65536, r.U16("m"));
     }
 
+    /// <summary>Spec 4.1 (V2 fixes 4): a const fn reads a table of structs field by field, whatever its layout.</summary>
+    [Theory]
+    [InlineData("data")]
+    [InlineData("linear data")]
+    public void A_const_fn_reads_the_fields_of_a_table_of_structs(string kind)
+    {
+        var r = Run.Program($$"""
+            struct Pos { x: i8, y: u16 }
+            struct Level { width: u8, at: Pos, open: bool, lo: u16, name: [u8; 3], steps: [i16; 2] }
+            {{kind}} levels: [Level; 2] = [
+                Level { width = 40, at = Pos { x = -3, y = 1000 }, open = true, lo = $1234, name = [1, 2, 3], steps = [-300, 500] },
+                Level { width = 200, at = Pos { x = 100, y = 65535 }, lo = 7, name = [250, 251, 252], steps = [32767, -32768] },
+            ]
+            data one = Pos { x = -7, y = 515 }
+            const fn all(i: int) -> [int; _] {
+                var open = 0
+                if levels[i].open { open = 1 }
+                return [levels[i].width, levels[i].at.x, levels[i].at.y, open, levels[i].lo, levels[i].lo.lo,
+                    levels[i].name[2], levels[i].steps[0], levels[i].steps[1], len(levels), len(levels[i].name), one.x + one.y]
+            }
+            const fn total() -> int {
+                var n = 0
+                for i in 0..len(levels) { n += levels[i].width }
+                return n
+            }
+            const fn pick(k: int) -> int {
+                var v = all(1)
+                return v[k]
+            }
+            data a: [i16; 12] = all(0)
+            data b: [u16; 12] = [pick(k) & $FFFF for k in 0..12]
+            data widths: [u8; _] = [levels[i].width for i in 0..2]
+            var sum: u16 = total()
+            var out: [i16; 12]
+            var high: [u16; 12]
+            var w: u8
+            fn main() {
+                for i in 0..12 {
+                    out[i] = a[i]
+                    high[i] = b[i]
+                }
+                w = widths[1]
+            }
+            """);
+        int[] Words(string name) => [.. Enumerable.Range(0, 12).Select(i => (int)r.U16At(name, i, 12))];
+        Assert.Equal([40, -3, 1000, 1, 0x1234, 0x34, 3, -300, 500, 2, 3, 508], Words("out").Select(v => (int)(short)v));
+        Assert.Equal([200, 100, 65535, 0, 7, 7, 252, 32767, 32768, 2, 3, 508], Words("high"));
+        Assert.Equal((240, 200), (r.U16("sum"), r.U8("w")));
+    }
+
     [Theory]
     [InlineData("var score: u8 = 3\nconst fn f() -> int { return score }\nconst K = f()", 2, 30, "'score' is a variable, which a const fn cannot read (called from line 3). Use a const or data")]
     [InlineData("var score: u8 = 3\nconst K = round(score * 1.5)", 2, 17, "'score' is a variable, whose value is not known at compile time. Use a const or data")]
@@ -628,7 +678,15 @@ public sealed class ConstFnTests : TempFolderTest
     [InlineData("var x: u8\nconst fn f() -> int { return addr(x) }\nconst K = f()", 2, 17, "The value 'f' returns is a label, but an int is expected (called from line 3). Change the value, or the declared type")]
     [InlineData("const fn f() -> label { return addr(x) }\nvar x: u8\nconst K = f()", 3, 11, "This value is a label, an address decided when the program is placed, so a constant cannot hold it. Use addr() in the initial value of a var or data, or pass the label to a generator")]
     [InlineData("fn g() { }\nconst fn f() -> label { return addr(g) }\nconst K = f()", 2, 37, "addr(g) is a label, decided when the program is placed, so it cannot be part of a constant (called from line 3). Use it in a generator's emit")]
-    [InlineData("struct P { x: u8 }\ndata p = P { x = 1 }\nconst fn f() -> int { return p[0] }\nconst K = f()", 3, 30, "'p' holds structs, which are not compile-time values (called from line 4). Read a table of numbers")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return p[0] }\nconst K = f()", 4, 31, "Only arrays can be indexed (called from line 5). Use an array, or a data table")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return p }\nconst K = f()", 4, 30, "This is a whole record, a P, which is not a compile-time value (called from line 5). Read one field, as in table[i].field")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return t[1] }\nconst K = f()", 4, 31, "This is a whole record, a P, which is not a compile-time value (called from line 5). Read one field, as in table[i].field")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { var r = t[1]\n return r.x }\nconst K = f()", 4, 32, "This is a whole record, a P, which is not a compile-time value (called from line 6). Read one field, as in table[i].field")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { var r = t\n return r[0].x }\nconst K = f()", 4, 31, "This is a whole table of records, which is not a compile-time value (called from line 6). Read one field, as in table[i].field")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return t[1].y }\nconst K = f()", 4, 34, "Struct 'P' has no field 'y' (called from line 5). Use one of its fields: x, a")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return t[1]._ }\nconst K = f()", 4, 34, "Struct 'P' has no field '_' (called from line 5). Use one of its fields: x, a")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return t[2].x }\nconst K = f()", 4, 32, "Index 2 is outside the array (length 2) (called from line 5). Use an index from 0 to 1")]
+    [InlineData("struct P { x: u8, a: [u8; 2] }\ndata p = P { x = 1 }\ndata t: [P; 2] = [P { x = 1 }, P { x = 2 }]\nconst fn f() -> int { return t[1].a[2] }\nconst K = f()", 4, 37, "Index 2 is outside the array (length 2) (called from line 5). Use an index from 0 to 1")]
     [InlineData("fn g() -> u8 { return 1 }\nconst fn f() -> int { return g() }\nconst K = f()", 2, 30, "'g' runs on the 6502, so compile-time code cannot call it (called from line 3). Use a const fn")]
     [InlineData("const fn f() -> int { return K }\nconst K = f()", 2, 7, "'K' depends on itself: K -> K (called from line 2). Give one of them a value that does not use the others")]
     [InlineData("data t: [u8; _] = f()\nconst fn f() -> [int; _] { return [t[0]] }", 1, 6, "'t' depends on itself: t -> t (called from line 1). Give one of them a value that does not use the others")]

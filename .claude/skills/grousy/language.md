@@ -139,9 +139,10 @@ fn main() {
   constant may reuse a name that is visible there (a parameter, an enclosing local, a top-level name).
 - `noinit` skips the zeroing (not on locals, `data` or fixed addresses).
 - `data` cannot be written. `include_bytes("ship.bin")` loads a file: `data ship = include_bytes("ship.bin")`.
-- `[u8; _]` takes the length from the list, for a global `var` or `data` with a list: `data script: [u8; _] = [3, 1, 4]`.
+- `[u8; _]` takes the length from the value, for a global `var` or `data` with a list, a string or a file:
+  `data script: [u8; _] = [3, 1, 4]`, `data font: [u8; _] = include_bytes("font.bin")`.
 - An initial value may hold addresses, filled in when the program is placed: `addr()` of a global, data,
-  a field of a struct global or a function, alone, plus or minus a constant, or its `.lo` / `.hi`:
+  a field of a struct global, an element with a constant index or a function, alone, plus or minus a constant, or its `.lo` / `.hi`:
   `data rows: [ptr u8; 2] = [addr(map), addr(map) + 40]`, `data jlo: [u8; 1] = [(addr(f) - 1).lo]`.
 
 ## 4. Arrays
@@ -280,7 +281,9 @@ high bytes of the text pointers.
 
 ## 6. Pointers
 
-- `addr(x)` gives a pointer to a variable, array or field of a struct variable. A number converts
+- `addr(x)` gives a pointer to a variable, an array, a field of a struct variable or an element with a constant
+  index: `addr(buf[4])`, and in a `linear` or `indexed` array of structs `addr(list[2])` and `addr(list[2].y)`. It is a
+  constant address, at no cost. With an index known only at run time write `addr(buf) + i`. A number converts
   to a pointer without `as`: `var p: ptr u8 = $0400`.
 - `p[i]` reads and writes through it (`lda (p),y`); `p[0]` is the pointed-to byte. On a `ptr u16`
   the index counts elements.
@@ -431,6 +434,8 @@ r $0002 u8 = 84 ($54)
   `-> u8 using Y`, `-> u16 using XY`, `-> bool using zero`, `using negative`, `using overflow`.
 - Parameters `using A`, `X` or `Y`; 16-bit ones `using AX`, `AY` or `XY` (low byte first).
 - Recursion is an error. Function addresses: `addr(f)` is a `u16` constant (for vectors and tables).
+- `_ = e` reads a value that is not wanted, for hardware that acts on a read: `_ = c64.cia1.icr` is one `lda`, with no
+  memory. `e` reads volatile memory, reads through a pointer or calls a function; anything else is an error.
 - `inline fn` has no `jsr`/`rts`; its locals go in each caller's frame. A pointer parameter that the body does not
   assign, given `addr(x)` or a constant address (plus or minus a constant), is no pointer at all: `p[i]` is `x` indexed
   directly and `p.lo` is `x`'s own byte. So a small helper that takes addresses costs what the same code in place does.
@@ -467,6 +472,11 @@ Screen ($0400, 40 x 25):
   |     HELLO                              |
 ...
 ```
+
+A ROM routine with work bytes of its own lists them last, with `changes`:
+`fn rnd() -> u8 using A @ $EFAE changes $5E..=$CD, $FB`. While the program uses the routine, the compiler places no
+variable there, for the whole program. Without it the compiler assumes that the routine writes to none of the
+program's memory. It is a promise, as `keeps` is.
 
 The `c64` module already declares `c64.chrout`, `c64.print`, `c64.getin`, `c64.cursor`.
 
@@ -671,11 +681,55 @@ band $0004 u8 = 3 ($03)
 
 - `interrupt fn` saves only the registers it changes and ends with `rti`. It is its own root: its
   memory never overlaps main's.
+- **A call makes a handler save A, X and Y,** since any `jsr` counts as changing all three, and `keeps` on the function
+  does not change that. It also puts a `cld` at the start. An `inline fn` has no `jsr`, so the handler saves only what the
+  copy changes; or write `saves` (below).
+- **`saves A, X`** after the `()` saves exactly the registers listed, and `saves none` none:
+
+```grousy
+// timer.grousy
+import c64
+
+var seconds: u8
+
+fn tick() { seconds += 1 }                 // changes no register
+
+interrupt fn timer() saves A {             // without 'saves': A, X and Y, 22 cycles more
+    _ = c64.cia1.icr                       // the read acknowledges the interrupt
+    c64.vic.border = 0
+    tick()
+}
+
+fn main() {
+    c64.kernal_off()
+    c64.set_irq(addr(timer))
+    c64.interrupts_on()
+    while seconds < 3 { }
+}
+```
+
+```console
+$ grousy run --target c64 timer.grousy --irq 5000 --dump seconds
+Main returned: 15085 cycles (15066 in main), 3 interrupts
+A=$03 X=$5A Y=$08 SP=$FF PC=$0819
+seconds $0004 u8 = 3 ($03)
+```
+
+  **The compiler obeys the list and does not check it.** A register that is changed and not listed comes back changed in the
+  code that was interrupted: now and then, with no message, and far from the handler. A register can change unseen in
+  three ways: a function that the handler calls changes it; the compiler chose it for its own code (a loop
+  counter, an index), and another version may choose another; and X and Y are saved through A, so `saves X`
+  alone gives A back changed (write `saves A, X`). So **look at the handler's listing after each change** to the
+  handler or to a function it calls, and leave `saves` out where the cycles do not matter.
+  The build warns of the opposite, a listed register that nothing changes. A handler that must store to a register of the machine
+  at once is `saves none`, with its own pushes in an `asm` block at its start and the pulls in one at its end
+  (with no `return` between them). A part has no `saves`.
 - A function called from main and from a handler has one frame for both: the handler's call
   overwrites the memory of a call in main that it interrupts (turn interrupts off around main's
   call, or use an `inline fn`). A global used by both is volatile.
 - An `interrupt fn` called from another one is a *part* (no saving, `rts`): this is how library
-  raster code (`sprites.raster()`, `scroll.top()`) goes into your own handler.
+  raster code (`sprites.raster()`, `scroll.top()`) goes into your own handler. A part is never `inline`: code to copy
+  into a handler is a plain `inline fn`.
 - `grousy run --irq n` raises an IRQ every n cycles through `$FFFE`.
 - A handler starts with `cld` only when it can do decimal arithmetic: `adc` or `sbc` in its code or
   asm blocks, or any call (`jsr`). Without them it leaves decimal mode alone, which is safe.
@@ -829,7 +883,8 @@ out $0970 [u8; 3] (3 bytes):
   `len(t)`. Rust's `[0; n]` is an error. A `const` never holds an array; use `data`.
   A table takes one with its element type and `_` or a checked length: `data t: [u8; _] = f(...)`;
   each element must fit the table's type.
-- A `const fn` reads constants, module parameters, `sizeof`, `offset(T.field)` and `data` tables (also `include_bytes`),
+- A `const fn` reads constants, module parameters, `sizeof`, `offset(T.field)` and `data` tables (also `include_bytes`; of a table of
+  structs, one field at a time: `levels[i].width`, `levels[i].name[j]`),
   not `var`s; `addr(x)` there is a `label`, whose number it cannot read. A loop that never ends stops after 10,000,000 steps with an error.
 - To reject a bad argument, write `assert n <= 64, "rows: n must be 64 or less"` in the `const fn`:
   the compile fails with the message at that line, "(called from main.grousy:5)". A second sentence
@@ -860,8 +915,8 @@ out $0970 [u8; 3] (3 bytes):
 | `cpu` | `carry()`, `zero()`, `negative()`, `overflow()` after an `asm` block |
 | `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_kernal_irq_fast` with `kernal_irq_end`, `kernal_irq_next` and `irq_vector`, `cia_irqs_off`, `set_nmi`, `warm_start`, `interrupts_on`, `interrupts_off` |
 | `atari` (Atari) | `put`, `print`, `cursor` (text through the screen editor, in ATASCII); registers `gtia`/`gtia_in`, `pokey`/`pokey_in`, `pia`, `antic`; shadow registers (`color`, `sdmctl`, `sdlst`, `chbas`, ...), `stick`, `strig`, `ch`, `rtclok`, `savmsc`; `wait_frame`, `exit`; `set_dli`, `set_vbi` (after the OS's frame work), `set_vbi_immediate`, and `set_vbi_fast`, `set_vbi_immediate_fast` with `vbi_end` and `vbi_next`; display lists: `DL_` and `MODE_` constants, the const fn `display_list(mode, rows, screen, at, dli)` for `data list: [u8; _] @ LIST = ...`, `set_display_list` |
-| `apple2` (Apple II) | `put` (COUT itself), `print`, `cursor`, `inverse`, `flashing`, `normal`, `home`, `put_hex`, `read_key`, `bell`, `wait`; `TEXT_ROWS`; soft switches `show_text`, `show_graphics`, `show_mixed`, `show_full`, `show_page1`, `show_page2`, `show_lores`, `show_hires`; hi-res: `draw_page` (`$20` or `$40`), `clear`, `plot(x, y)`, `HIRES_ROWS`; `kbd`, `key()`, `click`, `tone`; `mli(command, parameters)`, `exit` |
-| `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; the NMI part `vblank()` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank, with no NMI while an address is set (`SKILL.md`): `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |
+| `apple2` (Apple II) | `put` (COUT itself), `print`, `cursor`, `inverse`, `flashing`, `normal`, `home`, `put_hex`, `read_key`, `bell`, `wait`; `TEXT_ROWS`; soft switches (one `sta` each) `show_text`, `show_graphics`, `show_mixed`, `show_full`, `show_page1`, `show_page2`, `show_lores`, `show_hires`; `clear_lores`, `clear_lores_mixed` (the ROM's); hi-res: `draw_page` (`$20` or `$40`), `clear`, `plot(x, y)`, `HIRES_ROWS`; `kbd`, `key()`, `forget_key()`, `KEY_LEFT`, `KEY_RIGHT`, `KEY_UP`, `KEY_DOWN`, `click`, `tone`; `mli(command, parameters)`, `exit` |
+| `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; `vblank()` for the NMI handler, an `inline fn` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank, with no NMI while an address is set (`SKILL.md`): `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |
 | `uxrom` (NES) | `select(n)`: shows bank n at `$8000-$BFFF` on UxROM (writes n over a table holding n, for the board's bus conflicts) |
 | `mmc1` (NES) | `select(n)`: shows bank n (0-14) at `$8000-$BFFF` on MMC1, in five writes; a compile error where an interrupt handler reaches it |
 | `io` (C64) | disk files through the KERNAL: `load`, `save`, `open`, `read`, `write`, `close`, the command channel |

@@ -95,4 +95,9 @@ end, emu.eventType.endFrame)
   portable mode, where the settings are beside the program. That folder then holds no settings.
 - **Writes to the PPU outside vblank** go wrong on a NES and in Mesen, but not in `grousy run`, which
   does not check them: a screen that is right in `grousy run` and garbled in Mesen usually means one.
+- **Sprite memory reads 0 in bits 2 to 4 of each sprite's attributes,** as on a NES, which has no such bits. A script
+  that compares it with the buffer in RAM (`nes.oam`) finds a difference where the program set them: mask the
+  attributes with `$E3` first.
+- **A screenshot taken at the end of a frame shows the frame before.** To check a change of the screen, take the shot
+  a frame later.
 - The test runner shows no window; open the image normally to watch it run.

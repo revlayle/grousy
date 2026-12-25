@@ -485,7 +485,7 @@ public class PointerTests
     [InlineData("var p: ptr u8\nfn main() { for i in 0..4 using Y { p[0] = i } }", 2, 38, "p[i] needs the Y register, which holds a loop variable. Use 'using X' for that loop")]
     [InlineData("const C = 5\nvar p: ptr u8\nfn main() { p = addr(C) }", 3, 22, "'C' is a constant, which has no address. Use data for a value in memory")]
     [InlineData("var p: ptr u8\nfn main() { p = addr(nothing) }", 2, 22, "'nothing' is not declared. Check the spelling, or declare it")]
-    [InlineData("var p: ptr u8\nvar a: [u8; 2]\nfn main() { p = addr(a[1]) }", 3, 17, "addr() takes the name of a variable, array or data, or a field of a struct variable. Write addr(name)")]
+    [InlineData("var p: ptr u8\nvar a: u8\nfn main() { p = addr(a + 1) }", 3, 17, "addr() takes the name of a variable, array or data, a field of a struct variable, or an element with a constant index. Write addr(name)")]
     [InlineData("var p: ptr u8\nfn main() { for i in 0..4 using X { p = addr(i) } }", 2, 46, "'i' lives in a register and has no address. Remove 'using' to keep it in memory")]
     [InlineData("var p: ptr [u8; 4]\nfn main() { }", 1, 8, "A pointer must point to a number, bool, pointer or struct. Use the array's element type: ptr u8")]
     public void Reports_pointer_errors(string source, int line, int column, string expected)

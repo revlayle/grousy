@@ -51,6 +51,7 @@ internal sealed partial class CodeGen
                 if (v.Init is not null) Assign(new NameExpr(v.Pos, v.Name) { Symbol = v.Symbol, Type = v.Symbol!.Type }, v.Init);
                 break;
             case AssignStmt a: GenAssign(a); break;
+            case ExprStmt { Discards: true } e: GenRead(e.Expr); break;
             case ExprStmt e: GenCall((CallExpr)e.Expr); break;
             case BlockStmt b: GenBlock(b); break;
             case IfStmt i: GenIf(i); break;
@@ -63,6 +64,34 @@ internal sealed partial class CodeGen
             case AsmStmt a: GenAsm(a); break;
             default: throw new InvalidOperationException(stmt.GetType().Name);
         }
+    }
+
+    /// <summary>
+    /// <c>_ = e</c>: the parts of <paramref name="e"/> that read volatile memory, read through a pointer or call a function,
+    /// left to right. What an operator makes of them is not worked out, so no part has to wait in memory for another (spec 5).
+    /// The stores of a 16-bit value, which nothing reads, are left out by the optimizer.
+    /// </summary>
+    private void GenRead(Expr e)
+    {
+        if (!Checker.HasAnEffect(e)) return;
+        switch (e)
+        {
+            case CallExpr { Function: not null } call: GenCall(call); return;
+            case UnaryExpr u: GenRead(u.Operand); return;
+            // Not w.lo, w.hi and w as u8 of a place, which read one byte of it.
+            case MemberExpr { Target: BinaryExpr or UnaryExpr or CallExpr } m: GenRead(m.Target); return;
+            case CastExpr c when c.Operand is BinaryExpr or UnaryExpr or CallExpr || c.Operand.Type.Size <= c.Type.Size: GenRead(c.Operand); return;
+            // The right side of && and || runs only for some values of the left one.
+            case BinaryExpr b when b.Op is not (TokenKind.AmpAmp or TokenKind.PipePipe): GenRead(b.Left); GenRead(b.Right); return;
+        }
+        if (e.Type.Size == 1)
+        {
+            GenA(e);
+            return;
+        }
+        var t = AcquireTemp(2);
+        Gen16(e, new Loc(t));
+        Release(t);
     }
 
     private void GenIf(IfStmt i)

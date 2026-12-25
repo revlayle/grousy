@@ -42,6 +42,8 @@ internal sealed partial class Checker
     private void Declare(Symbol symbol, string? name = null)
     {
         name ??= symbol.Name;
+        if (name == Word.Discard)
+            throw new CompileError(symbol.Pos, "'_' is not a name: it stands for a value that is not wanted.", "Choose another name", "E0988");
         var scope = _scopes.Count > 0 ? _scopes[^1] : _module.Scope;
         if (_module.Imports.ContainsKey(name))
             throw new CompileError(symbol.Pos, $"'{name}' is the name of an imported module;", "Choose another name", "E0301");
@@ -143,6 +145,8 @@ internal sealed partial class Checker
     {
         if (_module.Imports.ContainsKey(name))
             return new CompileError(pos, $"'{name}' is a module;", $"Use the names in it as {name}.name", "E0304");
+        if (name == Word.Discard)
+            return new CompileError(pos, "'_' cannot be read: a value given to it is dropped.", "Declare a variable for the value", "E0989");
         int dot = name.IndexOf('.');
         if (dot <= 0) return new CompileError(pos, $"'{name}' is not declared.", "Check the spelling, or declare it", "E0305") { Reason = new NotDeclared(name) };
         // s.a() where s is declared: a field or member, not a function in a module.
@@ -296,6 +300,8 @@ internal sealed partial class Checker
     {
         string? target = module.Role == ModuleRole.Startup ? PackageStartup() : module.IsPackages ? module.Name : null;
         if (target is null) return null;
+        if (module.Role == ModuleRole.Startup && _platform.StartupUses.TryGetValue(name, out var uses))
+            return new VariantParameter(uses.Names.Any(n => ProgramUses(n.Name)) ? 1 : 0, true, "startupUses", uses.Pos);
         return _platform.Parameters.TryGetValue(target, out var set) && set.TryGetValue(name, out var setting) ? setting : OptionSetting(target, name);
     }
 
@@ -519,6 +525,28 @@ internal sealed partial class Checker
             DeclareFixedInput(fn, p, usedRegisters);
 
         DeclareKeeps(decl, fn);
+        foreach (var entry in decl.Changes) fn.Changes.Add((ChangedRange(entry), entry.Pos));
+    }
+
+    /// <summary>The addresses of one entry after <c>changes</c> (spec 6.6).</summary>
+    private AddressRange ChangedRange(ChangedMemory entry)
+    {
+        int first = Address(entry.First);
+        int last = entry.Last is null ? first : Address(entry.Last) - (entry.Inclusive ? 0 : 1);
+        if (last < first)
+            throw new CompileError(entry, "This range has no address in it.", "Write the lower address first, and '..=' to include the last one", "E0981");
+        return new AddressRange(first, last);
+
+        int Address(Expr e)
+        {
+            CheckExpr(e);
+            if (e.ConstValue is not long a)
+                throw new CompileError(e, "An address after 'changes' must be known at compile time.", "Use a number or a constant", "E0982");
+            // The end of a range written '..' may be $10000, just after the last byte of memory.
+            if (a < 0 || a > (e == entry.Last && !entry.Inclusive ? 0x10000 : 0xFFFF))
+                throw new CompileError(e, $"Address ${a:X} after 'changes' is outside memory.", "Use an address from $0000 to $FFFF", "E0983");
+            return (int)a;
+        }
     }
 
     /// <summary>
@@ -569,11 +597,11 @@ internal sealed partial class Checker
         // A string or include_bytes() gives a [u8; N] array, which may be longer than 256 bytes.
         var bytes = decl.Init is null ? null : ByteSource(decl.Init);
         bool longBytes = !decl.IsLinear && !decl.IsIndexed;
-        // [T; _] takes its length from a list or a string (spec 4).
+        // [T; _] takes its length from a list, a string or a file (spec 4).
         int? listLength = decl is { TypeSyntax: ArrayTypeSyntax { Length: null } } ? decl.Init switch
         {
             ArrayLiteralExpr list => list.Elements.Count,
-            StringExpr => bytes!.Length,
+            _ when bytes is not null => bytes.Length,
             { } other when IsCompileTimeArray(other) => CompileTimeArray(other).Items.Length,
             _ => null,
         } : null;
@@ -948,7 +976,7 @@ internal sealed partial class Checker
                 if (a.Length is null)
                 {
                     len = listLength ?? throw new CompileError(a,
-                        "The length '_' is taken from a list or string initial value, a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'.", "Write the length here", "E0398");
+                        "The length '_' is taken from a list or string initial value, include_bytes(), a list built with 'for' or a const fn's array, so it works only on a global var or data with one, as in 'data t: [u8; _] = [1, 2, 3]'.", "Write the length here", "E0398");
                 }
                 else
                 {

@@ -148,17 +148,8 @@ internal static class Allocator
             .ToList();
         var inZp = new HashSet<VariableSymbol>();
 
-        // The free zero-page bytes in the order they are filled; a variable must lie in consecutive ones.
-        var zeroPage = layout.ZeroPage.SelectMany(r => Enumerable.Range(r.First, r.Size)).ToList();
-        int zpCapacity = zeroPage.Count;
-
-        int ZpNeeded()
-        {
-            int globals = inZp.Where(v => v.Owner is null).Sum(v => v.Type.Size);
-            var offsets = FrameOffsets(functions, callers, f => f.FrameVariables.Where(inZp.Contains).Sum(v => v.Type.Size));
-            int frames = functions.Count == 0 ? 0 : functions.Max(f => offsets[f] + f.FrameVariables.Where(inZp.Contains).Sum(v => v.Type.Size));
-            return globals + frames;
-        }
+        int zpCapacity = layout.ZeroPage.Sum(r => r.Size);
+        int ZpNeeded() => FillZeroPage(program, callers, inZp, layout.ZeroPageSplit);
 
         // 1. Required: variables marked "@ zp", then pointers that are dereferenced with (zp),y.
         void Require(IEnumerable<VariableSymbol> vars, string what)
@@ -167,8 +158,14 @@ internal static class Allocator
             foreach (var v in added) inZp.Add(v);
             if (ZpNeeded() <= zpCapacity) return;
             var users = string.Join(", ", inZp.Select(v => $"{v.QualifiedName} ({v.Type.Size})"));
+            // Without the bytes skipped at the ends of the ranges, which the message explains when only they are missing.
+            int needed = FillZeroPage(program, callers, inZp, skip: false);
+            // The larger ones first leave fewer bytes between them (review V2 fixes 4a follow-up, finding 4).
+            bool reorder = needed <= zpCapacity && FillZeroPage(program, callers, inZp, layout.ZeroPageSplit, largerFirst: true) <= zpCapacity;
             throw new CompileError(added.First().Pos,
-                $"Zero page is full: {what} need {ZpNeeded()} bytes, {zpCapacity} are free. Users: {users}.", "Remove '@ zp' from some of them", "E0003");
+                $"Zero page is full: {what} need {needed} bytes, {zpCapacity} are free. Users: {users}."
+                    + (needed <= zpCapacity ? $" Each must lie in one range, and the free ranges are {MemoryLayout.ListZeroPage(layout.ZeroPage)}." : "")
+                    + string.Concat(layout.KeptFree.Where(k => k.Range.First < 0x100).Select(k => $" '{k.Routine.Name}' writes to {k.Range}, which is kept free.")), reorder ? "Declare the larger ones first, or remove '@ zp' from some of them" : "Remove '@ zp' from some of them", "E0003");
         }
         Require(placeable.Where(v => v.RequireZeroPage), "'@ zp' variables");
         Require(placeable.Where(v => v.ForcedZeroPage && !v.RequireZeroPage),
@@ -186,18 +183,74 @@ internal static class Allocator
         return inZp;
     }
 
+    /// <summary>
+    /// Places the variables in <paramref name="inZp"/> on the free zero-page bytes, counted in the order they are filled
+    /// (<see cref="MemoryLayout.ZeroPage"/>): the globals, then the overlaid frames on the bytes the globals leave. Each variable
+    /// takes the first bytes that hold it. Returns how many bytes that needs, more than there are when they do not fit.
+    /// </summary>
+    /// <param name="skip">A variable that would cross the end of a range goes to a later one, so the bytes it skips count too; else it may cross.</param>
+    /// <param name="place">Gets each variable and the number of its first byte.</param>
+    /// <param name="largerFirst">As if the globals, and each function's variables, were declared from the largest to the smallest.</param>
+    private static int FillZeroPage(CheckedProgram program, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, HashSet<VariableSymbol> inZp,
+        bool skip, Action<VariableSymbol, int>? place = null, bool largerFirst = false)
+    {
+        // The numbers where a range starts; the bytes past the last range count as one more.
+        var starts = new HashSet<int>();
+        int capacity = 0;
+        foreach (var range in program.Layout.ZeroPage)
+        {
+            capacity += range.Size;
+            if (skip) starts.Add(capacity);
+        }
+        var taken = new bool[capacity + inZp.Sum(v => v.Type.Size)];
+
+        IEnumerable<VariableSymbol> InOrder(IEnumerable<VariableSymbol> variables) =>
+            largerFirst ? variables.Where(inZp.Contains).OrderByDescending(v => v.Type.Size) : variables.Where(inZp.Contains);
+
+        int Take(VariableSymbol v, int from)
+        {
+            int at = from;
+            for (int k = at; k < at + v.Type.Size; k++)
+                if (taken[k]) at = k + 1;
+                else if (k > at && starts.Contains(k)) at = k;
+            Array.Fill(taken, true, at, v.Type.Size);
+            place?.Invoke(v, at);
+            return at;
+        }
+
+        int needed = 0;
+        foreach (var g in InOrder(program.Globals))
+            needed = Math.Max(needed, Take(g, 0) + g.Type.Size);
+        int firstFree = Array.IndexOf(taken, false);
+        if (firstFree < 0) return needed;       // no byte is left, so no frame has a variable here
+
+        FrameOffsets(program.Functions, callers, (f, offset) =>
+        {
+            int end = firstFree + offset;
+            var own = InOrder(f.FrameVariables).Select(v => (At: Take(v, firstFree + offset), v.Type.Size)).ToList();
+            foreach (var (at, size) in own)
+            {
+                end = Math.Max(end, at + size);
+                Array.Fill(taken, false, at, size);     // the frames of functions on other call paths may use them
+            }
+            if (own.Count > 0) needed = Math.Max(needed, end);
+            return end - firstFree;
+        });
+        return needed;
+    }
+
     /// <summary>The zero-page addresses of the variables chosen for it, globals first, then the overlaid frames.</summary>
     private static void PlaceZeroPage(CheckedProgram program, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, HashSet<VariableSymbol> inZp, RamPlan plan)
     {
         var layout = program.Layout;
-        var functions = program.Functions;
         // The free zero-page bytes in the order they are filled; a variable must lie in consecutive ones.
         var zeroPage = layout.ZeroPage.SelectMany(r => Enumerable.Range(r.First, r.Size)).ToList();
         // Zero-page addresses: globals first, then the overlaid frames. A variable the compiler chose
         // (step 2) that would cross the end of a range goes to RAM instead, and the rest are placed again.
         // A variable the program requires there that would cross makes room the same way: the least used
         // variable the compiler chose and placed before it goes to RAM. Only when there is none is it an
-        // error (review M26, findings 1 and 8).
+        // error (review M26, findings 1 and 8). When a routine's 'changes' split the ranges, nothing crosses:
+        // the variables skip to the next range instead (spec 6.6; review V2 fixes 4a, finding 1).
         VariableSymbol? crossing = null;
         (VariableSymbol Var, int Index)? required = null;
         int ZeroPageAddress(int index, VariableSymbol v)
@@ -215,23 +268,8 @@ internal static class Allocator
             crossing = null;
             required = null;
             plan.ZeroPageGlobals.Clear();
-            int zp = 0;
-            foreach (var g in program.Globals.Where(inZp.Contains))
-            {
-                g.Address = ZeroPageAddress(zp, g);
-                zp += g.Type.Size;
-                plan.ZeroPageGlobals.Add(g);
-            }
-            var zpOffsets = FrameOffsets(functions, callers, f => f.FrameVariables.Where(inZp.Contains).Sum(v => v.Type.Size));
-            foreach (var f in functions)
-            {
-                int at = zp + zpOffsets[f];
-                foreach (var v in f.FrameVariables.Where(inZp.Contains))
-                {
-                    v.Address = ZeroPageAddress(at, v);
-                    at += v.Type.Size;
-                }
-            }
+            FillZeroPage(program, callers, inZp, layout.ZeroPageSplit, (v, index) => v.Address = ZeroPageAddress(index, v));
+            plan.ZeroPageGlobals.AddRange(program.Globals.Where(inZp.Contains));
             var leave = crossing;
             if (leave is null && required is var (needed, index))
             {
@@ -280,6 +318,9 @@ internal static class Allocator
             {
                 foreach (var g in vars.Where(g => g.RegionOffset is null))
                 {
+                    // Past what a routine at a fixed address writes to (changes, spec 6.6); a chr area is the PPU's memory.
+                    while (!chr && layout.KeptFree.FirstOrDefault(k => k.Range.Overlaps(new AddressRange(at, at + g.Type.Size - 1))) is { } written)
+                        at = written.Range.Last + 1;
                     if (at + g.Type.Size - 1 > range.Last)
                         throw new CompileError(g.Pos,
                             $"{(chr ? "The chr area" : "Region")} '{name}' ({range}, {range.Size} bytes) is full: '{g.Name}' needs {g.Type.Size} bytes at ${at:X4}, " + $"{Math.Max(0, range.Last + 1 - at)} are left.", $"Place it elsewhere or make the {(chr ? "area" : "region")} larger", "E0006");
@@ -290,7 +331,7 @@ internal static class Allocator
             }
             var zeroed = inRegion.Where(g => !g.IsData && !g.NoInit).ToList();
             PlaceAll(zeroed);
-            if (at > range.First) plan.RegionClears.Add(new AddressRange(range.First, at - 1));
+            if (at > range.First) plan.RegionClears.AddRange(layout.WithoutKeptFree([new AddressRange(range.First, at - 1)]));
             foreach (var g in zeroed.Where(g => g.RegionOffset is not null))
                 plan.RegionClears.Add(new AddressRange(g.Address, g.Address + g.Type.Size - 1));
             PlaceAll(inRegion.Where(g => !g.IsData && g.NoInit));
@@ -410,7 +451,7 @@ internal static class Allocator
     private static List<(VariableSymbol Var, int Offset)> Frames(List<FunctionSymbol> functions, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, HashSet<VariableSymbol> inZp)
     {
         var frames = new List<(VariableSymbol Var, int Offset)>();
-        var ramOffsets = FrameOffsets(functions, callers, f => f.FrameVariables.Where(v => !inZp.Contains(v)).Sum(v => v.Type.Size));
+        var ramOffsets = FrameOffsets(functions, callers, (f, offset) => offset + f.FrameVariables.Where(v => !inZp.Contains(v)).Sum(v => v.Type.Size));
         foreach (var f in functions)
         {
             int at = ramOffsets[f];
@@ -501,10 +542,12 @@ internal static class Allocator
     /// functions reached from an address-taken function may be called from anywhere, so their frames
     /// come last and overlap nothing.
     /// </summary>
+    /// <param name="frameEnd">Where a function's frame ends when it starts at this offset; called once for each function, after its callers.</param>
     private static Dictionary<FunctionSymbol, int> FrameOffsets(
-        List<FunctionSymbol> callersFirst, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, Func<FunctionSymbol, int> size)
+        List<FunctionSymbol> callersFirst, Dictionary<FunctionSymbol, List<FunctionSymbol>> callers, Func<FunctionSymbol, int, int> frameEnd)
     {
         var offsets = new Dictionary<FunctionSymbol, int>();
+        var ends = new Dictionary<FunctionSymbol, int>();
         int end = 0;
         // A shared function's callees are reached from its roots too, so they are shared and follow it.
         bool PlacedLast(FunctionSymbol f) => f.Isolated || f.Roots.Count > 1;
@@ -516,7 +559,7 @@ internal static class Allocator
         {
             if (routine.Callees.Count == 0) return 0;
             var placed = callers[routine].Where(offsets.ContainsKey).ToList();
-            return placed.Count == 0 ? 0 : placed.Max(c => offsets[c] + size(c));
+            return placed.Count == 0 ? 0 : placed.Max(c => ends[c]);
         }
 
         foreach (var f in callersFirst.Where(f => !PlacedLast(f)).Concat(callersFirst.Where(PlacedLast)))
@@ -524,8 +567,9 @@ internal static class Allocator
             offsets[f] = (f.IsInterrupt && !f.IsPart) || PlacedLast(f) ? end
                 : f.FixedAddress is not null ? RoutineOffset(f)
                 : callers[f].Count == 0 ? 0
-                : callers[f].Max(c => offsets[c] + size(c));
-            end = Math.Max(end, offsets[f] + size(f));
+                : callers[f].Max(c => ends[c]);
+            ends[f] = frameEnd(f, offsets[f]);
+            end = Math.Max(end, ends[f]);
         }
         return offsets;
     }

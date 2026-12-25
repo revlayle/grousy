@@ -115,6 +115,16 @@ internal sealed partial class Interpreter
 
     private CtValue Eval(Expr e)
     {
+        var value = Part(e);
+        var kind = value.Type.Kind == CtKind.Array ? value.Type.Element!.Kind : value.Type.Kind;
+        return kind != CtKind.Record ? value
+            : throw Error(e, value is CtRecord r ? $"This is a whole record, a {r.Struct.Name}, which is not a compile-time value."
+                : "This is a whole table of records, which is not a compile-time value.", "Read one field, as in table[i].field", "E0259");
+    }
+
+    /// <summary>The value of <paramref name="e"/>, which may be a record or a table of them: what an index, a field or <c>len</c> is applied to.</summary>
+    private CtValue Part(Expr e)
+    {
         switch (e)
         {
             case NumberExpr n: return new CtInt(n.Value);
@@ -134,6 +144,9 @@ internal sealed partial class Interpreter
                 var (array, i) = Element(ix);
                 return array.Items[i];
             }
+            case MemberExpr m when m.Target is NameExpr or IndexExpr or MemberExpr && Part(m.Target) is CtRecord record:
+                return record.Field(m.Member) ?? throw Error(m, $"Struct '{record.Struct.Name}' has no field '{m.Member}'.",
+                    $"Use one of its fields: {string.Join(", ", record.Struct.Fields.Where(f => f.Name != "_").Select(f => f.Name))}", "E0991");
             case MemberExpr { Member: "lo" or "hi" } m:
             {
                 long v = Int(Eval(m.Target), m.Target.Pos, $"'.{m.Member}'");
@@ -180,7 +193,7 @@ internal sealed partial class Interpreter
     /// <summary>The array and the index of <c>a[i]</c>, checked against the array's length.</summary>
     private (CtArray Array, int Index) Element(IndexExpr ix)
     {
-        if (Eval(ix.Target) is not CtArray array)
+        if (Part(ix.Target) is not CtArray array)
             throw Error(ix, "Only arrays can be indexed.", "Use an array, or a data table", "E0031");
         long i = Int(Eval(ix.Index), ix.Index.Pos, "An index");
         if (i < 0 || i >= array.Items.Length)
@@ -433,7 +446,7 @@ internal sealed partial class Interpreter
             case "len":
             {
                 if (c.Args.Count != 1) throw Error(c, "len() takes one array.", "Pass the array, e.g. len(t)", "E0055");
-                return Eval(c.Args[0]) is CtArray a ? new CtInt(a.Items.Length) : throw Error(c, "len() needs an array.", "Use sizeof() for the size of a type", "E0056");
+                return Part(c.Args[0]) is CtArray a ? new CtInt(a.Items.Length) : throw Error(c, "len() needs an array.", "Use sizeof() for the size of a type", "E0056");
             }
             case "sizeof":
                 if (c.Args is not [NameExpr type]) throw Error(c, "sizeof() takes one type name.", "Write e.g. sizeof(Enemy)", "E0057");
@@ -647,6 +660,7 @@ internal sealed partial class Interpreter
                 return Flow.Normal;
             }
             case AssignStmt a: Assign(a); return Flow.Normal;
+            case ExprStmt { Discards: true } e: Eval(e.Expr); return Flow.Normal;
             case ExprStmt e:
                 Call(e.Expr as CallExpr ?? throw new InvalidOperationException("The checker allows only calls as statements in a const fn"), statement: true);
                 return Flow.Normal;

@@ -150,9 +150,9 @@ fn main() {
 
 ```console
 $ grousy run --target nes frame.grousy --dump passes
-Main returned: 149558 cycles (89975 in main), 3 interrupts
+Main returned: 149544 cycles (89961 in main), 3 interrupts
 A=$1E X=$00 Y=$04 SP=$FF PC=$C042
-passes $0001 u16 = 1712 ($06B0)
+passes $0001 u16 = 1713 ($06B1)
 ```
 
 Mesen shows 1712 at 60 Hz, as `grousy run` gives, and 1916 at 50 Hz. The difference is what tells the two machines apart
@@ -164,6 +164,9 @@ Mesen shows 1712 at 60 Hz, as `grousy run` gives, and 1916 at 50 Hz. The differe
   `const fn` can read a `data` table or an `include_bytes` file, as `digits.grousy` does for its 10
   tiles. Its values must fit in the table's type, so add `& $FF` when a shift can go past 8 bits.
 - **Color 0 is the same everywhere:** the background's color, `$3F00`. In a sprite it is transparent.
+  **Color 0 of a sprite palette and of the background palette with the same number are one byte** of the PPU's memory
+  (`$3F10` and `$3F00`, `$3F14` and `$3F04`, ...), so a write to `$3F10` sets the screen's color. `set_palette` writes all 32
+  bytes in order: the sprite palettes' color 0 come last and win, so give them the background's values.
 - **A background palette covers 16 x 16 pixels:** 2 x 2 tiles, aligned. There are four of them, with
   three colors each. The attribute bytes pick it, at `$23C0` for the nametable at `$2000`: each one has
   four squares, with their bits in the order of `quarter` below. So cells of 16 x 16 pixels, aligned to
@@ -227,6 +230,10 @@ palettes.attributes $0200 [u8; 64] (64 bytes):
 ```
 
 ## 4. Changing the screen in vblank
+
+A handler's own cost comes first: any call (`jsr`) counts as changing A, X and Y, so the handler saves all three and starts
+with a `cld`, and `keeps` on the function does not help. `nes.vblank()` is an `inline fn`, so a handler with that alone takes 30
+cycles beside the DMA. For your own functions, use `inline fn`, or `saves` with its risk (`language.md` section 11).
 
 With rendering on, write `$2006` and `$2007` **only in vblank, from the NMI handler**, after
 `nes.vblank()` and before the scroll. `main` prepares what to send, and the handler sends it.
@@ -389,18 +396,18 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_cells.grousy --dump waiting_1 --dump waiting_2 --profile
-Main returned: 120051 cycles (60468 in main), 2 interrupts
+Main returned: 120039 cycles (60456 in main), 2 interrupts
 A=$00 X=$03 Y=$C3 SP=$FF PC=$C042
 waiting_1 $0003 u8 = 2 ($02)
 waiting_2 $0004 u8 = 0 ($00)
 Functions (cycles include the functions they call):
-  main                            1 calls      60468 cycles
-  nes.wait_frame                  2 calls      59514 cycles
-  frame                           2 calls       2730 cycles
+  main                            1 calls      60456 cycles
+  nes.wait_frame                  2 calls      59502 cycles
+  frame                           2 calls       2706 cycles
   cells.send                      2 calls       1483 cycles
-  nes.vblank                      2 calls       1073 cycles
   cells.draw                     13 calls        564 cycles
   nes.scroll                      2 calls         48 cycles
+; Per source line: bytes, the cycles of its instructions once each (+: a branch or page crossing adds more), how often its first instruction ran, and the cycles they took in the run.
 ...
 ```
 
@@ -427,6 +434,30 @@ cells).
   handler leave out `nes.vblank()` while it is set (then also do not change the scroll that goes with
   the sprites). The PPU shows the old sprites for one more frame. But `nes.frames` then does not
   count either, so count the game's ticks in a variable of your own (section 8).
+- **A part of the buffer for each object** is `addr(nes.oam[n].y)`, a constant address, given to an `inline fn`: it
+  costs what the stores in place cost, with no pointer. Here an object of two sprites starts at sprite 9:
+
+```grousy
+// parts.grousy
+import nes
+
+const SHIP = 9                      // the ship's sprites are 9 and 10
+
+inline fn place(at: ptr u8, x: u8, y: u8) {
+    at[0] = y - 1                   // y, tile, attributes, x; then the next sprite
+    at[3] = x
+    at[4] = y - 1
+    at[7] = x + 8
+}
+
+fn main() { place(addr(nes.oam[SHIP].y), 100, 60) }
+```
+
+```json
+// grousy.json
+{ "builds": { "parts": { "target": "nes", "main": "parts.grousy", "cartridge": { "board": "nrom", "options": [ "vertical" ] } } } }
+```
+
 - **8 x 16 sprites** (`nes.SPRITES_8X16`) need half as many sprites for a 16 x 16 object. Each is a pair
   of tiles, one above the other. Bit 0 of the sprite's tile number is the table (1 for `$1000`), so pair
   `n` of the table at `$1000` is `(n << 1) | 1`. `SPRITE_TILES_1000` does nothing in this mode.
@@ -773,7 +804,7 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_pace.grousy --dump pace.ticks --dump nes.frames
-Main returned: 1817342 cycles (1757759 in main), 59 interrupts
+Main returned: 1817330 cycles (1757747 in main), 59 interrupts
 A=$01 X=$00 Y=$C3 SP=$FF PC=$C042
 pace.ticks $0003 u8 = 50 ($32)
 nes.frames $0000 u8 = 59 ($3B)
@@ -895,12 +926,12 @@ fn main() {
 
 ```console
 $ grousy run --target nes check_sound.grousy --dump sound.at --dump sound.timers
-Main returned: 209185 cycles (149597 in main), 5 interrupts
+Main returned: 209173 cycles (149585 in main), 5 interrupts
 A=$04 X=$00 Y=$C3 SP=$FF PC=$C046
 sound.at $0002 u8 = 5 ($05)
-sound.timers $C0F1 [u16; 10] (20 bytes):
-  $C0F1  6C 3B 11 ED CD B1 98 82 6E 5D 02 02 02 01 01 01
-  $C101  01 01 01 01
+sound.timers $C0ED [u16; 10] (20 bytes):
+  $C0ED  6C 3B 11 ED CD B1 98 82 6E 5D 02 02 02 01 01 01
+  $C0FD  01 01 01 01
 ```
 
 Nobody has listened to this example. Smashy smashy's sound works the same way. Its developer played
@@ -1042,16 +1073,16 @@ fn main() {
 ```console
 $ grousy --target nes game.grousy
 Wrote build/game/game.nes
-Code and data: $C000-$C236, $FFFA-$FFFF (573 bytes)
+Code and data: $C000-$C1FD, $FFFA-$FFFF (516 bytes)
 Cartridge: nrom (mapper 0), vertical mirroring, 16 KB of PRG ROM at $C000-$FFFF, 8 KB of CHR ROM; the startup code copies 4 bytes of initial values to RAM
 Variables in RAM: 260 bytes, up to $0303, from $0200, placed so that indexed reads do not cross a page: ship.score $0300
 Aligned nes.oam: $0200 (@ align(256)), 0 bytes of padding before it
 Program areas:
-  $C000-$FFF9: 567 of 16378 bytes used
+  $C000-$FFF9: 510 of 16378 bytes used
   $8000-$BFFF: 0 of 16384 bytes used
 Chr area art $0000-$1FFF: 176 of 8192 bytes used
 Loops whose branch back crosses a page (a cycle more on each pass):
-  ship.add_point, ship.grousy:16: $C109 to $C0F9
+  ship.add_point, ship.grousy:16: $C10B to $C0FB
 Zero page:
 $00  1  nes.frames
 $01  1  ship.x
@@ -1063,13 +1094,10 @@ $05  2  nes.ppu_fill.dest
 $05  2  nes.set_palette.p
 $05  1  nes.wait_frame.f
 $05  1  ship.move.now
-$07  2  nes.ppu_copy.src
 $07  1  nes.ppu_fill.value
 $08  2  nes.ppu_fill.n
-$09  2  nes.ppu_copy.dest
-$0B  2  nes.ppu_copy.n
-$0D  1  nes.scroll.x
-$0E  1  nes.scroll.y
+$0A  1  nes.scroll.x
+$0B  1  nes.scroll.y
 ```
 
 - In Mesen the score is at the top and the ship in the middle of the screen.

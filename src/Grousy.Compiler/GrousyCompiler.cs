@@ -239,7 +239,7 @@ public static partial class GrousyCompiler
         try
         {
             var result = Build(program, platform, options.SourcePath, options.Optimize, options.Labels ?? platform.Labels);
-            result.Warnings = checking.Warnings;
+            result.Warnings = checking.WithBuildWarnings(result.Warnings);
             return result;
         }
         catch (CompileError e) when (checking.HasWarnings)
@@ -262,6 +262,14 @@ public static partial class GrousyCompiler
         public bool HasWarnings => _found is { Count: > 0 };
         /// <summary>The warnings, sorted by place.</summary>
         public IReadOnlyList<CompileError> Warnings => _found is null ? [] : _errors.Sort(_found);
+
+        /// <summary><see cref="Warnings"/> with those the build found, thrown as errors with <c>--warnings-as-errors</c>.</summary>
+        public IReadOnlyList<CompileError> WithBuildWarnings(IReadOnlyList<CompileError> build)
+        {
+            _found?.AddRange(build);
+            if (options.Warnings == WarningMode.AsErrors && HasWarnings) ThrowWarningsAsErrors();
+            return Warnings;
+        }
 
         /// <exception cref="CompileError">The first error, carrying all of them and the warnings.</exception>
         public CheckedProgram Run(string source)
@@ -381,7 +389,8 @@ public static partial class GrousyCompiler
             foreach (var area in code.Areas)
             {
                 var used = new AddressRange(area.Free.First, area.UsedEnd - 1);
-                if (area.UsedEnd > area.Free.First && range.Overlaps(used))
+                // Memory kept free for a routine at a fixed address has none of them: the program may place its own variable there (spec 6.6).
+                if (area.UsedEnd > area.Free.First && program.Layout.WithoutKeptFree([used]).Any(range.Overlaps))
                     throw new CompileError(g.Pos,
                         $"'{g.Name}' at {range} overlaps the program and its variables at {used}.", $"Move '{g.Name}', or make the program smaller", "E0107") { Reason = new OverlapsPlaced() };
             }

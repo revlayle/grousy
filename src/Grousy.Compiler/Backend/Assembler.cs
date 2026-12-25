@@ -117,15 +117,16 @@ internal static partial class Assembler
     /// </param>
     /// <param name="overlayImports">Where each overlay module is imported, for the error when it does not fit.</param>
     /// <param name="overlayAreas">For each overlay module, the area its sections start in (spec 8.5). Each module is laid out from the start of its area.</param>
+    /// <param name="keptFree">Memory in the areas where no variables go (<see cref="MemoryLayout.KeptFree"/>).</param>
     /// <returns>
     /// The code, or null when the variables were to start at a place in a page or at an alignment (<see cref="Reserve.Modulus"/>)
     /// and no area has room for that, or a <c>jmp (...)</c> vector would then start at $xxFF: the caller places them another way
     /// (review code-quality-backend 15: an outcome, not an exception).
     /// </returns>
     public static AssembledCode? Assemble(IReadOnlyList<AsmItem> items, IReadOnlyList<AddressRange> areas, InstructionSet cpu, Action? beforeEncode = null,
-        IReadOnlyDictionary<string, AddressRange>? overlayAreas = null, IReadOnlyDictionary<string, SourcePos>? overlayImports = null)
+        IReadOnlyDictionary<string, AddressRange>? overlayAreas = null, IReadOnlyDictionary<string, SourcePos>? overlayImports = null, IReadOnlyList<AddressRange>? keptFree = null)
     {
-        try { return new Assembly(items, areas, cpu, overlayAreas, overlayImports).Run(beforeEncode); }
+        try { return new Assembly(items, areas, cpu, overlayAreas, overlayImports, keptFree ?? []).Run(beforeEncode); }
         catch (NoPageStart) { return null; }
     }
 
