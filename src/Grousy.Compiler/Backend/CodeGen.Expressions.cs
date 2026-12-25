@@ -191,6 +191,19 @@ internal sealed partial class CodeGen
                 else IndexedOperand(neg.Operand)!(Sbc, 0);
                 return;
 
+            // ~v + 1 is not 0 - v in decimal mode.
+            case UnaryExpr { Op: TokenKind.Minus } neg when _ctx.Function.MayBeDecimal:
+            {
+                var temp = AcquireTemp(1);
+                GenA(neg.Operand);
+                Op(Sta, Var(temp));
+                Op(Lda, Byte(0));
+                Emit(Sec);
+                Op(Sbc, Var(temp));
+                Release(temp);
+                return;
+            }
+
             case UnaryExpr u:
                 GenA(u.Operand);
                 switch (u.Op)
@@ -350,8 +363,8 @@ internal sealed partial class CodeGen
             return;
         }
         // x - v with v in A (a using A parameter), or v needing code and x in place: eor #$FF / sec / adc x,
-        // which is x + ~v + 1 with the carry of sbc, so v is not stored (V1 fixes 2).
-        if (b.Op == TokenKind.Minus && (AHolds(b.Right) || (right is null && IndexedOperand(b.Right) is null))
+        // which is x + ~v + 1 with the carry of sbc, so v is not stored (V1 fixes 2). In decimal mode that is another value.
+        if (b.Op == TokenKind.Minus && !_ctx.Function.MayBeDecimal && (AHolds(b.Right) || (right is null && IndexedOperand(b.Right) is null))
             && (Simple1(b.Left) is { } l ? m2 => Op(m2, l) : IndexedOperand(b.Left) is { } el ? (Action<Mnemonic>)(m2 => el(m2, 0)) : null) is { } useLeft)
         {
             GenA(b.Right);
@@ -396,11 +409,12 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// <c>a + b + 1</c> as <c>a + b</c> and <c>a - b - 1</c> as <c>a - b</c> (8-bit, the constants anywhere in the sum), whose add or subtract then
-    /// takes the 1 in the carry (spec 11, V2 fixes 3). Null for any other expression.
+    /// takes the 1 in the carry (spec 11, V2 fixes 3). Null for any other expression, and for a sum that may be decimal: its constants
+    /// are not added as binary ones, nor its parts grouped in another way.
     /// </summary>
-    private static BinaryExpr? WithoutOne(BinaryExpr b)
+    private BinaryExpr? WithoutOne(BinaryExpr b)
     {
-        if (b.Op is not (TokenKind.Plus or TokenKind.Minus) || b.Type.Size != 1) return null;
+        if (b.Op is not (TokenKind.Plus or TokenKind.Minus) || b.Type.Size != 1 || _ctx.Function.MayBeDecimal) return null;
         var (rest, k, constants, negated) = WithoutConstants(b);
         return constants > 0 && !negated && rest is BinaryExpr r && (r.Op, k & 0xFF) is (TokenKind.Plus, 1) or (TokenKind.Minus, 0xFF) ? r : null;
     }

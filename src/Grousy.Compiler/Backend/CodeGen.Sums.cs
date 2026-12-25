@@ -149,10 +149,12 @@ internal sealed partial class CodeGen
     /// <c>(a &lt;&lt; 1) | (b &gt;&gt; 1) | (c &lt;&lt; 2)</c> and other sums (<c>|</c>, <c>&amp;</c>, <c>^</c>, <c>+</c>) with three or more parts that each need A
     /// (spec 11, V2 fixes 4): each part is joined to the result as soon as it is worked out, so there is one temporary. The parts that need A run
     /// in the order written. False for any other expression, and where a part that is an operand would be read out of its order (spec 5).
+    /// Also for an add that may be decimal: with a digit above 9 its value depends on how the parts are grouped.
     /// </summary>
     private bool JoinParts(BinaryExpr b, bool one)
     {
         if (b.Op is not (TokenKind.Plus or TokenKind.Pipe or TokenKind.Amp or TokenKind.Caret) || b.Type.Size != 1) return false;
+        if (b.Op == TokenKind.Plus && _ctx.Function.MayBeDecimal) return false;
         var parts = new List<Expr>();
         Split(b);
         var operands = parts.Where(p => Simple1(p) is not null || IndexedOperand(p) is not null).ToList();

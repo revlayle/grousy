@@ -74,6 +74,30 @@ public class DecimalModeTests
     [InlineData("on(); for i in 0..$82 step 5 { b = (i << 1) + c }; off()", 0x00, 0, 0xFA, 0)]
     public void Carry_of_a_sum(string body, int b, int c, int binaryB, int binaryC) => Check("var w: u16\nvar v: u16\n", body, [b, c], [binaryB, binaryC]);
 
+    /// <summary>
+    /// <c>x - v</c> is a subtract, not <c>x + ~v + 1</c>, which is another value in decimal mode (review V2 fixes 4b, third follow-up,
+    /// finding 1): v in an expression, in A as a parameter, negated, and in the high byte of a <c>u16</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("a = $20; c = 1; on(); b = a - (c & $0F); off()", 0x19, 1, 0x1F, 1)]
+    [InlineData("a = $20; c = 1; on(); b = a - (c & $0F) - 1; off()", 0x18, 1, 0x1E, 1)]
+    [InlineData("a = $20; c = 1; on(); a -= (c & $0F); off(); b = a", 0x19, 1, 0x1F, 1)]
+    [InlineData("a = $20; c = 1; on(); b = from_a(c); off()", 0x19, 1, 0x1F, 1)]
+    [InlineData("s = 1; on(); t = -(s & $0F); off(); b = t as u8", 0x99, 0, 0xFF, 0)]
+    [InlineData("a = 1; w = $2034; on(); v = w - (((a & $0F) as u16) << 8); off(); b = v.lo; c = v.hi", 0x34, 0x19, 0x34, 0x1F)]
+    public void Subtract_of_an_expression(string body, int b, int c, int binaryB, int binaryC) =>
+        Check("var w: u16\nvar v: u16\nvar s: i8\nvar t: i8\nfn from_a(x: u8 using A) -> u8 {\n    return a - x\n}\n", body, [b, c], [binaryB, binaryC]);
+
+    /// <summary>
+    /// A sum keeps its grouping, which shows where a digit is above 9 (review V2 fixes 4b, third follow-up, finding 2), and its
+    /// constants, whose binary sum may be 1 where the decimal one is not ($80 + $81 is $61).
+    /// </summary>
+    [Theory]
+    [InlineData("a = $11; c = 1; n = $61; on(); b = (a >> 1) + ((c & $03) + (n >> 3)); off()", 0x21, 1, 0x15, 1)]
+    [InlineData("a = $12; n = $13; on(); b = a + n + $80 + $81; off()", 0x86, 0, 0x26, 0)]
+    [InlineData("a = $0F; n = $0F; on(); b = (a + 1) + n; off()", 0x2B, 0, 0x1F, 0)]
+    public void Grouping_of_a_sum(string body, int b, int c, int binaryB, int binaryC) => Check("", body, [b, c], [binaryB, binaryC]);
+
     /// <summary>With no <c>sed</c> of its own a program keeps the sum with no second <c>clc</c>.</summary>
     [Trait("Shape", "nmos6502")]
     [Theory]
