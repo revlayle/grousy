@@ -2366,3 +2366,13 @@ Spec 6.2, 8.4 and 11. All accepted as built.
 - **261 (b): a loop whose last add carries past the end of the type ends on the carry,** with no compare. 2 bytes less.
 - **261 (c): a global pointer given to an `inline fn` and used in place must be in zero page.** The trade-off: a program with almost no zero page left may get the error for it where the copy shared a frame's bytes. Reason: it is what reading through the global by name asks for, and a local copy of the pointer gives the old form.
 - **261 (d): a `main` with a `return` inside its `while true` is called as before.** Reason: the `return` needs somewhere to go.
+
+## 2026-12-24: Question 262, sums are right in decimal mode
+
+Spec 3.1 and 12.3; roadmap "Decimal mode: every sum". The developer's: the correct result, rather than a rule that says where it is wrong.
+
+- **While decimal mode is on, `+`, `-`, `+=` and `-=` on 8-bit and 16-bit values are decimal,** whatever shape they would have in binary. Reason: the shorter shapes are the compiler's choice, so a program cannot tell from its source which sums would be wrong, and nothing reports it. Found while settling this: `x += 1` and `x += 2` are `inc` on 8-bit values too, so `$09 + 1` gives `$0A` there today.
+- **The cost is only in a program where decimal mode may be on:** a `sed` in its own assembly, or in a library module's with no `cld` after it. There `x += 1` is an add, longer and slower than `inc`, except where the compiler can show that decimal mode is off. Programs that only use `bcd` do not change.
+- **Not promised: indexes, pointer arithmetic, loop counters and `*`.** Reason: an address needs a binary sum, and making each one right would put `cld` and `sed` around it, a cost that the source does not show (rule 1).
+- **Decimal mode that the compiler cannot see is the program's responsibility,** and a host calls a binary's or a plug-in's entries with it off. Reason: a `cld` in every entry would cost every binary for a case that is rare.
+- **Rejected:** promising only 8-bit sums, which leaves wrong results with no message; and promising nothing, which would send every decimal sum to `bcd` or `asm`.

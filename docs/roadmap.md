@@ -57,7 +57,21 @@ Tests: the startup code and what reset does with each variant, in a program that
 
 Done when: the tests pass; the baselines and known results that move are rewritten, with the bytes given in the commit message; reset is checked in AppleWin with both variants. After the merge the spec session puts the variant in the guide's Apple II chapter, and a variant that sets a startup file's parameter in chapter 15.
 
-### The next release (after V2 fixes 4 and the Apple II's reset, when the developer says)
+### Decimal mode: every sum (small, before the next release)
+
+Decision 2026-12-24, "Question 262, sums are right in decimal mode". Spec 3.1 and 12.3. V2 fixes 4b made most 8-bit sums right where `MayBeDecimal`; this does the rest.
+
+- **8-bit:** `x += 1`, `x -= 1`, `x += 2` and the like, which are `inc` and `dec` today, also for an element, a field, a half of a 16-bit variable, and `volatile` memory.
+- **16-bit:** `w += 1`, `w += b as u16` and the other shapes that step the high byte with `inc` or `dec`; constants added together (`w - $10 + x`); `-w`; the `i8` and `i16` forms.
+- **The optimizer:** no pass turns such a sum back into `inx`, `iny`, `inc` or `dec` where decimal mode may be on.
+- **Where decimal mode is known to be off,** the shorter shapes stay: the code of an `interrupt fn`, and other places as far as it is simple (the optimizer's state already follows `sed` and `cld`). A program with no `sed` of its own does not change by a byte.
+- **The skill:** the rule, and what is not promised (indexes, pointers, loop counters, `*`).
+
+Tests, seen failing first: each shape above; random 8-bit and 16-bit expressions and compound assignments in decimal mode against a C# model of the decimal `adc` and `sbc`, as V2 fixes 4b did for 8-bit expressions, kept as a test this time; valid decimal digits and others; an interrupt during decimal code. On the NES the same programs give the binary results.
+
+Done when: the tests pass; no benchmark, example or validation program without a `sed` of its own changes, and each one that does is named with its bytes and cycles in `docs/status.md`. After the merge the spec session writes the guide's part (chapter 10).
+
+### The next release (after V2 fixes 4, the Apple II's reset and decimal mode, when the developer says)
 
 Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`.
 

@@ -159,6 +159,11 @@ fn main() {
 ### 3.1 Arithmetic rules
 
 - All integer arithmetic **wraps**. There is no integer promotion: `u8 + u8` is `u8`.
+- **Decimal mode** (decision 2026-12-24, question 262; built in the milestone "Decimal mode: every sum"). While decimal mode is on, `+`, `-`, `+=` and `-=` on 8-bit and 16-bit values give what a decimal `adc` or `sbc` gives, whatever the code around them: `$09 + 1` is `$10`, and `$0999 + 1` is `$1000`. So in a program where it may be on, the compiler leaves out each shape of section 11 that gives only the binary result (`inc` for `x += 1`, a carry into the high byte by `inc`, constants of a sum added together), except where it can show that decimal mode is off, as in the code of an `interrupt fn`, which clears it (6.3).
+  - It may be on where the program's own assembly has a `sed`, or where a library module's has one with no `cld` after it. `bcd` clears it, so a program that only uses `bcd` keeps every shape.
+  - Not promised in decimal mode: an index, pointer arithmetic, a loop's counter, and `*`. An address needs a binary sum, so a program turns decimal mode on around its sums only. A constant expression is always binary.
+  - The compiler does not see decimal mode that is turned on another way (`.byte $F8`, a `plp`, a ROM routine that leaves it on): it is the program's responsibility.
+  - The NES's CPU has no decimal mode (12.1).
 - Mixing `u8` with `u16` widens the `u8` to `u16`, and the result is `u16`.
 - Narrowing must be explicit: `x = big as u8`. `as` on integers keeps the low bits.
 - Mixing signed and unsigned operands is a compile error. Cast one side.
@@ -1607,7 +1612,7 @@ A main file with no `fn main()` and an `export` line builds a binary that anothe
 export init, play, stop
 ```
 
-- **Jump table.** The binary starts with a jump table at the beginning of its first `program` area: entry 0 is `jmp setup`, the compiler's startup code without the call to `main` (zero globals, copy initial values, `rts`); then one `jmp` per exported function in the order listed. The order is the binary's interface, so changing it is a visible change in the source. The host calls `setup` once, before any other entry.
+- **Jump table.** The binary starts with a jump table at the beginning of its first `program` area: entry 0 is `jmp setup`, the compiler's startup code without the call to `main` (zero globals, copy initial values, `rts`); then one `jmp` per exported function in the order listed. The order is the binary's interface, so changing it is a visible change in the source. The host calls `setup` once, before any other entry. It calls every entry, `setup` included, with decimal mode off (decision 2026-12-24, question 262); the same holds for a plug-in's entries (below).
 - **Exported functions** are functions of the main file with register parameters only (as for `addr(f)`, 6.5), since the caller cannot write their frames. Return values follow 6.1.
 - **One root.** `setup` and the exports count as one root (8.1): their frames may share memory, and they may share private variables. The host must call one entry at a time, never an entry from an interrupt while another entry is running. The compiler cannot check this; the developer guide documents it. An `interrupt fn` in the binary is a separate root as usual.
 - **Output:** a `.prg` loading at the start of the first `program` area, with no BASIC line.
