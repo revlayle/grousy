@@ -98,7 +98,9 @@ internal sealed partial class CodeGen
         Place(cont);
         Source(f); // the step and the test belong to the loop's line (source map)
 
-        if (type.IsSigned)
+        if (type.Size == 1 && d > 1 && from is long first && to is long bounded && !f.VariableStep)
+            StepBetweenConstants(c, f.StepValue, first, inclusive ? bounded : up ? bounded - 1 : bounded + 1, top);
+        else if (type.IsSigned)
             StepSigned(c, up, d, inclusive, from, to, bound, flipped, top, end);
         else if (type.Size == 1 && d == 1 && !f.VariableStep)
             StepByOne(c, up, inclusive, from, to, bound, top, end);
@@ -145,7 +147,7 @@ internal sealed partial class CodeGen
                 Place(end);
                 return true;
             }
-            if (f.Variable is null && d == 1 && count <= (type.Size == 1 ? 256 : 65535))
+            if (f.Variable is null && count <= (type.Size == 1 ? 256 : 65535))
             {
                 GenRepeat(f, c, count, top, cont, end);
                 return true;
@@ -278,16 +280,20 @@ internal sealed partial class CodeGen
         return (inRegister, skip);
     }
 
+    /// <summary>A step that a counter chosen for a register may have: 1 or -1, or another constant between constant bounds (V2 fixes 4).</summary>
+    private static bool StepsInRegister(ForStmt f) =>
+        !f.VariableStep && (Math.Abs(f.StepValue) == 1 || f.From.ConstValue is not null && f.To.ConstValue is not null);
+
     /// <summary>
     /// Puts the counter of an innermost loop in X or Y, as if <c>using</c> were written, when the body
-    /// allows it: a u8 counter stepping by one, no calls, asm blocks or loops in the body, its address
+    /// allows it: a one-byte counter with a step as <see cref="StepsInRegister"/>, no calls, asm blocks or loops in the body, its address
     /// not taken, no value returned in that register, and no register already held, so that the other
     /// index register stays free. Y if every pointer access in the body is <c>p[counter]</c> (and
     /// there is one), X otherwise: other pointer accesses compute Y themselves.
     /// </summary>
     private void ChooseCounterRegister(ForStmt f, VariableSymbol c)
     {
-        if (c.Type.Size != 1 || Math.Abs(f.StepValue) != 1 || c.AddressTaken
+        if (c.Type.Size != 1 || !StepsInRegister(f) || c.AddressTaken
             || f.Body.Descendants().Any(n => n is ForStmt or WhileStmt) || !KeepsIndexRegistersFree(f.Body)) return;
         Register reg;
         if (_reserved.Count == 0)
@@ -340,7 +346,7 @@ internal sealed partial class CodeGen
     /// </summary>
     private void ChooseOuterCounterRegister(ForStmt f, VariableSymbol c)
     {
-        if (c.Type.Size != 1 || Math.Abs(f.StepValue) != 1 || c.AddressTaken || _reserved.Count > 0 || f.VariableStep) return;
+        if (c.Type.Size != 1 || !StepsInRegister(f) || c.AddressTaken || _reserved.Count > 0) return;
         var nodes = f.Body.Descendants().ToList();
         var inner = nodes.OfType<ForStmt>().ToList();
         if (inner.Count == 0 || nodes.Any(n => n is WhileStmt or ReturnStmt or AsmStmt or CallExpr { Function: not null })
@@ -659,6 +665,37 @@ internal sealed partial class CodeGen
     }
 
     /// <summary>
+    /// The end of a one-byte loop with constant bounds and a step other than 1 and -1 (spec 11, V2 fixes 4): the value after the
+    /// last ends it, as the counter takes none twice. A step of up to 4 in a register is that many <c>inx</c> or <c>dex</c>, which change
+    /// nothing else. Where the value after the last is past the end of the type, the flags of the step can show it with no compare.
+    /// </summary>
+    /// <param name="limit">The last value that the counter may have.</param>
+    private void StepBetweenConstants(VariableSymbol c, int step, long from, long limit, Label top)
+    {
+        long next = from + (limit - from) / step * step + step;
+        bool signed = c.Type.IsSigned, zero = (next & 0xFF) == 0;
+        bool pastEnd = !signed && next is < 0 or > 255;
+        // Every value but the one after the last has bit 7 clear.
+        bool negative = next is < 0 and >= -128 && next - step >= 0 && (signed || from + step <= 127);
+        int d = Math.Abs(step);
+        // Four steps and a compare are longer than an add whose carry is the test.
+        bool stepped = c.Register is not null && (d < 4 || d == 4 && (zero || negative || !pastEnd));
+        if (stepped)
+            for (int i = 0; i < d; i++) { if (step > 0) IncCounter(c); else DecCounter(c); }
+        else
+            AddStep(c, step > 0, d);
+
+        if (zero) Branch(Bne, top);
+        else if (negative) Branch(Bpl, top);
+        else if (pastEnd && !stepped) Branch(step > 0 ? Bcc : Bcs, top);
+        else
+        {
+            if (stepped) CompareCounter(c, Byte(next)); else Op(Cmp, Byte(next));
+            Branch(Bne, top);
+        }
+    }
+
+    /// <summary>
     /// Before a signed loop with variable bounds: leaves if the range is empty (spec 5.1). <c>n..=0</c>
     /// and <c>n..0</c> test the sign (and zero) of the start, which a plain <c>ldx n</c> has already set
     /// when <paramref name="flagsHoldStart"/>; other ranges compare signed, once.
@@ -759,7 +796,7 @@ internal sealed partial class CodeGen
 
         if (from is not null && to is not null)
         {
-            // Constant bounds: the counter steps through distinct values, so the value after the last ends it.
+            // Constant bounds (an i16; a byte is StepBetweenConstants): the counter steps through distinct values, so the value after the last ends it.
             long last = up
                 ? Checker.LargestLoopValue(from.Value, to.Value, inclusive, d)!.Value
                 : from.Value - (from.Value - (inclusive ? to.Value : to.Value + 1)) / d * d;
