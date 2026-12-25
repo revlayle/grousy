@@ -399,22 +399,24 @@ internal sealed partial class Checker
         bool OwnPart(FunctionSymbol f, VariableSymbol g) =>
             (f.IsInterrupt || handlerSide.Contains(f)) && moduleOf[g].Scope.Values.Contains(f);
 
-        var firstUser = new Dictionary<VariableSymbol, (FunctionSymbol Function, FunctionSymbol Root)>();
+        // The first user of each root: two handlers that exclude each other may both be there (spec 6.3).
+        var users = new Dictionary<VariableSymbol, List<(FunctionSymbol Function, FunctionSymbol Root)>>();
         foreach (var f in ordered.Where(f => f.FixedAddress is null))
             foreach (var root in f.Roots.OrderBy(r => r.IsInterrupt))
                 foreach (var used in f.UsedGlobals)
                 {
                     var g = used.AliasOf ?? used;
                     if (!privateGlobals.Contains(g) || OwnPart(f, g) || (OwnHandler(root, g) && handlerSide.Contains(f))) continue;
-                    if (!firstUser.TryGetValue(g, out var first))
-                        firstUser[g] = (f, root);
-                    else if (first.Root != root)
+                    if (!users.TryGetValue(g, out var before)) users[g] = before = [];
+                    if (before.FindIndex(u => u.Root.MayOverlap(root)) is var other and >= 0)
                     {
+                        var first = before[other];
                         // Reported at the handler, which is in the program's own code.
                         var handler = root.IsInterrupt ? root : first.Root;
                         throw new CompileError(handler.Pos,
                             $"'{first.Function.Name}' (called from {DescribeRoot(first.Root)}) and '{f.Name}' (called from {DescribeRoot(root)}) both use '{g.Name}', " + "a private variable of its module. An interrupt could change it while the other is using it.", $"Call functions of this module from only main or only one interrupt handler", "E0560");
                     }
+                    if (!before.Exists(u => u.Root == root)) before.Add((f, root));
                 }
     }
 
@@ -454,14 +456,15 @@ internal sealed partial class Checker
     private static void MarkGlobalsUsedFromTwoRoots(List<FunctionSymbol> ordered)
     {
         var unknown = new FunctionSymbol("(through an address)", default);
-        var rootOf = new Dictionary<VariableSymbol, FunctionSymbol>();
+        var rootsOf = new Dictionary<VariableSymbol, HashSet<FunctionSymbol>>();
         foreach (var f in ordered.Where(f => f.FixedAddress is null))
             foreach (var root in f.Isolated ? f.Roots.Append(unknown) : f.Roots)
                 foreach (var used in f.UsedGlobals)
                 {
                     var g = used.Storage;
-                    if (rootOf.TryGetValue(g, out var other) && other != root) g.UsedFromTwoRoots = true;
-                    else rootOf[g] = root;
+                    if (!rootsOf.TryGetValue(g, out var roots)) rootsOf[g] = roots = [];
+                    if (roots.Any(root.MayOverlap)) g.UsedFromTwoRoots = true;
+                    roots.Add(root);
                 }
     }
 

@@ -577,6 +577,8 @@ internal sealed class FnDecl(
     public List<(Register Register, SourcePos Pos)>? Saves { get; init; }
     /// <summary>Where <c>saves</c> is written.</summary>
     public SourcePos SavesPos { get; init; }
+    /// <summary>The handlers after <c>excludes</c> on an <c>interrupt fn</c> (spec 6.3), a module's as <c>irq.page</c>, with their positions.</summary>
+    public List<(string Name, SourcePos Pos)> Excludes { get; init; } = [];
     /// <summary>Where <c>never</c> is written in place of a return type (<c>-> never</c>, spec 6.6), or null.</summary>
     public SourcePos? Never { get; init; }
     /// <summary>The <c>///</c> comment before the declaration, or null (spec 2).</summary>

@@ -993,6 +993,14 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0995 | check | '{}' has {} bytes, which is not a whole number of {} records of {} bytes. Use a file whose size is a multiple of {} |
 | E0996 | check | '{}' has {} byte{}, but '{}' is {}, {} bytes. Change the length to {}, or write '_' to take it from the file |
 | E0997 | check | '{}' is stored as one table for each byte of a {}, so a file of whole records does not match it. Declare it with 'linear {} {}' |
+| E0998 | syntax | 'excludes' belongs to 'interrupt fn': it names other handlers, which never run at the same time. Remove 'excludes' |
+| E0999 | syntax | Expected the name of a handler after 'excludes', found {}. Write e.g. 'excludes game_irq' |
+| E1000 | syntax | 'saves' comes before 'excludes'. Write it first: 'saves A, X excludes game_irq' |
+| E1001 | check | '{}' is not an interrupt fn, so '{}' cannot exclude it: 'excludes' names handlers. Write the name of an interrupt fn, or remove it |
+| E1002 | check | '{}' is this handler. Write the name of the other one |
+| E1003 | check | '{}' is named twice after 'excludes'. Remove one |
+| E1004 | check | '{}' is called by '{}'. Write 'excludes' on '{}' |
+| E1005 | check | '{}' is called by '{}', so it is not a handler by itself. Remove it |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

@@ -50,7 +50,7 @@ public static partial class GrousyCompiler
                 foreach (var (name, address) in entries) report.AppendLine($"  ${address:X4}  {name}");
             }
             // Information, not a warning (spec 8.1): a call from one root can overwrite another root's call in progress.
-            var shared = program.Functions.Where(f => f.Roots.Count > 1 && !f.IsInline && f.FrameVariables.Sum(v => v.Type.Size) > 0).ToList();
+            var shared = program.Functions.Where(f => f.HasTwoRoots && !f.IsInline && f.FrameVariables.Sum(v => v.Type.Size) > 0).ToList();
             if (shared.Count > 0)
             {
                 report.AppendLine("Functions with memory reachable from two roots:");

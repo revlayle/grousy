@@ -120,6 +120,7 @@ internal sealed partial class Checker
         CheckPlacedImports(_mainModule);
         CheckBoardModules(modules);
         var implementations = CheckImplements(modules);
+        CheckExcludes(modules);
         MarkFixedGlobals();
         CheckHalfOverlaps();
         var entry = FindEntry(_mainModule);
@@ -418,6 +419,7 @@ internal sealed partial class Checker
         var kept = KeptGlobals(mainModule);
         MarkParts(main, mainModule, tableTargets, kept);
         var reachable = OrderRoots(main, mainModule, tableTargets, kept, startup.Roots);
+        CheckExcludedParts();
         if (exports.Count > 0 && exportTable is null) reachable.Remove(main);   // the root of a binary's entries has no code
         CheckPrivateGlobalsPerRoot(modules, reachable);
         CheckBankSelection(modules, reachable);

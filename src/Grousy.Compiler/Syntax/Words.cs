@@ -12,7 +12,7 @@ internal static class Word
     public const string Memory = "memory", Cartridge = "cartridge", Encoding = "encoding", Default = "default",
         Target = "target",
         Indexed = "indexed", Align = "align", Step = "step", Emit = "emit", Ptr = "ptr", Never = "never",
-        Saves = "saves", None = "none", Changes = "changes";
+        Saves = "saves", None = "none", Changes = "changes", Excludes = "excludes";
 
     /// <summary>The name that names nothing: <c>for _ in</c>, the <c>match</c> arm for every other value, <c>_ = e</c>.</summary>
     public const string Discard = "_";
