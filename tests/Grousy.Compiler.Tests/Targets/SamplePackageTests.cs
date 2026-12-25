@@ -231,57 +231,77 @@ public sealed class SamplePackageTests : TempFolderTest
     }
 
     /// <summary>
-    /// <c>startupUses</c> names a bool parameter of a startup file of the package, and modules and names that an import finds
-    /// (review V2 fixes 4a, finding 2): a mistake is an error at its place, at install and in a project, and not a parameter that stays false.
+    /// A variant sets a parameter of the platform's startup file (spec 12.4; decision 2026-12-24, question 257), as a board's option does: of the
+    /// package's own file, and of one that is a parent's. Install and a project check it, and each build's startup code has the value.
     /// </summary>
     [Theory]
-    [InlineData("""{ "QUITS": [ "plus", "plus.ONE", "plus.go", "plus.twice", "plus.count", "vic20", "mem", "mem.fill" ] }""", null, null)]
-    [InlineData("""{ "QUITS": [ "plus" ], "BIG": [ "mem" ] }""", null, null)]       // in the startup file that the variant names
-    [InlineData("""{ "QUIT": [ "plus" ] }""", "\"QUIT\"", "E0992: The package has no startup file with a bool parameter 'QUIT'. Declare it in the startup file's header, 'module startup(QUIT: bool = false)', or remove it from \"startupUses\"")]
-    [InlineData("""{ "COUNT": [ "plus" ] }""", "\"COUNT\"", "E0992: The package has no startup file with a bool parameter 'COUNT'. Declare it in the startup file's header, 'module startup(COUNT: bool = false)', or remove it from \"startupUses\"")]
-    [InlineData("""{ "QUITS": [ "plus", "pluss" ] }""", "\"pluss\"", "E0993: There is no module 'pluss' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from \"startupUses\"")]
-    [InlineData("""{ "QUITS": [ "pluss.ONE" ] }""", "\"pluss.ONE\"", "E0993: There is no module 'pluss' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from \"startupUses\"")]
-    [InlineData("""{ "QUITS": [ "Vic20" ] }""", "\"Vic20\"", "E0993: There is no module 'Vic20' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from \"startupUses\"")]       // the case counts, also on Windows
-    [InlineData("""{ "QUITS": [ "Mem.fill" ] }""", "\"Mem.fill\"", "E0993: There is no module 'Mem' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from \"startupUses\"")]
-    [InlineData("""{ "QUITS": [ "plus.TWO" ] }""", "\"plus.TWO\"", "E0994: The module 'plus' has no constant, variable or function 'TWO' that a program can name. Check the spelling, or remove it from \"startupUses\"")]
-    [InlineData("""{ "QUITS": [ "plus.HIDDEN" ] }""", "\"plus.HIDDEN\"", "E0994: The module 'plus' has no constant, variable or function 'HIDDEN' that a program can name. Check the spelling, or remove it from \"startupUses\"")]
-    public void A_mistake_in_what_the_startup_file_is_told_is_an_error(string startupUses, string? at, string? message)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_variant_sets_a_parameter_of_the_startup_file(bool own)
+    {
+        const string start = "module start(MARK: u8 = 17)\nasm fn reset() {\n    lda #MARK\n    sta $03F0\n    jmp build.setup\n}\n";
+        string parent = CopyOfSample(own ? null : start);
+        Assert.Equal(0, Grousy("platform", "install", parent).Code);
+        string child = Child("""{ "start": { "MARK": 34 } }""");
+        if (own) File.WriteAllText(Path.Combine(child, "start.grousy"), start);
+        WithStartup(child);
+        var (exit, output, error) = Grousy("platform", "install", child);
+        Assert.True(exit == 0, output + error);
+        var builds = ChildProject(child).Builds;
+        foreach (var (name, mark) in new[] { ("plain", 17), ("big", 34) })
+        {
+            var build = builds.Single(b => b.Name == name);
+            var result = GrousyCompiler.Compile("fn main() { }\n", new() { Platform = build.Platform, Platforms = PlatformCatalog.Installed(Path.Combine(_dir.FullName, "home")), SourcePath = build.Main, Build = build });
+            Assert.StartsWith($"lda #${mark:X2}|sta $03F0|jmp setup", string.Join("|", Listing.Instructions(result, Listing.Startup)));
+        }
+    }
+
+    /// <summary>A mistake in what a variant sets of a startup file is an error at its place, at install and in a project.</summary>
+    [Theory]
+    [InlineData("""{ "start": { "MARKS": 34 } }""", "\"MARKS\"", "E0899: The module 'start' has no parameter 'MARKS'. Use 'MARK'")]
+    [InlineData("""{ "start": { "MARK": true } }""", "true", "E0946: The parameter 'MARK' of the module 'start' is u8 (0 to 255), and true does not fit. Write a value that fits, or give the parameter another type in the module's header")]
+    public void A_mistake_in_what_a_variant_sets_of_the_startup_file_is_an_error(string parameters, string at, string message)
     {
         Assert.Equal(0, Grousy("platform", "install", Targets.SampleFolder).Code);
-        string child = Child("{ }"), file = Path.Combine(child, "platform.json");
-        File.AppendAllText(Path.Combine(child, "plus.grousy"), """
-            private const HIDDEN = 2
-            /// A count.
-            var count: u8
-            /// Does nothing.
-            fn go() { }
-            /// Twice a number.
-            const fn twice(n: int) -> int { return n * 2 }
-
-            """);
-        File.WriteAllText(Path.Combine(child, "start.grousy"), "module start(QUITS: bool = false, COUNT: u8 = 1)\nasm fn reset() { jmp build.setup }\n");
-        File.WriteAllText(Path.Combine(child, "big.grousy"), "module big(BIG: bool = false)\nasm fn reset() { rts }\n");
-        string text = File.ReadAllText(file).Replace("\"labels\": \"vice\"", $"\"labels\": \"vice\", \"startup\": \"start.grousy\", \"startupUses\": {startupUses}")
-            .Replace("\"title\": \"Big\"", "\"title\": \"Big\", \"startup\": \"big.grousy\"");
-        File.WriteAllText(file, text);
-
-        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "program")).FullName, project = Path.Combine(folder, "grousy.json");
-        File.WriteAllText(Path.Combine(folder, "main.grousy"), "fn main() { }\n");
-        File.WriteAllText(project, $$"""{ "platforms": [ {{Json(child)}} ], "builds": { "a": { "target": "vicplus", "main": "main.grousy" } } }""");
-        Projects.Project Read() => Projects.Project.Read(project, PlatformCatalog.Installed(Path.Combine(_dir.FullName, "home")));
-        var (exit, output, error) = Grousy("platform", "install", child, "--json");
-        if (message is null)
-        {
-            Assert.True(exit == 0, output + error);
-            Assert.Single(Read().Builds);
-            return;
-        }
+        string child = Child(parameters);
+        File.WriteAllText(Path.Combine(child, "start.grousy"), "module start(MARK: u8 = 17)\nasm fn reset() { jmp build.setup }\n");
+        string text = WithStartup(child);
+        var (exit, output, _) = Grousy("platform", "install", child, "--json");
         Assert.Equal(1, exit);
         var installed = Assert.Single(System.Text.Json.Nodes.JsonNode.Parse(output)!["diagnostics"]!.AsArray())!;
         Assert.Equal(message, $"{installed["code"]}: {installed["message"]} {installed["suggestion"]}");
-        var e = Assert.Single(Assert.Throws<CompileError>(() => { Read(); }).All, x => x.Parts.Code != "E0794");
+        var e = Assert.Single(Assert.Throws<CompileError>(() => { ChildProject(child); }).All, x => x.Parts.Code != "E0794");
         Assert.Equal(message, $"{e.Parts.Code}: {e.Description}");
-        Assert.StartsWith(at!, text.Split('\n')[e.Pos.Line - 1][(e.Pos.Column - 1)..]);
+        Assert.StartsWith(at, text.Split('\n')[e.Pos.Line - 1][(e.Pos.Column - 1)..]);
+    }
+
+    /// <summary>Names <c>start.grousy</c> as the startup file of the package in <paramref name="package"/>, and returns its description's text.</summary>
+    private static string WithStartup(string package)
+    {
+        string file = Path.Combine(package, "platform.json");
+        string text = File.ReadAllText(file).Replace("\"labels\": \"vice\"", "\"labels\": \"vice\", \"startup\": \"start.grousy\"");
+        File.WriteAllText(file, text);
+        return text;
+    }
+
+    /// <summary>The sample package's folder, or a copy of it whose startup file is <paramref name="start"/>.</summary>
+    private string CopyOfSample(string? start)
+    {
+        if (start is null) return Targets.SampleFolder;
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "vic20")).FullName;
+        foreach (string file in Directory.GetFiles(Targets.SampleFolder)) File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+        File.WriteAllText(Path.Combine(folder, "start.grousy"), start);
+        WithStartup(folder);
+        return folder;
+    }
+
+    /// <summary>A project that uses the package in <paramref name="child"/>, with a build as it is and one with its variant "big".</summary>
+    private Projects.Project ChildProject(string child)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "program")).FullName, project = Path.Combine(folder, "grousy.json");
+        File.WriteAllText(Path.Combine(folder, "main.grousy"), "fn main() { }\n");
+        File.WriteAllText(project, $$"""{ "platforms": [ {{Json(child)}} ], "target": "vicplus", "main": "main.grousy", "builds": { "plain": { }, "big": { "variants": [ "big" ] } } }""");
+        return Projects.Project.Read(project, PlatformCatalog.Installed(Path.Combine(_dir.FullName, "home")));
     }
 
     private static string Json(string folder) => System.Text.Json.JsonSerializer.Serialize(folder.Replace('\\', '/'));

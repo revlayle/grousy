@@ -1,8 +1,8 @@
 //! The Apple II's startup file (spec 12.2, "Startup files"): ProDOS loads the system file at $2000 and starts it
 //! there. The areas that belong elsewhere are moved into place first; then 40-column text, page 1, the whole window
-//! and the ROM's hooks. In a program that quits or uses files (QUITS), reset closes the files and quits; in any other
-//! it starts the machine again. The program sets the prefix itself (io.set_prefix).
-module startup(QUITS: bool = false)
+//! and the ROM's hooks. Reset closes the files and quits; in a build with the variant reset_restarts (QUITS is false) it
+//! starts the machine again. The program sets the prefix itself (io.set_prefix).
+module startup(QUITS: bool = true)
 
 import apple2
 

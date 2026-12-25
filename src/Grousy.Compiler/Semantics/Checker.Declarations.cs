@@ -300,8 +300,6 @@ internal sealed partial class Checker
     {
         string? target = module.Role == ModuleRole.Startup ? PackageStartup() : module.IsPackages ? module.Name : null;
         if (target is null) return null;
-        if (module.Role == ModuleRole.Startup && _platform.StartupUses.TryGetValue(name, out var uses))
-            return new VariantParameter(uses.Names.Any(n => ProgramUses(n.Name)) ? 1 : 0, true, "startupUses", uses.Pos);
         return _platform.Parameters.TryGetValue(target, out var set) && set.TryGetValue(name, out var setting) ? setting : OptionSetting(target, name);
     }
 

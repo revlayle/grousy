@@ -8,7 +8,8 @@
     "c64":    { "target": "c64" },
     "atari":  { "target": "atari" },
     // ProDOS loads the program at $2000; it goes around both hi-res pages, which the front end draws on.
-    "apple2": { "target": "apple2", "main": "src/apple2/main.grousy",
+    // It never quits and opens no file, so reset may start the machine again.
+    "apple2": { "target": "apple2", "main": "src/apple2/main.grousy", "variants": [ "reset_restarts" ],
                 "memory": { "program": [ "$0800..=$1FFF", "$6000..=$BEFF" ] } },
     "nes":    { "target": "nes",    "main": "src/nes/main.grousy",
                 "cartridge": { "board": "mmc1", "options": [ "vertical" ] },   // two screens side by side, for the 320-pixel playfield

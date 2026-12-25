@@ -987,9 +987,6 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0989 | check | '_' cannot be read: a value given to it is dropped. Declare a variable for the value |
 | E0990 | check | This does nothing: the value reads no volatile memory, reads nothing through a pointer and calls no function. Remove it |
 | E0991 | compile-time | Struct '{}' has no field '{}'. Use one of its fields: {} |
-| E0992 | project | The package has no startup file with a bool parameter '{}'. Declare it in the startup file's header, 'module startup({}: bool = false)', or remove it from "startupUses" |
-| E0993 | project | There is no module '{}' in the package, in a package it extends or in the standard library. Check the spelling, or remove it from "startupUses" |
-| E0994 | project | The module '{}' has no constant, variable or function '{}' that a program can name. Check the spelling, or remove it from "startupUses" |
 | E0995 | check | '{}' has {} bytes, which is not a whole number of {} records of {} bytes. Use a file whose size is a multiple of {} |
 | E0996 | check | '{}' has {} byte{}, but '{}' is {}, {} bytes. Change the length to {}, or write '_' to take it from the file |
 | E0997 | check | '{}' is stored as one table for each byte of a {}, so a file of whole records does not match it. Declare it with 'linear {} {}' |
