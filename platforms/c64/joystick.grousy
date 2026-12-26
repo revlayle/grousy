@@ -1,0 +1,84 @@
+//! The C64's two joysticks: what is down, what was just pressed and what was just released.
+//!
+//! Call read1 or read2 once a frame, from one place, and then use the port's variable:
+//!
+//!     import joystick
+//!     ...
+//!     joystick.read2()
+//!     if joystick.two.held & joystick.LEFT != 0 { x -= 1 }
+//!     if joystick.two.pressed & joystick.FIRE != 0 { shoot() }
+//!
+//! A game for one player uses port 2. Port 1 shares its lines with the keyboard, and some of that cannot be
+//! prevented:
+//!   - joystick 1 types characters where the KERNAL or the program reads the keyboard;
+//!   - a key that is held while joystick 2 is moved can show as joystick 1;
+//!   - if the KERNAL's interrupt comes between read1's write and its read, a key of the keyboard's last column
+//!     can show as joystick 1 for one read.
+//!
+//! A keyboard scan of the program's own must not run at the same time as these functions (one in main, the other
+//! in an interrupt handler). It leaves columns 0-4 of port A high for read2, and writes its column again after
+//! read1.
+import c64
+
+/// Up, a bit of a Stick's fields.
+const UP = 1
+/// Down, a bit of a Stick's fields.
+const DOWN = 2
+/// Left, a bit of a Stick's fields.
+const LEFT = 4
+/// Right, a bit of a Stick's fields.
+const RIGHT = 8
+/// The fire button, a bit of a Stick's fields.
+const FIRE = 16
+
+/// A joystick as last read: a 1 bit for each direction and the button (UP ... FIRE); bits 5-7 are always 0.
+struct Stick {
+    /// What is down now.
+    held: u8
+    /// What is down now and was not at the read before.
+    pressed: u8
+    /// What was down at the read before and is not now.
+    released: u8
+}
+
+/// The joystick in port 1, set by read1 and clear1.
+var one: Stick
+/// The joystick in port 2, set by read2 and clear2.
+var two: Stick
+
+/// Read the joystick in port 1 and set one's three fields. Writes $FF to CIA 1's port A, so that no key shows as
+/// a move, and leaves $7F there, the KERNAL's value between its keyboard scans.
+fn read1() {
+    c64.cia1.port_a = $FF               // no key pulls a line of port B low
+    var now: u8 = ~c64.cia1.port_b & $1F
+    c64.cia1.port_a = $7F               // not what a read gave: joystick 2 pulls port A's pins low
+    one.pressed = now & ~one.held
+    one.released = one.held & ~now
+    one.held = now
+}
+
+/// Read the joystick in port 2 and set two's three fields. Only reads CIA 1's port A.
+fn read2() {
+    var now: u8 = ~c64.cia1.port_a & $1F
+    two.pressed = now & ~two.held
+    two.released = two.held & ~now
+    two.held = now
+}
+
+/// Read the joystick in port 1 and take what is down as held, with nothing pressed or released: a button that is
+/// still down when a menu closes is then no new press. Writes to CIA 1's port A as read1 does.
+fn clear1() {
+    c64.cia1.port_a = $FF               // as in read1
+    one.held = ~c64.cia1.port_b & $1F
+    c64.cia1.port_a = $7F
+    one.pressed = 0
+    one.released = 0
+}
+
+/// Read the joystick in port 2 and take what is down as held, with nothing pressed or released: a button that is
+/// still down when a menu closes is then no new press.
+fn clear2() {
+    two.held = ~c64.cia1.port_a & $1F
+    two.pressed = 0
+    two.released = 0
+}

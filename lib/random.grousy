@@ -73,3 +73,62 @@ fn below(n: u8) -> u8 {
     var p: u16 = math.mul8(next8(), n)
     return p.hi
 }
+
+/// The value that belongs to position n in a series: the same two numbers always give the same value, in any order
+/// of calls. It neither reads nor changes the state of the generators above. Neighbouring positions and neighbouring
+/// series give values that look unrelated, in both bytes. For several values at one place, put a counter in the
+/// position: at(SEED, row << 3 | i). If main and an interrupt handler both call it, main does so with interrupts off,
+/// since the parameters' memory is the same (spec 8.1).
+/// @param series the seed: which series of values, such as a level's number; any value
+/// @param n the position, any value
+/// @returns 0 to 65535
+asm fn at(series: u16, n: u16) -> u16 {
+    // The bytes n.hi, series.lo, series.hi and n.lo are a ring. A starts as n.lo, and each of 11 steps takes the
+    // next byte of the ring: A = ((A << 1) ^ this byte) + the byte after it + the bit shifted out, and A replaces
+    // this byte. The last two results are the value. With 9 steps, neighbours are still related.
+    // The formula must not change: programs' levels are made from it.
+    lda n
+    asl a                 // step 1
+    eor n+1
+    adc series
+    sta n+1
+    asl a                 // step 2
+    eor series
+    adc series+1
+    sta series
+    asl a                 // step 3
+    eor series+1
+    adc n
+    sta series+1
+    asl a                 // step 4
+    eor n
+    adc n+1
+    sta n
+    asl a                 // step 5
+    eor n+1
+    adc series
+    sta n+1
+    asl a                 // step 6
+    eor series
+    adc series+1
+    sta series
+    asl a                 // step 7
+    eor series+1
+    adc n
+    sta series+1
+    asl a                 // step 8
+    eor n
+    adc n+1
+    sta n
+    asl a                 // step 9
+    eor n+1
+    adc series
+    sta n+1
+    asl a                 // step 10
+    eor series
+    adc series+1
+    tax                   // the high byte; no later step reads it from the ring
+    asl a                 // step 11
+    eor series+1
+    adc n
+}
