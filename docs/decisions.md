@@ -2466,3 +2466,11 @@ Roadmap "The game kit: a repository of its own"; no spec change. The developer's
 - **The converters are written in C#** (confirmed by the developer). Python would work, as it does in the two games; C# needs no installation by the user and can use the same test setup.
 - **The kit's entries stay in this roadmap until its repository exists,** then move there.
 - **Proposed, not settled:** what stays in Grousy (`joystick`, random numbers by position, `sprites`), and that a game gets the kit's modules by copying them into its project.
+
+## 2026-12-26: What stays in Grousy, and the kit's name
+
+Roadmap "Joystick, and random numbers by position" and "The game kit: a repository of its own". The developer agreed. Settles the proposals in the entry above.
+
+- **Grousy keeps what almost any program could use:** `joystick`, random numbers by position, and the changes to `sprites`. The kit has what makes a game. The first two become a small milestone here, and leave the kit's part A.
+- **A game gets the kit's modules by copying them into its project.** Reason: it needs no new mechanism in Grousy, a person can read and change them, and `sound` finds the converter's modules beside it. The trade-off: a fix in the kit reaches a game only when it is copied again.
+- **The kit is `grousy-c64-kit`,** and another platform gets a repository of its own. Reason: a kit for every platform would fill up as Grousy would have. The trade-off: what the kits share, such as the song notation, needs a place when the second one is made.

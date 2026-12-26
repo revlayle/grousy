@@ -46,16 +46,23 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### The game kit: a repository of its own (next)
+### Joystick, and random numbers by position (next)
 
-Decision 2026-12-26, "The game kit is a separate repository". The kit has its own repository, download and releases, and names the Grousy version it needs. Its converters are C# programs in that download. The entries "C64 game kit 1", "1b", "2" and "3" below stay here until that repository exists, then move to its own roadmap; what Grousy itself must gain stays here as milestones. Where those entries name `examples/`, the spec, the skill or the guide, the kit's parts mean the kit's own.
+Decision 2026-12-26, "What stays in Grousy, and the kit's name". The parts of "C64 game kit 1" that almost any program could use, so they are Grousy's. Small: one coding session. **Starts with a spec session** that settles both interfaces, with the other three machines in mind.
 
-Proposed, to settle when the repository is set up:
+- **`joystick`** (C64): both ports; held, just pressed and just released; the keyboard's clash with port 1.
+- **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
 
-- **What stays in Grousy:** what almost any program could use, which is `joystick`, random numbers from a seed and a position, and the changes to `sprites`. The kit has the rest: sound, the scroller and the panel, what is at a pixel, the converters, the starter and the step examples, and later `actors`, paths and score.
+Done when: both have tests on every edge, with the same value for a row in any order; their costs are in the spec and the skill; and `joystick` is checked in VICE on both ports. After the merge the spec session writes the guide's part.
+
+### The game kit: a repository of its own (beside the milestone above)
+
+Decisions 2026-12-26, "The game kit is a separate repository" and "What stays in Grousy, and the kit's name". The C64's kit is `grousy-c64-kit`; a kit for another platform is another repository. It has its own download and releases, and names the Grousy version it needs. Its converters are C# programs in that download. The entries "C64 game kit 1", "1b", "2" and "3" below stay here until that repository exists, then move to its own roadmap; what Grousy itself must gain stays here as milestones. Where those entries name `examples/`, the spec, the skill or the guide, the kit's parts mean the kit's own.
+
+- **What stays in Grousy:** what almost any program could use, which is `joystick` and random numbers from a seed and a position (the milestone above), and the changes to `sprites`. The kit has the rest: sound, the scroller and the panel, what is at a pixel, the converters, the starter and the step examples, and later `actors`, paths and score.
 - **How a game gets the kit's modules:** they are copied into the project, as the starter already has them, so Grousy needs no new mechanism and a person can read and change them. `sound` then finds the converter's `effects` and `instruments` beside it. The trade-off: a fix in the kit reaches a game only when it is copied again.
 - **The scroller and `sprites` share the raster interrupt** across the two repositories. The prototype shows whether that works.
-- The repository's name and license, how its tests run Grousy and a C64, and which of "A game simulator", "C64 fast loader" and "C64 Ultimate" belong to it.
+- **To settle when the repository is set up:** its license, how its tests run Grousy and a C64, and which of "A game simulator", "C64 fast loader" and "C64 Ultimate" belong to it.
 
 ### C64 game kit 1: a cavern that generates itself (starts with the kit's repository)
 
@@ -76,10 +83,8 @@ Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two wh
 
 - **A vertical scroller with a status panel,** in VICE, before the interface is settled. Throwaway code in a folder outside this repository, written by a session of its own; the spec session first lists what it must measure. Both games scroll only sideways, so nothing yet shows how the panel's edge can be made clean while the vertical fine scroll changes (bad lines move with it), nor what it costs: a blank row, or a second screen for the panel.
 
-#### Part A: input, random numbers, sound, the starter
+#### Part A: sound and the starter
 
-- **`joystick`:** both ports; held, just pressed and just released; the keyboard's clash with port 1.
-- **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
 - **Sound: the two games' engine, kept** (the developer likes how it works). `src/sound.grousy` and `tools/music.py`, the same in both games, are the design, not only a starting point.
   - **What stays:** the three kinds of text file (instruments, songs, effects) and their notation, with patterns by name (`$name`), repeats (`[ ]n`) and the loop mark (`:`); effects made of parts, with an importance; `play`, `song`, `stop`, and `tick` once a frame from the game's own interrupt.
   - **The converter is a separate tool,** written in C# so that nobody needs Python, and run before `grousy`. It writes `.grousy` modules, as `tools/music.py` does. Its errors name the file and line, say what is wrong and how to fix it, as the compiler's do.
@@ -90,7 +95,7 @@ Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two wh
 - **Step examples** in `examples/c64/`, each small enough to read whole and written with the module it shows, not at the end: a sprite moved by the joystick; a sound tester, which plays a song and the effects from the joystick, so that a person can edit a text file, build and listen.
 - **A simple starter:** a folder to copy, with a `grousy.json`, a main loop and one sprite, that builds and runs, and a small script that runs the converter and then `grousy`. Kit 1b adds art files to it.
 
-Done when: a song and effects from text files play in VICE, PAL and NTSC, with a test for each kind of mistake in the files; `joystick` and the random numbers have tests on every edge, with the same value for a row in any order; each module's cost is in the spec and the skill; and the step examples and the starter build in the tests and run in VICE. After the merge the spec session writes the guide's part (chapter 6), with a section on writing instruments, songs and effects. The developer can start the cavern game from here; what is hard or unclear goes in its `gaps.md`, which is input for part B.
+Done when: a song and effects from text files play in VICE, PAL and NTSC, with a test for each kind of mistake in the files; each module's cost is in the spec and the skill; and the step examples and the starter build in the tests and run in VICE. After the merge the spec session writes the guide's part (chapter 6), with a section on writing instruments, songs and effects. The developer can start the cavern game from here; what is hard or unclear goes in its `gaps.md`, which is input for part B.
 
 #### Part B: the scroller, the panel and the sprites (after part A and the prototype)
 
