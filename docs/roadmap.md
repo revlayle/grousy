@@ -48,16 +48,45 @@ Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that 
 
 ### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
 
-Decision 2026-12-24, "The C64 game kit". Library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. In this order, and split if it is more than three coding sessions:
+Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "The game kit after two whole games". Library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
 
-- **A vertical scroller fed by generated rows.** `scroll` reads a map in RAM and moves at most 1 pixel a frame. The new one keeps no map: it says which row it needs next, at the top or at the bottom, and the program fills a row buffer, over several frames if it likes. To settle: a module of its own or an option of `scroll`; speeds above 1 pixel a frame; the cost of turning around; colour RAM; how it shares the raster handler with `sprites`.
+**Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. In this order, and split if it is more than three coding sessions:
+
+- **A prototype first: a vertical scroller with a status panel,** in VICE, before the interface is settled. Both games scroll only sideways, so nothing yet shows how the panel's edge can be made clean while the vertical fine scroll changes (bad lines move with it), nor what it costs: a blank row, or a second screen for the panel.
+- **The scroller.** Built for the direction, the panel and its place that the program chooses at build time (module parameters), so that what is not used is not in the program.
+  - **Direction:** vertical or horizontal, both ways along the axis. Both axes at once with a panel comes later; until then `scroll` does it without a panel.
+  - **Status panel:** 0 rows (none) to about 6, at the top or at the bottom. It stays still.
+  - **The new edge is asked for:** the scroller says which row or column it needs next, at either end, and the program fills a buffer, over several frames if it likes, from a generator or from a map of its own.
+  - To settle: speeds above 1 pixel a frame; the cost of turning around; color RAM, which has no second buffer (a color for each row is free when scrolling sideways, for each column when scrolling up and down; a color for each cell is an option with its cost); one module with `scroll` or a new one; how it shares the raster handler with `sprites`.
+- **`sprites`:** sprites that are never left out (both games kept one for the player), which ones give way first when a line is full, and staying out of the panel.
 - **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
 - **`joystick`:** both ports; held, just pressed and just released; the keyboard's clash with port 1.
-- **`sfx`:** sound effects as `data` tables, with priorities, played from the frame interrupt. It leaves room for a music player to share the SID's voices later.
-- **Art import:** sprites and character sets from the files of common editors (SpritePad and CharPad first; the session checks their formats and licenses). To settle: reading files at compile time (spec 4.1's "possible later extension"), a tool that converts them, or `include_bytes` of the editors' raw exports with a guide page.
+- **Music and sound effects:** a driver that plays a song on three voices and effects with priorities, which borrow a voice while they last, from the frame interrupt. The games' `sound` is the starting point; nobody has listened to it critically yet, so the developer does that first.
+- **Music and sound files:** songs, instruments and effects as text files, converted by the build, with errors that name the file and line. The games' formats (`music/*.txt`, `tools/music.py`) are the starting point. The converter is part of `grousy`, not a Python script; to settle: how a build names the files. The song format is meant for every machine; instruments and effects belong to a sound chip.
+
+Done when: an example scrolls generated rows down and back up under a status panel, with multiplexed sprites over them, flown by the joystick, with music and sound effects from text files, without visible glitches in VICE; the scroller is checked in both directions, with the panel at the top and at the bottom, with 0, 1 and 4 rows; a test shows each generated row the same in both directions; each module's cost is in the spec and the skill. After the merge the spec session writes the guide's part (chapter 6).
+
+### C64 game kit 1b: files and disks (after kit 1)
+
+Decision 2026-12-26, "The game kit after two whole games". Tools that both games had to write (a build script of about 250 lines each). Starts with a spec session.
+
+- **Sprite and tile files:** an indexed PNG in the C64's palette, with a text file that names the cells. The build converts them and reports mistakes by file and place (a color that does not fit, by cell). SpritePad and CharPad files wait until someone asks. Not level files: a level's contents are each game's own, and a game converts them itself.
+- **Packed files:** a packer in the build and a small unpacker in `lib/`, for overlays, art and music. To compare: the games' format with published ones, in size and speed, with their licenses.
+- **Disk images, a question:** the decision of 2026-12-15 leaves disks to the programmer's own tools. Both games needed a boot file, packed overlays and an image with its sectors spaced for the loader. The spec session decides whether `grousy` writes a `.d64`, together with the interleave question of "C64 fast loader".
 - **A starter project:** a small C64 game that builds and runs, to copy and change. To settle: a command (such as `grousy new`) or a folder in `examples/`.
 
-Done when: an example scrolls generated rows down and back up with multiplexed sprites over them, flown by the joystick and with sound effects, without visible glitches in VICE; a test shows each row the same in both directions; each module's cost is in the spec and the skill. After the merge the spec session writes the guide's part (chapter 6).
+Done when: the starter project builds its sprites, tiles and music from files a person can edit, with a test for each kind of mistake in them, and runs in VICE.
+
+### A game simulator (after kit 1; may run beside kit 1b)
+
+Decision 2026-12-26, "The game kit after two whole games". `grousy run` has no raster, so it cannot run a game. The games' `tests/sim` can: the raster line and its interrupt, the cycles that bad lines and sprites take, the joystick, files from a folder. Starts with a spec session.
+
+- Run the real program without a window, for a number of frames.
+- Replay a recording of joystick input, and give the same result each time.
+- Report late frames (main not ready when the frame ends) and the cycles of each function, on average and in the worst frame.
+- To settle: a part of `grousy run` or a command of its own; how a program says that a frame is finished; what a machine's package gives, since each machine needs its own model; the picture stays with the emulators.
+
+Done when: kit 1's example runs from a recording with the same result as in VICE, and a late frame made on purpose is reported.
 
 ### V2: Programs from the wild (after the guide proofreading, before Cartridges 1)
 
@@ -79,13 +108,16 @@ Done when (privately): every program on the list has a Grousy version that gives
 
 ### C64 game kit 2: moving things (after kit 1, when the cavern game needs it)
 
-Decision 2026-12-24, "The C64 game kit". Starts with a spec session, from what the developer's game wrote by hand.
+Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "The game kit after two whole games". Starts with a spec session, from what the developer's game wrote by hand and from the two games named in kit 1. The parts marked (portable) go in `lib/`.
 
 - **`actors`:** position with a fraction, speed, animation frames and box collision, feeding `sprites`. The collision and movement parts are portable where they can be.
+- **`aim`** (portable): the direction from one place to another in 64 steps, and a speed in a direction.
+- **Paths and waves:** enemies that fly a path of simple steps (move, bend, hover, aim, repeat), alone or in groups. To settle: whether paths are text files as in the shooter, or `data` in the source.
+- **Bullets drawn as characters,** for more shots than the sprites allow, with either direction of scroller.
 - **What is at a pixel:** the character under a point, for walls and targets, and changing it on the screen, with either scroller.
-- **A status panel** that stays still above or below the scrolling field.
+- **Score** (portable): points in decimal, extra lives, and a top 10 with a checksum; saving it is each machine's `io`.
 
-Done when: the cavern example has enemies, targets that stay destroyed on the way back, and a panel, in VICE without visible glitches.
+Done when: the cavern example has enemies, targets that stay destroyed on the way back, and a score, in VICE without visible glitches.
 
 ### C64 game kit 3: a roguelike (after kit 2, when the developer starts that game)
 
@@ -98,7 +130,7 @@ Decision 2026-12-24, "The C64 game kit". For a single-player, turn-based RPG of 
 
 Done when: an example with several rooms can be left, saved, loaded and entered again with its changes kept.
 
-### C64 fast loader (after C64 game kit 1)
+### C64 fast loader (after C64 game kit 1, beside kit 1b)
 
 Decision 2026-12-26, "A C64 fast loader". A library module that loads files from a 1541-type drive several times faster than the KERNAL, for games that load between stages. Does not depend on kit 1 and may move before it. **Starts with a spec session** that settles the interface; nothing here is a specified API yet.
 

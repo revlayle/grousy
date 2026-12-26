@@ -2411,3 +2411,18 @@ Spec 4.1, 6.6, 11, 12.4 and 13; roadmap "The next release". The developer accept
 - **264 (a): a build's own startup file gets a variant's parameter if it declares it.** Corrects 12.4, which said "no effect". Reason: a copy of the platform's file with one change would otherwise ignore the variant with no message.
 - **264 (b): quitting on reset costs 33 bytes** in a program that never quits (24 for `apple2.exit`, 9 in the startup code), not the "about 25" of question 257's entry.
 - **264 (c): Galaxy Stars' Apple II build names `reset_restarts`.** Reason: it never quits and opens no file, and its program stays byte for byte the same.
+
+## 2026-12-26: The game kit after two whole games
+
+Roadmap "C64 game kit 1", "1b" and "2", and "A game simulator"; no spec change yet. From reading Emberline and Dawnline, the two C64 games that other sessions wrote in Grousy; nothing in them was run for this.
+
+- **Music and sound effects are text files that the build converts** (the developer's, who found them very useful). Replaces "Music and larger tiles wait until a game needs them" (2026-12-24) for music. Reason: both games use the same files and converter unchanged, and a person or an agent can write them.
+- **Level files are not part of the kit** (the developer's). Reason: what a level holds is each game's own; the second game rewrote most of the first one's converter.
+- **The scroller is flexible** (the developer's): vertical or horizontal, and a status panel of a size the program chooses, at the top or the bottom. As module parameters, so that what is not used costs nothing (rule 1).
+- **The status panel moves from kit 2 to kit 1.** Reason: it and the scroller share the same raster split, and both games wrote their own scroller because `scroll` moves all 25 rows and has no panel.
+- **A prototype of the vertical scroller with a panel comes first.** Reason: the developer's cavern needs it, and both games scroll only sideways.
+- **Both axes at once with a panel comes later.** Reason: it costs the most, and no game at hand needs it.
+- **Converters go in `grousy`, not in Python scripts.** Reason: a user of Grousy need not have Python, and errors then look like the compiler's.
+- **PNG and text before SpritePad and CharPad files.** Replaces "SpritePad and CharPad first" in kit 1. Reason: both games worked that way, with any pixel editor.
+- **Interfaces are settled for four machines, and built for the C64** (the developer plans the kit for the other platforms too). Portable parts go in `lib/`; joystick, sound, scroller and sprites get the same names where a machine can do the same.
+- **Open:** whether `grousy` writes disk images, which the decision of 2026-12-15 on starting emulators leaves to the programmer's tools. Kit 1b's spec session decides.
