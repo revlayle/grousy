@@ -115,6 +115,12 @@ Decision 2026-12-26, "A C64 fast loader". A library module that loads files from
 To settle:
 
 - **This protocol or another.** Compare it with the known published loaders in speed, size, drives and what they ask of the program (sprites, interrupts, interleave). Published loaders are compared, not copied, unless their license allows it and the developer approves.
+  First look (2026-12-26, from each project's own text; nothing run):
+  - **Covert Bitops Loadersystem** 3.06 (Lasse Öörni, `github.com/cadaver/c64loader`): MIT terms, made for games, the closest fit. 1541, 1571, 1581, CMD FD and HD, SD2IEC by its own protocol (ELoad), and the KERNAL for the rest; PAL and NTSC. Two bits at a time, timed, as the shooter's, but interrupts are held off only for each byte, and sprites may stay on in a range of lines that the program sets. File names are two hexadecimal digits; saving only over a file of the same size. An older version of it: about 3.3 times the KERNAL, at interleave 15.
+  - **Krill's loader** (version 146, 2013): "no strings attached" on its download page; the current version's license is not read. The computer clocks each pair of bits by ATN, so interrupts, sprites and bad lines may come at any time; 1541, 1570, 1571, 1581, CMD FD; up to 4 KB a second. One drive on the bus.
+  - **Bitfire** (`github.com/bboxy/bitfire`): BSD 3-clause. Reads and decodes a sector in one pass; very fast, made for demos, with its own disk format and image tool.
+  - **Sparkle:** GPL 3 (the first version; Sparkle 2 states none), so not a source for the library. **Spindle:** for demos, license not checked.
+  - A port of MIT or BSD code keeps its notice, and so must a game that contains it: the module's header and the guide would have to say so.
 - **The interface:** a whole load in one call, a load in parts, or both; the device number; whether the module falls back to the KERNAL itself or reports failure; loading overlays (8.5) with it.
 - **The drive's part:** it is a separate Grousy program built to a binary. How a platform package holds it (a built file with a test that it matches its source, or another way).
 - **The disk's interleave:** half of the speed depends on it, and Grousy writes no disk images. A documented `c1541` way if there is one, a script, or a protocol that is fast at 10.
