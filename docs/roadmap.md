@@ -46,18 +46,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### Joystick, and random numbers by position (next)
-
-Decisions 2026-12-26, "What stays in Grousy, and the kit's name" and "`joystick`, `random.at`, and what belongs in Grousy". Spec 10.1 (`random`, `joystick`). Small: one coding session.
-
-- **`joystick`** in `platforms/c64/`: `read1`, `read2`, `clear1`, `clear2`, and `one` and `two` with `held`, `pressed` and `released`.
-- **`random.at(seed, n)`** in `lib/random.grousy`. The coding session compares a few formulas in bytes, cycles and how unrelated neighbours look, and says in `docs/status.md` why it chose one.
-- **The skill:** both, with their costs; the C64 page's advice on ports.
-
-Tests: each bit of each port, held, pressed and released over several reads; `clear` with a button down; port 1 with a key down, and port A's value after `read1`, also while joystick 2 is moved; a program that uses one port has no code or memory for the other. `random.at` against the same formula in C#, at 0, 1, 255, 256 and 65535 for both parameters; the same values in both orders, with `next8` calls between, whose sequence does not change; neighbouring `n` and seeds: each bit of the result changes about half the time, and each byte's values are spread evenly over the first 256 and 4,096 positions; on every platform.
-
-Done when: the tests pass; the costs are in the skill and in `docs/status.md`; and `joystick` is checked in VICE on both ports, with keys held. After the merge the spec session writes the guide's part (chapter 6 and the library's), and the release notes say that a program's own module named `joystick` must be renamed for the C64.
-
 The game kit itself is in a repository of its own, `../grousy-c64-kit`, with its own roadmap (decisions 2026-12-26). "Kit 1", "kit 1b" and "kit 2" below are its milestones.
 
 ### `sprites` for games (with the kit's part B)

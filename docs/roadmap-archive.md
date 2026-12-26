@@ -1583,3 +1583,15 @@ Done when: the tests pass; the baselines and known results that move are rewritt
 ### Release 0.5.0 (done 2026-12-26)
 
 Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4 (done 2026-12-26, with Game fixes 1 and the Apple II's reset). The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`. They also say that an overlay or bank area with the name of something in the main file, or of a module it imports, is now an error (E0268): rename the area.
+
+### Joystick, and random numbers by position (next)
+
+Decisions 2026-12-26, "What stays in Grousy, and the kit's name" and "`joystick`, `random.at`, and what belongs in Grousy". Spec 10.1 (`random`, `joystick`). Small: one coding session.
+
+- **`joystick`** in `platforms/c64/`: `read1`, `read2`, `clear1`, `clear2`, and `one` and `two` with `held`, `pressed` and `released`.
+- **`random.at(seed, n)`** in `lib/random.grousy`. The coding session compares a few formulas in bytes, cycles and how unrelated neighbours look, and says in `docs/status.md` why it chose one.
+- **The skill:** both, with their costs; the C64 page's advice on ports.
+
+Tests: each bit of each port, held, pressed and released over several reads; `clear` with a button down; port 1 with a key down, and port A's value after `read1`, also while joystick 2 is moved; a program that uses one port has no code or memory for the other. `random.at` against the same formula in C#, at 0, 1, 255, 256 and 65535 for both parameters; the same values in both orders, with `next8` calls between, whose sequence does not change; neighbouring `n` and seeds: each bit of the result changes about half the time, and each byte's values are spread evenly over the first 256 and 4,096 positions; on every platform.
+
+Done when: the tests pass; the costs are in the skill and in `docs/status.md`; and `joystick` is checked in VICE on both ports, with keys held. After the merge the spec session writes the guide's part (chapter 6 and the library's), and the release notes say that a program's own module named `joystick` must be renamed for the C64.
