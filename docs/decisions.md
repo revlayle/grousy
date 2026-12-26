@@ -2399,3 +2399,15 @@ Spec 10.1 (`io` on the C64); roadmap "C64 fast loader". The developer's.
 - **The C64 gets a fast loader in its library.** Replaces "Fast loaders are out of scope" (M14). Reason: a game of several stages loads between them, and at the KERNAL's speed that took 37 seconds for one stage of the developer's shooter, 9 with its own loader.
 - **The shooter's loader is the starting point, not the design** (`c64-shmup`, `src/fastload.grousy`). Reason: it works in that game and is written in Grousy, but the developer is not sure it is the right one: it has not run on real hardware, and half of its speed needs a disk image with its own interleave. The milestone's spec session compares it with other loaders before it settles an interface.
 - **After C64 game kit 1** (the spec session's proposal). Reason: kit 1 is what the developer's next game starts with, and until the module exists a game can copy the shooter's loader. The two do not depend on each other, so the order can change.
+
+## 2026-12-26: Questions 263 and 264, small choices in Game fixes 1 and the Apple II's reset
+
+Spec 4.1, 6.6, 11, 12.4 and 13; roadmap "The next release". The developer accepted all of them as built.
+
+- **263 (a): `include_bytes` also fills a global `var` struct and an `indexed var` array of structs.** Reason: their bytes in memory are the file's, as for `data` and `linear`.
+- **263 (b): a `jsr` to an address that several routines declare keeps what all of them keep;** a call by name goes by that routine's own `keeps`. Reason: a bare address does not say which was meant, and a name does.
+- **263 (c)-(e):** other multiples of 256 and `.lo` by 1 on a 16-bit element; when two indexes take X and Y, and when a handler takes Y; one report line for each module, counting its bytes in the program file.
+- **263 (f): an area with the name of something in the main file, or of a module it imports, is an error,** as 8.4 already said. The trade-off: a program that had one must rename the area, so the release notes say so.
+- **264 (a): a build's own startup file gets a variant's parameter if it declares it.** Corrects 12.4, which said "no effect". Reason: a copy of the platform's file with one change would otherwise ignore the variant with no message.
+- **264 (b): quitting on reset costs 33 bytes** in a program that never quits (24 for `apple2.exit`, 9 in the startup code), not the "about 25" of question 257's entry.
+- **264 (c): Galaxy Stars' Apple II build names `reset_restarts`.** Reason: it never quits and opens no file, and its program stays byte for byte the same.
