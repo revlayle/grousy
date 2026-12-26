@@ -824,7 +824,7 @@ a $0003 u8 = 21 ($15)
 
 - `import name` looks in the platform library (`platforms/c64/`, `platforms/atari/`, `platforms/apple2/`, `platforms/nes/`), the standard library (`lib/`), then the
   program's folder. Names are used with the module name. `private` hides a declaration. A module of
-  your own may not have a library module's name (`io.grousy`, `random.grousy`): rename it.
+  your own may not have a library module's name (`io.grousy`, `random.grousy`, on the C64 `joystick.grousy`): rename it.
 - Only what is reached is compiled. Module parameters: `import sprites(COUNT = 24)`; a module
   declares them with `module sprites(COUNT: u8 = 32)` and checks them with `assert`.
 - A program's builds are in a project file, `grousy.json`, in its folder or above: each a target, a main
@@ -962,9 +962,10 @@ out $0970 [u8; 3] (3 bytes):
 | `wide` | `U24`, `U32` structs; `add32(addr(a), addr(b))` and the rest take pointers; inline `inc24_fast`, `inc32_fast` and `add32_fast`, for variables (`add32_fast`'s two must be different: double with `add32`) |
 | `bcd` | packed decimal counters of 1-4 bytes for scores: `add`, `sub`, `add_byte`, `sub_byte`, `inc`, `dec` (each returns true when the counter wrapped: `if bcd.add(...)`), `less`, `equal`, `is_zero`, `digits`, `text`; on the NES a version without decimal mode, slower (`nes.md`) |
 | `float` | `F32`, 4-byte floats (24-bit mantissa, about 7 digits): `add`, `sub`, `mul`, `div` (`float.mul(addr(v), addr(dt))`, result in the first), `neg`, `abs`, `cmp`, `is_zero`, `copy`, `from_u16`/`from_i16`, `to_`/`round_` `u16`/`i16`, `trunc`, `floor`, `dec` (text); `float.overflow`; constants with `float.F32 { bytes = float.of(9.81) }` |
-| `random` | `seed`, `next8`, `next16`, `below(n)` |
+| `random` | `seed`, `next8`, `next16`, `below(n)`; `at(seed, n)`: the `u16` that belongs to position `n`, with no state (below) |
 | `cpu` | `carry()`, `zero()`, `negative()`, `overflow()` after an `asm` block |
 | `c64` | `SCREEN`, `COLOR`, the 16 colors (`c64.BLACK` ... `c64.LIGHT_GREY`), `chrout`, `print`, `getin`, `cursor`, `load`; registers `vic`, `sid`, `cia1`, `cia2`; `sprite_xy` (the sprite positions as an array: x of sprite n at `2n`, y at `2n + 1`); `kernal_off`, `set_irq`, `set_kernal_irq`, `set_kernal_irq_fast` with `kernal_irq_end`, `kernal_irq_next` and `irq_vector`, `cia_irqs_off`, `set_nmi`, `warm_start`, `interrupts_on`, `interrupts_off` |
+| `joystick` (C64) | `read1()`, `read2()` once a frame, then `joystick.one` or `two`: `held`, `pressed`, `released`, with a 1 bit for down (`UP`, `DOWN`, `LEFT`, `RIGHT`, `FIRE`); `clear1()`, `clear2()`. Which port: `sprite.md`, section 5 |
 | `atari` (Atari) | `put`, `print`, `cursor` (text through the screen editor, in ATASCII); registers `gtia`/`gtia_in`, `pokey`/`pokey_in`, `pia`, `antic`; shadow registers (`color`, `sdmctl`, `sdlst`, `chbas`, ...), `stick`, `strig`, `ch`, `rtclok`, `savmsc`; `wait_frame`, `exit`; `set_dli`, `set_vbi` (after the OS's frame work), `set_vbi_immediate`, and `set_vbi_fast`, `set_vbi_immediate_fast` with `vbi_end` and `vbi_next`; display lists: `DL_` and `MODE_` constants, the const fn `display_list(mode, rows, screen, at, dli)` for `data list: [u8; _] @ LIST = ...`, `set_display_list` |
 | `apple2` (Apple II) | `put` (COUT itself), `print`, `cursor`, `inverse`, `flashing`, `normal`, `home`, `put_hex`, `read_key`, `bell`, `wait`; `TEXT_ROWS`; soft switches (one `sta` each) `show_text`, `show_graphics`, `show_mixed`, `show_full`, `show_page1`, `show_page2`, `show_lores`, `show_hires`; `clear_lores`, `clear_lores_mixed` (the ROM's); hi-res: `draw_page` (`$20` or `$40`), `clear`, `plot(x, y)`, `HIRES_ROWS`; `kbd`, `key()`, `forget_key()`, `KEY_LEFT`, `KEY_RIGHT`, `KEY_UP`, `KEY_DOWN`, `click`, `tone`; `mli(command, parameters)`, `exit` |
 | `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; `vblank()` for the NMI handler, an `inline fn` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank, with no NMI while an address is set (`SKILL.md`): `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |
@@ -975,6 +976,12 @@ out $0970 [u8; 3] (3 bytes):
 | `io` (Atari) | files through CIO on IOCB 1, one open at a time, names with their device (`"D1:SCORES.DAT"`, `"H:..."`): `open(name, n, io.READ or io.WRITE)`, `read(dst, n: u16)` (returns the count), `write`, `close`, `status()` (CIO's code: below 128 is success, not only `ST_OK`; `ST_EOF`, `ST_NOT_FOUND`), `load(name, n, dst, max)`, `save(name, n, src, count)`, `load_xex(name, n)` for overlay files; `true` means it failed |
 | `sprites` (C64) | a sprite multiplexer, 8 to 64 sprites |
 | `scroll` (C64) | smooth eight-way character scrolling |
+
+`random.at(seed, n)` gives the same value for the same two numbers in any order of calls, and does not touch the
+generators: a level made row by row is the same going back as going forward. For several values in a row, put a counter
+in the position: `random.at(SEED, row << 3 | i)` with `row` a `u16`. Neighbouring positions and seeds look unrelated, in both
+bytes. `random.at(0, 0)` is 0. The generators (`next8` and the rest) cannot be used from both main and a handler; `at` can,
+but main's call must then have interrupts off, as for any function with parameters in memory.
 
 Strings and blocks are passed as a pointer and a length: `text.put(c64.SCREEN, addr(msg), len(msg))`.
 Up to 255 bytes at known addresses copy faster in a loop of your own (`costs.md`, section 13).

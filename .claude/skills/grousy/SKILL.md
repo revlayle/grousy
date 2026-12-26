@@ -24,7 +24,7 @@ output shown is what the tools print, checked by the compiler's test suite (`Ski
 | `errors.md` | a compile error you do not understand: the common ones, with fixes |
 | `codes.md` | a message's `code` from `--json` (`E0549`): every code with its message |
 | `raster.md` | raster effects on the C64: the frame's cycles, where in a line a store is safe, bad lines, the interrupt's jitter, and `c64.stable()` for exact timing |
-| `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64 |
+| `sprite.md` | a whole program worked through: a sprite moved by the joystick, checked without a C64; which joystick port to use, and the `joystick` module |
 | `atari.md` | writing for the Atari 8-bit: the frame's cycles, display lists, DLIs, player-missile graphics, scrolling, the vertical blank, PAL and NTSC, POKEY, and a whole program |
 | `apple2.md` | writing for the Apple II: memory around the hi-res pages, the frame's cycles, text, lo-res and hi-res, two pages, software sprites, ticks without an interrupt, the keyboard and the joystick, the speaker, overlays, and a whole program |
 | `nes.md` | writing for the NES: the boards and their memory, no decimal mode, the frame's cycles, tiles and palettes, changing the screen in vblank, sprites, scrolling, a score that stays still (sprite 0), 60 and 50 Hz, the pads, the APU, and a whole program |

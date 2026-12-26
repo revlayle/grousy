@@ -7,7 +7,7 @@ small check program in the emulator, and keep the hardware in the main program.
 ## 1. The logic, without hardware
 
 The joystick in port 2 is bits 0-4 of `c64.cia1.port_a` (`$DC00`): up, down, left, right, fire. A
-bit is 0 while pressed. A sprite's x position has 9 bits (0-511), so `x` is a `u16`; the visible
+bit is 0 while pressed. (The `joystick` module turns them round and finds new presses: section 5.) A sprite's x position has 9 bits (0-511), so `x` is a `u16`; the visible
 area is about x 24 to 320 and y 50 to 229.
 
 ```grousy
@@ -273,3 +273,54 @@ Results:
 ```
 
 The results agree, and the second version is a little faster and a little larger.
+
+## 5. The `joystick` module, and which port
+
+`move` above needs only what is down now. A menu, a jump or a single shot needs what was just pressed.
+`joystick` keeps both: call `read2` once a frame, from one place, and use `joystick.two`:
+
+```grousy
+// jump.grousy
+import joystick
+
+var x: u8 = 100
+var jumps: u8
+var landed: u8
+
+fn frame() {
+    joystick.read2()
+    if joystick.two.held & joystick.LEFT != 0 { x -= 1 }          // every frame while down
+    if joystick.two.pressed & joystick.FIRE != 0 { jumps += 1 }   // once for each press
+    if joystick.two.released & joystick.FIRE != 0 { landed += 1 }
+}
+
+fn main() {
+    for _ in 0..10 { frame() }
+}
+```
+
+```console
+$ grousy run --target c64 jump.grousy --set '$DC00=$EB' --dump x --dump jumps --dump landed
+Main returned: 1138 cycles (1084 in main)
+A=$00 X=$00 Y=$C3 SP=$FF PC=$0825
+x $0002 u8 = 90 ($5A)
+jumps $0003 u8 = 1 ($01)
+landed $0004 u8 = 0 ($00)
+```
+
+`--set '$DC00=$EB'` holds left and fire for the whole run: ten moves, and one press.
+
+- **A bit is 1 for down,** the other way round from the port. `held`, `pressed` and `released` are one byte each.
+- **`clear2` when a menu closes:** the fire button that chose the entry is still down, and after `clear2` it is no
+  new press in the game. Its release still shows.
+- **A game for one player uses port 2.** Port 1 shares its lines with the keyboard: a joystick there types
+  characters, and a key that is held while joystick 2 is moved can show as joystick 1. `read1` keeps a key alone from
+  showing as a move, except for one read when the KERNAL's interrupt comes at the wrong moment.
+- **`read1` and `clear1` write to `c64.cia1.port_a`** and leave `$7F` there. A program that scans the keyboard itself
+  writes its column again after them. Its scan leaves columns 0-4 high for `read2`, and does not run in a handler
+  that can interrupt a read (or the other way round).
+- **Read in main or in a handler, not in both.** When the handler reads, main can use `joystick.two`, but then a
+  press lasts only until the handler's next read, so main must look in every frame.
+- **Costs:** `costs.md`, section 1. A program has the code and the variable only of the port it uses.
+- In `grousy run`, `read1` takes `--set '$DC01=...'`. It also writes over what `--set` put in `$DC00`, since the
+  ports are plain memory there, so check one port at a time.
