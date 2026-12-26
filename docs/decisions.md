@@ -2446,3 +2446,14 @@ Roadmap "C64 game kit 1" and "2"; no spec change yet. The developer agreed to ea
 - **More than one effect at a time waits,** as tunes from trackers do. Reason: both games play one at a time.
 - **What is at a pixel moves from kit 2 to part B.** Reason: it depends on how the scroller keeps its screens, and the cavern game needs walls first.
 - **Open, for part A's spec session:** how a build names the music files. Proposed: listed in `grousy.json`, each one a module that the program imports.
+
+## 2026-12-26: Converters are separate tools, not part of `grousy`
+
+Roadmap "C64 game kit 1" and "1b"; no spec change (4.1 already says that tables can be built with external tools). The developer's. Replaces "Converters go in `grousy`, not in Python scripts" in "The game kit after two whole games", and in the entry above the converter's move into `grousy` and the open question of how a build names the music files.
+
+- **The compiler knows no music, art or disk formats.** The converters are packaged with Grousy, in the same download, but are programs of their own. Reason: the kit is meant for other platforms too, and with six of them the compiler would fill up with generators and data file formats. It also matches "Grousy writes label files and starts no emulator" (2026-12-15).
+- **A converter writes ordinary `.grousy` modules or binary files.** Reason: the two games work this way already; the output can be read, and a person can use another converter.
+- **Written in C#, not Python.** Reason: a user of Grousy need not have Python.
+- **No setting in `grousy.json` that runs a command before a build.** Reason: it would make `grousy` a general build tool. The trade-off: two commands, and a program builds with its old music, without a message, if the converter was not run; the starter has a script that runs both.
+- **Rejected: a subcommand of `grousy`.** Reason: the formats would still be inside `grousy`.
+- **Open, for part A's spec session:** how the tools are divided. Proposed: one for each platform, over shared code, since a single tool for every platform would fill up in the same way.
