@@ -46,9 +46,9 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
+### C64 game kit 1: a cavern that generates itself (next)
 
-Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two whole games", and 2026-12-26, "The kit leaves the person in control". The first version of the kit: library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
+Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two whole games", 2026-12-26, "The kit leaves the person in control", and 2026-12-26, "Kit 1 in two parts, and the sound engine kept". The first version of the kit: library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Built in two parts,** A and B, each with its own spec session first, its own branch, review and merge; the prototype may be made beside part A. Nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
 
 **The person stays in control.** The kit is modules that the game calls, not a framework that calls the game. The spec session checks each interface against this:
 
@@ -57,9 +57,30 @@ Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two wh
 - Nothing runs in an interrupt until the game starts it, and the module's comment says what it then costs in each frame.
 - A module's source is written to be read, so that a person can learn from it, or copy it and change it.
 
-**Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. An agent wrote both, unattended, and the second was told to reuse the first: they show that the shared code can be reused and what it costs, not that a person finds it easy to use. In this order, and split if it is more than three coding sessions:
+**Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. An agent wrote both, unattended, and the second was told to reuse the first: they show that the shared code can be reused and what it costs, not that a person finds it easy to use.
 
-- **A prototype first: a vertical scroller with a status panel,** in VICE, before the interface is settled. Both games scroll only sideways, so nothing yet shows how the panel's edge can be made clean while the vertical fine scroll changes (bad lines move with it), nor what it costs: a blank row, or a second screen for the panel.
+#### The prototype (before part B's spec session)
+
+- **A vertical scroller with a status panel,** in VICE, before the interface is settled. Throwaway code in a folder outside this repository, written by a session of its own; the spec session first lists what it must measure. Both games scroll only sideways, so nothing yet shows how the panel's edge can be made clean while the vertical fine scroll changes (bad lines move with it), nor what it costs: a blank row, or a second screen for the panel.
+
+#### Part A: input, random numbers, sound, the starter
+
+- **`joystick`:** both ports; held, just pressed and just released; the keyboard's clash with port 1.
+- **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
+- **Sound: the two games' engine, kept** (the developer likes how it works). `src/sound.grousy` and `tools/music.py`, the same in both games, are the design, not only a starting point.
+  - **What stays:** the three kinds of text file (instruments, songs, effects) and their notation, with patterns by name (`$name`), repeats (`[ ]n`) and the loop mark (`:`); effects made of parts, with an importance; `play`, `song`, `stop`, and `tick` once a frame from the game's own interrupt.
+  - **The converter is part of `grousy`,** not a Python script. Its errors name the file and line, say what is wrong and how to fix it, as the compiler's do.
+  - **The voice that effects take** is the program's choice, voice 3 by default (today always 3, where these songs have their drums and chords).
+  - **PAL and NTSC:** the note table and the speed of a song. Today both are PAL's, so on NTSC a song is about 20% faster and slightly sharp. PAL by default, with a setting for NTSC.
+  - **Music or effects can be left out,** so that a program does not pay for the one it does not use.
+  - To settle: how a build names the files (proposed: listed in `grousy.json`, each one a module that the program imports, as the games' generated `effects` and `song_stage1` are). The song format is meant for every machine; instruments and effects belong to a sound chip. Later: more than one effect at a time.
+- **Step examples** in `examples/c64/`, each small enough to read whole and written with the module it shows, not at the end: a sprite moved by the joystick; a sound tester, which plays a song and the effects from the joystick, so that a person can edit a text file, build and listen.
+- **A simple starter:** a folder to copy, with a `grousy.json`, a main loop and one sprite, that builds and runs. Kit 1b adds art files to it.
+
+Done when: a song and effects from text files play in VICE, PAL and NTSC, with a test for each kind of mistake in the files; `joystick` and the random numbers have tests on every edge, with the same value for a row in any order; each module's cost is in the spec and the skill; and the step examples and the starter build in the tests and run in VICE. After the merge the spec session writes the guide's part (chapter 6), with a section on writing instruments, songs and effects. The developer can start the cavern game from here; what is hard or unclear goes in its `gaps.md`, which is input for part B.
+
+#### Part B: the scroller, the panel and the sprites (after part A and the prototype)
+
 - **The scroller.** Built for the direction, the panel and its place that the program chooses at build time (module parameters), so that what is not used is not in the program.
   - **Direction:** vertical or horizontal, both ways along the axis. Both axes at once with a panel comes later; until then `scroll` does it without a panel.
   - **Status panel:** 0 rows (none) to about 6, at the top or at the bottom. It stays still.
@@ -67,14 +88,10 @@ Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two wh
   - **The new edge is asked for:** the scroller says which row or column it needs next, at either end, and the program fills a buffer, over several frames if it likes, from a generator or from a map of its own.
   - To settle: speeds above 1 pixel a frame; the cost of turning around; color RAM, which has no second buffer (a color for each row is free when scrolling sideways, for each column when scrolling up and down; a color for each cell is an option with its cost); one module with `scroll` or a new one; how it shares the raster handler with `sprites`.
 - **`sprites`:** sprites that are never left out (both games kept one for the player), which ones give way first when a line is full, and staying out of the panel.
-- **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
-- **`joystick`:** both ports; held, just pressed and just released; the keyboard's clash with port 1.
-- **Music and sound effects:** a driver that plays a song on three voices and effects with priorities, which borrow a voice while they last, from the frame interrupt. The games' `sound` is the starting point; nobody has listened to it critically yet, so the developer does that first.
-- **Music and sound files:** songs, instruments and effects as text files, converted by the build, with errors that name the file and line. The games' formats (`music/*.txt`, `tools/music.py`) are the starting point. The converter is part of `grousy`, not a Python script; to settle: how a build names the files. The song format is meant for every machine; instruments and effects belong to a sound chip.
-- **Examples in steps:** a series of short programs in `examples/c64/`, each adding one thing to the one before: a sprite moved by the joystick, a field that scrolls, the panel, several sprites, shots, sound. Each is written with the module it shows, not at the end, and is small enough to read whole.
-- **A simple starter:** a folder to copy, with a `grousy.json`, a main loop and one sprite, that builds and runs. Kit 1b adds art files to it.
+- **What is at a pixel:** the character under a point, for walls and targets, and changing it on the screen, with either direction of scroller. In this part because it depends on how the scroller keeps its screens.
+- **More step examples:** a field that scrolls, the panel, walls, several sprites, shots, each adding one thing to the one before.
 
-Done when: an example scrolls generated rows down and back up under a status panel, with multiplexed sprites over them, flown by the joystick, with music and sound effects from text files, without visible glitches in VICE; the scroller is checked in both directions, with the panel at the top and at the bottom, with 0, 1 and 4 rows; a test shows each generated row the same in both directions; each module's cost is in the spec and the skill; every step example and the starter build in the tests and run in VICE; and the developer has started the cavern game from the starter and written down what was hard or unclear in a `gaps.md`, which is input for kits 1b and 2. After the merge the spec session writes the guide's part (chapter 6), which follows the step examples.
+Done when: an example scrolls generated rows down and back up under a status panel, with multiplexed sprites over them, flown by the joystick, stopped by the walls, with part A's music and sound effects, without visible glitches in VICE; the scroller is checked in both directions, with the panel at the top and at the bottom, with 0, 1 and 4 rows; a test shows each generated row the same in both directions; what is at a pixel is tested at the edges of a character and at each scroll position; each module's cost is in the spec and the skill; every step example builds in the tests and runs in VICE; and the developer has started the cavern game from the starter and written down what was hard or unclear in a `gaps.md`, which is input for kits 1b and 2. After the merge the spec session writes the guide's part (chapter 6), which follows the step examples.
 
 ### C64 game kit 1b: files and disks (after kit 1)
 
@@ -124,7 +141,6 @@ Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "The game kit after tw
 - **`aim`** (portable): the direction from one place to another in 64 steps, and a speed in a direction.
 - **Paths and waves:** enemies that fly a path of simple steps (move, bend, hover, aim, repeat), alone or in groups. To settle: whether paths are text files as in the shooter, or `data` in the source.
 - **Bullets drawn as characters,** for more shots than the sprites allow, with either direction of scroller.
-- **What is at a pixel:** the character under a point, for walls and targets, and changing it on the screen, with either scroller.
 - **Score** (portable): points in decimal, extra lives, and a top 10 with a checksum; saving it is each machine's `io`.
 
 Done when: the cavern example has enemies, targets that stay destroyed on the way back, and a score, in VICE without visible glitches.

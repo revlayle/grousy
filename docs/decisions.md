@@ -2435,3 +2435,14 @@ Roadmap "C64 game kit 1" and "1b"; no spec change yet. The developer: a first ve
 - **Kit 1 has examples in steps, and a simple starter project.** The starter moves from kit 1b, which adds the art files. Reason: the developer wants to learn to make games, and two finished games are too large to learn from.
 - **The developer starts the cavern game as part of kit 1's "Done when".** Reason: agents wrote both games, unattended, so nothing yet shows where a person gets stuck.
 - **A correction to "The game kit after two whole games":** that both games use the same music files and converter unchanged is weaker evidence than it says, because the second game was told to reuse the first one's code. The choice stands: the developer found the files useful.
+
+## 2026-12-26: Kit 1 in two parts, and the sound engine kept
+
+Roadmap "C64 game kit 1" and "2"; no spec change yet. The developer agreed to each point.
+
+- **Kit 1 is built in two parts.** Part A: `joystick`, random numbers by position, sound, the starter and the first step examples. Part B: the scroller, the panel, `sprites` and what is at a pixel. Reason: it is more than three coding sessions, and only part B depends on the prototype. The developer can also start the cavern game after part A. The trade-off: one more review and merge.
+- **The prototype is throwaway code outside this repository,** and may be made beside part A.
+- **The sound engine of Emberline and Dawnline is kept as designed** (the developer likes how it works, with its instrument, song and effect files). Replaces "nobody has listened to it critically yet, so the developer does that first" in the roadmap. What changes: the converter moves into `grousy`, with errors like the compiler's; the program chooses the voice that effects take, 3 by default; NTSC is a setting; music or effects can be left out.
+- **More than one effect at a time waits,** as tunes from trackers do. Reason: both games play one at a time.
+- **What is at a pixel moves from kit 2 to part B.** Reason: it depends on how the scroller keeps its screens, and the cavern game needs walls first.
+- **Open, for part A's spec session:** how a build names the music files. Proposed: listed in `grousy.json`, each one a module that the program imports.
