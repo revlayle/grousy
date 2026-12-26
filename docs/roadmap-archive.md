@@ -1566,3 +1566,16 @@ Decision 2026-12-25, "The gaps of a whole game (Emberline)". Found by writing a 
 Tests: the crash with `export` and with `implements`, and what `keeps` says then; the code shapes at the edges (a signed byte of 0, 127, -1 and -128 with sums that carry and borrow; the index in X and in Y; each layout; `volatile` keeps its reads and writes); a struct from a file with 16-bit fields, a gap and an array field, read by the program and by a `const fn`, and the wrong sizes; two excluded handlers that share a private variable and frames, three handlers with one pair not excluded, and each error; an overlay of two modules on each platform with overlays, loaded over another one, with variables set again by the load and fixed `data` in both; the report's line for direct use, use through another module, and none where resident code uses the module too.
 
 Done when: the tests pass; the baselines that move are rewritten, with the totals in the commit message; and the six programs of the gap file, as spec and decisions correct them, build and run. After the merge the spec session puts files into structs, `excludes` and its risk, and modules in one overlay in the guide (chapters 2, 3 and 10, and the grammar in 13).
+
+### The Apple II's reset as a variant (small, before the next release)
+
+Decision 2026-12-24, "Question 257, what the Apple II's reset does is a variant". Spec 12.2 (startup files, Apple II) and 12.4.
+
+- **`platforms/apple2`:** a group `reset` with the variants `reset_quits` (the default) and `reset_restarts`, which sets the startup file's parameter. The parameter's own default is the one that quits.
+- **Variants reach the startup file:** check that a variant's `parameters` can name the platform's startup file, as a board's option can, in the compiler, in the package checks and in the schema's text; build what is missing.
+- **`startupUses` is removed:** from the compiler, the schema and the Apple II's package, with E0992 to E0994 and their tests.
+- **The skill:** `apple2.md` (Ctrl-Reset) and `codes.md`. Also `language.md`, for question 262 (decision 2026-12-24): decimal arithmetic is `bcd` or a whole sum in `asm`; Grousy's operators after `sed` can give wrong results.
+
+Tests: the startup code and what reset does with each variant, in a program that imports `io` and in one that uses neither `io` nor `apple2.exit`; `apple2.exit` named in code that is not compiled changes nothing; `reset_restarts` in a program that calls `apple2.exit`; both variants of the group in one build is an error; a build with its own `startup`.
+
+Done when: the tests pass; the baselines and known results that move are rewritten, with the bytes given in the commit message; reset is checked in AppleWin with both variants. After the merge the spec session puts the variant in the guide's Apple II chapter, and a variant that sets a startup file's parameter in chapter 15.

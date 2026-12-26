@@ -45,19 +45,6 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### The Apple II's reset as a variant (small, before the next release)
-
-Decision 2026-12-24, "Question 257, what the Apple II's reset does is a variant". Spec 12.2 (startup files, Apple II) and 12.4.
-
-- **`platforms/apple2`:** a group `reset` with the variants `reset_quits` (the default) and `reset_restarts`, which sets the startup file's parameter. The parameter's own default is the one that quits.
-- **Variants reach the startup file:** check that a variant's `parameters` can name the platform's startup file, as a board's option can, in the compiler, in the package checks and in the schema's text; build what is missing.
-- **`startupUses` is removed:** from the compiler, the schema and the Apple II's package, with E0992 to E0994 and their tests.
-- **The skill:** `apple2.md` (Ctrl-Reset) and `codes.md`. Also `language.md`, for question 262 (decision 2026-12-24): decimal arithmetic is `bcd` or a whole sum in `asm`; Grousy's operators after `sed` can give wrong results.
-
-Tests: the startup code and what reset does with each variant, in a program that imports `io` and in one that uses neither `io` nor `apple2.exit`; `apple2.exit` named in code that is not compiled changes nothing; `reset_restarts` in a program that calls `apple2.exit`; both variants of the group in one build is an error; a build with its own `startup`.
-
-Done when: the tests pass; the baselines and known results that move are rewritten, with the bytes given in the commit message; reset is checked in AppleWin with both variants. After the merge the spec session puts the variant in the guide's Apple II chapter, and a variant that sets a startup file's parameter in chapter 15.
-
 ### The next release (after the Apple II's reset and Game fixes 1, when the developer says)
 
 Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`.
