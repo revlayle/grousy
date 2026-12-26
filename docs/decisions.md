@@ -2391,3 +2391,11 @@ Spec 4.1, 6.3, 8.1, 8.5, 11 and 13; roadmap "Game fixes 1". The developer agreed
   - The gap file gives `o[i].x.hi -= 1` as the way to get the `dec`. It is not: that is 13 cycles too, in the game's own listing.
   - It also says that two arrays with two indexes always load X again. They do so only when both indexes are in memory; an index that lives in a register already gets the short form.
 - **A fault, not a decision:** two routines declared at one fixed address (`io.kernal_load` and `io.kernal_load_own`) end the compiler with an internal error where it works out `keeps`: with `implements`, and in any program with `export`.
+
+## 2026-12-26: A C64 fast loader
+
+Spec 10.1 (`io` on the C64); roadmap "C64 fast loader". The developer's.
+
+- **The C64 gets a fast loader in its library.** Replaces "Fast loaders are out of scope" (M14). Reason: a game of several stages loads between them, and at the KERNAL's speed that took 37 seconds for one stage of the developer's shooter, 9 with its own loader.
+- **The shooter's loader is the starting point, not the design** (`c64-shmup`, `src/fastload.grousy`). Reason: it works in that game and is written in Grousy, but the developer is not sure it is the right one: it has not run on real hardware, and half of its speed needs a disk image with its own interleave. The milestone's spec session compares it with other loaders before it settles an interface.
+- **After C64 game kit 1** (the spec session's proposal). Reason: kit 1 is what the developer's next game starts with, and until the module exists a game can copy the shooter's loader. The two do not depend on each other, so the order can change.

@@ -101,6 +101,27 @@ Decision 2026-12-24, "The C64 game kit". For a single-player, turn-based RPG of 
 
 Done when: an example with several rooms can be left, saved, loaded and entered again with its changes kept.
 
+### C64 fast loader (after C64 game kit 1)
+
+Decision 2026-12-26, "A C64 fast loader". A library module that loads files from a 1541-type drive several times faster than the KERNAL, for games that load between stages. Does not depend on kit 1 and may move before it. **Starts with a spec session** that settles the interface; nothing here is a specified API yet.
+
+**Starting point:** the loader of the developer's shooter, `../c64-shmup` (commit `f8165b3`): `src/fastload.grousy`, `src/drive.grousy` (the part that runs in the drive), `tests/loader.py` and `tools/d64.py`. It works in that game but is not settled as the right design. What its source and notes say, not measured again here:
+
+- **Speed:** about 1,560 bytes a second against the KERNAL's 365, about 4 times ("six times" in its header is wrong), on a disk image written with 13 sectors between blocks. On an image from `c1541`, which uses 10, it is 740, about 2 times.
+- **Works in VICE** on the 1541, 1541-II, 1570 and 1571, PAL and NTSC. For any other drive, a wrong checksum or a missing file it reports a failure, and the game loads with the KERNAL. Not run on real hardware, nor with JiffyDOS, SD2IEC, Pi1541 or the Ultimate.
+- **The screen stays on** and the file comes in parts, so music can play between them. The price: no sprites, vertical scroll 3, and no interrupt while a byte is on its way (one on line 251 is safe).
+- **Tied to its game:** drive 8 only, program files only, and a KERNAL-out state that the caller manages.
+
+To settle:
+
+- **This protocol or another.** Compare it with the known published loaders in speed, size, drives and what they ask of the program (sprites, interrupts, interleave). Published loaders are compared, not copied, unless their license allows it and the developer approves.
+- **The interface:** a whole load in one call, a load in parts, or both; the device number; whether the module falls back to the KERNAL itself or reports failure; loading overlays (8.5) with it.
+- **The drive's part:** it is a separate Grousy program built to a binary. How a platform package holds it (a built file with a test that it matches its source, or another way).
+- **The disk's interleave:** half of the speed depends on it, and Grousy writes no disk images. A documented `c1541` way if there is one, a script, or a protocol that is fast at 10.
+- **A KERNAL hang found by the game** (its `gaps.md`): LOAD of a file that a 1541 does not have can wait for good at `$EDD6` when a bad line hides the drive's short CLK pulse; the game blanks the screen first. Check it in VICE, then decide whether `c64.load` and `io.load` say so in their comments. It matters to the fallback.
+
+Done when: an example loads its overlays with the module in VICE on a 1541 and a 1571, PAL and NTSC, with every byte compared, and with the KERNAL on a 1581; a missing file and a damaged block end in a failure, never a hang; the speed against the KERNAL's is measured and in the spec and the skill; and the developer has run it on the C64 Ultimate. After the merge the spec session writes the guide's part (chapter 6).
+
 ### C64 Ultimate: the REU and turbo speeds (after C64 game kit 1)
 
 Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultimate. Optional extras: a program that uses them must still be able to run on an ordinary C64. Starts with a spec session that checks the facts below against the machine's documentation and the machine.

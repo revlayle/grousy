@@ -1153,7 +1153,7 @@ Each is an empty-body `inline asm fn` (section 7), so a call adds no instruction
 | `drive_status` | `(dst: ptr u8, max: u8) -> u8` | Read the drive's status message without the CR; 0 if the channel is not open or the drive does not answer |
 | `command_once` | `(device: u8, cmd: ptr u8, n: u8) -> bool` | Open, send, close; only when no file is open on the drive |
 
-`c64.load` (8.5) is built on the same routines. Fast loaders are out of scope.
+`c64.load` (8.5) is built on the same routines. It loads at the KERNAL's speed; a fast loader is planned as a module of its own (decision 2026-12-26; roadmap "C64 fast loader").
 
 **`atari`**: Atari 8-bit only (M25). It calls only the OS's documented entry points and vectors and never writes PORTB (12.2), so it works with the 800's OS and the XL/XE OS.
 
