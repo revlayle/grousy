@@ -47,7 +47,7 @@ public static class TestTarget
     internal static CompileOptions Program(string path, Platform? platform = null)
     {
         string project = Projects.Project.Find(path) ?? throw new InvalidOperationException($"No grousy.json above {path}");
-        var builds = Projects.Project.Read(project).BuildsOf(path).Where(b => platform is null || b.Platform == platform).ToList();
+        var builds = Projects.Project.Read(project).BuildsOf(path).Where(b => platform is null || b.Platform.Name == platform.Name).ToList();
         if (builds.Count != 1)
             throw new InvalidOperationException($"{project} has {builds.Count} builds of {path}{(platform is null ? "" : $" for the {platform.Name}")}");
         return new() { Platform = builds[0].Platform, SourcePath = path, Build = builds[0] };

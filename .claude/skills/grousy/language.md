@@ -609,6 +609,9 @@ buffer $0850 [u8; 16] (2 bytes):
 - `asm { }` is a statement; `asm fn` is a whole function in assembly with a typed signature (an
   `rts` is added unless it ends in `rts`, `rti` or `jmp`, or in bytes after one); `inline asm fn` is
   copied in place of the `jsr`, with register parameters only.
+- **Decimal arithmetic is `bcd`, or a whole sum in `asm`:** `sed`, every `adc` or `sbc`, and `cld` in one block. Grousy's
+  operators are binary, and after `sed` they can give wrong results: some of their code is `adc` or `sbc`, some is
+  not (`x += 1` is `inc`, so `$09 + 1` gives `$0A`). The compiler does not warn about it.
 - An `asm fn` or `inline asm fn` may start with `var` lines (no initial value, no `@`): its work
   variables. In an `asm fn` they are its locals, in its frame and shared with functions that never
   run at the same time; in an `inline asm fn` they go in each caller's frame. A pointer used as

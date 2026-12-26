@@ -57,8 +57,10 @@ there: count frames or cycles in the program.
   alone.
 - **Soft switches.** `$C000-$CFFF` is volatile without a keyword. An access changes the display, so
   use `apple2.show_*()` rather than your own writes. The speaker needs a read: `apple2.click()`.
-- **Ctrl-Reset** starts the machine again, unless the program names `apple2.exit` or `apple2.mli` or imports `io`: then it
-  closes the files and quits to ProDOS.
+- **Ctrl-Reset** closes the files and quits to ProDOS (`apple2.exit`), whatever the program imports or
+  names. A build with `"variants": [ "reset_restarts" ]` in `grousy.json` starts the machine again
+  instead, in 33 bytes less (9 when the program calls `apple2.exit` itself): for a program that never
+  quits and has no file open when reset is pressed.
 - **No interrupts and no timer** without a card. The program counts frames itself (section 7).
 - **No sprites, no scrolling.** Everything is drawn by the CPU, so the drawing sets the frame rate.
 - **Which machine.** Two ROM bytes tell: `$FBB3` is `$06` on a IIe, IIc or IIgs (`$EA` on a II+), and
@@ -157,9 +159,9 @@ fn main() {
 ```console
 $ grousy bench --target apple2 score.grousy --fn put_at
 variant       program  put_at bytes   calls     cycles  per call    zp  other
-score.grousy      312          33       2        262       131     7      5
+score.grousy      345          33       2        262       131     7      5
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
-  score.grousy: digits $2138 [u8; 5], put_at.row $0051 u8, put_at.col $0052 u8, put_at.s $0053 ptr u8, put_at.n $0055 u8, put_at.p $0056 ptr u8
+  score.grousy: digits $2159 [u8; 5], put_at.row $0051 u8, put_at.col $0052 u8, put_at.s $0053 ptr u8, put_at.n $0055 u8, put_at.p $0056 ptr u8
 ```
 
 That is 131 cycles a call for 5 characters, 26 each with the call, and less each in a longer text.
@@ -213,7 +215,7 @@ fn main() {
 ```console
 $ grousy bench --target apple2 lores.grousy --fn block
 variant       program  block bytes   calls     cycles  per call    zp  other
-lores.grousy      229          62      40       3000        75     5      0
+lores.grousy      262          62      40       3004        75     5      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   lores.grousy: block.x $0054 u8, block.y $0055 u8, block.color $0056 u8, block.p $0057 ptr u8
 ```
@@ -286,7 +288,7 @@ fn main() {
 ```console
 $ grousy bench --target apple2 tile.grousy --fn draw_tile
 variant      program  draw_tile bytes   calls     cycles  per call    zp  other
-tile.grousy      616          75      10      11390      1139    11      0
+tile.grousy      649          75      10      11530      1153    11      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   tile.grousy: back $0050 u16, draw_tile.col $0053 u8, draw_tile.y $0054 u8, draw_tile.g $0055 ptr u8, draw_tile.base $0057 u16, draw_tile.i $0059 u8, draw_tile.p $005A ptr u8
 ```
@@ -344,12 +346,12 @@ fn main() {
 ```console
 $ grousy bench --target apple2 flip.grousy --fn flip
 variant      program  flip bytes   calls     cycles  per call    zp  other
-flip.grousy     1203          23     280       8400        30     2      0
+flip.grousy     1236          23     280       8400        30     2      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flip.grousy: back $0051 u16
 $ grousy bench --target apple2 flip.grousy --fn apple2.plot
 variant      program  apple2.plot bytes   calls     cycles  per call    zp  other
-flip.grousy     1203          61     560      47308        84    11      0
+flip.grousy     1236          61     560      46880        83    11      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   flip.grousy: back $0051 u16, apple2.plot.x $0055 u16, apple2.plot.y $0057 u8, apple2.plot.i $0058 u8, apple2.plot.column $0059 u8, apple2.plot.at $005A u16, apple2.plot.p $005C ptr u8
 ```
@@ -426,17 +428,17 @@ fn main() {
 ```console
 $ grousy bench --target apple2 clear.grousy --fn apple2.clear
 variant       program  apple2.clear bytes   calls     cycles  per call    zp  other
-clear.grousy      814          24       1      90422     90422     2      0
+clear.grousy      847          24       1      90422     90422     2      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   clear.grousy: apple2.clear.p $0051 ptr u8
 $ grousy bench --target apple2 clear.grousy --fn clear_fast
 variant       program  clear_fast bytes   calls     cycles  per call    zp  other
-clear.grousy      814         587       1      38688     38688     0      0
+clear.grousy      847         587       1      38688     38688     0      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   clear.grousy: none
 $ grousy bench --target apple2 clear.grousy --fn scroll_band
 variant       program  scroll_band bytes   calls     cycles  per call    zp  other
-clear.grousy      814         104       1       5896      5896     0      0
+clear.grousy      847         104       1       5896      5896     0      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   clear.grousy: none
 ```
@@ -570,33 +572,33 @@ fn main() {
 ```console
 $ grousy bench --target apple2 sprite.grousy --fn draw_xor
 variant        program  draw_xor bytes   calls     cycles  per call    zp  other
-sprite.grousy     3355         104      14      13890       992    10      0
+sprite.grousy     3388         104      14      13844       988    10      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sprite.grousy: dst $0050 ptr u8, back $0052 u16, draw_xor.col $0055 u8, draw_xor.shift $0056 u8, draw_xor.y $0057 u8, draw_xor.base $0058 u16, draw_xor.i $005A u8
 $ grousy bench --target apple2 sprite.grousy --fn draw_masked
 variant        program  draw_masked bytes   calls     cycles  per call    zp  other
-sprite.grousy     3355         121       7       8251      1178    10      0
+sprite.grousy     3388         121       7       8261      1180    10      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sprite.grousy: dst $0050 ptr u8, back $0052 u16, draw_masked.col $0055 u8, draw_masked.shift $0056 u8, draw_masked.y $0057 u8, draw_masked.base $0058 u16, draw_masked.i $005A u8
 $ grousy bench --target apple2 sprite.grousy --fn draw_shifted
 variant        program  draw_shifted bytes   calls     cycles  per call    zp  other
-sprite.grousy     3355         150       7       9769      1395    19      0
+sprite.grousy     3388         150       7       9748      1392    19      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sprite.grousy: dst $0050 ptr u8, back $0052 u16, draw_shifted.col $0055 u8, draw_shifted.shift $0056 u8, draw_shifted.y $0057 u8, draw_shifted.base $0058 u16, draw_shifted.s $005A u16, draw_shifted.stay $005C ptr u8, draw_shifted.move $005E ptr u8, draw_shifted.l $0060 u8, draw_shifted.i $0061 u8, draw_shifted.a $0062 u8, draw_shifted.b $0063 u8
 ```
 
 | Method | Cycles | Bytes for each image | Shared tables |
 |---|---|---|---|
-| pre-shifted, XOR | 990 | 168 | none |
-| pre-shifted, with masks | 1,327 | 336 | none |
-| stored once, shifted through tables | 1,395 | 16 | 2,048 |
+| pre-shifted, XOR | 988 | 168 | none |
+| pre-shifted, with masks | 1,180 | 336 | none |
+| stored once, shifted through tables | 1,392 | 16 | 2,048 |
 
 - **XOR** is the smallest code and erases itself: draw it again at the old place. Over a background
   the colors mix, so it suits a black background. Erase an object with the place and shift it was drawn with.
 - **Masks** give the object a black edge one pixel wide to its left and right, which keeps it readable
   over tiles. `spread()` works along a line, so there is no edge above or below, and the edge stops at
   the end of a byte. The last two methods draw exactly the same pixels (checked on all 7 shifts).
-- **Shifting through tables** costs about 5% more time than pre-shifted masks here, and 16 bytes an
+- **Shifting through tables** costs about 18% more time than pre-shifted masks here, and 16 bytes an
   image instead of 336. With these sizes it takes less memory from the 7th image on. smashy smashy
   has 31 images of 28 bytes; pre-shifted with masks they did not fit at all.
 - **`inline fn ... (b: u8 using X)`** keeps the byte in X for both tables. Written as plain
@@ -925,7 +927,7 @@ fn main() {
 ```console
 $ grousy bench --target apple2 sound.grousy --fn sound_tick
 variant       program  sound_tick bytes   calls     cycles  per call    zp  other
-sound.grousy      123          23       8      12169      1521     1      0
+sound.grousy      156          23       8      12169      1521     1      0
 Memory (zp: zero page bytes, other: the rest; the measured function's variables and the program's globals):
   sound.grousy: step $0050 u8
 ```
@@ -1042,8 +1044,8 @@ fn main() {
 
 ```console
 $ grousy run --target apple2 check.grousy --dump after_right --dump after_up_left --dump ship.x --dump ship.shots
-Main returned: 15897 cycles (15807 in main)
-A=$10 X=$5A Y=$FF SP=$FF PC=$203B
+Main returned: 15907 cycles (15807 in main)
+A=$10 X=$5A Y=$FF SP=$FF PC=$2044
 after_right $0053 u8 = 132 ($84)
 after_up_left $0054 u8 = 0 ($00)
 ship.x $0050 u8 = 32 ($20)
@@ -1151,14 +1153,14 @@ fn main() {
 ```console
 $ grousy --target apple2 game.grousy
 Wrote build/game/game.system
-Code and data: $0800-$0E9F (1696 bytes)
-System file: 1696 bytes, loaded at $2000-$269F; the startup code copies 1 area into place: $2000 to $0800, 1696 bytes
+Code and data: $0800-$0EC0 (1729 bytes)
+System file: 1729 bytes, loaded at $2000-$26C0; the startup code copies 1 area into place: $2000 to $0800, 1729 bytes
 Variables after the program: 6 bytes, up to $0F05, from $0F00, placed so that indexed reads do not cross a page: drawn $0F00, drawn_x $0F02, drawn_y $0F04
 Program areas:
   $0800-$1FFF: 1798 of 6144 bytes used
   $6000-$BEFF: 0 of 24320 bytes used
 Loops whose branch back crosses a page (a cycle more on each pass):
-  controls.read_stick, controls.grousy:32: $0B0A to $0ADE
+  controls.read_stick, controls.grousy:32: $0B13 to $0AE7
 Zero page:
 $50  1  apple2.draw_page
 $51  1  controls.has_stick

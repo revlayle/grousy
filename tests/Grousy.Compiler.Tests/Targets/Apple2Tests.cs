@@ -5,7 +5,7 @@ using Grousy.Compiler.Tools;
 namespace Grousy.Compiler.Tests;
 
 /// <summary>The Apple II platform (spec 12.2, M26): memory map, encoding, volatile areas, the system file and its startup code.</summary>
-public class Apple2Tests
+public class Apple2Tests : TempFolderTest
 {
     private static CompileResult Compile(string source, string? build = null) =>
         GrousyCompiler.Compile(source, new() { Platform = Targets.Apple2, Build = TestTarget.Build(source, Targets.Apple2, build) });
@@ -134,28 +134,105 @@ public class Apple2Tests
         Assert.Contains("jmp setup", listing);
     }
 
+    private const string NeverQuits = "fn main() { }", UsesFiles = "import io\nfn main() { }",
+        Exits = "import apple2\nvar n: u8\nfn main() { if n == 9 { apple2.exit() } }", NamesExit = "import apple2\nfn main() { if false { apple2.exit() } }";
+
     /// <summary>
-    /// Reset (spec 12.2, V2 fixes 4): in a program that names apple2.exit or apple2.mli or imports io, it closes the files and quits;
-    /// in any other the quit routine is not linked, and the power-up byte is invalid, so that the ROM starts the machine again.
+    /// Reset (spec 12.2; decision 2026-12-24, question 257) is what the build's variant of the group "reset" says, whatever the program names or
+    /// imports: it closes the files and quits, the default, or the power-up byte is invalid, so that the ROM starts the machine again, and
+    /// the quit routine is linked only when the program uses it.
     /// </summary>
     [Theory]
-    [InlineData("fn main() { }", false)]
+    [InlineData(NeverQuits, false)]
     [InlineData("import apple2\nfn main() { apple2.home() }", false)]
-    [InlineData("import apple2\nfn main() { if false { apple2.exit() } }", true)]
-    [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { apple2.exit() } }", true)]
+    [InlineData(NamesExit, false)]        // not compiled
+    [InlineData(UsesFiles, false)]
+    [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { n = apple2.mli(apple2.MLI_CLOSE, 0) } }", false)]
+    [InlineData(Exits, true)]
     [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { asm {\n jmp apple2.exit\n } } }", true)]
     [InlineData("import apple2\nvar at: u16\nfn main() { at = addr(apple2.exit) }", true)]
-    [InlineData("import apple2\nvar n: u8\nfn main() { if n == 9 { n = apple2.mli(apple2.MLI_CLOSE, 0) } }", true)]
-    [InlineData("import io\nfn main() { }", true)]
-    public void Reset_quits_only_in_a_program_that_quits_or_uses_files(string source, bool quits)
+    public void Reset_quits_or_restarts_as_the_builds_variant_says(string source, bool usesExit)
     {
-        // $00 at $03F3 and $A5 at $03F4: what the machine had is a valid vector.
-        var r = Run.Program(source, setup: ram => { ram.Bytes[0x3F3] = 0; ram.Bytes[0x3F4] = 0xA5; }, platform: Targets.Apple2);
-        bool valid = (r.Ram.Bytes[0x3F3] ^ 0xA5) == r.Ram.Bytes[0x3F4];
-        Assert.Equal(quits, valid);
-        Assert.Equal(quits, r.Result.Symbols.ContainsKey("apple2.exit"));
-        if (quits) Assert.Equal(r.Address("apple2.exit"), r.Ram.Bytes[0x3F2] | r.Ram.Bytes[0x3F3] << 8);
-        else Assert.DoesNotContain("$BF00", r.Result.Listing);
+        foreach (var (variant, quits) in new[] { (null, true), ("reset_quits", true), ("reset_restarts", false) })
+        {
+            var platform = variant is null ? Targets.Apple2 : Targets.Apple2.WithVariants([variant]);
+            // $00 at $03F3 and $A5 at $03F4: what the machine had is a valid vector.
+            var r = Run.Program(source, setup: ram => { ram.Bytes[0x3F3] = 0; ram.Bytes[0x3F4] = 0xA5; }, platform: platform);
+            bool valid = (r.Ram.Bytes[0x3F3] ^ 0xA5) == r.Ram.Bytes[0x3F4];
+            Assert.Equal(quits, valid);
+            Assert.Equal(quits || usesExit, r.Result.Symbols.ContainsKey("apple2.exit"));
+            if (quits) Assert.Equal(r.Address("apple2.exit"), r.Ram.Bytes[0x3F2] | r.Ram.Bytes[0x3F3] << 8);
+        }
+    }
+
+    /// <summary>The startup code's last instructions, which set what reset does.</summary>
+    [Theory]
+    [InlineData(NeverQuits)]
+    [InlineData(UsesFiles)]
+    public void The_startup_code_of_each_reset_variant(string source)
+    {
+        string Reset(Platform platform)
+        {
+            string code = string.Join("|", Listing.Instructions(Run.Compile(source, platform: platform), Listing.Startup));
+            int home = code.IndexOf("jsr $FC58|", StringComparison.Ordinal);
+            Assert.True(home >= 0, code);
+            return code[(home + "jsr $FC58|".Length)..(code.IndexOf("|jmp setup", StringComparison.Ordinal))];
+        }
+        Assert.Equal("lda #apple2.exit.lo|sta $03F2|lda #apple2.exit.hi|sta $03F3|eor #$A5|sta $03F4", Reset(Targets.Apple2));
+        Assert.Equal("lda $03F3|sta $03F4", Reset(Targets.Apple2.WithVariants(["reset_restarts"])));
+    }
+
+    /// <summary>What is written in code that is not compiled changes no byte, with either variant.</summary>
+    [Theory]
+    [InlineData("reset_quits")]
+    [InlineData("reset_restarts")]
+    public void Naming_exit_in_code_that_is_not_compiled_changes_nothing(string variant)
+    {
+        var platform = Targets.Apple2.WithVariants([variant]);
+        Assert.Equal(Run.Compile("import apple2\nfn main() { }", platform: platform).File, Run.Compile(NamesExit, platform: platform).File);
+    }
+
+    private static Projects.Project ResetProject(string folder, string build, string main = NeverQuits)
+    {
+        File.WriteAllText(Path.Combine(folder, "main.grousy"), main);
+        string path = Path.Combine(folder, "grousy.json");
+        File.WriteAllText(path, $$"""{ "target": "apple2", "main": "main.grousy", "builds": { "a": {{build}} } }""");
+        return Projects.Project.Read(path);
+    }
+
+    private static CompileResult CompileBuild(Projects.Project project)
+    {
+        var build = Assert.Single(project.Builds);
+        return GrousyCompiler.Compile(File.ReadAllText(build.Main), new() { Platform = build.Platform, SourcePath = build.Main, Build = build });
+    }
+
+    [Fact]
+    public void A_project_names_the_reset_variant()
+    {
+        Assert.Contains("apple2.exit", CompileBuild(ResetProject(_dir.FullName, "{ }")).Symbols.Keys);
+        Assert.Contains("apple2.exit", CompileBuild(ResetProject(_dir.FullName, """{ "variants": [ "reset_quits" ] }""")).Symbols.Keys);
+        Assert.DoesNotContain("apple2.exit", CompileBuild(ResetProject(_dir.FullName, """{ "variants": [ "reset_restarts" ] }""")).Symbols.Keys);
+        var e = Assert.Throws<CompileError>(() => ResetProject(_dir.FullName, """{ "variants": [ "reset_quits", "reset_restarts" ] }"""));
+        Assert.Equal(("E0902", "The variants 'reset_quits' and 'reset_restarts' are both of the group 'reset', and a build names one variant of each group. Remove 'reset_restarts' or 'reset_quits'"), (e.Parts.Code, e.Description));
+    }
+
+    /// <summary>
+    /// A build's own startup file decides what reset does: the variant changes nothing in it, unless the file declares the package's
+    /// parameter (spec 12.2, 12.4; decision 2026-12-20, question 248 (a)).
+    /// </summary>
+    [Fact]
+    public void A_builds_own_startup_takes_the_reset_variant_only_when_it_declares_the_parameter()
+    {
+        byte[] With(string startup, string variant)
+        {
+            File.WriteAllText(Path.Combine(_dir.FullName, "mine.grousy"), startup);
+            return CompileBuild(ResetProject(_dir.FullName, $$"""{ "startup": "mine.grousy", "variants": [ "{{variant}}" ] }""")).File;
+        }
+        const string plain = "asm fn reset() {\n    cld\n    jmp build.setup\n}\n";
+        Assert.Equal(With(plain, "reset_quits"), With(plain, "reset_restarts"));
+        string copy = File.ReadAllText(Path.Combine(Targets.Apple2.Folder, "startup.grousy")).Replace("module startup(", "module mine(");
+        Assert.Equal(Run.Compile(NeverQuits, platform: Targets.Apple2).File, With(copy, "reset_quits"));
+        Assert.Equal(Run.Compile(NeverQuits, platform: Targets.Apple2.WithVariants(["reset_restarts"])).File, With(copy, "reset_restarts"));
     }
 
     [Fact]
@@ -327,7 +404,7 @@ public class Apple2Tests
                 }
             }
             """));
-        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$2049 in the system file. Start the first program area at $2000, or leave $2000-$2049 out of the program areas");
+        Expect.Message(e, 2, 15, "The area at $2000-$20C7 would overwrite the startup code that copies the areas into place, which runs at $2000-$2030 in the system file. Start the first program area at $2000, or leave $2000-$2030 out of the program areas");
     }
 
     [Fact]
@@ -351,7 +428,7 @@ public class Apple2Tests
             }
             """));
         // The build's memory map placed the areas, so the error points at it (review M26, suggestion 6).
-        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEC6 first). Start the first program area at $2000, or place the areas further from $2000-$85C6");
+        Expect.Message(e, 2, 15, "The startup code copies the program's areas from the system file, which ProDOS loads at $2000, to their places, but every order of the copies overwrites bytes of the file before they are copied (the area at $8000-$BEE7 first). Start the first program area at $2000, or place the areas further from $2000-$85E7");
     }
 
     [Fact]

@@ -45,19 +45,6 @@ internal sealed partial class Checker
         return new StartupEntry(reset, each, vectorDefault);
     }
 
-    /// <summary>
-    /// Whether the program uses <paramref name="name"/>, a library module (<c>io</c>) or a name in one (<c>apple2.exit</c>): a file other than the startup
-    /// and per-bank files imports the module, or names the name, in code that is compiled or not.
-    /// </summary>
-    private bool ProgramUses(string name)
-    {
-        int dot = name.IndexOf('.');
-        string library = dot < 0 ? name : name[..dot];
-        return _modules.Where(m => m.Role is not (ModuleRole.Startup or ModuleRole.EachBank) && m.Imports.ContainsKey(library))
-            .Any(m => dot < 0 || m.Syntax.Functions.Concat(m.Syntax.ConstFns).Select(f => (Node)f.Body).Concat(m.Syntax.Globals)
-                .SelectMany(n => n.Descendants()).Any(n => n is NameExpr { Name: var used } && used == name || n is CallExpr { Name: var called } && called == name));
-    }
-
     /// <summary>The board the build names, before the layout is made, or null.</summary>
     private Board? NamedBoard => _mainModule.Syntax.Memory?.Cartridge is { } line ? _platform.Boards.FirstOrDefault(b => b.Name == line.Board) : null;
 

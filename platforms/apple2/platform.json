@@ -27,8 +27,13 @@
   "plain": { "writer": "raw", "extension": ".bin" },
   "labels": "applewin",
   "startup": "startup.grousy",
-  // Reset closes the files and quits in these programs; in any other it starts the machine again.
-  "startupUses": { "QUITS": [ "apple2.exit", "apple2.mli", "io" ] },
+  "variants": {
+    "reset": {                      // what the Reset key does
+      "reset_quits": { "title": "Reset closes the files and quits" },
+      // For a program that never quits and has no file open when reset is pressed.
+      "reset_restarts": { "title": "Reset starts the machine again", "parameters": { "startup": { "QUITS": false } } }
+    }
+  },
   "run": {
     "load": "file",                 // the system file at $2000, which its startup code moves into place
     "startupCallsRom": true,        // SETNORM, INIT, SETVID, SETKBD and HOME
