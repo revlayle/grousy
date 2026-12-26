@@ -58,72 +58,17 @@ Tests: each bit of each port, held, pressed and released over several reads; `cl
 
 Done when: the tests pass; the costs are in the skill and in `docs/status.md`; and `joystick` is checked in VICE on both ports, with keys held. After the merge the spec session writes the guide's part (chapter 6 and the library's), and the release notes say that a program's own module named `joystick` must be renamed for the C64.
 
-### The game kit: a repository of its own (beside the milestone above)
+The game kit itself is in a repository of its own, `../grousy-c64-kit`, with its own roadmap (decisions 2026-12-26). "Kit 1", "kit 1b" and "kit 2" below are its milestones.
 
-Decisions 2026-12-26, "The game kit is a separate repository" and "What stays in Grousy, and the kit's name". The C64's kit is `grousy-c64-kit`; a kit for another platform is another repository. It has its own download and releases, and names the Grousy version it needs. Its converters are C# programs in that download. The entries "C64 game kit 1", "1b", "2" and "3" below stay here until that repository exists, then move to its own roadmap; what Grousy itself must gain stays here as milestones. Where those entries name `examples/`, the spec, the skill or the guide, the kit's parts mean the kit's own.
+### `sprites` for games (with the kit's part B)
 
-- **What stays in Grousy:** what exposes the machine or is a general technique, which is `joystick` and random numbers from a seed and a position (the milestone above), and the changes to `sprites`. The kit has the rest: sound, the scroller and the panel, what is at a pixel, the converters, the starter and the step examples, and later `actors`, paths and score.
-- **How a game gets the kit's modules:** they are copied into the project, as the starter already has them, so Grousy needs no new mechanism and a person can read and change them. `sound` then finds the converter's `effects` and `instruments` beside it. The trade-off: a fix in the kit reaches a game only when it is copied again.
-- **The scroller and `sprites` share the raster interrupt** across the two repositories. The prototype shows whether that works.
-- **To settle when the repository is set up:** its license, how its tests run Grousy and a C64, and which of "A game simulator", "C64 fast loader" and "C64 Ultimate" belong to it.
+Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "`joystick`, `random.at`, and what belongs in Grousy" and "The kit's repository". What the kit's scroller and the developer's cavern game need from Grousy's `sprites`. Starts with a spec session, after the kit's prototype has shown how the two share the raster interrupt.
 
-### C64 game kit 1: a cavern that generates itself (starts with the kit's repository)
+- **Sprites that are never left out** (Emberline and Dawnline both kept one for the player), and which ones give way first when a line is full.
+- **Staying out of a status panel,** at the top or at the bottom.
+- **Sharing the raster handler** with a scroller that is not in this repository.
 
-Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two whole games", 2026-12-26, "The kit leaves the person in control", 2026-12-26, "Kit 1 in two parts, and the sound engine kept", and 2026-12-26, "Converters are separate tools, not part of `grousy`". The first version of the kit: library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Built in two parts,** A and B, each with its own spec session first, its own branch, review and merge; the prototype may be made beside part A. Nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
-
-**The person stays in control.** The kit is modules that the game calls, not a framework that calls the game. The spec session checks each interface against this:
-
-- The game has its own main loop, and says what happens in a frame and in what order.
-- Each module can be used without the others, or left out for the game's own code. Where two must share something (the raster interrupt), the spec says how.
-- Nothing runs in an interrupt until the game starts it, and the module's comment says what it then costs in each frame.
-- A module's source is written to be read, so that a person can learn from it, or copy it and change it.
-
-**The compiler knows no music, art or disk formats.** A converter is a separate program that comes in the kit's download. It reads the files a person edits and writes ordinary `.grousy` modules or binary files (`include_bytes`), so `grousy` and `grousy.json` do not change for it, and a person can use a converter of their own instead.
-
-**Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. An agent wrote both, unattended, and the second was told to reuse the first: they show that the shared code can be reused and what it costs, not that a person finds it easy to use.
-
-#### The prototype (before part B's spec session)
-
-- **A vertical scroller with a status panel,** in VICE, before the interface is settled. Throwaway code in a folder outside this repository, written by a session of its own; the spec session first lists what it must measure. Both games scroll only sideways, so nothing yet shows how the panel's edge can be made clean while the vertical fine scroll changes (bad lines move with it), nor what it costs: a blank row, or a second screen for the panel.
-
-#### Part A: sound and the starter
-
-- **Sound: the two games' engine, kept** (the developer likes how it works). `src/sound.grousy` and `tools/music.py`, the same in both games, are the design, not only a starting point.
-  - **What stays:** the three kinds of text file (instruments, songs, effects) and their notation, with patterns by name (`$name`), repeats (`[ ]n`) and the loop mark (`:`); effects made of parts, with an importance; `play`, `song`, `stop`, and `tick` once a frame from the game's own interrupt.
-  - **The converter is a separate tool,** written in C# so that nobody needs Python, and run before `grousy`. It writes `.grousy` modules, as `tools/music.py` does. Its errors name the file and line, say what is wrong and how to fix it, as the compiler's do.
-  - **The voice that effects take** is the program's choice, voice 3 by default (today always 3, where these songs have their drums and chords).
-  - **PAL and NTSC:** the note table and the speed of a song. Today both are PAL's, so on NTSC a song is about 20% faster and slightly sharp. PAL by default, with a setting for NTSC.
-  - **Music or effects can be left out,** so that a program does not pay for the one it does not use.
-  - To settle: how the tools are divided (proposed: one for each platform, over shared code for what is the same everywhere, such as the song notation), and their names. The song format is meant for every machine; instruments and effects belong to a sound chip. Later: more than one effect at a time.
-- **Step examples** in `examples/c64/`, each small enough to read whole and written with the module it shows, not at the end: a sprite moved by the joystick; a sound tester, which plays a song and the effects from the joystick, so that a person can edit a text file, build and listen.
-- **A simple starter:** a folder to copy, with a `grousy.json`, a main loop and one sprite, that builds and runs, and a small script that runs the converter and then `grousy`. Kit 1b adds art files to it.
-
-Done when: a song and effects from text files play in VICE, PAL and NTSC, with a test for each kind of mistake in the files; each module's cost is in the spec and the skill; and the step examples and the starter build in the tests and run in VICE. After the merge the spec session writes the guide's part (chapter 6), with a section on writing instruments, songs and effects. The developer can start the cavern game from here; what is hard or unclear goes in its `gaps.md`, which is input for part B.
-
-#### Part B: the scroller, the panel and the sprites (after part A and the prototype)
-
-- **The scroller.** Built for the direction, the panel and its place that the program chooses at build time (module parameters), so that what is not used is not in the program.
-  - **Direction:** vertical or horizontal, both ways along the axis. Both axes at once with a panel comes later; until then `scroll` does it without a panel.
-  - **Status panel:** 0 rows (none) to about 6, at the top or at the bottom. It stays still.
-  - **A panel at the side, a question** (the developer's interest, 2026-12-26): a vertical game with a panel 8 to 10 characters wide at the left or right. The VIC has one vertical fine scroll for the whole line, so characters in the panel would move with the field. The idea to try in the prototype: the panel's columns hold only what looks the same on every line (a plain color, vertical stripes), which hides the scroll, and its text and numbers are sprites, 3 across for 9 characters, only in the bands that have content. To measure: the sprites left for the game on those lines, the multiplexer with reserved sprites, and the copying saved by a narrower field. Built in kit 1 only if the prototype is good.
-  - **The new edge is asked for:** the scroller says which row or column it needs next, at either end, and the program fills a buffer, over several frames if it likes, from a generator or from a map of its own.
-  - To settle: speeds above 1 pixel a frame; the cost of turning around; color RAM, which has no second buffer (a color for each row is free when scrolling sideways, for each column when scrolling up and down; a color for each cell is an option with its cost); one module with `scroll` or a new one; how it shares the raster handler with `sprites`.
-- **`sprites`:** sprites that are never left out (both games kept one for the player), which ones give way first when a line is full, and staying out of the panel.
-- **What is at a pixel:** the character under a point, for walls and targets, and changing it on the screen, with either direction of scroller. In this part because it depends on how the scroller keeps its screens.
-- **More step examples:** a field that scrolls, the panel, walls, several sprites, shots, each adding one thing to the one before.
-
-Done when: an example scrolls generated rows down and back up under a status panel, with multiplexed sprites over them, flown by the joystick, stopped by the walls, with part A's music and sound effects, without visible glitches in VICE; the scroller is checked in both directions, with the panel at the top and at the bottom, with 0, 1 and 4 rows; a test shows each generated row the same in both directions; what is at a pixel is tested at the edges of a character and at each scroll position; each module's cost is in the spec and the skill; every step example builds in the tests and runs in VICE; and the developer has started the cavern game from the starter and written down what was hard or unclear in a `gaps.md`, which is input for kits 1b and 2. After the merge the spec session writes the guide's part (chapter 6), which follows the step examples.
-
-### C64 game kit 1b: files and disks (after kit 1)
-
-Decisions 2026-12-26, "The game kit after two whole games" and "Converters are separate tools, not part of `grousy`". Tools that both games had to write (a build script of about 250 lines each), as separate programs in the kit, like kit 1's music converter. Starts with a spec session.
-
-- **Sprite and tile files:** an indexed PNG in the C64's palette, with a text file that names the cells. A tool converts them and reports mistakes by file and place (a color that does not fit, by cell). SpritePad and CharPad files wait until someone asks. Not level files: a level's contents are each game's own, and a game converts them itself.
-- **Packed files:** a packer, as a tool, and a small unpacker in `lib/`, for overlays, art and music. To compare: the games' format with published ones, in size and speed, with their licenses.
-- **Disk images, a question:** the decision of 2026-12-15 leaves disks to the programmer's own tools. Both games needed a boot file, packed overlays and an image with its sectors spaced for the loader. `grousy` itself writes none. The spec session decides whether a separate tool writes a `.d64`, together with the interleave question of "C64 fast loader".
-- **The starter project with files:** kit 1's starter, with its sprites, tiles and music in files. To settle: whether a command (such as `grousy new`) makes a copy of it.
-
-Done when: the starter project builds its sprites, tiles and music from files a person can edit, with a test for each kind of mistake in them, and runs in VICE.
+Done when: each has tests, and the kit's scroller example runs with them in VICE without visible glitches.
 
 ### A game simulator (after kit 1; may run beside kit 1b)
 
@@ -154,30 +99,7 @@ Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published
 
 Done when (privately): every program on the list has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed. Then the developer decides what is published; if numbers are, the README's and the guide's figure against assembly comes from these programs, or names both sets (the spec session updates the text).
 
-### C64 game kit 2: moving things (after kit 1, when the cavern game needs it)
-
-Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "The game kit after two whole games". Starts with a spec session, from what the developer's game wrote by hand and from the two games named in kit 1. The parts marked (portable) go in `lib/`.
-
-- **`actors`:** position with a fraction, speed, animation frames and box collision, feeding `sprites`. The collision and movement parts are portable where they can be.
-- **`aim`** (portable): the direction from one place to another in 64 steps, and a speed in a direction.
-- **Paths and waves:** enemies that fly a path of simple steps (move, bend, hover, aim, repeat), alone or in groups. To settle: whether paths are text files as in the shooter, or `data` in the source.
-- **Bullets drawn as characters,** for more shots than the sprites allow, with either direction of scroller.
-- **Score** (portable): points in decimal, extra lives, and a top 10 with a checksum; saving it is each machine's `io`.
-
-Done when: the cavern example has enemies, targets that stay destroyed on the way back, and a score, in VICE without visible glitches.
-
-### C64 game kit 3: a roguelike (after kit 2, when the developer starts that game)
-
-Decision 2026-12-24, "The C64 game kit". For a single-player, turn-based RPG of many screens. Starts with a spec session.
-
-- **Rooms:** each generated from the world's seed and its number (kit 1's random numbers), with only the changes stored; moving from room to room.
-- **Text:** a message log and menus.
-- **Line of sight** over a grid of cells. Portable, in `lib/`. See also "Grids, `g[y][x]`" (Not scheduled), which this game may be the reason to build.
-- **Saved games** through `io`.
-
-Done when: an example with several rooms can be left, saved, loaded and entered again with its changes kept.
-
-### C64 fast loader (after C64 game kit 1, beside kit 1b)
+### C64 fast loader (after kit 1, beside kit 1b)
 
 Decision 2026-12-26, "A C64 fast loader". A library module that loads files from a 1541-type drive several times faster than the KERNAL, for games that load between stages. Does not depend on kit 1 and may move before it. **Starts with a spec session** that settles the interface; nothing here is a specified API yet.
 
@@ -204,7 +126,7 @@ To settle:
 
 Done when: an example loads its overlays with the module in VICE on a 1541 and a 1571, PAL and NTSC, with every byte compared, and with the KERNAL on a 1581; a missing file and a damaged block end in a failure, never a hang; the speed against the KERNAL's is measured and in the spec and the skill; and the developer has run it on the C64 Ultimate. After the merge the spec session writes the guide's part (chapter 6).
 
-### C64 Ultimate: the REU and turbo speeds (after C64 game kit 1)
+### C64 Ultimate: the REU and turbo speeds (after kit 1)
 
 Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultimate. Optional extras: a program that uses them must still be able to run on an ordinary C64. Starts with a spec session that checks the facts below against the machine's documentation and the machine.
 
@@ -336,8 +258,7 @@ Each has a reason to wait; the spec session schedules one when that reason chang
 - **Raw NES binaries** (decision 2026-11-30): a NES main file with `export` and no `main` builds a binary with no iNES header. It is included when another ROM is built (such as a sound driver for a program not written in Grousy), not loaded at run time, or is a step towards a music file such as NSF. Until it is built, such a program is an error (MMC1 follow-up); Grousy programs share code by importing modules. A future feature the developer wants. A spec session settles it first: the output format (raw bytes, NSF or both), where the code goes and whether it can be in a bank, which RAM and zero page it may use next to the host's, how initial values are copied from ROM, and what the board, the startup code and the vectors mean for it. Replacing the error breaks no program that builds. The Famicom Disk System loads files from disk, so it would be a target of its own, not part of this; it is not planned.
 - **Atari RAM banks** (decision 2026-11-13): a spec session settles them, reusing the NES session's bank syntax: the 130XE's four 16 KB banks at `$4000–$7FFF`, selected through PORTB, with separate CPU and ANTIC access (bits 4 and 5), and perhaps the larger third-party expansions that extend the scheme. Cartridges were settled on their own (decision 2026-12-13, Cartridges 1 and 2).
 - **Overlays loaded from an REU, and GeoRAM** (decisions 2026-11-13, 2026-12-24): the REU as a place overlays are loaded from (8.5), and GeoRAM (a 256-byte window at `$DE00`). Not bank switching: the 6502 cannot run code or read data in the REU directly. Scheduled with or after EasyFlash. The `reu` module itself is in "C64 Ultimate" above.
-- **More for the C64 game kit** (decision 2026-12-24): `music`, a player for tunes exported from a tracker such as GoatTracker, sharing the SID's voices with `sfx`; `tiles`, maps built from blocks of 2 x 2 characters or larger; and the kit's modules for the other platforms, each with its own hardware part. When a game needs them.
-- **Struct data from JSON files** (the developer's idea, 2026-12-25): something like `data waves: [Wave; _] = include_json("waves.json")`, so that levels, enemy waves and tables are kept in files that people and tools edit, and the compiler fills the structs from them. Unlike `include_bytes` into a struct ("Game fixes 1"), it matches fields by name, checks types and ranges with an error at the line in the JSON file, and fits every array layout, since it gives values and not bytes. To settle: names of constants and `enum`-like values, text and its encoding, fields left out, a list's length taken from the file, and whether a `const fn` can read the file, which is spec 4.1's "Reading files from compile-time code". It costs nothing at run time. Looked at with the art import of "C64 game kit 1", which asks the same question, or when a program needs it.
+- **Struct data from JSON files** (the developer's idea, 2026-12-25): something like `data waves: [Wave; _] = include_json("waves.json")`, so that levels, enemy waves and tables are kept in files that people and tools edit, and the compiler fills the structs from them. Unlike `include_bytes` into a struct ("Game fixes 1"), it matches fields by name, checks types and ranges with an error at the line in the JSON file, and fits every array layout, since it gives values and not bytes. To settle: names of constants and `enum`-like values, text and its encoding, fields left out, a list's length taken from the file, and whether a `const fn` can read the file, which is spec 4.1's "Reading files from compile-time code". It costs nothing at run time. Looked at when a program needs it.
 
 After the compiler is complete (far off, not planned):
 

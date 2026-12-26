@@ -2487,3 +2487,10 @@ Spec 10.1; roadmap "Joystick, and random numbers by position". The developer agr
 - **RUN/STOP is not in `joystick`.** Reason: it is a key.
 - **`random.at` has no state.** Reason: a row must be the same in any order of calls, and making one must not disturb the numbers that the rest of the game uses. Rejected: seeding the generators from the row, which restarts them for everyone.
 - **The formula is chosen by measuring, and then does not change.** Reason: a level is its seed.
+
+## 2026-12-26: The kit's repository
+
+`../grousy-c64-kit`; roadmap "`sprites` for games". The developer agreed.
+
+- **The kit's milestones (1, 1b, 2 and 3) moved to its own roadmap.** Kept here: `joystick` and `random.at`, "`sprites` for games" (from kit 1's part B), the game simulator, the C64 fast loader and the C64 Ultimate. Reason: they expose the machine or are general techniques; the simulator belongs with `grousy run`.
+- **Licenses: the kit's tools MIT; its modules, starter, examples and the files its tools write MIT-0.** Reason: a finished game contains them and must owe no notice. Grousy's own split (2026-11-22) already does this, so it needs no added sentence to the MIT license, as the developer was first offered.
