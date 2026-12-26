@@ -36,7 +36,7 @@ fn same(a: ptr u8, b: ptr u8, pages: u8) -> bool {
 }
 ```
 
-To move the pointer for every byte costs more. A loop that adds 200 bytes with `p[0]`, then `p += 1`, takes 40% more cycles than with `p[i]` and `using Y`. `same` with two moving pointers and a 16-bit count takes three times the cycles. To go through memory in small records (`p += 4`) instead of pages costs 15% in the `copy` benchmark (`copy.pages`).
+To move the pointer for every byte costs more. A loop that adds 200 bytes with `p[0]`, then `p += 1`, takes 50% more cycles than with `p[i]` and `using Y`. `same` with two moving pointers and a 16-bit count takes three times the cycles. To go through memory in small records (`p += 4`) instead of pages costs 15% in the `copy` benchmark (`copy.pages`).
 
 ## 11.3 Store a result before you test it
 
@@ -66,7 +66,12 @@ inline fn copy(dst: ptr u8, src: ptr u8, count: u8) {
 copy(addr(shown), addr(score), 200)
 ```
 
-For 200 bytes, this copy is 11% faster than `mem.copy` and 2 bytes shorter than the call. It works for up to 255 bytes. With an address known only at runtime, the pointer stays. An index past the end of the variable follows the rule for arrays ([10.2](10-behavior.md#102-indexes-are-not-checked)).
+For 200 bytes, this copy is 18% faster than `mem.copy` and 10 bytes shorter than the call. It works for up to 255 bytes. With an address known only at runtime, the pointer stays. An index past the end of the variable follows the rule for arrays ([10.2](10-behavior.md#102-indexes-are-not-checked)).
+
+Other arguments also cost nothing, if the parameter has no `using` and the body does not assign it, take its address or name it in assembly:
+
+- **A constant** goes directly into the copy, and the copy leaves out a branch that the constant makes impossible. Thus one helper with a `bool` parameter can do two jobs at no cost.
+- **A variable of the same type** is used where it is, if nothing in the body can change it. If something can, or if the variable is volatile, the copy gets its own value, as in a call.
 
 ## 11.6 `using` on a parameter, only where the body needs that register
 
@@ -79,6 +84,8 @@ fn bump(i: u8 using X) { t[i] += 1 }     // inc t,x / rts: 11% faster than a pla
 
 A parameter used one time in A (`n = n ^ v` with `v: u8 using A`) saves 16%. When the body compares or combines two parameters, one of them must go to memory anyway. Then `using` makes nothing faster. `fn bigger(a: u8 using A, b: u8 using X) -> bool { return a > b }` takes the same cycles as with plain parameters.
 
+A parameter `using X` or `using Y` stays in its register for the full body, if nothing in the body needs or changes that register. A call in the body must be to a function that `keeps` it. Otherwise the program stores the parameter at the start.
+
 ## 11.7 Multiplying by a constant
 
 `*` takes only constants. At runtime, write shifts and adds, or use a table. Calculate in `u8` while the value fits, then widen:
@@ -88,7 +95,7 @@ var w: u16 = (row << 2) + row          // row * 5 in 8 bits (row <= 51)
 var offset: u16 = w << 3               // * 8 in 16 bits: row * 40
 ```
 
-For `row * 40` over 25 rows, this is 52% faster than to widen first (`(w << 5) + (w << 3)` with `w = row`). It is 65% faster than `math.mul8(row, 40)`. A `data` table of the 25 results is faster again (`offset = rows[row]`, 57% faster than the shifts above), at two bytes for each entry.
+For `row * 40` over 25 rows, this is 54% faster than to widen first (`(w << 5) + (w << 3)` with `w = row`). It is 68% faster than `math.mul8(row, 40)`. A `data` table of the 25 results is faster again (`offset = rows[row]`, 63% faster than the shifts above), at two bytes for each entry.
 
 ## 11.8 `match` or `indexed match`
 
@@ -121,6 +128,12 @@ The optimizer already does these things, so write the plain form:
 - `if v == 5 { } else if v != 0 { }` loads `v` one time. `if n >= 10 { n -= 10 }` has no `sec`, because the compare already set the carry.
 - `return a > b` from a `-> bool` function is `lda a / clc / sbc b / rts`.
 - A call as the last statement of a function is a `jmp`, not `jsr` / `rts`. It saves 1 byte and 9 cycles. When the called function is directly after the caller, there is no `jmp`.
+- `old = x`, `x = old >> 1`, then `if old & 1 != 0 { }` tests the bit that the shift moved into the carry: `lsr x / bcc`. Test the value from before the shift. `x & 1` after the shift is the new bit 0, and needs an `and`. An add, a compare or a call between the shift and the test loses the carry.
+- `x < 128`, `x >= 128` and `x & $80 != 0` test the sign bit: `lda x / bmi` or `bpl`.
+- `a + b + 1` and `a - b - 1` with bytes are one add or subtract, with the 1 in the carry.
+- `list[i].x`, then `list[i].y`, calculates the location of the record one time, while `i` and the register do not change.
+- `for i in 0..32 step 4` keeps its counter in a register, and ends with one compare.
+- `t[i] -= 256` on 16-bit elements is one `dec` of the high byte, when the index is in X.
 - `t[i]`, then `t[i + 1]`, uses `inx` or `iny` between the two accesses.
 - `x = x << 1 | y >> 7` moves a bit from `y` into `x` through the carry: `lda y / asl a / rol x`. Write it as one expression with `|`. A `u16` can take its bits from a `u8` in the same way: `w = w << 1 | b >> 7`.
 - `d = ((a ^ b) & c) ^ b` with `u16`s works on one byte at a time in A, with no temporary.
@@ -198,3 +211,20 @@ The loop's counter then moves to memory, which costs cycles on every pass. Thus 
 | Three bytes for each pass, with the image read through a pointer | 1,775 | 1,664 |
 
 In the first loop, the helper is slower. Without it, the program loads the index directly into Y and never stores it. Thus the helper has little to save, and the counter in memory still costs cycles. In the second loop, the helper saves about 8 cycles for each pass. Thus compare the two versions of your loop with `grousy bench`.
+
+## 11.14 A sum that does not change in a loop goes before the loop
+
+The compiler calculates an expression where you write it. If a loop contains a sum whose parts do not change, the program calculates it again on each pass. Put it in a local before the loop:
+
+```
+var right = left + width               // one time, not 100 times
+for i in 0..100 {
+    if xs[i] < right { near += 1 }
+}
+```
+
+This program has the same number of bytes as with `if xs[i] < left + width`, and is 22% faster. The local takes 1 byte of memory. The compiler does not do this for you, because it would use memory that your source does not show.
+
+## 11.15 Handlers without calls
+
+A call in an `interrupt fn` costs more than the call itself, because the handler then saves A, X and Y. Use an `inline fn` for small work in a handler. If the function is too large for that, and you know which registers it changes, use `saves` ([2.9](02-language.md#29-interrupts)).

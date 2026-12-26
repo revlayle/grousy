@@ -88,7 +88,7 @@ The target decides three things. It decides which library modules exist: `import
 | `platforms` | top | Folders of platform packages that this project uses without installing them ([15.2](15-platform-packages.md#152-installing-and-using-a-package)) |
 | `target` | top, each build | Required in one of the two places: the platform's name, for example `c64` |
 | `main` | top, each build | Required in one of the two places: the main file, relative to the project file's folder |
-| `variants` | top, each build | Variants of the machine, for a platform that has them ([15.8](15-platform-packages.md#158-platform-variants)). The built-in platforms have none |
+| `variants` | top, each build | Variants of the machine, for a platform that has them ([15.8](15-platform-packages.md#158-platform-variants)). Of the built-in platforms, only the Apple II has them: `reset_quits` and `reset_restarts` ([8.1](08-apple2.md#81-the-target)) |
 | `memory` | each build | The build's memory map ([3.2](03-memory.md#32-a-builds-memory-map)) |
 | `cartridge` | each build | The board and its options. Required on the NES ([9.1](09-nes.md#91-the-target)) |
 | `startup` | each build | A startup file of your own, in place of the platform's ([15.6](15-platform-packages.md#156-startup-files)) |

@@ -106,6 +106,7 @@ noinit var buffer: [u8; 256]       // not zeroed at startup
 noinit var page: [u8; 256] @ align(256)   // at an address that is a multiple of 256
 data msg = screen"GAME OVER"       // read-only bytes in the program
 data ship = include_bytes("ship.bin")
+data font: [u8; _] = include_bytes("font.bin")   // the length comes from the file
 ```
 
 - `@` always means "located at": an address, `zp`, `align(n)`, or a named region ([3.2](03-memory.md#32-a-builds-memory-map)).
@@ -114,6 +115,21 @@ data ship = include_bytes("ship.bin")
 - Two 16-bit variables (`u16`, `i16` or pointers) at fixed addresses cannot be one byte apart, such as `x: u16 @ $C200` and `y: u16 @ $C201`. This is an error, because code that uses both could give a wrong result. Move one of them. Two overlays of one area can have such a pair, because they are never loaded together. The compiler does not find such an overlap in array elements or struct fields, so do not make one.
 - Locals (other than arrays) need an initial value. Their memory is shared with other functions, so it holds old values when the function starts.
 - The compiler reads and writes volatile memory exactly as the source says. Volatile memory is I/O, `volatile` variables, all memory shared with an interrupt, and all memory accessed through a pointer. The optimizer can keep ordinary memory in registers ([10.13](10-behavior.md#1013-a-fixed-address-is-ordinary-memory-unless-it-is-io)).
+
+**A file can fill a struct.** `include_bytes` can give the bytes of one struct, or of a `linear` array of structs. Use this for data that a tool makes:
+
+```
+struct Head { width: u8, length: u16, song: u8 }
+struct Wave { x: u8, y: u8, kind: u8 }
+
+data head: Head = include_bytes("head.bin")              // 4 bytes
+linear data waves: [Wave; 2] = include_bytes("waves.bin")   // 2 records of 3 bytes
+```
+
+- The file holds the bytes as they are in memory: the fields in order, with the low byte of a 16-bit value first. A gap that `@` makes in the struct is also in the file.
+- The size of the file must be exact. If it is not, the error gives both sizes.
+- The compiler does not check the values. The byte of a `bool` field must be 0 or 1.
+- An array of structs without `linear` is an error, because its memory has one table for each byte ([2.5](#25-arrays-structs-and-pointers)). A global `var` struct and an `indexed var` array can also get their initial values from a file.
 
 ## 2.4 Constants
 
@@ -223,7 +239,27 @@ data lines: [Line; _] = [
 ]
 ```
 
-**Pointers.** `addr(x)` gives a pointer to a variable, array or field. `p[i]` reads through the pointer with `(zp),Y`. There is no `*p`. Write `p[0]`. Pointer arithmetic is in bytes: `p + sizeof(Enemy)` moves one record. `as` converts any pointer to any other pointer type, at no cost. A constant pointer plus a constant is also a constant: `const COLORS: ptr u8 = SCREEN + 800`. For an address inside an array, write `addr(a) + 2`, not `addr(a[2])`. A pointer becomes a `u16` automatically where a `u16` is expected: `var a: u16 = addr(map)`, an argument, a `[u16; n]` table. This does not occur inside an operator, so write `p as u16 == w`. A `u16` variable needs `as` to become a pointer (`w as ptr u8`). A number or constant does not. The compiler automatically puts pointers that the program dereferences in zero page.
+**Pointers.** `addr(x)` gives a pointer to a variable, array or field. `p[i]` reads through the pointer with `(zp),Y`. There is no `*p`. Write `p[0]`. Pointer arithmetic is in bytes: `p + sizeof(Enemy)` moves one record. `as` converts any pointer to any other pointer type, at no cost. A constant pointer plus a constant is also a constant: `const COLORS: ptr u8 = SCREEN + 800`. A pointer becomes a `u16` automatically where a `u16` is expected: `var a: u16 = addr(map)`, an argument, a `[u16; n]` table. This does not occur inside an operator, so write `p as u16 == w`. A `u16` variable needs `as` to become a pointer (`w as ptr u8`). A number or constant does not. The compiler automatically puts pointers that the program dereferences in zero page.
+
+`addr()` takes each place whose address the compiler knows. This includes an element with a constant index, and a field of such an element in a `linear` or `indexed` array:
+
+```
+var buf: [u8; 40]
+linear var sprites: [Sprite; 8]
+
+p = addr(buf[4])                   // the same as addr(buf) + 4
+q = addr(sprites[2].y)             // one field of one record
+```
+
+For an index that the program calculates, write `addr(buf) + i`. An element of a split array has no single address, so `addr()` of it is an error. Split arrays are arrays of 16-bit values, and arrays of structs that are not `linear` or `indexed`.
+
+**A read for its effect.** Some hardware does something when the program reads it, such as an interrupt flag that the read clears. `_ = e` reads the value and does not keep it. It uses no memory:
+
+```
+_ = c64.cia1.icr                   // lda $DC0D: acknowledges the timer interrupt
+```
+
+`e` must read volatile memory, read through a pointer, or call a function. Anything else is an error, because the statement would do nothing.
 
 ## 2.6 Control flow
 
@@ -285,6 +321,16 @@ chrout('A')                        // lda #$41 / jsr $FFD2
 ```
 
 `keeps` lists the registers that the routine does not change. The compiler trusts it ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
+
+**`changes` lists the memory that a routine writes.** Some ROM routines have work bytes that the compiler does not know. Without `changes`, the compiler can put a variable there, and the call destroys its value. `changes` comes last, after `keeps`:
+
+```
+fn rnd() -> u8 using A @ $EFAE changes $5E..=$CD     // the Apple II's Applesoft RND
+```
+
+- Each entry is an address or a range, with commas between the entries.
+- When the program uses the routine, the compiler puts no variable, parameter or temporary at those addresses. This applies to the full program, not only to the time of the call. The report shows the range: `Kept free of variables: $005E-$00CD, which rnd writes to`.
+- A variable that you put there yourself with `@` and an address is your choice. The compiler gives no error.
 
 **Routines that never return** have `-> never` in place of a return type. Examples are a return to BASIC or DOS, and the end of a ROM's interrupt code. A call is always a `jmp`:
 
@@ -362,6 +408,40 @@ The listing's frame map shows the memory that a function has. When one `interrup
 A handler starts with `cld` only when it can do decimal arithmetic. That is, when its code or asm blocks have `adc` or `sbc`, or when it calls anything (`jsr`). A handler without them does not change decimal mode. This is safe, because nothing in the handler depends on the mode ([10.7](10-behavior.md#107-decimal-mode-in-handlers)).
 
 The way to install a handler depends on the machine: `c64.set_irq` and, with the KERNAL in, `c64.set_kernal_irq` and `c64.set_kernal_irq_fast` ([C64](06-c64.md#64-interrupts)), `atari.set_dli` and `atari.set_vbi` ([Atari](07-atari.md#74-interrupts)), and on the NES, `data` at the vector's address ([NES](09-nes.md#93-interrupt-vectors)). The Apple II has no interrupt source of its own, and its library has no interrupt helpers yet.
+
+**What a call costs a handler.** Each `jsr` counts as a change to A, X and Y. Thus a handler that calls a function saves all three registers and starts with `cld`. `keeps` on the function does not change this. To save A, X and Y takes 22 cycles more in each interrupt than to save only A. There are two ways to prevent this cost: make the function an `inline fn`, or write `saves`.
+
+**`saves` gives the list of registers.** The handler saves and restores exactly these registers:
+
+```
+import c64
+
+var seconds: u8
+
+fn tick() { seconds += 1 }             // changes no register
+
+interrupt fn timer() saves A {
+    _ = c64.cia1.icr                   // the read acknowledges the interrupt
+    tick()
+}
+```
+
+- `saves none` saves nothing. Use it for a handler that saves the registers itself, with pushes in an `asm` block at its start and pulls in one at its end. Do not use `return` between them.
+- **The compiler obeys the list and does not check it.** A register that changes but is not in the list breaks the interrupted code. Read [10.6](10-behavior.md#106-promises-the-compiler-trusts) before you use `saves`.
+- The build gives a warning for a register in the list that nothing in the handler changes. It gives no warning for a handler that calls a function.
+- A part saves nothing, so `saves` on a part is an error.
+
+**`excludes` names handlers that never run at the same time.** Many games have one handler for the game and a different one for the title page, and install only one at a time. The compiler does not know this. If both handlers call the same music module, the module's `private` variables are used from two roots, which is an error. `excludes` tells the compiler that the two never overlap:
+
+```
+interrupt fn game_irq() { _ = c64.cia1.icr; music.play() }
+interrupt fn page_irq() excludes game_irq { _ = c64.cia1.icr; music.play() }
+```
+
+- One of the two handlers says it, and it applies in both directions. With three handlers, write it for each pair.
+- It comes after `saves`. For more than one handler, put commas between the names. A handler of a different module has its module's name: `excludes title.page_irq`.
+- The memory of the two handlers can then overlap. This is also a promise that the compiler does not check ([10.6](10-behavior.md#106-promises-the-compiler-trusts)).
+- It tells nothing about `main`. The rules for a function that `main` and a handler share do not change.
 
 ## 2.10 Inline assembly
 
@@ -522,11 +602,11 @@ The built-in encodings:
 
 | Built-in | Meaning |
 |---|---|
-| `addr(x)` | Pointer to a variable, field or array. Address of a function |
+| `addr(x)` | Pointer to a variable, field, array, or element with a constant index. Address of a function |
 | `sizeof(T)` | Size of a type in bytes |
 | `len(a)` | Length of an array or string, a constant |
 | `offset(T.field)` | Offset of a field from the start of a struct, a constant: `offset(Enemy.pos.x)` |
-| `include_bytes("file")` | A file's bytes as the initial value of `data`. The path is relative to the source |
+| `include_bytes("file")` | A file's bytes as the initial value of `data`, also of a struct or a `linear` array of structs ([2.3](#23-declarations)). The path is relative to the source |
 | `repeat(v, n)` | An array of `n` copies of `v`, only in compile-time code: `data spaces: [u8; 40] = repeat($20, 40)` |
 
 The math functions of compile-time code are in [4.1](04-compile-time.md#41-const-fn).

@@ -67,9 +67,12 @@ return     struct     true       using      var        volatile   while      zp
 | `align` | right after `@` |
 | `ptr` | at the start of a type, before a type |
 | `never` | right after `->`, in place of a return type (spec 6.6) |
+| `changes` | at the end of a routine at a fixed address, after `keeps` (spec 6.6) |
+| `saves` | after the signature of an `interrupt fn`. `none` has a meaning only after it (spec 6.3) |
+| `excludes` | after the signature of an `interrupt fn`, or after its `saves` (spec 6.3) |
 | `encoding`, `default` | at the start of a top-level declaration: `encoding name`, `default encoding` |
-| `_` | the loop variable of `for`, the last arm of `match`, an array length `[T; _]`, a padding field |
-| `A`, `X`, `Y`, `AX`, `AY`, `XY`, `carry`, `zero`, `negative`, `overflow` | after `using` and `keeps` (case-sensitive). `a`, `x`, `y` in either case in assembly |
+| `_` | the loop variable of `for`, the target of `_ = e`, the last arm of `match`, an array length `[T; _]`, a padding field |
+| `A`, `X`, `Y`, `AX`, `AY`, `XY`, `carry`, `zero`, `negative`, `overflow` | after `using` and `keeps`, and `A`, `X`, `Y` after `saves` (case-sensitive). `a`, `x`, `y` in either case in assembly |
 
 The type names (`u8`, `i8`, `u16`, `i16`, `bool`, and `int`, `real`, `label` in compile-time code) and the built-ins (`addr`, `sizeof`, `len`, `offset`, `include_bytes`, `repeat`, `label`, the math functions of 4.1) are names that the checker resolves, not keywords.
 
@@ -81,7 +84,7 @@ File          = [ ModuleHeader END ] { Import END | TopDecl }      (* any order 
 ModuleHeader  = "module" IDENT "(" [ ModuleParam { "," ModuleParam } [ "," ] ] ")"   (* the file's first line (spec 2.2) *)
 ModuleParam   = IDENT ":" Type "=" Expr
 Import        = "import" IDENT [ "(" [ ImportArg { "," ImportArg } [ "," ] ] ")" ]
-                [ "@" IDENT [ "[" Expr "]" ] ]           (* an overlay area, or bank n of a bank area (spec 8.5) *)
+                [ "@" IDENT [ "[" Expr "]" ] ]           (* an overlay area, an overlay's module, or bank n of a bank area (spec 8.5) *)
                 [ "implements" IDENT { "," IDENT } ]
 ImportArg     = IDENT "=" Expr
 
@@ -109,14 +112,20 @@ EncodingDecl  = "encoding" IDENT [ ":" EncodingName ] "{" [ EncodingEntry { Sep 
 EncodingEntry = CHAR [ "..=" CHAR ] "=" Expr             (* CHAR without a prefix *)
 EncodingName  = IDENT [ "." IDENT ]
 
-FnDecl        = "fn" Signature ( [ Keeps ] Block | "@" Expr [ Keeps ] END )   (* "@": a routine at a fixed address (spec 6.6) *)
-              | ( "inline" | "interrupt" ) "fn" Signature [ Keeps ] Block
+FnDecl        = "fn" Signature ( [ Keeps ] Block | "@" Expr [ Keeps ] [ Changes ] END )   (* "@": a routine at a fixed address (spec 6.6) *)
+              | "inline" "fn" Signature [ Keeps ] Block
+              | "interrupt" "fn" Signature [ Saves ] [ Excludes ] Block   (* spec 6.3 *)
               | [ "inline" ] "asm" "fn" Signature [ Keeps ] AsmFnBody
 ConstFnDecl   = "const" "fn" Signature Block             (* 4.1 *)
 Signature     = IDENT "(" [ Param { "," Param } ] ")" [ "->" ( "never" | Type [ "using" Register ] ) ]
 Param         = IDENT ":" Type [ "using" Register ]
               | Expr "using" Register                    (* a fixed input: 3 using X, true using carry (spec 6.6) *)
 Keeps         = "keeps" Register { "," Register }
+Changes       = "changes" MemRange { "," MemRange }      (* memory the routine writes (spec 6.6) *)
+MemRange      = Expr [ ( ".." | "..=" ) Expr ]
+Saves         = "saves" ( "none" | SavedReg { "," SavedReg } )
+SavedReg      = "A" | "X" | "Y"
+Excludes      = "excludes" Name { "," Name }             (* other interrupt fns *)
 Register      = "A" | "X" | "Y" | "AX" | "AY" | "XY" | "carry" | "zero" | "negative" | "overflow"
 
 Type          = IDENT [ "." IDENT ]                      (* u8, Enemy, c64.Vic *)
@@ -142,6 +151,7 @@ Statement     = LocalVar
               | Block
               | "asm" AsmBody
               | Expr [ AssignOp Expr ] END              (* without AssignOp, the checker accepts only a call *)
+              | "_" "=" Expr END                         (* reads a value and drops it (spec 5) *)
               | "emit" AsmBody                         (* only in a const fn (spec 4.1) *)
               | "assert" Expr "," STRING END           (* only in a const fn (spec 4.1) *)
 IfStmt        = "if" Expr Block [ "else" ( IfStmt | Block ) ]

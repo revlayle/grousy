@@ -119,6 +119,14 @@ Two builds cannot write the same interface module. To build one binary for two t
 
 An export table is part of the program file, as `data` at a fixed address is. Thus the file includes everything between the code and the table. For example, `export add @ $C000` in a program that starts at `$0801` writes a 47 KB `.prg`. Put the table next to the code, or in its own small `program` area.
 
+**When the host calls fixed addresses.** The first entry of the table is always `setup`, which takes 3 bytes. Some hosts have no `setup` call, and expect the first export at a given address, such as `$1000`. Then start the program area 3 bytes lower:
+
+```jsonc
+"player": { "main": "player.grousy", "memory": { "program": [ "$0FFD..=$1FFF" ] } }
+```
+
+With `export init, play`, `init` is at `$1000` and `play` is at `$1003`. If the host never calls `setup`, the globals are not zeroed, and variables do not get their initial values. Thus `init` must set each variable itself.
+
 The entries of a binary share their memory. Thus the host must not call one entry from an interrupt while a different entry runs ([10.10](10-behavior.md#1010-binaries-plug-ins-and-exports)).
 
 ## 3.4 Plug-ins
@@ -245,6 +253,21 @@ import level2 @ levels
 - **Calls:** resident code calls into an overlay with a plain `jsr`. An overlay can call resident code and overlays in other areas. Two overlays of the same area cannot call each other or use each other's variables, because they are never loaded together. This is a compile error.
 - You must make sure that the correct overlay is loaded before you call it ([10.9](10-behavior.md#109-overlays-and-banks)).
 - A fixed-address variable over an overlay's file is an error unless it is `volatile`. A `volatile` variable reads the overlay that is loaded at that time. Use it for memory that an overlay loads on purpose, for example a level header.
+
+**Several modules in one overlay.** A module that only one level uses, such as its music, can be in that level's file. Write the name of the overlay's module after `@`, not the name of the area:
+
+```
+import level1 @ levels
+import song1 @ level1              // in level1.prg, with level1
+import level2 @ levels
+```
+
+- The two modules are one overlay. The program loads them together, and they can call each other and use each other's variables. Each load also sets the variables of `song1` again.
+- The report lists the modules of each file: `level1.prg (level1, song1): 8 of 8192 bytes ($6000-$6007)`.
+- Without `@`, `song1` stays in resident memory for the full program. The report names such a module: `Used only by the overlay 'level1', but resident: song1`, with its bytes. This is information, not a warning.
+- A module that two overlays use stays resident, or goes in an overlay of a different area.
+- Write `implements` ([3.6](#36-overlay-interfaces)) only on the import of the overlay's own module.
+- An area cannot have the name of something in the main file, or of a module that it imports. This is an error, because the name after `@` must have one meaning.
 
 `level1.grousy`, an overlay module (`level2.grousy` is the same with `'B'` on the bottom half):
 

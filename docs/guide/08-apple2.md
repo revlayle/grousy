@@ -9,10 +9,15 @@
 - Memory: code from `$2000`, variables up to `$BEFF` (page `$BF` belongs to ProDOS). Zero page `$50-$FF`, then `$00-$1F`. The program does not touch the bytes that the monitor, COUT and ProDOS use.
 - The startup code does these steps:
   1. It sets 40-column text on page 1 with the ROM's input and output hooks, and turns 80-column firmware off.
-  2. It points reset at a routine that closes files and quits.
+  2. It sets what the Reset key does (below).
   3. It zeroes globals, copies initial values and calls `main`.
 
   When `main` returns, the program stops in an endless loop. `apple2.exit()` closes all files and quits to ProDOS. A program that uses files calls `io.set_prefix()` first ([8.4](#84-files-io)).
+- **The Reset key** closes all files and quits to ProDOS. If your program never quits and has no file open when the user can press reset, its build can choose a restart instead:
+  ```jsonc
+  "game": { "target": "apple2", "main": "game.grousy", "variants": [ "reset_restarts" ] }
+  ```
+  Reset then starts the machine again, and ProDOS boots from the disk. The program is 33 bytes smaller, or 9 bytes smaller if it calls `apple2.exit` itself. Do not use this variant in a program that writes files: a reset while a file is open can lose data. `reset_quits` is the name of the default ([15.8](15-platform-packages.md#158-platform-variants)).
 - The soft switches and I/O at `$C000-$CFFF` are volatile without a keyword. The Apple II has no interrupt source of its own.
 - Strings are in the `apple2` encoding: ASCII with bit 7 set. COUT prints it, and screen memory shows it as normal text. A II+ shows lower case as other characters.
 - The compiler makes no disks. `pwsh <skill>/scripts/apple2-disk.ps1 build/apple2/game.system game.po` puts the program on a copy of the ProDOS 2.4.3 boot disk as its first system file. Thus ProDOS starts it at boot. `<skill>` is the folder of the `grousy-emulators` skill ([1.4](01-getting-started.md#14-running-a-program)). Overlays follow, with their load address (`'build/apple2/level1.bin@$6000'`). Boot the disk in AppleWin. Check on an enhanced IIe (`-model apple2ee`) and on a II+ with a language card (`-model apple2p -s0 languagecard`). The `.sym` file loads the labels in AppleWin's debugger.
@@ -64,6 +69,8 @@ The startup code moves the program's areas into position before anything else ru
 - `apple2.clear()` clears the page that `apple2.draw_page` names (`$20` or `$40`).
 - `apple2.plot(x, y)` sets a pixel (x 0-279, y 0-191).
 - `apple2.key()` returns the waiting key with bit 7 set, and removes it. If no key waits, it returns 0. `apple2.read_key()` waits for a key.
+- `apple2.forget_key()` removes a waiting key without a read. `apple2.KEY_LEFT`, `KEY_RIGHT`, `KEY_UP` and `KEY_DOWN` are the codes of the arrow keys, as `key()` returns them.
+- `apple2.clear_lores()` clears the lo-res screen. `clear_lores_mixed()` does not clear the 4 rows of text under it.
 - `apple2.tone(half, count)` plays a square wave on the speaker.
 
 `examples/apple2/hires.grousy` draws on hi-res page 1, with four rows of text under it (`show_mixed()`).

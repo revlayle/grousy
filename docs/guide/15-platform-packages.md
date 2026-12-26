@@ -321,7 +321,7 @@ The C64, the Atari and the Apple II load programs from a disk or a tape. Their R
 }
 ```
 
-It replaces the board's or the platform's file and follows the same rules. The compiler checks only these rules: a `reset`, valid `build` names, and the vectors. It does not check that the file sets the hardware up correctly. That is the file's responsibility. Start from the package's file and change it. There are no partial overrides, such as "replace only step 3". If several startup files share steps, put the steps in library `asm fn`s and call them from each file.
+It replaces the board's or the platform's file and follows the same rules. The compiler checks only these rules: a `reset`, valid `build` names, and the vectors. It does not check that the file sets the hardware up correctly. That is the file's responsibility. Start from the package's file and change it. If your copy has a `module` header, put the new file's name in it. There are no partial overrides, such as "replace only step 3". If several startup files share steps, put the steps in library `asm fn`s and call them from each file.
 
 **A per-bank file** is for a board with an unknown state at power-on. On such a board, any bank can be visible when the CPU reads the reset vector. MMC1 is one: every bank must end with the same reset stub and vectors. The board's `eachBank` names the file and the bytes at the end of each bank ([15.7](#157-boards)).
 
@@ -452,7 +452,20 @@ Some machines come in more than one form. Examples are the VIC-20 with or withou
 
 A *CPU variant* (`nmos6502`, `ricoh2a03`) is a different thing. The platform gives it, and no build chooses it.
 
-Variants come in **groups**, one group for each way in which the machine can differ. A build chooses at most one variant of each group. The built-in packages have no variants yet. As an example, a C64 package with PAL and NTSC timing could give:
+Variants come in **groups**, one group for each way in which the machine can differ. A build chooses at most one variant of each group. Of the built-in packages, only the Apple II has variants. Its group `reset` sets what the Reset key does, through a parameter of the startup file:
+
+```jsonc
+"variants": {
+  "reset": {
+    "reset_quits": { "title": "Reset closes the files and quits" },
+    "reset_restarts": { "title": "Reset starts the machine again", "parameters": { "startup": { "QUITS": false } } }
+  }
+}
+```
+
+The startup file declares the parameter with the default variant's value: `module startup(QUITS: bool = true)`.
+
+As a second example, a C64 package with PAL and NTSC timing could give:
 
 ```json
 "variants": {
@@ -473,7 +486,8 @@ The rules:
 - **A variant that moves `load` gives its own `header`.** The bytes of the header hold the start address ([15.3](#153-platformjson-the-top-fields)). The compiler does not find a header with the wrong address: the build succeeds, but the program does not start on the machine.
 - **A variant can start from a different variant of its group.** The field `base` names that variant. The new variant gets the changes of its base, and gives only the fields that differ. It does not get the title. A base can have a base. A base in a different group is an error, and so is a cycle.
 - **Two variants of different groups cannot change the same field**, member or parameter. The compiler checks every combination when it reads the package, so this is your error to correct, not the user's.
-- **A variant can set module parameters** of the package's modules. If the package extends a platform, a variant can also set the parameters of that platform's modules. Each value is a whole number, `true` or `false`. A program reads the parameters as constants. A program's own import cannot set a parameter that the build's variant sets. The message names the variant.
+- **A variant can set module parameters** of the package's modules and startup files. If the package extends a platform, a variant can also set the parameters of that platform's modules. Each value is a whole number, `true` or `false`. A program reads the parameters as constants. A program's own import cannot set a parameter that the build's variant sets. The message names the variant.
+- **A build with its own `startup`** ([15.6](#156-startup-files)) gets the value too, if its file declares the parameter. If the file does not declare it, the variant changes nothing there.
 - **Variant names are unique in the package**, so a build lists only names: `"variants": [ "8k", "ntsc" ]`.
 
 For example, the VIC-20's 16 KB expansion differs from the 8 KB expansion only in its program memory:

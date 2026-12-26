@@ -81,7 +81,7 @@ fn main() {
 }
 ```
 
-Most NES games have this structure: game logic in `main`, and PPU work in the NMI handler. `nes.vblank()` is a part ([2.9](02-language.md#29-interrupts)) of your handler. It sends the sprite buffer `nes.oam` to the PPU and counts the frame. `nes.wait_frame()` waits for that count to change. `nes.scroll` comes last in vblank, because a write to the PPU address changes the scroll position.
+Most NES games have this structure: game logic in `main`, and PPU work in the NMI handler. `nes.vblank()` is an `inline fn`, so the compiler copies it into your handler. It sends the sprite buffer `nes.oam` to the PPU and counts the frame. `nes.wait_frame()` waits for that count to change. `nes.scroll` comes last in vblank, because a write to the PPU address changes the scroll position.
 
 **Writing PPU memory** (palettes, nametables, CHR RAM). When the NMI is on, it is not sufficient to turn rendering off. `nes.ppu_address` makes two writes, and `ppu_copy`, `ppu_fill` and `set_palette` each start with it. If the NMI comes between the two writes, the handler's `nes.scroll` resets the PPU's address latch. The address is then not set, and the data goes to the wrong location. This is rare, so it is difficult to find. Use one of these methods:
 

@@ -99,6 +99,14 @@ fn main() {
 ## 10.6 Promises the compiler trusts
 
 - **`keeps` on a routine at a fixed address** (`fn chrout(ch: u8 using A) @ $FFD2 keeps X, Y`) tells which registers the routine does not change. The compiler cannot see the routine's code. Thus it trusts the promise, and keeps values in those registers across the call. Get the registers from the routine's documentation, because a wrong `keeps` breaks the caller. The same applies to `keeps` on an `asm fn`. On a `fn` or `inline fn`, the compiler checks `keeps` against the body, so it is not a promise there ([2.7](02-language.md#27-functions)).
+- **`changes` on a routine at a fixed address** tells which memory the routine writes ([2.7](02-language.md#27-functions)). Without it, the compiler assumes that the routine writes to none of the program's memory. If a ROM routine has work bytes and you do not list them, a variable there can change at each call.
+- **`saves` on an `interrupt fn`** tells which registers the handler saves ([2.9](02-language.md#29-interrupts)). If the handler changes a register that is not in the list, the interrupted code continues with the wrong value. This occurs only sometimes, there is no message, and the fault shows far from the handler. A register can change without a line of yours that shows it:
+  - A function that the handler calls changes it.
+  - The compiler chose it for its own code, such as a loop counter or an index. A different version of the compiler can choose a different register.
+  - The handler saves X and Y through A. Thus `saves X` alone gives A back changed. Write `saves A, X`.
+
+  Look at the handler's listing after each change to the handler, or to a function that it calls. If the cycles are not important, do not write `saves`: the compiler then finds the registers itself.
+- **`excludes` on an `interrupt fn`** tells that two handlers never overlap ([2.9](02-language.md#29-interrupts)). If one of them does interrupt the other, each writes over the other's memory, with no message. An `sei` does not stop an NMI. Thus an NMI handler can interrupt an IRQ handler. On the Atari, a display list interrupt can interrupt the vertical blank handler. A handler with `cli` in it lets a different IRQ in.
 - **`-> never` on a routine at a fixed address or an `asm fn`** tells that the routine does not return. The compiler does not check it. A call is a `jmp`, which does not change the stack. Some routines pull values that the start of an interrupt pushed, such as `c64.kernal_irq_end()` and `atari.vbi_end()`. Call such a routine only from the handler itself. In a function that the handler calls, a return address is still on the stack, and the routine pulls the wrong bytes. A routine that sets the stack itself, such as `c64.warm_start()`, has no such limit. The `///` comment of each library routine tells where you can call it.
 - **A function that the program gets to only through `addr()`** has no known root. The compiler cannot see when it runs. Its frame shares memory with no other frame, and the globals that it shares with other code are volatile. You must make sure that main and a handler do not both call it (10.8).
 - **An address passed as a handler is a plain `u16`.** `c64.set_irq(addr(plain_fn))` compiles, but a plain `fn` ends with `rts`, not `rti`. Install only `interrupt fn`s and `asm fn`s. The exceptions are `c64.set_kernal_irq_fast` ([6.4](06-c64.md#64-interrupts)), and `atari.set_vbi_fast` and `atari.set_vbi_immediate_fast` ([7.4](07-atari.md#74-interrupts)). Their handler is a plain `fn` that ends with a `-> never` call. (On the NES, the compiler checks vectors: [9.3](09-nes.md#93-interrupt-vectors).)
@@ -138,7 +146,7 @@ fn clear_bar() {                       // no memory of its own: safe from both r
 
 A pointer parameter is not safe in this way, even with `using AY`. To read through it, the function copies it to zero page, which is memory of its own.
 
-A module's `private` variable used from two roots is an error, because the roots would write over the library's work bytes (`random`, `float`). The exception is a module whose own `interrupt fn` shares the variable on purpose.
+A module's `private` variable used from two roots is an error, because the roots would write over the library's work bytes (`random`, `float`). There are two exceptions: a module whose own `interrupt fn` shares the variable on purpose, and two handlers of which one `excludes` the other ([2.9](02-language.md#29-interrupts)).
 
 ## 10.9 Overlays and banks
 

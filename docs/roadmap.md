@@ -32,6 +32,7 @@ Decision 2026-11-07, scheduled 2026-11-08. User documentation that explains how 
 - fields left out of a struct literal are 0 (3.3)
 - which ROM bank is selected is not checked: a call into a bank area runs whatever bank is selected (8.5, 14.1)
 - `sed` does nothing on the NES: code that adds BCD with `sed` gives wrong digits there (warned, 13; 12.1)
+- `saves` and `excludes` on an `interrupt fn`, and `changes` on a fixed routine, are promises the compiler does not check (6.3, 6.6)
 - Grousy's operators are binary: after `sed` their results are not promised; decimal arithmetic is `bcd`, or a whole sum in `asm` (3.1)
 
 ## After the first release
@@ -47,7 +48,7 @@ Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that 
 
 ### The next release (after the Apple II's reset and Game fixes 1, when the developer says)
 
-Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4. The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`. They also say that an overlay or bank area with the name of something in the main file, or of a module it imports, is now an error (E0268): rename the area.
+Decision 2026-12-24, "The next release waits for the gap fixes". The developer chooses when, and the version. A release commit as for 0.4.5 (`roadmap-archive.md`), after the guide has V2 fixes 3 and 4 (done 2026-12-26, with Game fixes 1 and the Apple II's reset). The release notes name the two wrong-code faults of 0.4.5 that V2 fixes 3 corrects (`docs/status.md` or its archive), with the source that shows each, and that `nes.vblank` is now an `inline fn`: it cannot be named with `jsr` or `addr()`. They also say that an overlay or bank area with the name of something in the main file, or of a module it imports, is now an error (E0268): rename the area.
 
 ### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
 
