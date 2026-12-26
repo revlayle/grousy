@@ -2426,3 +2426,12 @@ Roadmap "C64 game kit 1", "1b" and "2", and "A game simulator"; no spec change y
 - **PNG and text before SpritePad and CharPad files.** Replaces "SpritePad and CharPad first" in kit 1. Reason: both games worked that way, with any pixel editor.
 - **Interfaces are settled for four machines, and built for the C64** (the developer plans the kit for the other platforms too). Portable parts go in `lib/`; joystick, sound, scroller and sprites get the same names where a machine can do the same.
 - **Open:** whether `grousy` writes disk images, which the decision of 2026-12-15 on starting emulators leaves to the programmer's tools. Kit 1b's spec session decides.
+
+## 2026-12-26: The kit leaves the person in control
+
+Roadmap "C64 game kit 1" and "1b"; no spec change yet. The developer: a first version of the kit, based on what the two games showed, is a good first step, and a person who builds a game with it must still feel in control of the process.
+
+- **Kit 1 is modules that the game calls, not a framework that calls the game.** The game keeps its main loop, can use each module alone or replace it, and starts anything that runs in an interrupt itself. Reason: that is how a person stays in control and learns how a game works; it also keeps costs visible (rule 1).
+- **Kit 1 has examples in steps, and a simple starter project.** The starter moves from kit 1b, which adds the art files. Reason: the developer wants to learn to make games, and two finished games are too large to learn from.
+- **The developer starts the cavern game as part of kit 1's "Done when".** Reason: agents wrote both games, unattended, so nothing yet shows where a person gets stuck.
+- **A correction to "The game kit after two whole games":** that both games use the same music files and converter unchanged is weaker evidence than it says, because the second game was told to reuse the first one's code. The choice stands: the developer found the files useful.

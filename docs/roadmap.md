@@ -48,9 +48,16 @@ Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that 
 
 ### C64 game kit 1: a cavern that generates itself (after V2 fixes 4)
 
-Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "The game kit after two whole games". Library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
+Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two whole games", and 2026-12-26, "The kit leaves the person in control". The first version of the kit: library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Starts with a spec session** that settles each interface below; nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
 
-**Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. In this order, and split if it is more than three coding sessions:
+**The person stays in control.** The kit is modules that the game calls, not a framework that calls the game. The spec session checks each interface against this:
+
+- The game has its own main loop, and says what happens in a frame and in what order.
+- Each module can be used without the others, or left out for the game's own code. Where two must share something (the raster interrupt), the spec says how.
+- Nothing runs in an interrupt until the game starts it, and the module's comment says what it then costs in each frame.
+- A module's source is written to be read, so that a person can learn from it, or copy it and change it.
+
+**Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. An agent wrote both, unattended, and the second was told to reuse the first: they show that the shared code can be reused and what it costs, not that a person finds it easy to use. In this order, and split if it is more than three coding sessions:
 
 - **A prototype first: a vertical scroller with a status panel,** in VICE, before the interface is settled. Both games scroll only sideways, so nothing yet shows how the panel's edge can be made clean while the vertical fine scroll changes (bad lines move with it), nor what it costs: a blank row, or a second screen for the panel.
 - **The scroller.** Built for the direction, the panel and its place that the program chooses at build time (module parameters), so that what is not used is not in the program.
@@ -64,8 +71,10 @@ Decisions 2026-12-24, "The C64 game kit", and 2026-12-26, "The game kit after tw
 - **`joystick`:** both ports; held, just pressed and just released; the keyboard's clash with port 1.
 - **Music and sound effects:** a driver that plays a song on three voices and effects with priorities, which borrow a voice while they last, from the frame interrupt. The games' `sound` is the starting point; nobody has listened to it critically yet, so the developer does that first.
 - **Music and sound files:** songs, instruments and effects as text files, converted by the build, with errors that name the file and line. The games' formats (`music/*.txt`, `tools/music.py`) are the starting point. The converter is part of `grousy`, not a Python script; to settle: how a build names the files. The song format is meant for every machine; instruments and effects belong to a sound chip.
+- **Examples in steps:** a series of short programs in `examples/c64/`, each adding one thing to the one before: a sprite moved by the joystick, a field that scrolls, the panel, several sprites, shots, sound. Each is written with the module it shows, not at the end, and is small enough to read whole.
+- **A simple starter:** a folder to copy, with a `grousy.json`, a main loop and one sprite, that builds and runs. Kit 1b adds art files to it.
 
-Done when: an example scrolls generated rows down and back up under a status panel, with multiplexed sprites over them, flown by the joystick, with music and sound effects from text files, without visible glitches in VICE; the scroller is checked in both directions, with the panel at the top and at the bottom, with 0, 1 and 4 rows; a test shows each generated row the same in both directions; each module's cost is in the spec and the skill. After the merge the spec session writes the guide's part (chapter 6).
+Done when: an example scrolls generated rows down and back up under a status panel, with multiplexed sprites over them, flown by the joystick, with music and sound effects from text files, without visible glitches in VICE; the scroller is checked in both directions, with the panel at the top and at the bottom, with 0, 1 and 4 rows; a test shows each generated row the same in both directions; each module's cost is in the spec and the skill; every step example and the starter build in the tests and run in VICE; and the developer has started the cavern game from the starter and written down what was hard or unclear in a `gaps.md`, which is input for kits 1b and 2. After the merge the spec session writes the guide's part (chapter 6), which follows the step examples.
 
 ### C64 game kit 1b: files and disks (after kit 1)
 
@@ -74,7 +83,7 @@ Decision 2026-12-26, "The game kit after two whole games". Tools that both games
 - **Sprite and tile files:** an indexed PNG in the C64's palette, with a text file that names the cells. The build converts them and reports mistakes by file and place (a color that does not fit, by cell). SpritePad and CharPad files wait until someone asks. Not level files: a level's contents are each game's own, and a game converts them itself.
 - **Packed files:** a packer in the build and a small unpacker in `lib/`, for overlays, art and music. To compare: the games' format with published ones, in size and speed, with their licenses.
 - **Disk images, a question:** the decision of 2026-12-15 leaves disks to the programmer's own tools. Both games needed a boot file, packed overlays and an image with its sectors spaced for the loader. The spec session decides whether `grousy` writes a `.d64`, together with the interleave question of "C64 fast loader".
-- **A starter project:** a small C64 game that builds and runs, to copy and change. To settle: a command (such as `grousy new`) or a folder in `examples/`.
+- **The starter project with files:** kit 1's starter, with its sprites, tiles and music in files. To settle: whether a command (such as `grousy new`) makes a copy of it.
 
 Done when: the starter project builds its sprites, tiles and music from files a person can edit, with a test for each kind of mistake in them, and runs in VICE.
 
