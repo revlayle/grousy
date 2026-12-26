@@ -4,22 +4,35 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **The Apple II's reset as a variant** (roadmap; decision 2026-12-24, "Question 257, what the Apple II's reset does is a variant"; spec 12.2 and 12.4).
-- **Branch:** `apple2-reset-variant`, from `main` at `0622de51`. Every item is done. The first review's verdict is ready, with one suggestion (`docs/reviews/apple2-reset-variant.md`), which is fixed. **Ready for `/review`** of that change.
+- **Milestone:** **Joystick, and random numbers by position** (roadmap; decisions 2026-12-26, "What stays in Grousy, and the kit's name" and "`joystick`, `random.at`, and what belongs in Grousy"; spec 10.1).
+- **Branch:** `joystick-random-at`, from `main` at `9e6d9730`. Every item is done. **Ready for `/review`.**
 - **Done:**
-  1. **`platforms/apple2`:** the group `reset` with `reset_quits` (the default) and `reset_restarts`, which sets the startup file's `QUITS` to false. The parameter's own default is true.
-  2. **A variant's `parameters` and the startup file:** the compiler and the package checks already allowed it (E0898, E0899, E0946), so nothing was built. `SamplePackageTests` checks it now for the package's own startup file and for a parent's, at install and in a project. The schema's text names startup files.
-  3. **`startupUses` is removed:** the field, the schema's, E0992 to E0994 (their codes are not used again) and their tests. In a `platform.json` it is an unknown field (E0827).
-  4. **The skill:** Ctrl-Reset in `apple2.md`, decimal arithmetic in `language.md` (question 262), `codes.md`, and `apple2.md`'s outputs.
-- **The review's suggestion:** the sentence in the skill's `apple2.md` about shifting a sprite through tables says 18% more time than pre-shifted masks (1,392 against 1,180 cycles), not 5%. Only this text changed since the review; the tests passed again in Debug, with the counts below.
-- **Tests first, seen failing** on `main`'s compiler: 15 of the new or changed cases (the variants did not exist; `if false { apple2.exit() }` changed the program's bytes; `startupUses` was a field).
-- **Bytes:** a program that neither imports `io` nor names `apple2.exit` or `apple2.mli` is 33 bytes larger (`fn main() { }`: 47 to 80), 9 of them startup code and 24 `apple2.exit`; with `reset_restarts` it is as before. A program that imports `io` has the bytes it had, or 33 fewer with `reset_restarts`; one that calls `apple2.exit` the bytes it had, or 9 fewer.
-- **Known results that moved, looked at:** two addresses in `Apple2Tests`' error messages, and the outputs in the skill's `apple2.md` (33 bytes larger, a few cycles either way, from where the code lies in its pages). The benchmarks are the C64's and did not move.
-- **Galaxy Stars on the Apple II names `reset_restarts`** in its project: it never quits and opens no file. Its program is byte for byte `main`'s. With the default, `input.read_stick`'s timing loop would cross a page (`Galaxy_stars_stick_loop_stays_in_a_page`).
-- **Reset in AppleWin** (Ctrl+F2 sent to the window), with a program that shows a running count, on an enhanced IIe and on a II+ with a language card: with the default, reset goes to ProDOS's selector (Bitsy Bye); with `reset_restarts`, ProDOS boots again and the count starts from 0 ($0179 before the reset, $0038 two seconds after). Done by hand with a script that is not in the repository. In a first run, with the four copies of AppleWin started at the same moment, the II+ with the default did not react to the key; started 1.5 seconds apart, all four did.
-- **Tests:** 14,615 compiler tests passed (20 skipped; 14,617 at the start, before `startupUses`' tests went) and 51 CPU tests, in Debug and in Release. With `GROUSY_TARGET=apple2`, without the C64, validation, skill and optimizer-time tests: 13,603. With `GROUSY_REAL=1`: the 8 AppleWin checks passed (the picture, smashy smashy, Galaxy Stars and the five suite programs). Not run: the other emulators' `GROUSY_REAL` checks, `GROUSY_PUBLISHED`, `GROUSY_COMPARE`.
-- **Next step:** `/review apple2-reset-variant` (one sentence of the skill), then `/merge`. Then the spec session's guide work: for this milestone the Apple II chapter, 15.8 and 1.2's table (which say that the built-in platforms have no variants); for Game fixes 1 chapters 2, 3 and 10, and the grammar in 13, if it is not done yet.
-- **Open problems:** none. Questions 263 and 264 do not block.
+  1. **`joystick`** (`platforms/c64/joystick.grousy`): plain Grousy, as the spec has it. Its comment names what port 1 cannot prevent.
+  2. **`random.at`** (`lib/random.grousy`), in assembly. Its first parameter is `series`, not `seed` (question 265).
+  3. **The skill:** both in `language.md`'s table, their costs in `costs.md`, and a new section 5 in `sprite.md`, with an example and the advice on ports (there is no page for the C64 alone).
+- **Why this formula for `random.at`.** Its four bytes `n.hi`, `seed.lo`, `seed.hi`, `n.lo` are a ring, and A starts as `n.lo`. Each of 11 steps takes the next byte of the ring: A = ((A << 1) ^ this byte) + the byte after it + the bit shifted out, and A replaces this byte. The last two results are the high and the low byte. Measured with a script that is not in the repository, over 4,096 positions from 0 and from 30,000, 64 seeds, and 48 kinds of neighbour (one bit changed, or 1 to 256 added, in `n`, in the seed or in both). "Bits": how far the bit that is worst changes from half the time (0 is ideal). "Pairs": how unevenly 4 bits of a value and 4 of its neighbour's fall together, the worst, in standard deviations of chi-square. "Bytes": the same for one byte's values.
+
+  | Formula | Bytes | Cycles | Bits | Pairs | Bytes' spread |
+  |---|---|---|---|---|---|
+  | splitmix64, a strong hash, for comparison | | | 0.046 | 7.2 | 3.6 |
+  | one step of `next16` on `seed ^ n` | | about 65 | 0.500 | 2,711 | 0.0 |
+  | the ring, 9 steps | 63 | 110 | 0.118 | 47 | 3.1 |
+  | the ring, 10 steps | 70 | 121 | 0.056 | 6.8 | 3.1 |
+  | **the ring, 11 steps** | **77** | **132** | **0.047** | **7.4** | **3.1** |
+  | the ring, 12 steps | 84 | 143 | 0.050 | 7.4 | 3.9 |
+
+  11 steps are as good as the strong hash, and one more gives nothing. 10 are nearly so, for 11 cycles less; since the formula can never change, it has the step more. Rejected in an earlier, smaller comparison: smashy smashy's generator (about 300 cycles for 8 rounds, pairs 191), a Speck-like round on bytes (good after 8 rounds, about 280 cycles), and irregular sequences found by a search (from 80 cycles), which passed the checks they were found with and failed on other seeds.
+- **Costs** (bytes of the routine; cycles with the `jsr` and `rts`; from the tests): in "Library cycle counts" below.
+- **Tests first, seen failing:** 23 of the 26 new tests, since neither existed (the other three check the C# formula and the checks themselves). `RandomAtTests.Known_values_stay_the_same` then found a mistake: the first version had the two operands of each step the other way round from the measured formula. `The_checks_of_the_values_find_a_formula_that_is_too_simple` holds that one step of xorshift fails them.
+- **`joystick` in VICE** (x64sc, PAL, the KERNAL's interrupt running), with a program that reads both ports in each frame, and a script that is not in the repository:
+  - Each direction and fire on each port, with VICE's joystick device moved by the numeric keypad's keys: the right bit in every frame, and nothing on the other port.
+  - Eight keys (A, space, 1, 2, Q, F1, return, RUN/STOP), each held alone, with joystick 1 moved right, and with joystick 2 moved right: `$CB` showed the key down in the matrix, and joystick 1 showed only its own move. Port A read `$7F`, less the lines that joystick 2 pulled low. These were about 30 frames a key, so the one wrong read that the spec allows (the KERNAL's interrupt between the write and the read) was not seen, and is not ruled out.
+  - A tap of fire on each port: one press and one release.
+  - A key held with joystick 2 moved down showed as joystick 1, as the spec says it can. That was with the I/O simulation device.
+  - For the next script: the binary monitor's `joyport set` (0xA2) works only with `-controlport1device 37 -controlport2device 37`, with ports counted from 0 and a 0 bit for down. That device also holds port A's lines 5-7 low, so held keys show as joystick 1: use the joystick device for tests with keys.
+- **Tests:** 14,641 compiler tests passed (20 skipped; 14,615 at the start) and 51 CPU tests, in Debug. `RandomTests` and `RandomAtTests` also with `GROUSY_TARGET` set to `atari`, `apple2` and `nes`. Not run, since the compiler did not change: the Release build's tests, the whole suite on the other targets, the `GROUSY_REAL` checks, `GROUSY_PUBLISHED`, `GROUSY_COMPARE`. No known result, benchmark or older skill output moved.
+- **Next step:** `/review joystick-random-at`, then `/merge`. Then the spec session's guide work: for this milestone chapter 6 and the library's, and the release notes' line that a program's own module named `joystick` must be renamed for the C64. Still waiting, if it is not done yet: for the Apple II's reset the Apple II chapter, 15.8 and 1.2's table (which say that the built-in platforms have no variants); for Game fixes 1 chapters 2, 3 and 10, and the grammar in 13.
+- **Open problems:** none. Questions 263 to 265 do not block.
 
 ## Library numbers
 
@@ -48,6 +61,8 @@ Including `jsr` and `rts`; from the tests.
 | `math.abs8` / `abs16` | 17-22 / 17-37 | |
 | `random.next8` / `next16` | 57 / 64 | |
 | `random.below` | 235-267 | uses `math.mul8` |
+| `random.at` | 132 | every input, with its parameters in zero page; 77 bytes |
+| `joystick.read1` / `read2` (C64) | 66 / 56 | 43 / 35 bytes; `clear1` / `clear2` 44 / 34, 27 / 19 bytes (`JoystickTests.The_costs_of_a_read`) |
 | `wide.add32` / `sub32` / `add24` | 109 / 109 / 86 | |
 | `wide.add32_u16` | 76 | |
 | `wide.inc32` | 32-109 | |
@@ -83,7 +98,7 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 ## Known limitations and technical debt
 
 - `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`: its `zp1` of 142 bytes does not fit the Atari's zero page (review `benchmark-snapshot`, notes). It needs a smaller array there, or the `c64` trait.
-- **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's. In nine parts at once it takes about 60 s (Game fixes 1): `OperandMatrix`, `DecimalMode`, `ByteTermSum`, `MovedBits`, `KnownAgain`, `ConstFnTests` and `NesMmc1` together, the rest without validation, Galaxy Stars on the NES, its other machines, smashy smashy on the Apple II, on the NES in two, the other validation tests, and the CPU tests.
+- **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's. With smashy smashy on the Apple II and Galaxy Stars on the NES in two parts each, too, it takes 61 s where the nine parts took 86 (`joystick-random-at`). In nine parts at once it takes about 60 s (Game fixes 1): `OperandMatrix`, `DecimalMode`, `ByteTermSum`, `MovedBits`, `KnownAgain`, `ConstFnTests` and `NesMmc1` together, the rest without validation, Galaxy Stars on the NES, its other machines, smashy smashy on the Apple II, on the NES in two, the other validation tests, and the CPU tests.
 - **The suite builds in Debug,** so code inside the arguments of a `[Conditional("DEBUG")]` check (`CodeGen.Checks.cs`) runs there and not in the released compiler: Game fixes 1 had a `LoadIndex` in one, which every test passed and which left out an `ldx` in a Release build. After a change to the code generator, run the suite with `-c Release` too (about 50 s in parts), or compare the listings of a Release build.
 - `tests/benchmarks/library.md`, `variants.md` and some of `profiles/` are older than the compiler: `GROUSY_COMPARE=1 dotnet test` writes them too, and on 2026-12-22 a few of their numbers moved (`div8`, `mul16`, `abs16`, `add32`, `calls.inline`, `calls.regs`, all smaller or faster). They are not part of the dated snapshot, and `analysis.md` refers to them, so that milestone left them as they were.
 - Methods over 100 lines (the method-length convention; none is over 300), with the reason each stays whole: `Lexer.Tokenize` 239, of which the local `Next` is 153: one dispatch on the character, sharing the lexer's position, line and bracket count, which reads best whole (review R3, suggestion 5); `Cpu6502.Step` 160: one switch over the instructions; `InstructionSet.Nmos` 130: the opcode table; `ParsePrimaryBody` 113, `ParseStatementBody` 114 and `Interpreter.Exec` 106: one switch over token or statement kinds; `CheckCall` 125, `GenCall` 123, `GenA` 119, `CheckBinary` 112, `CheckFor` 103, `ReadCopiesFromSource` 103, `GenMatch` 109, `GenCompare` 103, `Optimizer.Step` 127: each a sequence of cases of one construct, a few lines over; `Gen16` 123: one switch over the expression kinds, each case a call or a few lines.
@@ -184,6 +199,11 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 - Sound is not checked by any session, since the emulator checks run without it: the sound effects of smashy smashy and Galaxy Stars are for the developer to listen to.
 
 ## Questions for the spec session
+
+**Question 265 (not blocking): small points of `joystick` and `random.at`,** each as built:
+- (a) `random.at`'s first parameter is named `series`: spec 10.1 writes `(seed: u16, n: u16)`, but a parameter may not have the name of a function of its module ("'seed' is already declared"), and `random.seed` is one. Calls do not name it, so the spec's table is all that would change.
+- (b) `random.at(0, 0)` is 0, since every step of the formula starts from zeros. The other values of seed 0 are as good as any seed's. The skill says it.
+- (c) The spec could give the formula itself, since it may not change ("Why this formula" in "Current").
 
 **Question 264 (not blocking): small points of the Apple II's reset as a variant,** each as built:
 - (a) Spec 12.4 says that a variant's parameters for the startup file have "no effect in a build that has its own `startup`". As built since P1 (question 248 (a), and 12.2's "reach the file as module parameters"), a build's own file that declares the parameter gets the variant's value, and one that does not is not changed. So a copy of the Apple II's startup file follows `reset_restarts`. 12.4 could say "no effect unless that file declares them".

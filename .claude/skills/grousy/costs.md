@@ -250,6 +250,9 @@ Library routines, roughly, in cycles per call (measure your own case with `grous
 | `text.hex8` | about 57 |
 | `mem.copy` / `mem.fill` | 16-19 / 11-14 per byte |
 | `random.next8` | about 57 |
+| `random.at` | 132, always, and about 20 for the arguments (77 bytes) |
+| `joystick.read1` / `read2` (C64) | 66 / 56 (43 / 35 bytes) |
+| `joystick.clear1` / `clear2` (C64) | 44 / 34 (27 / 19 bytes) |
 | `bcd.add` / `bcd.inc`, 3 bytes | 88 / 79 (NES: 175-179 / 45-132) |
 | `wide.dec32` | about 6600 (NES: about 8900) |
 | `float.add` / `float.sub` | 110-960 |
