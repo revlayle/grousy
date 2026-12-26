@@ -46,7 +46,18 @@ Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org
 
 Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that builds every example for its platforms.
 
-### C64 game kit 1: a cavern that generates itself (next)
+### The game kit: a repository of its own (next)
+
+Decision 2026-12-26, "The game kit is a separate repository". The kit has its own repository, download and releases, and names the Grousy version it needs. Its converters are C# programs in that download. The entries "C64 game kit 1", "1b", "2" and "3" below stay here until that repository exists, then move to its own roadmap; what Grousy itself must gain stays here as milestones. Where those entries name `examples/`, the spec, the skill or the guide, the kit's parts mean the kit's own.
+
+Proposed, to settle when the repository is set up:
+
+- **What stays in Grousy:** what almost any program could use, which is `joystick`, random numbers from a seed and a position, and the changes to `sprites`. The kit has the rest: sound, the scroller and the panel, what is at a pixel, the converters, the starter and the step examples, and later `actors`, paths and score.
+- **How a game gets the kit's modules:** they are copied into the project, as the starter already has them, so Grousy needs no new mechanism and a person can read and change them. `sound` then finds the converter's `effects` and `instruments` beside it. The trade-off: a fix in the kit reaches a game only when it is copied again.
+- **The scroller and `sprites` share the raster interrupt** across the two repositories. The prototype shows whether that works.
+- The repository's name and license, how its tests run Grousy and a C64, and which of "A game simulator", "C64 fast loader" and "C64 Ultimate" belong to it.
+
+### C64 game kit 1: a cavern that generates itself (starts with the kit's repository)
 
 Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two whole games", 2026-12-26, "The kit leaves the person in control", 2026-12-26, "Kit 1 in two parts, and the sound engine kept", and 2026-12-26, "Converters are separate tools, not part of `grousy`". The first version of the kit: library modules and tools for a person who writes a C64 game in Grousy. The first game is the developer's: a vertical shooter that dives into a procedurally generated cavern, destroys a target at the bottom and flies back up the same way. The developer writes the game; the kit is what it would otherwise write by hand. **Built in two parts,** A and B, each with its own spec session first, its own branch, review and merge; the prototype may be made beside part A. Nothing here is a specified API yet. Each interface is settled with the other three machines in mind, and only the C64's is built now.
 
@@ -57,7 +68,7 @@ Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two wh
 - Nothing runs in an interrupt until the game starts it, and the module's comment says what it then costs in each frame.
 - A module's source is written to be read, so that a person can learn from it, or copy it and change it.
 
-**The compiler knows no music, art or disk formats.** A converter is a separate program that comes in the same download. It reads the files a person edits and writes ordinary `.grousy` modules or binary files (`include_bytes`), so `grousy` and `grousy.json` do not change for it, and a person can use a converter of their own instead.
+**The compiler knows no music, art or disk formats.** A converter is a separate program that comes in the kit's download. It reads the files a person edits and writes ordinary `.grousy` modules or binary files (`include_bytes`), so `grousy` and `grousy.json` do not change for it, and a person can use a converter of their own instead.
 
 **Input:** the two C64 games written in Grousy, `../c64-run-and-gun` (Emberline) and `../c64-shmup` (Dawnline), with their `DESIGN.md` (budgets, measurements, reasons) and `gaps.md`. Both are the developer's. They use the same `sound`, `input`, `page`, `unpack` and `disk` modules and the same music converter, byte for byte; each wrote its own scroller and multiplexer. An agent wrote both, unattended, and the second was told to reuse the first: they show that the shared code can be reused and what it costs, not that a person finds it easy to use.
 
@@ -75,7 +86,7 @@ Decisions 2026-12-24, "The C64 game kit", 2026-12-26, "The game kit after two wh
   - **The voice that effects take** is the program's choice, voice 3 by default (today always 3, where these songs have their drums and chords).
   - **PAL and NTSC:** the note table and the speed of a song. Today both are PAL's, so on NTSC a song is about 20% faster and slightly sharp. PAL by default, with a setting for NTSC.
   - **Music or effects can be left out,** so that a program does not pay for the one it does not use.
-  - To settle: how the tools are divided (proposed: one for each platform, over shared code for what is the same everywhere, such as the song notation), their names and their place in the repository and the download; how the library's `sound` reaches the modules that the converter writes (in the games it imports the program's `effects` and `instruments` by name). The song format is meant for every machine; instruments and effects belong to a sound chip. Later: more than one effect at a time.
+  - To settle: how the tools are divided (proposed: one for each platform, over shared code for what is the same everywhere, such as the song notation), and their names. The song format is meant for every machine; instruments and effects belong to a sound chip. Later: more than one effect at a time.
 - **Step examples** in `examples/c64/`, each small enough to read whole and written with the module it shows, not at the end: a sprite moved by the joystick; a sound tester, which plays a song and the effects from the joystick, so that a person can edit a text file, build and listen.
 - **A simple starter:** a folder to copy, with a `grousy.json`, a main loop and one sprite, that builds and runs, and a small script that runs the converter and then `grousy`. Kit 1b adds art files to it.
 
@@ -97,7 +108,7 @@ Done when: an example scrolls generated rows down and back up under a status pan
 
 ### C64 game kit 1b: files and disks (after kit 1)
 
-Decisions 2026-12-26, "The game kit after two whole games" and "Converters are separate tools, not part of `grousy`". Tools that both games had to write (a build script of about 250 lines each), as separate programs beside `grousy`, like kit 1's music converter. Starts with a spec session.
+Decisions 2026-12-26, "The game kit after two whole games" and "Converters are separate tools, not part of `grousy`". Tools that both games had to write (a build script of about 250 lines each), as separate programs in the kit, like kit 1's music converter. Starts with a spec session.
 
 - **Sprite and tile files:** an indexed PNG in the C64's palette, with a text file that names the cells. A tool converts them and reports mistakes by file and place (a color that does not fit, by cell). SpritePad and CharPad files wait until someone asks. Not level files: a level's contents are each game's own, and a game converts them itself.
 - **Packed files:** a packer, as a tool, and a small unpacker in `lib/`, for overlays, art and music. To compare: the games' format with published ones, in size and speed, with their licenses.

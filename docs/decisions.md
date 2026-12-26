@@ -2457,3 +2457,12 @@ Roadmap "C64 game kit 1" and "1b"; no spec change (4.1 already says that tables 
 - **No setting in `grousy.json` that runs a command before a build.** Reason: it would make `grousy` a general build tool. The trade-off: two commands, and a program builds with its old music, without a message, if the converter was not run; the starter has a script that runs both.
 - **Rejected: a subcommand of `grousy`.** Reason: the formats would still be inside `grousy`.
 - **Open, for part A's spec session:** how the tools are divided. Proposed: one for each platform, over shared code, since a single tool for every platform would fill up in the same way.
+
+## 2026-12-26: The game kit is a separate repository
+
+Roadmap "The game kit: a repository of its own"; no spec change. The developer's. Replaces "in the same download" in the entry above: the converters come with the kit, not with Grousy.
+
+- **The kit has its own repository, download and releases.** Reason: its modules, converters, starter and examples would grow with each platform, and Grousy stays a language, a compiler and a basic library. The kit can also change when games need it, and is one of several possible kits. The trade-offs: a second repository with its own tests, documents and reviews, and a change in Grousy can break the kit without Grousy's tests showing it, so the kit names the Grousy version it needs.
+- **The converters are written in C#** (confirmed by the developer). Python would work, as it does in the two games; C# needs no installation by the user and can use the same test setup.
+- **The kit's entries stay in this roadmap until its repository exists,** then move there.
+- **Proposed, not settled:** what stays in Grousy (`joystick`, random numbers by position, `sprites`), and that a game gets the kit's modules by copying them into its project.
