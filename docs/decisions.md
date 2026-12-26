@@ -2474,3 +2474,16 @@ Roadmap "Joystick, and random numbers by position" and "The game kit: a reposito
 - **Grousy keeps what almost any program could use:** `joystick`, random numbers by position, and the changes to `sprites`. The kit has what makes a game. The first two become a small milestone here, and leave the kit's part A.
 - **A game gets the kit's modules by copying them into its project.** Reason: it needs no new mechanism in Grousy, a person can read and change them, and `sound` finds the converter's modules beside it. The trade-off: a fix in the kit reaches a game only when it is copied again.
 - **The kit is `grousy-c64-kit`,** and another platform gets a repository of its own. Reason: a kit for every platform would fill up as Grousy would have. The trade-off: what the kits share, such as the song notation, needs a place when the second one is made.
+
+## 2026-12-26: `joystick`, `random.at`, and what belongs in Grousy
+
+Spec 10.1; roadmap "Joystick, and random numbers by position". The developer agreed.
+
+- **What exposes the machine or is a general technique goes in Grousy; what decides how a game is organised, or brings a file format of its own, goes in the kit** (the first half is the developer's reading of the split). Replaces "what almost any program could use" in the entry above. So the SID's registers, `joystick`, `sprites` and `scroll` are Grousy's, and the sound engine, the scroller with a panel, `actors` and paths are the kit's. A fast loader only loads files, so it fits Grousy.
+- **`joystick` has a read function for each port.** Reason: a program for one player does not pay for port 1.
+- **`clear` reads the port,** so what is down counts as held and not as pressed. The games' version sets every bit as held, which would report a release for each of them at the next read.
+- **`read1` leaves `$7F` in port A.** Corrects the proposal, which put back the value it found: a read of port A gives the pins, which joystick 2 pulls low. `$7F` is what the KERNAL leaves there for its test of RUN/STOP.
+- **`read1` does not turn interrupts off.** Reason: it would delay a raster handler in each frame, to prevent a wrong move that needs a held key and an interrupt between two instructions.
+- **RUN/STOP is not in `joystick`.** Reason: it is a key.
+- **`random.at` has no state.** Reason: a row must be the same in any order of calls, and making one must not disturb the numbers that the rest of the game uses. Rejected: seeding the generators from the row, which restarts them for everyone.
+- **The formula is chosen by measuring, and then does not change.** Reason: a level is its seed.

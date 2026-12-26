@@ -1092,8 +1092,11 @@ Sizes and cycles (cycles include `jsr` and `rts`, best and worst over the test v
 | `next8` | `() -> u8` | 8-bit xorshift (3, 5, 4): values 1-255, period 255 |
 | `next16` | `() -> u16` | 16-bit xorshift (7, 9, 8): period 65535 |
 | `below` | `(n: u8) -> u8` | A value in `0..n`: the high byte of `next8() * n` (uses `math.mul8`). Not exactly uniform. 0 for `n = 0` |
+| `at` | `(seed: u16, n: u16) -> u16` | From "Joystick, and random numbers by position" (decision 2026-12-26): the value that belongs to `n` for this `seed`, any of the 65,536 |
 
 The state is private and starts at 1, so using `random` from main and a handler is an error (8.1); a handler that needs random numbers uses its own generator.
+
+**`random.at`** keeps no state: the same `seed` and `n` always give the same value, in any order of calls, and it neither reads nor changes the generators' state. For a level that is made as it is shown, the same going down as coming up: `random.at(SEED, row)`; for several values in a row, a counter in the position: `random.at(SEED, row << 3 | i)`. Values for neighbouring `n`, and for neighbouring seeds, must look unrelated in both bytes. The formula is the coding session's choice, without `*` or a table, and stays the same once released, since programs' levels depend on it. As with any function, main and a handler that both call it share its parameters' memory (8.1).
 
 **`cpu`**: the CPU flags after an `asm` block, platform independent
 
@@ -1134,6 +1137,20 @@ Each is an empty-body `inline asm fn` (section 7), so a call adds no instruction
 | `warm_start() -> never @ $E37B` | From V2 fixes 1: go back to BASIC, from anywhere in main's code. The program first restores what it changed and BASIC needs, zero page included |
 | `sid: Sid @ $D400` | SID registers: `voice1`-`voice3: Voice` (`freq: u16`, `pulse: u16`, `control`, `attack_decay`, `sustain_release`), `cutoff: u16`, `resonance`, `volume`, `paddle_x`, `paddle_y`, `osc3`, `env3` |
 | `cia1: Cia @ $DC00`, `cia2: Cia @ $DD00` | CIA registers: `port_a`, `port_b`, `ddr_a`, `ddr_b`, `timer_a: u16`, `timer_b: u16`, `tod_tenths`, `tod_seconds`, `tod_minutes`, `tod_hours`, `serial`, `icr`, `control_a`, `control_b` |
+
+**`joystick`**: the C64's two joysticks. From "Joystick, and random numbers by position" (decision 2026-12-26). A program calls `read1` or `read2` once a frame, from one place, and then uses the port's variable: `if joystick.two.pressed & joystick.FIRE != 0`.
+
+| Name | Purpose |
+|---|---|
+| `UP`, `DOWN`, `LEFT`, `RIGHT`, `FIRE` | The bits: 1, 2, 4, 8, 16 |
+| `struct Stick` | `held`: down now; `pressed`: down now and not at the last read; `released`: down at the last read and not now. One `u8` each, a 1 bit for down, bits 5-7 always 0 |
+| `one: Stick`, `two: Stick` | Port 1 and port 2. In the program only when it uses them |
+| `read1()`, `read2()` | Read the port and set its three fields |
+| `clear1()`, `clear2()` | Read the port and set `pressed` and `released` to 0, so that what is down already is not a new press, e.g. when a menu closes |
+
+- **Port 1 and the keyboard share CIA 1's port B.** `read1` and `clear1` write `$FF` to `cia1.port_a`, so that no key shows as a move, read port B, then write `$7F`, the KERNAL's value between its scans. They do not put back what they read from port A, since a read gives the pins, which joystick 2 pulls low, and not the value last written. A program that scans the keyboard itself writes its column again after them.
+- **What cannot be prevented,** and is in the module's comment: joystick 1 types characters where the KERNAL or the program reads the keyboard; a key held while joystick 2 is moved can show as joystick 1; and if the KERNAL's interrupt comes between the write and the read, a key of the last column can show for one read. A game for one player uses port 2.
+- `read2` and `clear2` only read `cia1.port_a`. A keyboard scan of the program's own must not run at the same time (one in main, the other in a handler), and leaves columns 0-4 high.
 
 **`io`**: C64 device I/O through the KERNAL (M14). Needs the KERNAL banked in (not after `kernal_off()`). Addresses are `ptr u8` (a plain number converts); counts are `u8`, so larger blocks take several calls. Results that are `bool` are true on failure (the KERNAL's carry).
 

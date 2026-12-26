@@ -48,18 +48,21 @@ Done when: `dotnet tool install -g grousy` from nuget.org gives a `grousy` that 
 
 ### Joystick, and random numbers by position (next)
 
-Decision 2026-12-26, "What stays in Grousy, and the kit's name". The parts of "C64 game kit 1" that almost any program could use, so they are Grousy's. Small: one coding session. **Starts with a spec session** that settles both interfaces, with the other three machines in mind.
+Decisions 2026-12-26, "What stays in Grousy, and the kit's name" and "`joystick`, `random.at`, and what belongs in Grousy". Spec 10.1 (`random`, `joystick`). Small: one coding session.
 
-- **`joystick`** (C64): both ports; held, just pressed and just released; the keyboard's clash with port 1.
-- **Random numbers from a seed and a position:** the same value for the same seed and row, in any order, so that a level is the same going down and coming up. `random` gives only the next number of a sequence. Portable, in `lib/`.
+- **`joystick`** in `platforms/c64/`: `read1`, `read2`, `clear1`, `clear2`, and `one` and `two` with `held`, `pressed` and `released`.
+- **`random.at(seed, n)`** in `lib/random.grousy`. The coding session compares a few formulas in bytes, cycles and how unrelated neighbours look, and says in `docs/status.md` why it chose one.
+- **The skill:** both, with their costs; the C64 page's advice on ports.
 
-Done when: both have tests on every edge, with the same value for a row in any order; their costs are in the spec and the skill; and `joystick` is checked in VICE on both ports. After the merge the spec session writes the guide's part.
+Tests: each bit of each port, held, pressed and released over several reads; `clear` with a button down; port 1 with a key down, and port A's value after `read1`, also while joystick 2 is moved; a program that uses one port has no code or memory for the other. `random.at` against the same formula in C#, at 0, 1, 255, 256 and 65535 for both parameters; the same values in both orders, with `next8` calls between, whose sequence does not change; neighbouring `n` and seeds: each bit of the result changes about half the time, and each byte's values are spread evenly over the first 256 and 4,096 positions; on every platform.
+
+Done when: the tests pass; the costs are in the skill and in `docs/status.md`; and `joystick` is checked in VICE on both ports, with keys held. After the merge the spec session writes the guide's part (chapter 6 and the library's), and the release notes say that a program's own module named `joystick` must be renamed for the C64.
 
 ### The game kit: a repository of its own (beside the milestone above)
 
 Decisions 2026-12-26, "The game kit is a separate repository" and "What stays in Grousy, and the kit's name". The C64's kit is `grousy-c64-kit`; a kit for another platform is another repository. It has its own download and releases, and names the Grousy version it needs. Its converters are C# programs in that download. The entries "C64 game kit 1", "1b", "2" and "3" below stay here until that repository exists, then move to its own roadmap; what Grousy itself must gain stays here as milestones. Where those entries name `examples/`, the spec, the skill or the guide, the kit's parts mean the kit's own.
 
-- **What stays in Grousy:** what almost any program could use, which is `joystick` and random numbers from a seed and a position (the milestone above), and the changes to `sprites`. The kit has the rest: sound, the scroller and the panel, what is at a pixel, the converters, the starter and the step examples, and later `actors`, paths and score.
+- **What stays in Grousy:** what exposes the machine or is a general technique, which is `joystick` and random numbers from a seed and a position (the milestone above), and the changes to `sprites`. The kit has the rest: sound, the scroller and the panel, what is at a pixel, the converters, the starter and the step examples, and later `actors`, paths and score.
 - **How a game gets the kit's modules:** they are copied into the project, as the starter already has them, so Grousy needs no new mechanism and a person can read and change them. `sound` then finds the converter's `effects` and `instruments` beside it. The trade-off: a fix in the kit reaches a game only when it is copied again.
 - **The scroller and `sprites` share the raster interrupt** across the two repositories. The prototype shows whether that works.
 - **To settle when the repository is set up:** its license, how its tests run Grousy and a C64, and which of "A game simulator", "C64 fast loader" and "C64 Ultimate" belong to it.
