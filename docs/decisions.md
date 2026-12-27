@@ -2526,3 +2526,14 @@ Spec 12.2; roadmap "`ultimax`" and "Cartridges 2". The developer agreed. From th
 - **`magicdesk`'s limit of 1 MB is in doubt.** Reason: VICE's manual gives the C64's type as 32 to 128 KB. Cartridges 2 tests it first.
 - **`magicdesk` with the KERNAL off starts from Navy Seals' way:** both interrupt vectors lead to one handler with two entries, so that interrupts go on while a bank is read. Reason: raster effects and music then continue. To settle before Cartridges 2 is coded.
 - **The copy at startup** (the entry before this one) is borne out: six of the standard games leave a full copy of themselves under the ROM, and at least 41 of the 65 images keep the KERNAL on with a handler at `$0314`, which `set_kernal_irq` and `set_kernal_irq_fast` give today.
+
+## 2026-12-27: Question 266 (c) to (g); `ultimax` before Cartridges 2
+
+Spec 12.2; roadmap. The developer accepted (c) to (g) as built, and left the order to the spec session.
+
+- **(c)** A 16 KB Atari image has a `$FF` at `$9FFC`. Reason: with a 0 there, a 400 or 800 takes it for a cartridge in the right slot and shows a black screen.
+- **(d)** `data` at `$8000-$9FFF` on the Atari counts as ROM, also where an 8 KB image would leave RAM. Reason: one simple rule; another address avoids it.
+- **(e)** The messages for a program over 16 KB say that the banked boards are not supported yet. The Cartridges 1 follow-up replaces them with `rules.full`.
+- **(f)** The name in every `.crt` header is "GROUSY CARTRIDGE". Reason: the writer does not know the program's name, and nothing needs it.
+- **(g)** A build's own startup file without the cartridge's header builds, and does not start; no check. Reason: a startup file of one's own is an explicit choice. The guide says it.
+- **Order: the Cartridges 1 follow-up, `ultimax`, Cartridges 2.** Reason: `ultimax` has no banks and is smaller, and what it needs was just studied. A short spec session settles its four open points first.
