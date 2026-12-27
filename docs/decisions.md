@@ -2494,3 +2494,12 @@ Spec 10.1; roadmap "Joystick, and random numbers by position". The developer agr
 
 - **The kit's milestones (1, 1b, 2 and 3) moved to its own roadmap.** Kept here: `joystick` and `random.at`, "`sprites` for games" (from kit 1's part B), the game simulator, the C64 fast loader and the C64 Ultimate. Reason: they expose the machine or are general techniques; the simulator belongs with `grousy run`.
 - **Licenses: the kit's tools MIT; its modules, starter, examples and the files its tools write MIT-0.** Reason: a finished game contains them and must owe no notice. Grousy's own split (2026-11-22) already does this, so it needs no added sentence to the MIT license, as the developer was first offered.
+
+## 2026-12-27: Question 265, small points of `random.at`; Cartridges 1 is next
+
+Spec 10.1; roadmap "Cartridges 1" and "The next release". The developer agreed.
+
+- **265 (a): `random.at`'s first parameter is `series`,** as built. Reason: `seed` is a function of the same module, and a call does not name parameters.
+- **265 (b): `random.at(0, 0)` is 0,** as built. Reason: avoiding it would cost bytes and cycles in every call, for one value of 65,536. The spec and the guide say it.
+- **265 (c): the spec gives the formula.** Reason: it may never change once released, so it is written down outside the code too.
+- **Cartridges 1 is the next milestone.** Reason: its design is settled, and V2's programs, which it waited for, are all ported. The C64 fast loader, which first needs a session on its design, comes later.

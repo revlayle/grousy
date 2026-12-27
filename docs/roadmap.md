@@ -37,6 +37,12 @@ Decision 2026-11-07, scheduled 2026-11-08. User documentation that explains how 
 
 ## After the first release
 
+### The next release (no date)
+
+The developer chooses when, and the version. A release commit as for 0.5.0 (`roadmap-archive.md`). The release notes must say:
+
+- `joystick` is now a module of the C64's library: a C64 program's own module of that name must be renamed (decision 2026-12-26).
+
 ### NuGet package (small, after the first release, when the developer wants it)
 
 Decision 2026-12-08 (the developer's). Ship `grousy` as a .NET tool on nuget.org, installed with `dotnet tool install -g grousy`, besides the release's own download. The package carries the standard library (`lib/`) next to the tool, as the build output does. No author signing: nuget.org signs every package it accepts.
@@ -81,7 +87,7 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 - **The original is measured as it is:** its published binary, or one built with its own assembler, runs in the test suite's emulator for its known result, bytes and cycles. The repository keeps the binary (where its license allows) and the numbers, not the assembler; the `README` names the assembler and version used.
 - **"Matches" means the same known result:** memory or the text screen after a set number of frames or cycles, the same for the original and the Grousy version, checked by the suite, and a screenshot on the platform's emulator with `GROUSY_REAL=1`. Bytes and cycles are recorded beside the original's in the `README`; they are not pass or fail.
 - **Differences are sorted:** where Grousy is more than 5% larger or slower than the original (V1's threshold, question 181), the difference is classified as in M17 (optimizer, how the Grousy is written, language, assembly only) in the program's `gaps.md`, and a spec session sorts the gaps as for V1.
-- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). The Apple II and NES batches started on 2026-12-24, in parallel with "V2 fixes 3"; their gaps go to "V2 fixes 4".
+- **One batch per machine** after the list, in the order C64, Atari, Apple II, NES, each on its own branch with its review and merge; a "V2 fixes" milestone follows if the gaps call for one. The C64 batch is done (2026-12-23); "V2 fixes 1" (merged the same day, `roadmap-archive.md`) came before the Atari batch, done on 2026-12-24 (the third program used "V2 fixes 2"). The Apple II and NES batches were done on 2026-12-24, in parallel with "V2 fixes 3". What is left is the developer's decision on what is published.
 
 Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published later goes in `validation/<platform>/<program>/`, as V1.
 
@@ -123,7 +129,7 @@ Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultim
 
 Done when: an example uses each when it is there and runs without it, `reu` in VICE, and both on the developer's C64 Ultimate (the developer's check, since no emulator we use is known to have the turbo registers).
 
-### Cartridges 1: standard C64 and Atari cartridges (after V2)
+### Cartridges 1: standard C64 and Atari cartridges (next)
 
 Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `cartridge` line on the C64 and the Atari, for the plain board of each: `cartridge standard`. Built after P1, as additions to the C64 and Atari platform packages through the published interface (decision 2026-12-13, "platform packages first"): the first feature added to a package after P1, so it shows whether a package can grow without a compiler change. What the interface cannot express is reported to the spec session, not worked around in the compiler.
 

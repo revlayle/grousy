@@ -1092,11 +1092,13 @@ Sizes and cycles (cycles include `jsr` and `rts`, best and worst over the test v
 | `next8` | `() -> u8` | 8-bit xorshift (3, 5, 4): values 1-255, period 255 |
 | `next16` | `() -> u16` | 16-bit xorshift (7, 9, 8): period 65535 |
 | `below` | `(n: u8) -> u8` | A value in `0..n`: the high byte of `next8() * n` (uses `math.mul8`). Not exactly uniform. 0 for `n = 0` |
-| `at` | `(seed: u16, n: u16) -> u16` | From "Joystick, and random numbers by position" (decision 2026-12-26): the value that belongs to `n` for this `seed`, any of the 65,536 |
+| `at` | `(series: u16, n: u16) -> u16` | From "Joystick, and random numbers by position" (decision 2026-12-26): the value that belongs to `n` in this `series` (its seed), 0-65535; `at(0, 0)` is 0 |
 
 The state is private and starts at 1, so using `random` from main and a handler is an error (8.1); a handler that needs random numbers uses its own generator.
 
-**`random.at`** keeps no state: the same `seed` and `n` always give the same value, in any order of calls, and it neither reads nor changes the generators' state. For a level that is made as it is shown, the same going down as coming up: `random.at(SEED, row)`; for several values in a row, a counter in the position: `random.at(SEED, row << 3 | i)`. Values for neighbouring `n`, and for neighbouring seeds, must look unrelated in both bytes. The formula is the coding session's choice, without `*` or a table, and stays the same once released, since programs' levels depend on it. As with any function, main and a handler that both call it share its parameters' memory (8.1).
+**`random.at`** keeps no state: the same `series` and `n` always give the same value, in any order of calls, and it neither reads nor changes the generators' state. For a level that is made as it is shown, the same going down as coming up: `random.at(SEED, row)`; for several values in a row, a counter in the position: `random.at(SEED, row << 3 | i)`. Values for neighbouring `n`, and for neighbouring seeds, must look unrelated in both bytes. As with any function, main and a handler that both call it share its parameters' memory (8.1).
+
+The formula (question 265) never changes once released, since programs' levels depend on it. The bytes `n.hi`, `series.lo`, `series.hi`, `n.lo` are a ring, and `a` starts as `n.lo`. Each of 11 steps takes the next byte `b` of the ring, from `n.hi` on, and the byte `c` after it: `a = ((a << 1) ^ b) + c + k` in 8 bits, where `k` is the bit that the shift moved out, and `a` replaces `b` in the ring. Step 10 gives the value's high byte and step 11 its low byte. So `at(1, 0)` is 9521, `at(0, 1)` is 37583 and `at($1234, $5678)` is 16949.
 
 **`cpu`**: the CPU flags after an `asm` block, platform independent
 

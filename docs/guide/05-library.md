@@ -19,7 +19,7 @@ Two rules apply to the whole library:
 | `wide` | 24- and 32-bit unsigned numbers (`U24`, `U32`): add, subtract, compare, multiply, divide, decimal and hex output |
 | `bcd` | Packed decimal counters of any length, for scores: add, subtract, compare, digits |
 | `float` | 4-byte floating point (`F32`): add, subtract, multiply, divide, compare, conversions, rounding, decimal text, and `float.of` for constants |
-| `random` | 8- and 16-bit xorshift, `below(n)` |
+| `random` | 8- and 16-bit xorshift, `below(n)`, and `at(series, n)`: the random number of a position |
 | `cpu` | `carry()`, `zero()`, `negative()`, `overflow()`: the flags that an `asm` block left, at no cost ([2.8](02-language.md#28-flags-as-values)) |
 
 ## 5.2 `math`
@@ -124,6 +124,35 @@ fn main() {
 ## 5.7 `random`
 
 `random.seed(v)` sets the state. `next8()` gives 1-255 (period 255). `next16()` gives a 16-bit value (period 65535). `below(n)` gives a value from 0 to `n - 1` (not exactly uniform). The state is private, so main and a handler cannot both use it. A handler that needs random numbers uses its own generator.
+
+`random.at(series, n)` gives the random number of a position. It keeps no state: the same two values always give the same result, in any order of calls. It does not change the sequence of `next8()` and `next16()`. Use it for a level that the program makes while it scrolls. A row is then the same when the player goes back to it.
+
+```
+import random
+
+const LEVEL = 7                 // the series: another number gives another level
+const COLUMNS = 8
+var tiles: [u8; COLUMNS]
+
+fn make_row(row: u16) {
+    for i in 0..COLUMNS {
+        tiles[i] = random.at(LEVEL, row << 3 | i as u16).lo & 3
+    }
+}
+
+fn main() {
+    make_row(100)
+    make_row(99)
+    make_row(100)               // the same eight tiles as the first time
+}
+```
+
+- `series` and `n` can be any `u16`. The result is 0 to 65535, and both of its bytes are good random bytes.
+- For several values in a row, put a counter in the low bits of `n`, as the example does.
+- `random.at(0, 0)` is 0. All other positions of series 0 are as good as those of any other series.
+- A call takes 132 cycles when its parameters are in zero page. The routine is 77 bytes.
+- The formula does not change in later versions of Grousy. Thus a level stays the same.
+- Main and a handler can both call it only if main turns interrupts off for the call. The two calls use the same memory for the parameters ([10.8](10-behavior.md#108-a-function-called-from-main-and-a-handler)).
 
 ## 5.8 `cpu`
 
