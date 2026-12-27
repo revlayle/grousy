@@ -144,20 +144,33 @@ Tests: the RAM under the ROM equals the ROM when `main` starts, at 8 and 16 KB; 
 
 Done when: the tests pass, and the four run in VICE as they do from a `.prg`.
 
-### `ultimax`: a C64 cartridge without the KERNAL (starts with a spec session)
+### `ultimax`: a C64 cartridge without the KERNAL
 
-Decision 2026-12-27. A board for `.crt` type 0 with EXROM 1 and GAME 0, as Commodore's Lemans uses: ROM at `$E000-$FFFF` in place of the KERNAL, the program's own vectors, and RAM only at `$0000-$0FFF`. The order against Cartridges 2 is not settled. To settle, after the developer's search for more examples:
+Decisions 2026-12-27. Spec 12.2 (C64, "Cartridges"). A board for `.crt` type 0 with EXROM 1 and GAME 0, designed from Commodore's seven Ultimax games. After the Cartridges 1 follow-up; the order against Cartridges 2 is not settled.
 
-- **Sizes:** 8 KB, and whether 16 KB (`$8000-$9FFF` too).
-- **Graphics in ROM:** the VIC-II sees `$F000-$FFFF` at `$3000-$3FFF`. How a build places character sets and sprites there, and how the program gets the address that the VIC-II uses.
-- **Interrupts:** vectors fixed in ROM, as on the NES, or through a pointer in RAM, as Lemans does.
-- **The library:** which `c64` functions work without the KERNAL, and what `scroll`, `sprites` and `stable()` need.
+- **ROM:** 8 KB at `$E000-$FFFF`, and 16 KB with `$8000-$9FFF` too when the program needs it. The two parts are not adjacent, so no table or function crosses them.
+- **Vectors:** the CPU's, fixed in ROM, as on the NES.
+- **Startup:** the board's own file sets up the VIC-II, the CIAs and the SID, since no KERNAL does.
+- **Memory:** RAM is `$0000-$0FFF` only, the screen at `$0400` included. The KERNAL's zero page and `$0200-$03FF` are the program's.
+- **Graphics in ROM:** the VIC-II sees `$F000-$FFFF` at `$3000-$3FFF`, so character sets and sprites may stay in `$F000-$FFF9`; `data` at a RAM address is copied there by the startup code, as on `standard`.
+- **No KERNAL:** calling a function at an address in the KERNAL (`c64.chrout`, `c64.getin`), or importing `io`, is an error. The first needs no field in `platform.json`: the function's address is in the board's ROM.
+
+To settle with the spec session before coding:
+
+- How the program gets the address that the VIC-II uses for `data` in ROM.
+- Whether a board needs a `zeropage` of its own (the C64's is the platform's, with the KERNAL's part left out).
+- The library: `set_irq` and `stable()` write `$FFFE`, which is ROM here; what `scroll` and `sprites` need; `set_kernal_irq` writes `$0314`, which nothing reads.
+- 4 KB images, which VICE's manual names (`C:\Vice\doc\vice.pdf`, 17.14.3.1); none was in the developer's collection.
+
+Done when: an example with a character set and sprites left in ROM, and a raster interrupt, runs in VICE at 8 and 16 KB; each error has a test.
 
 ### Cartridges 2: banked cartridges, `magicdesk` and `atarimax` (after Cartridges 1)
 
 Decision 2026-12-13. Spec 12.2 (C64 and Atari, "Cartridges"), 14.1. The banked board of each machine, both with no fixed bank, so they are built the same way: the resident program runs from RAM, copied by the startup code from bank 0 and the banks above the highest module bank, and modules are placed in banks 1 and up with `import m @ area[n]`.
 
 - **`magicdesk`** (C64, `.crt` type 19): a `$8000–$9FFF` bank area, up to 128 banks, the size rounded up to a power of two; the first 9 bytes of every bank are the header; `platforms/c64/magicdesk` with `select(n)`. Check first that VICE and Kung Fu Flash (by its documentation) run 1 MB Magic Desk images; if VICE's limit is lower, the limit is VICE's, and the spec session records it.
+- **The size of `magicdesk`** (decision 2026-12-27): VICE's manual (17.14.3.20) gives the C64's type 19 as 32 to 128 KB, and 1 MB only for the C128's "Magic Desk 128". Test first whether VICE runs larger type 19 images; if not, the limit is 16 banks (128 KB), here and in spec 12.2.
+- **Banks with the KERNAL off** (decision 2026-12-27; to settle with the spec session before coding): the resident program runs from RAM, so `c64.kernal_off()` works, but the CPU sees a bank only while the KERNAL is on. The starting point is the way of Ocean's Navy Seals: `$0314` and `$FFFE` both lead to one handler, the first past the saving of A, X and Y that the KERNAL has done, so interrupts go on while the program switches the KERNAL on to read a bank. The handler keeps and puts back `$01`. The simpler way, holding interrupts off while a bank is read (Robocop 3), stops raster effects and music meanwhile.
 - **`atarimax`** (Atari, the 1 MB AtariMax type that selects bank 0 at power-on, its number from Altirra's list): a `$A000–$BFFF` bank area, 128 banks always; the last 16 bytes of every bank are the stub and the header, as on `mmc1`; `platforms/atari/atarimax` with `select(n)`.
 - **Errors**, each with a test: bank 0 in an import; a module past its bank's room (`$8009–$9FFF`, `$A000–$BFEF`); `data` on the header or stub; the wrong board's module imported (as `uxrom` and `mmc1`); a vector into the bank area.
 - **`grousy run`:** `$DE00` and `$D500–$D57F` select the bank seen in the window, through the boards' `run` data forms, which the core machine now honours (it ignored `run` until here, question 245 (c)); the windows are 8 KB (question 245); a test calls into two banks and checks memory.

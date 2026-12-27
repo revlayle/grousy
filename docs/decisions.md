@@ -2516,3 +2516,13 @@ Spec 12.2; roadmap "Cartridges 1 follow-up" and "`ultimax`". From two of Commodo
   - `rules.full`: the compiler knows the board's ROM areas, so it can say how much the board holds, for every board (the NES's have no such text today).
   - `run.startupCallsRom`, the platform's too (the Apple II's): only the compiler's own tests act on it, so the tests decide it themselves.
 - **An `ultimax` board for the C64 will be supported** (the developer's). Lemans uses this mode: EXROM 1 and GAME 0, 8 KB of ROM at `$E000-$FFFF` in place of the KERNAL, its own vectors, 4 KB of RAM (`$0000-$0FFF`), and character sets and sprites that the VIC-II reads from the ROM. Its design is not settled; the developer is looking for more cartridges to learn from.
+
+## 2026-12-27: The `ultimax` board's design; `magicdesk`'s size, and its banks with the KERNAL off
+
+Spec 12.2; roadmap "`ultimax`" and "Cartridges 2". The developer agreed. From the 82 different cartridges in the developer's collection of C64 games, each run for its first seconds in VICE (one, Clowns, only for a screenshot): 65 standard, 7 Ultimax, 10 banked.
+
+- **`ultimax`: 8 KB, growing to 16; vectors fixed in ROM; graphics in ROM or RAM; a startup file of its own; the KERNAL's memory is the program's; calls to the KERNAL are errors.** Reason: this is how Commodore's seven games work, the only Ultimax cartridges in the collection. Six are 8 KB, and Pinball Spectacular is 16. Six have their character set in ROM; Avenger keeps its sprites in ROM and its character set in RAM, to change it. All have vectors fixed in ROM; a program that wants a handler it can change jumps through a pointer of its own, as Lemans does.
+- **The errors for the KERNAL's routines need no field in `platform.json`:** the library declares them at their addresses, which are in this board's ROM. So `function` in `rules.forbid` still goes.
+- **`magicdesk`'s limit of 1 MB is in doubt.** Reason: VICE's manual gives the C64's type as 32 to 128 KB. Cartridges 2 tests it first.
+- **`magicdesk` with the KERNAL off starts from Navy Seals' way:** both interrupt vectors lead to one handler with two entries, so that interrupts go on while a bank is read. Reason: raster effects and music then continue. To settle before Cartridges 2 is coded.
+- **The copy at startup** (the entry before this one) is borne out: six of the standard games leave a full copy of themselves under the ROM, and at least 41 of the 65 images keep the KERNAL on with a handler at `$0314`, which `set_kernal_irq` and `set_kernal_irq_fast` give today.
