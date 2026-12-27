@@ -81,7 +81,7 @@ data COLORS: [u8; 8] = [c64.RED, c64.ORANGE, c64.YELLOW, c64.GREEN, c64.CYAN, c6
 data HEIGHT: [u8; 64] = [64 - (i - 32) * (i - 32) / 16 for i in 0..64]
 
 const SKY_LINE = 40                     // above the text area's first line
-const GROUND_LINE = 200
+const GROUND_LINE = 212                 // below the balls, whose last line is 211, and not a line where the VIC-II reads text
 
 // How far each ball is along its path: an initial value, which the startup code copies from ROM.
 var steps: [u8; 8] = [0, 8, 16, 24, 32, 40, 48, 56]
@@ -91,13 +91,15 @@ var frames: u8
 
 data irq_vector: u16 @ $FFFE = addr(split)
 
-// The raster interrupt, on two lines in turn.
+// The raster interrupt, on two lines in turn. The sky's color changes in the upper border, where it does not show. The ground's
+// has to change between two lines: written at once, it would show from the middle of the line.
 interrupt fn split() {
     c64.vic.irq_status = 1
     if c64.vic.raster < GROUND_LINE {
         c64.vic.background = c64.BLUE
         c64.vic.raster = GROUND_LINE
     } else {
+        for _ in 0..5 using X { }       // 26 cycles, to the end of the line: the ground starts on the next one
         c64.vic.background = c64.BROWN
         c64.vic.raster = SKY_LINE
         frames += 1
