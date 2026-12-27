@@ -4,8 +4,27 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **`ultimax`: a C64 cartridge without the KERNAL** (roadmap; decisions 2026-12-27).
-- **Branch:** `ultimax`, from `main` at `e72f95d6`. In progress.
+- **Milestone:** **`ultimax`: a C64 cartridge without the KERNAL** (roadmap; decisions 2026-12-27, "Question 267 ..." and "The `ultimax` board's open points"; spec 11 and 12.2).
+- **Branch:** `ultimax`, from `main` at `e72f95d6`. Every item is done. **Ready for `/review`.**
+- **Done, the two small items first:**
+  1. **`addr()` of a variable at a fixed address is a known number** (`CodeGen.AddressBytes`). What is read or written there (`VariableAt`) keeps the variable's name. Galaxy Stars is 6 bytes smaller on the C64, the Atari and the Apple II (on the NES the image keeps its size); no other example or benchmark moved.
+  2. **Galaxy Stars' known result on the Apple II** changed, and only by the timing: with the three removed `lda #` put back as `asm { lda #0 }` (the same bytes and cycles), the game gives the old result exactly.
+  3. **`scroll` declares its screens,** `screen_a` and `screen_b`. A program that scrolls is the same `.prg`, byte for byte (1,668 bytes in the test). The default screens on a `standard` cartridge are E1013.
+- **Done, the board:**
+  1. **`platforms/c64/platform.json`,** the board `ultimax`, and `ultimax_startup.grousy`: the VIC-II, the CIAs, the SID and the CPU port; the screen `$20`, light blue on blue; the character set at `$3000` of the VIC-II's memory, which is `$F000`; interrupts off. Then `build.setup`. The writer `crt` takes the settings `exrom` and `game`, and writes a packet for each 8 KB.
+  2. **RAM in two pieces: tested first, on `main`'s compiler.** `variables` and `ram` worked together at 8 and 16 KB, but for one case: at 16 KB, with all of `$0800-$0FFF` taken by the build's map, the error said that no RAM was left. `MemoryLayout.UseImageOf` makes both pieces again now. So `variables` keeps its form.
+  3. **`zeropage` in a board** replaces the platform's (E1025 beyond `$FF`). A variable that the compiler puts at `$A0` is not volatile: its code is that of one elsewhere.
+  4. **`c64` declares the CPU's vectors** (`cpu_irq_vector`, `cpu_nmi_vector`, private). The 37 example and game builds compared with `main`'s that do not use item 1 are the same, byte for byte.
+  5. **E1013** is at the program's own function when a library's variable is meant, with the way there: "'c64.cpu_irq_vector' at $FFFE-$FFFF is in the cartridge's ROM ($E000-$FFFF), which a program cannot change, and 'main' uses it (main -> sprites.start -> c64.set_irq). Write data irq_vector: u16 @ $FFFE = addr(irq), ...".
+  6. **E1024,** a call of a routine at an address in the cartridge's ROM, such as the KERNAL's, with the way to it. Importing `io` is E0893, in the program's own modules only, since `c64` imports it.
+  7. **`grousy run`:** no stand-in for a KERNAL routine where the cartridge's ROM is, and `--irq` reaches the handler that `data` at `$FFFE` names.
+  8. **The example** `examples/c64/ultimax.grousy`: its character set and sprites stay in ROM, and one raster handler serves two lines.
+  9. **The skill:** `c64.md` (section 3), `packages.md`, `codes.md`, `SKILL.md`, and `vice.md` in the emulators' skill.
+- **Tests first, seen failing:** `AddressOfFixedTests`, all 13 (`lda #two.lo` in place of `lda #$00`, two of them on a type error of the test's own). The three new `ScrollTests`: no `scroll.screen_a`, and no error for the default screens on a cartridge or for a `.prg` that reaches `$8000`. `UltimaxTests` was written with the board; its first run found that `E1024` took any `data` in the ROM for the routine's own code, and that a routine the program declares itself was named as its own caller.
+- **In VICE** (`ValidationTests.Cartridges`, `GROUSY_REAL`): the example, at 8 and 16 KB, against `expected/ultimax-vice.png`; and `scroll.top()` with `sprites.raster()` in the program's own handler, 12 sprites over a scrolling map, at 8 and 16 KB, with no pixel different from the same program as a `.prg`.
+- **Test runs:** 14,766 compiler tests and 51 CPU tests passed, 26 skipped, in Debug and in Release. `GROUSY_TARGET` set to `atari`, `nes` and `apple2`, without the c64 trait, the validation, skill and optimizer time tests: 13,684 passed each. No benchmark moved. `GROUSY_REAL`: every C64 check of `Cartridges`, and Galaxy Stars on all four machines, passed; one of them after a repeat, since VICE crashed at its start (Known limitations). The published, trimmed compiler was built by hand and writes the same 16 KB `.crt`. Not run: `GROUSY_PUBLISHED`'s own test, `GROUSY_COMPARE`, the `GROUSY_REAL` checks of the other programs.
+- **Next step:** `/review ultimax`, then `/merge`. Then the spec session: question 268, the guide's part for this board (chapter 6, and the fields `zeropage` and `ram` in chapter 15), and Cartridges 2's open points.
+- **Open problems:** none. Question 268 does not block.
 
 ## Library numbers
 
@@ -70,8 +89,9 @@ Cycles including `jsr` and `rts`, best and worst over the test values (`FloatTes
 
 ## Known limitations and technical debt
 
-- **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's. With smashy smashy on the Apple II and Galaxy Stars on the NES in two parts each, too, it takes 61 s where the nine parts took 86 (`joystick-random-at`). In Cartridges 1, with smashy smashy on the NES in two as well, 60 s. In nine parts at once it takes about 60 s (Game fixes 1): `OperandMatrix`, `DecimalMode`, `ByteTermSum`, `MovedBits`, `KnownAgain`, `ConstFnTests` and `NesMmc1` together, the rest without validation, Galaxy Stars on the NES, its other machines, smashy smashy on the Apple II, on the NES in two, the other validation tests, and the CPU tests.
+- **Running the suite faster:** `dotnet build`, then parts of it at the same time with `dotnet test --no-build --filter ... -- xUnit.MaxParallelThreads=<n>` (at most 32 threads in all). xUnit runs one class's tests one after another, so split `ValidationTests+SmashyNes` by test name, and give the other `ValidationTests` classes more than one part (as one part they took 128 s, the longest). `SkillTests` and `OptimizerTimeTests` run alone, after the others. Check that the parts' totals add up to the suite's. With smashy smashy on the Apple II and Galaxy Stars on the NES in two parts each, too, it takes 61 s where the nine parts took 86 (`joystick-random-at`). In Cartridges 1, with smashy smashy on the NES in two as well, 60 s. In `ultimax`, with it in three, smashy smashy on the Apple II in three (`Keys`, `Play`, the rest) and at most 28 threads, 62 s. In nine parts at once it takes about 60 s (Game fixes 1): `OperandMatrix`, `DecimalMode`, `ByteTermSum`, `MovedBits`, `KnownAgain`, `ConstFnTests` and `NesMmc1` together, the rest without validation, Galaxy Stars on the NES, its other machines, smashy smashy on the Apple II, on the NES in two, the other validation tests, and the CPU tests.
 - `grousy run` on a C64 cartridge models neither `$01` nor the RAM under the ROM: with the KERNAL off the CPU still reads the ROM. That is the same as the copy, unless the program writes to `$8000-$BFFF`.
+- VICE crashes at its start now and then (exit codes -1073740940 and -1073741819), also on a plain `.prg`, sometimes three times in a row, which fails a `GROUSY_REAL` check with "VICE wrote no screenshot". A repeat passes.
 - Cartridges, not checked on a real machine's emulator: a key pressed on a C64 cartridge, RESET on the Atari (Cartridges 2 has a check), the real Atari OS ROMs (none is registered here).
 - `ValidationTests.Cartridges.The_ataris_cartridge_example_shows_its_text_in_altirra` on the NTSC 800XL fails now and then by a few pixels (41 seen), on an image that is the same byte for byte as before (seen in the Cartridges 1 follow-up). It compares which pixels are black. Probably the bricks' glow is at its darkest in the shot, and NTSC's colours then make some of their edges black. A repeat passes.
 - **The suite builds in Debug,** so code inside the arguments of a `[Conditional("DEBUG")]` check (`CodeGen.Checks.cs`) runs there and not in the released compiler: Game fixes 1 had a `LoadIndex` in one, which every test passed and which left out an `ldx` in a Release build. After a change to the code generator, run the suite with `-c Release` too (about 50 s in parts), or compare the listings of a Release build.
@@ -175,11 +195,16 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 
 ## Questions for the spec session
 
-**Question 267 (not blocking): what the Cartridges 1 follow-up found,** for spec 12.2 and the guide:
-- (a) The copy is always 16 KB, also for an 8 KB image: 22 bytes and 262,720 cycles (0.27 seconds) at every size, where 12.2 has 28 bytes and 0.13 seconds for each 8 KB. A `build` name for the size would save half the time for 8 KB images.
-- (b) The VIC-II shows graphics from the copy in VIC bank 2, but for `$9000-$9FFF`. So `data` at an address in `$8000-$BFFF` can be a screen, a sprite or a character set, with no other RAM; 12.2 says that graphics must be placed in RAM.
-- (c) A store to `$8000-$BFFF` changes the copy, which the program runs from with the KERNAL off. `scroll`'s default screens (`$8000`, `$8400`) do that with no error. The skill says so; should 12.2 and the guide?
-- (d) 12.2 says that a program over 16 KB is an error that suggests `magicdesk` (and `atarimax`). The message names the package's boards with banks, so it does once they exist; until then it says only "Make the program smaller". A program that fits but for one piece, between fixed data, is E1023 (review `cartridges-1-copy`, suggestion 1).
+**Question 268 (not blocking): what `ultimax` was built with, beyond the settled points,** for spec 12.2 and the guide. Each is cheap to change:
+- (a) **Memory that is not there.** With the board in, the C64 has nothing at `$1000-$7FFF` and `$A000-$CFFF`. `data` there is E1018, since it is outside the RAM for variables. A variable placed there with `@` builds and is lost, as is a store through a pointer, and `grousy run` shows neither. The compiler could reject such a variable, but it needs to know which memory there is, which no field says: `variables` and `ram` leave out the screen at `$0400`. The skill says it.
+- (b) **`data` on the screen** (`@ $0400`) needs a `reserved` range in the build's map, by the same rule (E1018).
+- (c) **What the startup file leaves:** `vic.memory` at `$1C`, the screen at `$0400` and the character set at `$F000`; the screen filled with `$20`, light blue on blue; interrupts off, and no CIA timer running. It clears only the variables, not all of RAM, so a `noinit` variable is kept over a reset, as on `standard`.
+- (d) **E1013 at the program's function,** with the way to the library's variable, on every board. Its fix for a vector names the `data` line.
+- (e) **E1024,** the call of a routine whose address is in the cartridge's ROM. It holds for `standard` too: a routine of BASIC's (`$A000-$BFFF`) under a 16 KB image. It leaves alone a routine in `data` that the program places there (a music player). A `jsr` to a bare number in assembly is not checked.
+- (f) **`rules.forbid`'s `import`** counts in the program's own modules only, not in the library's.
+- (g) **The vectors' names in `c64`** are private: the program has no use for them, and `c64.irq_vector` is `$0314`.
+
+Question 267 was settled on 2026-12-27 (decisions.md): (a), (b) and (d) as built; (c), `scroll`'s declared screens, is built in this milestone. It is removed here.
 
 Question 266 was settled on 2026-12-27 (decisions.md): (a) and (b) changed, built in the Cartridges 1 follow-up; (c) to (g) as built. It is removed here.
 
