@@ -129,21 +129,6 @@ Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultim
 
 Done when: an example uses each when it is there and runs without it, `reu` in VICE, and both on the developer's C64 Ultimate (the developer's check, since no emulator we use is known to have the turbo registers).
 
-### Cartridges 1 follow-up (next)
-
-Decision 2026-12-27, "The C64's `standard` cartridge copies itself to RAM". Spec 12.2. Small: one coding session.
-
-- **The copy:** the startup code of the C64's `standard` board copies the ROM to the RAM under it, before `build.setup`. Copy only the 8 KB of an 8 KB image if the startup file can know the size simply; otherwise always 16 KB (BASIC's ROM is then copied too, which does no harm), and say so in `docs/status.md`.
-- **`c64.kernal_off()` is allowed there:** E1019 and `function` in `rules.forbid` go, from the schema too.
-- **`rules.full` goes:** the compiler says what a board holds from its ROM areas, for every board, the NES's included; it names the package's boards with banks when there are any.
-- **`run.startupCallsRom` goes,** the board's and the platform's: the test suite decides when a run keeps the stand-ins (for example, for any build with a startup file).
-- **The skill:** `c64.md`'s cartridge section, whose advice on the KERNAL no longer holds; `packages.md` without the three fields.
-- **Check:** whether the VIC-II shows graphics from the copy, in VIC bank 2 (`$8000-$BFFF`, but for `$9000-$9FFF`, where it sees the character ROM). If it does, the spec session says so in 12.2 and the guide.
-
-Tests: the RAM under the ROM equals the ROM when `main` starts, at 8 and 16 KB; the message for a program that is too large, on each board. In VICE (`GROUSY_REAL`), at 8 and 16 KB: `kernal_off` with `set_irq`, `scroll.start()` with screens outside the ROM, `sprites.start()`, and `c64.stable()`.
-
-Done when: the tests pass, and the four run in VICE as they do from a `.prg`. After the merge the spec session writes the cartridge sections of guide chapters 6 and 7 and the fields in chapter 15. The guide also says that a build's own startup file without the cartridge's header (`CBM80`, the Atari's at `$BFFA`) builds and does not start.
-
 ### `ultimax`: a C64 cartridge without the KERNAL (after the Cartridges 1 follow-up)
 
 Decisions 2026-12-27. Spec 12.2 (C64, "Cartridges"). A board for `.crt` type 0 with EXROM 1 and GAME 0, designed from Commodore's seven Ultimax games. Before Cartridges 2.
