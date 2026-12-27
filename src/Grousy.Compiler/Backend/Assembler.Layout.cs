@@ -149,13 +149,17 @@ internal static partial class Assembler
         private void LayInAreas(List<AddressRange> free, int[] used, List<string>[] names)
         {
             int cur = 0, pc = free[0].First;
-            foreach (var section in sections.Where(s => s.Info.FixedAddress is null && s.Info.Overlay is null))
+            var placed = sections.Where(s => s.Info.FixedAddress is null && s.Info.Overlay is null).ToList();
+            foreach (var section in placed)
             {
                 int end = Lay(section, pc);
                 while (end > free[cur].Last + 1)
                 {
                     if (++cur >= free.Count)
-                        throw NoRoom(section.Info.Name, end - slots[section.Start].Address, free, used, names);
+                    {
+                        int size = end - pc, rest = placed.SkipWhile(s => s != section).Sum(s => Lay(s, pc) - pc);
+                        throw NoRoom(section.Info.Name, size, free, used, names, rest <= free.Select((a, i) => a.Last + 1 - used[i]).Sum() ? size : null);
+                    }
                     pc = free[cur].First;
                     end = Lay(section, pc);
                 }

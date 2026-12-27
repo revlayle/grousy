@@ -129,14 +129,29 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
                     $"Move it to RAM, {Board.ForSize(Board.Variables, Areas(code))}", "E1013");
     }
 
-    /// <summary>What the board holds, from its ROM areas; the fix names banks: the board's, or the package's boards that have them.</summary>
+    /// <summary>
+    /// What the board holds, from its ROM areas; the fix names banks: the board's, or the package's boards that have them. When the
+    /// board would hold the program, and only fixed data that divides the ROM leaves no room for one piece of it, the error says that.
+    /// </summary>
     public override CompileError? Full(CompileError noRoom)
     {
+        if (noRoom.Reason is AreasFull { DividedPiece: { } piece })
+            return new CompileError(noRoom.Pos,
+                $"{noRoom.Parts.Problem} The free ROM of the board '{Board.Name}' would hold the rest of the program, but not in one piece.",
+                "Make this piece smaller (split a table or a function in two)" + (MovingDataHelps(piece) ? ", or move the data placed with '@' that divides the ROM" : ""), "E1023");
         var banked = Platform.Boards.Where(b => b.BankWindows.Count > 0).Select(b => b.Name).ToList();
         bool banks = Board.BankWindows.Count > 0;
         return new CompileError(noRoom.Pos,
             $"{noRoom.Parts.Problem} The board '{Board.Name}' holds at most {Size(Board.FixedSize)} of the program{(banks ? " outside its banks" : "")} ({MemoryLayout.List(Joined(areas))}).",
             "Make the program smaller" + (banks ? ", or put modules in banks with 'import m @ area[n]'" : banked.Count > 0 ? $", or use a board with banks: {string.Join(", ", banked)}" : ""), "E1012");
+    }
+
+    /// <summary>The program's own data divides the ROM, and without it the ROM has a part of <paramref name="size"/> bytes: the startup file's data stays.</summary>
+    private bool MovingDataHelps(int size)
+    {
+        var data = Program.Globals.Where(g => g.IsData && (g.FixedAddress is not null || g.Region is not null) && g.Address < NmiVector && RomOffset(g.Address) is not null)
+            .ToLookup(g => g.Module?.Role is ModuleRole.Startup or ModuleRole.EachBank, g => new AddressRange(g.Address, g.Address + g.Type.Size - 1));
+        return data[false].Any() && MemoryLayout.Subtract(Joined(areas), data[true]).Any(a => a.Size >= size);
     }
 
     public override IReadOnlyList<(int Address, byte[] Bytes)> Rom => rom;

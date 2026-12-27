@@ -127,7 +127,9 @@ public class CartridgeTests : TempFolderTest
         string Two(int n) => Source(full).Replace("fn main", $"data more: [u8; {n}] = repeat(7, {n})\nfn main");
         int room = target == "c64" ? 0x2000 : 0xBFFA - 0x9FFD;
         Assert.Contains("16 KB of ROM", Compile(Two(room), platform).Report);
-        var e = Error(Two(room + 1), platform);
+        // The Atari's $8000-$9FFB then has two bytes left, so one or two bytes more would still fit if the table were split.
+        if (target == "atari") Assert.Equal("E1023", Error(Two(room + 2), platform).Parts.Code);
+        var e = Error(Two(room + (target == "atari" ? 3 : 1)), platform);
         Assert.Equal("E1012", e.Parts.Code);
         Assert.EndsWith(" The board 'standard' holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller", e.Description);
     }
@@ -394,6 +396,35 @@ public class CartridgeTests : TempFolderTest
         Assert.Equal("E1012", e.Parts.Code);
         Assert.Matches("^'t[0-4]' needs 7000 bytes, and no program area has room", e.Description);
         Assert.EndsWith($" The board '{board}' {text}", e.Description);
+    }
+
+    /// <summary>
+    /// The board would hold the program, but fixed data divides the ROM, and one table fits in no part of it (review cartridges-1-copy,
+    /// suggestion 1): to make the program smaller, or to use a board with banks, is the wrong fix. The Atari's ROM is divided by the startup
+    /// file's byte at $9FFC, which a program cannot move, so moving data is a fix only for a table that would then fit.
+    /// </summary>
+    [Theory]
+    [InlineData("nes", "nrom", "$C100", 17000, true)]
+    [InlineData("nes", "uxrom", "$E000", 9000, true)]
+    [InlineData("nes", "mmc1", "$E000", 9000, true)]
+    [InlineData("c64", "standard", "$A000", 9000, true)]
+    [InlineData("atari", "standard", null, 9000, false)]
+    [InlineData("atari", "standard", "$B000", 9000, false)]
+    [InlineData("atari", "standard", "$B000", 8189, true)]
+    public void A_table_too_large_for_the_parts_of_a_divided_rom_is_told_so(string target, string board, string? divider, int size, bool move)
+    {
+        var platform = Targets.ByName(target)!;
+        string build = TestTarget.Cartridge(platform, platform.Boards.Single(b => b.Name == board));
+        string Source(int tables) => (divider is null ? "" : $"data h: [u8; 1] @ {divider} = [1]\n") +
+            string.Concat(Enumerable.Range(0, tables).Select(i => $"data t{i}: [u8; {size}] = repeat({i}, {size})\n")) +
+            "fn main() {\n    asm {\n" + string.Concat(Enumerable.Range(0, tables).Select(i => $"        lda t{i}\n")) + "    }\n}";
+        var e = Error(Source(1), platform, build: build);
+        Assert.Equal("E1023", e.Parts.Code);
+        Assert.StartsWith($"'t0' needs {size} bytes, and no program area has room", e.Description);
+        Assert.EndsWith($" The free ROM of the board '{board}' would hold the rest of the program, but not in one piece. Make this piece smaller (split a table or a function in two)" +
+            (move ? ", or move the data placed with '@' that divides the ROM" : ""), e.Description);
+        // More than the board holds, divided or not.
+        Assert.Equal("E1012", Error(Source(4), platform, build: build).Parts.Code);
     }
 
     [Theory]

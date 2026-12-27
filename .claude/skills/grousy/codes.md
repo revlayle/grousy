@@ -1013,6 +1013,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1020 | layout | {} ({}) overlaps {}, where the startup file places '{}'. Move the range, or make it smaller |
 | E1021 | layout | '{}' at {} is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move it wholly to RAM or wholly to ROM |
 | E1022 | layout | '{}' is in the region '{}' ({}), which is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move the region wholly to RAM or wholly to ROM |
+| E1023 | platform | {} The free ROM of the board '{}' would hold the rest of the program, but not in one piece. Make this piece smaller (split a table or a function in two), or move the data placed with '@' that divides the ROM |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
