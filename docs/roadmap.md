@@ -147,14 +147,18 @@ First, two small items that do not wait for the open points below (decision 2026
 
 Tests: `addr()` of a fixed variable, a field and an offset, by value and in the listing, with two addresses that share a low byte; `scroll` with its default screens on a `standard` cartridge is E1013, and with others in RAM it builds; a program that scrolls is no larger as a `.prg` than before; a `.prg` that reaches `scroll`'s screens is an error.
 
-To settle with the spec session before coding the board:
+Then the board. Its open points are settled for now (decision 2026-12-27, "The `ultimax` board's open points"; spec 12.2). The developer expects that they may change while the boards are built: a coding session that finds a reason to change one writes it as a question.
 
-- How the program gets the address that the VIC-II uses for `data` in ROM.
-- Whether a board needs a `zeropage` of its own (the C64's is the platform's, with the KERNAL's part left out).
-- The library: `set_irq` and `stable()` write `$FFFE`, which is ROM here; what `scroll` and `sprites` need; `set_kernal_irq` writes `$0314`, which nothing reads.
-- 4 KB images, which VICE's manual names (`C:\Vice\doc\vice.pdf`, 17.14.3.1); none was in the developer's collection.
+- **The VIC-II's address for `data` in ROM:** nothing in the library. The example computes it with constants (`(SHIP & $3FFF) / 64`, `(CHARS & $3800) >> 10`).
+- **`zeropage` in a board:** a new optional field that replaces the platform's; `$02-$FF` here. Check that a variable which the compiler places in the platform's volatile areas (`$A0`, `$C5`) is not treated as volatile for it.
+- **RAM for variables in two pieces,** `$0800-$0FFF` and `$0200-$03FF`: `variables` for the first and the existing `ram` for the second, whose description in the schema becomes wider than RAM on the board. Not tried: **test first** that the two work together on a machine that also runs program files. If they do not, `variables` has to take more than one range for a size: ask before changing its form.
+- **Vectors:** `"vectors"` as on the NES, reset from the startup file and `ignore` for one that the program does not set.
+- **`c64` declares the vectors at `$FFFA` and `$FFFE` as volatile variables,** and `kernal_off`, `set_irq`, `set_nmi` and `stable()` use them, with the same bytes and cycles as before (`irq_vector` is already the name of `$0314`). They are then E1013 on this board. E1013's fix for a CPU vector is to write it as `data`, not to move it to RAM.
+- **`sprites.start()` and `scroll.start()`** are that error too, through `kernal_off`. Their comments say to install the raster code from the program's own handler, and what VIC-II registers to set. `scroll`'s screens fit at `$0400` and `$0800`.
+- **`set_kernal_irq`** has no error; its comment says that it needs the KERNAL.
+- **No `stable()`** on this board, and no 4 KB images.
 
-Done when: an example with a character set and sprites left in ROM, and a raster interrupt, runs in VICE at 8 and 16 KB; each error has a test.
+Done when: an example with a character set and sprites left in ROM, and a raster interrupt, runs in VICE at 8 and 16 KB; `sprites.raster()` and `scroll.top()` run there from the program's own handler; each error has a test. After the merge the spec session writes the guide's part (chapter 6, and the fields in chapter 15).
 
 ### Cartridges 2: banked cartridges, `magicdesk` and `atarimax` (after `ultimax`)
 

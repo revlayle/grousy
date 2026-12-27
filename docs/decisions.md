@@ -2549,3 +2549,16 @@ Spec 11 and 12.2; roadmap "`ultimax`" (its first items). The developer agreed.
 - **`addr()` of a variable at a fixed address compiles as the number it is.** Reason: the change to `scroll` cost 4 bytes, since the optimizer did not know the two low bytes were both 0. The clear way to write something should not cost more than the bare number. Tried in a scratch copy, one line in `CodeGen.AddressBytes`: the `.prg` of a program that scrolls is the same, byte for byte, as with the numbers, and Galaxy Stars on the Apple II is 6 bytes smaller.
 - **Not chosen:** checking fixed variables that the program never uses (a library's unused ones could stop a build), and new syntax to reserve memory in a module (`var ... @` says it already).
 - **267 (d): the messages for a program that is too large,** as built, E1023 included.
+
+## 2026-12-27: The `ultimax` board's open points
+
+Spec 12.2; roadmap "`ultimax`". The developer agreed to all five for now, and expects that they may change while the boards are built.
+
+- **The VIC-II's address for `data` in ROM: no new function or syntax.** Reason: it is the CPU's address `& $3FFF`, a constant expression that costs nothing, as `scroll` computes its screens. The guide and the example show it.
+- **A board may have a `zeropage` of its own, which replaces the platform's.** Reason: with no KERNAL the program has `$02-$FF`, 254 bytes in place of 146, on a machine with 4 KB of RAM.
+- **The program sets the CPU's vectors as `data`, as on the NES; installing a handler at run time is an error.** Reason: they are in ROM, and VICE's manual (17.14.3.1) says that the RAM under it does not take writes in this mode, so `set_irq` would do nothing, with no message. `c64` declares the two vectors as variables, so the existing E1013 finds every use, with no new field: the way chosen for `scroll` (question 267). Its fix for a vector is the `data` line.
+- **`sprites` and `scroll` run from the program's own handler,** which both already allow; their `start()` is the error above.
+- **No `stable()` on this board at first.** It changes `$FFFE` as it runs. A handler that jumps through RAM could give it later.
+- **`set_kernal_irq` is only documented.** Reason: an error would need the `function` rule that was just removed, and the name says that it needs the KERNAL.
+- **No 4 KB images.** VICE's manual shows one (Music Machine), but an 8 KB image holds the same program, so only the file would be smaller.
+- **RAM for variables is in two pieces** (new): `$0800-$0FFF` in `variables` and `$0200-$03FF` in the board's `ram`. Reason: `variables` takes one range for each size, and `ram` already holds a second one. Not tried on a machine that also runs program files; the coding session tests it first.
