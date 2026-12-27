@@ -121,7 +121,7 @@ internal sealed partial class CodeGen
 
     /// <summary>The variable whose memory <c>addr(x)</c>, plus or minus constants, points to, and the offset in it; null for anything else.</summary>
     private (VariableSymbol Variable, int Offset)? VariableAt(Expr address) =>
-        AddressBytes(address, 0) is (ImmVarByte { Variable: var v, Offset: var offset }, _) && !v.InChr ? (v, offset) : null;
+        NamedAddress(address, 0) is (ImmVarByte { Variable: var v, Offset: var offset }, _) && !v.InChr ? (v, offset) : null;
 
     /// <summary>The views that stand for the memory at a known pointer, so that the same place is the same symbol.</summary>
     private readonly Dictionary<(VariableSymbol Variable, int Offset, GrousyType Type, int SecondByte), VariableSymbol> _pointedAt = [];
