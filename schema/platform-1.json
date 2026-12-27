@@ -346,7 +346,7 @@
             },
             "forbid": {
               "type": "array",
-              "description": "Map kinds and library modules a build for the board may not use. The message is \"The board 'name' \" and the reason.",
+              "description": "Map kinds, library modules and library functions a build for the board may not use. The message is \"The board 'name' \" and the reason.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -354,6 +354,7 @@
                 "properties": {
                   "kind": { "type": "string", "description": "A field of a build's map.", "examples": ["chr", "overlays"] },
                   "import": { "type": "string", "description": "A library module's name." },
+                  "function": { "type": "string", "description": "A library function that the program may not reach, with its module: \"c64.kernal_off\"." },
                   "reason": { "type": "string", "description": "What the board is or lacks, after \"The board 'name' \"." },
                   "fix": { "type": "string", "description": "A sentence that starts with a verb: Remove, Use, Write, ..." }
                 }

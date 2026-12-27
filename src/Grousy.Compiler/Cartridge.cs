@@ -113,7 +113,7 @@ public sealed record BoardOption(string Name, string Group, IReadOnlyDictionary<
 
 /// <summary>
 /// A board's rules (decision 2026-12-15): data with the reason the message gives. <see cref="Forbid"/> lists map kinds
-/// (<c>chr</c>) and library modules a build for the board may not use.
+/// (<c>chr</c>), library modules and library functions a build for the board may not use.
 /// </summary>
 public sealed record BoardRules
 {
@@ -135,8 +135,14 @@ public sealed record BoardRules
     public BoardForbid? ForbiddenKind(string kind) => Forbid.FirstOrDefault(f => f.Kind == kind);
 }
 
-/// <summary>A map kind (<see cref="Kind"/>) or an import (<see cref="Import"/>) the board forbids, why, and how to fix it.</summary>
-public sealed record BoardForbid(string? Kind, string? Import, string Reason, string Fix);
+/// <summary>
+/// A map kind (<see cref="Kind"/>), an import (<see cref="Import"/>) or a library function (<see cref="Function"/>, <c>module.name</c>) the
+/// board forbids, why, and how to fix it.
+/// </summary>
+public sealed record BoardForbid(string? Kind, string? Import, string Reason, string Fix)
+{
+    public string? Function { get; init; }
+}
 
 /// <summary>The board a build is for and the options it names, from its <c>cartridge</c>.</summary>
 internal sealed record Cartridge(Board Board, IReadOnlyList<BoardOption> Options)

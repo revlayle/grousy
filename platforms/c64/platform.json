@@ -55,6 +55,9 @@
         "needsMain": true,
         "full": { "reason": "holds at most 16 KB, and the banked board, 'magicdesk', is not supported yet", "fix": "Make the program smaller" },
         "forbid": [
+          // The CPU sees the ROM at $8000 only while bits 0 and 1 of $01 are set, and kernal_off clears bit 1.
+          { "function": "c64.kernal_off", "reason": "needs the KERNAL switched on: without it the CPU does not see the cartridge's ROM",
+            "fix": "Install your own handler with c64.set_kernal_irq, after c64.cia_irqs_off, and call scroll.top or sprites.raster from it" },
           { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and import the modules without '@'" },
           { "kind": "banks", "reason": "has no banks", "fix": "Remove the range" },
           { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }

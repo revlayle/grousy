@@ -134,11 +134,17 @@ cycles $0000 u8 = 65 ($41)
 - **Boards** (`"boards"`) are cartridges. `banks` is one window or a list; bank n of a window is at n times
   the window's size in the ROM, so two modules in different windows cannot use the same part of it.
   `"vectors": { "default": "ignore", "required": [ "reset" ] }` names the function an unset vector points
-  to, and the vectors that some `data` must set.
+  to, and the vectors that some `data` must set. On a platform with a `program` area, a board gives `"variables"`, the
+  machine's RAM that is free with the cartridge in (a range, or a list with one for each size of the image); `data` placed outside
+  the ROM is then copied to RAM. The `header` is not in a cartridge: write the cartridge's own as `data` in the startup
+  file (`platforms/c64/standard_startup.grousy`). `"rules"` may give `"full"`, what a program that is too large is told, and the board's
+  `"run"` may give `"start"`, memory as the machine starts with it.
 - **A plug-in is the last step**: a DLL named in `"plugin"`, for a file format, a ROM routine with state, or
   chips. It references only `Grousy.Plugins`, every name it gives starts with its own (`vic20.rdtim`), and it
   can use few parts of .NET (no files, no spans). `grousy platform install` checks that; still run it with
   the released compiler, which lacks members a build from source has.
+
+- **The writers for `"file"`:** `prg`, `crt` (C64), `xex`, `car` (Atari), `prodos`, `ines` and `raw`.
 
 ## Checking a package
 

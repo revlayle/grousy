@@ -2,7 +2,7 @@
 // their loading in bank 0 (art.grousy), the sprites' motion in bank 1 (motion.grousy). The main loop,
 // the NMI handler and the library are in the fixed bank.
 //
-// grousy --target nes scroll.grousy writes scroll.nes; Mesen runs it.
+// grousy --target nes scroll.grousy writes build/scroll/scroll.nes; Mesen runs it.
 
 import nes
 import uxrom

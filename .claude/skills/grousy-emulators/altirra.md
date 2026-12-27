@@ -16,6 +16,9 @@ name and the extension `.lbl`; `.loadsym build/game/game.lbl` in the debugger lo
 `/skipsetup` skips the first-run questions. Run it from PowerShell or `cmd`: Git Bash rewrites the
 switches (Pitfalls, below).
 
+**A cartridge** (`.car`, a build with the board `standard`) goes in with `/cart build/game/game.car` in place of `/run ...`: `/run` does
+not start one. `altirra-shot.ps1` does this for a `.car` by itself.
+
 **Machine models.** Check on both:
 
 | Machine | Switches |

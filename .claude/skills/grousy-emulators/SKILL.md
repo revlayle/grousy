@@ -17,8 +17,8 @@ emulator with them, as below.
 
 | Machine | Emulator | Page | The build writes |
 |---|---|---|---|
-| Commodore 64 (`--target c64`) | VICE (`x64sc`) | `vice.md` | `game.prg`, labels `game.vs` |
-| Atari 8-bit (`--target atari`) | Altirra | `altirra.md` | `game.xex`, labels `game.lbl` |
+| Commodore 64 (`--target c64`) | VICE (`x64sc`) | `vice.md` | `game.prg`, or `game.crt` for a cartridge; labels `game.vs` |
+| Atari 8-bit (`--target atari`) | Altirra | `altirra.md` | `game.xex`, or `game.car` for a cartridge; labels `game.lbl` |
 | Apple II (`--target apple2`) | AppleWin | `applewin.md` | `game.system` (a ProDOS system file, not a disk), labels `game.sym` |
 | NES (`--target nes`) | Mesen 2 | `mesen.md` | `game.nes` (iNES), labels `game.mlb` |
 
@@ -53,7 +53,7 @@ that work. They need PowerShell 7 (`pwsh`, on Windows, macOS and Linux) and find
 
 | Script | What it does | Runs on |
 |---|---|---|
-| `scripts/altirra-shot.ps1` | runs a `.xex` in Altirra, saves the window's picture after some seconds, closes it | Windows |
+| `scripts/altirra-shot.ps1` | runs a `.xex` or a `.car` in Altirra, saves the window's picture after some seconds, closes it | Windows |
 | `scripts/apple2-disk.ps1` | puts a `.system` file (and overlays) on a ProDOS boot disk, with CiderPress II's `cp2` | where `cp2` runs |
 | `scripts/applewin-shot.ps1` | boots a disk in AppleWin, saves the window's picture after some seconds, closes it | Windows |
 | `scripts/mesen-shot.ps1` | runs a `.nes` in Mesen with no window, saves the screen after some frames | Windows, macOS, Linux |

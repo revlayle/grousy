@@ -14,18 +14,18 @@
 //   grousy bench --target c64 --decl "$D" --code 'tick = 1; _cycle_plain()' --fn _cycle_plain
 //   grousy bench --target c64 --decl "$D" --code 'tick = 1; cycle_unrolled()' --fn cycle_unrolled
 //
-//   _cycle_plain:    66 bytes, 29,537 cycles
+//   _cycle_plain:    62 bytes, 29,490 cycles
 //   cycle_unrolled: 422 bytes,  8,697 cycles
 // A PAL frame gives the CPU at most about 19,000 cycles, so the plain version
 // cannot move the colours every frame; the unrolled one takes under half a frame,
-// for 356 more bytes.
+// for 360 more bytes.
 //
 // The listing (speedcode.lst) shows each generated instruction under the emit
 // line it came from, with the line of the call.
 //
 // Check it in VICE:
 //   grousy examples/speedcode.grousy
-//   x64sc -autostart examples/c64/speedcode.prg
+//   x64sc -autostart examples/c64/build/speedcode/speedcode.prg
 import c64
 import text
 

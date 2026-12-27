@@ -4,8 +4,8 @@
 //
 // To try it in VICE (a disk image, so that drive 8 answers):
 //   dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/kernal_irq.grousy
-//   c1541 -format irq,01 d64 examples/c64/kernal_irq.d64 -write examples/c64/kernal_irq.prg kernal_irq
-//   x64sc -default -warp -autostart examples/c64/kernal_irq.d64
+//   c1541 -format irq,01 d64 examples/c64/build/kernal_irq/kernal_irq.d64 -write examples/c64/build/kernal_irq/kernal_irq.prg kernal_irq
+//   x64sc -default -warp -autostart examples/c64/build/kernal_irq/kernal_irq.d64
 //
 // Result: the border is blue at the top and red from line 150 down, and "00, OK,00,00" is printed.
 import c64

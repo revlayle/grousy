@@ -368,6 +368,22 @@ public class CartridgeTests : TempFolderTest
         Compile(Source, Targets.C64);
     }
 
+    /// <summary>With the KERNAL off ($01 = $35) the CPU sees RAM at $8000: the program would be gone. Seen in VICE.</summary>
+    [Fact]
+    public void Switching_the_kernal_off_on_a_c64_cartridge_is_an_error()
+    {
+        const string Fix = "Install your own handler with c64.set_kernal_irq, after c64.cia_irqs_off, and call scroll.top or sprites.raster from it";
+        var direct = Error("import c64\nfn main() { c64.kernal_off() }", Targets.C64);
+        Assert.Equal("E1019", direct.Parts.Code);
+        Assert.Equal($"'main' reaches 'c64.kernal_off' (main -> c64.kernal_off), and the board 'standard' needs the KERNAL switched on: without it the CPU does not see the cartridge's ROM. {Fix}", direct.Description);
+        var scroll = Error("import scroll(SCREEN_A = $2000, SCREEN_B = $2400)\nfn go() { scroll.start() }\nfn main() { go() }", Targets.C64, "\"reserved\": [ \"$2000..=$27FF\" ]");
+        Assert.Contains("'go' reaches 'c64.kernal_off' (go -> scroll.start -> c64.kernal_off)", scroll.Description);
+        Assert.Equal(2, scroll.Pos.Line);
+        // Imported and not called, or on a program file: no error.
+        Compile("import c64\nimport sprites\nfn main() { c64.vic.border = 1 }", Targets.C64);
+        GrousyCompiler.Compile("import c64\nfn main() { c64.kernal_off() }", new() { Platform = Targets.C64 });
+    }
+
     [Fact]
     public void Data_copied_to_ram_overlaps_nothing_and_is_read_only()
     {

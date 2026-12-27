@@ -24,7 +24,7 @@ internal sealed class MemoryLayout
     public List<AddressRange> Program { get; private init; } = [];
     /// <summary>
     /// Zero-page bytes the compiler may allocate (spec 8.2), in the order it fills them: the platform's
-    /// order (<see cref="Platform.ZeroPage"/>), or address order for a memory block's zeropage lines.
+    /// order (<see cref="Platform.ZeroPage"/>), or address order for the zeropage ranges of a build's map.
     /// </summary>
     public List<AddressRange> ZeroPage { get; private set; } = [];
     /// <summary>Memory the compiler places nothing in, except what the program puts there with <c>@</c>.</summary>
@@ -39,11 +39,11 @@ internal sealed class MemoryLayout
     /// <summary>The overlay or bank area named <paramref name="name"/>, or null.</summary>
     public AddressRange? PlacedArea(string name) =>
         Overlays.TryGetValue(name, out var o) ? o : Banks.TryGetValue(name, out var b) ? b : null;
-    /// <summary>Volatile ranges: the platform's (<see cref="Platform.VolatileAreas"/>), then those the memory block adds.</summary>
+    /// <summary>Volatile ranges: the platform's (<see cref="Platform.VolatileAreas"/>), then those the build's map adds.</summary>
     public List<AddressRange> Volatile { get; private init; } = [];
     /// <summary>
     /// The memories for the variables when code is in ROM, in the order they are filled: the platform's
-    /// (<see cref="Platform.VariableRam"/>), then the board's (<see cref="Board.WorkRam"/>), each less the memory block's other areas and left out if nothing
+    /// (<see cref="Platform.VariableRam"/>, or for a board of the C64 or the Atari <see cref="Board.Variables"/>), then the board's own (<see cref="Board.WorkRam"/>), each less the other areas of the build's map and left out if nothing
     /// remains of it. Each takes one block of variables. Empty when the variables follow the program in <see cref="Program"/>.
     /// </summary>
     public List<List<AddressRange>> VariableRam { get; private set; } = [];
@@ -98,7 +98,7 @@ internal sealed class MemoryLayout
     /// <summary>The block has <c>program</c> lines, which replace the platform's program areas.</summary>
     public bool ProgramReplaced { get; private init; }
 
-    /// <summary>Whether any of <paramref name="first"/>..=<paramref name="last"/> is volatile, in the platform's areas or the memory block's.</summary>
+    /// <summary>Whether any of <paramref name="first"/>..=<paramref name="last"/> is volatile, in the platform's areas or those of the build's map.</summary>
     public bool IsVolatile(int first, int last) => Volatile.Any(a => first <= a.Last && last >= a.First);
 
     /// <summary>Takes the memory that the program's routines write to out of what the compiler places variables in.</summary>
@@ -160,7 +160,7 @@ internal sealed class MemoryLayout
 
     private static List<AddressRange> PlatformVolatile(Platform platform) => platform.VolatileAreas.Select(v => new AddressRange(v.First, v.Last)).ToList();
 
-    /// <summary>Applies the lines of the main file's memory block to the platform's map (spec 8.4).</summary>
+    /// <summary>Applies the lines of the build's map to the platform's map (spec 8.4).</summary>
     /// <param name="block">The block's position, for an error about the block as a whole.</param>
     public static MemoryLayout Build(Platform platform, IReadOnlyList<(MemoryLine Line, long First, long Last)> lines, CartridgeLine? cartridgeLine, SourcePos block)
     {

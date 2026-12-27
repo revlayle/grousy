@@ -181,7 +181,7 @@ internal sealed class ProDosSystemBuild(OutputBuild.Inputs inputs) : OutputBuild
     /// starts the file at its first byte, then the others by address, with no gaps. Returns the copies
     /// the startup code makes, in an order where none overwrites the startup code that copies (the
     /// file's first <paramref name="copierSize"/> bytes) or bytes of the file not copied yet. Copies that
-    /// cannot be made are reported at <paramref name="layoutPos"/> (the memory block that placed the
+    /// cannot be made are reported at <paramref name="layoutPos"/> (the build's map that placed the
     /// areas), a file that is too large at <paramref name="pos"/>.
     /// </summary>
     private (byte[] File, List<AreaMove> Moves) SystemFile(IReadOnlyList<(int Address, byte[] Bytes)> segments,

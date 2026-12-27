@@ -2,7 +2,7 @@
 // 3,840 bytes (cavemap.grousy). The generator is in bank 0 (cavegen.grousy), and the graphics in bank 1
 // (cavedraw.grousy). Left and right scroll over the cave, and A makes a new one.
 //
-// grousy --target nes caves.grousy writes caves.nes; Mesen runs it.
+// grousy --target nes caves.grousy writes build/caves/caves.nes; Mesen runs it.
 
 import nes
 import mmc1

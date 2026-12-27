@@ -307,7 +307,7 @@ internal static partial class PlatformFile
 
         /// <summary>
         /// <c>rules</c>: <c>needsMain</c>; <c>selectOnlyInMain</c>, why an interrupt handler may not reach the board module's
-        /// <c>select</c>; and <c>forbid</c>, a list of map kinds and imports, each with the reason the message gives and its fix.
+        /// <c>select</c>; and <c>forbid</c>, a list of map kinds, imports and functions, each with the reason the message gives and its fix.
         /// </summary>
         private static BoardRules Rules(string at, JsonValue value)
         {
@@ -320,7 +320,7 @@ internal static partial class PlatformFile
                 else if (field == "full") rules = rules with { Full = Full($"{at}.rules.full", item) };
                 else if (field == "forbid")
                 {
-                    Expect($"{at}.rules.forbid", item, JsonKind.Array, "a list of objects with 'kind' or 'import', 'reason' and 'fix'");
+                    Expect($"{at}.rules.forbid", item, JsonKind.Array, "a list of objects with 'kind', 'import' or 'function', 'reason' and 'fix'");
                     rules = rules with { Forbid = [.. item.Items.Select(f => Forbid($"{at}.rules.forbid", f))] };
                 }
                 else throw NoBoardField($"{at}.rules", pos, field, "'needsMain', 'selectOnlyInMain', 'full' or 'forbid'");
@@ -354,8 +354,8 @@ internal static partial class PlatformFile
 
         private static BoardForbid Forbid(string at, JsonValue value)
         {
-            Expect(at, value, JsonKind.Object, "an object with 'kind' or 'import', 'reason' and 'fix'");
-            string? kind = null, import = null, reason = null, fix = null;
+            Expect(at, value, JsonKind.Object, "an object with 'kind', 'import' or 'function', and 'reason' and 'fix'");
+            string? kind = null, import = null, function = null, reason = null, fix = null;
             foreach (var (field, pos, item) in value.Fields)
             {
                 switch (field)
@@ -366,14 +366,15 @@ internal static partial class PlatformFile
                             throw new CompileError(item.Pos, $"A build's map has no kind '{kind}'.", $"Use {List(MemoryMap.Fields)}", "E0890");
                         break;
                     case "import": import = String($"{at}.import", item); break;
+                    case "function": function = String($"{at}.function", item); break;
                     case "reason": reason = String($"{at}.reason", item); break;
                     case "fix": fix = Fix($"{at}.fix", item); break;
-                    default: throw NoBoardField(at, pos, field, "'kind', 'import', 'reason' or 'fix'");
+                    default: throw NoBoardField(at, pos, field, "'kind', 'import', 'function', 'reason' or 'fix'");
                 }
             }
-            if ((kind is null) == (import is null) || reason is null || fix is null)
-                throw new CompileError(value.Pos, $"Each entry of '{at}' names a map kind or an import, with the reason and the fix its message gives.", "Write { \"kind\": \"chr\", \"reason\": \"...\", \"fix\": \"...\" }", "E0892");
-            return new BoardForbid(kind, import, reason, fix);
+            if (new[] { kind, import, function }.Count(f => f is not null) != 1 || reason is null || fix is null)
+                throw new CompileError(value.Pos, $"Each entry of '{at}' names a map kind, an import or a function, with the reason and the fix its message gives.", "Write { \"kind\": \"chr\", \"reason\": \"...\", \"fix\": \"...\" }", "E0892");
+            return new BoardForbid(kind, import, reason, fix) { Function = function };
         }
     }
 }

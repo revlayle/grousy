@@ -1,6 +1,6 @@
 // Hello on the NES (NROM): a small font in CHR ROM, a line of text in the nametable, a palette.
 //
-// grousy --target nes hello.grousy writes hello.nes; Mesen runs it.
+// grousy --target nes hello.grousy writes build/hello/hello.nes; Mesen runs it.
 
 import nes
 

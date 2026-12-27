@@ -888,7 +888,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0889 | project | '{}.file' names a writer and its extension together, or neither for the platform's. Add the one that is missing |
 | E0890 | project | A build's map has no kind '{}'. Use {} |
 | E0891 | project | A fix is a sentence that starts with a verb such as Use, Remove or Write, and "{}" does not. Start the fix with one of the verbs of the guide's chapter on platform packages |
-| E0892 | project | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
+| E0892 | project | Each entry of '{}' names a map kind, an import or a function, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
 | E0893 | platform | The board '{}' {}. {} |
 | E0894 | project | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
 | E0895 | project | A variant cannot change '{}'. Use 'title', 'base', 'parameters' or a field of the description but {} |
@@ -1011,6 +1011,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1016 | project | '{}' gives what the board holds and the fix, for a program that is too large. Write { "reason": "holds at most 16 KB", "fix": "Make the program smaller" } |
 | E1017 | layout | No RAM is left for variables: the data placed with '@' fills {}. Move some of the data, or make a reserved range smaller |
 | E1018 | layout | '{}' at {} is not in the RAM for variables or a reserved area. RAM: {}; reserved: {}. Add a "reserved" range for it to the build's "memory" in grousy.json |
+| E1019 | platform | '{}' reaches '{}' ({}), and the board '{}' {}. {} |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

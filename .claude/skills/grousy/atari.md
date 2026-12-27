@@ -1010,3 +1010,51 @@ $88  2  mem.fill.count
   (`shots & 4`: 4 frames red, 4 not).
 - The program writes only the shadows the OS copies (`color`, `pcolr`, `gprior`, `sdmctl`) and the
   chip registers that have none (`pmbase`, `gractl`, `hposp`).
+
+## 11. A cartridge
+
+A build that names the board `standard` is a cartridge image, `.car`, that starts when the machine is switched on:
+
+```grousy
+// cart.grousy
+import atari
+
+data HELLO = "Hello from ROM\n"
+var lives: u8 = 3               // in RAM; its first value comes from ROM
+
+fn main() {
+    atari.print(addr(HELLO), len(HELLO))
+    lives -= 1
+}
+```
+
+```json
+// grousy.json
+{ "builds": { "cart": { "target": "atari", "main": "cart.grousy", "cartridge": { "board": "standard" } } } }
+```
+
+```console
+$ grousy grousy.json cart
+cart:
+...
+$ grousy run --dump lives grousy.json cart
+Main returned: 92 cycles (76 in main)
+A=$00 X=$00 Y=$01 SP=$FF PC=$A00B
+Printed:
+  Hello from ROM
+
+lives $0080 u8 = 2 ($02)
+```
+
+Altirra takes it with `/cart` in place of `/run` (`../grousy-emulators/altirra.md`). What changes:
+
+- **The size follows from the program:** 8 KB of ROM at `$A000-$BFFF` when the code and `data` fit, else 16 KB at `$8000-$BFFF`. More is
+  an error (the banked board, `atarimax`, is not supported yet).
+- **Variables are in RAM from `$0700`** (there is no DOS below them) to below the OS's screen, which is below the cartridge: to `$9C1F`
+  with 8 KB, `$7C1F` with 16 KB. A variable at an address in the ROM, and a `"program"` range in the build's map, are errors.
+- **ANTIC and GTIA read the ROM,** so display lists, character sets and player-missile pictures that do not change stay in `data`, with
+  `@ align(n)` or an address in the ROM. `data` with an address in RAM is copied there by the startup code. An address in
+  `$8000-$9FFF` counts as ROM, and makes the image 16 KB.
+- **No DOS:** no disk is booted, so `import io` is an error, and so are overlays. `atari.exit()` goes to the memo pad (400/800) or the
+  self-test (XL/XE).
+- **RESET starts the program again,** from the startup code: the variables get their first values.

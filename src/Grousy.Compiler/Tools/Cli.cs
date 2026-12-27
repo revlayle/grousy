@@ -86,14 +86,15 @@ public static partial class Cli
             system file, and the labels <output>.sym (in AppleWin's debugger: symuser load
             "<path>", the path in quotes and relative to AppleWin's folder); on the NES the
             program is <output>.nes, an iNES cartridge image, and the labels <output>.mlb (Mesen
-            loads them with the image).
+            loads them with the image). A project's build that names a cartridge board writes
+            <output>.crt on the C64 and <output>.car on the Atari.
 
             grousy grousy.json builds the project's builds, each under a heading with its name and
             description: the builds named after it, or with --target those for that machine, or
             all of them. Each build names its target, main file and memory map; its files are
-            written next to its main file. A file given alone builds as the build whose main file it
-            is, in the nearest grousy.json in its folder or above; with no such build, it needs
-            --target. grousy run and --check take a project and one build, or its default.
+            written in build/<build name>/ beside grousy.json. A file given alone builds as the
+            build whose main file it is, in the nearest grousy.json in its folder or above; with no
+            such build, it needs --target. grousy run and --check take a project and one build, or its default.
 
             A program with 'export' lines and no main is a binary for another program to call;
             it also writes <name>_api.grousy, the module a Grousy program imports to call it. A program
