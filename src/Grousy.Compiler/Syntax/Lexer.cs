@@ -144,7 +144,8 @@ internal sealed record NotDeclared(string Name) : ErrorReason;
 internal sealed record DoesNotFit(long Value) : ErrorReason;
 
 /// <summary>No program area, or no RAM for the variables, has room for what the layout places: another layout may fit.</summary>
-internal sealed record AreasFull : ErrorReason;
+/// <param name="DividedPiece">The size of the section that has no room, when the areas' free bytes together would hold it and the sections after it.</param>
+internal sealed record AreasFull(int? DividedPiece = null) : ErrorReason;
 
 /// <summary>A fixed-address variable overlaps what the layout placed (the program, its variables, an overlay): another layout may not.</summary>
 internal sealed record OverlapsPlaced : ErrorReason;

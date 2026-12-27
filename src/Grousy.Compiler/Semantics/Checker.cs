@@ -449,7 +449,6 @@ internal sealed partial class Checker
         if (exports.Count > 0 && exportTable is null) reachable.Remove(main);   // the root of a binary's entries has no code
         CheckPrivateGlobalsPerRoot(modules, reachable);
         CheckBankSelection(modules, reachable);
-        CheckForbiddenFunctions(modules, reachable);
         MarkGlobalsUsedFromTwoRoots(reachable);
         var used = reachable.SelectMany(f => f.UsedGlobals).Concat(kept).Concat(_tableData).ToHashSet();
         // A kept global keeps the globals whose addresses are in its initial value.

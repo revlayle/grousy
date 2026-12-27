@@ -55,7 +55,7 @@ internal static partial class PlatformFile
             var (vectorDefault, requiredVectors) = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : (null, []);
             var groups = fields.TryGetValue("options", out var options) ? Options(at, options) : [];
             if (fields.TryGetValue("required", out var required)) groups = RequiredGroups(at, required, groups);
-            var (register, runStart, callsRom) = fields.TryGetValue("run", out var run) ? BoardRun(at, run, windows.Count > 0, rom.Items.Count) : (null, [], false);
+            var (register, runStart) = fields.TryGetValue("run", out var run) ? BoardRun(at, run, windows.Count > 0, rom.Items.Count) : ((BankRun?)null, []);
             var (writer, extension, settings) = fields.TryGetValue("file", out var file) ? BoardFile(at, file) : (null, null, new Dictionary<string, int>());
             return new Board
             {
@@ -74,7 +74,7 @@ internal static partial class PlatformFile
                 Startup = fields.TryGetValue("startup", out var startup) ? SourceFileName($"{at}.startup", startup) : null,
                 EachBankFile = eachBankFile,
                 VectorDefault = vectorDefault, RequiredVectors = requiredVectors,
-                Run = register, RunStart = runStart, StartupCallsRom = callsRom,
+                Run = register, RunStart = runStart,
             };
         }
 
@@ -192,15 +192,15 @@ internal static partial class PlatformFile
         /// data forms, <c>{ "write": range, "mask": byte }</c> or <c>{ "access": range }</c> (decision 2026-12-20, question 241 (f)).
         /// </summary>
         /// <remarks>
-        /// The object may also give memory at the start of a run with the board (<c>start</c>, one for each size of the image), and that
-        /// the board's startup file calls ROM routines (<c>startupCallsRom</c>); a board with only these has no register.
+        /// The object may also give memory at the start of a run with the board (<c>start</c>, one for each size of the
+        /// image); a board with only that has no register.
         /// </remarks>
-        private static (BankRun? Register, List<List<MemoryBytes>> Start, bool CallsRom) BoardRun(string at, JsonValue value, bool hasBanks, int areas)
+        private static (BankRun? Register, List<List<MemoryBytes>> Start) BoardRun(string at, JsonValue value, bool hasBanks, int areas)
         {
-            if (value.Kind == JsonKind.String) return (new BankRun { Model = new PluginName($"{at}.run", String($"{at}.run", value), value.Pos) }, [], false);
+            if (value.Kind == JsonKind.String) return (new BankRun { Model = new PluginName($"{at}.run", String($"{at}.run", value), value.Pos) }, []);
             Expect($"{at}.run", value, JsonKind.Object, "a model's name, or an object with 'write' and 'mask', or with 'access'");
             var run = new BankRun();
-            bool mask = false, callsRom = false;
+            bool mask = false;
             List<List<MemoryBytes>> start = [];
             foreach (var (field, pos, item) in value.Fields)
             {
@@ -208,16 +208,15 @@ internal static partial class PlatformFile
                 else if (field == "access") run = run with { Access = BoardRange(item) };
                 else if (field == "mask") (run, mask) = (run with { Mask = Byte(item) }, true);
                 else if (field == "start") start = ForEachSize($"{at}.run.start", item, areas, v => Bytes($"{at}.run.start", v));
-                else if (field == "startupCallsRom") callsRom = Bool($"{at}.run.startupCallsRom", item);
-                else throw NoBoardField($"{at}.run", pos, field, "'write', 'mask', 'access', 'start' or 'startupCallsRom'");
+                else throw NoBoardField($"{at}.run", pos, field, "'write', 'mask', 'access' or 'start'");
             }
-            if (run.Write is null && run.Access is null && !mask && value.Fields.Count > 0) return (null, start, callsRom);
+            if (run.Write is null && run.Access is null && !mask && value.Fields.Count > 0) return (null, start);
             if (run.Write is null == run.Access is null || mask && run.Access is not null)
                 throw new CompileError(value.Pos, $"'{at}.run' is one of two forms: a write to a range selects the bank written, under a mask, or an access to a range selects the bank its offset gives.",
                     "Write { \"write\": \"first..=last\", \"mask\": \"$0F\" } or { \"access\": \"first..=last\" }", "E0926");
             if (!hasBanks)
                 throw new CompileError(value.Pos, $"'{at}.run' selects banks, and the board has no 'banks' to show them in.", "Add \"banks\", or remove \"run\"", "E0927");
-            return (run, start, callsRom);
+            return (run, start);
         }
 
         /// <summary>
@@ -307,40 +306,24 @@ internal static partial class PlatformFile
 
         /// <summary>
         /// <c>rules</c>: <c>needsMain</c>; <c>selectOnlyInMain</c>, why an interrupt handler may not reach the board module's
-        /// <c>select</c>; and <c>forbid</c>, a list of map kinds, imports and functions, each with the reason the message gives and its fix.
+        /// <c>select</c>; and <c>forbid</c>, a list of map kinds and imports, each with the reason the message gives and its fix.
         /// </summary>
         private static BoardRules Rules(string at, JsonValue value)
         {
-            Expect($"{at}.rules", value, JsonKind.Object, "an object with 'needsMain', 'selectOnlyInMain', 'full' or 'forbid'");
+            Expect($"{at}.rules", value, JsonKind.Object, "an object with 'needsMain', 'selectOnlyInMain' or 'forbid'");
             var rules = new BoardRules();
             foreach (var (field, pos, item) in value.Fields)
             {
                 if (field == "needsMain") rules = rules with { NeedsMain = Bool($"{at}.rules.needsMain", item) };
                 else if (field == "selectOnlyInMain") rules = rules with { SelectOnlyInMain = String($"{at}.rules.selectOnlyInMain", item) };
-                else if (field == "full") rules = rules with { Full = Full($"{at}.rules.full", item) };
                 else if (field == "forbid")
                 {
-                    Expect($"{at}.rules.forbid", item, JsonKind.Array, "a list of objects with 'kind', 'import' or 'function', 'reason' and 'fix'");
+                    Expect($"{at}.rules.forbid", item, JsonKind.Array, "a list of objects with 'kind' or 'import', 'reason' and 'fix'");
                     rules = rules with { Forbid = [.. item.Items.Select(f => Forbid($"{at}.rules.forbid", f))] };
                 }
-                else throw NoBoardField($"{at}.rules", pos, field, "'needsMain', 'selectOnlyInMain', 'full' or 'forbid'");
+                else throw NoBoardField($"{at}.rules", pos, field, "'needsMain', 'selectOnlyInMain' or 'forbid'");
             }
             return rules;
-        }
-
-        /// <summary><c>full</c>: what the board holds (<c>reason</c>, after "The board 'name'") and the <c>fix</c>, for a program too large for it.</summary>
-        private static (string Reason, string Fix) Full(string at, JsonValue value)
-        {
-            Expect(at, value, JsonKind.Object, "an object with 'reason' and 'fix'");
-            string? reason = null, fix = null;
-            foreach (var (field, pos, item) in value.Fields)
-            {
-                if (field == "reason") reason = String($"{at}.reason", item);
-                else if (field == "fix") fix = Fix($"{at}.fix", item);
-                else throw NoBoardField(at, pos, field, "'reason' or 'fix'");
-            }
-            return reason is not null && fix is not null ? (reason, fix)
-                : throw new CompileError(value.Pos, $"'{at}' gives what the board holds and the fix, for a program that is too large.", "Write { \"reason\": \"holds at most 16 KB\", \"fix\": \"Make the program smaller\" }", "E1016");
         }
 
         /// <summary>A message's fix, which starts with one of the fix verbs.</summary>
@@ -354,8 +337,8 @@ internal static partial class PlatformFile
 
         private static BoardForbid Forbid(string at, JsonValue value)
         {
-            Expect(at, value, JsonKind.Object, "an object with 'kind', 'import' or 'function', and 'reason' and 'fix'");
-            string? kind = null, import = null, function = null, reason = null, fix = null;
+            Expect(at, value, JsonKind.Object, "an object with 'kind' or 'import', and 'reason' and 'fix'");
+            string? kind = null, import = null, reason = null, fix = null;
             foreach (var (field, pos, item) in value.Fields)
             {
                 switch (field)
@@ -366,15 +349,14 @@ internal static partial class PlatformFile
                             throw new CompileError(item.Pos, $"A build's map has no kind '{kind}'.", $"Use {List(MemoryMap.Fields)}", "E0890");
                         break;
                     case "import": import = String($"{at}.import", item); break;
-                    case "function": function = String($"{at}.function", item); break;
                     case "reason": reason = String($"{at}.reason", item); break;
                     case "fix": fix = Fix($"{at}.fix", item); break;
-                    default: throw NoBoardField(at, pos, field, "'kind', 'import', 'function', 'reason' or 'fix'");
+                    default: throw NoBoardField(at, pos, field, "'kind', 'import', 'reason' or 'fix'");
                 }
             }
-            if (new[] { kind, import, function }.Count(f => f is not null) != 1 || reason is null || fix is null)
-                throw new CompileError(value.Pos, $"Each entry of '{at}' names a map kind, an import or a function, with the reason and the fix its message gives.", "Write { \"kind\": \"chr\", \"reason\": \"...\", \"fix\": \"...\" }", "E0892");
-            return new BoardForbid(kind, import, reason, fix) { Function = function };
+            if ((kind is null) == (import is null) || reason is null || fix is null)
+                throw new CompileError(value.Pos, $"Each entry of '{at}' names a map kind or an import, with the reason and the fix its message gives.", "Write { \"kind\": \"chr\", \"reason\": \"...\", \"fix\": \"...\" }", "E0892");
+            return new BoardForbid(kind, import, reason, fix);
         }
     }
 }

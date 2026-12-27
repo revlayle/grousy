@@ -98,26 +98,6 @@ internal sealed partial class Checker
         }
     }
 
-    /// <summary>
-    /// A library function that the build's board forbids (its <c>rules.forbid</c>, spec 12.2; provisional, question 266) may not be reached:
-    /// <c>c64.kernal_off</c> takes a C64 cartridge's ROM away with the KERNAL's. The error is at the last function of the program's
-    /// own on the way there.
-    /// </summary>
-    private void CheckForbiddenFunctions(List<Module> modules, List<FunctionSymbol> reachable)
-    {
-        if (_layout.Cartridge?.Board is not { } board) return;
-        foreach (var rule in board.Rules.Forbid.Where(f => f.Function is not null))
-        {
-            int dot = rule.Function!.IndexOf('.');
-            if (dot < 0 || modules.Find(m => m.IsLibrary && m.Name == rule.Function[..dot])?.Scope.GetValueOrDefault(rule.Function[(dot + 1)..]) is not FunctionSymbol forbidden) continue;
-            var path = reachable.Where(f => f.Module is not { IsLibrary: true }).Select(f => PathTo(f, forbidden, [])).OfType<List<FunctionSymbol>>()
-                .OrderBy(p => p.Count).FirstOrDefault();
-            if (path is null) continue;
-            throw new CompileError(path[0].Pos,
-                $"'{path[0].Name}' reaches '{forbidden.Name}' ({string.Join(" -> ", path.Select(f => f.Name))}), and the board '{board.Name}' {rule.Reason}.", rule.Fix, "E1019");
-        }
-    }
-
     /// <summary>The NMI, reset and IRQ vectors start here.</summary>
     private const int InterruptVectors = 0xFFFA;
 

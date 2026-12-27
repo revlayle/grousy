@@ -1,5 +1,5 @@
-//! The C64's startup file for the board `standard` (spec 12.2, "Cartridges"): the header that the KERNAL looks for, and the
-//! KERNAL's own set-up of the machine, which it leaves to a cartridge.
+//! The C64's startup file for the board `standard` (spec 12.2, "Cartridges"): the header that the KERNAL looks for, the
+//! KERNAL's own set-up of the machine, which it leaves to a cartridge, and the copy of the ROM in the RAM under it.
 
 /// Where a reset goes: the KERNAL finds CBM80 below and jumps here before it has set anything up, with interrupts off and
 /// the stack empty.
@@ -11,10 +11,26 @@ data signature: [u8; 5] @ $8004 = [$C3, $C2, $CD, $38, $30]
 
 /// Does what the KERNAL's reset does with no cartridge, so that its routines and its keyboard interrupt work as for a .prg. The
 /// one difference is RAMTAS, which takes about a second to test the RAM: this does the rest of its work. Then the compiler's part.
+/// Before RAMTAS's work, it copies $8000-$BFFF to the RAM under it: a read there gives the ROM and a write goes to the RAM. With the
+/// KERNAL off ($01 = $35) the CPU does not see the cartridge's ROM either, and goes on in the copy. An image of 8 KB has BASIC's
+/// ROM above it, which is then copied too and does no harm. It takes about 262,000 cycles, a quarter of a second.
 asm fn reset() {
     ldx #0
     stx $D016                       // the VIC-II on, as the KERNAL does first
     jsr $FDA3                       // IOINIT: the CIAs, the CPU port, the SID's volume
+    ldy #0                          // the copy; RAMTAS's work clears its pointer
+    sty $02
+    lda #$80
+    sta $03
+    ldx #$40                        // 64 pages
+.copy:
+    lda ($02),y
+    sta ($02),y
+    iny
+    bne .copy
+    inc $03
+    dex
+    bne .copy
     lda #0                          // RAMTAS's work: its variables cleared
     tay
 .clear:

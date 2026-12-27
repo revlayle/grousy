@@ -73,8 +73,6 @@ public sealed class Board
     /// list for each size of the image, as <see cref="Variables"/>; empty for none.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<MemoryBytes>> RunStart { get; init; } = [];
-    /// <summary>The board's startup file calls ROM routines (<c>run.startupCallsRom</c>, the C64's), so tests' runs need them.</summary>
-    public bool StartupCallsRom { get; init; }
 
     /// <summary>The part of a window that modules fill: all but the end the per-bank file fills (<see cref="BankTail"/>).</summary>
     public AddressRange BankRoom(BoardWindow window) => window.Area with { Last = window.Area.Last - BankTail };
@@ -113,7 +111,7 @@ public sealed record BoardOption(string Name, string Group, IReadOnlyDictionary<
 
 /// <summary>
 /// A board's rules (decision 2026-12-15): data with the reason the message gives. <see cref="Forbid"/> lists map kinds
-/// (<c>chr</c>), library modules and library functions a build for the board may not use.
+/// (<c>chr</c>) and library modules a build for the board may not use.
 /// </summary>
 public sealed record BoardRules
 {
@@ -125,8 +123,6 @@ public sealed record BoardRules
     /// between its writes breaks them), or null when one may.
     /// </summary>
     public string? SelectOnlyInMain { get; init; }
-    /// <summary>What a program too large for the board is told (<c>full</c>): what the board holds, and what to do; null for only what does not fit.</summary>
-    public (string Reason, string Fix)? Full { get; init; }
 
     /// <summary>The rule that forbids importing the library module <paramref name="module"/>, or null.</summary>
     public BoardForbid? ForbiddenImport(string module) => Forbid.FirstOrDefault(f => f.Import == module);
@@ -136,13 +132,9 @@ public sealed record BoardRules
 }
 
 /// <summary>
-/// A map kind (<see cref="Kind"/>), an import (<see cref="Import"/>) or a library function (<see cref="Function"/>, <c>module.name</c>) the
-/// board forbids, why, and how to fix it.
+/// A map kind (<see cref="Kind"/>) or an import (<see cref="Import"/>) the board forbids, why, and how to fix it.
 /// </summary>
-public sealed record BoardForbid(string? Kind, string? Import, string Reason, string Fix)
-{
-    public string? Function { get; init; }
-}
+public sealed record BoardForbid(string? Kind, string? Import, string Reason, string Fix);
 
 /// <summary>The board a build is for and the options it names, from its <c>cartridge</c>.</summary>
 internal sealed record Cartridge(Board Board, IReadOnlyList<BoardOption> Options)

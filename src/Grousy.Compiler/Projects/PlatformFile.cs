@@ -370,8 +370,7 @@ internal static partial class PlatformFile
                 else if (name == "console") run = run with { Console = Console(item) };
                 else if (name == "routines") run = run with { Routines = Routines(item) };
                 else if (name == "load") run = run with { LoadsFile = Choice("run.load", item, LoadKinds) };
-                else if (name == "startupCallsRom") run = run with { StartupCallsRom = Bool("run.startupCallsRom", item) };
-                else throw NoField("run", pos, name, "'devices', 'load', 'startupCallsRom', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
+                else throw NoField("run", pos, name, "'devices', 'load', 'start', 'idle', 'screen', 'console', 'routines' or 'help'");
             }
             if (run.Console is not null && run.Screen is null)
                 throw new CompileError(value.Fields.First(f => f.Name == "console").NamePos, "'run.console' prints to the text screen, and 'run' has no 'screen'.", "Add \"screen\" to 'run'", "E0869");

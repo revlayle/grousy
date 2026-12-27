@@ -117,7 +117,7 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// </summary>
     public virtual bool Settled(AssembledCode code) => true;
 
-    /// <summary>The error for a program that does not fit, <paramref name="noRoom"/>, with what the board says of its size (<c>rules.full</c>); null to report it as it is.</summary>
+    /// <summary>The error for a program that does not fit, <paramref name="noRoom"/>, with what the board holds; null to report it as it is.</summary>
     public virtual CompileError? Full(CompileError noRoom) => null;
 
     /// <summary>A cartridge's ROM as the CPU sees it, which <c>grousy run</c> puts in memory: each area's address and bytes; empty for a file loaded into RAM.</summary>

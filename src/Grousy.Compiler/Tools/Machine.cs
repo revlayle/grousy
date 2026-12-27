@@ -95,12 +95,6 @@ internal partial class Machine
     public string StandIns => _run.Routines.Count == 0 ? "none" : string.Join(", ", _run.Routines.Select(s => $"{s.Name} ${s.Address:X4}{(s.Note == "" ? "" : " " + s.Note)}"));
 
     /// <summary>
-    /// The program's own startup code calls ROM routines (the Apple II's), so a run needs the stand-ins
-    /// even where a test leaves them out (the run section's <c>startupCallsRom</c>, or the board's: a C64 cartridge's).
-    /// </summary>
-    public bool StartupCallsRom => _run.StartupCallsRom || Cartridge?.Board?.StartupCallsRom == true;
-
-    /// <summary>
     /// Sets up memory as after the machine starts, before the program is loaded: the run section's <c>start</c>, then its
     /// <c>idle</c> input (decision 2026-11-21, question 175); between them the board's, for the size of the image.
     /// </summary>

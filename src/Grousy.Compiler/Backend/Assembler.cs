@@ -165,8 +165,8 @@ internal static partial class Assembler
     /// <summary>The code of <see cref="NoRoom"/>.</summary>
     public const string NoRoomCode = "E0007";
 
-    /// <summary>The error for a section (null: the variables' block) that fits in no program area, listing the areas and what is in them.</summary>
-    private static CompileError NoRoom(string? section, int size, List<AddressRange> free, int[] used, List<string>[] names)
+    /// <summary>The error for a section (null: the variables' block) that fits in no program area, listing the areas and what is in them. <paramref name="dividedPiece"/>: <see cref="AreasFull"/>.</summary>
+    private static CompileError NoRoom(string? section, int size, List<AddressRange> free, int[] used, List<string>[] names, int? dividedPiece = null)
     {
         var areas = free.Select((a, i) =>
         {
@@ -174,7 +174,7 @@ internal static partial class Assembler
             return $"{a}: {used[i] - a.First} of {a.Size} bytes used" + (names[i].Count == 0 ? "" : $" ({shown})");
         });
         return new CompileError(new SourcePos(1, 1),
-            $"{(section is null ? "The variables need" : $"'{section}' needs")} {size} bytes, and no program area has room for them in one piece " + $"(code is never split across areas). Areas: {string.Join("; ", areas)}.", "Make an area larger, or split the code into smaller functions", "E0007") { Reason = new AreasFull() };
+            $"{(section is null ? "The variables need" : $"'{section}' needs")} {size} bytes, and no program area has room for them in one piece " + $"(code is never split across areas). Areas: {string.Join("; ", areas)}.", "Make an area larger, or split the code into smaller functions", "E0007") { Reason = new AreasFull(dividedPiece) };
     }
 
     /// <summary>Uses a zero-page mode when the operand is a zero-page address and the instruction has one.</summary>

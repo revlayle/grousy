@@ -24,7 +24,10 @@ public partial class ValidationTests
 
         private static string Expected(string name) => Path.Combine(FindRepositoryFolder("tests"), "Grousy.Compiler.Tests", "Programs", "expected", name);
 
-        /// <summary>Six seconds after power-on: the balls move with the KERNAL's clock, so both sizes show the same picture.</summary>
+        /// <summary>The cycles that the C64's startup code takes to copy $8000-$BFFF to the RAM under it, whatever the image's size.</summary>
+        private const int CopyCycles = 64 * (256 * 16 + 9);
+
+        /// <summary>Six seconds after power-on and the copy: the balls move with the KERNAL's clock, so both sizes show the same picture.</summary>
         [Trait("Platform", "c64")]
         [TheoryWhen("GROUSY_REAL", "it runs the C64's cartridge example in VICE and compares the screenshot")]
         [InlineData(false)]
@@ -32,7 +35,7 @@ public partial class ValidationTests
         public void The_c64s_cartridge_example_shows_its_sprites_in_vice(bool large)
         {
             string shot = Path.Combine(_dir.FullName, "shot.png");
-            RunVice(Example(Targets.C64, large), 6_000_000, shot);
+            RunVice(Example(Targets.C64, large), 6_000_000 + CopyCycles, shot);
             ExpectScreenshot(shot, Expected("cartridge-vice.png"));
         }
 
@@ -130,6 +133,159 @@ public partial class ValidationTests
             var (_, _, pixels) = Png.Read(shot);
             var (red, green, blue) = (pixels[0] >> 16, pixels[0] >> 8 & 255, pixels[0] & 255);
             Assert.True(green > red + 40 && green > blue + 40, $"The border is {pixels[0]:X6}, not green");
+        }
+
+        /// <summary>
+        /// Programs that switch the KERNAL off, which takes the cartridge's ROM away too, so they go on in the copy that the startup code made,
+        /// and one whose graphics the VIC-II can only see there. Each ends with a picture that stands still.
+        /// </summary>
+        private static string InTheCopy(string name) => name switch
+        {
+            // Green when the program's own interrupt has come 100 times, and the end of its data is right.
+            "interrupts" => """
+                import c64
+                import mem
+                data last: [u8; _] = [3, 1, 4, 1, 5]
+                var frames: u8
+                interrupt fn frame() {
+                    c64.vic.irq_status = 1
+                    frames += 1
+                }
+                fn main() {
+                    mem.fill(c64.SCREEN as ptr u8, 32, 1000)
+                    c64.kernal_off()
+                    c64.set_irq(addr(frame))
+                    c64.vic.control1 &= $7F
+                    c64.vic.raster = 250
+                    c64.vic.irq_enable = 1
+                    c64.vic.irq_status = 1
+                    c64.interrupts_on()
+                    while frames < 100 { }
+                    var sum: u8 = 0
+                    for i in 0..5 { sum += last[i] }
+                    if sum == 14 { c64.vic.border = c64.GREEN } else { c64.vic.border = c64.RED }
+                    while true { }
+                }
+                """,
+            "scroll" => """
+                import c64
+                import mem
+                import scroll(SCREEN_A = $2000, SCREEN_B = $2400)
+                const MAP = $4000
+                fn main() {
+                    mem.fill(c64.COLOR, c64.WHITE, 1000)
+                    var row: ptr u8 = MAP
+                    for y in 0..60 {
+                        for x in 0..100 { row[x] = 1 + ((x + y) & 31) }
+                        row += 100
+                    }
+                    scroll.set_map(MAP, 100)
+                    scroll.draw(2, 2)
+                    scroll.start()
+                    for _ in 0..100 {
+                        scroll.wait_frame()
+                        scroll.move(1, 1)
+                    }
+                    c64.vic.border = c64.GREEN
+                    while true { }
+                }
+                """,
+            "sprites" => """
+                import c64
+                import mem
+                import sprites(COUNT = 12)
+                data square: [u8; 63] @ $2000 = repeat($FF, 63)
+                fn main() {
+                    mem.fill(c64.SCREEN as ptr u8, 32, 1000)
+                    for i in 0..12 {
+                        sprites.xpos[i] = 40 + (i << 4)
+                        sprites.ypos[i] = 10 + (i << 3)
+                        sprites.frame[i] = $2000 / 64
+                        sprites.color[i] = 1 + (i & 3)
+                        sprites.flags[i] = sprites.VISIBLE
+                    }
+                    sprites.start()
+                    for _ in 0..50 {
+                        sprites.wait_frame()
+                        for i in 0..12 { sprites.ypos[i] += 1 }
+                        sprites.update()
+                    }
+                    c64.vic.border = c64.GREEN
+                    while true { }
+                }
+                """,
+            // VIC bank 2: a screen with its sprite pointer, and the sprite. The KERNAL stays on.
+            "graphics" => """
+                import c64
+                import mem
+                const SPRITES = $03F8
+                const fn screen() -> [int; _] {
+                    var s = repeat(32, 1024)
+                    for i in 0..1000 { s[i] = 1 + i % 26 }
+                    s[SPRITES] = ($8800 - $8000) / 64
+                    return s
+                }
+                data SCREEN: [u8; 1024] @ $8400 = screen()
+                data square: [u8; 63] @ $8800 = repeat($FF, 63)
+                fn main() {
+                    mem.fill(c64.COLOR, c64.WHITE, 1000)
+                    c64.cia2.port_a = (c64.cia2.port_a & $FC) | 1
+                    c64.vic.memory = $14
+                    c64.vic.sprite0_x = 160
+                    c64.vic.sprite0_y = 120
+                    c64.vic.sprite_enable = 1
+                    c64.vic.border = c64.GREEN
+                    while true { }
+                }
+                """,
+            _ => File.ReadAllText(AsmTests.FindExample("stable.grousy")),
+        };
+
+        /// <summary>
+        /// The C64's `standard` board copies itself to the RAM under it (decision 2026-12-27), so a program that switches the KERNAL off shows
+        /// from a cartridge, at 8 and at 16 KB, exactly what it shows from a .prg.
+        /// </summary>
+        [Trait("Platform", "c64")]
+        [TheoryWhen("GROUSY_REAL", "it compares cartridges with the KERNAL off with the same programs as .prg files in VICE")]
+        [InlineData("interrupts")]
+        [InlineData("scroll")]
+        [InlineData("sprites")]
+        [InlineData("stable")]
+        [InlineData("graphics")]
+        public void A_c64_cartridge_runs_in_its_copy_as_a_prg_does(string name)
+        {
+            const string Memory = "\"memory\": { \"reserved\": [ \"$2000..=$27FF\", \"$4000..=$5FFF\" ] }";
+            string source = InTheCopy(name);
+            var shots = new List<(int Width, int Height, int[] Pixels)>();
+            foreach (var (kind, size) in new[] { ("prg", 0), ("crt", 8), ("crt16", 16) })
+            {
+                string text = source + (size == 16 ? Padding : "");
+                string build = (kind, name) switch
+                {
+                    ("prg", "scroll") => $"{{ {Memory} }}",
+                    ("prg", _) => "{ }",
+                    (_, "scroll") => $"{{ \"cartridge\": {{ \"board\": \"standard\" }}, {Memory} }}",
+                    _ => TestTarget.Cartridge(Targets.C64),
+                };
+                var result = GrousyCompiler.Compile(text, new() { Platform = Targets.C64, Build = TestTarget.Build(text, Targets.C64, build) });
+                if (size > 0) Assert.Contains($"{size} KB of ROM", result.Report);
+                string file = Path.Combine(_dir.FullName, kind + result.FileExtension), shot = Path.Combine(_dir.FullName, kind + ".png");
+                File.WriteAllBytes(file, result.File);
+                RunVice(file, 12_000_000, shot);
+                shots.Add(Png.Read(shot));
+            }
+            var prg = shots[0];
+            if (name != "stable")
+            {
+                int border = prg.Pixels[0];
+                Assert.True((border >> 8 & 255) > (border >> 16) + 40 && (border >> 8 & 255) > (border & 255) + 40, $"The .prg's border is {border:X6}, not green");
+            }
+            Assert.True(prg.Pixels.Distinct().Count() >= 2, "The .prg shows one colour only");
+            foreach (var crt in shots[1..])
+            {
+                Assert.Equal((prg.Width, prg.Height), (crt.Width, crt.Height));
+                Assert.Equal(0, prg.Pixels.Zip(crt.Pixels).Count(p => p.First != p.Second));
+            }
         }
 
         /// <summary>The display list and the character set in ROM, on both machines and both sizes; the bricks' colour changes, so only what is black counts.</summary>
