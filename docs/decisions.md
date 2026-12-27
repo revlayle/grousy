@@ -2503,3 +2503,16 @@ Spec 10.1; roadmap "Cartridges 1" and "The next release". The developer agreed.
 - **265 (b): `random.at(0, 0)` is 0,** as built. Reason: avoiding it would cost bytes and cycles in every call, for one value of 65,536. The spec and the guide say it.
 - **265 (c): the spec gives the formula.** Reason: it may never change once released, so it is written down outside the code too.
 - **Cartridges 1 is the next milestone.** Reason: its design is settled, and V2's programs, which it waited for, are all ported. The C64 fast loader, which first needs a session on its design, comes later.
+
+## 2026-12-27: The C64's `standard` cartridge copies itself to RAM; question 266 (a) and (b); an `ultimax` board
+
+Spec 12.2; roadmap "Cartridges 1 follow-up" and "`ultimax`". From two of Commodore's own C64 cartridges, which the developer chose: Omega Race and Lemans. The developer agreed. Question 266 (c) to (g) are still open.
+
+- **The startup code of the C64's `standard` board copies the ROM to the RAM under it, always.** Reason: with the KERNAL off the cartridge's ROM goes away too, and the CPU goes on in the copy. Omega Race, an 8 KB cartridge of the same format, does this. Checked in VICE with an 8 KB Grousy cartridge that calls `kernal_off` and `set_irq`: its raster interrupt runs with the copy, and without it the screen is blank. Not checked: 16 KB, `scroll`, `sprites`, `stable()`. It is not an option of the board: it costs 28 bytes and 0.13 seconds for each 8 KB once, and no RAM that a program could use.
+- **266 (b): `c64.kernal_off()` is not an error on that board,** so `scroll.start()` and `sprites.start()` are not either. This replaces what was built (E1019).
+- **266 (a): of the new fields of `platform.json`, `variables` and a board's `run.start` stay.** Reason: they hold facts that the compiler cannot work out. The Atari's RAM for variables is not its program area less the ROM, since the OS moves its screen below the cartridge and no DOS is loaded; and a run needs the screen's address that the OS would have set.
+- **Three fields go:**
+  - `function` in `rules.forbid`: its one use was `kernal_off`.
+  - `rules.full`: the compiler knows the board's ROM areas, so it can say how much the board holds, for every board (the NES's have no such text today).
+  - `run.startupCallsRom`, the platform's too (the Apple II's): only the compiler's own tests act on it, so the tests decide it themselves.
+- **An `ultimax` board for the C64 will be supported** (the developer's). Lemans uses this mode: EXROM 1 and GAME 0, 8 KB of ROM at `$E000-$FFFF` in place of the KERNAL, its own vectors, 4 KB of RAM (`$0000-$0FFF`), and character sets and sprites that the VIC-II reads from the ROM. Its design is not settled; the developer is looking for more cartridges to learn from.
