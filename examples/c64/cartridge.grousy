@@ -1,0 +1,75 @@
+// A cartridge (spec 12.2, "Cartridges"): the build in grousy.json names the board "standard", so the program is a .crt image
+// that starts when the C64 is switched on. Its code and data run from the cartridge's ROM at $8000, and its variables are in
+// RAM.
+//
+// The VIC-II does not see the cartridge's ROM, so a sprite's shape must be in RAM: 'data ball @ $2000' is in the image, and
+// the startup code copies it to $2000 before main. The text goes through the KERNAL, which works as it does for a .prg: the
+// startup code has set it up, with its interrupt and its clock.
+//
+//   dotnet run --project src/Grousy.Cli -- examples/c64/grousy.json cartridge
+//   x64sc -cartcrt examples/c64/build/cartridge/cartridge.crt
+import c64
+
+const BLOCK = $2000 / 64                // sprite pointers count blocks of 64 bytes
+
+var pointers: [u8; 8] @ $07F8
+var clock: u8 @ $A2                     // the KERNAL's clock, 60 steps a second
+
+data ball: [u8; 63] @ $2000 = [
+    $00, $3C, $00,
+    $01, $FF, $80,
+    $07, $FF, $E0,
+    $0F, $FF, $F0,
+    $1F, $FF, $F8,
+    $3F, $FF, $FC,
+    $3F, $FF, $FC,
+    $7F, $FF, $FE,
+    $7F, $FF, $FE,
+    $7F, $FF, $FE,
+    $7F, $FF, $FE,
+    $7F, $FF, $FE,
+    $7F, $FF, $FE,
+    $7F, $FF, $FE,
+    $3F, $FF, $FC,
+    $3F, $FF, $FC,
+    $1F, $FF, $F8,
+    $0F, $FF, $F0,
+    $07, $FF, $E0,
+    $01, $FF, $80,
+    $00, $3C, $00
+]
+
+data TITLE = "\$93\nGROUSY FROM A CARTRIDGE\n\nCODE AND DATA IN ROM AT $8000\nVARIABLES AND SPRITES IN RAM"
+
+data COLORS: [u8; 8] = [c64.RED, c64.ORANGE, c64.YELLOW, c64.GREEN, c64.CYAN, c64.LIGHT_BLUE, c64.PURPLE, c64.WHITE]
+
+// How far each ball is along its path: an initial value, which the startup code copies from ROM.
+var steps: [u8; 8] = [0, 8, 16, 24, 32, 40, 48, 56]
+
+// The height of a ball at each of 64 steps: a parabola, 0 on the ground.
+data HEIGHT: [u8; 64] = [64 - (i - 32) * (i - 32) / 16 for i in 0..64]
+
+fn main() {
+    c64.print(addr(TITLE), len(TITLE))
+    for i in 0..8 {
+        pointers[i] = BLOCK
+        c64.vic.sprite_color[i] = COLORS[i]
+    }
+    c64.vic.sprite_enable = $FF
+    while true {
+        var now: u8 = clock
+        while clock == now { }
+        place_balls()
+    }
+}
+
+// Moves each ball a step and puts it in its place: x is 28 pixels from the ball before it.
+fn place_balls() {
+    var x: u8 = 32
+    for i in 0..8 {
+        steps[i] = (steps[i] + 1) & 63
+        c64.sprite_xy[i << 1] = x                       // the registers are pairs: x, then y
+        c64.sprite_xy[(i << 1) + 1] = 210 - HEIGHT[steps[i]]
+        x += 28
+    }
+}

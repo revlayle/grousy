@@ -1,0 +1,22 @@
+//! The Atari's startup file for the board `standard` (spec 12.2, "Cartridges"): the header that the OS looks for. The OS sets
+//! the machine up, its screen editor included, before it starts the cartridge.
+
+/// Where the OS starts the cartridge, after power-on and after RESET. The rest is a .xex's start: the compiler's part.
+asm fn reset() {
+    cld
+    jmp build.setup
+}
+
+/// What the OS calls before it goes to the start address: nothing to do.
+asm fn init() {
+    rts
+}
+
+/// CARTCS: where the OS starts the cartridge.
+data start_address: u16 @ $BFFA = addr(reset)
+/// CART: 0, a cartridge is present.
+data present: u8 @ $BFFC = $00
+/// CARTFG: start the cartridge, and boot no disk.
+data option: u8 @ $BFFD = $04
+/// CARTAD: the routine the OS calls first.
+data init_address: u16 @ $BFFE = addr(init)

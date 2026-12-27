@@ -322,8 +322,8 @@ public sealed class DocCommentTests
                 // A startup or per-bank file is no module: it is built with the board that names it (spec 12.2).
                 string fileName = Path.GetFileName(file);
                 bool buildFile = platform.BuildFileNames.Contains(fileName);
-                var board = platform.Boards.FirstOrDefault(b => b.BankModule == moduleName || b.Startup == fileName || b.EachBankFile == fileName) ?? platform.Boards.FirstOrDefault();
-                string? build = board is not null ? $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ "vertical" ] } }""" : null;
+                var board = platform.Boards.FirstOrDefault(b => b.BankModule == moduleName || b.Startup == fileName || b.EachBankFile == fileName) ?? (platform.CartridgeRequired ? platform.Boards[0] : null);
+                string? build = board is not null ? TestTarget.Cartridge(platform, board) : null;
                 var result = GrousyCompiler.Check(buildFile ? "fn main() { }\n" : $"import {moduleName}\nfn main() {{ }}\n", new() { Platform = platform, Build = TestTarget.Build("", platform, build) });
                 Assert.True(result.Ok, $"{moduleName} on {platform.Name}: " + string.Join("\n", result.Errors.Select(e => e.Message)));
                 foreach (var module in result.Modules.Where(m => m.IsLibrary))

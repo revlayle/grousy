@@ -317,14 +317,15 @@ public class NesTests : TempFolderTest
     }
 
     [Fact]
-    public void Other_targets_have_no_cartridges()
+    public void The_apple_ii_has_no_cartridges()
     {
-        var c64 = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, Cartridge("nrom")));
-        Assert.Equal("The C64 has no cartridges. Remove the build's \"cartridge\"", c64.Description);   // 'not supported yet' (E0563) until P1: CartridgesPlanned went with platform.json
         var apple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.Apple2, Cartridge("nrom")));
         Assert.Equal("The Apple II has no cartridges. Remove the build's \"cartridge\"", apple.Description);
-        var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }"""));
-        Assert.Equal("A 'chr' area is part of a cartridge board, which the C64 does not have. Remove the range", chr.Description);
+        const string Chr = """{ "memory": { "chr": { "tiles": "$0000..=$1FFF" } } }""";
+        var chrApple = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.Apple2, Chr));
+        Assert.Equal("A 'chr' area is part of a cartridge board, which the Apple II does not have. Remove the range", chrApple.Description);
+        var chr = Assert.Throws<CompileError>(() => Compile("fn main() { }", Targets.C64, Chr));
+        Assert.Equal("A 'chr' area is part of a cartridge board, which the build does not name. Remove the range", chr.Description);
     }
 
     [Fact]

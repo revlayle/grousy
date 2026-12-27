@@ -69,6 +69,44 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
+    /// The areas without the startup file's <c>data</c> at the start of the first one: a header that must be there (the C64's CBM80
+    /// at $8000) comes before <c>reset</c>.
+    /// </summary>
+    public override IReadOnlyList<AddressRange> CodeAreas(IReadOnlyList<AddressRange> areas, RamPlan plan)
+    {
+        int first = areas[0].First;
+        foreach (var g in plan.FixedImageGlobals.Where(g => g.Module?.Role == ModuleRole.Startup).OrderBy(g => g.Address))
+            if (g.Address == first) first += g.Type.Size;
+        return first == areas[0].First ? areas : [areas[0] with { First = first }, .. areas.Skip(1)];
+    }
+
+    /// <summary>
+    /// Once the program is laid out, how much ROM the image holds is known: in a machine that runs programs from RAM, the
+    /// variables get the RAM that this leaves (<see cref="Board.Variables"/>).
+    /// </summary>
+    public override bool Settled(AssembledCode code) => !Program.Layout.UseImageOf(Areas(code));
+
+    /// <summary>How many of the board's ROM areas the image holds, for <see cref="Board.ForSize"/>.</summary>
+    private int Areas(AssembledCode code) => Board.BankWindows.Count > 0 ? 1 : Units(code).Count;
+
+    /// <summary>In a machine that runs programs from RAM, no variable with an address or a region of its own is in the image's ROM.</summary>
+    public override void CheckVariables(AssembledCode code)
+    {
+        if (!Board.InRamMachine) return;
+        var rom = Board.BankWindows.Count > 0 ? Joined(Board.RomAreas) : RomInImage(Units(code));
+        foreach (var g in Program.Globals.Where(g => !g.IsData && (g.FixedAddress is not null || g.Region is not null)))
+            if (new AddressRange(g.Address, g.Address + g.Type.Size - 1) is var range && rom.Any(range.Overlaps))
+                throw new CompileError(g.Pos, $"'{g.Name}' at {range} is in the cartridge's ROM ({MemoryLayout.List(rom)}), which a program cannot change.",
+                    $"Move it to RAM, {Board.ForSize(Board.Variables, Areas(code))}", "E1013");
+    }
+
+    public override CompileError? Full(CompileError noRoom) => Board.Rules.Full is not var (reason, fix) ? null
+        : new CompileError(noRoom.Pos, $"{noRoom.Parts.Problem} The board '{Board.Name}' {reason}.", fix, "E1012");
+
+    public override IReadOnlyList<(int Address, byte[] Bytes)> Rom => rom;
+    private List<(int Address, byte[] Bytes)> rom = [];
+
+    /// <summary>
     /// A board with <see cref="Board.JoinRom"/> (NROM fills $C000-$FFFF first, so a small program is NROM-128): a program that
     /// does not fit is laid out again with adjacent areas joined, $8000-$FFFF, so that a function or table may be larger than 16 KB.
     /// </summary>
@@ -198,21 +236,29 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     }
 
     /// <summary>
-    /// The ROM areas by address, in units of the first area's size: that area, and the units above and below it the program
-    /// reaches, as many as the writer holds (NROM: 16 or 32 KB). Units the writer adds go where the board has more ROM.
+    /// The size of an image without banks, in units of the first ROM area's size: that area, and the units above and below it the
+    /// program reaches, as many as the writer holds (NROM: 16 or 32 KB). Units the writer adds go where the board has more ROM.
+    /// <c>Origin</c> is the first unit's offset into the ROM areas.
     /// </summary>
-    private byte[] Unbanked(AssembledCode code)
+    private (int Count, int Origin) Units(AssembledCode code)
     {
         int unit = Fixed.Size, at = RomOffset(Fixed.First)!.Value;
         var used = code.Segments.Select(s => (First: RomOffset(s.Address)!.Value, End: RomOffset(s.Address)!.Value + s.Bytes.Length)).ToList();
         int below = used.Select(u => (at - u.First + unit - 1) / unit).Append(0).Max(), above = used.Select(u => (u.End - 1 - at) / unit).Append(0).Max();
         int needed = below + 1 + above, count = Format.BankCount(needed);
         if (at > 0 || areas.Count == 1) below += count - needed;
-        var rom = new byte[count * unit];
+        return (count, at - below * unit);
+    }
+
+    /// <summary>The ROM areas by address, as many units of the first area's size as the image holds (<see cref="Units"/>).</summary>
+    private byte[] Unbanked(AssembledCode code)
+    {
+        (int count, origin) = Units(code);
+        var rom = new byte[count * Fixed.Size];
         Array.Fill(rom, (byte)0xFF);
-        origin = at - below * unit;
         romFirst = areas.Where(a => RomOffset(a.First) <= origin).Select(a => a.First + origin - RomOffset(a.First)!.Value).Append(areas[0].First + Math.Min(origin, 0)).Max();
         foreach (var (address, bytes) in code.Segments) bytes.CopyTo(rom, RomOffset(address)!.Value - origin);
+        this.rom = [.. RomInImage(Units(code)).Select(a => (a.First, rom[(RomOffset(a.First)!.Value - origin)..(RomOffset(a.Last)!.Value - origin + 1)]))];
         return rom;
     }
 
@@ -270,12 +316,14 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 
     public override IEnumerable<string> ReportLines(RamPlan plan)
     {
+        var copies = new[] { (Size: plan.CopiedSize, What: "initial values"), (Size: plan.CopiedData.Sum(g => g.Type.Size), What: "data") }
+            .Where(c => c.Size > 0).Select(c => $"{GrousyCompiler.Plural(c.Size, "byte", "bytes")} of {c.What}").ToList();
         yield return $"Cartridge: {Board.Name}{HeaderFacts}, " +
-            (Board.BankWindows.Count == 0 ? $"{Size(romSize)} of {RomName} at {MemoryLayout.List(RomInImage())}"
+            (Board.BankWindows.Count == 0 ? $"{Size(romSize)} of {RomName} at {MemoryLayout.List(RomInImage((romSize / Fixed.Size, origin)))}"
                 : $"{Size(romSize)} of {RomName} in {BankCounts()}, the last {(Board.FixedBanks(Board.BankSize) == 1 ? "" : $"{Size(Board.FixedSize)} ")}fixed at {MemoryLayout.List(Joined(areas))}") +
             FurtherRom +
             (Board.WorkRam is { } work ? $", {Size(work.Size)} of {WorkRamName} at {work}" : "") +
-            (plan.CopiedSize > 0 ? $"; the startup code copies {GrousyCompiler.Plural(plan.CopiedSize, "byte", "bytes")} of initial values to RAM" : "");
+            (copies.Count > 0 ? $"; the startup code copies {string.Join(" and ", copies)} to RAM" : "");
     }
 
     /// <summary>What the report says of the file's header after the board's name, of its memories, and of ROM beside the program's: the NES's.</summary>
@@ -285,9 +333,9 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     protected virtual string FurtherRom => "";
 
     /// <summary>The addresses of the ROM areas an image without banks holds, adjacent ones as one.</summary>
-    private List<AddressRange> RomInImage() => Joined(areas.Select(a => (Area: a, Offset: RomOffset(a.First)!.Value - origin))
-        .Where(a => a.Offset + a.Area.Size > 0 && a.Offset < romSize)
-        .Select(a => new AddressRange(a.Area.First + Math.Max(0, -a.Offset), a.Area.Last - Math.Max(0, a.Offset + a.Area.Size - romSize))));
+    private List<AddressRange> RomInImage((int Count, int Origin) units) => Joined(areas.Select(a => (Area: a, Offset: RomOffset(a.First)!.Value - units.Origin))
+        .Where(a => a.Offset + a.Area.Size > 0 && a.Offset < units.Count * Fixed.Size)
+        .Select(a => new AddressRange(a.Area.First + Math.Max(0, -a.Offset), a.Area.Last - Math.Max(0, a.Offset + a.Area.Size - units.Count * Fixed.Size))));
 
     protected static string Size(int bytes) => bytes % 1024 == 0 ? $"{bytes / 1024} KB" : GrousyCompiler.Plural(bytes, "byte", "bytes");
 

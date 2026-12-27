@@ -60,6 +60,13 @@ internal sealed class RamBlock
     }
 }
 
+/// <summary>Data that the startup code copies to RAM in one piece: its bytes are in ROM at <paramref name="Bytes"/>.</summary>
+internal sealed record CopiedRun(List<VariableSymbol> Data, Label Bytes)
+{
+    public int Address => Data[0].Address;
+    public int Size => Data.Sum(g => g.Type.Size);
+}
+
 /// <summary>Where the variables go: those in RAM in <see cref="Blocks"/>, the others at their addresses.</summary>
 internal sealed class RamPlan
 {
@@ -77,6 +84,23 @@ internal sealed class RamPlan
     public string ZeroPageMap { get; set; } = "";
     /// <summary>Data placed at a fixed address or in a region: part of the program file, at that address.</summary>
     public List<VariableSymbol> FixedImageGlobals { get; } = [];
+    /// <summary>Data placed with '@' in RAM by a cartridge build, by address: its bytes are in ROM, and the startup code copies them there (spec 12.2).</summary>
+    public List<VariableSymbol> CopiedData { get; } = [];
+    /// <summary>Where <see cref="CopiedData"/> is once copied, as sections, for the checks of what may not overlap it.</summary>
+    public IEnumerable<PlacedSection> CopiedSections =>
+        CopiedData.Select(g => new PlacedSection(g.Name, g.Address, g.Type.Size, IsFixed: true, Module: g.Module?.Name));
+    /// <summary><see cref="CopiedData"/> as the startup code copies it: data that follow each other in RAM are one run, one copy.</summary>
+    public IReadOnlyList<CopiedRun> CopiedRuns => _copiedRuns ??= Runs();
+    private List<CopiedRun>? _copiedRuns;
+
+    private List<CopiedRun> Runs()
+    {
+        var runs = new List<CopiedRun>();
+        foreach (var g in CopiedData)
+            if (runs.Count > 0 && runs[^1].Address + runs[^1].Size == g.Address) runs[^1].Data.Add(g);
+            else runs.Add(new CopiedRun([g], new Label($"data_{g.Address:X4}")));
+        return runs;
+    }
     /// <summary>Variables and data of overlay modules: part of the overlay's file, with initial values (spec 8.5).</summary>
     public List<VariableSymbol> OverlayGlobals { get; } = [];
     /// <summary>Blocks of zeroed variables in regions: cleared at startup.</summary>
@@ -343,6 +367,8 @@ internal static class Allocator
             else plan.RegionUse[name] = new AddressRange(placed.Min(g => g.Address), placed.Max(g => g.Address + g.Type.Size) - 1);
         }
         plan.FixedImageGlobals.AddRange(program.Globals.Where(g => g.FixedAddress is not null && g.IsData));
+        plan.CopiedData.AddRange(plan.FixedImageGlobals.Where(layout.IsCopiedData).OrderBy(g => g.Address));
+        plan.FixedImageGlobals.RemoveAll(plan.CopiedData.Contains);
         plan.OverlayGlobals.AddRange(program.Globals.Where(g => g.IsOverlayImage));
     }
 
@@ -356,7 +382,11 @@ internal static class Allocator
     private static void PlaceRam(CheckedProgram program, bool byPage, IReadOnlyDictionary<VariableSymbol, List<int>>? indexed,
         List<(VariableSymbol Var, int Offset)> frames, HashSet<VariableSymbol> inZp, RamPlan plan)
     {
-        var memories = program.Layout.VariableRam;
+        // The variables go around the data that the startup code copies to RAM.
+        var memories = plan.CopiedData.Count == 0 ? program.Layout.VariableRam
+            : program.Layout.VariableRam.Select(m => MemoryLayout.Subtract(m, plan.CopiedSections.Select(s => new AddressRange(s.Address, s.Address + s.Size - 1)))).ToList();
+        if (memories.Any(m => m.Count == 0))
+            throw new CompileError(plan.CopiedData[0].Pos, $"No RAM is left for variables: the data placed with '@' fills {MemoryLayout.List(program.Layout.VariableRam.SelectMany(m => m))}.", "Move some of the data, or make a reserved range smaller", "E1017");
         bool rom = memories.Count > 0;
         // On a cartridge the initial values are in ROM and the variables in RAM: the variables are in a
         // block, and the startup code copies their values (spec 12.2).

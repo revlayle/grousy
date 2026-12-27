@@ -121,6 +121,7 @@ internal static partial class PlatformFile
             // A platform without a program file of its own requires a board, each with its writer (question 242 (c)).
             if (!v.ContainsKey("file"))
                 Try(() => CheckBoardFiles(v.TryGetValue("boards", out var bs) ? bs : null, boards));
+            if (b is not null && boards is not null && _memory.ContainsKey("program")) Try(() => CheckBoardVariables(b, boards));
             var formats = LabelFormats();
             var labels = Field("labels", l => Choice("labels", l, formats));
             var run = v.TryGetValue("run", out var r) ? Try(() => Run(r)) : null;

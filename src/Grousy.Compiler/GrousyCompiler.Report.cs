@@ -18,7 +18,7 @@ public static partial class GrousyCompiler
                 ? $"Code and data: ${file.LoadAddress:X4}-${file.End - 1:X4} ({file.Image.Length} bytes)"
                 : $"Code and data: {string.Join(", ", code.Segments.Select(s => $"${s.Address:X4}-${s.Address + s.Bytes.Length - 1:X4}"))} ({code.Segments.Sum(s => s.Bytes.Length)} bytes)");
             foreach (var line in Output.ReportLines(plan)) report.AppendLine(line);
-            string variablesAt = platform.VariableRam is null ? "after the program" : "in RAM";
+            string variablesAt = layout.VariableRam.Count == 0 ? "after the program" : "in RAM";
             var placed = code.Variables.Where(v => v.Block.Size > 0).ToList();
             foreach (var (reserve, range, _) in placed)
             {

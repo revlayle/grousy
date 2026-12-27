@@ -70,7 +70,10 @@ public static class TestTarget
         return description.ToJsonString();
     }
 
-    /// <summary>The build of a program on <paramref name="platform"/>'s first board, with vertical mirroring: <c>{ "cartridge": ... }</c>.</summary>
-    public static string Cartridge(Platform platform) =>
-        $$"""{ "cartridge": { "board": "{{platform.Boards[0].Name}}", "options": [ "vertical" ] } }""";
+    /// <summary>The build of a program on <paramref name="board"/>, or <paramref name="platform"/>'s first, with the first option of each group it requires (vertical mirroring): <c>{ "cartridge": ... }</c>.</summary>
+    public static string Cartridge(Platform platform, Board? board = null)
+    {
+        board ??= platform.Boards[0];
+        return $$"""{ "cartridge": { "board": "{{board.Name}}", "options": [ {{string.Join(", ", board.Options.Where(g => g.Required).Select(g => $"\"{g.Options[0].Name}\""))}} ] } }""";
+    }
 }

@@ -99,6 +99,7 @@ public static partial class GrousyCompiler
                     BankWindows = [.. layout.Banks.Values.Select(b => layout.Cartridge!.Board.WindowOf(b).Area)],
                     SetsIrqVector = Output.SetsIrqVector,
                     Board = layout.Cartridge?.Board,
+                    Rom = Output.Rom,
                 },
             };
         }
@@ -131,14 +132,15 @@ public static partial class GrousyCompiler
                 AssembledCode? code;
                 try
                 {
-                    code = Assembler.Assemble(items, codeAreas, platform.InstructionSet, () =>
+                    code = Assembler.Assemble(items, Output.CodeAreas(codeAreas, plan), platform.InstructionSet, () =>
                     {
                         foreach (var (g, label) in imageLabels) g.Address = label.Address;
                         foreach (var block in plan.Blocks)
                             foreach (var (v, offset) in block.Variables) v.Address = block.Start.Address + offset;
                     }, overlayAreas, program.Modules.Where(m => m.ImportedBy is not null && m.OverlayArea is not null).GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => (g.First().Host ?? g.First()).ImportedBy!.Pos), layout.KeptFree.Select(k => k.Range).ToList());
+                    if (code is not null) Output.CheckVariables(code);
                     if (code is not null) CheckFixedAddresses(program, platform, code, plan);
-                    if (code is not null) CheckKeptFree(code);
+                    if (code is not null) CheckKeptFree(code, plan.CopiedSections);
                 }
                 catch (CompileError e) when (e.Reason is AreasFull && Output.Rejoined(codeAreas) is { } joined)
                 {
@@ -150,6 +152,10 @@ public static partial class GrousyCompiler
                 {
                     byPage = false;
                     continue;
+                }
+                catch (CompileError e) when (e.Parts.Code == Assembler.NoRoomCode && Output.Full(e) is { } full)
+                {
+                    throw full;
                 }
                 if (code is null)
                 {
@@ -165,10 +171,10 @@ public static partial class GrousyCompiler
         }
 
         /// <summary>Code or data where a routine at a fixed address writes (<c>changes</c>, spec 6.6): the build's map, or the data's own address, puts it there.</summary>
-        private void CheckKeptFree(AssembledCode code)
+        private void CheckKeptFree(AssembledCode code, IEnumerable<PlacedSection> copied)
         {
             foreach (var kept in layout.KeptFree)
-                if (code.Sections.FirstOrDefault(s => s.Size > 0 && kept.Range.Overlaps(new AddressRange(s.Address, s.Address + s.Size - 1))) is { } section)
+                if (code.Sections.Concat(copied).FirstOrDefault(s => s.Size > 0 && kept.Range.Overlaps(new AddressRange(s.Address, s.Address + s.Size - 1))) is { } section)
                 {
                     var at = new AddressRange(section.Address, section.Address + section.Size - 1);
                     throw new CompileError(kept.Pos, section.IsFixed
@@ -196,12 +202,13 @@ public static partial class GrousyCompiler
                         if (((v.Address + o) & 0xFF) == 0xFF)
                             throw new CompileError(v.Pos, $"'{v.Name}' is used as jmp ({v.Name}{o:+0;-0;''}) and was placed so that the vector starts at $FF, where the 6502 reads it wrongly.", "Place it at a fixed address whose low byte is not $FF", "E0102");
 
-            // The C64's BASIC line must be where the file loads; a .xex names its run address.
-            if (!binary && platform.Header.Length > 0 && layout.Program[0].First != platform.LoadAddress)
+            // The C64's BASIC line must be where the file loads; a .xex names its run address, and a cartridge has no such header.
+            if (!binary && layout.Cartridge is null && platform.Header.Length > 0 && layout.Program[0].First != platform.LoadAddress)
                 throw new CompileError(program.Main.Pos,
                     $"A program with 'main' starts at ${platform.LoadAddress:X4}, where the {platform.Title} {platform.HeaderName} goes, but its first program area begins at ${layout.Program[0].First:X4}.",
                     layout.ProgramReplaced ? $"Start the build's first \"program\" range at ${platform.LoadAddress:X4}" : "Move the 'reserved' or 'region' range that covers it", "E0715");
             CheckFixedData(program, plan);
+            Assembler.CheckFixedOverlaps(plan.CopiedSections);
             if (program.ExportTableAddress is int tableAt)
                 CheckExportTable(program, new AddressRange(tableAt, tableAt + 3 * program.Exports.Count - 1));
         }
@@ -217,6 +224,7 @@ public static partial class GrousyCompiler
             items.AddRange(Output.AfterCode());
             // Code in ROM (Platform.VariableRam): the initial values the startup code copies to RAM.
             foreach (var block in plan.Blocks.Where(b => b.CopiedSize > 0)) items.AddRange(InitialValues(block, gen.LabelOf));
+            foreach (var run in plan.CopiedRuns) items.AddRange(CopiedData(run, gen.LabelOf));
             // implements (spec 8.5): a jmp at each interface routine's address, in the overlay's file; its code goes around them.
             foreach (var entry in program.Implementations)
             {
@@ -243,8 +251,9 @@ public static partial class GrousyCompiler
         /// </summary>
         private List<AsmItem> Startup(RamPlan plan)
         {
-            var title = platform.HeaderName is { } header ? $"{header} and startup code" : "startup code";
-            List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: title), new DataBytes(platform.Header), new LabelDef(start), new Comment("startup")];
+            // A cartridge is not loaded as a file: no header (spec 12.2). Its board's own is the startup file's data.
+            var (header, name) = layout.Cartridge is null ? (platform.Header, platform.HeaderName) : ([], null);
+            List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: name is null ? "startup code" : $"{name} and startup code"), new DataBytes(header), new LabelDef(start), new Comment("startup")];
             if (program.Reset is not { } reset)
             {
                 items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf));

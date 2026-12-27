@@ -1,0 +1,77 @@
+// A cartridge (spec 12.2, "Cartridges"): the build in grousy.json names the board "standard", so the program is a .car image
+// that starts when the Atari is switched on, with no DOS. Its code and data run from the cartridge's ROM at $A000, and its
+// variables are in RAM from $0700.
+//
+// ANTIC and GTIA read the cartridge's ROM, so the display list and the character set stay there; only the screen, which the
+// program writes, is in RAM. The screen has 11 rows of ANTIC's mode 7: 20 large characters, each in one of four colors.
+//
+//   dotnet run --project src/Grousy.Cli -- examples/atari/grousy.json cartridge
+//   C:\Altirra\Altirra64.exe /hardware:800 /kernel:default /memsize:48K /cart examples\atari\build\cartridge\cartridge.car
+import atari
+
+const SCREEN = $4000                    // 20 x 11 characters; grousy.json reserves it
+const ROWS = 11
+
+const LIST = $B800                      // in ROM, inside one 1 KB block
+data list: [u8; _] @ LIST = atari.display_list(atari.MODE_TEXT_TALL, ROWS, SCREEN, LIST, 0)
+
+// The shapes this program shows, 8 bytes each: the letters of GROUSYFM, then a piece of a brick wall. Only the compiler reads
+// them, to build the character set, though as data they are in the ROM too.
+data SHAPES: [u8; 72] = [
+    $3C, $60, $60, $6E, $66, $66, $3E, $00,
+    $7C, $66, $66, $7C, $6C, $66, $66, $00,
+    $3C, $66, $66, $66, $66, $66, $3C, $00,
+    $66, $66, $66, $66, $66, $66, $3C, $00,
+    $3C, $60, $60, $3C, $06, $06, $7C, $00,
+    $66, $66, $66, $3C, $18, $18, $18, $00,
+    $7E, $60, $60, $7C, $60, $60, $60, $00,
+    $63, $77, $7F, $6B, $63, $63, $63, $00,
+    $FE, $FE, $FE, $00, $EF, $EF, $EF, $00
+]
+// The screen code of each shape.
+data CODES: [u8; 9] = atari_screen"GROUSYFM#"
+
+// The character set, 64 characters of 8 bytes, at a multiple of 512: the shapes at their codes, the rest blank.
+data font: [u8; 512] @ align(512) = character_set()
+
+const fn character_set() -> [int; _] {
+    var set = repeat(0, 512)
+    for shape in 0..9 {
+        for line in 0..8 {
+            set[CODES[shape] * 8 + line] = SHAPES[shape * 8 + line]
+        }
+    }
+    return set
+}
+
+data NAME = atari_screen"GROUSY"
+data PLACE = atari_screen"FROM ROM"
+const BRICK = atari_screen'#'
+
+// In mode 7 the top two bits of a character choose its color.
+const SECOND_COLOR = $40
+const THIRD_COLOR = $80
+
+var screen: [u8; 220] @ SCREEN
+var shade: u8 = $20                     // an initial value: the startup code sets it
+
+fn main() {
+    atari.color[0] = $1C                // the name: yellow
+    atari.color[1] = $9A                // the second line: blue
+    atari.color[4] = $00                // the background: black
+    atari.crsinh = 1
+    for i in 0..220 { screen[i] = 0 }
+    for i in 0..20 {
+        screen[i] = BRICK | THIRD_COLOR
+        screen[200 + i] = BRICK | THIRD_COLOR
+    }
+    for i in 0..len(NAME) { screen[87 + i] = NAME[i] }
+    for i in 0..len(PLACE) { screen[126 + i] = PLACE[i] | SECOND_COLOR }
+    atari.chbas = addr(font).hi
+    atari.set_display_list(addr(list))
+    while true {                        // the bricks change color slowly
+        for _ in 0..8 { atari.wait_frame() }
+        shade += 2
+        atari.color[2] = shade
+    }
+}

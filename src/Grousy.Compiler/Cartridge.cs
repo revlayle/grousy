@@ -27,6 +27,20 @@ public sealed class Board
     /// <summary>The library module that selects banks, a module of the platform's package, or null (<c>module</c>).</summary>
     public string? BankModule { get; init; }
 
+    /// <summary>
+    /// On a platform with program files (the C64, the Atari): the machine's RAM that holds the variables (<c>variables</c>),
+    /// where a program file has them after its code. One range for each size of the image, counted in ROM areas, as
+    /// <see cref="CodeAreas"/> are filled: the last holds for the larger ones too. Empty where the platform gives the RAM (the NES).
+    /// </summary>
+    public IReadOnlyList<AddressRange> Variables { get; init; } = [];
+    /// <summary>
+    /// The board is in a machine that runs programs from RAM (<see cref="Variables"/>): outside the ROM the CPU sees that RAM, so
+    /// <c>data</c> placed there is copied by the startup code, and a variable in the ROM's range is an error.
+    /// </summary>
+    public bool InRamMachine => Variables.Count > 0;
+    /// <summary>What <paramref name="list"/>, with one item for each size of the image, gives an image of <paramref name="areas"/> ROM areas.</summary>
+    internal static T ForSize<T>(IReadOnlyList<T> list, int areas) => list[Math.Min(areas, list.Count) - 1];
+
     /// <summary>RAM on the board, for the variables that do not fit in the machine's, or null (<c>ram</c>). The startup code clears it.</summary>
     public AddressRange? WorkRam { get; init; }
     /// <summary>The options a build chooses from, by group (<c>options</c>): at most one of each group.</summary>
@@ -54,6 +68,13 @@ public sealed class Board
     public IReadOnlyList<string> RequiredVectors { get; init; } = [];
     /// <summary>The bank register <c>grousy run</c> models (<c>run</c>); null: none (NROM).</summary>
     public BankRun? Run { get; init; }
+    /// <summary>
+    /// Memory as the machine starts with the board in it (<c>run.start</c>), written after the platform's: the Atari's screen is lower. One
+    /// list for each size of the image, as <see cref="Variables"/>; empty for none.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<MemoryBytes>> RunStart { get; init; } = [];
+    /// <summary>The board's startup file calls ROM routines (<c>run.startupCallsRom</c>, the C64's), so tests' runs need them.</summary>
+    public bool StartupCallsRom { get; init; }
 
     /// <summary>The part of a window that modules fill: all but the end the per-bank file fills (<see cref="BankTail"/>).</summary>
     public AddressRange BankRoom(BoardWindow window) => window.Area with { Last = window.Area.Last - BankTail };
@@ -104,6 +125,8 @@ public sealed record BoardRules
     /// between its writes breaks them), or null when one may.
     /// </summary>
     public string? SelectOnlyInMain { get; init; }
+    /// <summary>What a program too large for the board is told (<c>full</c>): what the board holds, and what to do; null for only what does not fit.</summary>
+    public (string Reason, string Fix)? Full { get; init; }
 
     /// <summary>The rule that forbids importing the library module <paramref name="module"/>, or null.</summary>
     public BoardForbid? ForbiddenImport(string module) => Forbid.FirstOrDefault(f => f.Import == module);

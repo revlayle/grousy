@@ -47,6 +47,39 @@ internal sealed class MemoryLayout
     /// remains of it. Each takes one block of variables. Empty when the variables follow the program in <see cref="Program"/>.
     /// </summary>
     public List<List<AddressRange>> VariableRam { get; private set; } = [];
+    /// <summary>What the build's map takes out of the memory for variables: its regions and reserved, overlay and bank ranges.</summary>
+    private List<AddressRange> _taken = [];
+
+    /// <summary>
+    /// The image holds <paramref name="areas"/> of the board's ROM areas, which may leave less RAM for the variables
+    /// (<see cref="Board.Variables"/>): with 16 KB, the Atari's screen is lower. Known only once the program is laid out.
+    /// </summary>
+    /// <returns>Whether that changed <see cref="VariableRam"/>.</returns>
+    public bool UseImageOf(int areas)
+    {
+        if (Cartridge?.Board is not { InRamMachine: true } board) return false;
+        var ram = WithoutKeptFree(Subtract([Board.ForSize(board.Variables, areas)], _taken));
+        if (ram.SequenceEqual(VariableRam[0])) return false;
+        if (ram.Count == 0) throw new CompileError(new SourcePos(1, 1), NoVariableRam([Board.ForSize(board.Variables, areas)]));
+        VariableRam[0] = ram;
+        return true;
+    }
+
+    private static Message NoVariableRam(IEnumerable<AddressRange> memories) =>
+        new($"No RAM is left for variables: the build's ranges cover all of {List(memories)}.", "Leave room for the variables", "E0572");
+
+    /// <summary>
+    /// Whether the startup code copies <paramref name="g"/>, <c>data</c> placed with '@', from ROM to its place in RAM (spec 12.2): on a
+    /// board in a machine that runs programs from RAM, <c>data</c> outside the board's ROM.
+    /// </summary>
+    public bool IsCopiedData(VariableSymbol g)
+    {
+        if (!g.IsData || Cartridge?.Board is not { InRamMachine: true } board) return false;
+        var range = g.FixedAddress is int at ? new AddressRange(at, at + g.Type.Size - 1)
+            : g.Region is { } name && Regions.TryGetValue(name, out var region) ? region : (AddressRange?)null;
+        return range is { } r && !board.RomAreas.Any(r.Overlaps);
+    }
+
     /// <summary>
     /// The memory that the routines at fixed addresses the program uses write to (<c>changes</c>, spec 6.6): the compiler places
     /// nothing there. It is no longer in <see cref="ZeroPage"/> and <see cref="VariableRam"/>.
@@ -143,7 +176,7 @@ internal sealed class MemoryLayout
                 throw new CompileError(line, $"The range starts at ${first:X4} and ends at ${last:X4}, before its start.", "Write the lower address first", "E0568");
             var range = new AddressRange((int)first, (int)last);
             if (line.Kind is MemoryKind.Bank or MemoryKind.Chr && cartridge is null)
-                throw new CompileError(line, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {platform.Title} does not have.", "Remove the range", "E0569");
+                throw new CompileError(line, $"A '{line.Kind.Word()}' area is part of a cartridge board, which the {(platform.Boards.Count == 0 ? $"{platform.Title} does not have" : "build does not name")}.", "Remove the range", "E0569");
             if (cartridge?.Board.Rules.ForbiddenKind(Projects.MemoryMap.FieldOf(line.Kind)) is { } forbidden)
                 throw new CompileError(line, $"The board '{cartridge.Board.Name}' {forbidden.Reason}.", forbidden.Fix, "E0577");
             if (line.Kind == MemoryKind.Bank) AddBank(areas, cartridge!, line, range);
@@ -162,7 +195,8 @@ internal sealed class MemoryLayout
             : Subtract(cartridge is not null ? cartridge.Board.CodeAreas : [new AddressRange(platform.LoadAddress, platform.RamEnd)], taken);
         if (programAreas.Count == 0)
             throw new CompileError(lines[0].Line, cartridge is not null ? new Message($"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}.", "Leave room for the program", "E0570") : new Message($"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}.", "Leave room for the program", "E0571"));
-        List<AddressRange> memories = platform.VariableRam is var (ramFirst, ramLast) ? [new AddressRange(ramFirst, ramLast)] : [];
+        List<AddressRange> memories = cartridge?.Board is { InRamMachine: true } inRam ? [inRam.Variables[0]]
+            : platform.VariableRam is var (ramFirst, ramLast) ? [new AddressRange(ramFirst, ramLast)] : [];
         if (cartridge?.Board.WorkRam is { } workRam) memories.Add(workRam);
         var layout = new MemoryLayout
         {
@@ -173,8 +207,8 @@ internal sealed class MemoryLayout
             Cartridge = cartridge,
             Volatile = PlatformVolatile(platform),
         };
-        if (memories.Count > 0 && layout.VariableRam.Count == 0)
-            throw new CompileError(block, $"No RAM is left for variables: the build's ranges cover all of {List(memories)}.", "Leave room for the variables", "E0572");
+        layout._taken = taken;
+        if (memories.Count > 0 && layout.VariableRam.Count == 0) throw new CompileError(block, NoVariableRam(memories));
         layout.Reserved.AddRange(areas.Reserved);
         foreach (var (name, range) in areas.Regions) layout.Regions[name] = range;
         foreach (var (name, range) in areas.Overlays) layout.Overlays[name] = range;
@@ -228,8 +262,8 @@ internal sealed class MemoryLayout
     /// <summary>A cartridge has only the machine's RAM and the board's ROM (review M27, findings 1 and 2).</summary>
     private static void CheckOnCartridge(Platform platform, Cartridge cartridge, MemoryLine line, AddressRange range)
     {
-        var ram = new AddressRange(0, platform.RamEnd);
         var board = cartridge.Board;
+        var ram = board.InRamMachine ? board.Variables[0] : new AddressRange(0, platform.RamEnd);
         bool inRam = ram.Contains(range) || board.WorkRam?.Contains(range) == true;
         string allRam = board.WorkRam is { } work ? $"{ram}, or in the board's RAM, {work}" : $"{ram}";
         var rom = new AddressRange(board.RomAreas.Min(a => a.First), board.RomAreas.Max(a => a.Last));
@@ -243,6 +277,8 @@ internal sealed class MemoryLayout
                 board.BankWindows.FirstOrDefault()?.Area is { } window
                     ? $"Remove the range, and place modules in banks: \"banks\": {{ \"{line.Name}\": \"${window.First:X4}..=${window.Last:X4}\" }} and 'import m @ {line.Name}[0]'"
                     : "Remove the range, or use a board with banks (\"uxrom\") and place modules in a bank area", "E0728");
+        // All of the machine's memory outside the ROM is RAM, as for a program file; what lies in the ROM is checked once its size is known.
+        if (board.InRamMachine) return;
         if (line.Kind == MemoryKind.Region && !inRam)
             throw new CompileError(line, board.WorkRam is not null ? new Message($"A region must lie in RAM, {allRam}; {range} does not.", "Use addresses in one of them", "E0582") : new Message($"A region must lie in RAM, {ram}; {range} does not ({new AddressRange(platform.RamEnd + 1, 0x1FFF)} repeats the RAM, and the board '{board.Name}' has no RAM elsewhere).", "Use addresses in that range", "E0583"));
         if (line.Kind == MemoryKind.Reserved && !inRam && !rom.Contains(range))
