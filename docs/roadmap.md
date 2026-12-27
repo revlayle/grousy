@@ -129,24 +129,6 @@ Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultim
 
 Done when: an example uses each when it is there and runs without it, `reu` in VICE, and both on the developer's C64 Ultimate (the developer's check, since no emulator we use is known to have the turbo registers).
 
-### Cartridges 1: standard C64 and Atari cartridges (next)
-
-Decision 2026-12-13. Spec 8.4, 12.2 (C64 and Atari, "Cartridges"), 12.3. The `cartridge` line on the C64 and the Atari, for the plain board of each: `cartridge standard`. Built after P1, as additions to the C64 and Atari platform packages through the published interface (decision 2026-12-13, "platform packages first"): the first feature added to a package after P1, so it shows whether a package can grow without a compiler change. What the interface cannot express is reported to the spec session, not worked around in the compiler.
-
-- **Output:** a `.crt` on the C64 (type 0; EXROM and GAME for 8 or 16 KB), a `.car` on the Atari (type 1 or 2, with its checksum). The size follows from the program; more than 16 KB is an error that names the banked board.
-- **Startup:** the C64's `CBM80` header and vectors, IOINIT, RAMTAS's work without its RAM test, RESTOR, CINT, `cli`, RESTORE to `$FEBC` (check the KERNAL variables RAMTAS sets against the KERNAL listing, and that `chrout`, `getin` and `c64.set_kernal_irq` work); the Atari's header at `$BFFA` with option `$04` and an init `rts`.
-- **Memory:** code and `data` in ROM, variables in RAM (C64 `$0800–$7FFF`; Atari from `$0700` to `$9C1F` or `$7C1F`); `data` placed at a RAM address copied by the startup code.
-- **Boards on a platform with program files** (question 248 (f)): a board field for the RAM that holds variables (today `ram` in `memory` replaces `program`, so without it a board's variables go in its ROM), and no `header` for a cartridge build (today the BASIC line makes every board's build E0715). The interface gains both before the C64's and the Atari's boards are written.
-- **Errors**, each with a test: a `program` line; a variable at a fixed address in ROM; a program over 16 KB; no `main`; an overlay area; the Atari's `io` imported; an unknown board or an option (the message lists the boards).
-- **`grousy run`:** ROM mapped as ROM (a store does not change it), the C64 stand-ins for IOINIT, RESTOR and CINT; the whole portable suite passes for a cartridge build where it can (a `TestTarget` setting, or a test per feature: the coding session chooses and says which).
-- **Examples:** `examples/c64/cartridge.grousy` (sprites from `data` copied to RAM, text through the KERNAL) and `examples/atari/cartridge.grousy` (a display list and a character set left in ROM).
-- **A test that fails on the Atari** (the review of the benchmark snapshot, 2026-12-22): `AsmTests.Jump_vectors_never_start_at_the_end_of_a_page` fails with `GROUSY_TARGET=atari`, since its 142-byte zero-page array does not fit the Atari's 128 free bytes. It gets a smaller array on that target, or the `c64` trait.
-- **The examples' header comments:** `examples/c64/levels.grousy`, `examples/apple2/files.grousy` and any other that gives commands name the files next to the source; a build of the examples' project writes them in `build/<build name>/`. Correct the commands.
-- **Stale text the guide proofreading found** (2026-12-22): `grousy --help` says a project's files are "written next to its main file" (they go in `build/<build name>/`), and the hi-res comment in `platforms/apple2/apple2.grousy` shows a `memory` block (the build's `"memory"` in the project file since 2026-12-14). Correct both; the source comments in `src/` that still say "memory block" may follow. The header of `examples/c64/speedcode.grousy` gives `_cycle_plain` as 66 bytes and 29,537 cycles; `grousy bench` gives 64 and 29,534.
-- **The skill:** the C64 and Atari pages name `cartridge standard` and what changes (VIC-II data in RAM; no DOS on the Atari).
-
-Done when: both examples build at 8 KB and at 16 KB (the 16 KB build with padding `data`) and run, the C64's in VICE (`-cartcrt`) and the Atari's in Altirra on an 800 with 48 KB and an 800XL, with screenshots; the images' headers are checked byte for byte against the formats in tests; each error has a test; benchmarks and `SkillTests` unchanged unless the skill's pages move. After the merge the spec session writes the cartridge sections of guide chapters 6 and 7.
-
 ### Cartridges 2: banked cartridges, `magicdesk` and `atarimax` (after Cartridges 1)
 
 Decision 2026-12-13. Spec 12.2 (C64 and Atari, "Cartridges"), 14.1. The banked board of each machine, both with no fixed bank, so they are built the same way: the resident program runs from RAM, copied by the startup code from bank 0 and the banks above the highest module bank, and modules are placed in banks 1 and up with `import m @ area[n]`.
