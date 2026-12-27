@@ -118,6 +118,7 @@ public static partial class GrousyCompiler
             for (bool byPage = true; ;)
             {
                 var plan = Allocator.Allocate(program, byPage, indexed);
+                Output.Allocated(plan);
                 CheckPlan(plan);
                 Output.Planned(plan);
                 var (items, imageLabels) = Items(functionCode, plan);

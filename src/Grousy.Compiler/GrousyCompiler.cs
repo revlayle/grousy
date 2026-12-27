@@ -373,6 +373,10 @@ public static partial class GrousyCompiler
                         throw new CompileError(g.Pos,
                             $"'{g.Name}' at {range} is in the overlay area {areaName2} ({area2}), but it belongs to the resident program. Fixed data in an overlay area belongs in an overlay module, which is loaded there.", "Move it to that module", "E0105");
             if (InGivenArea(range)) continue;
+            // The startup file's data is not the user's: what they can move is their range.
+            if (g.Module?.Role == ModuleRole.Startup && layout.MapRangeOver(range) is var (covering, line))
+                throw new CompileError(line,
+                    $"{covering} ({MemoryLayout.Describe(line)}) overlaps {range}, where the startup file places '{g.Name}'.", "Move the range, or make it smaller", "E1020");
             throw new CompileError(g.Pos,
                 $"'{g.Name}' at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Add a \"reserved\" range for it to the build's \"memory\" in grousy.json", "E0106");
         }
@@ -481,7 +485,7 @@ public static partial class GrousyCompiler
 
         foreach (var run in plan.CopiedRuns)
         {
-            items.Add(new Comment($"copy {string.Join(", ", run.Data.Select(g => g.Name))} to ${run.Address:X4}"));
+            items.Add(new Comment($"copy {run.Names} to ${run.Address:X4}"));
             CopyData(items, run);
         }
         foreach (var block in plan.Blocks.Where(b => b.CopiedSize > 0))
@@ -579,7 +583,7 @@ public static partial class GrousyCompiler
 
     /// <summary>The bytes in ROM of data that the startup code copies to RAM.</summary>
     private static List<AsmItem> CopiedData(CopiedRun run, Func<FunctionSymbol, Label> labelOf) =>
-        [new SectionStart(run.Bytes.Name), new LabelDef(run.Bytes), .. run.Data.SelectMany(g => ImageBytes(g, labelOf))];
+        [new SectionStart(run.Names), new LabelDef(run.Bytes), .. run.Data.SelectMany(g => ImageBytes(g, labelOf))];
 
     /// <summary>The initial values of the variables the startup code copies to RAM: their bytes in the block's order, gaps as zeros.</summary>
     private static List<AsmItem> InitialValues(RamBlock block, Func<FunctionSymbol, Label> labelOf)

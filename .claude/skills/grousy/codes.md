@@ -1012,6 +1012,9 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1017 | layout | No RAM is left for variables: the data placed with '@' fills {}. Move some of the data, or make a reserved range smaller |
 | E1018 | layout | '{}' at {} is not in the RAM for variables or a reserved area. RAM: {}; reserved: {}. Add a "reserved" range for it to the build's "memory" in grousy.json |
 | E1019 | platform | '{}' reaches '{}' ({}), and the board '{}' {}. {} |
+| E1020 | layout | {} ({}) overlaps {}, where the startup file places '{}'. Move the range, or make it smaller |
+| E1021 | layout | '{}' at {} is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move it wholly to RAM or wholly to ROM |
+| E1022 | layout | '{}' is in the region '{}' ({}), which is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move the region wholly to RAM or wholly to ROM |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

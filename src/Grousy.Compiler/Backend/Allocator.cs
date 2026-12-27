@@ -68,6 +68,8 @@ internal sealed record CopiedRun(List<VariableSymbol> Data, Label Bytes)
 {
     public int Address => Data[0].Address;
     public int Size => Data.Sum(g => g.Type.Size);
+    /// <summary>The data's names, for a message, the listing and the report.</summary>
+    public string Names => string.Join(", ", Data.Select(g => g.Name));
 }
 
 /// <summary>Where the variables go: those in RAM in <see cref="Blocks"/>, the others at their addresses.</summary>

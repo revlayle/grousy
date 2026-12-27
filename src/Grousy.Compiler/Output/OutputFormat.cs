@@ -87,6 +87,9 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>The variables are placed (<paramref name="plan"/>): checks of the image that come before assembly.</summary>
     public virtual void Planned(RamPlan plan) { }
 
+    /// <summary>Before any check of the allocation: a cartridge leaves out startup data that its image does not hold.</summary>
+    public virtual void Allocated(RamPlan plan) { }
+
     /// <summary>What follows the startup file's <c>reset</c>: the Apple II's routine that moves the areas into place.</summary>
     public virtual IEnumerable<AsmItem> AfterReset() => [];
 

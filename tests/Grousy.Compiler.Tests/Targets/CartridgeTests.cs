@@ -392,7 +392,7 @@ public class CartridgeTests : TempFolderTest
     [Fact]
     public void Switching_the_kernal_off_on_a_c64_cartridge_is_an_error()
     {
-        const string Fix = "Install your own handler with c64.set_kernal_irq, after c64.cia_irqs_off, and call scroll.top or sprites.raster from it";
+        const string Fix = "Install your own handler with c64.set_kernal_irq, after c64.cia_irqs_off, and call scroll.top or sprites.raster from it; call sprites.init before it is installed";
         var direct = Error("import c64\nfn main() { c64.kernal_off() }", Targets.C64);
         Assert.Equal("E1019", direct.Parts.Code);
         Assert.Equal($"'main' reaches 'c64.kernal_off' (main -> c64.kernal_off), and the board 'standard' needs the KERNAL switched on: without it the CPU does not see the cartridge's ROM. {Fix}", direct.Description);
@@ -413,7 +413,50 @@ public class CartridgeTests : TempFolderTest
         var outside = Error("data a: [u8; 2] @ $C000 = [1, 2]\nfn main() { }", Targets.C64);
         Assert.Equal("E1018", outside.Parts.Code);
         Assert.Contains("$0800-$7FFF", outside.Description);
-        Assert.Equal("E0106", Error("data a: [u8; 2] @ $7FFF = [1, 2]\nfn main() { }", Targets.C64).Parts.Code);
+        Assert.Equal("E1021", Error("data a: [u8; 2] @ $7FFF = [1, 2]\nfn main() { }", Targets.C64).Parts.Code);
+    }
+
+    /// <summary>The startup code copies data that is wholly in RAM; what is partly in the ROM's range is neither (review cartridges-1, finding 2).</summary>
+    [Fact]
+    public void Data_partly_in_ram_and_partly_in_rom_is_an_error()
+    {
+        var data = Error("data A1: [u8; 512] @ $7F00 = repeat(1, 512)\nfn main() { }", Targets.C64, "\"reserved\": [ \"$7F00..=$80FF\" ]");
+        Assert.Equal("E1021", data.Parts.Code);
+        Assert.Equal("'A1' at $7F00-$80FF is partly in the cartridge's ROM ($8000-$BFFF) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move it wholly to RAM or wholly to ROM", data.Description);
+        var region = Error("data A1: [u8; 2] @ gfx = [1, 2]\nfn main() { }", Targets.Atari, "\"regions\": { \"gfx\": \"$7000..=$8FFF\" }");
+        Assert.Equal("E1022", region.Parts.Code);
+        Assert.Equal("'A1' is in the region 'gfx' ($7000-$8FFF), which is partly in the cartridge's ROM ($8000-$BFFF) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move the region wholly to RAM or wholly to ROM", region.Description);
+    }
+
+    /// <summary>The user did not write the startup file's data, so the error is at the range that covers it (review cartridges-1, finding 3).</summary>
+    [Theory]
+    [InlineData("c64", "\"regions\": { \"gfx\": \"$7000..=$8FFF\" }", "$7000-$8FFF (region gfx) overlaps $8000-$8001, where the startup file places 'standard_startup.cold_start'.")]
+    [InlineData("c64", "\"reserved\": [ \"$7000..=$8002\" ]", "$7000-$8002 (reserved) overlaps $8002-$8003, where the startup file places 'standard_startup.warm_start'.")]
+    [InlineData("atari", "\"regions\": { \"gfx\": \"$BE00..=$BFFF\" }", "$BE00-$BFFF (region gfx) overlaps $BFFA-$BFFB, where the startup file places 'standard_startup.start_address'.")]
+    public void A_range_over_the_startup_files_data_is_an_error_at_the_range(string target, string memory, string text)
+    {
+        var e = Error("fn main() { }", Targets.ByName(target)!, memory);
+        Assert.Equal("E1020", e.Parts.Code);
+        Assert.Equal(text + " Move the range, or make it smaller", e.Description);
+        Assert.EndsWith("grousy.json", e.Pos.File);
+    }
+
+    /// <summary>The Atari's byte at $9FFC is not in an 8 KB image, so a range may cover it there.</summary>
+    [Fact]
+    public void A_range_over_startup_data_that_the_image_does_not_hold_is_no_error()
+    {
+        const string Region = "\"regions\": { \"top\": \"$9F00..=$9FFF\" }";
+        Compile("var x: u8 @ top\nfn main() { x = 1 }", Targets.Atari, Region);
+        Assert.Equal("E1020", Error(Large, Targets.Atari, Region).Parts.Code);
+    }
+
+    /// <summary>The error names the program's data, not the label of its bytes in ROM (review cartridges-1, finding 4).</summary>
+    [Fact]
+    public void Copied_data_that_does_not_fit_in_rom_is_named()
+    {
+        var e = Error("data A1: [u8; 10000] @ $1000 = repeat(1, 10000)\ndata B1: [u8; 10000] @ $3710 = repeat(2, 10000)\nfn main() { }", Targets.C64);
+        Assert.Equal("E1012", e.Parts.Code);
+        Assert.StartsWith("'A1, B1' needs 20000 bytes, and no program area has room for them in one piece", e.Description);
     }
 
     [Fact]

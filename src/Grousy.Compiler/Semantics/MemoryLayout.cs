@@ -49,6 +49,16 @@ internal sealed class MemoryLayout
     public List<List<AddressRange>> VariableRam { get; private set; } = [];
     /// <summary>What the build's map takes out of the memory for variables: its regions and reserved, overlay and bank ranges.</summary>
     private List<AddressRange> _taken = [];
+    /// <summary>The build's ranges, with the line of each (<see cref="BlockAreas.Claimed"/>).</summary>
+    private List<(AddressRange Range, MemoryLine Line)> _claimed = [];
+
+    /// <summary>The build's range that overlaps <paramref name="range"/>, with its line, or null.</summary>
+    public (AddressRange Range, MemoryLine Line)? MapRangeOver(AddressRange range)
+    {
+        foreach (var claimed in _claimed)
+            if (claimed.Range.Overlaps(range)) return claimed;
+        return null;
+    }
 
     /// <summary>
     /// The image holds <paramref name="areas"/> of the board's ROM areas, which may leave less RAM for the variables
@@ -205,6 +215,7 @@ internal sealed class MemoryLayout
             Volatile = PlatformVolatile(platform),
         };
         layout._taken = taken;
+        layout._claimed = areas.Claimed;
         if (memories.Count > 0 && layout.VariableRam.Count == 0) throw new CompileError(block, NoVariableRam(memories));
         layout.Reserved.AddRange(areas.Reserved);
         foreach (var (name, range) in areas.Regions) layout.Regions[name] = range;
@@ -333,7 +344,7 @@ internal sealed class MemoryLayout
         string.Join("; ", platform.Boards[0].Options.Where(g => g.Required).Select(g => $"{g.Name}: {string.Join(" or ", g.Options.Select(o => o.Name))}")
             .Prepend($"boards: {string.Join(", ", platform.Boards.Select(b => b.Name))}"));
 
-    private static string Describe(MemoryLine line) => line.Name is null ? line.Kind.Word() : $"{line.Kind.Word()} {line.Name}";
+    public static string Describe(MemoryLine line) => line.Name is null ? line.Kind.Word() : $"{line.Kind.Word()} {line.Name}";
 
     /// <summary>The parts of <paramref name="areas"/> that lie outside <paramref name="taken"/>, in order.</summary>
     public static List<AddressRange> Subtract(IEnumerable<AddressRange> areas, IEnumerable<AddressRange> taken)

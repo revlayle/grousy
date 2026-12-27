@@ -44,16 +44,26 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     public override byte Padding => 0xFF;
     public override bool SetsIrqVector => vectors.Irq;
 
+    public override void Planned(RamPlan plan) => vectors = CheckVectors(plan);
+
     /// <summary>
-    /// The startup file's <c>data</c> in a ROM area that the image does not hold is left out, so that it does not make the image larger: the
-    /// Atari's byte at $9FFC, which only a 16 KB cartridge needs.
+    /// In a machine that runs programs from RAM: leaves out the startup file's data for the ROM areas that the image does not hold, so
+    /// that it does not make the image larger (the Atari's byte at $9FFC, which only a 16 KB cartridge needs), and checks that the other data is wholly in ROM, since what is wholly in RAM is <see cref="RamPlan.CopiedData"/>.
     /// </summary>
-    public override void Planned(RamPlan plan)
+    public override void Allocated(RamPlan plan)
     {
-        if (Board.InRamMachine)
-            plan.FixedImageGlobals.RemoveAll(g => g.Module?.Role == ModuleRole.Startup
-                && Board.CodeAreas.Skip(held).Any(a => a.Contains(new AddressRange(g.Address, g.Address + g.Type.Size - 1))));
-        vectors = CheckVectors(plan);
+        if (!Board.InRamMachine) return;
+        plan.FixedImageGlobals.RemoveAll(g => g.Module?.Role == ModuleRole.Startup
+            && Board.CodeAreas.Skip(held).Any(a => a.Contains(new AddressRange(g.Address, g.Address + g.Type.Size - 1))));
+        var rom = Joined(Board.RomAreas);
+        foreach (var g in plan.FixedImageGlobals)
+        {
+            var range = new AddressRange(g.Address, g.Address + g.Type.Size - 1);
+            if (rom.Any(a => a.Contains(range))) continue;
+            throw new CompileError(g.Pos, g.Region is not { } region
+                ? new Message($"'{g.Name}' at {range} is partly in the cartridge's ROM ({MemoryLayout.List(rom)}) and partly in RAM, and the startup code copies only data that is wholly in RAM.", "Move it wholly to RAM or wholly to ROM", "E1021")
+                : new Message($"'{g.Name}' is in the region '{region}' ({Program.Layout.Regions[region]}), which is partly in the cartridge's ROM ({MemoryLayout.List(rom)}) and partly in RAM, and the startup code copies only data that is wholly in RAM.", "Move the region wholly to RAM or wholly to ROM", "E1022"));
+        }
     }
 
     /// <summary>In a machine that runs programs from RAM: how many of the board's ROM areas the image holds, as far as the assemblies so far show.</summary>
