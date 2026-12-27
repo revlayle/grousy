@@ -156,9 +156,9 @@ When the program opens a file for writing, the run stops. `--screen` shows the t
 
 ## 7.7 Examples
 
-In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `vbi.grousy` (a vertical blank handler with no stub), `files.grousy` with `greet.grousy` (files and an overlay). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
+In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `vbi.grousy` (a vertical blank handler with no stub), `files.grousy` with `greet.grousy` (files and an overlay), `cartridge.grousy` (a cartridge image, [7.9](#79-cartridges)). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
 
-Not built yet: the 130XE's extra memory banks, and cartridge images.
+Not built yet: the 130XE's extra memory banks, and cartridges with banks.
 
 ## 7.8 Techniques for games
 
@@ -234,3 +234,35 @@ A character mode (`MODE_TEXT`, mode 4) gets its 40 character codes on the first 
 **PAL and NTSC.** On a PAL machine, `atari.gtia_in.pal & $0E == 0`. The colors are a little different on the two systems (PAL's reds are nearer to magenta). A game timed in frames runs 20% faster on NTSC unless it skips a tick every sixth frame (7.4).
 
 **Sound and random numbers.** The VBI sets POKEY's four channels (`atari.pokey.audf1`, `audc1`, ...) from effect tables. `audctl` joins two channels for finer pitch. `atari.pokey_in.random` gives a random byte at no cost. Its value moves by one bit in each cycle. Thus two reads that are less than 8 cycles apart have bits in common. When a program needs two independent bytes, put at least 8 cycles of other work between the reads. A game that must repeat a run (a test, a replay) keeps its own generator, and seeds it from `random`.
+
+## 7.9 Cartridges
+
+A build that names the board `standard` writes a cartridge image, `.car`, in place of the `.xex`. The program starts when the Atari is switched on, on every model:
+
+```json
+{
+  "builds": {
+    "cart": { "target": "atari", "main": "cart.grousy", "cartridge": { "board": "standard" } }
+  }
+}
+```
+
+`grousy grousy.json cart` writes `build/cart/cart.car`. To run it in Altirra, use `/cart` before the file's name: `Altirra64 /cart build/cart/cart.car`.
+
+**The size** follows from the program. If the code and `data` fit in 8 KB, the ROM is `$A000-$BFFF`. If they do not, it is 16 KB at `$8000-$BFFF`. A larger program is an error. In a 16 KB image, the startup code uses the byte at `$9FFC`. That byte divides the ROM, so one table or function can have at most 8,189 bytes.
+
+**Memory:**
+
+- Variables are in RAM from `$0700`, because no DOS is below them. They end below the OS's screen: at `$9C1F` with 8 KB, and at `$7C1F` with 16 KB.
+- A variable at an address in the ROM is an error. So is a `"program"` range in the build's memory map.
+- `data` at an address in `$8000-$9FFF` counts as ROM, and makes the image 16 KB.
+
+**Graphics** can stay in ROM, because ANTIC and GTIA read it. Display lists, character sets and player-missile pictures that do not change can be `data`, with `@ align(n)` or an address in the ROM. The startup code copies `data` with an address in RAM to that address.
+
+**There is no DOS.** The cartridge starts no disk, so `import io` is an error, and so are overlays. `atari.exit()` goes to the memo pad on a 400 or 800, and to the self-test on an XL or XE.
+
+**The RESET key** starts the program again from the startup code, and the variables get their first values.
+
+**A startup file of your own** ([15.6](15-platform-packages.md#156-startup-files)) must contain the cartridge's header at `$BFFA`. Without it, the image builds with no error, but the Atari does not start it. Start from the package's file, `platforms/atari/standard_startup.grousy`.
+
+`examples/atari/cartridge.grousy` is a full example, with its display list and its character set in ROM.

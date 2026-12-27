@@ -170,7 +170,9 @@ The C64's top fields:
 The built-in writers are:
 
 - `prg`: a 2-byte load address, then every byte from the lowest address to the highest,
+- `crt`: a C64 cartridge image,
 - `xex`: Atari load segments and a run address,
+- `car`: an Atari cartridge image,
 - `prodos`: a ProDOS 8 system file,
 - `ines`: a NES cartridge image,
 - `raw`: the bytes alone.
@@ -309,9 +311,9 @@ An unknown `build` name is an error that lists the valid names. The list is part
 - A vector that the board lists in `required` is never filled. If no `data` sets it, the build fails with a message that names the board, the vector and its address. The NES's boards require `reset`.
 - `data` from the startup file and from the program on the same vector is the usual overlap error. No rule says which one wins.
 
-A cartridge header (the C64's `CBM80`, the Atari's at `$BFFA`) is also `data` in the startup file, with `addr()` of the file's functions.
+A cartridge header (the C64's `CBM80`, the Atari's at `$BFFA`) is also `data` in the startup file, with `addr()` of the file's functions. The compiler does not check for it: without the header, the image builds, and the machine does not start it.
 
-The C64, the Atari and the Apple II load programs from a disk or a tape. Their ROM jumps through vectors in RAM. A program sets these vectors in code at run time, and this section does not apply to them.
+A program file on the C64, the Atari and the Apple II is loaded from a disk or a tape, and has no vectors of its own. The ROM of these machines jumps through vectors in RAM. A program sets these vectors in code at run time. This is also true for the `standard` cartridges of the C64 and the Atari, because the machine's own ROM stays in place.
 
 **A build's own startup.** A build in `grousy.json` can name its own startup file, relative to the project file's folder:
 
@@ -392,6 +394,7 @@ The NES's MMC1 board:
 | `joinRom` | No | `true`: if a program does not fit the `rom` areas in order, the compiler joins adjacent areas and lays it out again. Then a function or a table can cross from one area into the next (below) |
 | `banks` | No | The bank windows, and the most banks an image can have, the fixed one included (below) |
 | `ram` | No | RAM on the board, for the variables that do not fit in the machine's RAM. The startup file clears it |
+| `variables` | On a platform with a `program` area | The machine's RAM that is free for variables with the cartridge in (below) |
 | `module` | No | The package's library module that selects banks. Only a program for this board can import it |
 | `options` | No | The choices a build makes for this board, in groups (below) |
 | `required` | No | The option groups that a build must choose from: they have no default |
@@ -399,10 +402,21 @@ The NES's MMC1 board:
 | `eachBank` | No | Only for a board with one bank window. `last`: the bytes at the end of every bank for the per-bank file and the vectors. `file`: the per-bank file ([15.6](#156-startup-files)) |
 | `vectors` | No | `default` (always given): a function of the startup or per-bank file. A vector that no `data` sets points to it. `required`: the vectors that `data` must set (`reset`, `nmi`, `irq`) |
 | `file` | No | The board's program file: `writer` and `extension` when they are not the platform's, and `settings` for the writer (the iNES mapper number) |
-| `run` | No | The bank register that `grousy run` models (below) |
+| `run` | No | The bank register that `grousy run` models, and `start`, memory at the start (below) |
 | `rules` | No | What a program for this board cannot do (below) |
 
 **`joinRom`** is for NROM. It gives `"$C000..=$FFFF", "$8000..=$BFFF"` with `joinRom`. A program of up to 16 KB fills `$C000` and up, and makes a 16 KB image. A larger program makes a 32 KB image.
+
+**`variables`** is for a machine that also runs program files, such as the C64 and the Atari. Its `program` area is not correct for a cartridge, because the ROM covers a part of it. `variables` is one range, or a list with one range for each size of the image. The Atari's OS moves its screen below the cartridge, so the Atari's board gives two:
+
+```json
+"rom": [ "$A000..=$BFFF", "$8000..=$9FFF" ],
+"variables": [ "$0700..=$9C1F", "$0700..=$7C1F" ]
+```
+
+On such a board, the startup code copies `data` with an address in RAM to that address. A cartridge does not contain the platform's `header`.
+
+**A program that is too large** gets an error that says what the board holds. The compiler gets the size from `rom`, and it names the package's boards that have banks.
 
 **Banks.** `banks` is one window or a list of windows. A window is a range of addresses where one bank at a time is visible. The size of the window is the size of a bank in it. The main file puts a module in a bank with `import m @ area[n]`. This works as for overlays ([3.5](03-memory.md#35-overlays), [9.5](09-nes.md#95-rom-banks)).
 
@@ -434,7 +448,9 @@ A group that `required` lists has no default. If a build names no option of the 
 | Access | `{ "access": "$D500..=$D57F" }` | A read or write at the range's first address plus n selects bank n |
 | A model | `"nes.mmc1"` | A model from a plug-in: the plug-in's name, a dot, the model's name ([15.11](#1511-plug-ins)) |
 
-Both data forms start with bank 0. A bank number past the image's last bank wraps to the start. The data forms do not model bus conflicts: UxROM's latch also sees the ROM's byte at the address written. Thus the library's `select` must prevent conflicts itself. `uxrom.select` writes the bank number over a byte in ROM that holds the same number. A board with `run` must have `banks`.
+Both data forms start with bank 0. A bank number past the image's last bank wraps to the start. The data forms do not model bus conflicts: UxROM's latch also sees the ROM's byte at the address written. Thus the library's `select` must prevent conflicts itself. `uxrom.select` writes the bank number over a byte in ROM that holds the same number. A board with a bank register in `run` must have `banks`.
+
+**`start` in a board's `run`** gives memory when the machine starts with this board in it. It has the form of the platform's `start` ([15.9](#159-the-run-section)), and the emulator writes it after the platform's. It can be a list, with one object for each size of the image, as `variables`.
 
 **Rules** are data with a reason, and the compiler writes the message from the reason:
 
@@ -513,7 +529,6 @@ A build names its variants in `grousy.json` ([1.2](01-getting-started.md#12-targ
 | `start` | Memory when the machine starts, before the program loads |
 | `idle` | The input registers and OS variables with nothing pressed. Written after `start`. `--set` changes them ([12.3](12-run-and-bench.md#123-input-and-frames)) |
 | `load` | `"image"` (the default): each area of the program at its own address. `"file"`: the whole file at the platform's load address. Use `"file"` for a file that moves its own areas (the Apple II's system file) |
-| `startupCallsRom` | `true` when the startup file calls ROM routines (the Apple II). Then the compiler's tests keep the routines, also when a test leaves them out |
 | `screen` | The text screen that `--screen` reads |
 | `console` | The text console that the ROM's printing writes to. It needs `screen` |
 | `routines` | ROM routines that run in place of the ROM's code |

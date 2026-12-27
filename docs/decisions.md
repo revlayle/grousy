@@ -2537,3 +2537,15 @@ Spec 12.2; roadmap. The developer accepted (c) to (g) as built, and left the ord
 - **(f)** The name in every `.crt` header is "GROUSY CARTRIDGE". Reason: the writer does not know the program's name, and nothing needs it.
 - **(g)** A build's own startup file without the cartridge's header builds, and does not start; no check. Reason: a startup file of one's own is an explicit choice. The guide says it.
 - **Order: the Cartridges 1 follow-up, `ultimax`, Cartridges 2.** Reason: `ultimax` has no banks and is smaller, and what it needs was just studied. A short spec session settles its four open points first.
+
+## 2026-12-27: Question 267, the cartridge's copy; `scroll` declares its screens; `addr()` of a fixed variable is a known number
+
+Spec 11 and 12.2; roadmap "`ultimax`" (its first items). The developer agreed.
+
+- **267 (a): the copy is always 16 KB,** as built: 22 bytes and 0.27 seconds. Reason: a `build` name for the image's size would save 0.13 seconds once, for 8 KB images only.
+- **267 (b): graphics may stay in the copy,** in VIC bank 2, except at `$9000-$9FFF`. Spec 12.2 said that they must be placed in other RAM, which was too strict.
+- **267 (c): `scroll` declares its two screens as variables at `SCREEN_A` and `SCREEN_B`,** and takes their addresses with `addr()`. Reason: with its default screens on a cartridge, it overwrites the copy that the program runs from, and the program hangs with no error. The compiler already rejects a variable at an address in the cartridge's ROM (E1013); `scroll` escaped it by using bare numbers. The parameters and their defaults stay.
+- **A program's own stores through a pointer are not checked,** and no heuristic guesses at them. Reason: it would miss real cases and flag intended ones. The spec and the guide state the risk.
+- **`addr()` of a variable at a fixed address compiles as the number it is.** Reason: the change to `scroll` cost 4 bytes, since the optimizer did not know the two low bytes were both 0. The clear way to write something should not cost more than the bare number. Tried in a scratch copy, one line in `CodeGen.AddressBytes`: the `.prg` of a program that scrolls is the same, byte for byte, as with the numbers, and Galaxy Stars on the Apple II is 6 bytes smaller.
+- **Not chosen:** checking fixed variables that the program never uses (a library's unused ones could stop a build), and new syntax to reserve memory in a module (`var ... @` says it already).
+- **267 (d): the messages for a program that is too large,** as built, E1023 included.

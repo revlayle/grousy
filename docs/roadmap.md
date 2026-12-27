@@ -140,7 +140,14 @@ Decisions 2026-12-27. Spec 12.2 (C64, "Cartridges"). A board for `.crt` type 0 w
 - **Graphics in ROM:** the VIC-II sees `$F000-$FFFF` at `$3000-$3FFF`, so character sets and sprites may stay in `$F000-$FFF9`; `data` at a RAM address is copied there by the startup code, as on `standard`.
 - **No KERNAL:** calling a function at an address in the KERNAL (`c64.chrout`, `c64.getin`), or importing `io`, is an error. The first needs no field in `platform.json`: the function's address is in the board's ROM.
 
-To settle with the spec session before coding:
+First, two small items that do not wait for the open points below (decision 2026-12-27, question 267):
+
+- **`addr()` of a variable at a fixed address is a known number** (spec 11): `CodeGen.AddressBytes` gives its two bytes as immediates, a struct field's and a constant offset included. The spec session tried it in a scratch copy: every compiler test it ran passed but Galaxy Stars' known result on the Apple II, whose code is 6 bytes smaller, and two `ReleaseTests` that pass in the repository (the copy was not a git repository). Not run: `SkillTests`, `OptimizerTimeTests`. Confirm that the new known result comes only from the changed timing before rewriting it.
+- **`scroll` declares its screens:** `volatile var screen_a: [u8; 1024] @ SCREEN_A`, and `screen_b`, with `addr()` of them in place of `SCREEN_A as ptr u8`. Their comments say to set the parameter to an address in RAM on a cartridge. The skill's `c64.md` says that the default screens are an error there.
+
+Tests: `addr()` of a fixed variable, a field and an offset, by value and in the listing, with two addresses that share a low byte; `scroll` with its default screens on a `standard` cartridge is E1013, and with others in RAM it builds; a program that scrolls is no larger as a `.prg` than before; a `.prg` that reaches `scroll`'s screens is an error.
+
+To settle with the spec session before coding the board:
 
 - How the program gets the address that the VIC-II uses for `data` in ROM.
 - Whether a board needs a `zeropage` of its own (the C64's is the platform's, with the KERNAL's part left out).

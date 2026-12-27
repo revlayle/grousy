@@ -52,14 +52,13 @@ Read chapters 1 to 3 in order, then the chapter for your machine. Read the other
 - a function with a body at a fixed address
 - an initial value for a local array (assign its elements, or use `data`)
 - the `ascii` encoding (declare your own, [2.12](02-language.md#212-encodings))
-- cartridge images for the C64 and the Atari (on the NES, every program is one)
 
 Each gives a clear error, not a confusing one.
 
 ## Planned
 
 - **Programs from the wild** (V2). Small assembly programs that people wrote for their own reasons, written again in Grousy and compared.
-- **Cartridges for the C64 and the Atari**, added to their platform packages. Plain 8 and 16 KB cartridges come first (`"board": "standard"`), then banked ones (`magicdesk` on the C64, `atarimax` on the Atari).
+- **More cartridges for the C64 and the Atari.** Plain 8 and 16 KB cartridges work now ([C64](06-c64.md#611-cartridges), [Atari](07-atari.md#79-cartridges)). A C64 board without the KERNAL (`ultimax`) comes next, then boards with banks (`magicdesk` on the C64, `atarimax` on the Atari).
 - **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30). C64 programs already run in its C64 mode. These platforms, and all later ones, will be packages that you install. The four platforms of today stay built in.
 - Not scheduled yet:
   - calls through function variables (`var handler: fn() targets [idle, walk]`)
