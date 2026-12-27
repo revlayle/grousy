@@ -181,12 +181,9 @@ fn clear_lores_mixed() @ $F836 keeps X
 //
 // 280 x 192 pixels, 7 to a byte (bit 0 is the leftmost; bit 7 picks the color group), 40 bytes a
 // row. Page 1 is $2000-$3FFF and page 2 $4000-$5FFF, which the default layout gives to the program:
-// write a memory block that keeps the program out of a page it draws on, e.g.
+// give the build in grousy.json a map that keeps the program out of a page it draws on, e.g.
 //
-//     memory {
-//         $0800..=$1FFF program
-//         $4000..=$BEFF program
-//     }
+//     "memory": { "program": [ "$0800..=$1FFF", "$4000..=$BEFF" ] }
 //
 // The rows are not in order either: row y starts at 1024 * (y % 8) + 128 * (y / 8 % 8) + 40 * (y / 64)
 // from the page's start. On a color screen a lone pixel is violet or green by its column; two side by

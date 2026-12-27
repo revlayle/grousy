@@ -1,5 +1,6 @@
 // The Atari 8-bit with 48 KB or more, any OS version (spec 12.2): a .xex whose code starts at $2000,
-// above DOS; variables up to $BC1F, below the OS's 40-column screen and its display list.
+// above DOS; variables up to $BC1F, below the OS's 40-column screen and its display list. A build that names a board is a
+// cartridge image (.car).
 {
   "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "atari",
@@ -23,6 +24,34 @@
   },
   "encoding": "atascii",
   "file": { "writer": "xex", "extension": ".xex" },
+  "boards": {
+    // A left cartridge without a bank register: 8 KB at $A000, or 16 KB from $8000. ANTIC and GTIA read its ROM too.
+    "standard": {
+      "title": "Standard: 8 or 16 KB of ROM",
+      "rom": [ "$A000..=$BFFF", "$8000..=$9FFF" ],
+      "joinRom": true,   // a program larger than 8 KB is laid out again in $8000-$BFFF, so a table may cross $A000
+      // From above the OS's memory, since no DOS is loaded, to below its screen, which is below the cartridge.
+      "variables": [ "$0700..=$9C1F", "$0700..=$7C1F" ],
+      "startup": "standard_startup.grousy",   // the cartridge's header at $BFFA
+      "file": { "writer": "car", "extension": ".car" },   // type 1 (8 KB) or 2 (16 KB)
+      "run": {
+        "start": [
+          { "$9C40..=$9FFF": "$00", "$58": [ "$40", "$9C" ] },   // the screen and SAVMSC
+          { "$7C40..=$7FFF": "$00", "$58": [ "$40", "$7C" ] }
+        ]
+      },
+      "rules": {
+        "needsMain": true,
+        "full": { "reason": "holds at most 16 KB, and the banked board, 'atarimax', is not supported yet", "fix": "Make the program smaller" },
+        "forbid": [
+          { "import": "io", "reason": "boots no disk, so there is no DOS and no D: device for io", "fix": "Remove the import" },
+          { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and import the modules without '@'" },
+          { "kind": "banks", "reason": "has no banks", "fix": "Remove the range" },
+          { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
+        ]
+      }
+    }
+  },
   "labels": "mads",
   "run": {
     "start": {

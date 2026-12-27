@@ -6,6 +6,8 @@
     "arcade":      { "main": "arcade.grousy" },
     "basic_split": { "main": "basic_split.grousy" },
     "border":      { "main": "border.grousy" },
+    "cartridge":   { "main": "cartridge.grousy",
+                     "cartridge": { "board": "standard" } },   // cartridge.crt, for x64sc -cartcrt
     "floats":      { "main": "floats.grousy" },
     "hello":       { "main": "hello.grousy" },
     "highscore":   { "main": "highscore.grousy" },

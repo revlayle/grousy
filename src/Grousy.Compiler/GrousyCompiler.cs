@@ -372,10 +372,21 @@ public static partial class GrousyCompiler
                     if (area2.Overlaps(range))
                         throw new CompileError(g.Pos,
                             $"'{g.Name}' at {range} is in the overlay area {areaName2} ({area2}), but it belongs to the resident program. Fixed data in an overlay area belongs in an overlay module, which is loaded there.", "Move it to that module", "E0105");
-            if (layout.Program.Concat(layout.Reserved).Any(a => a.Contains(range))) continue;
+            if (InGivenArea(range)) continue;
+            // The startup file's data is not the user's: what they can move is their range.
+            if (g.Module?.Role == ModuleRole.Startup && layout.MapRangeOver(range) is var (covering, line))
+                throw new CompileError(line,
+                    $"{covering} ({MemoryLayout.Describe(line)}) overlaps {range}, where the startup file places '{g.Name}'.", "Move the range, or make it smaller", "E1020");
             throw new CompileError(g.Pos,
                 $"'{g.Name}' at {range} is not in a program or reserved area. " + $"Program areas: {MemoryLayout.List(layout.Program)}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Add a \"reserved\" range for it to the build's \"memory\" in grousy.json", "E0106");
         }
+        // Data that a cartridge's startup code copies may also go in the RAM for variables, as in a program file.
+        foreach (var g in plan.CopiedData.Where(g => g.FixedAddress is not null))
+            if (new AddressRange(g.Address, g.Address + g.Type.Size - 1) is var range && !InGivenArea(range) && !layout.VariableRam.Any(m => m.Any(a => a.Contains(range))))
+                throw new CompileError(g.Pos,
+                    $"'{g.Name}' at {range} is not in the RAM for variables or a reserved area. RAM: {MemoryLayout.List(layout.VariableRam.SelectMany(m => m))}; reserved: {(layout.Reserved.Count == 0 ? "none" : MemoryLayout.List(layout.Reserved))}.", "Add a \"reserved\" range for it to the build's \"memory\" in grousy.json", "E1018");
+
+        bool InGivenArea(AddressRange range) => layout.Program.Concat(layout.Reserved).Any(a => a.Contains(range));
     }
 
     /// <summary>
@@ -412,7 +423,7 @@ public static partial class GrousyCompiler
                 if (range.Overlaps(use))
                     throw new CompileError(g.Pos,
                         $"'{g.Name}' at {range} overlaps the variables the compiler placed in region '{regionName}' at {use}.", $"Move '{g.Name}', or place it with the region", "E0109") { Reason = new OverlapsPlaced() };
-            foreach (var section in code.Sections.Where(s => s.IsFixed && s.Size > 0 && (s.Overlay is null || (g.Module?.OverlayArea is not null && g.Module.Unit == s.Overlay))))
+            foreach (var section in code.Sections.Concat(plan.CopiedSections).Where(s => s.IsFixed && s.Size > 0 && (s.Overlay is null || (g.Module?.OverlayArea is not null && g.Module.Unit == s.Overlay))))
                 if (range.Overlaps(new AddressRange(section.Address, section.Address + section.Size - 1)))
                     throw new CompileError(g.Pos,
                         $"'{g.Name}' at {range} overlaps the data '{section.Name}' at {new AddressRange(section.Address, section.Address + section.Size - 1)}.", "Move one of them", "E0110") { Reason = new OverlapsPlaced() };
@@ -472,12 +483,19 @@ public static partial class GrousyCompiler
             }
         }
 
+        foreach (var run in plan.CopiedRuns)
+        {
+            items.Add(new Comment($"copy {run.Names} to ${run.Address:X4}"));
+            CopyData(items, run);
+        }
         foreach (var block in plan.Blocks.Where(b => b.CopiedSize > 0))
         {
             items.Add(new Comment("copy the initial values from ROM"));
             CopyBlock(items, block.CopiedSize, p => new LabelOperand(block.Initial, p), p => new LabelOperand(block.Start, block.CopiedStart + p), "copy");
         }
         if (ramCleared) return items;
+        foreach (var block in plan.Blocks.Where(b => b.AlignedZeroedSize > 0))
+            ClearBlock(items, block.AlignedZeroedSize, p => new LabelOperand(block.Start, block.AlignedZeroedStart + p), "clear_aligned");
         foreach (var block in plan.Blocks.Where(b => b.ZeroedSize > 0))
             ClearBlock(items, block.ZeroedSize, p => new LabelOperand(block.Start, block.ZeroedStart + p), "clear");
         foreach (var block in plan.RegionClears)
@@ -538,6 +556,34 @@ public static partial class GrousyCompiler
             items.Add(new Instr(Bne, Relative, new LabelOperand(loop)));
         }
     }
+
+    /// <summary>
+    /// Copies data to its place in RAM: its whole pages in one loop, 6 bytes for each, since a screen or a character set has several;
+    /// then the rest, as <see cref="CopyBlock"/> does.
+    /// </summary>
+    private static void CopyData(List<AsmItem> items, CopiedRun run)
+    {
+        string name = $"copy_{run.Bytes.Name}";
+        int pages = run.Size / 256;
+        if (pages > 0)
+        {
+            var loop = new Label($"{name}_pages");
+            items.Add(new Instr(Ldx, Immediate, new Imm(0)));
+            items.Add(new LabelDef(loop));
+            for (int p = 0; p < pages; p++)
+            {
+                items.Add(new Instr(Lda, AbsoluteX, new LabelOperand(run.Bytes, p * 256)));
+                items.Add(new Instr(Sta, AbsoluteX, new AddrOperand(run.Address + p * 256)));
+            }
+            items.Add(new Instr(Inx));
+            items.Add(new Instr(Bne, Relative, new LabelOperand(loop)));
+        }
+        CopyBlock(items, run.Size % 256, p => new LabelOperand(run.Bytes, pages * 256 + p), p => new AddrOperand(run.Address + pages * 256 + p), name);
+    }
+
+    /// <summary>The bytes in ROM of data that the startup code copies to RAM.</summary>
+    private static List<AsmItem> CopiedData(CopiedRun run, Func<FunctionSymbol, Label> labelOf) =>
+        [new SectionStart(run.Names), new LabelDef(run.Bytes), .. run.Data.SelectMany(g => ImageBytes(g, labelOf))];
 
     /// <summary>The initial values of the variables the startup code copies to RAM: their bytes in the block's order, gaps as zeros.</summary>
     private static List<AsmItem> InitialValues(RamBlock block, Func<FunctionSymbol, Label> labelOf)
@@ -630,4 +676,6 @@ public sealed record RunFacts
     public bool SetsIrqVector { get; init; }
     /// <summary>The cartridge's board, whose bank register (<see cref="Board.Run"/>) the run models; null without a cartridge.</summary>
     public Board? Board { get; init; }
+    /// <summary>A cartridge's ROM as the CPU sees it, by address; empty for a program loaded into RAM, and where the machine's chips lay out the file.</summary>
+    public IReadOnlyList<(int Address, byte[] Bytes)> Rom { get; init; } = [];
 }

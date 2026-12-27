@@ -6,7 +6,7 @@
 //
 // To try it in VICE:
 //   dotnet run --project src/Grousy.Cli -- --target c64 examples/c64/basic_split.grousy
-//   x64sc -default -autostart examples/c64/basic_split.prg
+//   x64sc -default -autostart examples/c64/build/basic_split/basic_split.prg
 //
 // Result: the border is blue at the top and red from line 150 down, "READY." is printed and the
 // cursor blinks.

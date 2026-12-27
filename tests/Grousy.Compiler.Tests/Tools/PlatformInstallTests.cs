@@ -226,7 +226,7 @@ public sealed class PlatformInstallTests : TempFolderTest
     /// </summary>
     [Theory]
     [InlineData("tap", "", false, "E0877", "Unknown file.writer 'tap'.")]
-    [InlineData("prg", """, "boards": { "md": { "rom": [ "$8000..=$9FFF" ], "file": { "writer": "crt", "extension": ".crt" } } }""", false, "E0877", "Unknown boards.md.file.writer 'crt'.")]
+    [InlineData("prg", """, "boards": { "md": { "rom": [ "$8000..=$9FFF" ], "variables": "$1200..=$1DFF", "file": { "writer": "tap", "extension": ".tap" } } }""", false, "E0877", "Unknown boards.md.file.writer 'tap'.")]
     [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "sample.beep" } } }""", true, "E0878", "Unknown run.routines.$FFD2.routine 'sample.beep'.")]
     [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "sample.answer", "message": "no" } } }""", true, "E0841", "")]
     [InlineData("prg", """, "run": { "routines": { "$FFD2": { "routine": "stop" } } }""", false, "E0874", "")]
@@ -301,7 +301,7 @@ public sealed class PlatformInstallTests : TempFolderTest
     [Theory]
     [InlineData("vicplus", "\"cpu\": \"nmos6502\"", "\"cpu\": \"z80\"", "vicplus.*platform.json:\\d+:\\d+: .*'z80'")]
     [InlineData("vicplus", "platform-1.json", "platform-2.json", "this compiler reads version 1")]
-    [InlineData("vicplus", "\"prg\"", "\"crt\"", "vicplus.*platform.json:\\d+:\\d+: .*'crt'")]
+    [InlineData("vicplus", "\"prg\"", "\"tap\"", "vicplus.*platform.json:\\d+:\\d+: .*'tap'")]
     [InlineData("vicplus", "\"extends\": \"vic20\"", "\"extends\": \"vic21\"", "vicplus.*platform.json:\\d+:\\d+: The package vicplus extends 'vic21', which is not installed")]
     [InlineData("vicplus", "\"PAGES\"", "\"PAGE\"", "vicplus.*platform.json:\\d+:\\d+: The module 'mem2' has no parameter 'PAGE'")]
     [InlineData("vic20", "\"cpu\": \"nmos6502\"", "\"cpu\": \"z80\"", "vic20.*platform.json:\\d+:\\d+: .*'z80'")]     // the parent's error, for both
@@ -349,7 +349,7 @@ public sealed class PlatformInstallTests : TempFolderTest
             {
                 string name = $"kid{(own ? "own" : "")}{(option ? "option" : "")}", sets = $$"""{ "parameters": { "mem2": { "{{parameter}}": @ } } }""";
                 string more = (own ? "" : """, "extends": "vic20" """) + (option
-                    ? $$""", "boards": { "md": { "rom": [ "$8000..=$9FFF" ], "file": { "writer": "raw", "extension": ".bin" }, "options": { "size": { "small": { }, "big": {{sets}} } } } }"""
+                    ? $$""", "boards": { "md": { "rom": [ "$8000..=$9FFF" ], "variables": "$1200..=$1DFF", "file": { "writer": "raw", "extension": ".bin" }, "options": { "size": { "small": { }, "big": {{sets}} } } } }"""
                     : $$""", "variants": { "size": { "small": { "title": "Small" }, "big": {{sets.Replace("{ \"parameters\"", "{ \"title\": \"Big\", \"parameters\"")}} } }""");
                 string WithValue(string v)
                 {

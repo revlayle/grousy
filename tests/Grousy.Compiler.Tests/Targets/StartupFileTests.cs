@@ -33,6 +33,15 @@ public class StartupFileTests : TempFolderTest
         }
         """;
 
+    /// <summary>A startup that ends with <c>build.setup</c> leaves clearing the globals to the compiler, aligned ones too.</summary>
+    [Fact]
+    public void Build_setup_clears_aligned_variables_on_a_cartridge()
+    {
+        string path = WithStartup("asm fn reset() {\n    sei\n    cld\n    ldx #$FF\n    txs\n    jmp build.setup\n}\ndata reset_vector: u16 @ $FFFC = addr(reset)\nasm fn ignore() {\n    rti\n}\n");
+        var r = Run.Of(Compile("var page: [u8; 40] @ align(256)\nvar plain: [u8; 5]\nfn main() {\n    page[1] += 1\n    plain[4] += 1\n}", path, Targets.Nes, Uxrom));
+        Assert.Equal((0, 1, 1), (r.U8("page"), r.U8("page", 1), r.U8("plain", 4)));
+    }
+
     [Fact]
     public void A_builds_own_startup_comes_before_the_boards_and_the_platforms()
     {

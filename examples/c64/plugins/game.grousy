@@ -8,9 +8,9 @@
 // The game offers two services to the levels: 'export add_score, show @ $0900' puts a jump table
 // at $0900, and the compiler writes game_api.grousy, which the levels import. So build the game first:
 //   dotnet run --project src/Grousy.Cli -- examples/c64/plugins/grousy.json   (game, forest, cave, in that order)
-//   c1541 -format plugins,01 d64 examples/plugins/plugins.d64 -write examples/plugins/game.prg game
-//         -write examples/plugins/forest.prg forest -write examples/plugins/cave.prg cave
-//   x64sc -default -warp -autostart examples/plugins/plugins.d64
+//   c1541 -format plugins,01 d64 examples/c64/plugins/build/plugins.d64 -write examples/c64/plugins/build/game/game.prg game
+//         -write examples/c64/plugins/build/forest/forest.prg forest -write examples/c64/plugins/build/cave/cave.prg cave
+//   x64sc -default -warp -autostart examples/c64/plugins/build/plugins.d64
 //
 // Result: "FOREST CAVE 80" is printed (each level prints its name through 'show'; the forest adds
 // 10 points three times, the cave 25 twice) and the border is grey, the cave's color.

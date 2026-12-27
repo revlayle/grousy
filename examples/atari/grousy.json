@@ -3,6 +3,9 @@
   "description": "The Atari examples",
   "target": "atari",
   "builds": {
+    "cartridge": { "main": "cartridge.grousy",
+                   "cartridge": { "board": "standard" },   // cartridge.car, for Altirra's /cart
+                   "memory": { "reserved": [ "SCREEN..=SCREEN + 219" ] } },
     "dli":   { "main": "dli.grousy",
                "memory": { "reserved": [ "SCREEN..=SCREEN + 959" ] } },   // the screen
     "files": { "main": "files.grousy",

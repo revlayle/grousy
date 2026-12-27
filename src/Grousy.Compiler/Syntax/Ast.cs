@@ -732,7 +732,7 @@ internal sealed class MemoryDecl(SourcePos pos, List<MemoryLine> lines) : Node(p
 /// <summary><c>cartridge board option...</c>: the build is a cartridge image for that board (spec 8.4, 12.2).</summary>
 internal sealed record CartridgeLine(SourcePos Pos, string Board, SourcePos BoardPos, IReadOnlyList<(string Name, SourcePos Pos)> Options);
 
-/// <summary>One line of the memory block: <c>first..=last kind [name]</c>.</summary>
+/// <summary>One range of a build's map, with its kind and name.</summary>
 internal sealed class MemoryLine(SourcePos pos, Expr first, Expr last, MemoryKind kind, string? name) : Node(pos)
 {
     public Expr First { get; } = first;

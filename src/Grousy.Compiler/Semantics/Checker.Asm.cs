@@ -454,7 +454,8 @@ internal sealed partial class Checker
             // On a cartridge, data is ROM: a store leaves it as it is and reaches the board's latch, as
             // uxrom.select's bus-conflict table needs (provisional, question 159).
             // A startup file's store to data is the board's too: its file is used only with the board.
-            if (variable.IsData && (_layout.Cartridge is not null || _module.Role != ModuleRole.Ordinary)) return;
+            // Data that the startup code copies to RAM is not in ROM: a store would change it.
+            if (variable.IsData && !_layout.IsCopiedData(variable) && (_layout.Cartridge is not null || _module.Role != ModuleRole.Ordinary)) return;
             if (variable.IsData) throw new CompileError(ins.Operand!, $"'{variable.Name}' is data, which is read-only.", "Declare it with 'var' to change it", "E0156");
             if (variable.ReadOnly)
                 throw new CompileError(ins.Operand!, $"Loop variable '{variable.Name}' cannot be changed inside the loop.", "Use a 'while' loop to change the counter yourself", "E0157");

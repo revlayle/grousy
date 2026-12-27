@@ -159,6 +159,12 @@ internal static partial class Assembler
         return at + block.Size <= last + 1 ? at : null;
     }
 
+    /// <summary>The check of sections at fixed addresses, for data that is not a section of the file (<see cref="RamPlan.CopiedSections"/>).</summary>
+    public static void CheckFixedOverlaps(IEnumerable<PlacedSection> placed) => Assembly.CheckFixedOverlaps(placed);
+
+    /// <summary>The code of <see cref="NoRoom"/>.</summary>
+    public const string NoRoomCode = "E0007";
+
     /// <summary>The error for a section (null: the variables' block) that fits in no program area, listing the areas and what is in them.</summary>
     private static CompileError NoRoom(string? section, int size, List<AddressRange> free, int[] used, List<string>[] names)
     {

@@ -284,7 +284,7 @@ internal static partial class Assembler
         }
 
         /// <summary>Two sections at fixed addresses may not overlap, unless they are in two overlays, which are never loaded together.</summary>
-        private static void CheckFixedOverlaps(List<PlacedSection> placed)
+        internal static void CheckFixedOverlaps(IEnumerable<PlacedSection> placed)
         {
             var fixedSections = placed.Where(p => p.IsFixed && p.Size > 0).ToList();
             for (int a = 0; a < fixedSections.Count; a++)

@@ -27,6 +27,12 @@ user's saved ones.
 **Machine models:** `-model c64` is a PAL C64 (50 Hz, 312 lines of 63 cycles), `-model ntsc` an NTSC one
 (60 Hz, 263 lines of 65 cycles). Raster code that counts cycles should be checked on both.
 
+**A cartridge** (`.crt`, a build with the board `standard`) goes in with `-cartcrt`, and starts at power on:
+
+```text
+x64sc -cartcrt build/game/game.crt -moncommands build/game/game.vs
+```
+
 ## The monitor: breakpoints and watches by name
 
 Open the monitor with Alt+H (the Activate monitor menu item). With the labels loaded:
@@ -59,6 +65,9 @@ fast as the PC can, so this takes a few seconds; the picture is the same every r
 `-autostartprgmode 1` puts the program straight into memory rather than on a virtual disk, and
 `-sounddev dummy` needs no sound card. VICE reports the cycle limit as an error at exit; check that the
 PNG was written.
+
+For a cartridge, put `-cartcrt build/game/game.crt` in place of `-autostartprgmode 1 -autostart ...`; nothing is loaded, so 2 million
+cycles are enough for the first picture.
 
 VICE sometimes crashes at start, on any program, and writes no screenshot: when the file is missing,
 run it again, up to three times. The run is the same every time, so a retry cannot hide a wrong result.

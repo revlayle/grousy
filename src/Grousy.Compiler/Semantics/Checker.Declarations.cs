@@ -7,13 +7,13 @@ internal sealed partial class Checker
 {
     // ---------- Declarations ----------
 
-    /// <summary>0: the main file's memory block is not evaluated yet, 1: being evaluated, 2: done.</summary>
+    /// <summary>0: the build's map is not evaluated yet, 1: being evaluated, 2: done.</summary>
     private int _memoryState;
-    /// <summary>The memory block had an error (reported): placing a variable in one of its regions adds none.</summary>
+    /// <summary>The build's map had an error (reported): placing a variable in one of its regions adds none.</summary>
     private bool _memoryFailed;
 
     /// <summary>
-    /// Evaluates the main file's memory block, once: at the main file's turn, or before, when a constant
+    /// Evaluates the build's map, once: at the main file's turn, or before, when a constant
     /// worked out early names a main-file global placed in a region (<c>len(map)</c>, spec 4).
     /// </summary>
     private void EnsureMemoryLayout()

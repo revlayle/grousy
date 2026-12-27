@@ -1,5 +1,6 @@
 // The Commodore 64 (spec 12.2): a .prg loaded at $0801 that starts with the BASIC line "10 SYS 2061".
-// The program uses BASIC's zero page ($02-$8F), so it does not return to BASIC, and $FB-$FE.
+// The program uses BASIC's zero page ($02-$8F), so it does not return to BASIC, and $FB-$FE. A build that names a board
+// is a cartridge image (.crt).
 {
   "$schema": "https://cdn.jsdelivr.net/gh/revlayle/grousy@main/schema/platform-1.json",
   "name": "c64",
@@ -40,6 +41,30 @@
   },
   "encoding": "petscii",
   "file": { "writer": "prg", "extension": ".prg" },
+  "boards": {
+    // A cartridge without a bank register. The CPU reads its ROM at $8000, and with 16 KB also over BASIC's ROM.
+    "standard": {
+      "title": "Standard: 8 or 16 KB of ROM",
+      "rom": [ "$8000..=$9FFF", "$A000..=$BFFF" ],
+      "joinRom": true,   // a program larger than 8 KB may have a table across $A000
+      "variables": "$0800..=$7FFF",
+      "startup": "standard_startup.grousy",   // CBM80, and the KERNAL's set-up
+      "file": { "writer": "crt", "extension": ".crt", "settings": { "type": 0 } },
+      "run": { "startupCallsRom": true },     // IOINIT, RESTOR and CINT
+      "rules": {
+        "needsMain": true,
+        "full": { "reason": "holds at most 16 KB, and the banked board, 'magicdesk', is not supported yet", "fix": "Make the program smaller" },
+        "forbid": [
+          // The CPU sees the ROM at $8000 only while bits 0 and 1 of $01 are set, and kernal_off clears bit 1.
+          { "function": "c64.kernal_off", "reason": "needs the KERNAL switched on: without it the CPU does not see the cartridge's ROM",
+            "fix": "Install your own handler with c64.set_kernal_irq, after c64.cia_irqs_off, and call scroll.top or sprites.raster from it; call sprites.init before it is installed" },
+          { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and import the modules without '@'" },
+          { "kind": "banks", "reason": "has no banks", "fix": "Remove the range" },
+          { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
+        ]
+      }
+    }
+  },
   "labels": "vice",
   "run": {
     "start": {
@@ -78,7 +103,20 @@
       "$FFF0": { "routine": "cbm.plot", "name": "PLOT" },
       "$FFBD": { "routine": "cbm.setnam", "name": "SETNAM" },
       "$FFBA": { "routine": "cbm.setlfs", "name": "SETLFS" },
-      "$FFD5": { "routine": "cbm.load", "name": "LOAD", "note": "for the program's own overlay files (\"LEVEL1\" is level1.prg)" }
+      "$FFD5": { "routine": "cbm.load", "name": "LOAD", "note": "for the program's own overlay files (\"LEVEL1\" is level1.prg)" },
+      // What a cartridge's startup calls. The chips are not modelled, so IOINIT does nothing.
+      "$FDA3": { "routine": "return", "name": "IOINIT" },
+      "$FD15": { "routine": "return", "name": "RESTOR", "write": {
+        "$0314": [ "$31", "$EA", "$66", "$FE", "$47", "$FE", "$4A", "$F3", "$91", "$F2", "$0E", "$F2", "$50", "$F2", "$33", "$F3",
+                   "$57", "$F1", "$CA", "$F1", "$ED", "$F6", "$3E", "$F1", "$2F", "$F3", "$66", "$FE", "$A5", "$F4", "$ED", "$F5" ]
+      } },
+      "$FF5B": { "routine": "return", "name": "CINT", "write": {
+        "$0400..=$07E7": "$20",       // the screen, cleared
+        "$D800..=$DBE7": "$0E",
+        "$0286": "$0E",
+        "$D6": "$00",
+        "$D3": "$00"
+      } }
     },
     "help": {
       "screen": "$0400 on the C64",

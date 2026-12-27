@@ -578,7 +578,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0566 | platform | The build chooses one {}, and its options name {}. Remove '{}' |
 | E0567 | check | The range ${}..=${} is outside memory ($0000-$FFFF). Use addresses in that range |
 | E0568 | check | The range starts at ${} and ends at ${}, before its start. Write the lower address first |
-| E0569 | platform | A '{}' area is part of a cartridge board, which the {} does not have. Remove the range |
+| E0569 | platform | A '{}' area is part of a cartridge board, which the {}. Remove the range |
 | E0570 | check | No program area is left: the reserved ranges cover all of the board '{}'s ROM for the program, {}. Leave room for the program |
 | E0571 | check | No program area is left: the reserved and region ranges cover all of ${}-${}. Leave room for the program |
 | E0572 | check | No RAM is left for variables: the build's ranges cover all of {}. Leave room for the variables |
@@ -888,7 +888,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0889 | project | '{}.file' names a writer and its extension together, or neither for the platform's. Add the one that is missing |
 | E0890 | project | A build's map has no kind '{}'. Use {} |
 | E0891 | project | A fix is a sentence that starts with a verb such as Use, Remove or Write, and "{}" does not. Start the fix with one of the verbs of the guide's chapter on platform packages |
-| E0892 | project | Each entry of '{}' names a map kind or an import, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
+| E0892 | project | Each entry of '{}' names a map kind, an import or a function, with the reason and the fix its message gives. Write { "kind": "chr", "reason": "...", "fix": "..." } |
 | E0893 | platform | The board '{}' {}. {} |
 | E0894 | project | '{}.eachBank' gives how many bytes at the end of every bank the compiler fills. Add "last": 16, or the board's count |
 | E0895 | project | A variant cannot change '{}'. Use 'title', 'base', 'parameters' or a field of the description but {} |
@@ -1004,6 +1004,17 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1009 | check | '{}' is in a bank of '{}', whose modules share it by its number. Write '@ {}[{}]' |
 | E1010 | check | '{}' is in the overlay '{}'. Write '@ {}' |
 | E1011 | check | '{}' is in the overlay '{}', and the table of an interface belongs to the overlay's own module. Write 'implements' on the import of '{}' |
+| E1012 | platform | {} The board '{}' {}. {} |
+| E1013 | layout | '{}' at {} is in the cartridge's ROM ({}), which a program cannot change. Move it to RAM, {} |
+| E1014 | project | The board '{}' has no 'variables': a program file's variables follow its code, which on the board is in ROM. Add "variables": "first..=last", the machine's RAM that is free with the board in it |
+| E1015 | project | '{}' lists {}, one for each size of the image, and the board's 'rom' gives {}. Write one value for every size, or a list with one for the first area of 'rom', one for the first two, and so on |
+| E1016 | project | '{}' gives what the board holds and the fix, for a program that is too large. Write { "reason": "holds at most 16 KB", "fix": "Make the program smaller" } |
+| E1017 | layout | No RAM is left for variables: the data placed with '@' fills {}. Move some of the data, or make a reserved range smaller |
+| E1018 | layout | '{}' at {} is not in the RAM for variables or a reserved area. RAM: {}; reserved: {}. Add a "reserved" range for it to the build's "memory" in grousy.json |
+| E1019 | platform | '{}' reaches '{}' ({}), and the board '{}' {}. {} |
+| E1020 | layout | {} ({}) overlaps {}, where the startup file places '{}'. Move the range, or make it smaller |
+| E1021 | layout | '{}' at {} is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move it wholly to RAM or wholly to ROM |
+| E1022 | layout | '{}' is in the region '{}' ({}), which is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move the region wholly to RAM or wholly to ROM |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

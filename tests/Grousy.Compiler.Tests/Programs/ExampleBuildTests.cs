@@ -87,7 +87,7 @@ public sealed class ExampleBuildTests
                     {
                         var result = GrousyCompiler.Compile(File.ReadAllText(file), new() { Platform = platform, SourcePath = file, Build = build });
                         string dir = Path.GetDirectoryName(file)!;
-                        string extension = result.HaltAddress < 0 ? platform.BinaryExtension : platform.FileExtension;
+                        string extension = result.HaltAddress < 0 ? platform.BinaryExtension : result.FileExtension;
                         // The build's files in its folder, the API module next to the main file, as the CLI writes them (spec 12.4).
                         Directory.CreateDirectory(build.Folder);
                         File.WriteAllBytes(build.OutputBase + extension, result.File);

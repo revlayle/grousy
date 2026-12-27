@@ -23,7 +23,7 @@ internal partial class Machine
         if (!HasModel(platform))
             throw new RunError(new Message($"grousy run has no model of the {platform.Title}.", "Use an emulator to run the program", "E0733"));
         var machine = platform.Run.Devices is null ? new Machine() : new DeviceMachine();
-        (machine._run, machine.Platform, machine.Overlays) = (platform.Run, platform, program?.Overlays ?? []);
+        (machine._run, machine.Platform, machine.Overlays, machine.Cartridge) = (platform.Run, platform, program?.Overlays ?? [], program?.Run);
         if (program is not null) machine.BindPlugins();     // a run loads the plug-ins and checks the routines and devices before it starts
         return machine;
     }
@@ -39,6 +39,9 @@ internal partial class Machine
 
     /// <summary>The build's overlay files, which the file routines read as the disk.</summary>
     public IReadOnlyList<OverlayFile> Overlays { get; private set; } = [];
+
+    /// <summary>The build's board and ROM, when it is a cartridge.</summary>
+    private RunFacts? Cartridge { get; set; }
 
     /// <summary>State that routines share for a run (the KERNAL's file name), made on first use.</summary>
     private readonly Dictionary<Type, object> _shared = [];
@@ -93,17 +96,18 @@ internal partial class Machine
 
     /// <summary>
     /// The program's own startup code calls ROM routines (the Apple II's), so a run needs the stand-ins
-    /// even where a test leaves them out (the run section's <c>startupCallsRom</c>).
+    /// even where a test leaves them out (the run section's <c>startupCallsRom</c>, or the board's: a C64 cartridge's).
     /// </summary>
-    public bool StartupCallsRom => _run.StartupCallsRom;
+    public bool StartupCallsRom => _run.StartupCallsRom || Cartridge?.Board?.StartupCallsRom == true;
 
     /// <summary>
     /// Sets up memory as after the machine starts, before the program is loaded: the run section's <c>start</c>, then its
-    /// <c>idle</c> input (decision 2026-11-21, question 175).
+    /// <c>idle</c> input (decision 2026-11-21, question 175); between them the board's, for the size of the image.
     /// </summary>
     public void Start(Ram ram)
     {
-        foreach (var bytes in _run.Start.Concat(_run.Idle))
+        var board = Cartridge is { Board: { RunStart.Count: > 0 } b, Rom: var rom } ? Board.ForSize(b.RunStart, Math.Max(1, rom.Sum(r => r.Bytes.Length) / b.CodeAreas[0].Size)) : [];
+        foreach (var bytes in _run.Start.Concat(board).Concat(_run.Idle))
             for (int i = 0; i < bytes.Bytes.Length; i++) ram.Bytes[(bytes.Address + i) & 0xFFFF] = bytes.Bytes[i];
     }
 
@@ -130,10 +134,16 @@ internal partial class Machine
 
     /// <summary>
     /// See <see cref="Load"/>. With the run section's <c>load</c> "file", the whole file goes to the platform's load
-    /// address: the Apple II's system file is one block at $2000, which its startup code moves into place (spec 12.2).
+    /// address: the Apple II's system file is one block at $2000, which its startup code moves into place (spec 12.2). A
+    /// cartridge's ROM is on the bus, not in RAM.
     /// </summary>
     protected virtual IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
+        if (program.Run.Rom.Count > 0)
+        {
+            _romIrqVector = IrqVector(ram);
+            return new RomBus(ram, program.Run.Rom);
+        }
         if (_run.LoadsFile) ram.Load((ushort)program.Platform.LoadAddress, program.File);
         else ram.Load((ushort)program.LoadAddress, program.Image);
         return ram;
@@ -157,6 +167,17 @@ internal partial class Machine
     /// ROMs, so a brk there stops the run.
     /// </summary>
     public virtual bool RunsBrk => false;
+
+    /// <summary>The bytes at the CPU's IRQ vector as a cartridge's run starts, which stand for the ROM's; null without one.</summary>
+    private int? _romIrqVector;
+
+    private static int IrqVector(Ram ram) => ram.Bytes[0xFFFE] | ram.Bytes[0xFFFF] << 8;
+
+    /// <summary>
+    /// Whether an IRQ of <c>--irq</c> reaches the program. A C64 cartridge's startup turns interrupts on for the KERNAL, and until the
+    /// program sets the vector at $FFFE they are the KERNAL's, which the run does not have: none is raised.
+    /// </summary>
+    public bool TakesIrq(Ram ram) => _romIrqVector is not { } rom || IrqVector(ram) != rom;
 
     /// <summary>Whether <paramref name="pc"/> is a routine with a stand-in.</summary>
     public bool Has(int pc) => _run.Routines.Any(s => s.Address == pc);

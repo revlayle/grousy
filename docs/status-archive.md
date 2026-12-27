@@ -4,6 +4,38 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### Joystick, and random numbers by position (merged into `main` at `df3f245d`)
+
+- **Milestone:** **Joystick, and random numbers by position** (roadmap; decisions 2026-12-26, "What stays in Grousy, and the kit's name" and "`joystick`, `random.at`, and what belongs in Grousy"; spec 10.1).
+- **Branch:** `joystick-random-at`, from `main` at `9e6d9730`. Every item is done. **Ready for `/review`.**
+- **Done:**
+  1. **`joystick`** (`platforms/c64/joystick.grousy`): plain Grousy, as the spec has it. Its comment names what port 1 cannot prevent.
+  2. **`random.at`** (`lib/random.grousy`), in assembly. Its first parameter is `series`, not `seed` (question 265).
+  3. **The skill:** both in `language.md`'s table, their costs in `costs.md`, and a new section 5 in `sprite.md`, with an example and the advice on ports (there is no page for the C64 alone).
+- **Why this formula for `random.at`.** Its four bytes `n.hi`, `seed.lo`, `seed.hi`, `n.lo` are a ring, and A starts as `n.lo`. Each of 11 steps takes the next byte of the ring: A = ((A << 1) ^ this byte) + the byte after it + the bit shifted out, and A replaces this byte. The last two results are the high and the low byte. Measured with a script that is not in the repository, over 4,096 positions from 0 and from 30,000, 64 seeds, and 48 kinds of neighbour (one bit changed, or 1 to 256 added, in `n`, in the seed or in both). "Bits": how far the bit that is worst changes from half the time (0 is ideal). "Pairs": how unevenly 4 bits of a value and 4 of its neighbour's fall together, the worst, in standard deviations of chi-square. "Bytes": the same for one byte's values.
+
+  | Formula | Bytes | Cycles | Bits | Pairs | Bytes' spread |
+  |---|---|---|---|---|---|
+  | splitmix64, a strong hash, for comparison | | | 0.046 | 7.2 | 3.6 |
+  | one step of `next16` on `seed ^ n` | | about 65 | 0.500 | 2,711 | 0.0 |
+  | the ring, 9 steps | 63 | 110 | 0.118 | 47 | 3.1 |
+  | the ring, 10 steps | 70 | 121 | 0.056 | 6.8 | 3.1 |
+  | **the ring, 11 steps** | **77** | **132** | **0.047** | **7.4** | **3.1** |
+  | the ring, 12 steps | 84 | 143 | 0.050 | 7.4 | 3.9 |
+
+  11 steps are as good as the strong hash, and one more gives nothing. 10 are nearly so, for 11 cycles less; since the formula can never change, it has the step more. Rejected in an earlier, smaller comparison: smashy smashy's generator (about 300 cycles for 8 rounds, pairs 191), a Speck-like round on bytes (good after 8 rounds, about 280 cycles), and irregular sequences found by a search (from 80 cycles), which passed the checks they were found with and failed on other seeds.
+- **Costs** (bytes of the routine; cycles with the `jsr` and `rts`; from the tests): in "Library cycle counts" below.
+- **Tests first, seen failing:** 23 of the 26 new tests, since neither existed (the other three check the C# formula and the checks themselves). `RandomAtTests.Known_values_stay_the_same` then found a mistake: the first version had the two operands of each step the other way round from the measured formula. `The_checks_of_the_values_find_a_formula_that_is_too_simple` holds that one step of xorshift fails them.
+- **`joystick` in VICE** (x64sc, PAL, the KERNAL's interrupt running), with a program that reads both ports in each frame, and a script that is not in the repository:
+  - Each direction and fire on each port, with VICE's joystick device moved by the numeric keypad's keys: the right bit in every frame, and nothing on the other port.
+  - Eight keys (A, space, 1, 2, Q, F1, return, RUN/STOP), each held alone, with joystick 1 moved right, and with joystick 2 moved right: `$CB` showed the key down in the matrix, and joystick 1 showed only its own move. Port A read `$7F`, less the lines that joystick 2 pulled low. These were about 30 frames a key, so the one wrong read that the spec allows (the KERNAL's interrupt between the write and the read) was not seen, and is not ruled out.
+  - A tap of fire on each port: one press and one release.
+  - A key held with joystick 2 moved down showed as joystick 1, as the spec says it can. That was with the I/O simulation device.
+  - For the next script: the binary monitor's `joyport set` (0xA2) works only with `-controlport1device 37 -controlport2device 37`, with ports counted from 0 and a 0 bit for down. That device also holds port A's lines 5-7 low, so held keys show as joystick 1: use the joystick device for tests with keys.
+- **Tests:** 14,641 compiler tests passed (20 skipped; 14,615 at the start) and 51 CPU tests, in Debug. `RandomTests` and `RandomAtTests` also with `GROUSY_TARGET` set to `atari`, `apple2` and `nes`. Not run, since the compiler did not change: the Release build's tests, the whole suite on the other targets, the `GROUSY_REAL` checks, `GROUSY_PUBLISHED`, `GROUSY_COMPARE`. No known result, benchmark or older skill output moved.
+- **Next step:** `/review joystick-random-at`, then `/merge`. Then the spec session's guide work: for this milestone chapter 6 and the library's, and the release notes' line that a program's own module named `joystick` must be renamed for the C64. Still waiting, if it is not done yet: for the Apple II's reset the Apple II chapter, 15.8 and 1.2's table (which say that the built-in platforms have no variants); for Game fixes 1 chapters 2, 3 and 10, and the grammar in 13.
+- **Open problems:** none. Questions 263 to 265 do not block.
+
 ### The Apple II's reset as a variant (merged into `main` at `9390e9d3`)
 
 - **Milestone:** **The Apple II's reset as a variant** (roadmap; decision 2026-12-24, "Question 257, what the Apple II's reset does is a variant"; spec 12.2 and 12.4).

@@ -1,0 +1,40 @@
+//! The C64's startup file for the board `standard` (spec 12.2, "Cartridges"): the header that the KERNAL looks for, and the
+//! KERNAL's own set-up of the machine, which it leaves to a cartridge.
+
+/// Where a reset goes: the KERNAL finds CBM80 below and jumps here before it has set anything up, with interrupts off and
+/// the stack empty.
+data cold_start: u16 @ $8000 = addr(reset)
+/// Where the RESTORE key goes: the KERNAL's own end of an NMI, which restores the registers and returns, so RESTORE does nothing.
+data warm_start: u16 @ $8002 = $FEBC
+/// The mark of a cartridge: "CBM" with bit 7 set, then "80".
+data signature: [u8; 5] @ $8004 = [$C3, $C2, $CD, $38, $30]
+
+/// Does what the KERNAL's reset does with no cartridge, so that its routines and its keyboard interrupt work as for a .prg. The
+/// one difference is RAMTAS, which takes about a second to test the RAM: this does the rest of its work. Then the compiler's part.
+asm fn reset() {
+    ldx #0
+    stx $D016                       // the VIC-II on, as the KERNAL does first
+    jsr $FDA3                       // IOINIT: the CIAs, the CPU port, the SID's volume
+    lda #0                          // RAMTAS's work: its variables cleared
+    tay
+.clear:
+    sta $0002,y
+    sta $0200,y
+    sta $0300,y
+    iny
+    bne .clear
+    lda #$3C                        // TAPE1, the tape buffer: $033C
+    sta $B2
+    lda #$03
+    sta $B3
+    lda #$08                        // MEMSTR, the start of memory: $0800 (its low byte is clear)
+    sta $0282
+    lda #$80                        // MEMSIZ, its end: $8000, where the cartridge starts
+    sta $0284
+    lda #$04                        // HIBASE, the screen's page
+    sta $0288
+    jsr $FD15                       // RESTOR: the vectors at $0314
+    jsr $FF5B                       // CINT: the VIC-II, the screen editor, PAL or NTSC, the interrupt's timer
+    cli
+    jmp build.setup
+}

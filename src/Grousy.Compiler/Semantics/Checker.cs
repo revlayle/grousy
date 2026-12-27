@@ -162,7 +162,7 @@ internal sealed partial class Checker
         }
     }
 
-    /// <summary>The declarations of one file, in the order their checks need: constants, the memory block, structs, functions, globals, routines, asserts, encodings.</summary>
+    /// <summary>The declarations of one file, in the order their checks need: constants, the build's map, structs, functions, globals, routines, asserts, encodings.</summary>
     private void DeclareFile(Module module)
     {
         _module = module;
@@ -201,10 +201,10 @@ internal sealed partial class Checker
     /// </summary>
     private bool NeedsMain => _layout.Cartridge is { } cartridge ? cartridge.Board.Rules.NeedsMain : _platform.CartridgeRequired;
 
-    /// <summary>The main file's memory block: a NES program needs one, and a region's name must not be another name of the file (spec 8.4).</summary>
+    /// <summary>The build's map: a NES program needs one, and a region's name must not be another name of the file (spec 8.4).</summary>
     private void CheckMemoryNames(Module mainModule)
     {
-        // Every NES program is a cartridge, so its memory block names the board (spec 8.4).
+        // Every NES program is a cartridge, so its build names the board (spec 8.4).
         if (_platform.CartridgeRequired && mainModule.Syntax.Memory is null && !mainModule.Syntax.HasSyntaxErrors)
             Recover(() => throw new CompileError(new SourcePos(1, 1, mainModule.Path), MemoryLayout.NeedsCartridge(_platform)));
 
@@ -449,6 +449,7 @@ internal sealed partial class Checker
         if (exports.Count > 0 && exportTable is null) reachable.Remove(main);   // the root of a binary's entries has no code
         CheckPrivateGlobalsPerRoot(modules, reachable);
         CheckBankSelection(modules, reachable);
+        CheckForbiddenFunctions(modules, reachable);
         MarkGlobalsUsedFromTwoRoots(reachable);
         var used = reachable.SelectMany(f => f.UsedGlobals).Concat(kept).Concat(_tableData).ToHashSet();
         // A kept global keeps the globals whose addresses are in its initial value.

@@ -2,7 +2,7 @@
 # needs a window: its debugger has no screenshot or quit. The window's client area (the emulated screen, without the
 # title bar, whose colour changes with focus, or the menu) is captured with PrintWindow, so it need not be in front
 # (other windows over it are not in the picture). Windows only, PowerShell 7.
-#   pwsh altirra-shot.ps1 <file.xex> <shot.png> <seconds> <altirra switches...> [-Altirra <path to Altirra64.exe>]
+#   pwsh altirra-shot.ps1 <file.xex or .car> <shot.png> <seconds> <altirra switches...> [-Altirra <path to Altirra64.exe>]
 # e.g. ... build/game/game.xex shot.png 8 /skipsetup /hardware:800xl /kernel:default /memsize:64K /nobasic
 # <seconds> may be a list, such as 22,26,30: one run, a shot at each time (counted from Altirra's start), named
 # shot-<seconds>.png. Altirra is Altirra64.exe or Altirra.exe found on PATH, or the one given with -Altirra.
@@ -21,6 +21,8 @@ if (-not $Altirra) {
     if (-not $Altirra) { throw "Altirra not found: put its folder on PATH, or give Altirra64.exe with -Altirra <path>" }
 }
 $Xex = [IO.Path]::GetFullPath($Xex)
+# A cartridge image is put in the slot; /run does not start one.
+$open = if ([IO.Path]::GetExtension($Xex) -eq '.car') { '/cart' } else { '/run' }
 
 # From Git Bash, a switch with no ':' (/skipsetup, /nobasic, /pal) arrives as a path under Git's root
 # (.../Program Files/Git/skipsetup), and Altirra says "Cannot open ...\Program": such an argument is turned back into
@@ -63,7 +65,7 @@ Set-Content $ini $lines
 $times = @($Seconds -split ',' | ForEach-Object { [double]$_ })
 $base = [IO.Path]::ChangeExtension([IO.Path]::GetFullPath($Shot), $null).TrimEnd('.')
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath $Altirra -ArgumentList (@("/portablealt:`"$ini`"") + $Switches + @('/run', "`"$Xex`"")) -PassThru
+$p = Start-Process -FilePath $Altirra -ArgumentList (@("/portablealt:`"$ini`"") + $Switches + @($open, "`"$Xex`"")) -PassThru
 foreach ($t in $times) {
     $wait = $t * 1000 - $clock.ElapsedMilliseconds
     if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }

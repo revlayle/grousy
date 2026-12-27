@@ -1,5 +1,6 @@
 using Grousy.Compiler.Backend;
 using Grousy.Compiler.Semantics;
+using Grousy.Compiler.Syntax;
 using Grousy.Plugins;
 
 namespace Grousy.Compiler;
@@ -86,6 +87,9 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>The variables are placed (<paramref name="plan"/>): checks of the image that come before assembly.</summary>
     public virtual void Planned(RamPlan plan) { }
 
+    /// <summary>Before any check of the allocation: a cartridge leaves out startup data that its image does not hold.</summary>
+    public virtual void Allocated(RamPlan plan) { }
+
     /// <summary>What follows the startup file's <c>reset</c>: the Apple II's routine that moves the areas into place.</summary>
     public virtual IEnumerable<AsmItem> AfterReset() => [];
 
@@ -95,17 +99,29 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>What follows the functions: the interrupt vectors of a cartridge.</summary>
     public virtual IEnumerable<AsmItem> AfterCode() => [];
 
+    /// <summary>What of <paramref name="areas"/> the startup code and the program may fill from the start: on a cartridge, not the startup file's header there.</summary>
+    public virtual IReadOnlyList<AddressRange> CodeAreas(IReadOnlyList<AddressRange> areas, RamPlan plan) => areas;
+
     /// <summary>
     /// The program areas to lay the program out in again when it did not fit in <paramref name="areas"/>, or
     /// null for none: NROM's two areas joined into one, so that a function may cross from one to the other.
     /// </summary>
     public virtual IReadOnlyList<AddressRange>? Rejoined(IReadOnlyList<AddressRange> areas) => null;
 
+    /// <summary>After an assembly: the check of where the program's own variables are, against what the layout found (a cartridge's ROM).</summary>
+    public virtual void CheckVariables(AssembledCode code) { }
+
     /// <summary>
     /// After an assembly: false when the program must be assembled again because what the startup code
     /// does depends on where the code went (the Apple II's copies).
     /// </summary>
     public virtual bool Settled(AssembledCode code) => true;
+
+    /// <summary>The error for a program that does not fit, <paramref name="noRoom"/>, with what the board says of its size (<c>rules.full</c>); null to report it as it is.</summary>
+    public virtual CompileError? Full(CompileError noRoom) => null;
+
+    /// <summary>A cartridge's ROM as the CPU sees it, which <c>grousy run</c> puts in memory: each area's address and bytes; empty for a file loaded into RAM.</summary>
+    public virtual IReadOnlyList<(int Address, byte[] Bytes)> Rom => [];
 
     /// <summary>The program file. <paramref name="image"/> holds every byte from <paramref name="first"/> to the highest address used, gaps as zeros.</summary>
     /// <param name="banks">The modules in banks, in the order the main file imports them (the order a bank is filled in, spec 8.5).</param>

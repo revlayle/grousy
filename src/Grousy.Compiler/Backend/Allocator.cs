@@ -19,6 +19,9 @@ internal sealed class RamBlock
     public List<(VariableSymbol Var, int Offset)> ZeroedGlobals { get; } = [];
     public int ZeroedStart { get; set; }
     public int ZeroedSize { get; set; }
+    /// <summary>On a cartridge: the zeroed globals with an alignment, which are before the others, with the copied ones between.</summary>
+    public int AlignedZeroedStart { get; set; }
+    public int AlignedZeroedSize { get; set; }
     /// <summary>
     /// Arrays among the globals that the code reads through an index register, placed so that no such
     /// read crosses a page when the block starts at <see cref="StartResidue"/> in a page (M18 F12).
@@ -60,6 +63,15 @@ internal sealed class RamBlock
     }
 }
 
+/// <summary>Data that the startup code copies to RAM in one piece: its bytes are in ROM at <paramref name="Bytes"/>.</summary>
+internal sealed record CopiedRun(List<VariableSymbol> Data, Label Bytes)
+{
+    public int Address => Data[0].Address;
+    public int Size => Data.Sum(g => g.Type.Size);
+    /// <summary>The data's names, for a message, the listing and the report.</summary>
+    public string Names => string.Join(", ", Data.Select(g => g.Name));
+}
+
 /// <summary>Where the variables go: those in RAM in <see cref="Blocks"/>, the others at their addresses.</summary>
 internal sealed class RamPlan
 {
@@ -77,6 +89,23 @@ internal sealed class RamPlan
     public string ZeroPageMap { get; set; } = "";
     /// <summary>Data placed at a fixed address or in a region: part of the program file, at that address.</summary>
     public List<VariableSymbol> FixedImageGlobals { get; } = [];
+    /// <summary>Data placed with '@' in RAM by a cartridge build, by address: its bytes are in ROM, and the startup code copies them there (spec 12.2).</summary>
+    public List<VariableSymbol> CopiedData { get; } = [];
+    /// <summary>Where <see cref="CopiedData"/> is once copied, as sections, for the checks of what may not overlap it.</summary>
+    public IEnumerable<PlacedSection> CopiedSections =>
+        CopiedData.Select(g => new PlacedSection(g.Name, g.Address, g.Type.Size, IsFixed: true, Module: g.Module?.Name));
+    /// <summary><see cref="CopiedData"/> as the startup code copies it: data that follow each other in RAM are one run, one copy.</summary>
+    public IReadOnlyList<CopiedRun> CopiedRuns => _copiedRuns ??= Runs();
+    private List<CopiedRun>? _copiedRuns;
+
+    private List<CopiedRun> Runs()
+    {
+        var runs = new List<CopiedRun>();
+        foreach (var g in CopiedData)
+            if (runs.Count > 0 && runs[^1].Address + runs[^1].Size == g.Address) runs[^1].Data.Add(g);
+            else runs.Add(new CopiedRun([g], new Label($"data_{g.Address:X4}")));
+        return runs;
+    }
     /// <summary>Variables and data of overlay modules: part of the overlay's file, with initial values (spec 8.5).</summary>
     public List<VariableSymbol> OverlayGlobals { get; } = [];
     /// <summary>Blocks of zeroed variables in regions: cleared at startup.</summary>
@@ -343,6 +372,8 @@ internal static class Allocator
             else plan.RegionUse[name] = new AddressRange(placed.Min(g => g.Address), placed.Max(g => g.Address + g.Type.Size) - 1);
         }
         plan.FixedImageGlobals.AddRange(program.Globals.Where(g => g.FixedAddress is not null && g.IsData));
+        plan.CopiedData.AddRange(plan.FixedImageGlobals.Where(layout.IsCopiedData).OrderBy(g => g.Address));
+        plan.FixedImageGlobals.RemoveAll(plan.CopiedData.Contains);
         plan.OverlayGlobals.AddRange(program.Globals.Where(g => g.IsOverlayImage));
     }
 
@@ -356,7 +387,11 @@ internal static class Allocator
     private static void PlaceRam(CheckedProgram program, bool byPage, IReadOnlyDictionary<VariableSymbol, List<int>>? indexed,
         List<(VariableSymbol Var, int Offset)> frames, HashSet<VariableSymbol> inZp, RamPlan plan)
     {
-        var memories = program.Layout.VariableRam;
+        // The variables go around the data that the startup code copies to RAM.
+        var memories = plan.CopiedData.Count == 0 ? program.Layout.VariableRam
+            : program.Layout.VariableRam.Select(m => MemoryLayout.Subtract(m, plan.CopiedSections.Select(s => new AddressRange(s.Address, s.Address + s.Size - 1)))).ToList();
+        if (memories.Any(m => m.Count == 0))
+            throw new CompileError(plan.CopiedData[0].Pos, $"No RAM is left for variables: the data placed with '@' fills {MemoryLayout.List(program.Layout.VariableRam.SelectMany(m => m))}.", "Move some of the data, or make a reserved range smaller", "E1017");
         bool rom = memories.Count > 0;
         // On a cartridge the initial values are in ROM and the variables in RAM: the variables are in a
         // block, and the startup code copies their values (spec 12.2).
@@ -410,9 +445,10 @@ internal static class Allocator
         // On a cartridge the variables with an initial value follow the aligned noinit ones.
         var noinit = ram.Where(g => g.NoInit).ToList();
         int offset = PlaceByPage(noinit.Where(g => g.Alignment > 1).ToList(), 0, plan.NoinitGlobals, spans);
-        // On a cartridge the startup code clears all of RAM, so the zeroed variables need not be one
-        // block: the aligned ones go first too, with no gap before them.
+        // On a cartridge the zeroed variables are in two parts: the aligned ones go first too, with no gap before them. A startup
+        // that has cleared all of RAM clears neither again.
         offset = PlaceByPage(ram.Where(g => rom && g.InitialBytes is null && !g.NoInit && g.Alignment > 1).ToList(), offset, plan.ZeroedGlobals, spans);
+        int alignedZeroed = plan.ZeroedGlobals.Count;
         offset = PlaceByPage(ram.Where(g => rom && !g.IsData && g.InitialBytes is not null).ToList(), offset, plan.CopiedGlobals, spans);
         plan.ZeroedStart = offset;
         offset = PlaceByPage(ram.Where(g => g.InitialBytes is null && !g.NoInit && !(rom && g.Alignment > 1)).ToList(), offset, plan.ZeroedGlobals, spans);
@@ -432,6 +468,12 @@ internal static class Allocator
             offset -= lead;
         }
         plan.ZeroedSize = zeroedEnd - plan.ZeroedStart;
+        if (alignedZeroed > 0)
+        {
+            var first = plan.ZeroedGlobals.Take(alignedZeroed).ToList();
+            plan.AlignedZeroedStart = first.Min(e => e.Offset);
+            plan.AlignedZeroedSize = first.Max(e => e.Offset + e.Var.Type.Size) - plan.AlignedZeroedStart;
+        }
         if (plan.CopiedGlobals.Count > 0)
         {
             plan.CopiedStart = plan.CopiedGlobals.Min(e => e.Offset);

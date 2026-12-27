@@ -126,7 +126,7 @@ public sealed class PackagePluginTests : TempFolderTest
         Assert.Equal((5, 23), (e.Pos.Line, e.Pos.Column));
         Assert.EndsWith(PlatformFile.FileName, e.Pos.File);
         Assert.Equal("Unknown file.writer 'tap'.", e.Parts.Problem);
-        Assert.Equal("Use 'prg', 'xex', 'prodos', 'ines' or 'raw'", e.Parts.Fix);
+        Assert.Equal("Use 'prg', 'crt', 'xex', 'car', 'prodos', 'ines' or 'raw'", e.Parts.Fix);
     }
 
     [Fact]

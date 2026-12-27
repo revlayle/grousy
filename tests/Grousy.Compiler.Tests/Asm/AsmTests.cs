@@ -672,12 +672,12 @@ public class AsmTests
         throw new FileNotFoundException($"examples/{platform}/{name} not found above {AppContext.BaseDirectory}");
     }
 
-    [Trait("Platform", "c64")]
     /// <summary>
     /// The NMOS 6502 reads the high byte of jmp ($xxFF) from $xx00 (the emulator does too). The
     /// compiler places a vector it allocates so that it never starts at $xxFF. Zero page is full,
     /// so v goes after the program, and the size of pad moves it across a page end.
     /// </summary>
+    [Trait("Platform", "c64")]
     [Trait("Shape", "nmos6502")]
     [Fact]
     public void Jump_vectors_never_start_at_the_end_of_a_page()

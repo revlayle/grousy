@@ -3,8 +3,8 @@ using Grousy.Plugins;
 namespace Grousy.Plugins.Core;
 
 /// <summary>
-/// The core plug-in: the file writers of the four built-in platforms (<c>prg</c>, <c>xex</c>, <c>prodos</c>, <c>ines</c>,
-/// <c>raw</c>) and the core library of ROM routines (<see cref="RomRoutines"/>), named without a plug-in's prefix, which any
+/// The core plug-in: the file writers of the four built-in platforms (<c>prg</c>, <c>crt</c>, <c>xex</c>, <c>car</c>,
+/// <c>prodos</c>, <c>ines</c>, <c>raw</c>) and the core library of ROM routines (<see cref="RomRoutines"/>), named without a plug-in's prefix, which any
 /// package may name.
 /// </summary>
 public sealed class CorePlugin : IPlugin
@@ -16,7 +16,7 @@ public sealed class CorePlugin : IPlugin
     public int InterfaceVersion => PluginInterface.Version;
 
     /// <inheritdoc/>
-    public IReadOnlyList<IFileWriter> Writers { get; } = [new PrgWriter(), new XexWriter(), new ProDosWriter(), new InesWriter(), new RawWriter()];
+    public IReadOnlyList<IFileWriter> Writers { get; } = [new PrgWriter(), new CrtWriter(), new XexWriter(), new CarWriter(), new ProDosWriter(), new InesWriter(), new RawWriter()];
 
     /// <inheritdoc/>
     public IReadOnlyList<IRomRoutine> Routines => RomRoutines.Library;
@@ -28,6 +28,50 @@ internal sealed class PrgWriter : IFileWriter
     public string Name => "prg";
     public bool HoldsGaps => true;
     public byte[] Write(FileImage image) => [(byte)image.First, (byte)(image.First >> 8), .. image.Image];
+}
+
+/// <summary>
+/// VICE's C64 cartridge image (spec 12.2), its numbers high byte first: a 64-byte header with the hardware type (the setting
+/// <c>type</c>; 0 is a cartridge without a bank register) and the EXROM and GAME lines, then a CHIP packet with the ROM. Both
+/// lines are low for ROM up to $BFFF, and only EXROM for ROM up to $9FFF.
+/// </summary>
+internal sealed class CrtWriter : IFileWriter
+{
+    /// <summary>The cartridge's name in the header, at most 32 characters: the writer does not know the program's.</summary>
+    private const string CartridgeName = "GROUSY CARTRIDGE";
+
+    public string Name => "crt";
+    public bool HoldsGaps => false;
+
+    public byte[] Write(FileImage image)
+    {
+        var rom = image.Image;
+        int type = image.Settings.GetValueOrDefault("type");
+        bool sixteen = image.First + rom.Length > 0xA000;
+        return
+        [
+            .. Text("C64 CARTRIDGE", 16, ' '),
+            .. Big(0x40, 4),                    // the header's length
+            .. Big(0x0100, 2),                  // version 1.0
+            .. Big(type, 2),
+            0, (byte)(sixteen ? 0 : 1),         // EXROM, GAME
+            .. new byte[6],
+            .. Text(CartridgeName, 32, '\0'),
+            .. Text("CHIP", 4, ' '),
+            .. Big(rom.Length + 0x10, 4),       // the packet's length, with its header
+            .. Big(0, 2),                       // ROM
+            .. Big(0, 2),                       // bank 0
+            .. Big(image.First, 2),
+            .. Big(rom.Length, 2),
+            .. rom,
+        ];
+    }
+
+    // Arrays, not sequences: the compiler makes the file's array from sequences with a part of .NET the release does not keep.
+    private static byte[] Text(string text, int length, char pad) => text.PadRight(length, pad).Select(c => (byte)c).ToArray();
+
+    /// <summary><paramref name="value"/> in <paramref name="count"/> bytes, high byte first.</summary>
+    internal static byte[] Big(int value, int count) => Enumerable.Range(1, count).Select(i => (byte)(value >> 8 * (count - i))).ToArray();
 }
 
 /// <summary>Atari DOS: $FF $FF, then load segments (first address, last address, bytes), then the run address in RUNAD.</summary>
@@ -52,6 +96,22 @@ internal sealed class XexWriter : IFileWriter
         foreach (var segment in image.Segments.OrderBy(s => s.Address)) Segment(segment.Address, segment.Bytes);
         if (image.Run is int at) Segment(Runad, [(byte)at, (byte)(at >> 8)]);
         return file.ToArray();
+    }
+}
+
+/// <summary>
+/// The Atari emulators' cartridge image (spec 12.2): <c>CART</c>, the type and the sum of the ROM's bytes, 32-bit numbers with the
+/// high byte first, and four zeros; then the ROM. The type is the setting <c>type</c>, or without it the standard cartridge's: 1
+/// for 8 KB, 2 for 16 KB.
+/// </summary>
+internal sealed class CarWriter : IFileWriter
+{
+    public string Name => "car";
+    public bool HoldsGaps => false;
+    public byte[] Write(FileImage image)
+    {
+        int type = image.Settings.TryGetValue("type", out int given) ? given : image.Image.Length <= 0x2000 ? 1 : 2;
+        return [(byte)'C', (byte)'A', (byte)'R', (byte)'T', .. CrtWriter.Big(type, 4), .. CrtWriter.Big(image.Image.Sum(b => b), 4), .. new byte[4], .. image.Image];
     }
 }
 

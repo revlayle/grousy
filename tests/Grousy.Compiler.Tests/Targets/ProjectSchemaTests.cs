@@ -120,15 +120,15 @@ public sealed class ProjectSchemaTests : TempFolderTest
     {
         // A target no platform has.
         { $$"""{ "builds": { "a": { "target": "vic20", {{Main}} } } }""", "E0794" },
-        // A cartridge on a NES build, its own target or the top's, and on no other (E0562: no board in the platform's
-        // platform.json; the C64's and the Atari's come with Cartridges 1).
+        // A cartridge on a NES build, its own target or the top's. The NES's board on the C64 and the Atari, which have
+        // others (E0564), and on the Apple II, which has none (E0562).
         { $$"""{ "builds": { "a": { "target": "nes", {{Main}} } } }""", "E0798" },
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { } } }""", "E0798" },
         { $$"""{ "target": "c64", {{Main}}, "builds": { "a": { "target": "nes" } } }""", "E0798" },
-        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, {{Cart}} } } }""", "E0562" },
-        { $$"""{ "target": "atari", {{Main}}, "builds": { "a": { {{Cart}} } } }""", "E0562" },
+        { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, {{Cart}} } } }""", "E0564" },
+        { $$"""{ "target": "atari", {{Main}}, "builds": { "a": { {{Cart}} } } }""", "E0564" },
         { $$"""{ "target": "nes", {{Main}}, "builds": { "a": { "target": "apple2", {{Cart}} } } }""", "E0562" },
-        // Bank and CHR areas belong to a cartridge, so to the NES.
+        // Bank and CHR areas belong to a cartridge.
         { $$"""{ "builds": { "a": { "target": "c64", {{Main}}, "memory": { "banks": { "levels": "$8000..=$BFFF" } } } } }""", "E0569" },
         { $$"""{ "target": "c64", {{Main}}, "builds": { "a": { "memory": { "chr": { "tiles": "$0000..=$1FFF" } } } } }""", "E0569" },
         // The board's areas: banks on a board with banks, CHR ROM on a board with it, one of each.

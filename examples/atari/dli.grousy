@@ -3,7 +3,7 @@
 // of each; the DLI handler sets the next row's color; a VBI handler starts the colors again each frame.
 //
 //   dotnet run --project src/Grousy.Cli -- --target atari examples/atari/dli.grousy
-//   C:\Altirra\Altirra64.exe /hardware:800 /kernel:default /memsize:48K /nobasic /run examples\atari\dli.xex
+//   C:\Altirra\Altirra64.exe /hardware:800 /kernel:default /memsize:48K /nobasic /run examples\atari\build\dli\dli.xex
 // (/kernel:osb for the 800's own OS, once its ROM image is registered in Altirra.)
 import atari
 
