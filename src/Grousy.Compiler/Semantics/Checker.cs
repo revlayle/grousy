@@ -37,6 +37,28 @@ internal sealed class CheckedProgram(
     public FunctionSymbol? VectorDefault { get; init; }
     /// <summary>The <c>build</c> names the startup and per-bank files use (<c>setup</c>, <c>setup_values</c>, ...).</summary>
     public IReadOnlySet<string> BuildNamesUsed { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// The shortest way from a function of the program's own (no library's) to the first one for which <paramref name="uses"/> is true, each
+    /// called by the one before it; null when there is none. For an error about what a library function does, at the program's code.
+    /// </summary>
+    public List<FunctionSymbol>? PathFromOwnCode(Func<FunctionSymbol, bool> uses)
+    {
+        var from = Functions.Where(f => f.Module is not { IsLibrary: true } && f.FixedAddress is null).ToDictionary(f => f, _ => (FunctionSymbol?)null);
+        var next = new Queue<FunctionSymbol>(from.Keys);
+        while (next.TryDequeue(out var f))
+        {
+            if (uses(f))
+            {
+                List<FunctionSymbol> path = [f];
+                while (from[path[0]] is { } caller) path.Insert(0, caller);
+                return path;
+            }
+            foreach (var callee in f.Callees)
+                if (from.TryAdd(callee, f)) next.Enqueue(callee);
+        }
+        return null;
+    }
 }
 
 /// <summary>

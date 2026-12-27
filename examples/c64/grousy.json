@@ -33,6 +33,8 @@
     "stages":      { "main": "stages.grousy",
                      "memory": { "program": [ "$0801..=$5FFF" ], "overlays": { "stages": "$6000..=$7FFF" } } },
     "statusline":  { "main": "statusline.grousy" },
-    "structs":     { "main": "structs.grousy" }
+    "structs":     { "main": "structs.grousy" },
+    "ultimax":     { "main": "ultimax.grousy",
+                     "cartridge": { "board": "ultimax" } }     // ultimax.crt: a cartridge without the KERNAL
   }
 }

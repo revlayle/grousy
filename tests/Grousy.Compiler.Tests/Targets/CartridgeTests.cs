@@ -479,7 +479,7 @@ public class CartridgeTests : TempFolderTest
     }
 
     [Theory]
-    [InlineData("""{ "cartridge": { "board": "easyflash" } }""", "E0564", "has no board 'easyflash'. Use one of: standard")]
+    [InlineData("""{ "cartridge": { "board": "easyflash" } }""", "E0564", "has no board 'easyflash'. Use one of: {boards}")]
     [InlineData("""{ "cartridge": { "board": "standard", "options": [ "16k" ] } }""", "E0565", "The board 'standard' has no option '16k'. Remove the build's \"options\"")]
     public void An_unknown_board_or_an_option_is_an_error(string build, string code, string text)
     {
@@ -487,7 +487,7 @@ public class CartridgeTests : TempFolderTest
         {
             var e = Error("fn main() { }", platform, build: build);
             Assert.Equal(code, e.Parts.Code);
-            Assert.EndsWith(text, e.Description);
+            Assert.EndsWith(text.Replace("{boards}", string.Join(", ", platform.Boards.Select(b => b.Name))), e.Description);
         }
     }
 

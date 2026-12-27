@@ -41,7 +41,9 @@ public sealed class Board
     /// <summary>What <paramref name="list"/>, with one item for each size of the image, gives an image of <paramref name="areas"/> ROM areas.</summary>
     internal static T ForSize<T>(IReadOnlyList<T> list, int areas) => list[Math.Min(areas, list.Count) - 1];
 
-    /// <summary>RAM on the board, for the variables that do not fit in the machine's, or null (<c>ram</c>). The startup code clears it.</summary>
+    /// <summary>Zero page for the program with the board in the machine, in place of the platform's (<c>zeropage</c>), or null for the platform's.</summary>
+    public IReadOnlyList<AddressRange>? ZeroPage { get; init; }
+    /// <summary>More RAM, for the variables that do not fit in the first: on the board, or a second piece of the machine's; or null (<c>ram</c>). The startup code clears it.</summary>
     public AddressRange? WorkRam { get; init; }
     /// <summary>The options a build chooses from, by group (<c>options</c>): at most one of each group.</summary>
     public IReadOnlyList<BoardOptionGroup> Options { get; init; } = [];

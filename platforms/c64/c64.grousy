@@ -263,6 +263,13 @@ var cia2: Cia @ $DD00
 //     c64.set_irq(addr(raster))
 //     ... set up the interrupt source, e.g. the VIC-II raster interrupt ...
 //     c64.interrupts_on()
+//
+// A cartridge with the board `ultimax` has no KERNAL, and its ROM holds the vectors, so the functions here that change
+// them are errors there: the program names its handlers with 'data irq_vector: u16 @ $FFFE = addr(raster)'.
+
+// The CPU's vectors: RAM with the KERNAL off.
+private volatile var cpu_irq_vector: u16 @ $FFFE
+private volatile var cpu_nmi_vector: u16 @ $FFFA
 
 /// Switch the KERNAL and BASIC ROMs off ($01 = $35; I/O stays), so that interrupts go through the
 /// RAM vectors. Turns off the CIA interrupts the KERNAL used, and installs an NMI handler that does
@@ -276,9 +283,9 @@ asm fn kernal_off() {
     lda cia1.icr                    // reading clears any that are pending
     lda cia2.icr
     lda #ignore_nmi.lo              // writes reach the RAM under the KERNAL ROM,
-    sta $FFFA                       // so the NMI vector is ready before the ROM goes
+    sta cpu_nmi_vector              // so the NMI vector is ready before the ROM goes
     lda #ignore_nmi.hi              // (RESTORE is an NMI, which sei does not hold off)
-    sta $FFFB
+    sta cpu_nmi_vector+1
     lda #$35
     sta $01
     rts
@@ -305,8 +312,8 @@ asm fn cia_irqs_off() {
 asm fn set_irq(handler: u16 using XY) {
     php
     sei
-    stx $FFFE
-    sty $FFFF
+    stx cpu_irq_vector
+    sty cpu_irq_vector+1
     stx irq_handler
     sty irq_handler+1
     plp
@@ -352,9 +359,9 @@ private var irq_handler: u16        // what set_irq installed, which stable() pu
 interrupt fn stable() {
     asm {
         lda #stable_second.lo
-        sta $FFFE
+        sta cpu_irq_vector
         lda #stable_second.hi
-        sta $FFFF
+        sta cpu_irq_vector+1
         inc vic.raster              // reads the line, writes the compare line: the next line
         lda #1
         sta vic.irq_status          // acknowledge the first interrupt
@@ -381,9 +388,9 @@ private asm fn stable_second() {
     pla
     ldy #0                          // lda has no zero-page,y form: 4 cycles wherever irq_handler is
     lda irq_handler,y               // set_irq's handler back
-    sta $FFFE
+    sta cpu_irq_vector
     lda irq_handler+1,y
-    sta $FFFF
+    sta cpu_irq_vector+1
     dec vic.raster                  // the compare line back to the handler's
     lda #1
     sta vic.irq_status              // acknowledge the second interrupt
@@ -418,6 +425,7 @@ private asm fn stable_second() {
 /// handler acknowledges its interrupt source; the KERNAL's CIA 1 timer interrupt is still on and
 /// reaches it too, so turn it off for a raster interrupt alone: c64.cia_irqs_off().
 /// Interrupts are held off while the vector changes.
+/// It needs the KERNAL: on a cartridge with the board `ultimax`, which has none, it compiles and the handler never runs.
 /// @param handler the address of an `interrupt fn`; the vector at $0314 is pointed at a stub that jumps to it
 asm fn set_kernal_irq(handler: u16 using XY) {
     php
@@ -491,8 +499,8 @@ fn warm_start() -> never @ $E37B
 /// (CIA 2, RESTORE).
 /// @param handler the address of an `interrupt fn`, written to the NMI vector at $FFFA
 asm fn set_nmi(handler: u16 using XY) {
-    stx $FFFA
-    sty $FFFB
+    stx cpu_nmi_vector
+    sty cpu_nmi_vector+1
     rts
 }
 

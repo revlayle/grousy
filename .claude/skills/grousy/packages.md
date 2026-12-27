@@ -135,7 +135,8 @@ cycles $0000 u8 = 65 ($41)
   the window's size in the ROM, so two modules in different windows cannot use the same part of it.
   `"vectors": { "default": "ignore", "required": [ "reset" ] }` names the function an unset vector points
   to, and the vectors that some `data` must set. On a platform with a `program` area, a board gives `"variables"`, the
-  machine's RAM that is free with the cartridge in (a range, or a list with one for each size of the image); `data` placed outside
+  machine's RAM that is free with the cartridge in (a range, or a list with one for each size of the image); `"ram"` is a second piece, on
+  the board or in the machine, and `"zeropage"` a list that replaces the platform's; `data` placed outside
   the ROM is then copied to RAM. The `header` is not in a cartridge: write the cartridge's own as `data` in the startup
   file (`platforms/c64/standard_startup.grousy`). The board's `"run"` may give `"start"`, memory
   as the machine starts with it. A program that is too large is told what the board holds, from its `"rom"`.

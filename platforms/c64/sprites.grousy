@@ -357,6 +357,9 @@ fn wait_frame() {
 /// Turns the KERNAL off and installs the raster interrupt for the multiplexer. Use it when the
 /// multiplexer is all the program does in interrupts; otherwise call init() and write the
 /// handler (see the top of the file).
+/// On a cartridge with the board `ultimax` this is an error, since the CPU's vectors are in ROM: the program names its own
+/// handler, which calls raster(), with `data irq_vector: u16 @ $FFFE = addr(frame)`. Main calls init(), clears bit 7 of
+/// c64.vic.control1, sets c64.vic.raster to TOP_LINE and c64.vic.irq_enable to 1, and calls c64.interrupts_on().
 fn start() {
     init()
     c64.kernal_off()

@@ -353,6 +353,8 @@ public sealed class PlatformFileTests : TempFolderTest
     [InlineData("""|"boards": { "MagicDesk": { "rom": [ "$8000..=$9FFF" ] } }|""", "E0882", 0, 0)]
     [InlineData("""|"boards": { "md": { } }|""", "E0883", 0, 0)]
     [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "mapper": 1 } }|""", "E0884", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "zeropage": "$02..=$FF" } }|""", "E0846", 0, 0)]
+    [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "zeropage": [ "$02..=$FF", "$F0..=$0100" ] } }|""", "E1025", 0, 0)]
     [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "banks": { "max": 4 } } }|""", "E0885", 0, 0)]
     [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "banks": { "area": "$8000..=$9FFF", "max": 1 } } }|""", "E0868", 0, 0)]
     [InlineData("""|"boards": { "md": { "rom": [ "$8000..=$9FFF" ], "eachBank": { "last": 16 } } }|""", "E0886", 0, 0)]

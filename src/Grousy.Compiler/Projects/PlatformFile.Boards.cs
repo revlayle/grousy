@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Projects;
 /// </summary>
 internal static partial class PlatformFile
 {
-    private static readonly string[] BoardFields = ["title", "rom", "joinRom", "banks", "variables", "ram", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
+    private static readonly string[] BoardFields = ["title", "rom", "joinRom", "banks", "variables", "ram", "zeropage", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
 
     private sealed partial class Reader
     {
@@ -67,6 +67,7 @@ internal static partial class PlatformFile
                 BankModule = fields.TryGetValue("module", out var module) ? String($"{at}.module", module) : null,
                 Variables = fields.TryGetValue("variables", out var variables) ? ForEachSize($"{at}.variables", variables, rom.Items.Count, BoardRange) : [],
                 WorkRam = fields.TryGetValue("ram", out var ram) ? BoardRange(ram) : null,
+                ZeroPage = fields.TryGetValue("zeropage", out var zeroPage) ? ZeroPage($"{at}.zeropage", zeroPage) : null,
                 Options = groups,
                 BankTail = tail,
                 Writer = writer, FileExtension = extension, FileSettings = settings,
@@ -89,6 +90,16 @@ internal static partial class PlatformFile
                 throw new CompileError(value.Pos, $"'{at}' lists {GrousyCompiler.Plural(value.Items.Count, "value", "values")}, one for each size of the image, and the board's 'rom' gives {GrousyCompiler.Plural(areas, "size", "sizes")}.",
                     "Write one value for every size, or a list with one for the first area of 'rom', one for the first two, and so on", "E1015");
             return [.. value.Items.Select(read)];
+        }
+
+        /// <summary><c>zeropage</c>: a list of ranges in $00-$FF, which replaces the platform's with the board in the machine.</summary>
+        private static List<AddressRange> ZeroPage(string at, JsonValue value)
+        {
+            Expect(at, value, JsonKind.Array, "a list of ranges");
+            List<AddressRange> ranges = [.. value.Items.Select(BoardRange)];
+            int beyond = ranges.FindIndex(r => r.Last > 0xFF);
+            return beyond < 0 ? ranges
+                : throw new CompileError(value.Items[beyond].Pos, $"'{at}' gives zero page, $00-$FF, and {ranges[beyond]} is not in it.", "Use addresses below $100", "E1025");
         }
 
         /// <summary>A board of a platform with program files says where its variables go: after the code, as a program file's, is ROM.</summary>

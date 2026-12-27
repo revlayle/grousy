@@ -19,7 +19,7 @@ internal static class MessageStages
         // const fn, generators, assert.
         ("compile-time", "E0021-0099 E0206-0261 E0322-0324 E0707-0708 E0991"),
         // Where things go, in registers and in memory: a free index register, keeps, allocation, placement. After the checks.
-        ("layout", "E0001-0020 E0100-0102 E0104-0115 E0710-0718 E0916 E0935 E0957 E0984-0986 E1013 E1017-1018 E1020-1022 W0013"),
+        ("layout", "E0001-0020 E0100-0102 E0104-0115 E0710-0718 E0916 E0935 E0957 E0984-0986 E1013 E1017-1018 E1020-1022 E1024 W0013"),
         // A platform's or a board's rules, found before or after the checks.
         ("platform", """
             E0406 E0562 E0564-0566 E0569 E0573-0575 E0577-0579 E0581 E0589 E0596-0597 E0719-0720 E0722 E0727-0729 E0798
@@ -33,7 +33,7 @@ internal static class MessageStages
         ("project", """
             E0770-0773 E0777-0797 E0799 E0801-0808 E0819-0820 E0823 E0825-0835 E0837-0854 E0862-0863 E0865-0879
             E0881-0892 E0894-0900 E0903-0904 E0906-0908 E0910 E0918-0920 E0923-0924 E0926-0928 E0930-0934 E0941-0943
-            E0945-0946 E0962 E0964 E1014-1015
+            E0945-0946 E0962 E0964 E1014-1015 E1025
             """),
     ];
 

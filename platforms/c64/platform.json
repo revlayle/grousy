@@ -58,6 +58,27 @@
           { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
         ]
       }
+    },
+    // A cartridge in the KERNAL's place, with the CPU's vectors in its ROM. The machine then has 4 KB of RAM, $0000-$0FFF; the VIC-II sees
+    // $F000-$FFFF of the ROM at $3000-$3FFF.
+    "ultimax": {
+      "title": "Ultimax: 8 or 16 KB of ROM in place of the KERNAL, 4 KB of RAM",
+      "rom": [ "$E000..=$FFFF", "$8000..=$9FFF" ],
+      "zeropage": [ "$02..=$FF" ],            // all but the CPU port: no KERNAL uses any
+      "variables": "$0800..=$0FFF",           // the screen is at $0400
+      "ram": "$0200..=$03FF",
+      "startup": "ultimax_startup.grousy",    // sets up the chips, as the KERNAL would
+      "vectors": { "default": "ignore", "required": [ "reset" ] },
+      "file": { "writer": "crt", "extension": ".crt", "settings": { "type": 0, "exrom": 1, "game": 0 } },
+      "rules": {
+        "needsMain": true,
+        "forbid": [
+          { "import": "io", "reason": "has no KERNAL, which io calls", "fix": "Remove the import" },
+          { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and import the modules without '@'" },
+          { "kind": "banks", "reason": "has no banks", "fix": "Remove the range" },
+          { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
+        ]
+      }
     }
   },
   "labels": "vice",

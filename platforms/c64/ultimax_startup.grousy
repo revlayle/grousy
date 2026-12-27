@@ -1,0 +1,75 @@
+//! The C64's startup file for the board `ultimax` (spec 12.2, "Cartridges"): the machine's set-up without the KERNAL, whose
+//! place the cartridge's ROM takes. The reset vector points to it.
+
+/// Where the C64 starts, with interrupts off, which it leaves off: the chips as the KERNAL sets them, but for no timer interrupt.
+/// The VIC-II shows the text screen at $0400, in the C64's colors, with the character set at $3000 of its bank 0, which is $F000 in the
+/// ROM. The screen is blank ($20), its colors are light blue, the sprites and the sound are off, and the joysticks can be read.
+/// Then the compiler's part.
+asm fn reset() {
+    ldx #$FF
+    txs
+    cld
+    lda #$37                        // the CPU port, as the KERNAL sets it: the tape motor off
+    sta $01
+    lda #$2F
+    sta $00
+    lda #$7F
+    sta $DC0D                       // no interrupts from the CIAs
+    sta $DD0D
+    sta $DC00                       // CIA 1: the row of keys that the KERNAL leaves selected
+    lda $DC0D                       // reading clears any that are pending
+    lda $DD0D
+    ldx #0
+    stx $DC03                       // CIA 1: port B in, port A out
+    dex
+    stx $DC02
+    lda #$07                        // CIA 2: the VIC-II's bank 0, the serial bus free
+    sta $DD00
+    lda #$3F
+    sta $DD02
+    lda #0
+    ldx #$2E
+.vic:
+    sta $D000,x                     // the VIC-II: sprites, interrupts and colors 0
+    dex
+    bpl .vic
+    ldx #$18
+.sid:
+    sta $D400,x                     // the SID: silence
+    dex
+    bpl .sid
+    ldx #0
+.screen:
+    lda #$20
+    sta $0400,x
+    sta $0500,x
+    sta $0600,x
+    sta $0700,x
+    lda #14
+    sta $D800,x
+    sta $D900,x
+    sta $DA00,x
+    sta $DB00,x
+    inx
+    bne .screen
+    sta $D020                       // light blue around blue
+    lda #6
+    sta $D021
+    lda #$08                        // 40 columns
+    sta $D016
+    lda #$1C                        // the screen at $0400, the character set at $3000
+    sta $D018
+    lda #$FF                        // acknowledge what the VIC-II has raised
+    sta $D019
+    lda #$1B                        // the screen on, 25 rows
+    sta $D011
+    jmp build.setup
+}
+
+/// The reset vector: the C64 starts in reset. The program sets NMI and IRQ, with `data` at $FFFA and $FFFE.
+data reset_vector: u16 @ $FFFC = addr(reset)
+
+/// Where an interrupt vector the program does not set points (the board's "vectors"), the RESTORE key's too: it returns at once.
+asm fn ignore() {
+    rti
+}
