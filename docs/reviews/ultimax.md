@@ -19,7 +19,7 @@ Not run: the whole suite in Release and with `GROUSY_TARGET` set, and the emulat
 
 ### 1. Suggestion: E1013 gives a vector's fix for a variable that only covers a vector
 
-`src/Grousy.Compiler/Output/CartridgeBuild.cs:136` takes any overlap with a vector's two bytes as "this is the vector". A buffer or a screen that reaches the end of the ROM is told to write a handler:
+`src/Grousy.Compiler/Output/CartridgeBuild.cs:135` takes any overlap with a vector's two bytes as "this is the vector". A buffer or a screen that reaches the end of the ROM is told to write a handler:
 
 ```
 var buf: [u8; 200] @ $FF38
@@ -43,7 +43,7 @@ Both are rare. If the checker records which functions a function takes the addre
 
 ### 4. Suggestion: the example's ground line has a step in it
 
-`examples/c64/ultimax.grousy:88` (`split`) writes the background as soon as the handler starts, which is in the visible part of the line. In `expected/ultimax-vice.png` the edge between sky and ground is lower on the left half than on the right, with a stray pixel where they meet, near the yellow ball. This is the example that people copy a raster split from. The skill's `raster.md` says where in a line a store is safe: wait for the end of the line before the store, then take the screenshot again.
+`examples/c64/ultimax.grousy:95` (`split`) writes the background as soon as the handler starts, which is in the visible part of the line. In `expected/ultimax-vice.png` the edge between sky and ground is lower on the left half than on the right, with a stray pixel where they meet, near the yellow ball. This is the example that people copy a raster split from. The skill's `raster.md` says where in a line a store is safe: wait for the end of the line before the store, then take the screenshot again.
 
 ## Checked, with no finding
 
@@ -53,7 +53,7 @@ Both are rare. If the checker records which functions a function takes the addre
 - **The vectors:** `data` over the reset vector, and a plain `fn` as the IRQ handler, are errors that say what to do. `kernal_irq_end` and `kernal_irq_next` are E1024.
 - **The file:** the header's lines, and a packet for each 8 KB, as VICE wants them. `standard`'s image keeps its header and its one packet.
 - **The startup file** sets the CPU port, the CIAs, the VIC-II and the SID before it shows the screen, and leaves interrupts off.
-- **Simplicity:** the changes to the compiler are small and general; no name of the board or the C64 is in it.
+- **Simplicity:** the changes to the compiler are small and general; only comments in it name the board or the C64.
 
 ## Provisional choices (question 268)
 
