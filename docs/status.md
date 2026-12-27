@@ -5,7 +5,14 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **`ultimax`: a C64 cartridge without the KERNAL** (roadmap; decisions 2026-12-27, "Question 267 ..." and "The `ultimax` board's open points"; spec 11 and 12.2).
-- **Branch:** `ultimax`, from `main` at `e72f95d6`. Every item is done. **Ready for `/review`.**
+- **Branch:** `ultimax`, from `main` at `e72f95d6`. Every item is done, and the review's four suggestions (`docs/reviews/ultimax.md`, verdict ready). **Ready for `/review`.**
+- **Done, the review's suggestions:**
+  1. **E1013's fix for a vector** is given only for a variable that is the vector or a byte of it. A buffer that reaches `$FFFA` is told to move to RAM.
+  2. **The way to the program's code** (`PathFromOwnCode`) follows addresses as well as calls: `addr(f)`, `#f.lo`, and a table of addresses that a function uses. So `addr(c64.chrout)` is E1024, and E1013 for `addr(c64.kernal_off)` is at the program's function. E1024 now says "'main' uses 'c64.chrout'", not "calls".
+  3. **The report** leaves out the board's `ram` when it is the machine's own RAM. The NES's PRG RAM stays.
+  4. **The example's ground** starts at the end of line 212, below the balls, with no step: 12 frames in VICE have no line of two colors. `expected/ultimax-vice.png` is the new picture.
+  - Seen failing first: 6 cases of `UltimaxTests` (items 1 to 3), and the old picture's edge, whose row 184 has two colors.
+  - Test runs: 14,770 compiler tests and 51 CPU tests passed, 26 skipped, in Debug and in Release; the C64's 14 cartridge checks in VICE passed. No benchmark moved. Not run again: `GROUSY_TARGET`, and the other machines' emulator checks.
 - **Done, the two small items first:**
   1. **`addr()` of a variable at a fixed address is a known number** (`CodeGen.AddressBytes`). What is read or written there (`VariableAt`) keeps the variable's name. Galaxy Stars is 6 bytes smaller on the C64, the Atari and the Apple II (on the NES the image keeps its size); no other example or benchmark moved.
   2. **Galaxy Stars' known result on the Apple II** changed, and only by the timing: with the three removed `lda #` put back as `asm { lda #0 }` (the same bytes and cycles), the game gives the old result exactly.
@@ -22,7 +29,7 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
   9. **The skill:** `c64.md` (section 3), `packages.md`, `codes.md`, `SKILL.md`, and `vice.md` in the emulators' skill.
 - **Tests first, seen failing:** `AddressOfFixedTests`, all 13 (`lda #two.lo` in place of `lda #$00`, two of them on a type error of the test's own). The three new `ScrollTests`: no `scroll.screen_a`, and no error for the default screens on a cartridge or for a `.prg` that reaches `$8000`. `UltimaxTests` was written with the board; its first run found that `E1024` took any `data` in the ROM for the routine's own code, and that a routine the program declares itself was named as its own caller.
 - **In VICE** (`ValidationTests.Cartridges`, `GROUSY_REAL`): the example, at 8 and 16 KB, against `expected/ultimax-vice.png`; and `scroll.top()` with `sprites.raster()` in the program's own handler, 12 sprites over a scrolling map, at 8 and 16 KB, with no pixel different from the same program as a `.prg`.
-- **Test runs:** 14,766 compiler tests and 51 CPU tests passed, 26 skipped, in Debug and in Release. `GROUSY_TARGET` set to `atari`, `nes` and `apple2`, without the c64 trait, the validation, skill and optimizer time tests: 13,684 passed each. No benchmark moved. `GROUSY_REAL`: every C64 check of `Cartridges`, and Galaxy Stars on all four machines, passed; one of them after a repeat, since VICE crashed at its start (Known limitations). The published, trimmed compiler was built by hand and writes the same 16 KB `.crt`. Not run: `GROUSY_PUBLISHED`'s own test, `GROUSY_COMPARE`, the `GROUSY_REAL` checks of the other programs.
+- **Test runs before the review:** 14,766 compiler tests and 51 CPU tests passed, 26 skipped, in Debug and in Release. `GROUSY_TARGET` set to `atari`, `nes` and `apple2`, without the c64 trait, the validation, skill and optimizer time tests: 13,684 passed each. No benchmark moved. `GROUSY_REAL`: every C64 check of `Cartridges`, and Galaxy Stars on all four machines, passed; one of them after a repeat, since VICE crashed at its start (Known limitations). The published, trimmed compiler was built by hand and writes the same 16 KB `.crt`. Not run: `GROUSY_PUBLISHED`'s own test, `GROUSY_COMPARE`, the `GROUSY_REAL` checks of the other programs.
 - **Next step:** `/review ultimax`, then `/merge`. Then the spec session: question 268, the guide's part for this board (chapter 6, and the fields `zeropage` and `ram` in chapter 15), and Cartridges 2's open points.
 - **Open problems:** none. Question 268 does not block.
 
@@ -196,11 +203,11 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 ## Questions for the spec session
 
 **Question 268 (not blocking): what `ultimax` was built with, beyond the settled points,** for spec 12.2 and the guide. Each is cheap to change:
-- (a) **Memory that is not there.** With the board in, the C64 has nothing at `$1000-$7FFF` and `$A000-$CFFF`. `data` there is E1018, since it is outside the RAM for variables. A variable placed there with `@` builds and is lost, as is a store through a pointer, and `grousy run` shows neither. The compiler could reject such a variable, but it needs to know which memory there is, which no field says: `variables` and `ram` leave out the screen at `$0400`. The skill says it.
+- (a) **Memory that is not there.** With the board in, the C64 has nothing at `$1000-$7FFF` and `$A000-$CFFF`, nor at `$8000-$9FFF` with an 8 KB image. `data` there is E1018, since it is outside the RAM for variables. A variable placed there with `@` builds and is lost, as is a store through a pointer, and `grousy run` shows neither. The compiler could reject such a variable, but it needs to know which memory there is, which no field says: `variables` and `ram` leave out the screen at `$0400`. The skill says it.
 - (b) **`data` on the screen** (`@ $0400`) needs a `reserved` range in the build's map, by the same rule (E1018).
 - (c) **What the startup file leaves:** `vic.memory` at `$1C`, the screen at `$0400` and the character set at `$F000`; the screen filled with `$20`, light blue on blue; interrupts off, and no CIA timer running. It clears only the variables, not all of RAM, so a `noinit` variable is kept over a reset, as on `standard`.
 - (d) **E1013 at the program's function,** with the way to the library's variable, on every board. Its fix for a vector names the `data` line.
-- (e) **E1024,** the call of a routine whose address is in the cartridge's ROM. It holds for `standard` too: a routine of BASIC's (`$A000-$BFFF`) under a 16 KB image. It leaves alone a routine in `data` that the program places there (a music player). A `jsr` to a bare number in assembly is not checked.
+- (e) **E1024,** the call of a routine whose address is in the cartridge's ROM, or the use of its address (`addr(c64.chrout)`). It holds for `standard` too: a routine of BASIC's (`$A000-$BFFF`) under a 16 KB image. It leaves alone a routine in `data` that the program places there (a music player). A `jsr` to a bare number in assembly is not checked.
 - (f) **`rules.forbid`'s `import`** counts in the program's own modules only, not in the library's.
 - (g) **The vectors' names in `c64`** are private: the program has no use for them, and `c64.irq_vector` is `$0314`.
 
