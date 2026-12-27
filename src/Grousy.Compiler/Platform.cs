@@ -174,8 +174,6 @@ public sealed record RunSection
     public IReadOnlyList<RunRoutine> Routines { get; init; } = [];
     /// <summary>The whole file loads at the platform's load address (<c>load</c> "file"), not the image at its own.</summary>
     public bool LoadsFile { get; init; }
-    /// <summary>The program's startup code calls ROM routines (the Apple II's), so tests' runs need them too.</summary>
-    public bool StartupCallsRom { get; init; }
     /// <summary>The machine's chips, a plug-in's device model (<c>run.devices</c>, the NES's <c>nes.devices</c>), or null for plain RAM.</summary>
     public PluginName? Devices { get; init; }
     /// <summary>What the devices model, for the help ("PPU memory and sprite memory (not pixels); ..."), or null (<c>run.help.devices</c>).</summary>

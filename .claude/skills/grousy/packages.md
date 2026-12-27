@@ -137,8 +137,8 @@ cycles $0000 u8 = 65 ($41)
   to, and the vectors that some `data` must set. On a platform with a `program` area, a board gives `"variables"`, the
   machine's RAM that is free with the cartridge in (a range, or a list with one for each size of the image); `data` placed outside
   the ROM is then copied to RAM. The `header` is not in a cartridge: write the cartridge's own as `data` in the startup
-  file (`platforms/c64/standard_startup.grousy`). `"rules"` may give `"full"`, what a program that is too large is told, and the board's
-  `"run"` may give `"start"`, memory as the machine starts with it.
+  file (`platforms/c64/standard_startup.grousy`). The board's `"run"` may give `"start"`, memory
+  as the machine starts with it. A program that is too large is told what the board holds, from its `"rom"`.
 - **A plug-in is the last step**: a DLL named in `"plugin"`, for a file format, a ROM routine with state, or
   chips. It references only `Grousy.Plugins`, every name it gives starts with its own (`vic20.rdtim`), and it
   can use few parts of .NET (no files, no spans). `grousy platform install` checks that; still run it with

@@ -42,7 +42,6 @@
       },
       "rules": {
         "needsMain": true,
-        "full": { "reason": "holds at most 16 KB, and the banked board, 'atarimax', is not supported yet", "fix": "Make the program smaller" },
         "forbid": [
           { "import": "io", "reason": "boots no disk, so there is no DOS and no D: device for io", "fix": "Remove the import" },
           { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and import the modules without '@'" },

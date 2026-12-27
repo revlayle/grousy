@@ -47,10 +47,10 @@ internal sealed class Run
         Result = result;
         if (!s.ZeroStart) StartState.Fill(Ram);
         // grousy run's machine. Its stand-ins for ROM routines and memory as the machine starts come when asked
-        // for (review code-quality-tests 12), and always where the startup code calls the ROM (the Apple II's
+        // for (review code-quality-tests 12), and always with a startup file, which may call the ROM (the Apple II's calls
         // SETNORM, INIT, SETVID, SETKBD, HOME and GET_PREFIX); a test's traps take their place.
         _machine = Machine.For(Result.Platform, Result);
-        bool standIns = s.StandIns || _machine.StartupCallsRom;
+        bool standIns = s.StandIns || HasStartupFile(result);
         if (standIns) _machine.Start(Ram);
         IBus bus = _machine.Load(Result, Ram, s.Buttons is { } buttons ? new NesPads(buttons) : null);
         s.Setup?.Invoke(Ram);
@@ -91,6 +91,9 @@ internal sealed class Run
             CompareWithPlain(new Run(Compile(source, s.SourcePath, s.LibraryDirectory, Result.Platform, optimize: false, build: s.Build),
                 s with { MaxCycles = s.MaxCycles * 4, ComparePlain = false, Watch = null }));
     }
+
+    /// <summary>Whether the build's package gives the program a startup file (spec 12.2): the board's, or the platform's.</summary>
+    internal static bool HasStartupFile(CompileResult result) => (result.Run.Board?.Startup ?? result.Platform.Startup) is not null;
 
     /// <summary>Fails when a global ends with another value in the run of the same program compiled without the optimizer.</summary>
     private void CompareWithPlain(Run plain)

@@ -3,6 +3,7 @@ using System.Text;
 using Grousy.Compiler.Projects;
 using Grousy.Compiler.Syntax;
 using Grousy.Compiler.Tools;
+using Grousy.Cpu;
 
 namespace Grousy.Compiler.Tests;
 
@@ -128,7 +129,7 @@ public class CartridgeTests : TempFolderTest
         Assert.Contains("16 KB of ROM", Compile(Two(room), platform).Report);
         var e = Error(Two(room + 1), platform);
         Assert.Equal("E1012", e.Parts.Code);
-        Assert.Contains("The board 'standard' holds at most 16 KB, and the banked board, '" + (target == "c64" ? "magicdesk" : "atarimax") + "', is not supported yet.", e.Description);
+        Assert.EndsWith(" The board 'standard' holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller", e.Description);
     }
 
     /// <summary>
@@ -219,6 +220,69 @@ public class CartridgeTests : TempFolderTest
         Assert.Equal(0, ram[0x03F0]);
     }
 
+    /// <summary>
+    /// The C64's memory at $8000-$BFFF with a cartridge in: a store goes to the RAM under the ROM, which the CPU reads once $01 has
+    /// switched the KERNAL off, and the cartridge's ROM with it. The RAM starts with $02, which stops the CPU.
+    /// </summary>
+    private sealed class C64Ram(IBus inner, int started) : IBus
+    {
+        private readonly byte[] _under = [.. Enumerable.Repeat((byte)0x02, 0x4000)];
+        private int _port = 0x37;
+
+        /// <summary>The RAM under the ROM when the program first wrote to its variable <c>started</c>.</summary>
+        public byte[]? AtStart { get; private set; }
+
+        private static bool Covered(ushort address) => address is >= 0x8000 and < 0xC000;
+
+        public byte Read(ushort address) => Covered(address) && (_port & 3) != 3 ? _under[address - 0x8000] : inner.Read(address);
+
+        public void Write(ushort address, byte value)
+        {
+            if (Covered(address)) _under[address - 0x8000] = value;
+            if (address == 1) _port = value;
+            if (address == started && value == 1) AtStart ??= [.. _under];
+            inner.Write(address, value);
+        }
+    }
+
+    /// <summary>
+    /// The CPU loses the cartridge's ROM with the KERNAL's, so the startup code copies it to the RAM under it, and the program goes on
+    /// there (decision 2026-12-27): code, tables and an interrupt handler, with the image at 8 and at 16 KB.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_c64_cartridge_goes_on_in_its_copy_with_the_kernal_off(bool large)
+    {
+        string source = $$"""
+            import c64
+            {{Padding}}
+            data NUMBERS: [u8; 4] = [1, 2, 3, 4]
+            var started: u8 @ $C000
+            var n: u8
+            var sum: u8
+            interrupt fn tick() { n += 1 }
+            fn main() {
+                started = 1
+                c64.kernal_off()
+                c64.set_irq(addr(tick))
+                c64.interrupts_on()
+                while n < 5 { }
+                for i in 0..4 { sum += NUMBERS[i] }
+                {{(large ? "read_pad()" : "")}}
+            }
+            """;
+        if (!large) source = source.Replace(Padding, "");
+        var result = Compile(source, Targets.C64);
+        C64Ram? ram = null;
+        var r = Run.Of(result, irqEvery: 500, bus: inner => ram = new C64Ram(inner, 0xC000));
+        Assert.Equal((5, 10), (r.U8("n"), r.U8("sum")));
+        if (large) Assert.Equal(7, r.U8("from_pad"));
+        byte[] rom = result.File[(CrtHeader + ChipHeader)..];
+        Assert.Equal(large ? 0x4000 : 0x2000, rom.Length);
+        Assert.Equal(rom, ram!.AtStart![..rom.Length]);
+    }
+
     [Theory]
     [InlineData("c64", "")]
     [InlineData("atari", "")]
@@ -248,7 +312,7 @@ public class CartridgeTests : TempFolderTest
                 while n < 5 { }
             }
             """;
-        var run = Runner.Run(Compile(Source, Targets.C64), new RunOptions { IrqEvery = 500, MaxCycles = 200_000 });
+        var run = Runner.Run(Compile(Source, Targets.C64), new RunOptions { IrqEvery = 500, MaxCycles = 500_000 });
         Assert.True(run.Returned, run.Stop);
         Assert.Equal(5, run.Interrupts);
     }
@@ -313,6 +377,24 @@ public class CartridgeTests : TempFolderTest
     }
 
     // ---------- Errors ----------
+
+    /// <summary>What a board holds comes from its ROM areas, on every board: with banks, the fixed part, and without, the package's boards that have them.</summary>
+    [Theory]
+    [InlineData("c64", "standard", "holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller")]
+    [InlineData("atari", "standard", "holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller")]
+    [InlineData("nes", "nrom", "holds at most 32 KB of the program ($8000-$FFFF). Make the program smaller, or use a board with banks: uxrom, mmc1")]
+    [InlineData("nes", "uxrom", "holds at most 16 KB of the program outside its banks ($C000-$FFFF). Make the program smaller, or put modules in banks with 'import m @ area[n]'")]
+    [InlineData("nes", "mmc1", "holds at most 16 KB of the program outside its banks ($C000-$FFFF). Make the program smaller, or put modules in banks with 'import m @ area[n]'")]
+    public void A_program_too_large_for_its_board_is_told_what_the_board_holds(string target, string board, string text)
+    {
+        var platform = Targets.ByName(target)!;
+        string source = string.Concat(Enumerable.Range(0, 5).Select(i => $"data t{i}: [u8; 7000] = repeat({i}, 7000)\n")) +
+            "fn main() {\n    asm {\n" + string.Concat(Enumerable.Range(0, 5).Select(i => $"        lda t{i}\n")) + "    }\n}";
+        var e = Error(source, platform, build: TestTarget.Cartridge(platform, platform.Boards.Single(b => b.Name == board)));
+        Assert.Equal("E1012", e.Parts.Code);
+        Assert.Matches("^'t[0-4]' needs 7000 bytes, and no program area has room", e.Description);
+        Assert.EndsWith($" The board '{board}' {text}", e.Description);
+    }
 
     [Theory]
     [InlineData("c64", "\"program\": [ \"$0801..=$7FFF\" ]", "E0581", "the board 'standard' gives the code areas ($8000-$9FFF, $A000-$BFFF), and the variables are in RAM, $0800-$7FFF.")]
@@ -386,22 +468,6 @@ public class CartridgeTests : TempFolderTest
         Assert.Equal("E0893", e.Parts.Code);
         Assert.StartsWith("The board 'standard' boots no disk, so there is no DOS and no D: device for io.", e.Description);
         Compile(Source, Targets.C64);
-    }
-
-    /// <summary>With the KERNAL off ($01 = $35) the CPU sees RAM at $8000: the program would be gone. Seen in VICE.</summary>
-    [Fact]
-    public void Switching_the_kernal_off_on_a_c64_cartridge_is_an_error()
-    {
-        const string Fix = "Install your own handler with c64.set_kernal_irq, after c64.cia_irqs_off, and call scroll.top or sprites.raster from it; call sprites.init before it is installed";
-        var direct = Error("import c64\nfn main() { c64.kernal_off() }", Targets.C64);
-        Assert.Equal("E1019", direct.Parts.Code);
-        Assert.Equal($"'main' reaches 'c64.kernal_off' (main -> c64.kernal_off), and the board 'standard' needs the KERNAL switched on: without it the CPU does not see the cartridge's ROM. {Fix}", direct.Description);
-        var scroll = Error("import scroll(SCREEN_A = $2000, SCREEN_B = $2400)\nfn go() { scroll.start() }\nfn main() { go() }", Targets.C64, "\"reserved\": [ \"$2000..=$27FF\" ]");
-        Assert.Contains("'go' reaches 'c64.kernal_off' (go -> scroll.start -> c64.kernal_off)", scroll.Description);
-        Assert.Equal(2, scroll.Pos.Line);
-        // Imported and not called, or on a program file: no error.
-        Compile("import c64\nimport sprites\nfn main() { c64.vic.border = 1 }", Targets.C64);
-        GrousyCompiler.Compile("import c64\nfn main() { c64.kernal_off() }", new() { Platform = Targets.C64 });
     }
 
     [Fact]
@@ -488,6 +554,5 @@ public class CartridgeTests : TempFolderTest
         var many = PackageError(t => t.Replace(C64Variables, "\"variables\": [ \"$0800..=$7FFF\", \"$0800..=$7FFF\", \"$0800..=$7FFF\" ]"));
         Assert.Equal("E1015", many.Parts.Code);
         Assert.Equal("E1015", PackageError(t => t.Replace(C64Variables, "\"variables\": [ ]")).Parts.Code);
-        Assert.Equal("E1016", PackageError(t => t.Replace("\"full\": { \"reason\": \"holds at most 16 KB, and the banked board, 'magicdesk', is not supported yet\",", "\"full\": {")).Parts.Code);
     }
 }

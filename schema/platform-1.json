@@ -76,7 +76,6 @@
       "description": "How grousy run models the machine.",
       "properties": {
         "devices": { "type": "string", "description": "The machine's chips, a model from the package's plug-in (its name, a dot, the model's): the run goes through them, and their time passes after each instruction.", "examples": ["nes.devices"] },
-        "startupCallsRom": { "type": "boolean", "description": "The program's startup code calls ROM routines, so the compiler's tests run them even where a test leaves the routines out." },
         "load": { "enum": ["image", "file"], "description": "How the program loads: the image at its load address (the default), or the whole file at the platform's load address." },
         "start": { "$ref": "#/$defs/bytes", "description": "Memory as the machine starts, before the program loads." },
         "idle": { "$ref": "#/$defs/bytes", "description": "The input registers and OS variables as nothing pressed, written after start." },
@@ -310,7 +309,7 @@
           }
         },
         "run": {
-          "description": "The bank register grousy run models: { write, mask }, a write to a range selects the bank written under a mask; { access }, an access to a range selects the bank its offset gives; or a model from a plug-in (its name, a dot, the model's). The bank shows in the board's 'banks' area. An object may also give 'start' and 'startupCallsRom', alone on a board without banks.",
+          "description": "The bank register grousy run models: { write, mask }, a write to a range selects the bank written under a mask; { access }, an access to a range selects the bank its offset gives; or a model from a plug-in (its name, a dot, the model's). The bank shows in the board's 'banks' area. An object may also give 'start', alone on a board without banks.",
           "type": ["string", "object"],
           "examples": ["nes.mmc1", { "write": "$8000..=$FFFF", "mask": "$0F" }, { "access": "$D500..=$D57F" }],
           "if": { "type": "object" },
@@ -323,8 +322,7 @@
                 "if": { "type": "object" },
                 "then": { "$ref": "#/$defs/bytes" },
                 "else": { "items": { "$ref": "#/$defs/bytes" } }
-              },
-              "startupCallsRom": { "type": "boolean", "description": "The board's startup file calls ROM routines: the compiler's tests keep the stand-ins in its runs." }
+              }
             }
           }
         },
@@ -334,19 +332,9 @@
           "properties": {
             "needsMain": { "type": "boolean", "description": "A program for the board has main: it cannot be a binary for another program to call." },
             "selectOnlyInMain": { "type": "string", "description": "Why no interrupt handler may reach the board module's select, after \", and \" in the message (MMC1: an interrupt between its writes breaks them)." },
-            "full": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["reason", "fix"],
-              "description": "What a program that is too large for the board is told, after what does not fit.",
-              "properties": {
-                "reason": { "type": "string", "description": "What the board holds, after \"The board 'name' \"." },
-                "fix": { "type": "string", "description": "A sentence that starts with a verb: Remove, Use, Write, ..." }
-              }
-            },
             "forbid": {
               "type": "array",
-              "description": "Map kinds, library modules and library functions a build for the board may not use. The message is \"The board 'name' \" and the reason.",
+              "description": "Map kinds and library modules a build for the board may not use. The message is \"The board 'name' \" and the reason.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -354,7 +342,6 @@
                 "properties": {
                   "kind": { "type": "string", "description": "A field of a build's map.", "examples": ["chr", "overlays"] },
                   "import": { "type": "string", "description": "A library module's name." },
-                  "function": { "type": "string", "description": "A library function that the program may not reach, with its module: \"c64.kernal_off\"." },
                   "reason": { "type": "string", "description": "What the board is or lacks, after \"The board 'name' \"." },
                   "fix": { "type": "string", "description": "A sentence that starts with a verb: Remove, Use, Write, ..." }
                 }

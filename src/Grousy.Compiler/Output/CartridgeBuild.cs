@@ -129,8 +129,15 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
                     $"Move it to RAM, {Board.ForSize(Board.Variables, Areas(code))}", "E1013");
     }
 
-    public override CompileError? Full(CompileError noRoom) => Board.Rules.Full is not var (reason, fix) ? null
-        : new CompileError(noRoom.Pos, $"{noRoom.Parts.Problem} The board '{Board.Name}' {reason}.", fix, "E1012");
+    /// <summary>What the board holds, from its ROM areas; the fix names banks: the board's, or the package's boards that have them.</summary>
+    public override CompileError? Full(CompileError noRoom)
+    {
+        var banked = Platform.Boards.Where(b => b.BankWindows.Count > 0).Select(b => b.Name).ToList();
+        bool banks = Board.BankWindows.Count > 0;
+        return new CompileError(noRoom.Pos,
+            $"{noRoom.Parts.Problem} The board '{Board.Name}' holds at most {Size(Board.FixedSize)} of the program{(banks ? " outside its banks" : "")} ({MemoryLayout.List(Joined(areas))}).",
+            "Make the program smaller" + (banks ? ", or put modules in banks with 'import m @ area[n]'" : banked.Count > 0 ? $", or use a board with banks: {string.Join(", ", banked)}" : ""), "E1012");
+    }
 
     public override IReadOnlyList<(int Address, byte[] Bytes)> Rom => rom;
     private List<(int Address, byte[] Bytes)> rom = [];

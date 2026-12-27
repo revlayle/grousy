@@ -45,8 +45,8 @@ public sealed class PlatformFileTests : TempFolderTest
         Assert.Equal("vice", c64.Labels.Name);
         Assert.Null(c64.Run.Devices);
         Assert.Null(c64.Plugin);
-        Assert.Equal((false, false), (c64.Run.LoadsFile, c64.Run.StartupCallsRom));
-        Assert.Equal((true, true), (Targets.Apple2.Run.LoadsFile, Targets.Apple2.Run.StartupCallsRom));
+        Assert.False(c64.Run.LoadsFile);
+        Assert.True(Targets.Apple2.Run.LoadsFile);
         Assert.Equal("nes.devices", Targets.Nes.Run.Devices!.Name);
         Assert.Equal("Grousy.Plugins.Nes.dll", Path.GetFileName(Targets.Nes.Plugin!.Name));
         Assert.Null(c64.VariableRam);

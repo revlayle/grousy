@@ -28,7 +28,7 @@ public sealed class Library
         StartState.Fill(Ram);
         // grousy run's machine loads the file, as for a run (review code-quality-tests 6).
         _machine = Machine.For(Result.Platform, Result);
-        if (_machine.StartupCallsRom) _machine.Start(Ram);
+        if (Run.HasStartupFile(Result)) _machine.Start(Ram);
         var bus = _machine.Load(Result, Ram);
         setup?.Invoke(Ram);
         Cpu = new Cpu6502(bus, Result.Platform.Cpu) { PC = (ushort)Result.Entry, SP = 0xFF };
@@ -80,7 +80,7 @@ public sealed class Library
         var loop = new StepLoop(_machine, Cpu, Ram, Result.HaltAddress)
         {
             LimitAfterStep = Cpu.Cycles + maxCycles,
-            StandIns = _machine.StartupCallsRom,
+            StandIns = Run.HasStartupFile(Result),
             Output = _output,
         };
         var stopped = loop.Run();
