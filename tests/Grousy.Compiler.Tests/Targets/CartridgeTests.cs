@@ -416,6 +416,14 @@ public class CartridgeTests : TempFolderTest
         Assert.Equal("E0106", Error("data a: [u8; 2] @ $7FFF = [1, 2]\nfn main() { }", Targets.C64).Parts.Code);
     }
 
+    [Fact]
+    public void Data_that_fills_the_ram_for_variables_is_an_error()
+    {
+        var e = Error("data a: [u8; 256] @ $7F00 = repeat(1, 256)\nfn main() { }", Targets.C64, "\"reserved\": [ \"$0800..=$7EFF\" ]");
+        Assert.Equal("E1017", e.Parts.Code);
+        Assert.Equal("No RAM is left for variables: the data placed with '@' fills $7F00-$7FFF. Move some of the data, or make a reserved range smaller", e.Description);
+    }
+
     // ---------- The package's fields ----------
 
     /// <summary>The C64's <c>platform.json</c> with <paramref name="change"/> made to its text.</summary>
