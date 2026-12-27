@@ -15,6 +15,15 @@ public static class TestTarget
         : Targets.C64;
 
     /// <summary>
+    /// The board that <c>GROUSY_BOARD</c> names (<c>standard</c>), on the default target: a test's source with no build of its own is
+    /// then built as a cartridge, so the suite's programs run from ROM (roadmap "Cartridges 1"). Tests of a program file's own
+    /// facts (its header, its load address, a binary, code placed in RAM) fail that way; docs/status.md lists them.
+    /// </summary>
+    private static Board? DefaultBoard { get; } = Environment.GetEnvironmentVariable("GROUSY_BOARD") is { Length: > 0 } name
+        ? Default.Boards.FirstOrDefault(b => b.Name == name) ?? throw new InvalidOperationException($"GROUSY_BOARD is '{name}', which is no board of the {Default.Title}")
+        : null;
+
+    /// <summary>
     /// RAM that a test's small program leaves free, for a variable it places with '@' (review code-quality-tests
     /// 6): the C64's $C000, page 6 on the Atari, page 3 on the Apple II, the top page of the NES's RAM, the VIC-20's 3 KB expansion. Not a
     /// volatile area, not zero page, not where the compiler puts code or variables.
@@ -35,6 +44,8 @@ public static class TestTarget
     internal static Projects.ProjectBuild? Build(string source, Platform platform, string? build = null, string? sourcePath = null)
     {
         if (build is not null) return Projects.Project.ForSource(platform, build, sourcePath ?? "");
+        if (DefaultBoard is { } board && platform.Name == Default.Name && source.Contains("fn main("))
+            return Projects.Project.ForSource(platform, Cartridge(platform, board), sourcePath ?? "");
         if (!platform.CartridgeRequired) return null;
         return Projects.Project.ForSource(platform, Cartridge(platform), sourcePath ?? "");
     }

@@ -139,7 +139,11 @@ internal partial class Machine
     /// </summary>
     protected virtual IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
-        if (program.Run.Rom.Count > 0) return new RomBus(ram, program.Run.Rom);
+        if (program.Run.Rom.Count > 0)
+        {
+            _romIrqVector = IrqVector(ram);
+            return new RomBus(ram, program.Run.Rom);
+        }
         if (_run.LoadsFile) ram.Load((ushort)program.Platform.LoadAddress, program.File);
         else ram.Load((ushort)program.LoadAddress, program.Image);
         return ram;
@@ -163,6 +167,17 @@ internal partial class Machine
     /// ROMs, so a brk there stops the run.
     /// </summary>
     public virtual bool RunsBrk => false;
+
+    /// <summary>The bytes at the CPU's IRQ vector as a cartridge's run starts, which stand for the ROM's; null without one.</summary>
+    private int? _romIrqVector;
+
+    private static int IrqVector(Ram ram) => ram.Bytes[0xFFFE] | ram.Bytes[0xFFFF] << 8;
+
+    /// <summary>
+    /// Whether an IRQ of <c>--irq</c> reaches the program. A C64 cartridge's startup turns interrupts on for the KERNAL, and until the
+    /// program sets the vector at $FFFE they are the KERNAL's, which the run does not have: none is raised.
+    /// </summary>
+    public bool TakesIrq(Ram ram) => _romIrqVector is not { } rom || IrqVector(ram) != rom;
 
     /// <summary>Whether <paramref name="pc"/> is a routine with a stand-in.</summary>
     public bool Has(int pc) => _run.Routines.Any(s => s.Address == pc);

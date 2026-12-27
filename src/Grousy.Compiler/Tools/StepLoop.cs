@@ -107,7 +107,7 @@ internal sealed class StepLoop(Machine machine, Cpu6502 cpu, Ram ram, int haltAd
             }
             // A chip's IRQ (the tests' C64Chips: the raster interrupt), held until the program acknowledges it.
             if (irqs is not null && irqs.IrqPending() && c.Irq()) Interrupts++;
-            if (irqEvery > 0 && c.Cycles >= nextIrq)
+            if (irqEvery > 0 && c.Cycles >= nextIrq && m.TakesIrq(r))
             {
                 long beforeIrq = c.Cycles;
                 // The IRQ line stays raised until the CPU takes it, as a VIC-II raster interrupt does.

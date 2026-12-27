@@ -213,6 +213,26 @@ public class CartridgeTests : TempFolderTest
         if (target == "atari") Assert.Equal(more == "" ? 0x9C40 : 0x7C40, Runner.Screen(run).Address);
     }
 
+    /// <summary>The startup turns interrupts on for the KERNAL: until the program sets the vector, <c>--irq</c> raises none.</summary>
+    [Fact]
+    public void Grousy_run_raises_an_irq_once_the_program_has_its_handler()
+    {
+        const string Source = """
+            import c64
+            var n: u8
+            interrupt fn tick() { n += 1 }
+            fn main() {
+                for i in 0..200 { c64.vic.border = i }
+                c64.set_irq(addr(tick))
+                asm { cli }
+                while n < 5 { }
+            }
+            """;
+        var run = Runner.Run(Compile(Source, Targets.C64), new RunOptions { IrqEvery = 500, MaxCycles = 200_000 });
+        Assert.True(run.Returned, run.Stop);
+        Assert.Equal(5, run.Interrupts);
+    }
+
     // ---------- Where things go ----------
 
     [Fact]
@@ -240,6 +260,17 @@ public class CartridgeTests : TempFolderTest
     {
         var r = Compile("data FONT: [u8; 256] @ $0800 = repeat(1, 256)\nnoinit var v: [u8; 200]\nfn main() { asm { sta v } }", Targets.C64);
         Assert.Equal(0x0900, r.Symbols["v"]);
+    }
+
+    /// <summary>Zeroed variables with an alignment come first in the RAM's block, and are cleared like the others.</summary>
+    [Theory]
+    [InlineData("c64")]
+    [InlineData("atari")]
+    public void Aligned_variables_are_cleared(string target)
+    {
+        var r = RunCart("var one: u8 @ align(2)\nvar page: [u8; 300] @ align(256)\nvar start: u16 = 500\nvar plain: [u8; 5]\nfn main() {\n    one += 1\n    plain[4] += 1\n    start += 1\n}", Targets.ByName(target)!);
+        Assert.Equal((1, 1, 501), (r.U8("one"), r.U8("plain", 4), r.U16("start")));
+        Assert.All(r.Ram.Bytes[r.Address("page")..(r.Address("page") + 300)], b => Assert.Equal(0, b));
     }
 
     [Fact]

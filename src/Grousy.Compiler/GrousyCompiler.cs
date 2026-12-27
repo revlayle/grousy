@@ -490,6 +490,8 @@ public static partial class GrousyCompiler
             CopyBlock(items, block.CopiedSize, p => new LabelOperand(block.Initial, p), p => new LabelOperand(block.Start, block.CopiedStart + p), "copy");
         }
         if (ramCleared) return items;
+        foreach (var block in plan.Blocks.Where(b => b.AlignedZeroedSize > 0))
+            ClearBlock(items, block.AlignedZeroedSize, p => new LabelOperand(block.Start, block.AlignedZeroedStart + p), "clear_aligned");
         foreach (var block in plan.Blocks.Where(b => b.ZeroedSize > 0))
             ClearBlock(items, block.ZeroedSize, p => new LabelOperand(block.Start, block.ZeroedStart + p), "clear");
         foreach (var block in plan.RegionClears)

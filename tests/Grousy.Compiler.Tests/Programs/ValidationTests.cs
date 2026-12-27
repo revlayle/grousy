@@ -551,7 +551,7 @@ public partial class ValidationTests
         }
     }
 
-    /// <summary>Runs a C64 program in VICE for a number of cycles, from the start of the machine, and saves the screen.
+    /// <summary>Runs a C64 program, or a cartridge (.crt), in VICE for a number of cycles, from the start of the machine, and saves the screen.
     /// VICE crashes in about a third of its runs here, on any program, and writes no screenshot, so a run with no
     /// screenshot is tried again, up to 3 times. The run is deterministic, so a retry cannot hide a wrong result.</summary>
     internal static void RunVice(string prg, long cycles, string screenshot, string emulator = Vice, params string[] machine)
@@ -559,7 +559,7 @@ public partial class ValidationTests
         using var turn = OneEmulator.EnterScope();
         var start = new System.Diagnostics.ProcessStartInfo(emulator) { UseShellExecute = false };
         foreach (string a in new[] { "-default", "-silent", "-sounddev", "dummy", "-warp", "-autostartprgmode", "1",
-            "-autostart", prg, "-limitcycles", cycles.ToString(), "-exitscreenshot", screenshot }.Concat(machine))
+            prg.EndsWith(".crt") ? "-cartcrt" : "-autostart", prg, "-limitcycles", cycles.ToString(), "-exitscreenshot", screenshot }.Concat(machine))
             start.ArgumentList.Add(a);
         var exitCodes = new List<int>();
         for (int run = 0; run < 3 && !File.Exists(screenshot); run++)

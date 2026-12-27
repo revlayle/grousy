@@ -69,9 +69,9 @@ fn main() {
     for i in 0..len(PLACE) { screen[126 + i] = PLACE[i] | SECOND_COLOR }
     atari.chbas = addr(font).hi
     atari.set_display_list(addr(list))
-    while true {                        // the bricks change color slowly
+    while true {                        // the bricks glow slowly
         for _ in 0..8 { atari.wait_frame() }
-        shade += 2
+        shade = (shade + 2) & $0F | $20
         atari.color[2] = shade
     }
 }

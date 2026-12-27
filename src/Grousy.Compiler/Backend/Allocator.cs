@@ -19,6 +19,9 @@ internal sealed class RamBlock
     public List<(VariableSymbol Var, int Offset)> ZeroedGlobals { get; } = [];
     public int ZeroedStart { get; set; }
     public int ZeroedSize { get; set; }
+    /// <summary>On a cartridge: the zeroed globals with an alignment, which are before the others, with the copied ones between.</summary>
+    public int AlignedZeroedStart { get; set; }
+    public int AlignedZeroedSize { get; set; }
     /// <summary>
     /// Arrays among the globals that the code reads through an index register, placed so that no such
     /// read crosses a page when the block starts at <see cref="StartResidue"/> in a page (M18 F12).
@@ -440,9 +443,10 @@ internal static class Allocator
         // On a cartridge the variables with an initial value follow the aligned noinit ones.
         var noinit = ram.Where(g => g.NoInit).ToList();
         int offset = PlaceByPage(noinit.Where(g => g.Alignment > 1).ToList(), 0, plan.NoinitGlobals, spans);
-        // On a cartridge the startup code clears all of RAM, so the zeroed variables need not be one
-        // block: the aligned ones go first too, with no gap before them.
+        // On a cartridge the zeroed variables are in two parts: the aligned ones go first too, with no gap before them. A startup
+        // that has cleared all of RAM clears neither again.
         offset = PlaceByPage(ram.Where(g => rom && g.InitialBytes is null && !g.NoInit && g.Alignment > 1).ToList(), offset, plan.ZeroedGlobals, spans);
+        int alignedZeroed = plan.ZeroedGlobals.Count;
         offset = PlaceByPage(ram.Where(g => rom && !g.IsData && g.InitialBytes is not null).ToList(), offset, plan.CopiedGlobals, spans);
         plan.ZeroedStart = offset;
         offset = PlaceByPage(ram.Where(g => g.InitialBytes is null && !g.NoInit && !(rom && g.Alignment > 1)).ToList(), offset, plan.ZeroedGlobals, spans);
@@ -462,6 +466,12 @@ internal static class Allocator
             offset -= lead;
         }
         plan.ZeroedSize = zeroedEnd - plan.ZeroedStart;
+        if (alignedZeroed > 0)
+        {
+            var first = plan.ZeroedGlobals.Take(alignedZeroed).ToList();
+            plan.AlignedZeroedStart = first.Min(e => e.Offset);
+            plan.AlignedZeroedSize = first.Max(e => e.Offset + e.Var.Type.Size) - plan.AlignedZeroedStart;
+        }
         if (plan.CopiedGlobals.Count > 0)
         {
             plan.CopiedStart = plan.CopiedGlobals.Min(e => e.Offset);
