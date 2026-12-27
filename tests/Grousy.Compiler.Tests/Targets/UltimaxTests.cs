@@ -65,7 +65,8 @@ public class UltimaxTests
     {
         string Source(int n) => $"data pad: [u8; {n}] = repeat(7, {n})\nvar a: u8\nfn main() {{\n    asm {{\n        lda pad\n        sta a\n    }}\n}}";
         int full = Chip - (Compile(Source(1000)).Segments.Sum(s => s.Bytes.Length) - 1000);
-        Assert.Contains("8 KB of ROM at $E000-$FFFF", Compile(Source(full)).Report);
+        // No word of the RAM: both pieces are the C64's own.
+        Assert.Contains("Cartridge: ultimax, 8 KB of ROM at $E000-$FFFF\n", Compile(Source(full)).Report.ReplaceLineEndings("\n"));
         Assert.Contains("16 KB of ROM at $8000-$9FFF, $E000-$FFFF", Compile(Source(full + 1)).Report);
         string Two(int n) => Source(full).Replace("fn main", $"data more: [u8; {n}] = repeat(7, {n})\nfn main");
         Assert.Contains("16 KB of ROM", Compile(Two(Chip)).Report);
@@ -267,10 +268,13 @@ public class UltimaxTests
     [InlineData("scroll.start()", "irq", "main -> scroll.start -> c64.set_irq")]
     [InlineData("other()", "irq", "other -> c64.set_irq")]
     [InlineData("addr(late)", "irq", "late -> c64.stable")]
+    [InlineData("w = addr(c64.kernal_off)", "nmi", "main -> c64.kernal_off")]
+    [InlineData("w = OFF[0]", "nmi", "main -> c64.kernal_off")]
     public void Changing_a_vector_is_an_error(string statement, string vector, string way)
     {
         string body = statement == "addr(late)" ? "w = addr(late)" : statement;
         var e = Error("import c64\nimport sprites\nimport scroll(SCREEN_A = $0400, SCREEN_B = $0800)\nvar w: u16\ninterrupt fn tick() { }\nfn other() { c64.set_irq(addr(tick)) }\n" +
+            (statement.Contains("OFF") ? "data OFF: [u16; 1] = [addr(c64.kernal_off)]" : "") +
             (statement == "addr(late)" ? "interrupt fn late() { c64.stable() }" : "") + $"\nfn main() {{\n    {body}\n}}");
         int at = vector == "irq" ? 0xFFFE : 0xFFFA;
         string own = way[..way.IndexOf(' ')];
@@ -289,23 +293,40 @@ public class UltimaxTests
         var plain = Error("var v: u8 @ $E800\nfn main() { v = 1 }");
         Assert.Equal("'v' at $E800 is in the cartridge's ROM ($E000-$FFFF), which a program cannot change. Move it to RAM, $0800-$0FFF", plain.Description);
         Assert.Equal((1, 1), (plain.Pos.Line, plain.Pos.Column));
+        // More than the vector: a buffer that reaches the end of the ROM is not meant as one.
+        var buffer = Error("var buf: [u8; 200] @ $FF38\nfn main() { buf[1] = 3 }");
+        Assert.Equal("'buf' at $FF38-$FFFF is in the cartridge's ROM ($E000-$FFFF), which a program cannot change. Move it to RAM, $0800-$0FFF", buffer.Description);
+        Assert.Contains("Write data nmi_vector", Error("var high: u8 @ $FFFB\nfn main() { high = 1 }").Description);
     }
 
     [Theory]
-    [InlineData("c64.chrout(65)", "'main' calls 'c64.chrout' at $FFD2, a")]
-    [InlineData("w = c64.getin()", "'main' calls 'c64.getin' at $FFE4, a")]
-    [InlineData("c64.warm_start()", "'main' calls 'c64.warm_start' at $E37B, a")]
-    [InlineData("c64.print(addr(T), 1)", "'main' calls 'c64.chrout' at $FFD2 (main -> c64.print -> c64.chrout), a")]
-    [InlineData("say()", "'say' calls 'c64.chrout' at $FFD2 (say -> c64.print -> c64.chrout), a")]
-    [InlineData("w = c64.load(addr(T), 1, 8) as u8", "'main' calls 'io.setnam' at $FFBD (main -> c64.load -> io.setnam), a")]
-    [InlineData("asm { jsr c64.chrout }", "'main' calls 'c64.chrout' at $FFD2, a")]
-    [InlineData("mine()", "'main' calls 'mine' at $E544, a")]
+    [InlineData("c64.chrout(65)", "'main' uses 'c64.chrout' at $FFD2, a")]
+    [InlineData("w = c64.getin()", "'main' uses 'c64.getin' at $FFE4, a")]
+    [InlineData("c64.warm_start()", "'main' uses 'c64.warm_start' at $E37B, a")]
+    [InlineData("c64.print(addr(T), 1)", "'main' uses 'c64.chrout' at $FFD2 (main -> c64.print -> c64.chrout), a")]
+    [InlineData("say()", "'say' uses 'c64.chrout' at $FFD2 (say -> c64.print -> c64.chrout), a")]
+    [InlineData("w = c64.load(addr(T), 1, 8) as u8", "'main' uses 'io.setnam' at $FFBD (main -> c64.load -> io.setnam), a")]
+    [InlineData("asm { jsr c64.chrout }", "'main' uses 'c64.chrout' at $FFD2, a")]
+    [InlineData("mine()", "'main' uses 'mine' at $E544, a")]
     public void Calling_the_kernal_is_an_error(string statement, string start)
     {
         var e = Error($"import c64\ndata T = \"A\"\nvar w: u8\nfn mine() @ $E544\nfn say() {{ c64.print(addr(T), 1) }}\nfn main() {{\n    {statement}\n}}");
         Assert.Equal("E1024", e.Parts.Code);
-        Assert.Equal(start + " routine of the machine's ROM, and the cartridge's ROM ($E000-$FFFF) is in its place. Remove the call, or use a board that leaves the machine's ROM there", e.Description);
+        Assert.Equal(start + " routine of the machine's ROM, and the cartridge's ROM ($E000-$FFFF) is in its place. Remove the call, or the addr() of it, or use a board that leaves the machine's ROM there", e.Description);
         Assert.Equal(statement == "say()" ? 5 : 6, e.Pos.Line);
+    }
+
+    /// <summary>A jump through the address would go into the cartridge's ROM, as a call does.</summary>
+    [Theory]
+    [InlineData("w = addr(c64.chrout)")]
+    [InlineData("w = TABLE[0]")]
+    public void The_address_of_a_kernal_routine_is_an_error(string statement)
+    {
+        var e = Error($"import c64\nvar w: u16\n{(statement.Contains("TABLE") ? "data TABLE: [u16; 1] = [addr(c64.chrout)]" : "")}\nfn main() {{\n    {statement}\n}}");
+        Assert.Equal("E1024", e.Parts.Code);
+        Assert.Equal($"'main' uses 'c64.chrout' at $FFD2, a routine of the machine's ROM, and the cartridge's ROM ($E000-$FFFF) is in its place. " +
+            "Remove the call, or the addr() of it, or use a board that leaves the machine's ROM there", e.Description);
+        Assert.Equal(4, e.Pos.Line);
     }
 
     /// <summary>On the board `standard` the KERNAL stays, and 16 KB take the place of BASIC's ROM.</summary>
@@ -314,7 +335,7 @@ public class UltimaxTests
     {
         CompileResult Standard(string more) => Run.Compile($"import c64\n{more}fn list() @ $A69C\nfn main() {{\n    {(more == "" ? "" : "read_pad()")}\n    c64.chrout(65)\n    list()\n}}", platform: Targets.C64, build: TestTarget.Cartridge(Targets.C64));
         Assert.Contains("8 KB of ROM", Standard("").Report);
-        Assert.StartsWith("'main' calls 'list' at $A69C, a routine", Assert.Throws<CompileError>(() => Standard(Padding)).Description);
+        Assert.StartsWith("'main' uses 'list' at $A69C, a routine", Assert.Throws<CompileError>(() => Standard(Padding)).Description);
     }
 
     [Fact]

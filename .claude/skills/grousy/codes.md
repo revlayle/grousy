@@ -1014,7 +1014,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1021 | layout | '{}' at {} is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move it wholly to RAM or wholly to ROM |
 | E1022 | layout | '{}' is in the region '{}' ({}), which is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move the region wholly to RAM or wholly to ROM |
 | E1023 | platform | {} The free ROM of the board '{}' would hold the rest of the program, but not in one piece. Make this piece smaller (split a table or a function in two), or move the data placed with '@' that divides the ROM |
-| E1024 | layout | '{}' calls '{}' at ${}{}, a routine of the machine's ROM, and the cartridge's ROM ({}) is in its place. Remove the call, or use a board that leaves the machine's ROM there |
+| E1024 | layout | '{}' uses '{}' at ${}{}, a routine of the machine's ROM, and the cartridge's ROM ({}) is in its place. Remove the call, or the addr() of it, or use a board that leaves the machine's ROM there |
 | E1025 | project | '{}' gives zero page, $00-$FF, and {} is not in it. Use addresses below $100 |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
