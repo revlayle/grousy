@@ -93,6 +93,19 @@ public sealed class PublishedBuildTests : TempFolderTest
         (code, output) = Start(exe, nes, "run", "--json", "--target", "nes", "frame.grousy", "--dump", "out");
         Assert.True(code == 0, output);
         Assert.Equal(7, JsonDocument.Parse(output).RootElement.GetProperty("memory")[0].GetProperty("value").GetInt32());
+        // Cartridges of the C64 and the Atari: the core plug-in's crt and car writers.
+        string carts = Directory.CreateDirectory(Path.Combine(_dir.FullName, "carts")).FullName;
+        File.WriteAllText(Path.Combine(carts, "cart.grousy"), "var out: u8 = 6\nfn main() { out += 1 }\n");
+        File.WriteAllText(Path.Combine(carts, "grousy.json"), """{ "main": "cart.grousy", "builds": { "c64": { "target": "c64", "cartridge": { "board": "standard" } }, "atari": { "target": "atari", "cartridge": { "board": "standard" } } } }""");
+        (code, output) = Start(exe, carts, "grousy.json");
+        Assert.True(code == 0, output);
+        foreach (var (build, extension, length) in new[] { ("c64", ".crt", 0x2050), ("atari", ".car", 0x2010) })
+        {
+            Assert.Equal(length, new FileInfo(Path.Combine(carts, "build", build, "cart" + extension)).Length);
+            (code, output) = Start(exe, carts, "run", "--json", "--dump", "out", "grousy.json", build);
+            Assert.True(code == 0, output);
+            Assert.Equal(7, JsonDocument.Parse(output).RootElement.GetProperty("memory")[0].GetProperty("value").GetInt32());
+        }
         (code, output) = Start(exe, _dir.FullName, "--version");
         Assert.Equal(0, code);
         Assert.Equal($"grousy {Cli.Version}", output.Trim());

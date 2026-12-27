@@ -54,15 +54,12 @@ internal sealed class MemoryLayout
     /// The image holds <paramref name="areas"/> of the board's ROM areas, which may leave less RAM for the variables
     /// (<see cref="Board.Variables"/>): with 16 KB, the Atari's screen is lower. Known only once the program is laid out.
     /// </summary>
-    /// <returns>Whether that changed <see cref="VariableRam"/>.</returns>
-    public bool UseImageOf(int areas)
+    public void UseImageOf(int areas)
     {
-        if (Cartridge?.Board is not { InRamMachine: true } board) return false;
+        var board = Cartridge!.Board;
         var ram = WithoutKeptFree(Subtract([Board.ForSize(board.Variables, areas)], _taken));
-        if (ram.SequenceEqual(VariableRam[0])) return false;
         if (ram.Count == 0) throw new CompileError(new SourcePos(1, 1), NoVariableRam([Board.ForSize(board.Variables, areas)]));
         VariableRam[0] = ram;
-        return true;
     }
 
     private static Message NoVariableRam(IEnumerable<AddressRange> memories) =>

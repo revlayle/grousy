@@ -44,7 +44,20 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     public override byte Padding => 0xFF;
     public override bool SetsIrqVector => vectors.Irq;
 
-    public override void Planned(RamPlan plan) => vectors = CheckVectors(plan);
+    /// <summary>
+    /// The startup file's <c>data</c> in a ROM area that the image does not hold is left out, so that it does not make the image larger: the
+    /// Atari's byte at $9FFC, which only a 16 KB cartridge needs.
+    /// </summary>
+    public override void Planned(RamPlan plan)
+    {
+        if (Board.InRamMachine)
+            plan.FixedImageGlobals.RemoveAll(g => g.Module?.Role == ModuleRole.Startup
+                && Board.CodeAreas.Skip(held).Any(a => a.Contains(new AddressRange(g.Address, g.Address + g.Type.Size - 1))));
+        vectors = CheckVectors(plan);
+    }
+
+    /// <summary>In a machine that runs programs from RAM: how many of the board's ROM areas the image holds, as far as the assemblies so far show.</summary>
+    private int held = 1;
 
     /// <summary>
     /// The vectors the compiler sets (spec 12.2, question 243): those in the board's ROM that no <c>data</c> sets, to the board's default.
@@ -82,9 +95,15 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 
     /// <summary>
     /// Once the program is laid out, how much ROM the image holds is known: in a machine that runs programs from RAM, the
-    /// variables get the RAM that this leaves (<see cref="Board.Variables"/>).
+    /// variables get the RAM that this leaves (<see cref="Board.Variables"/>), and the startup file's data for those areas is in the image.
     /// </summary>
-    public override bool Settled(AssembledCode code) => !Program.Layout.UseImageOf(Areas(code));
+    public override bool Settled(AssembledCode code)
+    {
+        if (!Board.InRamMachine || Areas(code) <= held) return true;
+        held = Areas(code);
+        Program.Layout.UseImageOf(held);
+        return false;
+    }
 
     /// <summary>How many of the board's ROM areas the image holds, for <see cref="Board.ForSize"/>.</summary>
     private int Areas(AssembledCode code) => Board.BankWindows.Count > 0 ? 1 : Units(code).Count;

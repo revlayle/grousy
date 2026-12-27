@@ -8,8 +8,8 @@ public partial class ValidationTests
 {
     public sealed class Cartridges : TempFolderTest
     {
-        /// <summary>Data that makes a small program's image 16 KB.</summary>
-        private const string Padding = "\ndata pad: [u8; 9000] = repeat(0, 9000)\n";
+        /// <summary>Data that makes a small program's image 16 KB. Zeros, also where the Atari would take one for a second cartridge.</summary>
+        private const string Padding = "\ndata pad1: [u8; 4500] = repeat(0, 4500)\ndata pad2: [u8; 4500] = repeat(0, 4500)\n";
 
         /// <summary>The cartridge example of <paramref name="platform"/>, as its project builds it, at 8 or 16 KB, written to a file.</summary>
         private string Example(Platform platform, bool large)
@@ -141,13 +141,15 @@ public partial class ValidationTests
         [InlineData("800xl", true)]
         public void The_ataris_cartridge_example_shows_its_text_in_altirra(string model, bool large)
         {
-            string shot = Path.Combine(_dir.FullName, "shot.png"), expected = Expected($"cartridge-altirra-{model}.png");
-            RunAltirra(Example(Targets.Atari, large), "8", shot, model == "800" ? ["/hardware:800", "/memsize:48K", "/pal"] : ["/hardware:800xl", "/memsize:64K", "/ntsc"]);
-            if (Environment.GetEnvironmentVariable("GROUSY_UPDATE_VALIDATION") == "1") File.Copy(shot, expected, overwrite: true);
-            var (mine, theirs) = (Png.Read(shot), Png.Read(expected));
-            Assert.Equal((theirs.Width, theirs.Height), (mine.Width, mine.Height));
-            Assert.Equal(0, mine.Pixels.Zip(theirs.Pixels).Count(p => p.First == 0 != (p.Second == 0)));
-            Assert.Contains(mine.Pixels, p => p != 0);
+            // Altirra starts in a varying time, so one run takes three shots, and the closest counts.
+            string expected = Expected($"cartridge-altirra-{model}.png");
+            RunAltirra(Example(Targets.Atari, large), "6,8,11", Path.Combine(_dir.FullName, "shot.png"), model == "800" ? ["/hardware:800", "/memsize:48K", "/pal"] : ["/hardware:800xl", "/memsize:64K", "/ntsc"]);
+            string[] shots = [.. new[] { 6, 8, 11 }.Select(t => Path.Combine(_dir.FullName, $"shot-{t}.png"))];
+            if (Environment.GetEnvironmentVariable("GROUSY_UPDATE_VALIDATION") == "1") File.Copy(shots[1], expected, overwrite: true);
+            var theirs = Png.Read(expected);
+            Assert.Contains(theirs.Pixels, p => p != 0);
+            Assert.Equal(0, shots.Select(Png.Read).Min(mine => (mine.Width, mine.Height) != (theirs.Width, theirs.Height) ? int.MaxValue
+                : mine.Pixels.Zip(theirs.Pixels).Count(p => p.First == 0 != (p.Second == 0))));
         }
     }
 }

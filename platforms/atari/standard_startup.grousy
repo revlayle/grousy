@@ -20,3 +20,7 @@ data present: u8 @ $BFFC = $00
 data option: u8 @ $BFFD = $04
 /// CARTAD: the routine the OS calls first.
 data init_address: u16 @ $BFFE = addr(init)
+
+/// Only in a 16 KB image: not 0, which on a 400 or 800 means that there is also a cartridge in the right slot, at $8000-$9FFF, whose
+/// start address the OS would then take from the bytes around this one.
+data no_right_cartridge: u8 @ $9FFC = $FF

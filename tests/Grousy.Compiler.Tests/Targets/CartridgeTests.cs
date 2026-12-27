@@ -27,8 +27,8 @@ public class CartridgeTests : TempFolderTest
 
     private static Run RunCart(string source, Platform platform, string memory = "") => Run.Program(source, platform: platform, build: Standard(memory));
 
-    /// <summary>A program whose <c>data</c> makes the image 16 KB: 9,000 bytes of 7 that main reads.</summary>
-    private const string Padding = "data pad: [u8; 9000] = repeat(7, 9000)\nvar from_pad: u8\nfn read_pad() {\n    asm {\n        lda pad+8999\n        sta from_pad\n    }\n}\n";
+    /// <summary>A program whose <c>data</c> makes the image 16 KB: two tables of 4,500 bytes of 7, the last of which main reads.</summary>
+    private const string Padding = "data pad1: [u8; 4500] = repeat(7, 4500)\ndata pad: [u8; 4500] = repeat(7, 4500)\nvar from_pad: u8\nfn read_pad() {\n    asm {\n        lda pad+4499\n        sta from_pad\n    }\n}\n";
     private const string Small = "var a: u8\nfn main() { a = 1 }";
     private const string Large = Padding + "fn main() { read_pad() }";
 
@@ -122,10 +122,30 @@ public class CartridgeTests : TempFolderTest
         int full = 0x2000 - used;
         Assert.Contains("8 KB of ROM", Compile(Source(full), platform).Report);
         Assert.Contains("16 KB of ROM", Compile(Source(full + 1), platform).Report);
-        Assert.Contains("16 KB of ROM", Compile(Source(full + 0x2000), platform).Report);
-        var e = Error(Source(full + 0x2001), platform);
+        // One table more: to the last byte on the C64; on the Atari it does not cross the byte at $9FFC, so it fills $9FFD-$BFF9.
+        string Two(int n) => Source(full).Replace("fn main", $"data more: [u8; {n}] = repeat(7, {n})\nfn main");
+        int room = target == "c64" ? 0x2000 : 0xBFFA - 0x9FFD;
+        Assert.Contains("16 KB of ROM", Compile(Two(room), platform).Report);
+        var e = Error(Two(room + 1), platform);
         Assert.Equal("E1012", e.Parts.Code);
         Assert.Contains("The board 'standard' holds at most 16 KB, and the banked board, '" + (target == "c64" ? "magicdesk" : "atarimax") + "', is not supported yet.", e.Description);
+    }
+
+    /// <summary>
+    /// On a 400 or 800, a 0 at $9FFC is a cartridge in the right slot, and the OS starts that one too: a black screen in Altirra. The startup
+    /// file has the byte, in a 16 KB image only: an 8 KB one does not grow for it.
+    /// </summary>
+    [Fact]
+    public void A_16_kb_atari_image_says_that_there_is_no_right_cartridge()
+    {
+        const int At = 0x9FFC - 0x8000 + CarHeader;
+        var large = Compile("data before: [u8; 4] @ $9FF8 = [0, 0, 0, 0]\ndata after: [u8; 3] @ $9FFD = [0, 0, 0]\nfn main() { }", Targets.Atari);
+        Assert.Equal(CarHeader + 0x4000, large.File.Length);
+        Assert.Equal((0, 0xFF, 0), (large.File[At - 1], large.File[At], large.File[At + 1]));
+        var small = Compile(Small, Targets.Atari);
+        Assert.Equal(CarHeader + 0x2000, small.File.Length);
+        Assert.All(small.Segments, s => Assert.True(s.Address >= 0xA000));
+        Assert.Equal("E0011", Error("data mine: [u8; 2] @ $9FFB = [1, 0]\nfn main() { }", Targets.Atari).Parts.Code);
     }
 
     // ---------- Running ----------

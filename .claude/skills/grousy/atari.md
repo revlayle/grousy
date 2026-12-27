@@ -1049,7 +1049,8 @@ lives $0080 u8 = 2 ($02)
 Altirra takes it with `/cart` in place of `/run` (`../grousy-emulators/altirra.md`). What changes:
 
 - **The size follows from the program:** 8 KB of ROM at `$A000-$BFFF` when the code and `data` fit, else 16 KB at `$8000-$BFFF`. More is
-  an error (the banked board, `atarimax`, is not supported yet).
+  an error (the banked board, `atarimax`, is not supported yet). In a 16 KB image the startup code's byte at `$9FFC` splits the ROM, so one
+  table is at most 8,189 bytes.
 - **Variables are in RAM from `$0700`** (there is no DOS below them) to below the OS's screen, which is below the cartridge: to `$9C1F`
   with 8 KB, `$7C1F` with 16 KB. A variable at an address in the ROM, and a `"program"` range in the build's map, are errors.
 - **ANTIC and GTIA read the ROM,** so display lists, character sets and player-missile pictures that do not change stay in `data`, with
