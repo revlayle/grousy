@@ -67,9 +67,10 @@ internal sealed class MemoryLayout
     public void UseImageOf(int areas)
     {
         var board = Cartridge!.Board;
-        var ram = WithoutKeptFree(Subtract([Board.ForSize(board.Variables, areas)], _taken));
-        if (ram.Count == 0) throw new CompileError(new SourcePos(1, 1), NoVariableRam([Board.ForSize(board.Variables, areas)]));
-        VariableRam[0] = ram;
+        List<AddressRange> memories = [Board.ForSize(board.Variables, areas)];
+        if (board.WorkRam is { } more) memories.Add(more);
+        VariableRam = memories.Select(m => WithoutKeptFree(Subtract([m], _taken))).Where(m => m.Count > 0).ToList();
+        if (VariableRam.Count == 0) throw new CompileError(new SourcePos(1, 1), NoVariableRam(memories));
     }
 
     private static Message NoVariableRam(IEnumerable<AddressRange> memories) =>
@@ -133,7 +134,7 @@ internal sealed class MemoryLayout
     {
         Program = platform.CartridgeRequired ? [.. platform.Boards[0].CodeAreas] : [new AddressRange(platform.LoadAddress, platform.RamEnd)],
         VariableRam = platform.VariableRam is var (first, last) ? [[new AddressRange(first, last)]] : [],
-        ZeroPage = PlatformZeroPage(platform),
+        ZeroPage = ZeroPageOf(platform, platform.CartridgeRequired ? platform.Boards[0] : null),
         Volatile = PlatformVolatile(platform),
     };
 
@@ -163,7 +164,9 @@ internal sealed class MemoryLayout
         return new Cartridge(board, [.. chosen.Select(c => c.Option)]);
     }
 
-    private static List<AddressRange> PlatformZeroPage(Platform platform) => platform.ZeroPage.Select(z => new AddressRange(z.First, z.Last)).ToList();
+    /// <summary>The zero page the program may use: the board's own (<see cref="Board.ZeroPage"/>), else the platform's.</summary>
+    private static List<AddressRange> ZeroPageOf(Platform platform, Board? board) =>
+        board?.ZeroPage?.ToList() ?? platform.ZeroPage.Select(z => new AddressRange(z.First, z.Last)).ToList();
 
     private static List<AddressRange> PlatformVolatile(Platform platform) => platform.VolatileAreas.Select(v => new AddressRange(v.First, v.Last)).ToList();
 
@@ -209,7 +212,7 @@ internal sealed class MemoryLayout
         {
             Program = programAreas,
             ProgramReplaced = areas.Program.Count > 0,
-            ZeroPage = areas.ZeroPage.Count > 0 ? areas.ZeroPage.OrderBy(z => z.First).ToList() : Subtract(PlatformZeroPage(platform), taken.Concat(areas.Program)),
+            ZeroPage = areas.ZeroPage.Count > 0 ? areas.ZeroPage.OrderBy(z => z.First).ToList() : Subtract(ZeroPageOf(platform, cartridge?.Board), taken.Concat(areas.Program)),
             VariableRam = memories.Select(m => Subtract([m], taken)).Where(m => m.Count > 0).ToList(),
             Cartridge = cartridge,
             Volatile = PlatformVolatile(platform),

@@ -51,14 +51,15 @@ internal sealed partial class Checker
 
     /// <summary>
     /// A board's library module (uxrom) selects banks on that board only, so importing another board's is an error; and a
-    /// library module the build's board forbids (its <c>rules.forbid</c>) is one.
+    /// library module the build's board forbids (its <c>rules.forbid</c>) is one, when the program imports it: a library module may (c64
+    /// imports io), and what it calls is checked where the program reaches it.
     /// </summary>
     private void CheckBoardModules(List<Module> modules)
     {
         var board = _layout.Cartridge?.Board;
         foreach (var importer in modules)
             foreach (var import in importer.Syntax.Imports.Where(i => importer.Imports.GetValueOrDefault(i.Name)?.IsLibrary == true))
-                if (board?.Rules.ForbiddenImport(import.Name) is { } forbidden)
+                if (!importer.IsLibrary && board?.Rules.ForbiddenImport(import.Name) is { } forbidden)
                     Recover(() => throw new CompileError(import, $"The board '{board.Name}' {forbidden.Reason}.", forbidden.Fix, "E0893"));
         foreach (var other in _platform.Boards.Where(b => b.BankModule is not null && b != board))
         {

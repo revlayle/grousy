@@ -253,7 +253,8 @@
           "then": { "$ref": "#/$defs/range" },
           "else": { "items": { "$ref": "#/$defs/range" } }
         },
-        "ram": { "$ref": "#/$defs/range", "description": "RAM on the board, for the variables that do not fit in the machine's; the startup code clears it." },
+        "ram": { "$ref": "#/$defs/range", "description": "More RAM, for the variables that do not fit in the first: on the board, or a second piece of the machine's (the C64's $0200-$03FF without the KERNAL). The startup code clears it.", "examples": ["$6000..=$7FFF", "$0200..=$03FF"] },
+        "zeropage": { "$ref": "#/$defs/ranges", "description": "The zero page the program may use with the board in the machine, in place of the platform's 'zeropage'.", "examples": [["$02..=$FF"]] },
         "module": { "type": "string", "description": "The package's library module that selects banks; a program for another board cannot import it.", "examples": ["uxrom", "mmc1"] },
         "options": {
           "type": "object",

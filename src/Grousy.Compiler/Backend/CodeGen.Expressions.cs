@@ -490,9 +490,16 @@ internal sealed partial class CodeGen
 
     /// <summary>
     /// The two bytes of an address the assembler fills in: <c>addr(x)</c> plus or minus constants,
-    /// through casts between two-byte types (<c>#&lt;(map+299)</c>). Null for anything else.
+    /// through casts between two-byte types (<c>#&lt;(map+299)</c>). Null for anything else. The address of a
+    /// variable at a fixed one is a known number (decision 2026-12-27), so a register that holds the byte is used again.
     /// </summary>
-    private (Operand Lo, Operand Hi)? AddressBytes(Expr e, int offset)
+    private (Operand Lo, Operand Hi)? AddressBytes(Expr e, int offset) =>
+        NamedAddress(e, offset) is not var (lo, hi) ? null
+        : lo is ImmVarByte { Variable: { InChr: false, FixedAddress: int at }, Offset: var from } ? (Byte(at + from), Byte(at + from >> 8))
+        : (lo, hi);
+
+    /// <summary><see cref="AddressBytes"/>, with a variable's address by its name also where it is fixed, for what is read or written there (<see cref="VariableAt"/>).</summary>
+    private (Operand Lo, Operand Hi)? NamedAddress(Expr e, int offset)
     {
         switch (e)
         {
@@ -505,13 +512,13 @@ internal sealed partial class CodeGen
                 return (new ImmVarByte(v, false, field + offset), new ImmVarByte(v, true, field + offset));
             }
             case CastExpr { Type.Size: 2, Operand.Type.Size: 2 } cast:
-                return AddressBytes(cast.Operand, offset);
+                return NamedAddress(cast.Operand, offset);
             case BinaryExpr { Op: TokenKind.Plus, Type.Size: 2, Right.ConstValue: long r } b:
-                return AddressBytes(b.Left, offset + (int)r);
+                return NamedAddress(b.Left, offset + (int)r);
             case BinaryExpr { Op: TokenKind.Plus, Type.Size: 2, Left.ConstValue: long l } b:
-                return AddressBytes(b.Right, offset + (int)l);
+                return NamedAddress(b.Right, offset + (int)l);
             case BinaryExpr { Op: TokenKind.Minus, Type.Size: 2, Right.ConstValue: long r } b:
-                return AddressBytes(b.Left, offset - (int)r);
+                return NamedAddress(b.Left, offset - (int)r);
             default:
                 return null;
         }

@@ -47,6 +47,9 @@ module scroll(SCREEN_A: u16 = $8000, SCREEN_B: u16 = $8400, COLORS: bool = false
 //! ($8000-$BFFF), which is free RAM (a program starts at $0801) and sees the ROM character set at
 //! $9000; draw() selects the bank of SCREEN_A. Sprite pointers sit at SCREEN + $3F8, so pass the same
 //! addresses to sprites as SCREEN and SCREEN2, and put the sprite data in the same bank.
+//!
+//! On a cartridge, set both to addresses in RAM: the default ones are in the ROM of the board `standard`, which is an error.
+//! On `ultimax`, $0400 and $0800 are free for them, and top() is called from the program's own handler.
 import c64
 import mem
 import math
@@ -54,6 +57,11 @@ import math
 assert (SCREEN_A & $3FF) == 0 && (SCREEN_B & $3FF) == 0, "scroll.SCREEN_A and SCREEN_B must be multiples of $0400"
 assert (SCREEN_A >> 14) == (SCREEN_B >> 14), "scroll.SCREEN_A and SCREEN_B must be in the same 16 KB VIC bank"
 assert SCREEN_A != SCREEN_B, "scroll.SCREEN_A and SCREEN_B must be different screens"
+
+/// The first screen, at SCREEN_A: 40 x 25 screen codes, then the sprite pointers at $3F8. On a cartridge, set SCREEN_A to an address in RAM.
+volatile var screen_a: [u8; 1024] @ SCREEN_A
+/// The second screen, at SCREEN_B, as screen_a. On a cartridge, set SCREEN_B to an address in RAM.
+volatile var screen_b: [u8; 1024] @ SCREEN_B
 
 /// The screen bits of vic.memory (bits 4-7) that show SCREEN_A.
 const SEL_A = (SCREEN_A & $3C00) >> 6
@@ -154,7 +162,7 @@ fn draw(x: u16, y: u16) {
     prep_step = 0
     c64.cia2.port_a = (c64.cia2.port_a & $FC) | (3 - (SCREEN_A >> 14)) as u8
     var src = cell
-    var dst: ptr u8 = SCREEN_A as ptr u8
+    var dst: ptr u8 = addr(screen_a)
     for _ in 0..25 {
         mem.copy(dst, src, 40)
         dst += 40
@@ -223,6 +231,9 @@ fn wait_frame() {
 
 /// Turns the KERNAL off and installs a raster interrupt at line 0 that calls top(). For programs
 /// without sprites.
+/// On a cartridge with the board `ultimax` this is an error, since the CPU's vectors are in ROM: the program names its own
+/// handler with `data irq_vector: u16 @ $FFFE = addr(frame)`. The handler writes 1 to c64.vic.irq_status and calls top(), and
+/// main clears bit 7 of c64.vic.control1, sets c64.vic.raster to 0 and c64.vic.irq_enable to 1, and calls c64.interrupts_on().
 fn start() {
     c64.kernal_off()
     c64.set_irq(addr(handler))
@@ -339,11 +350,11 @@ private fn next_cell() -> ptr u8 {
 /// One step of preparing the hidden screen: a chunk of the copy, then the new column and row.
 private fn prepare() {
     if prep_step >= STEPS { return }
-    var shown: ptr u8 = SCREEN_A as ptr u8
-    var hidden: ptr u8 = SCREEN_B as ptr u8
+    var shown: ptr u8 = addr(screen_a)
+    var hidden: ptr u8 = addr(screen_b)
     if front != 0 {
-        shown = SCREEN_B as ptr u8
-        hidden = SCREEN_A as ptr u8
+        shown = addr(screen_b)
+        hidden = addr(screen_a)
     }
     if prep_step < COPY_STEPS {
         var k = (4 + key_x + key_y + key_y + key_y) as u8     // 4 + dx + 3 * dy

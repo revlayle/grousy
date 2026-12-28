@@ -11,13 +11,16 @@ public partial class ValidationTests
         /// <summary>Data that makes a small program's image 16 KB. Zeros, also where the Atari would take one for a second cartridge.</summary>
         private const string Padding = "\ndata pad1: [u8; 4500] = repeat(0, 4500)\ndata pad2: [u8; 4500] = repeat(0, 4500)\n";
 
+        /// <summary>The same for the board `ultimax`, whose first 8 KB the programs here divide with their graphics.</summary>
+        private const string UltimaxPadding = "\ndata pad1: [u8; 6000] = repeat(0, 6000)\n";
+
         /// <summary>The cartridge example of <paramref name="platform"/>, as its project builds it, at 8 or 16 KB, written to a file.</summary>
-        private string Example(Platform platform, bool large)
+        private string Example(Platform platform, bool large, string name = "cartridge")
         {
-            string path = Path.Combine(FindRepositoryFolder("examples"), platform.Name, "cartridge.grousy");
-            var result = GrousyCompiler.Compile(File.ReadAllText(path) + (large ? Padding : ""), TestTarget.Program(path, platform));
+            string path = Path.Combine(FindRepositoryFolder("examples"), platform.Name, name + ".grousy");
+            var result = GrousyCompiler.Compile(File.ReadAllText(path) + (!large ? "" : name == "ultimax" ? UltimaxPadding : Padding), TestTarget.Program(path, platform));
             Assert.Contains($"{(large ? 16 : 8)} KB of ROM", result.Report);
-            string file = Path.Combine(_dir.FullName, "cartridge" + result.FileExtension);
+            string file = Path.Combine(_dir.FullName, name + result.FileExtension);
             File.WriteAllBytes(file, result.File);
             return file;
         }
@@ -284,6 +287,102 @@ public partial class ValidationTests
             foreach (var crt in shots[1..])
             {
                 Assert.Equal((prg.Width, prg.Height), (crt.Width, crt.Height));
+                Assert.Equal(0, prg.Pixels.Zip(crt.Pixels).Count(p => p.First != p.Second));
+            }
+        }
+
+        /// <summary>The character set and the sprites in the ROM of the board `ultimax`, and its raster interrupt, on two lines: the same picture at both sizes.</summary>
+        [Trait("Platform", "c64")]
+        [TheoryWhen("GROUSY_REAL", "it runs the C64's example for the board ultimax in VICE and compares the screenshot")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_c64s_ultimax_example_shows_its_rom_graphics_in_vice(bool large)
+        {
+            string shot = Path.Combine(_dir.FullName, "shot.png");
+            RunVice(Example(Targets.C64, large, "ultimax"), 6_000_000, shot);
+            ExpectScreenshot(shot, Expected("ultimax-vice.png"));
+        }
+
+        /// <summary>
+        /// A map that scrolls under 12 multiplexed sprites, from the program's own handler, then stands still: on the board `ultimax`, with the
+        /// character set and the sprite in ROM and the vector as data, and as a .prg, with both in RAM and the KERNAL off.
+        /// </summary>
+        private static string ScrollsWithSprites(bool ultimax) => $$"""
+            import c64
+            import mem
+            import scroll(SCREEN_A = {{(ultimax ? "$0400" : "$2000")}}, SCREEN_B = {{(ultimax ? "$0800" : "$2400")}})
+            import sprites(COUNT = 12, SCREEN = {{(ultimax ? "$0400" : "$2000")}}, SCREEN2 = {{(ultimax ? "$0800" : "$2400")}})
+            const CHARS = {{(ultimax ? "$F800" : "$3800")}}
+            const SQUARE = {{(ultimax ? "$F600" : "$3600")}}
+            const fn shapes() -> [int; _] {
+                var s = repeat(0, 256)
+                for i in 0..256 { s[i] = (i * 37 + i / 8 * 5) & 255 }
+                return s
+            }
+            const fn cells() -> [int; _] {
+                var m = repeat(0, 2400)
+                for i in 0..2400 { m[i] = (i % 60 + i / 60) & 31 }
+                return m
+            }
+            data chars: [u8; 256] @ CHARS = shapes()
+            data square: [u8; 63] @ SQUARE = repeat($FF, 63)
+            data MAP: [u8; 2400] = cells()
+            {{(ultimax ? "data irq_vector: u16 @ $FFFE = addr(frame)" : "")}}
+            interrupt fn frame() {
+                if sprites.raster() { scroll.top() }
+            }
+            fn main() {
+                {{(ultimax ? "" : "c64.kernal_off()\n    c64.set_irq(addr(frame))")}}
+                mem.fill(c64.COLOR, c64.WHITE, 1000)
+                c64.vic.memory = (CHARS & $3800) >> 10
+                c64.vic.background = c64.BLUE
+                scroll.set_map(addr(MAP), 60)
+                scroll.draw(2, 2)
+                sprites.init()
+                for i in 0..12 {
+                    sprites.xpos[i] = 40 + (i << 4)
+                    sprites.ypos[i] = 40 + (i << 3)
+                    sprites.frame[i] = (SQUARE & $3FFF) / 64
+                    sprites.color[i] = 1 + (i & 3)
+                    sprites.flags[i] = sprites.VISIBLE
+                }
+                sprites.update()
+                c64.vic.control1 &= $7F
+                c64.vic.raster = sprites.TOP_LINE
+                c64.vic.irq_enable = 1
+                c64.interrupts_on()
+                for _ in 0..50 {
+                    scroll.wait_frame()
+                    for i in 0..12 { sprites.ypos[i] += 1 }
+                    sprites.update()
+                    scroll.move(1, 1)
+                }
+                c64.vic.border = c64.GREEN
+                while true { }
+            }
+            """;
+
+        [Trait("Platform", "c64")]
+        [FactWhen("GROUSY_REAL", "it compares a program for the board ultimax with the same program as a .prg in VICE")]
+        public void Sprites_and_scroll_show_on_ultimax_what_they_show_from_a_prg()
+        {
+            const string Prg = "{ \"memory\": { \"reserved\": [ \"$2000..=$3FFF\" ] } }";
+            const string Cartridge = "{ \"cartridge\": { \"board\": \"ultimax\" }, \"memory\": { \"reserved\": [ \"$0800..=$0BFF\" ] } }";
+            (int Width, int Height, int[] Pixels) Shot(string name, string source, string build)
+            {
+                var result = Run.Compile(source, platform: Targets.C64, build: build);
+                string file = Path.Combine(_dir.FullName, name + result.FileExtension), shot = Path.Combine(_dir.FullName, name + ".png");
+                File.WriteAllBytes(file, result.File);
+                RunVice(file, 12_000_000, shot);
+                return Png.Read(shot);
+            }
+            var prg = Shot("prg", ScrollsWithSprites(ultimax: false), Prg);
+            int border = prg.Pixels[0];
+            Assert.True((border >> 8 & 255) > (border >> 16) + 40 && (border >> 8 & 255) > (border & 255) + 40, $"The .prg's border is {border:X6}, not green");
+            Assert.True(prg.Pixels.Distinct().Count() >= 5, "The .prg does not show the map and the sprites");
+            foreach (string more in new[] { "", UltimaxPadding })
+            {
+                var crt = Shot($"crt{more.Length}", ScrollsWithSprites(ultimax: true) + more, Cartridge);
                 Assert.Equal(0, prg.Pixels.Zip(crt.Pixels).Count(p => p.First != p.Second));
             }
         }

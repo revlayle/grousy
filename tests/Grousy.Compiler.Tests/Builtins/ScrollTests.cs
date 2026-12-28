@@ -289,12 +289,52 @@ public sealed class ScrollTests
     }
 
     [Theory]
-    [InlineData(", SCREEN_A = $8100", 2, 8, "scroll.SCREEN_A and SCREEN_B must be multiples of $0400 (assert at scroll.grousy:54:1)")]
-    [InlineData(", SCREEN_B = $C000", 2, 8, "scroll.SCREEN_A and SCREEN_B must be in the same 16 KB VIC bank (assert at scroll.grousy:55:1)")]
-    [InlineData(", SCREEN_B = $8000", 2, 8, "scroll.SCREEN_A and SCREEN_B must be different screens (assert at scroll.grousy:56:1)")]
+    [InlineData(", SCREEN_A = $8100", 2, 8, "scroll.SCREEN_A and SCREEN_B must be multiples of $0400 (assert at scroll.grousy:57:1)")]
+    [InlineData(", SCREEN_B = $C000", 2, 8, "scroll.SCREEN_A and SCREEN_B must be in the same 16 KB VIC bank (assert at scroll.grousy:58:1)")]
+    [InlineData(", SCREEN_B = $8000", 2, 8, "scroll.SCREEN_A and SCREEN_B must be different screens (assert at scroll.grousy:59:1)")]
     public void Wrong_screen_addresses_are_errors(string parameters, int line, int column, string message)
     {
         Expect.Error(() => GrousyCompiler.Compile($"import c64\nimport scroll(COLORS = false{parameters})\nfn main() {{ scroll.set_fine(0, 0) }}"), line, column, message);
+    }
+
+    /// <summary>A program that scrolls; <c>{0}</c> is the import's parameters, <c>{1}</c> more declarations.</summary>
+    private static string Scrolls(string parameters = "", string more = "") =>
+        $"import scroll{parameters}\nconst MAP = $4000\n{more}fn main() {{\n    scroll.set_map(MAP, 100)\n    scroll.draw(2, 2)\n    scroll.start()\n" +
+        "    for _ in 0..100 {\n        scroll.wait_frame()\n        scroll.move(1, 1)\n    }\n}";
+
+    /// <summary>The module declares its screens (decision 2026-12-27, question 267), which costs a .prg nothing: 1,668 bytes before.</summary>
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void Declaring_the_screens_makes_a_program_no_larger()
+    {
+        var r = Run.Compile(Scrolls(), platform: Targets.C64);
+        Assert.InRange(r.File.Length, 1, 1668);
+        Assert.Equal((0x8000, 0x8400), (r.Symbols["scroll.screen_a"], r.Symbols["scroll.screen_b"]));
+    }
+
+    /// <summary>The default screens are in the ROM of a C64 cartridge, whose copy in RAM the program runs from: an error, not a program that hangs.</summary>
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void The_default_screens_are_an_error_on_a_cartridge()
+    {
+        var e = Assert.Throws<CompileError>(() => Run.Compile(Scrolls(), platform: Targets.C64, build: TestTarget.Cartridge(Targets.C64)));
+        Assert.Equal("E1013", e.Parts.Code);
+        Assert.Equal("'scroll.screen_a' at $8000-$83FF is in the cartridge's ROM ($8000-$9FFF), which a program cannot change, and 'main' uses it (main -> scroll.draw). " +
+            "Move it to RAM, $0800-$7FFF", e.Description);
+        Assert.Equal((3, 1), (e.Pos.Line, e.Pos.Column));
+        var r = Run.Compile(Scrolls("(SCREEN_A = $2000, SCREEN_B = $2400)"), platform: Targets.C64, build: TestTarget.Cartridge(Targets.C64));
+        Assert.Contains("8 KB of ROM", r.Report);
+    }
+
+    [Trait("Platform", "c64")]
+    [Fact]
+    public void A_program_that_reaches_the_screens_is_an_error()
+    {
+        string large = string.Concat(Enumerable.Range(0, 5).Select(i => $"data t{i}: [u8; 6000] @ align(2) = repeat({i}, 6000)\nvar b{i}: u8\nfn read{i}() {{\n    asm {{\n        lda t{i}\n        sta b{i}\n    }}\n}}\n"));
+        string calls = string.Concat(Enumerable.Range(0, 5).Select(i => $"    read{i}()\n"));
+        var e = Assert.Throws<CompileError>(() => Run.Compile(Scrolls(more: large).Replace("fn main() {\n", "fn main() {\n" + calls), platform: Targets.C64));
+        Assert.Equal("E0107", e.Parts.Code);
+        Assert.StartsWith("'scroll.screen_a' at $8000-$83FF overlaps the program", e.Description);
     }
 
     [Fact]

@@ -37,6 +37,33 @@ internal sealed class CheckedProgram(
     public FunctionSymbol? VectorDefault { get; init; }
     /// <summary>The <c>build</c> names the startup and per-bank files use (<c>setup</c>, <c>setup_values</c>, ...).</summary>
     public IReadOnlySet<string> BuildNamesUsed { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// The shortest way from a function of the program's own (no library's) to the first one for which <paramref name="uses"/> is true, each
+    /// called by the one before it, or its address used there; null when there is none. For an error about what a library function does, at the program's code.
+    /// </summary>
+    public List<FunctionSymbol>? PathFromOwnCode(Func<FunctionSymbol, bool> uses)
+    {
+        var from = Functions.Where(f => f.Module is not { IsLibrary: true } && f.FixedAddress is null).ToDictionary(f => f, _ => (FunctionSymbol?)null);
+        var next = new Queue<FunctionSymbol>(from.Keys);
+        while (next.TryDequeue(out var f))
+        {
+            if (uses(f))
+            {
+                List<FunctionSymbol> path = [f];
+                while (from[path[0]] is { } caller) path.Insert(0, caller);
+                return path;
+            }
+            foreach (var named in f.Callees.Concat(AddressesUsedBy(f)))
+                if (from.TryAdd(named, f)) next.Enqueue(named);
+        }
+        return null;
+    }
+
+    /// <summary>The functions whose addresses <paramref name="f"/> takes, or finds in the initial value of a global it uses.</summary>
+    private static IEnumerable<FunctionSymbol> AddressesUsedBy(FunctionSymbol f) =>
+        f.UsedAddresses.Concat(f.UsedInterrupts)
+            .Concat(f.UsedGlobals.SelectMany(g => Checker.GlobalsNamedBy(g.Storage)).SelectMany(g => g.AddressFills).Select(a => a.Function).OfType<FunctionSymbol>());
 }
 
 /// <summary>
@@ -471,7 +498,7 @@ internal sealed partial class Checker
     /// <summary><c>data</c> with an address or a region, which is in the program whether or not code names it.</summary>
     private static bool IsPlacedData(VariableSymbol g) => g.IsData && (g.FixedAddress is not null || g.Region is not null);
 
-    private static List<VariableSymbol> GlobalsNamedBy(VariableSymbol g)
+    internal static List<VariableSymbol> GlobalsNamedBy(VariableSymbol g)
     {
         var all = new List<VariableSymbol> { g };
         for (int i = 0; i < all.Count; i++)

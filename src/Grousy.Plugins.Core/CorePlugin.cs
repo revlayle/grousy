@@ -33,7 +33,8 @@ internal sealed class PrgWriter : IFileWriter
 /// <summary>
 /// VICE's C64 cartridge image (spec 12.2), its numbers high byte first: a 64-byte header with the hardware type (the setting
 /// <c>type</c>; 0 is a cartridge without a bank register) and the EXROM and GAME lines, then a CHIP packet with the ROM. Both
-/// lines are low for ROM up to $BFFF, and only EXROM for ROM up to $9FFF.
+/// lines are low for ROM up to $BFFF, and only EXROM for ROM up to $9FFF, unless the settings <c>exrom</c> and <c>game</c> give
+/// them. EXROM 1 and GAME 0 is the Ultimax mode: ROM at $E000, and with 16 KB another packet before it, at $8000.
 /// </summary>
 internal sealed class CrtWriter : IFileWriter
 {
@@ -47,25 +48,35 @@ internal sealed class CrtWriter : IFileWriter
     {
         var rom = image.Image;
         int type = image.Settings.GetValueOrDefault("type");
-        bool sixteen = image.First + rom.Length > 0xA000;
+        int exrom = image.Settings.GetValueOrDefault("exrom"), game = image.Settings.TryGetValue("game", out int line) ? line : image.First + rom.Length > 0xA000 ? 0 : 1;
+        bool two = exrom == 1 && game == 0 && rom.Length > UltimaxChip;
         return
         [
             .. Text("C64 CARTRIDGE", 16, ' '),
             .. Big(0x40, 4),                    // the header's length
             .. Big(0x0100, 2),                  // version 1.0
             .. Big(type, 2),
-            0, (byte)(sixteen ? 0 : 1),         // EXROM, GAME
+            (byte)exrom, (byte)game,
             .. new byte[6],
             .. Text(CartridgeName, 32, '\0'),
-            .. Text("CHIP", 4, ' '),
-            .. Big(rom.Length + 0x10, 4),       // the packet's length, with its header
-            .. Big(0, 2),                       // ROM
-            .. Big(0, 2),                       // bank 0
-            .. Big(image.First, 2),
-            .. Big(rom.Length, 2),
-            .. rom,
+            .. two ? Chip(image.First, rom[..UltimaxChip]) : Chip(image.First, rom),
+            .. two ? Chip(0xE000, rom[UltimaxChip..]) : [],
         ];
     }
+
+    /// <summary>The size of a ROM chip in the Ultimax mode, which has two at most: the first at $8000, the last at $E000.</summary>
+    private const int UltimaxChip = 0x2000;
+
+    private static byte[] Chip(int address, byte[] rom) =>
+    [
+        .. Text("CHIP", 4, ' '),
+        .. Big(rom.Length + 0x10, 4),       // the packet's length, with its header
+        .. Big(0, 2),                       // ROM
+        .. Big(0, 2),                       // bank 0
+        .. Big(address, 2),
+        .. Big(rom.Length, 2),
+        .. rom,
+    ];
 
     // Arrays, not sequences: the compiler makes the file's array from sequences with a part of .NET the release does not keep.
     private static byte[] Text(string text, int length, char pad) => text.PadRight(length, pad).Select(c => (byte)c).ToArray();

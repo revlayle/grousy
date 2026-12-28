@@ -1005,7 +1005,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1010 | check | '{}' is in the overlay '{}'. Write '@ {}' |
 | E1011 | check | '{}' is in the overlay '{}', and the table of an interface belongs to the overlay's own module. Write 'implements' on the import of '{}' |
 | E1012 | platform | {} The board '{}' holds at most {} of the program{} ({}). Make the program smaller, or put modules in banks with 'import m @ area[n]' |
-| E1013 | layout | '{}' at {} is in the cartridge's ROM ({}), which a program cannot change. Move it to RAM, {} |
+| E1013 | layout | '{}' at {} is in the cartridge's ROM ({}), which a program cannot change{}. Move it to RAM, {} |
 | E1014 | project | The board '{}' has no 'variables': a program file's variables follow its code, which on the board is in ROM. Add "variables": "first..=last", the machine's RAM that is free with the board in it |
 | E1015 | project | '{}' lists {}, one for each size of the image, and the board's 'rom' gives {}. Write one value for every size, or a list with one for the first area of 'rom', one for the first two, and so on |
 | E1017 | layout | No RAM is left for variables: the data placed with '@' fills {}. Move some of the data, or make a reserved range smaller |
@@ -1014,6 +1014,8 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1021 | layout | '{}' at {} is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move it wholly to RAM or wholly to ROM |
 | E1022 | layout | '{}' is in the region '{}' ({}), which is partly in the cartridge's ROM ({}) and partly in RAM, and the startup code copies only data that is wholly in RAM. Move the region wholly to RAM or wholly to ROM |
 | E1023 | platform | {} The free ROM of the board '{}' would hold the rest of the program, but not in one piece. Make this piece smaller (split a table or a function in two), or move the data placed with '@' that divides the ROM |
+| E1024 | layout | '{}' uses '{}' at ${}{}, a routine of the machine's ROM, and the cartridge's ROM ({}) is in its place. Remove the call, or the addr() of it, or use a board that leaves the machine's ROM there |
+| E1025 | project | '{}' gives zero page, $00-$FF, and {} is not in it. Use addresses below $100 |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

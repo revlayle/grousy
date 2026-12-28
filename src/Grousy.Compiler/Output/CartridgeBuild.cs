@@ -118,16 +118,36 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// <summary>How many of the board's ROM areas the image holds, for <see cref="Board.ForSize"/>.</summary>
     private int Areas(AssembledCode code) => Board.BankWindows.Count > 0 ? 1 : Units(code).Count;
 
-    /// <summary>In a machine that runs programs from RAM, no variable with an address or a region of its own is in the image's ROM.</summary>
+    /// <summary>
+    /// In a machine that runs programs from RAM, no variable with an address or a region of its own is in the image's ROM, and no function
+    /// at a fixed address that is called, or its address used, a routine of the machine's ROM, whose place the image's takes (the KERNAL's, on the C64's
+    /// <c>ultimax</c>). One in <c>data</c> that the program places there is its own.
+    /// </summary>
     public override void CheckVariables(AssembledCode code)
     {
         if (!Board.InRamMachine) return;
         var rom = Board.BankWindows.Count > 0 ? Joined(Board.RomAreas) : RomInImage(Units(code));
         foreach (var g in Program.Globals.Where(g => !g.IsData && (g.FixedAddress is not null || g.Region is not null)))
             if (new AddressRange(g.Address, g.Address + g.Type.Size - 1) is var range && rom.Any(range.Overlaps))
-                throw new CompileError(g.Pos, $"'{g.Name}' at {range} is in the cartridge's ROM ({MemoryLayout.List(rom)}), which a program cannot change.",
-                    $"Move it to RAM, {Board.ForSize(Board.Variables, Areas(code))}", "E1013");
+            {
+                // A library's variable: the error is at the program's function that leads to it.
+                var path = g.Module is { IsLibrary: true } ? Program.PathFromOwnCode(f => f.UsedGlobals.Any(u => u.Storage == g)) : null;
+                // Only a variable that is the vector, or a byte of it, is meant as one: a buffer that reaches it is not.
+                (string? vector, int vectorAt) = Vectors.FirstOrDefault(v => v.Name != "reset" && new AddressRange(v.Address, v.Address + 1).Contains(range));
+                throw new CompileError(path?[0].Pos ?? g.Pos,
+                    $"'{g.Name}' at {range} is in the cartridge's ROM ({MemoryLayout.List(rom)}), which a program cannot change{(path is null ? "" : $", and '{path[0].Name}' uses it{Way(path)}")}.",
+                    vector is null ? $"Move it to RAM, {Board.ForSize(Board.Variables, Areas(code))}"
+                        : $"Write data {vector}_vector: u16 @ ${vectorAt:X4} = addr({vector}), with your interrupt fn, and do not change it at run time", "E1013");
+            }
+        var placed = Program.Globals.Where(g => g.IsData && (g.FixedAddress is not null || g.Region is not null)).Select(g => new AddressRange(g.Address, g.Address + g.Type.Size - 1)).ToList();
+        bool InMachineRom(FunctionSymbol f) => f.FixedAddress is int at && rom.Any(r => r.Contains(new AddressRange(at, at))) && !placed.Any(d => d.Contains(new AddressRange(at, at)));
+        if (Program.PathFromOwnCode(InMachineRom) is { } calls)
+            throw new CompileError(calls[0].Pos,
+                $"'{calls[0].Name}' uses '{calls[^1].Name}' at ${calls[^1].FixedAddress:X4}{(calls.Count > 2 ? Way(calls) : "")}, a routine of the machine's ROM, and the cartridge's ROM ({MemoryLayout.List(rom)}) is in its place.",
+                "Remove the call, or the addr() of it, or use a board that leaves the machine's ROM there", "E1024");
     }
+
+    private static string Way(List<FunctionSymbol> path) => path.Count > 1 ? $" ({string.Join(" -> ", path.Select(f => f.Name))})" : "";
 
     /// <summary>
     /// What the board holds, from its ROM areas; the fix names banks: the board's, or the package's boards that have them. When the
@@ -365,6 +385,7 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     /// <summary>The place of <paramref name="address"/> in the machine's RAM, or null outside it.</summary>
     protected virtual int? RamPlace(int address) => address <= Platform.RamEnd ? address : null;
 
+    /// <summary>The cartridge: its board, its ROM, the RAM on it (not a second piece of the machine's own), and what the startup code copies.</summary>
     public override IEnumerable<string> ReportLines(RamPlan plan)
     {
         var copies = new[] { (Size: plan.CopiedSize, What: "initial values"), (Size: plan.CopiedData.Sum(g => g.Type.Size), What: "data") }
@@ -373,7 +394,7 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
             (Board.BankWindows.Count == 0 ? $"{Size(romSize)} of {RomName} at {MemoryLayout.List(RomInImage((romSize / Fixed.Size, origin)))}"
                 : $"{Size(romSize)} of {RomName} in {BankCounts()}, the last {(Board.FixedBanks(Board.BankSize) == 1 ? "" : $"{Size(Board.FixedSize)} ")}fixed at {MemoryLayout.List(Joined(areas))}") +
             FurtherRom +
-            (Board.WorkRam is { } work ? $", {Size(work.Size)} of {WorkRamName} at {work}" : "") +
+            (Board.WorkRam is { } work && RamPlace(work.First) is null ? $", {Size(work.Size)} of {WorkRamName} at {work}" : "") +
             (copies.Count > 0 ? $"; the startup code copies {string.Join(" and ", copies)} to RAM" : "");
     }
 

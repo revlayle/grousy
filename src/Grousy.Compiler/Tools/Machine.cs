@@ -171,10 +171,13 @@ internal partial class Machine
     /// Whether an IRQ of <c>--irq</c> reaches the program. A C64 cartridge's startup turns interrupts on for the KERNAL, and until the
     /// program sets the vector at $FFFE they are the KERNAL's, which the run does not have: none is raised.
     /// </summary>
-    public bool TakesIrq(Ram ram) => _romIrqVector is not { } rom || IrqVector(ram) != rom;
+    /// <remarks>With the vector in the cartridge's own ROM (the C64's <c>ultimax</c>), it is the program's when its <c>data</c> sets it.</remarks>
+    public bool TakesIrq(Ram ram) => _romIrqVector is not { } rom || (InCartridge(0xFFFE) ? Cartridge!.SetsIrqVector : IrqVector(ram) != rom);
 
-    /// <summary>Whether <paramref name="pc"/> is a routine with a stand-in.</summary>
-    public bool Has(int pc) => _run.Routines.Any(s => s.Address == pc);
+    /// <summary>Whether <paramref name="pc"/> is a routine with a stand-in, and not the cartridge's ROM in its place.</summary>
+    public bool Has(int pc) => _run.Routines.Any(s => s.Address == pc) && !InCartridge(pc);
+
+    private bool InCartridge(int address) => Cartridge is { Rom: var rom } && rom.Any(r => address >= r.Address && address < r.Address + r.Bytes.Length);
 
     /// <summary>
     /// Does the work of the routine at <paramref name="pc"/> (the caller then returns as rts would). Text
