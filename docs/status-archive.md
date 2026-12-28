@@ -4,6 +4,36 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### Cartridges 2: banked cartridges, `magicdesk` and `atarimax` (merged into `main` at `450e0f4b`; its follow-up at `8e16f518`)
+
+- **Milestone:** **Cartridges 2: banked cartridges, `magicdesk` and `atarimax`** (roadmap; decisions 2026-12-13 and 2026-12-27, "`magicdesk`'s open points"; spec 12.2, 14.1).
+- **Branch:** `cartridges-2`, from `main` at `54883681`. Every item is done. Reviewed at `e08ef9b2`: ready, three suggestions (`docs/reviews/cartridges-2.md`), all fixed. Merged into `main` at `450e0f4b`; the follow-up review (`docs/reviews/cartridges-2-followup.md`) had one suggestion, and the merge found four test cases that fail on a CRLF checkout. Both are fixed, on the same branch. **Ready for `/review` of these two fixes.**
+- **Done:**
+  1. **Both boards are data in their packages,** each with a library module and a startup file (`magicdesk_startup`, `atarimax_startup`); `atarimax_stub` is the end of every AtariMax bank. AtariMax's `.car` type is 75.
+  2. **The build** (`Output/RamCartridgeBuild.cs`), a class of its own beside `CartridgeBuild`: the program is laid out as a `.prg`'s, the startup file in bank 0, then the program's bytes, which go on above the highest module's bank. The startup file copies them by the list `build.moves`. That list's length changes the room in bank 0, so the program is assembled again until it is right; the room for the list only grows, so that this ends.
+  3. **The `crt` writer** writes a packet for each bank, and holds a power of two of banks.
+  4. **`grousy run`:** the core machine shows the banks that a board's `run` selects (`RomBus`), also for a board with fixed ROM, and the profile tells the banks apart.
+  5. **Variables under the bank area** are allowed (E1013 and E0108 leave the windows out, on every board with banks in a machine with RAM there).
+  6. **Errors:** E1026 to E1042, each with a test. The size errors of `standard` and `ultimax` now name the banked board.
+  7. **The examples** `examples/c64/banks.grousy` and `examples/atari/banks.grousy`: two places, each with a picture in a bank of its own, behind one interface.
+  8. **The skill:** `c64.md` (section 4), `atari.md`, `language.md`, `packages.md`, `SKILL.md`, `codes.md`, and `vice.md` and `altirra.md` in the emulators' skill. `altirra-shot.ps1` has `-Reset <seconds>`, which presses RESET.
+  9. **The comments** of `scroll.start()`, `sprites.start()` and `c64.set_kernal_irq` say what `rom_on()` needs.
+- **After the merge:**
+  1. **`BankedCartridgeTests` with CRLF line endings,** as in the main checkout: two tests (four cases) looked for `\n` in a raw string before its line endings were made `\n`. With a CRLF copy of the file, the four cases failed, and pass now; the file's other cases passed both ways.
+  2. **E1042** said "at least" for a number that is not the least, since modules can share a bank. It says "needs {n} banks" now, counted with the modules in as many banks as they have. Where the board's banks could be enough for all of the modules' bytes, the fix is "Make the program smaller, or put modules together in one bank". Three new cases, which failed first; one builds the program with its two modules in one bank.
+- **The first review's suggestions:**
+  1. A program that needs more banks than the board has, also with its modules in the lowest banks, is E1042 ("Make the program smaller"), also with no module in a bank; E1038 is only for modules whose numbers leave banks empty. The built-in boards reach E1042 only with modules in nearly all of their 127 banks.
+  2. E0108 leaves out the banks of a board with fixed ROM too, when its machine has RAM there (a board with `variables`). The NES's boards keep E0108.
+  3. The tests: variables that nearly fill the RAM stay below the bank area, and a few more are E1037; a handler in a bank, in a `data` table and as a variable's initial value (E1036), on both boards.
+  Written first: of the new cases, 4 failed on the code as it was (E0108 for a variable at `$8001`, and three programs told to use lower bank numbers). The cases of item 3 passed, since the compiler was right.
+- **Tests first (the milestone):** `BankedCartridgeTests` was written before the build. Its first run failed on the startup files themselves (a label named `.byte`, and bytes at the start of an `asm fn`), and then on two mistakes of the tests' own. The first full run then failed 12 older tests, all on the new boards' names, codes and schema.
+- **In VICE** (`ValidationTests.Cartridges`, `GROUSY_REAL`): the example's two pictures; a 20,000-byte program with a module in bank 1, 9 or 120; two banks read between `rom_on()` and `rom_off()` for 200 raster interrupts, with one handler installed both ways, at least 20 in each state, and a variable at `$8000` written in both states; an NMI with each bank selected, as RESTORE gives; and `scroll` with its own screens at `$8000`, `sprites` and `stable()`, with no pixel different from the same program as a `.prg`.
+- **In Altirra** (the 800 with 48 KB, PAL, and the 800XL, NTSC; AltirraOS): the example's two pictures, before RESET and after it; and a program that counts its starts, with bank 2 selected at each of two RESETs.
+- **Test runs:** after the merge's two fixes, 14,858 compiler tests and 51 CPU tests passed, 33 skipped, in Debug; `BankedCartridgeTests` passed with CRLF too (80 cases). After the first review's fixes, 14,855 compiler tests and 51 CPU tests passed, 33 skipped, in Debug; no benchmark moved. The other runs are from before the review: 14,843 passed in Debug and in Release. No benchmark moved. `GROUSY_TARGET` set to `atari`, `nes` and `apple2`, without the c64 trait, the validation, skill and optimizer time tests: 13,757 passed each. `GROUSY_REAL`: all 32 checks of `Cartridges`, the older ones too. `GROUSY_PUBLISHED` passed; it now builds and runs both banked boards. Not run: `GROUSY_COMPARE`, the `GROUSY_REAL` checks of the other programs.
+- **The portable suite on a cartridge** (`GROUSY_BOARD`, without the validation, skill, benchmark and optimizer time tests): `magicdesk`, 84 failures of 14,579; `atarimax`, 46 of 13,719. Each was read: they are facts of the tests that a cartridge changes (values that a test's setup puts under the ROM or that the startup clears, volatile reads that the copy makes too, an interrupt during the copy, the end of the program area, cycle counts, `io` on the Atari), but one, an unused import in the new C64 example, which is fixed. `standard`: 108 on the C64, the same tests as on `main`, and 30 on the Atari, as before.
+- **Next step:** `/review cartridges-2` (the two fixes after the merge only), then `/merge`. Then the spec session: question 269, and the guide's bank sections for both machines (chapters 6 and 7) and the new fields and `build.moves` in chapter 15.
+- **Open problems:** none. Question 269 does not block.
+
 ### `ultimax`: a C64 cartridge without the KERNAL (merged into `main` at `2e81cd59`)
 
 - **Milestone:** **`ultimax`: a C64 cartridge without the KERNAL** (roadmap; decisions 2026-12-27, "Question 267 ..." and "The `ultimax` board's open points"; spec 11 and 12.2).
