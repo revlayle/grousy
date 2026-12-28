@@ -23,7 +23,7 @@ internal static class MessageStages
         // A platform's or a board's rules, found before or after the checks.
         ("platform", """
             E0406 E0562 E0564-0566 E0569 E0573-0575 E0577-0579 E0581 E0589 E0596-0597 E0719-0720 E0722 E0727-0729 E0798
-            E0800 E0893 E0902 E0905 E0911 E0917 E0925 E1012 E1023 E1034 E1037-1038 W0011
+            E0800 E0893 E0902 E0905 E0911 E0917 E0925 E1012 E1023 E1034 E1037-1038 E1042 W0011
             """),
         // The file writer's rules.
         ("write", "E0116-0118"),

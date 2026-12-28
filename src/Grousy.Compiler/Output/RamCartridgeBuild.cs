@@ -117,9 +117,14 @@ internal sealed class RamCartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild
     public override byte[] File(AssembledCode code, RamPlan plan, int first, byte[] image, IReadOnlyList<Module> banks)
     {
         int needed = 1 + banks.Select(m => m.Bank!.Value).Concat(moves.Select(m => m.Bank)).DefaultIfEmpty(0).Max();
+        int highest = banks.Select(m => m.Bank!.Value).DefaultIfEmpty(0).Max();
+        // With the modules in the lowest banks, no bank below the highest module's is empty.
+        int fewest = needed - highest + banks.Select(m => m.Bank).Distinct().Count();
+        if (fewest > Window.Max)
+            throw new CompileError(Program.Main.Pos, $"The program needs at least {fewest} banks, and the board '{Board.Name}' has at most {Window.Max}.", "Make the program smaller", "E1042");
         if (needed > Window.Max)
             throw new CompileError(Program.Main.Pos,
-                $"The program goes on in the banks above the highest module's, which is bank {banks.Max(m => m.Bank)}, and needs {needed} banks; the board '{Board.Name}' has at most {Window.Max}.", "Use lower bank numbers for the modules", "E1038");
+                $"The program goes on in the banks above the highest module's, which is bank {highest}, and needs {needed} banks; the board '{Board.Name}' has at most {Window.Max}.", "Use lower bank numbers for the modules", "E1038");
         bankCount = Math.Max(Window.Min, Format.BankCount(needed));
         rom = new byte[bankCount * BankSize];
         Array.Fill(rom, (byte)0xFF);

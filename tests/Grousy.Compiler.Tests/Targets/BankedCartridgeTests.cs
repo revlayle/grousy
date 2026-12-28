@@ -290,7 +290,7 @@ public class BankedCartridgeTests : TempFolderTest
 
     /// <summary>
     /// The program runs from RAM below the banks, so the RAM under them is free for a variable that asks for it (decision 2026-12-27), also
-    /// where a bank has code; the compiler places none there by itself. `standard` still refuses it.
+    /// where a bank has code. `standard` still refuses it.
     /// </summary>
     [Theory]
     [InlineData("magicdesk", "@ $8000")]
@@ -302,7 +302,22 @@ public class BankedCartridgeTests : TempFolderTest
         string source = TwoLevels(f).Replace("fn main() {", $"var under: [u8; 100] {place}\nfn main() {{\n    under[0] = 1");
         Assert.Equal(place[2..], $"${Compile(source, f).Symbols["under"]:X4}");
         Assert.Equal("E1013", Error("var under: u8 " + place + "\nfn main() { under = 1 }", f, build: """{ "cartridge": { "board": "standard" } }""").Parts.Code);
-        Assert.NotEqual(0, Error("noinit var big: [u8; 40000]\nfn main() { asm { sta big } }", f).Parts.Code!.Length);
+    }
+
+    /// <summary>The compiler places no variable under the bank area by itself: they fill the RAM below it, and one more is an error.</summary>
+    [Theory]
+    [InlineData("magicdesk")]
+    [InlineData("atarimax")]
+    public void The_compiler_places_no_variable_under_the_bank_area(string board)
+    {
+        var f = Of(board);
+        string Source(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"noinit var v{i}: [u8; 256]\n")) +
+            "fn main() {\n    asm {\n" + string.Concat(Enumerable.Range(0, count).Select(i => $"        sta v{i}\n")) + "    }\n}";
+        // The program's code takes less than a page with its startup, and each sta 3 bytes.
+        int most = (f.Ram.Last + 1 - f.Ram.First - 256) / (256 + 3);
+        var r = Compile(Source(most), f);
+        Assert.All(Enumerable.Range(0, most), i => Assert.InRange(r.Symbols[$"v{i}"], f.Ram.First, f.Ram.Last - 255));
+        Assert.Equal("E1037", Error(Source(most + 3), f).Parts.Code);
     }
 
     [Fact]
@@ -398,13 +413,17 @@ public class BankedCartridgeTests : TempFolderTest
         Assert.Equal(target, platform.Name);
     }
 
-    /// <summary>An interrupt can come with any bank selected, so its handler is resident: from main, from the bank itself, and in a table.</summary>
+    /// <summary>An interrupt can come with any bank selected, so its handler is resident: from main, from the bank itself, in a table, and as a variable's initial value.</summary>
     [Theory]
     [InlineData("magicdesk", "fn main() { c64.set_irq(addr(m.tick)) }")]
     [InlineData("magicdesk", "fn main() { c64.set_kernal_irq(addr(m.tick)) }")]
     [InlineData("magicdesk", "fn main() { m.install() }")]
     [InlineData("magicdesk", "fn main() {\n    asm {\n        ldx #m.tick.lo\n    }\n}")]
+    [InlineData("magicdesk", "data H: [u16; 1] = [addr(m.tick)]\nvar h: u16\nfn main() { h = H[0] }")]
+    [InlineData("magicdesk", "var h: u16 = addr(m.tick)\nfn main() { h += 1 }")]
     [InlineData("atarimax", "fn main() { atari.set_dli(addr(m.tick)) }")]
+    [InlineData("atarimax", "data H: [u16; 1] = [addr(m.tick)]\nvar h: u16\nfn main() { h = H[0] }")]
+    [InlineData("atarimax", "var h: u16 = addr(m.tick)\nfn main() { h += 1 }")]
     public void A_vector_may_not_point_into_the_bank_area(string board, string main)
     {
         var f = Of(board);
@@ -532,6 +551,48 @@ public class BankedCartridgeTests : TempFolderTest
         var r = Run.Program(Source, sourcePath: MainPath, platform: platform, build: """{ "cartridge": { "board": "fixed" }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""");
         Assert.Equal((12, 24), (r.U8("a"), r.U8("b")));
         Assert.Equal(CrtHeader + 4 * (ChipHeader + BankSize), r.Result.File.Length);
+    }
+
+    /// <summary>One rule for every board with banks in a machine with RAM: a variable may be under a bank's bytes too, not only where the bank is empty.</summary>
+    [Theory]
+    [InlineData("$8001")]
+    [InlineData("$8100")]
+    public void A_variable_may_be_under_a_banks_bytes_on_a_board_with_fixed_rom(string at)
+    {
+        var platform = C64With(FixedRom);
+        Module("m", "data T: [u8; 9] = repeat(1, 9)\n");
+        var r = GrousyCompiler.Compile($"import m @ levels[1]\nvar u: u8 @ {at}\nfn main() {{\n    u = 1\n    asm {{ lda m.T }}\n}}",
+            new() { Platform = platform, SourcePath = MainPath, Build = Project.ForSource(platform, """{ "cartridge": { "board": "fixed" }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""", MainPath) });
+        Assert.Equal((0x8000, at), (r.Symbols["m.T"], $"${r.Symbols["u"]:X4}"));
+    }
+
+    private const string Tiny = """
+        "tiny": {
+          "program": [ "$0801..=$7FFF" ],
+          "banks": { "area": "$8000..=$9FFF", "max": 3 },
+          "startup": "magicdesk_startup.grousy",
+          "eachBank": { "first": 9 },
+          "file": { "writer": "crt", "extension": ".crt", "settings": { "type": 19 } }
+        }
+        """;
+
+    /// <summary>
+    /// A program that needs more banks than the board has. Lower numbers for the modules are the fix only where they free enough banks; else,
+    /// and with no module in a bank, the program is too large. (The packages' own boards have banks for all of the RAM.)
+    /// </summary>
+    [Theory]
+    [InlineData(0, 25000, "E1042", "The program needs at least 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
+    [InlineData(1, 18000, "E1042", "The program needs at least 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
+    [InlineData(2, 18000, "E1042", "The program needs at least 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
+    [InlineData(2, 9000, "E1038", "The program goes on in the banks above the highest module's, which is bank 2, and needs 4 banks; the board 'tiny' has at most 3. Use lower bank numbers for the modules")]
+    public void A_program_larger_than_the_boards_banks_is_told_what_helps(int bank, int size, string code, string message)
+    {
+        var platform = C64With(Tiny);
+        Module("m", "data T: [u8; 2] = [1, 2]\n");
+        string import = bank == 0 ? "" : $"import m @ levels[{bank}]\n", use = bank == 0 ? "" : "        lda m.T\n";
+        var e = Assert.Throws<CompileError>(() => GrousyCompiler.Compile($"{import}data big: [u8; {size}] = repeat(3, {size})\nfn main() {{\n    asm {{\n        lda big\n{use}    }}\n}}",
+            new() { Platform = platform, SourcePath = MainPath, Build = Project.ForSource(platform, """{ "cartridge": { "board": "tiny" }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""", MainPath) }));
+        Assert.Equal((code, message), (e.Parts.Code, e.Description));
     }
 
     [Fact]

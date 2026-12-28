@@ -412,8 +412,8 @@ public static partial class GrousyCompiler
                     throw new CompileError(g.Pos,
                         $"'{g.Name}' at {range} overlaps the program and its variables at {used}.", $"Move '{g.Name}', or make the program smaller", "E0107") { Reason = new OverlapsPlaced() };
             }
-            // A bank of a board whose program runs from RAM is ROM over RAM of the machine, which a variable may use (decision 2026-12-27).
-            foreach (var module in code.Sections.Where(s => s.Overlay is not null && s.Size > 0 && program.Layout.Cartridge is not { Board.RunsFromRam: true }).GroupBy(s => s.Overlay!))
+            // In a machine with RAM under the cartridge, a bank is ROM over that RAM, which a variable may use (decision 2026-12-27).
+            foreach (var module in code.Sections.Where(s => s.Overlay is not null && s.Size > 0 && program.Layout.Cartridge?.Board is not ({ RunsFromRam: true } or { InRamMachine: true })).GroupBy(s => s.Overlay!))
             {
                 var file = new AddressRange(module.Min(s => s.Address), module.Max(s => s.Address + s.Size - 1));
                 if (!g.DeclaredVolatile && module.Any(s => range.Overlaps(new AddressRange(s.Address, s.Address + s.Size - 1))))
