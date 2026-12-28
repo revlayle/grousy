@@ -172,7 +172,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0155 | check | jmp (...) at ${} reads its high byte from ${} on the 6502, since the address ends in $FF. Move '{}' |
 | E0156 | check | '{}' is data, which is read-only. Declare it with 'var' to change it |
 | E0157 | check | Loop variable '{}' cannot be changed inside the loop. Use a 'while' loop to change the counter yourself |
-| E0158 | check | '{}' is a bank area, so the import names the bank the module goes in. Write '@ {}[0]', or another bank's number |
+| E0158 | check | '{}' is a bank area, so the import names the bank the module goes in. Write '@ {}[{}]', or another bank's number |
 | E0159 | check | The bank's number must be known at compile time. Use a number or a constant |
 | E0160 | check | Bank {} is the fixed bank when the image has {} banks, and it holds the resident program at {}. Use a bank from 0 to {} |
 | E0161 | check | The board '{}' has at most {} banks, the last {} fixed, so a module goes in bank 0 to {}, not {}. Use a number in that range |
@@ -879,7 +879,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0879 | project | 'plugin' names a DLL in the package's folder, and '{}' is not a DLL's file name. Write the file's name alone, such as "vic20.dll" |
 | E0881 | project | Unknown {} '{}'. Remove 'run.devices', or name the plug-in that provides it in 'plugin' |
 | E0882 | project | '{}' is not a board name. Use a lowercase letter, then lowercase letters, digits, '_' and '-' |
-| E0883 | project | The board '{}' has no 'rom': the compiler has nowhere to put the program. Add "rom": [ "first..=last" ], the ROM the program fills |
+| E0883 | project | The board '{}' has no 'rom' and no 'program': the compiler has nowhere to put the program. Add "rom": [ "first..=last" ], the ROM the program fills |
 | E0884 | project | '{}' has no field '{}'. Use {} |
 | E0885 | project | '{}.banks' gives the bank window and the most banks an image may have. Add "area" and "max" |
 | E0886 | project | '{}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'. Remove "eachBank", or add "banks" |
@@ -929,7 +929,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E0931 | project | '{}.eachBank' gives bytes at the end of every bank, and the board has {} bank windows: which of their banks the CPU could start in is not known. Remove "eachBank", or use one window |
 | E0932 | project | '{}' is not a vector of the CPU. Use {} |
 | E0933 | project | '{}.banks' lists no bank window. Add { "area": "first..=last", "max": 16 }, or remove "banks" |
-| E0934 | project | '{}.rom' lists no range: the compiler has nowhere to put the program. Add "first..=last", the ROM the program fills |
+| E0934 | project | '{}.{}' lists no range: the compiler has nowhere to put the program. Add "first..=last", the {} |
 | E0935 | layout | '{}' at {} is in the bank window {}, and its module is in the board's fixed ROM. Place it in {}, or put its module in a bank with 'import m @ area[n]' |
 | E0936 | command | '{}' is not a .zip file, or it is damaged. Name a platform package: a folder or a .zip with platform.json |
 | E0937 | command | Cannot install '{}': {}. Check the path, and that no other program has the package's files open |
@@ -1016,6 +1016,22 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1023 | platform | {} The free ROM of the board '{}' would hold the rest of the program, but not in one piece. Make this piece smaller (split a table or a function in two), or move the data placed with '@' that divides the ROM |
 | E1024 | layout | '{}' uses '{}' at ${}{}, a routine of the machine's ROM, and the cartridge's ROM ({}) is in its place. Remove the call, or the addr() of it, or use a board that leaves the machine's ROM there |
 | E1025 | project | '{}' gives zero page, $00-$FF, and {} is not in it. Use addresses below $100 |
+| E1026 | project | '{}' gives 'program', the RAM that the program runs in with its variables, and '{}', which is for a program in ROM. Remove one of them |
+| E1027 | project | '{}.program' is RAM that the board's startup file copies the program to, from the banks of the board's one bank window. Add "banks", one window, and "startup" |
+| E1028 | project | '{}.eachBank.first' is for a board whose program runs from RAM ('program'), in place of 'last'. Use "last", the bytes at the end of every bank |
+| E1029 | project | '{}.banks' gives {} banks as the fewest an image has, and {} as the most. Use a 'min' that is not above 'max' |
+| E1030 | check | Bank 0 holds the startup code of the board '{}' and the start of the program. Use a bank from 1 to {} |
+| E1031 | check | The board '{}' has at most {} banks, and bank 0 holds the startup code, so a module goes in bank 1 to {}, not {}. Use a number in that range |
+| E1032 | layout | '{}' at {} covers the header ({}), which the board '{}' needs at the start of every bank. Move the data above it |
+| E1033 | layout | '{}' at {} is in the bank window {}, and its module is in the resident program, which the board '{}' runs from RAM. Move it out of the window, or put its module in a bank with 'import m @ area[n]' |
+| E1034 | platform | The program cannot run at {}: the CPU sees the banks of the board '{}' at {}. Use addresses outside the bank window, or put modules in banks with 'import m @ area[n]' |
+| E1035 | layout | '{}' at {} would be copied over the startup code's copier, which runs from RAM with its pointers in $0000-${}. Place it at ${} or above |
+| E1036 | check | '{}' uses the address of '{}', and '{}' is an interrupt handler in bank {} of the bank area '{}', but an interrupt can come with any bank selected. Call it from a resident interrupt fn through an interface its module implements, or import {} without '@ {}[{}]' |
+| E1037 | platform | {} The board '{}' runs the program from RAM. Make the program smaller, or put modules in banks with 'import m @ area[n]' |
+| E1038 | platform | The program goes on in the banks above the highest module's, which is bank {}, and needs {} banks; the board '{}' has at most {}. Use lower bank numbers for the modules |
+| E1039 | check | No program area is left: the reserved and region ranges cover all of the RAM that the board '{}' runs the program in, {}. Leave room for the program |
+| E1040 | layout | 'build.moves' has no value: only on a board whose program runs from RAM does the startup code copy it there. Remove it |
+| E1041 | command | grousy run has no model of the bank register of the board '{}', which names none in its "run". Use an emulator of the machine to run it |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |

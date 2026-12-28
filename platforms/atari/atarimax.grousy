@@ -1,0 +1,9 @@
+//! AtariMax (the 1 MB flash cartridge that starts in bank 0): 128 banks of 8 KB at $A000-$BFFF, and no fixed bank, so the
+//! program itself runs from RAM, from $0700, where the startup code copies it. Modules go in banks 1 to 127:
+//! `import level1 @ levels[1]`.
+
+/// Shows bank n at $A000-$BFFF, in one access to $D500 + n, which an interrupt cannot split.
+/// @param n the bank, 0 to 127; bank 0 holds the startup code. Above 127, the cartridge is switched off
+inline asm fn select(n: u8 using X) keeps A, X, Y {
+    sta $D500,x
+}

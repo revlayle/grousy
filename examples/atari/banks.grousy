@@ -1,0 +1,29 @@
+// A cartridge with banks (spec 12.2, "Cartridges"; 14.1): the build in grousy.json names the board "atarimax", so the program is a
+// .car image of 128 banks of 8 KB, of which the CPU sees one at a time, at $A000-$BFFF. This program is in none of them while
+// it runs: the startup code in bank 0 copies it to RAM, at $0700.
+//
+// The two places are modules in banks 1 and 2, each with a picture of its own in ROM. Both implement place_api, so the program
+// calls whichever bank is selected at the same address. It selects a bank first: the compiler does not check which one is there.
+// RESET starts the program again, whichever bank is selected.
+//
+//   dotnet run --project src/Grousy.Cli -- examples/atari/grousy.json banks
+//   C:\Altirra\Altirra64.exe /hardware:800 /kernel:default /memsize:48K /cart examples\atari\build\banks\banks.car
+import atari
+import atarimax
+import place_api
+import cave @ places[CAVE] implements place_api
+import garden @ places[GARDEN] implements place_api
+
+const CAVE = 1
+const GARDEN = 2
+
+fn main() {
+    atari.crsinh = 1                    // no cursor on the picture
+    while true {
+        for place in CAVE..=GARDEN {
+            atarimax.select(place)
+            place_api.draw()
+            for _ in 0..150 { atari.wait_frame() }
+        }
+    }
+}

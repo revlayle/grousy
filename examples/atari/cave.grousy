@@ -1,0 +1,28 @@
+// The first place of the banks example (banks.grousy), in a bank of the cartridge. The picture stays in ROM: draw() copies it to
+// the screen, so it runs while this bank is selected.
+import atari
+import mem
+
+const WALL = $80                        // a space in reverse: a filled square
+const NAME_AT = 18                      // the middle of the top row
+
+data NAME = atari_screen"CAVE"
+data picture: [u8; 960] = make_picture()
+
+// Rock, with a passage that winds down through it.
+const fn make_picture() -> [int; _] {
+    var p = repeat(WALL, 960)
+    for row in 2..24 {
+        var left = 8 + (row * 7 % 11)
+        for column in left..left + 14 { p[row * 40 + column] = atari_screen' ' }
+    }
+    for i in 0..len(NAME) { p[NAME_AT + i] = NAME[i] | $80 }
+    return p
+}
+
+fn draw() {
+    atari.color[1] = $00                // the text's brightness
+    atari.color[2] = $24                // the text's background: brown
+    atari.color[4] = $00                // the border
+    mem.copy(atari.savmsc as ptr u8, addr(picture), 960)
+}

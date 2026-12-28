@@ -100,7 +100,7 @@ internal partial class Machine
     /// </summary>
     public void Start(Ram ram)
     {
-        var board = Cartridge is { Board: { RunStart.Count: > 0 } b, Rom: var rom } ? Board.ForSize(b.RunStart, Math.Max(1, rom.Sum(r => r.Bytes.Length) / b.CodeAreas[0].Size)) : [];
+        var board = Cartridge is { Board: { RunStart.Count: > 0 } b, Rom: var rom } ? Board.ForSize(b.RunStart, b.RunsFromRam ? 1 : Math.Max(1, rom.Sum(r => r.Bytes.Length) / b.CodeAreas[0].Size)) : [];
         foreach (var bytes in _run.Start.Concat(board).Concat(_run.Idle))
             for (int i = 0; i < bytes.Bytes.Length; i++) ram.Bytes[(bytes.Address + i) & 0xFFFF] = bytes.Bytes[i];
     }
@@ -129,18 +129,30 @@ internal partial class Machine
     /// <summary>
     /// See <see cref="Load"/>. With the run section's <c>load</c> "file", the whole file goes to the platform's load
     /// address: the Apple II's system file is one block at $2000, which its startup code moves into place (spec 12.2). A
-    /// cartridge's ROM is on the bus, not in RAM.
+    /// cartridge's ROM is on the bus, not in RAM, its banks as the board's bank register selects them.
     /// </summary>
     protected virtual IBus LoadFile(CompileResult program, Ram ram, MachineInput? input)
     {
-        if (program.Run.Rom.Count > 0)
+        if (program.Run is { Rom.Count: > 0 } or { Banks.Length: > 0 })
         {
             _romIrqVector = IrqVector(ram);
-            return new RomBus(ram, program.Run.Rom);
+            return _cartridge = new RomBus(ram, program.Run.Rom, program.Run.Banks, program.Run.Board!, BankRegister(program.Run));
         }
         if (_run.LoadsFile) ram.Load((ushort)program.Platform.LoadAddress, program.File);
         else ram.Load((ushort)program.LoadAddress, program.Image);
         return ram;
+    }
+
+    /// <summary>The bus of a run of a cartridge.</summary>
+    private RomBus? _cartridge;
+
+    /// <summary>The board's bank register (its <c>run</c>), for a cartridge with banks.</summary>
+    private IBankRegister? BankRegister(RunFacts run)
+    {
+        if (run.Banks.Length == 0) return null;
+        var windows = DeviceMachine.Windows(run.Board!);
+        return (PluginLoader.BankModel(Platform, run.Board!) ?? throw new RunError(new Message($"grousy run has no model of the bank register of the board '{run.Board!.Name}', which names none in its \"run\".", "Use an emulator of the machine to run it", "E1041")))
+            .Start(new BankStart(run.Banks.Length / windows[0].Size, windows));
     }
 
     /// <summary>
@@ -150,7 +162,7 @@ internal partial class Machine
     public virtual bool AfterStep(Cpu6502 cpu) => false;
 
     /// <summary>The place (<see cref="Backend.CodePlace"/>) of the code at <paramref name="pc"/>: the address, or with banks the bank selected now.</summary>
-    public virtual int PlaceOf(int pc) => pc;
+    public virtual int PlaceOf(int pc) => _cartridge is { HasBanks: true } ? Program!.Run.PlaceOf(pc, _cartridge.BankAt) : pc;
 
     /// <summary>The byte at <paramref name="address"/> as the CPU sees it, read without the bus's side effects (RAM mirrors).</summary>
     public virtual byte Peek(Ram ram, int address) => ram.Bytes[address];

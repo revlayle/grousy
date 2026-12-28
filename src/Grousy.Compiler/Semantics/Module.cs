@@ -32,7 +32,11 @@ internal sealed class Module
     /// What is present as a whole in its area: an overlay, by the name of its own module, or the modules of one bank
     /// ("levels[1]"). Two units of one area are never present together (spec 8.5); null for a resident module.
     /// </summary>
-    public string? Unit => OverlayArea is null ? null : InBank ? Backend.CodePlace.BankUnit(OverlayArea, Bank) : (Host ?? this).Name;
+    public string? Unit => StartsInBank ? StartupBankUnit : OverlayArea is null ? null : InBank ? Backend.CodePlace.BankUnit(OverlayArea, Bank) : (Host ?? this).Name;
+    /// <summary>A startup or per-bank file on a board whose program runs from RAM (<see cref="Board.RunsFromRam"/>): its code and data are in bank 0. Set by the build.</summary>
+    public bool StartsInBank { get; set; }
+    /// <summary>The <see cref="Unit"/> of those files. No module of the program is in bank 0, so an area of this name does not clash.</summary>
+    public static readonly string StartupBankUnit = Backend.CodePlace.BankUnit("startup", 0);
     /// <summary>A module found in the compiler's library folders (spec 2.2): never warned about (spec 13).</summary>
     public bool IsLibrary { get; init; }
     /// <summary>A module in the target platform's package folder or in a parent's: its parameters are the variants' and board options' to set.</summary>

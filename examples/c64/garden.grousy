@@ -1,0 +1,26 @@
+// The second place of the banks example (banks.grousy), in another bank than the first: both pictures are at the same address, and the
+// CPU sees the one whose bank is selected.
+import c64
+import mem
+
+const NAME_AT = 17
+
+data NAME = screen"GARDEN"
+data picture: [u8; 1000] = make_picture()
+
+// Rows of flowers, every second row moved to the side.
+const fn make_picture() -> [int; _] {
+    var p = repeat(screen' ', 1000)
+    for row in 0..11 {
+        for flower in 0..9 { p[(3 + row * 2) * 40 + 2 + flower * 4 + (row & 1) * 2] = screen'*' }
+    }
+    for i in 0..len(NAME) { p[NAME_AT + i] = NAME[i] }
+    return p
+}
+
+fn draw() {
+    c64.vic.border = c64.GREEN
+    c64.vic.background = c64.GREEN
+    mem.fill(c64.COLOR, c64.YELLOW, 1000)
+    mem.copy(c64.SCREEN as ptr u8, addr(picture), 1000)
+}

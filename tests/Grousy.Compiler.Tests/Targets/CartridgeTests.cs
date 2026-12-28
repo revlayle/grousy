@@ -131,7 +131,7 @@ public class CartridgeTests : TempFolderTest
         if (target == "atari") Assert.Equal("E1023", Error(Two(room + 2), platform).Parts.Code);
         var e = Error(Two(room + (target == "atari" ? 3 : 1)), platform);
         Assert.Equal("E1012", e.Parts.Code);
-        Assert.EndsWith(" The board 'standard' holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller", e.Description);
+        Assert.EndsWith($" The board 'standard' holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller, or use a board with banks: {(target == "c64" ? "magicdesk" : "atarimax")}", e.Description);
     }
 
     /// <summary>
@@ -382,8 +382,8 @@ public class CartridgeTests : TempFolderTest
 
     /// <summary>What a board holds comes from its ROM areas, on every board: with banks, the fixed part, and without, the package's boards that have them.</summary>
     [Theory]
-    [InlineData("c64", "standard", "holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller")]
-    [InlineData("atari", "standard", "holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller")]
+    [InlineData("c64", "standard", "holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller, or use a board with banks: magicdesk")]
+    [InlineData("atari", "standard", "holds at most 16 KB of the program ($8000-$BFFF). Make the program smaller, or use a board with banks: atarimax")]
     [InlineData("nes", "nrom", "holds at most 32 KB of the program ($8000-$FFFF). Make the program smaller, or use a board with banks: uxrom, mmc1")]
     [InlineData("nes", "uxrom", "holds at most 16 KB of the program outside its banks ($C000-$FFFF). Make the program smaller, or put modules in banks with 'import m @ area[n]'")]
     [InlineData("nes", "mmc1", "holds at most 16 KB of the program outside its banks ($C000-$FFFF). Make the program smaller, or put modules in banks with 'import m @ area[n]'")]

@@ -4,6 +4,9 @@
   "target": "c64",
   "builds": {
     "arcade":      { "main": "arcade.grousy" },
+    "banks":       { "main": "banks.grousy",
+                     "cartridge": { "board": "magicdesk" },    // banks.crt, a cartridge with banks
+                     "memory": { "banks": { "places": "$8000..=$9FFF" } } },
     "basic_split": { "main": "basic_split.grousy" },
     "border":      { "main": "border.grousy" },
     "cartridge":   { "main": "cartridge.grousy",

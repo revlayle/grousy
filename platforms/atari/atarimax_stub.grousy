@@ -1,0 +1,22 @@
+//! AtariMax's end of every bank (spec 12.2, the board's "eachBank"): after RESET, the OS starts the cartridge again from the header
+//! in whichever bank is selected. This file is assembled once, for bank 0, and copied to the others.
+
+/// Where the OS starts the cartridge: bank 0, then the startup there. The bank changes under this code, which is the same in each.
+asm fn start() {
+    sta $D500
+    jmp build.start
+}
+
+/// What the OS calls before it goes to the start address: nothing to do.
+asm fn init() {
+    rts
+}
+
+/// CARTCS: where the OS starts the cartridge.
+data start_address: u16 @ $BFFA = addr(start)
+/// CART: 0, a cartridge is present.
+data present: u8 @ $BFFC = $00
+/// CARTFG: start the cartridge, and boot no disk.
+data option: u8 @ $BFFD = $04
+/// CARTAD: the routine the OS calls first.
+data init_address: u16 @ $BFFE = addr(init)

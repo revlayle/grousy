@@ -1,0 +1,5 @@
+// The interface of the banks example (banks.grousy). Each place's module is in a bank of its own and offers draw() at this
+// address, the first that a module may use: a bank of the board "magicdesk" starts with 9 bytes of the compiler's.
+
+/// Shows the place: its picture, its name and its colors.
+fn draw() @ $8009

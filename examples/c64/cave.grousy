@@ -1,0 +1,28 @@
+// The first place of the banks example (banks.grousy), in a bank of the cartridge. The picture stays in ROM: draw() copies it to
+// the screen, so it runs while this bank is selected.
+import c64
+import mem
+
+const WALL = $A0                        // a filled square
+const NAME_AT = 18                      // the middle of the top row
+
+data NAME = screen"CAVE"
+data picture: [u8; 1000] = make_picture()
+
+// Rock, with a passage that winds down through it.
+const fn make_picture() -> [int; _] {
+    var p = repeat(WALL, 1000)
+    for row in 2..25 {
+        var left = 8 + (row * 7 % 11)
+        for column in left..left + 14 { p[row * 40 + column] = screen' ' }
+    }
+    for i in 0..len(NAME) { p[NAME_AT + i] = NAME[i] | $80 }
+    return p
+}
+
+fn draw() {
+    c64.vic.border = c64.BLACK
+    c64.vic.background = c64.BLACK
+    mem.fill(c64.COLOR, c64.BROWN, 1000)
+    mem.copy(c64.SCREEN as ptr u8, addr(picture), 1000)
+}

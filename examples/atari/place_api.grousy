@@ -1,0 +1,5 @@
+// The interface of the banks example (banks.grousy). Each place's module is in a bank of its own and offers draw() at this
+// address, the first of the bank.
+
+/// Shows the place: its picture, its name and its colors.
+fn draw() @ $A000

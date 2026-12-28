@@ -32,7 +32,7 @@ internal sealed class PrgWriter : IFileWriter
 
 /// <summary>
 /// VICE's C64 cartridge image (spec 12.2), its numbers high byte first: a 64-byte header with the hardware type (the setting
-/// <c>type</c>; 0 is a cartridge without a bank register) and the EXROM and GAME lines, then a CHIP packet with the ROM. Both
+/// <c>type</c>; 0 is a cartridge without a bank register) and the EXROM and GAME lines, then a CHIP packet with the ROM, or for any other type one for each bank of 8 KB. Both
 /// lines are low for ROM up to $BFFF, and only EXROM for ROM up to $9FFF, unless the settings <c>exrom</c> and <c>game</c> give
 /// them. EXROM 1 and GAME 0 is the Ultimax mode: ROM at $E000, and with 16 KB another packet before it, at $8000.
 /// </summary>
@@ -44,35 +44,53 @@ internal sealed class CrtWriter : IFileWriter
     public string Name => "crt";
     public bool HoldsGaps => false;
 
+    /// <summary>A power of two of banks, as Magic Desk's register counts them; the cartridges of type 0 have one or two units of 8 KB.</summary>
+    public int BankCount(int needed)
+    {
+        int count = 1;
+        while (count < needed) count *= 2;
+        return count;
+    }
+
     public byte[] Write(FileImage image)
     {
         var rom = image.Image;
         int type = image.Settings.GetValueOrDefault("type");
         int exrom = image.Settings.GetValueOrDefault("exrom"), game = image.Settings.TryGetValue("game", out int line) ? line : image.First + rom.Length > 0xA000 ? 0 : 1;
+        if (type != 0)
+            return [.. Header(type, exrom, game), .. rom.Chunk(Bank).SelectMany((bytes, n) => Chip(image.First, bytes, n)).ToArray()];
         bool two = exrom == 1 && game == 0 && rom.Length > UltimaxChip;
         return
         [
-            .. Text("C64 CARTRIDGE", 16, ' '),
-            .. Big(0x40, 4),                    // the header's length
-            .. Big(0x0100, 2),                  // version 1.0
-            .. Big(type, 2),
-            (byte)exrom, (byte)game,
-            .. new byte[6],
-            .. Text(CartridgeName, 32, '\0'),
+            .. Header(type, exrom, game),
             .. two ? Chip(image.First, rom[..UltimaxChip]) : Chip(image.First, rom),
             .. two ? Chip(0xE000, rom[UltimaxChip..]) : [],
         ];
     }
 
+    /// <summary>The size of a bank of a cartridge with a bank register: 8 KB, a packet each.</summary>
+    private const int Bank = 0x2000;
+
+    private static byte[] Header(int type, int exrom, int game) =>
+    [
+        .. Text("C64 CARTRIDGE", 16, ' '),
+        .. Big(0x40, 4),                    // the header's length
+        .. Big(0x0100, 2),                  // version 1.0
+        .. Big(type, 2),
+        (byte)exrom, (byte)game,
+        .. new byte[6],
+        .. Text(CartridgeName, 32, '\0'),
+    ];
+
     /// <summary>The size of a ROM chip in the Ultimax mode, which has two at most: the first at $8000, the last at $E000.</summary>
     private const int UltimaxChip = 0x2000;
 
-    private static byte[] Chip(int address, byte[] rom) =>
+    private static byte[] Chip(int address, byte[] rom, int bank = 0) =>
     [
         .. Text("CHIP", 4, ' '),
         .. Big(rom.Length + 0x10, 4),       // the packet's length, with its header
         .. Big(0, 2),                       // ROM
-        .. Big(0, 2),                       // bank 0
+        .. Big(bank, 2),
         .. Big(address, 2),
         .. Big(rom.Length, 2),
         .. rom,
