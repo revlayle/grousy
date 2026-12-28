@@ -17,7 +17,7 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
   8. **The skill:** `c64.md` (section 4), `atari.md`, `language.md`, `packages.md`, `SKILL.md`, `codes.md`, and `vice.md` and `altirra.md` in the emulators' skill. `altirra-shot.ps1` has `-Reset <seconds>`, which presses RESET.
   9. **The comments** of `scroll.start()`, `sprites.start()` and `c64.set_kernal_irq` say what `rom_on()` needs.
 - **The review's suggestions:**
-  1. A program that needs more banks than the board has, wherever its modules are, is E1042 ("Make the program smaller"), also with no module in a bank; E1038 is only for modules whose numbers leave banks empty. The built-in boards reach neither E1042 nor, below bank 126, E1038.
+  1. A program that needs more banks than the board has, wherever its modules are, is E1042 ("Make the program smaller"), also with no module in a bank; E1038 is only for modules whose numbers leave banks empty. The built-in boards reach E1042 only with modules in nearly all of their 127 banks.
   2. E0108 leaves out the banks of a board with fixed ROM too, when its machine has RAM there (a board with `variables`). The NES's boards keep E0108.
   3. The tests: variables that nearly fill the RAM stay below the bank area, and a few more are E1037; a handler in a bank, in a `data` table and as a variable's initial value (E1036), on both boards.
   Written first: of the new cases, 4 failed on the code as it was (E0108 for a variable at `$8001`, and three programs told to use lower bank numbers). The cases of item 3 passed, since the compiler was right.
