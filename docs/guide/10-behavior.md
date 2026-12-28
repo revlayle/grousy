@@ -205,6 +205,8 @@ An operation that reads a volatile 16-bit value reads both bytes once, the low b
 
 A global that main and an interrupt handler both use is automatically volatile. Thus a main loop that waits for a flag that the handler sets reads the flag on every pass.
 
+**The compiler does not check that there is memory at the address.** With an `ultimax` cartridge in, the C64 has no memory at `$1000-$7FFF` and `$A000-$CFFF`. A variable that you put there with `@` builds, but it does not keep its value ([6.12](06-c64.md#612-the-ultimax-board)).
+
 ## 10.14 `indexed match` does not check its value
 
 `indexed match` is a jump table over the span from its lowest pattern to its highest. A value outside that span jumps through the bytes that follow the tables. `_` catches only the values inside the span that no pattern lists. Mask the value into the span (`indexed match op & 15` with patterns 0 to 15), or list every value that can occur. A plain `match` skips values that it does not list. `grousy run` reports a value outside the span and stops the run.

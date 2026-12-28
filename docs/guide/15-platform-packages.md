@@ -393,8 +393,9 @@ The NES's MMC1 board:
 | `rom` | Yes | The ROM that the resident program fills, in the order the compiler fills it. On a board with banks, this is the fixed area |
 | `joinRom` | No | `true`: if a program does not fit the `rom` areas in order, the compiler joins adjacent areas and lays it out again. Then a function or a table can cross from one area into the next (below) |
 | `banks` | No | The bank windows, and the most banks an image can have, the fixed one included (below) |
-| `ram` | No | RAM on the board, for the variables that do not fit in the machine's RAM. The startup file clears it |
+| `ram` | No | A second range of RAM, for the variables that do not fit in the first. It is RAM on the board (the NES), or more of the machine's RAM (`ultimax`). The startup code clears the variables in it |
 | `variables` | On a platform with a `program` area | The machine's RAM that is free for variables with the cartridge in (below) |
+| `zeropage` | No | The zero page that programs can use with the cartridge in. It replaces the platform's (below) |
 | `module` | No | The package's library module that selects banks. Only a program for this board can import it |
 | `options` | No | The choices a build makes for this board, in groups (below) |
 | `required` | No | The option groups that a build must choose from: they have no default |
@@ -414,7 +415,15 @@ The NES's MMC1 board:
 "variables": [ "$0700..=$9C1F", "$0700..=$7C1F" ]
 ```
 
-On such a board, the startup code copies `data` with an address in RAM to that address. A cartridge does not contain the platform's `header`.
+**`zeropage`** is for a board that changes how much zero page is free. The C64's `ultimax` board has no KERNAL, so a program can use all of zero page after the CPU port. Its RAM is in two pieces around the screen, so it gives both `variables` and `ram`:
+
+```json
+"zeropage": [ "$02..=$FF" ],
+"variables": "$0800..=$0FFF",
+"ram": "$0200..=$03FF"
+```
+
+On a board with `variables`, the startup code copies `data` with an address in RAM to that address. A cartridge does not contain the platform's `header`.
 
 **A program that is too large** gets an error that says what the board holds. The compiler gets the size from `rom`, and it names the package's boards that have banks.
 

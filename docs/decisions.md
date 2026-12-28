@@ -2562,3 +2562,11 @@ Spec 12.2; roadmap "`ultimax`". The developer agreed to all five for now, and ex
 - **`set_kernal_irq` is only documented.** Reason: an error would need the `function` rule that was just removed, and the name says that it needs the KERNAL.
 - **No 4 KB images.** VICE's manual shows one (Music Machine), but an 8 KB image holds the same program, so only the file would be smaller.
 - **RAM for variables is in two pieces** (new): `$0800-$0FFF` in `variables` and `$0200-$03FF` in the board's `ram`. Reason: `variables` takes one range for each size, and `ram` already holds a second one. Not tried on a machine that also runs program files; the coding session tests it first.
+
+## 2026-12-27: Question 268, the `ultimax` board as built; its limits are documented
+
+Spec 12.2; guide 6.12, 10.13 and 15.7. The developer agreed, and asked for the board's limits to be documented.
+
+- **268 (a): a variable placed with `@` where this board leaves no memory is not checked.** The machine has nothing at `$1000-$7FFF` and `$A000-$CFFF`, nor at `$8000-$9FFF` with an 8 KB image: the C64's address decoder selects no chip there, so writes are lost too. Reason: an address in the source is an explicit choice, and variables without one always go in real RAM. An error would need a new field in `platform.json`, which only this board would use. Looked at again if another board needs it.
+- **`data` there is E1018, whose fix ("Add a "reserved" range") builds a program that loses the `data`.** Found while writing the guide. It follows from (a): the compiler does not know which memory is missing. The guide warns of it.
+- **268 (b) to (g): as built.** `data` on the screen needs a `reserved` range; what the startup file leaves; E1013 at the program's own function, with the way to the library's variable; E1024 for a routine whose address is in the cartridge's ROM, on every board; the ban on importing `io` counts the program's own modules only; the CPU's vectors are private in `c64`.
