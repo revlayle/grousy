@@ -121,7 +121,13 @@ internal sealed class RamCartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild
         // With the modules in the lowest banks, no bank below the highest module's is empty.
         int fewest = needed - highest + banks.Select(m => m.Bank).Distinct().Count();
         if (fewest > Window.Max)
-            throw new CompileError(Program.Main.Pos, $"The program needs at least {fewest} banks, and the board '{Board.Name}' has at most {Window.Max}.", "Make the program smaller", "E1042");
+        {
+            // Modules can share a bank: the fix only where the board's banks are enough for all of their bytes.
+            int moduleBytes = banks.Select(m => m.Unit!).Distinct().Sum(u => code.Overlays.GetValueOrDefault(u)?.Sum(s => s.Bytes.Length) ?? 0);
+            int together = needed - highest + Math.Max(1, (moduleBytes + Room.Size - 1) / Room.Size);
+            throw new CompileError(Program.Main.Pos, $"The program needs {fewest} banks, and the board '{Board.Name}' has at most {Window.Max}.",
+                together <= Window.Max ? "Make the program smaller, or put modules together in one bank" : "Make the program smaller", "E1042");
+        }
         if (needed > Window.Max)
             throw new CompileError(Program.Main.Pos,
                 $"The program goes on in the banks above the highest module's, which is bank {highest}, and needs {needed} banks; the board '{Board.Name}' has at most {Window.Max}.", "Use lower bank numbers for the modules", "E1038");

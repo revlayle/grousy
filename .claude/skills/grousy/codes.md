@@ -1032,7 +1032,7 @@ build finds (such as E0719, a wrong interrupt vector).
 | E1039 | check | No program area is left: the reserved and region ranges cover all of the RAM that the board '{}' runs the program in, {}. Leave room for the program |
 | E1040 | layout | 'build.moves' has no value: only on a board whose program runs from RAM does the startup code copy it there. Remove it |
 | E1041 | command | grousy run has no model of the bank register of the board '{}', which names none in its "run". Use an emulator of the machine to run it |
-| E1042 | platform | The program needs at least {} banks, and the board '{}' has at most {}. Make the program smaller |
+| E1042 | platform | The program needs {} banks, and the board '{}' has at most {}. Make the program smaller, or put modules together in one bank |
 | W0001 | check | '@{}' is not a doc comment tag. Use @param or @returns, or write the text without '@' |
 | W0002 | check | '@{}' documents a function, and this comment is not a function's. Remove the tag, or write its text without '@' |
 | W0003 | check | '{}' returns nothing, so '@returns' documents nothing. Remove it |
