@@ -1659,3 +1659,19 @@ Then the board. Its open points are settled for now (decision 2026-12-27, "The `
 - **No `stable()`** on this board, and no 4 KB images.
 
 Done when: an example with a character set and sprites left in ROM, and a raster interrupt, runs in VICE at 8 and 16 KB; `sprites.raster()` and `scroll.top()` run there from the program's own handler; each error has a test. After the merge the spec session writes the guide's part (chapter 6, and the fields in chapter 15).
+
+### Cartridges 2: banked cartridges, `magicdesk` and `atarimax` (after `ultimax`)
+
+Decision 2026-12-13. Spec 12.2 (C64 and Atari, "Cartridges"), 14.1. The banked board of each machine, both with no fixed bank, so they are built the same way: the resident program runs from RAM, copied by the startup code from bank 0 and the banks above the highest module bank, and modules are placed in banks 1 and up with `import m @ area[n]`.
+
+- **`magicdesk`** (C64, `.crt` type 19): a `$8000–$9FFF` bank area, up to 128 banks, the size rounded up to a power of two; the first 9 bytes of every bank are the header; `platforms/c64/magicdesk` with `select(n)`, `rom_on()` and `rom_off()`.
+- **`magicdesk`'s open points are settled** (decision 2026-12-27, "`magicdesk`'s open points"; spec 12.2): 128 banks, which VICE runs; banks with the KERNAL off through `rom_on()` and `rom_off()`, with one handler installed by both `c64.set_irq` and `c64.set_kernal_irq`; no copy of the selected bank; no check of a bank number above 127.
+- **Variables under the bank area** are allowed, on both boards: `CartridgeBuild.CheckVariables` gives E1013 for a board's ROM today, and must leave out the bank windows. Check in Altirra when the RAM under an AtariMax bank can be read and written, and report it for spec 12.2.
+- **Comments:** `scroll.start()` and `sprites.start()` say that their handler is for the KERNAL-off state only (`rom_on()` with their interrupt on hangs the program).
+- **`atarimax`** (Atari, the 1 MB AtariMax type that selects bank 0 at power-on, its number from Altirra's list): a `$A000–$BFFF` bank area, 128 banks always; the last 16 bytes of every bank are the stub and the header, as on `mmc1`; `platforms/atari/atarimax` with `select(n)`.
+- **Errors**, each with a test: bank 0 in an import; a module past its bank's room (`$8009–$9FFF`, `$A000–$BFEF`); `data` on the header or stub; the wrong board's module imported (as `uxrom` and `mmc1`); a vector into the bank area.
+- **`grousy run`:** `$DE00` and `$D500–$D57F` select the bank seen in the window, through the boards' `run` data forms, which the core machine now honours (it ignored `run` until here, question 245 (c)); the windows are 8 KB (question 245); a test calls into two banks and checks memory. It does not model `$01` hiding a bank, unless that proves simple; the skill and the guide say which.
+- **A VICE check of banks with the KERNAL off:** a cartridge whose main reads two banks between `rom_on()` and `rom_off()` while a raster interrupt installed both ways runs, with a variable at `$8000` written in both states and read after `rom_off()`. The spec session tried the two handlers in a `.prg` that read BASIC's ROM (200 interrupts, both states), not in a cartridge. Measure how much later the handler starts with the KERNAL on.
+- **Examples:** one per machine with two modules in banks (e.g. two levels), run in VICE and Altirra; and a RESET check on the Atari (Altirra's warm reset with a module bank selected restarts the program).
+
+Done when: both examples run in VICE and in Altirra (800 with 48 KB, 800XL) with screenshots, the Atari's after a RESET too; benchmarks and `SkillTests` unchanged unless the skill's pages move. After the merge the spec session writes the guide's bank sections for both machines.
