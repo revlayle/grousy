@@ -2580,3 +2580,13 @@ Spec 12.2; roadmap "Cartridges 2". The developer agreed.
 - **A handler that selects a bank puts the old one back itself.** Reason: `$DE00` cannot be read, and a copy kept by `select` would make every switch slower, and an interrupt could come between the two writes.
 - **A variable at an address in the bank area is allowed** (the developer's question; the spec session had proposed an error, as on `standard`). Reason: on `standard` the program runs from the RAM there, but `magicdesk`'s runs from below `$8000`, so that RAM is free, 8 KB of it; a `.prg` already accepts variables under BASIC and the KERNAL; and the compiler does not check which bank is selected either. The compiler places none there by itself. The same rule holds for `atarimax`, for one rule on both boards; when its RAM can be reached is not checked yet.
 - **`select(n)` above 127 is only documented:** it switches the cartridge off. Reason: a check would cost cycles in every switch.
+
+## 2026-12-27: Question 269, `magicdesk` and `atarimax` as built
+
+Spec 12, 12.2. The developer agreed. Everything is accepted as built.
+
+- **A variable under an AtariMax bank stays allowed, and `atarimax` gets no functions to reach that RAM.** While the cartridge is on, a store there is lost. Reason: an error would break the one rule for both boards (above, "`magicdesk`'s open points") and stop a program that switches the cartridge off itself. Functions would also have to handle BASIC's ROM, and perhaps the XL OS's check of the cartridge, which is not tried; no program needs them yet. The spec and the guide say what happens.
+- **The names stay:** a board's `program`, `eachBank.first` and `banks.min`, and `build.moves`. Reason: `build.moves` is a list and the Apple II's `build.move_areas` a routine, and the guide says so.
+- **The program's own `data` in the bank window stays an error.** Reason: on the C64 a copy to the RAM there could work, but it adds a case to the startup for what a program can do itself.
+- **An `interrupt fn` in a bank stays an error where its address is used.** Reason: the NES's rule, that a vector may not point into the bank area. A plain `fn` installed as a fast handler is not found; the guide warns.
+- **Recorded as facts:** the copier at `$0100`, the `inline` functions of the boards' modules, 50 cycles more before a handler starts with the KERNAL on, the image sizes, and that `grousy run` does not model `$01`.
