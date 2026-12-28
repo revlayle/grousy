@@ -3,7 +3,8 @@
 import atari
 import mem
 
-const WALL = $80                        // a space in reverse: a filled square
+const WALL = atari_screen' '            // the text's background, which is brown
+const PASSAGE = $80                     // a space in reverse: a square in the text's color, black
 const NAME_AT = 18                      // the middle of the top row
 
 data NAME = atari_screen"CAVE"
@@ -14,9 +15,9 @@ const fn make_picture() -> [int; _] {
     var p = repeat(WALL, 960)
     for row in 2..24 {
         var left = 8 + (row * 7 % 11)
-        for column in left..left + 14 { p[row * 40 + column] = atari_screen' ' }
+        for column in left..left + 14 { p[row * 40 + column] = PASSAGE }
     }
-    for i in 0..len(NAME) { p[NAME_AT + i] = NAME[i] | $80 }
+    for i in 0..len(NAME) { p[NAME_AT + i] = NAME[i] }
     return p
 }
 

@@ -463,4 +463,83 @@ public class BankedCartridgeTests : TempFolderTest
         foreach (string board in new[] { "magicdesk", "atarimax" })
             Assert.NotNull(Error("fn f() { }", Of(board)).Parts.Code);
     }
+
+    [Fact]
+    public void Ranges_that_leave_no_ram_for_the_program_are_an_error()
+    {
+        var e = Error("fn main() { }", Of("magicdesk"), "\"reserved\": [ \"$0801..=$7FFF\" ]");
+        Assert.Equal(("E1039", "No program area is left: the reserved and region ranges cover all of the RAM that the board 'magicdesk' runs the program in, $0801-$7FFF. Leave room for the program"), (e.Parts.Code, e.Description));
+    }
+
+    /// <summary>build.moves is the list of what the startup code copies: a board whose program runs from ROM has none.</summary>
+    [Fact]
+    public void Build_moves_has_a_value_only_where_the_program_is_copied()
+    {
+        File.WriteAllText(Path.Combine(_dir.FullName, "own.grousy"), "asm fn reset() {\n    lda build.moves\n    jmp build.setup\n}\n");
+        var e = Error("fn main() { }", Of("magicdesk"), build: """{ "cartridge": { "board": "standard" }, "startup": "own.grousy" }""");
+        Assert.Equal(("E1040", "'build.moves' has no value: only on a board whose program runs from RAM does the startup code copy it there. Remove it"), (e.Parts.Code, e.Description));
+    }
+
+    // ---------- Boards of other packages ----------
+
+    /// <summary>The C64's package with <paramref name="board"/> before its own boards.</summary>
+    private Platform C64With(string board)
+    {
+        string root = Path.Combine(_dir.FullName, "packages");
+        Targets.In(root);
+        string file = Path.Combine(root, "c64", PlatformFile.FileName), text = File.ReadAllText(file);
+        Assert.Contains("\"boards\": {", text);
+        File.WriteAllText(file, text.Replace("\"boards\": {", "\"boards\": {\n" + board + ","));
+        return PlatformCatalog.From(root).ByName("c64")!;
+    }
+
+    private const string FixedRom = """
+        "fixed": {
+          "rom": [ "$A000..=$BFFF" ],
+          "banks": { "area": "$8000..=$9FFF", "max": 8 },
+          "variables": "$0800..=$7FFF",
+          "file": { "writer": "crt", "extension": ".crt", "settings": { "type": 99 } },
+          "run": { "write": "$DE00..=$DE00", "mask": "$07" }
+        }
+        """;
+
+    /// <summary>The core machine, which has no plug-in's chips, also shows the banks of a board with fixed ROM (question 245 (c)); a variable may be under them.</summary>
+    [Fact]
+    public void A_board_with_fixed_rom_and_banks_runs_on_the_core_machine()
+    {
+        var platform = C64With(FixedRom);
+        foreach (int n in new[] { 1, 2 }) Module($"m{n}", $"data T: [u8; 1] = [{n * 11}]\nvar start: u8 = {n}\nfn run() -> u8 {{ return T[0] + start }}\n");
+        const string Source = """
+            import m1 @ levels[0]
+            import m2 @ levels[2]
+            var a: u8
+            var b: u8
+            var under: u8 @ $8100
+            fn main() {
+                asm {
+                    lda #2
+                    sta $DE00
+                }
+                b = m2.run()
+                asm {
+                    lda #0
+                    sta $DE00
+                }
+                a = m1.run()
+                under = 1
+            }
+            """;
+        var r = Run.Program(Source, sourcePath: MainPath, platform: platform, build: """{ "cartridge": { "board": "fixed" }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""");
+        Assert.Equal((12, 24), (r.U8("a"), r.U8("b")));
+        Assert.Equal(CrtHeader + 4 * (ChipHeader + BankSize), r.Result.File.Length);
+    }
+
+    [Fact]
+    public void A_board_that_names_no_bank_register_does_not_run()
+    {
+        var platform = C64With(FixedRom.Replace(",\n  \"run\": { \"write\": \"$DE00..=$DE00\", \"mask\": \"$07\" }", "").ReplaceLineEndings("\n"));
+        var program = GrousyCompiler.Compile("fn main() { }", new() { Platform = platform, Build = Project.ForSource(platform, """{ "cartridge": { "board": "fixed" } }""", "main.grousy") });
+        var e = Assert.Throws<RunError>(() => Runner.Run(program));
+        Assert.Contains("grousy run has no model of the bank register of the board 'fixed', which names none in its \"run\". Use an emulator of the machine to run it", e.Message);
+    }
 }

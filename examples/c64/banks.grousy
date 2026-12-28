@@ -7,7 +7,6 @@
 //
 //   dotnet run --project src/Grousy.Cli -- examples/c64/grousy.json banks
 //   x64sc -cartcrt examples/c64/build/banks/banks.crt
-import c64
 import magicdesk
 import place_api
 import cave @ places[CAVE] implements place_api
