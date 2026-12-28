@@ -129,37 +129,6 @@ Decision 2026-12-24, "The C64 game kit". The developer owns a Commodore 64 Ultim
 
 Done when: an example uses each when it is there and runs without it, `reu` in VICE, and both on the developer's C64 Ultimate (the developer's check, since no emulator we use is known to have the turbo registers).
 
-### `ultimax`: a C64 cartridge without the KERNAL (after the Cartridges 1 follow-up)
-
-Decisions 2026-12-27. Spec 12.2 (C64, "Cartridges"). A board for `.crt` type 0 with EXROM 1 and GAME 0, designed from Commodore's seven Ultimax games. Before Cartridges 2.
-
-- **ROM:** 8 KB at `$E000-$FFFF`, and 16 KB with `$8000-$9FFF` too when the program needs it. The two parts are not adjacent, so no table or function crosses them.
-- **Vectors:** the CPU's, fixed in ROM, as on the NES.
-- **Startup:** the board's own file sets up the VIC-II, the CIAs and the SID, since no KERNAL does.
-- **Memory:** RAM is `$0000-$0FFF` only, the screen at `$0400` included. The KERNAL's zero page and `$0200-$03FF` are the program's.
-- **Graphics in ROM:** the VIC-II sees `$F000-$FFFF` at `$3000-$3FFF`, so character sets and sprites may stay in `$F000-$FFF9`; `data` at a RAM address is copied there by the startup code, as on `standard`.
-- **No KERNAL:** calling a function at an address in the KERNAL (`c64.chrout`, `c64.getin`), or importing `io`, is an error. The first needs no field in `platform.json`: the function's address is in the board's ROM.
-
-First, two small items that do not wait for the open points below (decision 2026-12-27, question 267):
-
-- **`addr()` of a variable at a fixed address is a known number** (spec 11): `CodeGen.AddressBytes` gives its two bytes as immediates, a struct field's and a constant offset included. The spec session tried it in a scratch copy: every compiler test it ran passed but Galaxy Stars' known result on the Apple II, whose code is 6 bytes smaller, and two `ReleaseTests` that pass in the repository (the copy was not a git repository). Not run: `SkillTests`, `OptimizerTimeTests`. Confirm that the new known result comes only from the changed timing before rewriting it.
-- **`scroll` declares its screens:** `volatile var screen_a: [u8; 1024] @ SCREEN_A`, and `screen_b`, with `addr()` of them in place of `SCREEN_A as ptr u8`. Their comments say to set the parameter to an address in RAM on a cartridge. The skill's `c64.md` says that the default screens are an error there.
-
-Tests: `addr()` of a fixed variable, a field and an offset, by value and in the listing, with two addresses that share a low byte; `scroll` with its default screens on a `standard` cartridge is E1013, and with others in RAM it builds; a program that scrolls is no larger as a `.prg` than before; a `.prg` that reaches `scroll`'s screens is an error.
-
-Then the board. Its open points are settled for now (decision 2026-12-27, "The `ultimax` board's open points"; spec 12.2). The developer expects that they may change while the boards are built: a coding session that finds a reason to change one writes it as a question.
-
-- **The VIC-II's address for `data` in ROM:** nothing in the library. The example computes it with constants (`(SHIP & $3FFF) / 64`, `(CHARS & $3800) >> 10`).
-- **`zeropage` in a board:** a new optional field that replaces the platform's; `$02-$FF` here. Check that a variable which the compiler places in the platform's volatile areas (`$A0`, `$C5`) is not treated as volatile for it.
-- **RAM for variables in two pieces,** `$0800-$0FFF` and `$0200-$03FF`: `variables` for the first and the existing `ram` for the second, whose description in the schema becomes wider than RAM on the board. Not tried: **test first** that the two work together on a machine that also runs program files. If they do not, `variables` has to take more than one range for a size: ask before changing its form.
-- **Vectors:** `"vectors"` as on the NES, reset from the startup file and `ignore` for one that the program does not set.
-- **`c64` declares the vectors at `$FFFA` and `$FFFE` as volatile variables,** and `kernal_off`, `set_irq`, `set_nmi` and `stable()` use them, with the same bytes and cycles as before (`irq_vector` is already the name of `$0314`). They are then E1013 on this board. E1013's fix for a CPU vector is to write it as `data`, not to move it to RAM.
-- **`sprites.start()` and `scroll.start()`** are that error too, through `kernal_off`. Their comments say to install the raster code from the program's own handler, and what VIC-II registers to set. `scroll`'s screens fit at `$0400` and `$0800`.
-- **`set_kernal_irq`** has no error; its comment says that it needs the KERNAL.
-- **No `stable()`** on this board, and no 4 KB images.
-
-Done when: an example with a character set and sprites left in ROM, and a raster interrupt, runs in VICE at 8 and 16 KB; `sprites.raster()` and `scroll.top()` run there from the program's own handler; each error has a test. After the merge the spec session writes the guide's part (chapter 6, and the fields in chapter 15).
-
 ### Cartridges 2: banked cartridges, `magicdesk` and `atarimax` (after `ultimax`)
 
 Decision 2026-12-13. Spec 12.2 (C64 and Atari, "Cartridges"), 14.1. The banked board of each machine, both with no fixed bank, so they are built the same way: the resident program runs from RAM, copied by the startup code from bank 0 and the banks above the highest module bank, and modules are placed in banks 1 and up with `import m @ area[n]`.
