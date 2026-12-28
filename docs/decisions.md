@@ -2590,3 +2590,10 @@ Spec 12, 12.2. The developer agreed. Everything is accepted as built.
 - **The program's own `data` in the bank window stays an error.** Reason: on the C64 a copy to the RAM there could work, but it adds a case to the startup for what a program can do itself.
 - **An `interrupt fn` in a bank stays an error where its address is used.** Reason: the NES's rule, that a vector may not point into the bank area. A plain `fn` installed as a fast handler is not found; the guide warns.
 - **Recorded as facts:** the copier at `$0100`, the `inline` functions of the boards' modules, 50 cycles more before a handler starts with the KERNAL on, the image sizes, and that `grousy run` does not model `$01`.
+
+## 2026-12-28: Release 0.6.0, then the C64 fast loader
+
+Roadmap "Release 0.6.0" and "C64 fast loader". The developer agreed.
+
+- **The next release is 0.6.0, and it is the next milestone.** It holds `joystick`, `random.at` and the cartridges. Reason: the cartridge boards planned for now are complete, and the game kit's first release needs a Grousy release with `joystick`. Not 0.5.1: it adds features, and some programs and packages need a change.
+- **The C64 fast loader comes after it,** starting with a spec session. Reason: it does not depend on the game kit, while "`sprites` for games" waits for the kit's prototype.

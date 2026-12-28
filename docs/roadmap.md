@@ -38,11 +38,51 @@ Decision 2026-11-07, scheduled 2026-11-08. User documentation that explains how 
 
 ## After the first release
 
-### The next release (no date)
+### Release 0.6.0 (next)
 
-The developer chooses when, and the version. A release commit as for 0.5.0 (`roadmap-archive.md`). The release notes must say:
+Decision 2026-12-28, "Release 0.6.0, then the C64 fast loader". What `main` has since 0.5.0; no change to the compiler or the libraries. The guide is up to date. A small coding session makes the release commit, as for 0.5.0 (`e30d1f13`): the version in `src/Directory.Build.props`, `.claude-plugin/` (plugin and marketplace) and the VS Code extension; `docs/release-notes/v0.6.0.md`; and in `README.md` the latest release, the history and "Next", which still names the cartridges as future work. The release notes and the README with the `ste-writing` skill.
 
-- `joystick` is now a module of the C64's library: a C64 program's own module of that name must be renamed (decision 2026-12-26).
+The release notes say what is new:
+
+- `joystick` for the C64, and `random.at` (random numbers by position).
+- Cartridges: `standard`, `ultimax` and `magicdesk` for the C64 (`.crt`), `standard` and `atarimax` for the Atari (`.car`); `grousy run` runs them.
+- `addr()` of a variable at a fixed address compiles as a known number, which can make a program smaller.
+- For authors of platform packages: the new fields of a board, and `build.moves` (guide chapter 15).
+
+And under "Before you upgrade":
+
+- `joystick`, and the boards' modules `magicdesk` (C64) and `atarimax` (Atari), are now names in the library: a program's own module with one of these names must be renamed if the library's gets in its way. Try it with a small program first, and write what really happens.
+- `run.startupCallsRom` is gone from `platform.json`: a platform package that has it gets an error, and removes the line.
+- `scroll` declares its two screens, so a program whose own code or data reaches them is now an error. Before, the scroller overwrote it.
+
+Done when: the tests pass, in Release too, `GROUSY_PUBLISHED` included, and the version is 0.6.0 in every place that `EditorTests` and `ReleaseTests` check. Then the developer pushes `main`, waits for its tests on GitHub, pushes the tag `v0.6.0`, and reads and publishes the draft release. After that the game kit can release its 0.1.0, which needs `joystick` (its `docs/status.md`, "To release").
+
+### C64 fast loader (after release 0.6.0)
+
+Decision 2026-12-26, "A C64 fast loader". A library module that loads files from a 1541-type drive several times faster than the KERNAL, for games that load between stages. Does not depend on kit 1, and comes before the rest of it (decision 2026-12-28). **Starts with a spec session** that settles the interface; nothing here is a specified API yet.
+
+**Starting point:** the loader of the developer's shooter, `../c64-shmup` (commit `f8165b3`): `src/fastload.grousy`, `src/drive.grousy` (the part that runs in the drive), `tests/loader.py` and `tools/d64.py`. It works in that game but is not settled as the right design. What its source and notes say, not measured again here:
+
+- **Speed:** about 1,560 bytes a second against the KERNAL's 365, about 4 times ("six times" in its header is wrong), on a disk image written with 13 sectors between blocks. On an image from `c1541`, which uses 10, it is 740, about 2 times.
+- **Works in VICE** on the 1541, 1541-II, 1570 and 1571, PAL and NTSC. For any other drive, a wrong checksum or a missing file it reports a failure, and the game loads with the KERNAL. Not run on real hardware, nor with JiffyDOS, SD2IEC, Pi1541 or the Ultimate.
+- **The screen stays on** and the file comes in parts, so music can play between them. The price: no sprites, vertical scroll 3, and no interrupt while a byte is on its way (one on line 251 is safe).
+- **Tied to its game:** drive 8 only, program files only, and a KERNAL-out state that the caller manages.
+
+To settle:
+
+- **This protocol or another.** Compare it with the known published loaders in speed, size, drives and what they ask of the program (sprites, interrupts, interleave). Published loaders are compared, not copied, unless their license allows it and the developer approves.
+  First look (2026-12-26, from each project's own text; nothing run):
+  - **Covert Bitops Loadersystem** 3.06 (Lasse Öörni, `github.com/cadaver/c64loader`): MIT terms, made for games, the closest fit. 1541, 1571, 1581, CMD FD and HD, SD2IEC by its own protocol (ELoad), and the KERNAL for the rest; PAL and NTSC. Two bits at a time, timed, as the shooter's, but interrupts are held off only for each byte, and sprites may stay on in a range of lines that the program sets. File names are two hexadecimal digits; saving only over a file of the same size. An older version of it: about 3.3 times the KERNAL, at interleave 15.
+  - **Krill's loader** (version 146, 2013): "no strings attached" on its download page; the current version's license is not read. The computer clocks each pair of bits by ATN, so interrupts, sprites and bad lines may come at any time; 1541, 1570, 1571, 1581, CMD FD; up to 4 KB a second. One drive on the bus.
+  - **Bitfire** (`github.com/bboxy/bitfire`): BSD 3-clause. Reads and decodes a sector in one pass; very fast, made for demos, with its own disk format and image tool.
+  - **Sparkle:** GPL 3 (the first version; Sparkle 2 states none), so not a source for the library. **Spindle:** for demos, license not checked.
+  - A port of MIT or BSD code keeps its notice, and so must a game that contains it: the module's header and the guide would have to say so.
+- **The interface:** a whole load in one call, a load in parts, or both; the device number; whether the module falls back to the KERNAL itself or reports failure; loading overlays (8.5) with it.
+- **The drive's part:** it is a separate Grousy program built to a binary. How a platform package holds it (a built file with a test that it matches its source, or another way).
+- **The disk's interleave:** half of the speed depends on it, and Grousy writes no disk images. A documented `c1541` way if there is one, a script, or a protocol that is fast at 10.
+- **A KERNAL hang found by the game** (its `gaps.md`): LOAD of a file that a 1541 does not have can wait for good at `$EDD6` when a bad line hides the drive's short CLK pulse; the game blanks the screen first. Check it in VICE, then decide whether `c64.load` and `io.load` say so in their comments. It matters to the fallback.
+
+Done when: an example loads its overlays with the module in VICE on a 1541 and a 1571, PAL and NTSC, with every byte compared, and with the KERNAL on a 1581; a missing file and a damaged block end in a failure, never a hang; the speed against the KERNAL's is measured and in the spec and the skill; and the developer has run it on the C64 Ultimate. After the merge the spec session writes the guide's part (chapter 6).
 
 ### NuGet package (small, after the first release, when the developer wants it)
 
@@ -93,33 +133,6 @@ Decision 2026-12-17, "programs from the wild". V1 checked Grousy on programs wri
 Layout: `<platform>/<program>/` in `../grousy-wild`; a program that is published later goes in `validation/<platform>/<program>/`, as V1.
 
 Done when (privately): every program on the list has a Grousy version that gives the original's known result in the test suite's emulator and on its emulator with `GROUSY_REAL=1`; each program's source, author, license and approval are recorded; bytes and cycles are recorded beside the original's; every gap is sorted and each bug fixed. Then the developer decides what is published; if numbers are, the README's and the guide's figure against assembly comes from these programs, or names both sets (the spec session updates the text).
-
-### C64 fast loader (after kit 1, beside kit 1b)
-
-Decision 2026-12-26, "A C64 fast loader". A library module that loads files from a 1541-type drive several times faster than the KERNAL, for games that load between stages. Does not depend on kit 1 and may move before it. **Starts with a spec session** that settles the interface; nothing here is a specified API yet.
-
-**Starting point:** the loader of the developer's shooter, `../c64-shmup` (commit `f8165b3`): `src/fastload.grousy`, `src/drive.grousy` (the part that runs in the drive), `tests/loader.py` and `tools/d64.py`. It works in that game but is not settled as the right design. What its source and notes say, not measured again here:
-
-- **Speed:** about 1,560 bytes a second against the KERNAL's 365, about 4 times ("six times" in its header is wrong), on a disk image written with 13 sectors between blocks. On an image from `c1541`, which uses 10, it is 740, about 2 times.
-- **Works in VICE** on the 1541, 1541-II, 1570 and 1571, PAL and NTSC. For any other drive, a wrong checksum or a missing file it reports a failure, and the game loads with the KERNAL. Not run on real hardware, nor with JiffyDOS, SD2IEC, Pi1541 or the Ultimate.
-- **The screen stays on** and the file comes in parts, so music can play between them. The price: no sprites, vertical scroll 3, and no interrupt while a byte is on its way (one on line 251 is safe).
-- **Tied to its game:** drive 8 only, program files only, and a KERNAL-out state that the caller manages.
-
-To settle:
-
-- **This protocol or another.** Compare it with the known published loaders in speed, size, drives and what they ask of the program (sprites, interrupts, interleave). Published loaders are compared, not copied, unless their license allows it and the developer approves.
-  First look (2026-12-26, from each project's own text; nothing run):
-  - **Covert Bitops Loadersystem** 3.06 (Lasse Öörni, `github.com/cadaver/c64loader`): MIT terms, made for games, the closest fit. 1541, 1571, 1581, CMD FD and HD, SD2IEC by its own protocol (ELoad), and the KERNAL for the rest; PAL and NTSC. Two bits at a time, timed, as the shooter's, but interrupts are held off only for each byte, and sprites may stay on in a range of lines that the program sets. File names are two hexadecimal digits; saving only over a file of the same size. An older version of it: about 3.3 times the KERNAL, at interleave 15.
-  - **Krill's loader** (version 146, 2013): "no strings attached" on its download page; the current version's license is not read. The computer clocks each pair of bits by ATN, so interrupts, sprites and bad lines may come at any time; 1541, 1570, 1571, 1581, CMD FD; up to 4 KB a second. One drive on the bus.
-  - **Bitfire** (`github.com/bboxy/bitfire`): BSD 3-clause. Reads and decodes a sector in one pass; very fast, made for demos, with its own disk format and image tool.
-  - **Sparkle:** GPL 3 (the first version; Sparkle 2 states none), so not a source for the library. **Spindle:** for demos, license not checked.
-  - A port of MIT or BSD code keeps its notice, and so must a game that contains it: the module's header and the guide would have to say so.
-- **The interface:** a whole load in one call, a load in parts, or both; the device number; whether the module falls back to the KERNAL itself or reports failure; loading overlays (8.5) with it.
-- **The drive's part:** it is a separate Grousy program built to a binary. How a platform package holds it (a built file with a test that it matches its source, or another way).
-- **The disk's interleave:** half of the speed depends on it, and Grousy writes no disk images. A documented `c1541` way if there is one, a script, or a protocol that is fast at 10.
-- **A KERNAL hang found by the game** (its `gaps.md`): LOAD of a file that a 1541 does not have can wait for good at `$EDD6` when a bad line hides the drive's short CLK pulse; the game blanks the screen first. Check it in VICE, then decide whether `c64.load` and `io.load` say so in their comments. It matters to the fallback.
-
-Done when: an example loads its overlays with the module in VICE on a 1541 and a 1571, PAL and NTSC, with every byte compared, and with the KERNAL on a 1581; a missing file and a damaged block end in a failure, never a hang; the speed against the KERNAL's is measured and in the spec and the skill; and the developer has run it on the C64 Ultimate. After the merge the spec session writes the guide's part (chapter 6).
 
 ### C64 Ultimate: the REU and turbo speeds (after kit 1)
 
