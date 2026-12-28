@@ -1675,3 +1675,22 @@ Decision 2026-12-13. Spec 12.2 (C64 and Atari, "Cartridges"), 14.1. The banked b
 - **Examples:** one per machine with two modules in banks (e.g. two levels), run in VICE and Altirra; and a RESET check on the Atari (Altirra's warm reset with a module bank selected restarts the program).
 
 Done when: both examples run in VICE and in Altirra (800 with 48 KB, 800XL) with screenshots, the Atari's after a RESET too; benchmarks and `SkillTests` unchanged unless the skill's pages move. After the merge the spec session writes the guide's bank sections for both machines.
+
+### Release 0.6.0 (next)
+
+Decision 2026-12-28, "Release 0.6.0, then the C64 fast loader". What `main` has since 0.5.0; no change to the compiler or the libraries. The guide is up to date. A small coding session makes the release commit, as for 0.5.0 (`e30d1f13`): the version in `src/Directory.Build.props`, `.claude-plugin/` (plugin and marketplace) and the VS Code extension; `docs/release-notes/v0.6.0.md`; and in `README.md` the latest release, the history and "Next", which still names the cartridges as future work. The release notes and the README with the `ste-writing` skill.
+
+The release notes say what is new:
+
+- `joystick` for the C64, and `random.at` (random numbers by position).
+- Cartridges: `standard`, `ultimax` and `magicdesk` for the C64 (`.crt`), `standard` and `atarimax` for the Atari (`.car`); `grousy run` runs them.
+- `addr()` of a variable at a fixed address compiles as a known number, which can make a program smaller.
+- For authors of platform packages: the new fields of a board, and `build.moves` (guide chapter 15).
+
+And under "Before you upgrade":
+
+- `joystick`, and the boards' modules `magicdesk` (C64) and `atarimax` (Atari), are now names in the library: a program's own module with one of these names must be renamed if the library's gets in its way. Try it with a small program first, and write what really happens.
+- `run.startupCallsRom` is gone from `platform.json`: a platform package that has it gets an error, and removes the line.
+- `scroll` declares its two screens, so a program whose own code or data reaches them is now an error. Before, the scroller overwrote it.
+
+Done when: the tests pass, in Release too, `GROUSY_PUBLISHED` included, and the version is 0.6.0 in every place that `EditorTests` and `ReleaseTests` check. Then the developer pushes `main`, waits for its tests on GitHub, pushes the tag `v0.6.0`, and reads and publishes the draft release. After that the game kit can release its 0.1.0, which needs `joystick` (its `docs/status.md`, "To release").
