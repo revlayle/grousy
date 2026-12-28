@@ -202,7 +202,7 @@ public class BankedCartridgeTests : TempFolderTest
                     sta last
                 }
             """);
-        if (f.Platform == Targets.Atari) source = source.Replace("data far: [u8; 700] @ $C100 = repeat($5A, 700)\n", "").Replace("\r", "");
+        if (f.Platform == Targets.Atari) source = source.ReplaceLineEndings("\n").Replace("data far: [u8; 700] @ $C100 = repeat($5A, 700)\n", "");
         var r = RunCart(source, f, f.Platform == Targets.Atari ? "" : "\"reserved\": [ \"$C000..=$CFFF\" ]");
         Assert.Equal((11 + 61, 23 + 72), (r.U8("a"), r.U8("b")));
         Assert.Equal((byte)Value(size - 1), r.U8("last"));
@@ -581,9 +581,9 @@ public class BankedCartridgeTests : TempFolderTest
     /// and with no module in a bank, the program is too large. (The packages' own boards have banks for all of the RAM.)
     /// </summary>
     [Theory]
-    [InlineData(0, 25000, "E1042", "The program needs at least 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
-    [InlineData(1, 18000, "E1042", "The program needs at least 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
-    [InlineData(2, 18000, "E1042", "The program needs at least 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
+    [InlineData(0, 25000, "E1042", "The program needs 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
+    [InlineData(1, 18000, "E1042", "The program needs 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
+    [InlineData(2, 18000, "E1042", "The program needs 4 banks, and the board 'tiny' has at most 3. Make the program smaller")]
     [InlineData(2, 9000, "E1038", "The program goes on in the banks above the highest module's, which is bank 2, and needs 4 banks; the board 'tiny' has at most 3. Use lower bank numbers for the modules")]
     public void A_program_larger_than_the_boards_banks_is_told_what_helps(int bank, int size, string code, string message)
     {
@@ -595,10 +595,28 @@ public class BankedCartridgeTests : TempFolderTest
         Assert.Equal((code, message), (e.Parts.Code, e.Description));
     }
 
+    /// <summary>Modules in banks of their own can share one, which the error says only where the board's banks could then be enough.</summary>
+    [Theory]
+    [InlineData(2, 9000, "Make the program smaller, or put modules together in one bank")]
+    [InlineData(5000, 9000, "Make the program smaller")]        // the two modules do not fit in one bank
+    [InlineData(2, 18000, "Make the program smaller")]          // too large with one bank of modules
+    public void A_program_larger_than_the_boards_banks_is_told_when_modules_can_share_one(int module, int size, string fix)
+    {
+        var platform = C64With(Tiny);
+        foreach (string name in new[] { "m1", "m2" }) Module(name, $"data T: [u8; {module}] = repeat(1, {module})\n");
+        CompileResult WithSecondIn(int bank) => GrousyCompiler.Compile(
+            $"import m1 @ levels[1]\nimport m2 @ levels[{bank}]\ndata big: [u8; {size}] = repeat(3, {size})\nfn main() {{\n    asm {{\n        lda big\n        lda m1.T\n        lda m2.T\n    }}\n}}",
+            new() { Platform = platform, SourcePath = MainPath, Build = Project.ForSource(platform, """{ "cartridge": { "board": "tiny" }, "memory": { "banks": { "levels": "$8000..=$9FFF" } } }""", MainPath) });
+        var e = Assert.Throws<CompileError>(() => WithSecondIn(2));
+        Assert.Equal(("E1042", $"The program needs {(size > 16000 ? 5 : 4)} banks, and the board 'tiny' has at most 3. {fix}"), (e.Parts.Code, e.Description));
+        if (fix.Contains("together")) Assert.Equal(4 * BankSize, Rom(WithSecondIn(1)).Length);     // three banks used, and a .crt holds a power of two
+        else Assert.Throws<CompileError>(() => WithSecondIn(1));
+    }
+
     [Fact]
     public void A_board_that_names_no_bank_register_does_not_run()
     {
-        var platform = C64With(FixedRom.Replace(",\n  \"run\": { \"write\": \"$DE00..=$DE00\", \"mask\": \"$07\" }", "").ReplaceLineEndings("\n"));
+        var platform = C64With(FixedRom.ReplaceLineEndings("\n").Replace(",\n  \"run\": { \"write\": \"$DE00..=$DE00\", \"mask\": \"$07\" }", ""));
         var program = GrousyCompiler.Compile("fn main() { }", new() { Platform = platform, Build = Project.ForSource(platform, """{ "cartridge": { "board": "fixed" } }""", "main.grousy") });
         var e = Assert.Throws<RunError>(() => Runner.Run(program));
         Assert.Contains("grousy run has no model of the bank register of the board 'fixed', which names none in its \"run\". Use an emulator of the machine to run it", e.Message);
