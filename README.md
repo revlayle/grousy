@@ -100,7 +100,7 @@ x64sc -autostart examples/c64/hello.prg
 | [`docs/roadmap.md`](docs/roadmap.md) | Planned milestones |
 | [`docs/roadmap-archive.md`](docs/roadmap-archive.md) | Finished milestones |
 | [`tests/benchmarks/comparison.md`](tests/benchmarks/comparison.md) | The benchmark tasks in Grousy, assembly and other compilers: a dated snapshot |
-| [`examples/`](examples) | Example programs for each machine: raster interrupts, a sprite multiplexer with eight-way scrolling, overlays, display-list interrupts, hi-res graphics, files, a scrolling NES game with code in two ROM banks |
+| [`examples/`](examples) | Example programs for each machine: raster interrupts, a sprite multiplexer with eight-way scrolling, overlays, cartridges for the C64 and the Atari, display-list interrupts, hi-res graphics, files, a scrolling NES game with code in two ROM banks |
 
 ## Standard library
 
@@ -134,7 +134,7 @@ Claude wrote the draft text of the specification, and wrote the compiler, the te
 
 - A **spec session** discusses the design with the developer. Each question that it settles goes into the specification, and into `docs/decisions.md` with its date and reason. There are 294 dated entries so far.
 - A **coding session** builds one milestone on its own branch. Its end-to-end tests compile a program, run it in the built-in emulator and check memory. It sends questions that it cannot settle to the spec session through `docs/status.md`, with the choice that it made in the meantime.
-- A **review session** checks the branch against the specification and the roadmap. It writes its findings to `docs/reviews/` (207 reviews). The milestone merges after all findings get a fix, suggestions included.
+- A **review session** checks the branch against the specification and the roadmap. It writes its findings to `docs/reviews/` (208 reviews). The milestone merges after all findings get a fix, suggestions included.
 - A **merge session** checks that the latest review says ready, and that the full suite passes on the branch and again after the merge. Then it merges.
 
 Since 2026-11-29, `tools/cycle.ps1` runs the coding and review sessions in a loop with no person at the keyboard. Each step is a new session. The loop continues until the branch is ready to merge or a question needs the developer.

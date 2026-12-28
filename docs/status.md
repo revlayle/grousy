@@ -5,11 +5,12 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 ## Current
 
 - **Milestone:** **Release 0.6.0** (roadmap; decision 2026-12-28, "Release 0.6.0, then the C64 fast loader"; `docs/workflow.md`, "Releases").
-- **Branch:** `release-0-6-0`, from `main` at `82356af0`. Every item is done. **Ready for `/review`.** No compiler or library change.
+- **Branch:** `release-0-6-0`, from `main` at `82356af0`. Every item is done. Reviewed: ready (`docs/reviews/release-0-6-0.md`), and its one suggestion is fixed. **Ready for `/review`** of that fix. No compiler or library change.
 - **Done:**
   1. **The version** is 0.6.0 in `src/Directory.Build.props`, `.claude-plugin/` (plugin and marketplace, ref `v0.6.0`) and the VS Code extension.
   2. **The benchmark comparison** (`tests/benchmarks/comparison.md`), with Prog8 14.0, the llvm-mos SDK 23.5.0, cc65's snapshot `0264732` and 64tass 1.60.3243 (still the latest). Grousy is 961 bytes and 341,119 cycles (963 and 341,619 on 2026-12-22), the assembly the same as before.
   3. **`docs/release-notes/v0.6.0.md`,** and in `README.md` the latest release, the history, "Next", the figure against assembly, the new library modules, the cartridges, and the counts (commits, decisions, reviews, tests).
+  4. **After the review:** the README's row about the examples names the cartridges (suggestion 1), and a leftover `>>>` line is gone from the known limitations below ("Outside the branch"). The README counts 208 reviews, with this one. `main` is merged in, for the review file. `README.md` still has 2.34 violations per 100 words. Documents only, so Release was not run again.
 - **"Before you upgrade", tried** on 0.5.0 (built from its tag) and on this branch:
   - A program's own `joystick`, `magicdesk` or `atarimax` module: 0.5.0 builds the `joystick` one; now all three are the error that names both files and says to rename yours.
   - `scroll`: `data` at `$8000`, and a program that reaches `$8000`, are errors now, when the program uses the screens (`draw`, `move`). **A variable placed there with `@`, or a pointer, still builds,** which the roadmap's "own code or data" does not say; the notes do.
@@ -145,7 +146,6 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 - Loop counters get a register automatically for innermost loops and (M18 F13) for a loop with one level of `for` loops inside; deeper nesting, a `while` inside, or a call keeps the outer counter in memory. A variable other than the counter is held in a register (F7/F11) only in a loop with no loop, call, asm or `return` inside, and only a `u8`.
 - The optimizer forgets everything at labels reached from a jump table or by address and at every `jsr` or `brk` (an asm instruction only forgets what it changes); it does not track values across calls to functions it could see into.
 - The register analysis tracks values worked out from memory with constants, not from two variables; it does not fold constants (`lda #3` / `clc` / `adc #1` stays).
->>>
 
 - Only one zero-page range per platform is used (C64: `$02-$8F`; `$FB-$FE` is unused unless a variable is placed there with `@`).
 - When the value of `p[i] = v` changes Y (it reads through a pointer with another index, or calls a function), A is still saved to a temporary while Y is loaded.
