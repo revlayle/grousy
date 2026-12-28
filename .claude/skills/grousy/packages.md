@@ -140,6 +140,11 @@ cycles $0000 u8 = 65 ($41)
   the ROM is then copied to RAM. The `header` is not in a cartridge: write the cartridge's own as `data` in the startup
   file (`platforms/c64/standard_startup.grousy`). The board's `"run"` may give `"start"`, memory
   as the machine starts with it. A program that is too large is told what the board holds, from its `"rom"`.
+- **A board with no fixed bank** gives `"program"`, the RAM that the program runs in, in place of `"rom"`. Its startup file is in bank 0, with the program's bytes
+  after it and in the banks above the modules': `reset` copies them to their places by the list `build.moves` (7 bytes a piece: the bank, the address there, the address in RAM, the
+  count; `$FF` ends it), from code that it puts in RAM, and goes on in `build.setup`. `"eachBank": { "first": 9 }` copies the first bytes of bank 0 to every
+  bank, `"last"` the last ones, and `"min"` in `banks` is for an image of one size (`platforms/c64/magicdesk_startup.grousy`,
+  `platforms/atari/atarimax_startup.grousy`).
 - **A plug-in is the last step**: a DLL named in `"plugin"`, for a file format, a ROM routine with state, or
   chips. It references only `Grousy.Plugins`, every name it gives starts with its own (`vic20.rdtim`), and it
   can use few parts of .NET (no files, no spans). `grousy platform install` checks that; still run it with

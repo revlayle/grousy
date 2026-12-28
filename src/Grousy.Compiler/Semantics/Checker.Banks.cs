@@ -11,11 +11,19 @@ internal sealed partial class Checker
         var board = _layout.Cartridge!.Board;
         if (import.Bank is not { } n)
             throw new CompileError(import.AreaPos,
-                $"'{import.Area}' is a bank area, so the import names the bank the module goes in.", $"Write '@ {import.Area}[0]', or another bank's number", "E0158");
+                $"'{import.Area}' is a bank area, so the import names the bank the module goes in.", $"Write '@ {import.Area}[{(board.RunsFromRam ? 1 : 0)}]', or another bank's number", "E0158");
         CheckExpr(n);
         if (n.ConstValue is not long bank)
             throw new CompileError(n, "The bank's number must be known at compile time.", "Use a number or a constant", "E0159");
         var window = board.WindowOf(_layout.Banks[import.Area!]);
+        if (board.RunsFromRam)
+        {
+            if (bank == 0)
+                throw new CompileError(n, $"Bank 0 holds the startup code of the board '{board.Name}' and the start of the program.", $"Use a bank from 1 to {window.Max - 1}", "E1030");
+            if (bank < 0 || bank >= window.Max)
+                throw new CompileError(n, $"The board '{board.Name}' has at most {window.Max} banks, and bank 0 holds the startup code, so a module goes in bank 1 to {window.Max - 1}, not {bank}.", "Use a number in that range", "E1031");
+            return (int)bank;
+        }
         int fixedBanks = board.FixedBanks(window.Area.Size), last = window.Max - fixedBanks;
         if (bank >= last && bank < window.Max)
             throw new CompileError(n,
@@ -97,6 +105,21 @@ internal sealed partial class Checker
             throw new CompileError(handler.Pos,
                 $"The interrupt handler '{handler.Name}' reaches '{select.Name}' ({string.Join(" -> ", calls.Select(f => f.Name))}), and {reason}.", "Select banks in main only", "E0163");
         }
+    }
+
+    /// <summary>
+    /// On a board whose program runs from RAM the vectors are set at run time, so an interrupt handler in a bank is found where its address
+    /// is taken: an interrupt can come with any bank selected (decision 2026-11-14, question 169; on the NES, where a vector is
+    /// <c>data</c>, the build checks it).
+    /// </summary>
+    private void CheckHandlersInBanks(List<FunctionSymbol> reachable)
+    {
+        if (_layout.Cartridge?.Board is not { RunsFromRam: true }) return;
+        foreach (var f in reachable)
+            if (f.UsedAddresses.Concat(f.UsedInterrupts).FirstOrDefault(h => h is { IsInterrupt: true, IsPart: false, Module.InBank: true }) is { Module: var m } handler)
+                throw new CompileError(f.Pos,
+                    $"'{f.Name}' uses the address of '{handler.Name}', and '{handler.Name}' is an interrupt handler in bank {m!.Bank} of the bank area '{m.OverlayArea}', but an interrupt can come with any bank selected.",
+                    $"Call it from a resident interrupt fn through an interface its module implements, or import {m.Name} without '@ {m.OverlayArea}[{m.Bank}]'", "E1036");
     }
 
     /// <summary>The NMI, reset and IRQ vectors start here.</summary>

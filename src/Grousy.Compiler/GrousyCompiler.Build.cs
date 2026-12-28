@@ -57,6 +57,8 @@ public static partial class GrousyCompiler
         public CompileResult Run()
         {
             gen.BuildLabel = BuildLabel;
+            if (Output.StartupBank is not null)
+                foreach (var m in program.Modules.Where(m => m.Role != ModuleRole.Ordinary)) m.StartsInBank = true;
             var functionCode = gen.GenerateFunctions();
             var assembled = AssembleWithRetries(functionCode);
             var binaryTable = binary ? BinaryTable(assembled.Items) : null;
@@ -96,10 +98,11 @@ public static partial class GrousyCompiler
                 Run = new RunFacts
                 {
                     TextEncoding = program.TextEncoding,
-                    BankWindows = [.. layout.Banks.Values.Select(b => layout.Cartridge!.Board.WindowOf(b).Area)],
+                    BankWindows = Output.StartupBank is null ? [.. layout.Banks.Values.Select(b => layout.Cartridge!.Board.WindowOf(b).Area)] : [.. layout.Cartridge!.Board.BankWindows.Select(w => w.Area)],
                     SetsIrqVector = Output.SetsIrqVector,
                     Board = layout.Cartridge?.Board,
                     Rom = Output.Rom,
+                    Banks = Output.Banks,
                 },
             };
         }
@@ -125,6 +128,7 @@ public static partial class GrousyCompiler
                 // Each overlay, and each bank (its modules together), is laid out from its area's start.
                 var overlayAreas = program.Modules.Where(m => m.OverlayArea is not null).GroupBy(m => m.Unit!)
                     .ToDictionary(g => g.Key, g => layout.PlacedArea(g.First().OverlayArea!)!.Value);
+                if (Output.StartupBank is { } startupBank) overlayAreas[startupBank.Unit] = startupBank.Area;
                 // Placed by page, the variables may not fit, or may now overlap a fixed-address variable
                 // (review M18 part 3, finding 1): then place them one after another. That try reports
                 // any error as before. Only errors whose reason says they depend on the layout are retried
@@ -254,15 +258,19 @@ public static partial class GrousyCompiler
         {
             // A cartridge is not loaded as a file: no header (spec 12.2). Its board's own is the startup file's data.
             var (header, name) = layout.Cartridge is null ? (platform.Header, platform.HeaderName) : ([], null);
-            List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: name is null ? "startup code" : $"{name} and startup code"), new DataBytes(header), new LabelDef(start), new Comment("startup")];
+            List<AsmItem> items = [new SectionStart("startup", Kind: SectionKind.Head, Title: name is null ? "startup code" : $"{name} and startup code"), new DataBytes(header)];
+            if (Output.StartupBank is null) items.AddRange([new LabelDef(start), new Comment("startup")]);
             if (program.Reset is not { } reset)
             {
                 items.AddRange(GrousyCompiler.Startup(plan, gen.LabelOf));
                 CallMain(items, first: true);
                 return items;
             }
-            items.AddRange(gen.FunctionItems[reset]);
-            items.AddRange(Output.AfterReset());
+            if (Output.StartupBank is null)
+            {
+                items.AddRange(gen.FunctionItems[reset]);
+                items.AddRange(Output.AfterReset());
+            }
             bool values = program.BuildNamesUsed.Contains("setup_values"), full = program.BuildNamesUsed.Contains("setup") || !values;
             if (full)
             {
@@ -315,6 +323,7 @@ public static partial class GrousyCompiler
             "start" => start,
             "setup" => setup,
             "setup_values" => setupValues,
+            "moves" => Output.Moves ?? throw new CompileError(pos, "'build.moves' has no value: only on a board whose program runs from RAM does the startup code copy it there.", "Remove it", "E1040"),
             _ => Output.MoveAreas ?? throw new CompileError(pos, $"'build.move_areas' has no value: a {platform.Title} build moves no areas into place.", "Remove the call", "E0916"),
         };
 
@@ -351,8 +360,8 @@ public static partial class GrousyCompiler
             {
                 var label = new Label(g.Name);
                 imageLabels[g] = label;
-                // A bank's data is in the bank, with its code (spec 8.5).
-                items.Add(new SectionStart(g.Name, Overlay: g.Module?.InBank == true ? g.OverlayUnit : null, Module: g.Module?.Name));
+                // A bank's data is in the bank, with its code (spec 8.5); its variables with initial values are resident.
+                items.Add(new SectionStart(g.Name, Overlay: g.IsData && g.Module is { InBank: true } or { StartsInBank: true } ? g.OverlayUnit : null, Module: g.Module?.Name));
                 if (ImagePadding(g, Output.Padding) is { } padding) items.Add(padding);
                 items.Add(new LabelDef(label));
                 items.AddRange(ImageBytes(g, gen.LabelOf));

@@ -357,7 +357,7 @@ public static partial class GrousyCompiler
     private static void CheckFixedData(CheckedProgram program, RamPlan plan)
     {
         var layout = program.Layout;
-        foreach (var g in plan.FixedImageGlobals.Where(g => g.FixedAddress is not null))
+        foreach (var g in plan.FixedImageGlobals.Where(g => g.FixedAddress is not null && g.Module is not { StartsInBank: true }))
         {
             var range = new AddressRange(g.Address, g.Address + g.Type.Size - 1);
             if (g.OverlayArea is { } areaName)
@@ -412,7 +412,8 @@ public static partial class GrousyCompiler
                     throw new CompileError(g.Pos,
                         $"'{g.Name}' at {range} overlaps the program and its variables at {used}.", $"Move '{g.Name}', or make the program smaller", "E0107") { Reason = new OverlapsPlaced() };
             }
-            foreach (var module in code.Sections.Where(s => s.Overlay is not null && s.Size > 0).GroupBy(s => s.Overlay!))
+            // In a machine with RAM under the cartridge, a bank is ROM over that RAM, which a variable may use (decision 2026-12-27).
+            foreach (var module in code.Sections.Where(s => s.Overlay is not null && s.Size > 0 && program.Layout.Cartridge?.Board is not ({ RunsFromRam: true } or { InRamMachine: true })).GroupBy(s => s.Overlay!))
             {
                 var file = new AddressRange(module.Min(s => s.Address), module.Max(s => s.Address + s.Size - 1));
                 if (!g.DeclaredVolatile && module.Any(s => range.Overlaps(new AddressRange(s.Address, s.Address + s.Size - 1))))
@@ -678,4 +679,6 @@ public sealed record RunFacts
     public Board? Board { get; init; }
     /// <summary>A cartridge's ROM as the CPU sees it, by address; empty for a program loaded into RAM, and where the machine's chips lay out the file.</summary>
     public IReadOnlyList<(int Address, byte[] Bytes)> Rom { get; init; } = [];
+    /// <summary>A cartridge's banks in order, for a machine without chips, which shows them in <see cref="Board.BankWindows"/>; empty without banks.</summary>
+    public byte[] Banks { get; init; } = [];
 }

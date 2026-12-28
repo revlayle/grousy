@@ -387,6 +387,284 @@ public partial class ValidationTests
             }
         }
 
+        // ---------- Banks: magicdesk and atarimax ----------
+
+        /// <summary>The build of a program for the board <paramref name="board"/>, with its bank area named <c>levels</c>.</summary>
+        private static string Banked(string board, string area) =>
+            $$"""{ "cartridge": { "board": "{{board}}" }, "memory": { "banks": { "levels": "{{area}}" } } }""";
+
+        /// <summary>Compiles <paramref name="source"/> for a banked board, with its modules in this test's folder, and writes the image.</summary>
+        private string BankedFile(string source, Platform platform, string board, string area)
+        {
+            string main = Path.Combine(_dir.FullName, "main.grousy");
+            var result = GrousyCompiler.Compile(source, new() { Platform = platform, SourcePath = main, Build = TestTarget.Build(source, platform, Banked(board, area), main) });
+            string file = Path.Combine(_dir.FullName, board + result.FileExtension);
+            File.WriteAllBytes(file, result.File);
+            return file;
+        }
+
+        private void Module(string name, string source) => File.WriteAllText(Path.Combine(_dir.FullName, name + ".grousy"), source);
+
+        private static void ExpectGreen(string shot, string what)
+        {
+            int border = Png.Read(shot).Pixels[0];
+            Assert.True((border >> 8 & 255) > (border >> 16) + 40 && (border >> 8 & 255) > (border & 255) + 40, $"{what}: the border is {border:X6}, not green");
+        }
+
+        /// <summary>The example's two places, one after the other: each picture is in a bank of its own.</summary>
+        [Trait("Platform", "c64")]
+        [TheoryWhen("GROUSY_REAL", "it runs the C64's example with banks in VICE and compares the screenshot")]
+        [InlineData(4_000_000, "banks-vice-garden.png")]
+        [InlineData(7_000_000, "banks-vice-cave.png")]
+        public void The_c64s_banks_example_shows_each_banks_picture_in_vice(int cycles, string expected)
+        {
+            string path = Path.Combine(FindRepositoryFolder("examples"), "c64", "banks.grousy");
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.C64));
+            string file = Path.Combine(_dir.FullName, "banks.crt"), shot = Path.Combine(_dir.FullName, "shot.png");
+            File.WriteAllBytes(file, result.File);
+            RunVice(file, cycles, shot);
+            ExpectScreenshot(shot, Expected(expected));
+        }
+
+        /// <summary>
+        /// VICE runs an image of any size, up to 1 MB (its manual says 128 KB), and the program's copy goes over several banks: the last byte
+        /// of 20,000 that it reads in RAM, and a byte of the module in the bank given.
+        /// </summary>
+        [Trait("Platform", "c64")]
+        [TheoryWhen("GROUSY_REAL", "it runs cartridges of several sizes in VICE")]
+        [InlineData(1)]
+        [InlineData(9)]
+        [InlineData(120)]
+        public void A_program_and_a_module_in_a_high_bank_run_in_vice(int bank)
+        {
+            Module("m", "data T: [u8; 3] = [1, 2, 5]\nfn color() -> u8 { return T[2] }\n");
+            string file = BankedFile($$"""
+                import c64
+                import magicdesk
+                import m @ levels[{{bank}}]
+                data big: [u8; 20000] = [i * 7 & 255 for i in 0..20000]
+                var last: u8
+                fn main() {
+                    asm {
+                        lda big+19999
+                        sta last
+                    }
+                    magicdesk.select({{bank}})
+                    if last == {{19999 * 7 & 255}} { c64.vic.border = m.color() } else { c64.vic.border = c64.RED }
+                    while true { }
+                }
+                """, Targets.C64, "magicdesk", "$8000..=$9FFF");
+            string shot = Path.Combine(_dir.FullName, "shot.png");
+            RunVice(file, 6_000_000, shot);
+            ExpectGreen(shot, $"bank {bank}");
+        }
+
+        /// <summary>
+        /// Banks with the KERNAL off (decision 2026-12-27): main reads two banks between rom_on() and rom_off(), again and again, while one raster
+        /// handler, installed both ways, runs in both states. A variable at $8000, under the banks, is written in both states and read with
+        /// the KERNAL off. The border is green when 200 interrupts came, at least 20 in each state, and no read was wrong; else its color is
+        /// the number of the check.
+        /// </summary>
+        [Trait("Platform", "c64")]
+        [FactWhen("GROUSY_REAL", "it reads banks with the KERNAL off, under a raster interrupt, in VICE")]
+        public void Banks_are_read_with_the_kernal_off_while_interrupts_go_on()
+        {
+            foreach (var (name, first) in new[] { ("m1", 3), ("m2", 90) })
+                Module(name, $"data T: [u8; 200] = [({first} + i * 5) & 255 for i in 0..200]\n");
+            string file = BankedFile("""
+                import c64
+                import magicdesk
+                import m1 @ levels[1]
+                import m2 @ levels[2]
+                var under: [u8; 4] @ $8000
+                var port: u8 @ $01
+                var frames: u8
+                var on: u8
+                var off: u8
+                var wrong: u8
+                interrupt fn frame() {
+                    c64.vic.irq_status = 1
+                    frames += 1
+                    if port & 2 != 0 { on += 1 } else { off += 1 }
+                }
+                fn fail(n: u8) { if wrong == 0 { wrong = n } }
+                fn main() {
+                    c64.kernal_off()
+                    c64.set_irq(addr(frame))
+                    c64.set_kernal_irq(addr(frame))
+                    c64.vic.control1 &= $7F
+                    c64.vic.raster = 100
+                    c64.vic.irq_enable = 1
+                    c64.vic.irq_status = 1
+                    c64.interrupts_on()
+                    var pass: u8 = 0
+                    while frames < 200 {
+                        pass += 1
+                        under[0] = pass                 // with the KERNAL off
+                        magicdesk.rom_on()
+                        under[1] = pass ^ $FF           // with it on: the store goes to the RAM
+                        magicdesk.select(1)
+                        var expected: u8 = 3
+                        for i in 0..200 {
+                            if m1.T[i] != expected { fail(2) }
+                            expected += 5
+                        }
+                        magicdesk.select(2)
+                        expected = 90
+                        for i in 0..200 {
+                            if m2.T[i] != expected { fail(4) }
+                            expected += 5
+                        }
+                        magicdesk.rom_off()
+                        if under[0] != pass { fail(6) }
+                        if under[1] != pass ^ $FF { fail(7) }
+                        for _ in 0..200 { under[2] = pass }
+                    }
+                    if on < 20 { fail(8) }
+                    if off < 20 { fail(9) }
+                    if wrong == 0 { c64.vic.border = c64.GREEN } else { c64.vic.border = wrong }
+                    while true { }
+                }
+                """, Targets.C64, "magicdesk", "$8000..=$9FFF");
+            string shot = Path.Combine(_dir.FullName, "shot.png");
+            RunVice(file, 10_000_000, shot);
+            ExpectGreen(shot, "both states");
+        }
+
+        /// <summary>With the KERNAL off, a program on `magicdesk` shows what it shows from a .prg: `scroll` with its own screens, at $8000 under the banks, `sprites` and `stable()`.</summary>
+        [Trait("Platform", "c64")]
+        [TheoryWhen("GROUSY_REAL", "it compares a program for the board magicdesk with the same program as a .prg in VICE")]
+        [InlineData("scroll")]
+        [InlineData("sprites")]
+        [InlineData("stable")]
+        public void A_magicdesk_program_with_the_kernal_off_shows_what_a_prg_does(string name)
+        {
+            const string Memory = "\"memory\": { \"reserved\": [ \"$2000..=$27FF\", \"$4000..=$5FFF\" ] }";
+            string source = InTheCopy(name).Replace("import scroll(SCREEN_A = $2000, SCREEN_B = $2400)", "import scroll");
+            var shots = new List<(int Width, int Height, int[] Pixels)>();
+            foreach (string cartridge in new[] { "", "\"cartridge\": { \"board\": \"magicdesk\" }, " })
+            {
+                var result = Run.Compile(source, platform: Targets.C64, build: $"{{ {cartridge}{Memory} }}");
+                string file = Path.Combine(_dir.FullName, "main" + result.FileExtension), shot = Path.Combine(_dir.FullName, result.FileExtension[1..] + ".png");
+                File.WriteAllBytes(file, result.File);
+                RunVice(file, 12_000_000, shot);
+                shots.Add(Png.Read(shot));
+            }
+            Assert.True(shots[0].Pixels.Distinct().Count() >= 2, "The .prg shows one colour only");
+            Assert.Equal(0, shots[0].Pixels.Zip(shots[1].Pixels).Count(p => p.First != p.Second));
+        }
+
+        /// <summary>RESTORE does nothing, whichever bank is selected: the NMI's way through the header at $8004 is run as the key runs it.</summary>
+        [Trait("Platform", "c64")]
+        [FactWhen("GROUSY_REAL", "it takes an NMI with each bank selected in VICE")]
+        public void Restore_does_nothing_with_any_bank_selected()
+        {
+            Module("m1", "data T: [u8; 3000] = repeat($02, 3000)\n");
+            string file = BankedFile("""
+                import c64
+                import magicdesk
+                import m1 @ levels[2]
+                fn main() {
+                    asm {
+                        lda m1.T
+                    }
+                    for bank in 0..4 {
+                        magicdesk.select(bank)
+                        asm {
+                            lda #.back.hi
+                            pha
+                            lda #.back.lo
+                            pha
+                            php
+                            jmp ($FFFA)
+                        .back:
+                        }
+                    }
+                    c64.vic.border = c64.GREEN
+                    while true { }
+                }
+                """, Targets.C64, "magicdesk", "$8000..=$9FFF");
+            string shot = Path.Combine(_dir.FullName, "shot.png");
+            RunVice(file, 5_000_000, shot);
+            ExpectGreen(shot, "after four NMIs");
+        }
+
+        /// <summary>
+        /// The Atari's example shows both of its pictures, before RESET and after it (a warm reset, whichever bank is selected), on both
+        /// machines. Altirra starts in a varying time and each picture stays for 2.5 to 3 seconds, so several shots are taken, and each must be one of the two.
+        /// </summary>
+        [Trait("Platform", "atari")]
+        [TheoryWhen("GROUSY_REAL", "it runs the Atari's example with banks in Altirra, with a RESET, and compares the screenshots")]
+        [InlineData("800")]
+        [InlineData("800xl")]
+        public void The_ataris_banks_example_shows_each_banks_picture_in_altirra(string model)
+        {
+            string path = Path.Combine(FindRepositoryFolder("examples"), "atari", "banks.grousy");
+            var result = GrousyCompiler.Compile(File.ReadAllText(path), TestTarget.Program(path, Targets.Atari));
+            string file = Path.Combine(_dir.FullName, "banks.car");
+            File.WriteAllBytes(file, result.File);
+            int[] before = [5, 7, 8, 10], after = [16, 18, 19, 21];
+            RunAltirra(file, string.Join(",", before.Concat(after)), Path.Combine(_dir.FullName, "shot.png"), [.. AltirraModel(model), "-Reset", "12"]);
+            var places = new[] { "cave", "garden" }.Select(p => Expected($"banks-altirra-{model}-{p}.png")).ToList();
+            foreach (var times in new[] { before, after })
+            {
+                var seen = times.Select(t => ShownPlace(Path.Combine(_dir.FullName, $"shot-{t}.png"), places)).ToList();
+                Assert.True(seen.Contains(0) && seen.Contains(1) && seen.Count(p => p < 0) <= 1, $"{(times == before ? "Before" : "After")} RESET the shots at {string.Join(", ", times)} s show {string.Join(", ", seen)} (0 the cave, 1 the garden, -1 neither)");
+            }
+        }
+
+        private static string[] AltirraModel(string model) => model == "800" ? ["/hardware:800", "/memsize:48K", "/pal"] : ["/hardware:800xl", "/memsize:64K", "/ntsc"];
+
+        /// <summary>Which of the <paramref name="places"/>' pictures the shot is, or -1; one shot may be taken while the picture is copied.</summary>
+        private static int ShownPlace(string shot, List<string> places)
+        {
+            var mine = Png.Read(shot);
+            return places.FindIndex(p => Png.Read(p) is var theirs && (theirs.Width, theirs.Height) == (mine.Width, mine.Height) && theirs.Pixels.SequenceEqual(mine.Pixels));
+        }
+
+        /// <summary>
+        /// RESET with module bank 2 selected starts the program again, from a fresh copy: it counts its starts in RAM that nothing clears, and
+        /// shows them as the brightness of its screen, with a variable that has its initial value again. Three starts give three pictures; a
+        /// wrong value in a bank or a variable stops the program on a red screen.
+        /// </summary>
+        [Trait("Platform", "atari")]
+        [TheoryWhen("GROUSY_REAL", "it presses RESET with a bank selected in Altirra")]
+        [InlineData("800")]
+        [InlineData("800xl")]
+        public void Reset_starts_an_atarimax_program_again(string model)
+        {
+            foreach (int n in new[] { 1, 2 }) Module($"r{n}", $"data V: [u8; 1] = [{n}]\nfn value() -> u8 {{ return V[0] }}\n");
+            string file = BankedFile("""
+                import atari
+                import atarimax
+                import r1 @ levels[1]
+                import r2 @ levels[2]
+                var marks: [u8; 3] @ $9000          // RAM that the startup code does not clear
+                var changed: u8 = 7
+                fn main() {
+                    if marks[0] == $A5 && marks[1] == $5A { marks[2] += 1 } else {
+                        marks[0] = $A5
+                        marks[1] = $5A
+                        marks[2] = 1
+                    }
+                    var good: bool = changed == 7
+                    changed = 3
+                    atarimax.select(1)
+                    if r1.value() != 1 { good = false }
+                    atarimax.select(2)
+                    if r2.value() != 2 { good = false }
+                    atari.color[2] = $20
+                    if good { atari.color[2] = $C0 + (marks[2] << 2) }
+                    atari.color[4] = atari.color[2]
+                    while true { }
+                }
+                """, Targets.Atari, "atarimax", "$A000..=$BFFF");
+            RunAltirra(file, "5,8,11", Path.Combine(_dir.FullName, "shot.png"), [.. AltirraModel(model), "-Reset", "6,9"]);
+            var colors = new[] { 5, 8, 11 }.Select(t => Png.Read(Path.Combine(_dir.FullName, $"shot-{t}.png"))).Select(p => p.Pixels[p.Height / 2 * p.Width + p.Width / 2]).ToList();
+            Assert.All(colors, c => Assert.True((c >> 8 & 255) > (c >> 16 & 255) && (c >> 8 & 255) > (c & 255), $"{string.Join(", ", colors.Select(x => $"{x & 0xFFFFFF:X6}"))}: not all green"));
+            Assert.True((colors[0] >> 8 & 255) < (colors[1] >> 8 & 255) && (colors[1] >> 8 & 255) < (colors[2] >> 8 & 255), $"{string.Join(", ", colors.Select(x => $"{x & 0xFFFFFF:X6}"))}: not brighter at each start");
+        }
+
         /// <summary>The display list and the character set in ROM, on both machines and both sizes; the bricks' colour changes, so only what is black counts.</summary>
         [Trait("Platform", "atari")]
         [TheoryWhen("GROUSY_REAL", "it runs the Atari's cartridge example in Altirra and compares the screenshot")]

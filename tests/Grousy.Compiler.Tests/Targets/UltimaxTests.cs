@@ -72,7 +72,7 @@ public class UltimaxTests
         Assert.Contains("16 KB of ROM", Compile(Two(Chip)).Report);
         var e = Error(Two(Chip + 1));
         Assert.Equal("E1012", e.Parts.Code);
-        Assert.EndsWith(" The board 'ultimax' holds at most 16 KB of the program ($8000-$9FFF, $E000-$FFFF). Make the program smaller", e.Description);
+        Assert.EndsWith(" The board 'ultimax' holds at most 16 KB of the program ($8000-$9FFF, $E000-$FFFF). Make the program smaller, or use a board with banks: magicdesk", e.Description);
     }
 
     // ---------- Memory ----------

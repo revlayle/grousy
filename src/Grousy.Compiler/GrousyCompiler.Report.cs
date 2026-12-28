@@ -83,7 +83,7 @@ public static partial class GrousyCompiler
             void Uses(Module? user, Symbol used, bool present = false)
             {
                 if (used.Module is not { Unit: null } module || module == user) return;
-                if (user is null or { IsMain: true } or { Unit: null, Role: not ModuleRole.Ordinary } || present && user.Unit is null) always.Add(module);
+                if (user is null or { IsMain: true } or { Role: not ModuleRole.Ordinary } || present && user.Unit is null) always.Add(module);
                 else (users.TryGetValue(module, out var set) ? set : users[module] = []).Add(user);
             }
             foreach (var f in program.Functions)

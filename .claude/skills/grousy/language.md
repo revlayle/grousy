@@ -852,8 +852,9 @@ a $0003 u8 = 21 ($15)
   `Used only by the overlay 'level1', but resident: song1, 6012 bytes`. Placing them there frees that memory. Two overlays that
   use one module need it resident (or in an overlay of another area). An area may not have the name of a module or of
   anything in the main file.
-- Banks (NES, UxROM and MMC1): `import level1 @ levels[0]` puts a module in bank 0 of the bank area
-  `levels` (`"banks": { "levels": "$8000..=$BFFF" }` in a build whose board is `uxrom` or `mmc1`). It is not loaded: the
+- Banks (cartridges: the NES's `uxrom` and `mmc1`, the C64's `magicdesk`, the Atari's `atarimax`): `import level1 @ levels[0]` puts a module in bank 0 of the bank area
+  `levels` (`"banks": { "levels": "$8000..=$BFFF" }` in a build whose board is `uxrom` or `mmc1`; on
+  `magicdesk`, `"$8000..=$9FFF"`, and on `atarimax`, `"$A000..=$BFFF"`, both with modules from bank 1 on: `c64.md`, `atari.md`). It is not loaded: the
   program shows the bank with `uxrom.select(0)` (`mmc1.select(0)`) before calling into it, and the compiler does not
   check that. Modules with the same number share the bank; `implements` works as for overlays. See
   `examples/nes/scroll.grousy` and `examples/nes/caves.grousy`.
@@ -971,6 +972,8 @@ out $0970 [u8; 3] (3 bytes):
 | `nes` (NES) | registers `ppu` (`ctrl`, `mask`, `status`, `scroll`, `address`, `value`, ...) with `NMI_ON`, `SHOW_BG`, `NAMETABLE_2400`, ..., `apu`, `oam_dma`; the sprite buffer `oam` (64 `Sprite`s: `y`, `tile`, `attributes`, `x`; `FLIP_X`, `FLIP_Y`, `BEHIND_BG`), `hide_sprites`; `vblank()` for the NMI handler, an `inline fn` (sprite DMA, `frames` += 1) and `wait_frame()`; PPU memory with rendering off or in vblank, with no NMI while an address is set (`SKILL.md`): `ppu_address`, `ppu_copy(src, dest, n)`, `ppu_fill(dest, value, n)`, `set_palette(p)` (32 bytes), `scroll(x, y)` (last in vblank), `render_on`, `render_off`; `pad(1 or 2)`: buttons as bits `BTN_A` ... `BTN_RIGHT` |
 | `uxrom` (NES) | `select(n)`: shows bank n at `$8000-$BFFF` on UxROM (writes n over a table holding n, for the board's bus conflicts) |
 | `mmc1` (NES) | `select(n)`: shows bank n (0-14) at `$8000-$BFFF` on MMC1, in five writes; a compile error where an interrupt handler reaches it |
+| `magicdesk` (C64) | `select(n)`: shows bank n (1-127) at `$8000-$9FFF` on Magic Desk, in one store; `rom_on()`, `rom_off()`: the KERNAL on and off again, to read a bank after `c64.kernal_off()` (`c64.md`) |
+| `atarimax` (Atari) | `select(n)`: shows bank n (1-127) at `$A000-$BFFF` on AtariMax, in one access (`atari.md`) |
 | `io` (C64) | disk files through the KERNAL: `load`, `save`, `open`, `read`, `write`, `close`, the command channel |
 | `io` (Apple II) | files through the ProDOS MLI, one open at a time (a 1 KB buffer `@ align(256)`), ProDOS paths in `apple2` codes, partial (`"SCORES"`, next to the program) or full (`"/GAMES/SCORES"`), at most 64 characters, lowercase allowed: the Atari's `open` (`io.READ`, `io.WRITE`: creates a BIN file or empties it), `read`, `write`, `close`, `load`, `save` (a BIN file with `src` as its aux type), `status()` (the MLI's code: 0 is success; `ST_EOF` `$4C`, `ST_NOT_FOUND` `$46`), and `load_bin(name, n)` for overlay files (a BIN file loads at its aux type; another type or aux type 0 fails with `$4A`); `true` means it failed |
 | `io` (Atari) | files through CIO on IOCB 1, one open at a time, names with their device (`"D1:SCORES.DAT"`, `"H:..."`): `open(name, n, io.READ or io.WRITE)`, `read(dst, n: u16)` (returns the count), `write`, `close`, `status()` (CIO's code: below 128 is success, not only `ST_OK`; `ST_EOF`, `ST_NOT_FOUND`), `load(name, n, dst, max)`, `save(name, n, src, count)`, `load_xex(name, n)` for overlay files; `true` means it failed |

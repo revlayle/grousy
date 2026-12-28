@@ -3,6 +3,9 @@
   "description": "The Atari examples",
   "target": "atari",
   "builds": {
+    "banks":     { "main": "banks.grousy",
+                   "cartridge": { "board": "atarimax" },   // banks.car, a cartridge with banks
+                   "memory": { "banks": { "places": "$A000..=$BFFF" } } },
     "cartridge": { "main": "cartridge.grousy",
                    "cartridge": { "board": "standard" },   // cartridge.car, for Altirra's /cart
                    "memory": { "reserved": [ "SCREEN..=SCREEN + 219" ] } },

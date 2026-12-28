@@ -228,15 +228,19 @@
       "required": ["area", "max"],
       "properties": {
         "area": { "$ref": "#/$defs/range", "description": "The window's addresses. Their count is the size of a bank in it." },
-        "max": { "type": "integer", "minimum": 2, "maximum": 256, "description": "The most banks of this size an image may have, the fixed one included." }
+        "max": { "type": "integer", "minimum": 2, "maximum": 256, "description": "The most banks of this size an image may have, the fixed one included." },
+        "min": { "type": "integer", "minimum": 1, "maximum": 256, "description": "The fewest banks an image has, for a board of one size (AtariMax's 128). Without it, as many as the program needs, by the file writer's rule." }
       }
     },
     "board": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["rom"],
+      "if": { "required": ["program"] },
+      "then": { "required": ["banks", "startup"], "properties": { "rom": false, "joinRom": false, "variables": false, "ram": false, "vectors": false } },
+      "else": { "required": ["rom"] },
       "properties": {
         "title": { "type": "string", "description": "What the board is, in the help and messages." },
+        "program": { "$ref": "#/$defs/ranges", "description": "For a board with no fixed bank, in place of 'rom': the machine's RAM that the resident program runs in, with its variables, laid out as a program file. The program's bytes are in bank 0, after the startup file, and in the banks above the highest module's; the startup file copies them to RAM by the list build.moves. Modules go in banks 1 and up. Needs one bank window and a 'startup' file.", "examples": [["$0801..=$7FFF"]] },
         "rom": { "$ref": "#/$defs/ranges", "description": "The ROM the resident program fills, in the order the compiler fills it." },
         "banks": {
           "type": ["object", "array"],
@@ -281,10 +285,13 @@
         "eachBank": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["last"],
-          "description": "Bytes at the end of every bank (MMC1's reset stub and vectors): the per-bank file, assembled once at the end of the fixed bank and copied to every bank, then the vectors.",
+          "if": { "required": ["first"] },
+          "then": { "properties": { "last": false } },
+          "else": { "required": ["last"] },
+          "description": "Bytes at the end of every bank (MMC1's reset stub and vectors): the per-bank file, assembled once at the end of the fixed bank and copied to every bank, then the vectors. On a board with 'program', the bytes of bank 0, from the per-bank or the startup file.",
           "properties": {
             "last": { "type": "integer", "minimum": 1, "maximum": 255 },
+            "first": { "type": "integer", "minimum": 1, "maximum": 255, "description": "On a board with 'program', in place of 'last': bytes at the start of every bank (Magic Desk's header)." },
             "file": { "$ref": "#/$defs/sourceFile", "description": "The per-bank file: its functions in order. It names only its own functions and labels, and build.start.", "examples": ["mmc1_stub.grousy"] }
           }
         },

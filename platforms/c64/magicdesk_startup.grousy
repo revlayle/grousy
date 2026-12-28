@@ -1,0 +1,108 @@
+//! The C64's startup file for the board `magicdesk` (spec 12.2, "Cartridges"), in bank 0: the KERNAL's own set-up of the machine, which it
+//! leaves to a cartridge, and the copy of the program to RAM. The header that the KERNAL
+//! looks for is the same in every bank: the compiler copies it from here (the board's "eachBank").
+
+/// Where a reset goes, which selects bank 0: the KERNAL finds CBM80 below and jumps here.
+data cold_start: u16 @ $8000 = addr(reset)
+/// Where the RESTORE key goes, whichever bank is selected: the KERNAL's own end of an NMI, which restores the registers and returns, so RESTORE does nothing.
+data warm_start: u16 @ $8002 = $FEBC
+/// The mark of a cartridge: "CBM" with bit 7 set, then "80".
+data signature: [u8; 5] @ $8004 = [$C3, $C2, $CD, $38, $30]
+
+/// Zero page for the copy, before the program has any variable: the address of the list's next entry, 2 bytes.
+const LIST = $02
+/// The entry it copies, 7 bytes.
+const PIECE = $04
+/// The bytes of copy_program.
+const COPIER_SIZE = 69
+
+/// Where a reset goes, before the KERNAL has set anything up, with interrupts off and the stack empty. It does what the KERNAL's
+/// reset does with no cartridge, so that its routines and its keyboard interrupt work as for a .prg. The one difference is RAMTAS,
+/// which takes about a second to test the RAM: this does the rest of its work. Then the copy, about 16 cycles a byte.
+asm fn reset() {
+    ldx #0
+    stx $D016                       // the VIC-II on, as the KERNAL does first
+    jsr $FDA3                       // IOINIT: the CIAs, the CPU port, the SID's volume
+    lda #0                          // RAMTAS's work: its variables cleared
+    tay
+.clear:
+    sta $0002,y
+    sta $0200,y
+    sta $0300,y
+    iny
+    bne .clear
+    lda #$3C                        // TAPE1, the tape buffer: $033C
+    sta $B2
+    lda #$03
+    sta $B3
+    lda #$08                        // MEMSTR, the start of memory: $0800 (its low byte is clear)
+    sta $0282
+    lda #$80                        // MEMSIZ, its end: $8000, where the cartridge starts
+    sta $0284
+    lda #$04                        // HIBASE, the screen's page
+    sta $0288
+    jsr $FD15                       // RESTOR: the vectors at $0314
+    jsr $FF5B                       // CINT: the VIC-II, the screen editor, PAL or NTSC, the interrupt's timer
+    cli
+    lda #build.moves.lo
+    sta LIST
+    lda #build.moves.hi
+    sta LIST+1
+    ldx #0
+.put:
+    lda copy_program,x
+    sta $0100,x
+    inx
+    cpx #COPIER_SIZE
+    bne .put
+    jmp $0100
+}
+
+/// Copies the program to its places in RAM, then goes on there. It runs in the stack's page, where reset puts it, since the
+/// bank it is read from goes away: only relative branches, and nothing of this file by name but build.moves. The list there has
+/// 7 bytes for each piece: the bank, the address there, the address in RAM and the count, words low byte first; $FF ends it.
+asm fn copy_program() {
+.entry:
+    lda #0                          // the list is in bank 0
+    sta $DE00
+    ldy #6
+.read:
+    lda (LIST),y
+    sta PIECE,y
+    dey
+    bpl .read
+    lda LIST                        // the next entry
+    clc
+    adc #7
+    sta LIST
+    bcc .same_page
+    inc LIST+1
+.same_page:
+    ldx PIECE                       // the bank, or the end of the list, with bank 0 still selected
+    bmi .done
+    stx $DE00
+    iny                             // 0
+    ldx PIECE+6                     // whole pages
+    beq .rest
+.page:
+    lda (PIECE+1),y
+    sta (PIECE+3),y
+    iny
+    bne .page
+    inc PIECE+2
+    inc PIECE+4
+    dex
+    bne .page
+.rest:
+    ldx PIECE+5                     // the bytes after them
+    beq .entry
+.remaining:
+    lda (PIECE+1),y
+    sta (PIECE+3),y
+    iny
+    dex
+    bne .remaining
+    beq .entry
+.done:
+    jmp build.setup
+}

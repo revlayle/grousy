@@ -1,0 +1,27 @@
+//! Magic Desk (`.crt` type 19): 8 KB banks at $8000-$9FFF, up to 128, and no fixed bank, so the program itself runs from RAM below
+//! $8000, where the startup code copies it. Modules go in banks 1 and up: `import level1 @ levels[1]`.
+//!
+//! The CPU sees a bank only while the KERNAL is on. A program that has called c64.kernal_off() reads a bank between rom_on()
+//! and rom_off(). For interrupts to go on in both states, install one handler twice, with c64.set_irq and
+//! c64.set_kernal_irq. A handler that selects a bank puts the program's back, from a variable that the program keeps: the
+//! number cannot be read from the cartridge.
+
+/// Shows bank n at $8000-$9FFF, in one store to $DE00, which an interrupt cannot split.
+/// @param n the bank, 0 to 127; bank 0 holds the startup code. Above 127, the cartridge is switched off
+inline asm fn select(n: u8 using A) keeps A, X, Y {
+    sta $DE00
+}
+
+/// Switches the KERNAL and BASIC on ($01 = $37), after c64.kernal_off(), so that the CPU sees the selected bank. Interrupts then
+/// go through the KERNAL's vector: install the handler with c64.set_kernal_irq too, or hold interrupts off. The handlers of
+/// scroll.start() and sprites.start() are for the KERNAL-off state only, and hang the program here.
+inline asm fn rom_on() keeps X, Y {
+    lda #$37
+    sta $01
+}
+
+/// Switches the KERNAL and BASIC off again ($01 = $35), as c64.kernal_off() left them. The CPU then sees the RAM under the bank.
+inline asm fn rom_off() keeps X, Y {
+    lda #$35
+    sta $01
+}

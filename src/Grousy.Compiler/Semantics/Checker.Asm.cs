@@ -210,7 +210,7 @@ internal sealed partial class Checker
     }
 
     /// <summary>The names the layout decides (spec 12.2, "Startup files"), usable in startup and per-bank files.</summary>
-    internal static readonly string[] BuildNames = ["start", "setup", "setup_values", "bank_count", "move_areas"];
+    internal static readonly string[] BuildNames = ["start", "setup", "setup_values", "bank_count", "move_areas", "moves"];
 
     /// <summary>The build names whose value is the same in every bank, the only ones a per-bank file may use.</summary>
     private static readonly string[] SameInEveryBank = ["start"];

@@ -9,7 +9,7 @@ namespace Grousy.Compiler.Projects;
 /// </summary>
 internal static partial class PlatformFile
 {
-    private static readonly string[] BoardFields = ["title", "rom", "joinRom", "banks", "variables", "ram", "zeropage", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
+    private static readonly string[] BoardFields = ["title", "rom", "program", "joinRom", "banks", "variables", "ram", "zeropage", "module", "options", "required", "startup", "eachBank", "vectors", "file", "run", "rules"];
 
     private sealed partial class Reader
     {
@@ -45,23 +45,26 @@ internal static partial class PlatformFile
                 if (!BoardFields.Contains(field)) throw NoBoardField(at, pos, field, List(BoardFields));
                 fields[field] = item;
             }
-            if (!fields.TryGetValue("rom", out var rom))
-                throw new CompileError(value.Pos, $"The board '{name}' has no 'rom': the compiler has nowhere to put the program.", "Add \"rom\": [ \"first..=last\" ], the ROM the program fills", "E0883");
-            Expect($"{at}.rom", rom, JsonKind.Array, "a list of ranges");
+            bool inRam = fields.TryGetValue("program", out var program);
+            if (!fields.TryGetValue(inRam ? "program" : "rom", out var rom))
+                throw new CompileError(value.Pos, $"The board '{name}' has no 'rom' and no 'program': the compiler has nowhere to put the program.", "Add \"rom\": [ \"first..=last\" ], the ROM the program fills", "E0883");
+            Expect($"{at}.{(inRam ? "program" : "rom")}", rom, JsonKind.Array, "a list of ranges");
             if (rom.Items.Count == 0)
-                throw new CompileError(rom.Pos, $"'{at}.rom' lists no range: the compiler has nowhere to put the program.", "Add \"first..=last\", the ROM the program fills", "E0934");
+                throw new CompileError(rom.Pos, $"'{at}.{(inRam ? "program" : "rom")}' lists no range: the compiler has nowhere to put the program.", $"Add \"first..=last\", the {(inRam ? "RAM the program runs in" : "ROM the program fills")}", "E0934");
             var windows = fields.TryGetValue("banks", out var banks) ? Banks(at, banks) : [];
-            var (tail, eachBankFile) = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, windows.Count) : (0, null);
+            if (inRam) CheckProgramInRam(at, program!, value, windows.Count);
+            var (head, tail, eachBankFile) = fields.TryGetValue("eachBank", out var each) ? EachBank(at, each, windows.Count, inRam) : (0, 0, null);
             var (vectorDefault, requiredVectors) = fields.TryGetValue("vectors", out var vectors) ? Vectors(at, vectors) : (null, []);
             var groups = fields.TryGetValue("options", out var options) ? Options(at, options) : [];
             if (fields.TryGetValue("required", out var required)) groups = RequiredGroups(at, required, groups);
-            var (register, runStart) = fields.TryGetValue("run", out var run) ? BoardRun(at, run, windows.Count > 0, rom.Items.Count) : ((BankRun?)null, []);
+            var (register, runStart) = fields.TryGetValue("run", out var run) ? BoardRun(at, run, windows.Count > 0, inRam ? 1 : rom.Items.Count) : ((BankRun?)null, []);
             var (writer, extension, settings) = fields.TryGetValue("file", out var file) ? BoardFile(at, file) : (null, null, new Dictionary<string, int>());
             return new Board
             {
                 Name = name,
                 Title = fields.TryGetValue("title", out var title) ? String($"{at}.title", title) : null,
-                CodeAreas = [.. rom.Items.Select(BoardRange)],
+                CodeAreas = inRam ? [] : [.. rom.Items.Select(BoardRange)],
+                Program = inRam ? [.. rom.Items.Select(BoardRange)] : [],
                 JoinRom = fields.TryGetValue("joinRom", out var join) && Bool($"{at}.joinRom", join),
                 BankWindows = windows,
                 BankModule = fields.TryGetValue("module", out var module) ? String($"{at}.module", module) : null,
@@ -69,7 +72,7 @@ internal static partial class PlatformFile
                 WorkRam = fields.TryGetValue("ram", out var ram) ? BoardRange(ram) : null,
                 ZeroPage = fields.TryGetValue("zeropage", out var zeroPage) ? ZeroPage($"{at}.zeropage", zeroPage) : null,
                 Options = groups,
-                BankTail = tail,
+                BankHead = head, BankTail = tail,
                 Writer = writer, FileExtension = extension, FileSettings = settings,
                 Rules = fields.TryGetValue("rules", out var rules) ? Rules(at, rules) : new BoardRules(),
                 Startup = fields.TryGetValue("startup", out var startup) ? SourceFileName($"{at}.startup", startup) : null,
@@ -77,6 +80,19 @@ internal static partial class PlatformFile
                 VectorDefault = vectorDefault, RequiredVectors = requiredVectors,
                 Run = register, RunStart = runStart,
             };
+        }
+
+        /// <summary>
+        /// A board whose program runs from RAM (<c>program</c>): the program is in the banks of its one window, which a startup file copies
+        /// it from, and the fields about a program in ROM have no meaning.
+        /// </summary>
+        private static void CheckProgramInRam(string at, JsonValue program, JsonValue board, int windows)
+        {
+            foreach (var (field, pos, _) in board.Fields)
+                if (field is "rom" or "joinRom" or "variables" or "ram" or "vectors")
+                    throw new CompileError(pos, $"'{at}' gives 'program', the RAM that the program runs in with its variables, and '{field}', which is for a program in ROM.", "Remove one of them", "E1026");
+            if (windows != 1 || !board.Fields.Any(f => f.Name == "startup"))
+                throw new CompileError(program.Pos, $"'{at}.program' is RAM that the board's startup file copies the program to, from the banks of the board's one bank window.", "Add \"banks\", one window, and \"startup\"", "E1027");
         }
 
         /// <summary>
@@ -106,7 +122,7 @@ internal static partial class PlatformFile
         private static void CheckBoardVariables(JsonValue value, IReadOnlyList<Board> boards)
         {
             foreach (var (name, _, item) in value.Fields)
-                if (boards.Any(b => b.Name == name && !b.InRamMachine))
+                if (boards.Any(b => b.Name == name && !b.InRamMachine && !b.RunsFromRam))
                     throw new CompileError(item.Pos, $"The board '{name}' has no 'variables': a program file's variables follow its code, which on the board is in ROM.",
                         "Add \"variables\": \"first..=last\", the machine's RAM that is free with the board in it", "E1014");
         }
@@ -132,42 +148,54 @@ internal static partial class PlatformFile
             return windows;
         }
 
-        /// <summary>A bank window: its addresses (<c>area</c>) and the most banks of its size an image may have (<c>max</c>), the fixed area's included.</summary>
+        /// <summary>
+        /// A bank window: its addresses (<c>area</c>), the most banks of its size an image may have (<c>max</c>), the fixed area's included,
+        /// and the fewest (<c>min</c>).
+        /// </summary>
         private static BoardWindow Window(string at, JsonValue value)
         {
             Expect($"{at}.banks", value, JsonKind.Object, "an object with 'area' and 'max', or a list of them");
             AddressRange? area = null;
-            int max = 0;
+            int max = 0, min = 1;
             foreach (var (field, pos, item) in value.Fields)
             {
                 if (field == "area") area = BoardRange(item);
                 else if (field == "max") max = Number($"{at}.banks.max", item, 2, 256);
-                else throw NoBoardField($"{at}.banks", pos, field, "'area' or 'max'");
+                else if (field == "min") min = Number($"{at}.banks.min", item, 1, 256);
+                else throw NoBoardField($"{at}.banks", pos, field, "'area', 'max' or 'min'");
             }
             if (area is null || max == 0)
                 throw new CompileError(value.Pos, $"'{at}.banks' gives the bank window and the most banks an image may have.", "Add \"area\" and \"max\"", "E0885");
-            return new BoardWindow(area.Value, max);
+            if (min > max)
+                throw new CompileError(value.Pos, $"'{at}.banks' gives {min} banks as the fewest an image has, and {max} as the most.", "Use a 'min' that is not above 'max'", "E1029");
+            return new BoardWindow(area.Value, max) { Min = min };
         }
 
-        /// <summary><c>eachBank</c>: the last bytes of every bank (<c>last</c>, a count), and the file that fills them (<c>file</c>).</summary>
-        private static (int Last, string? File) EachBank(string at, JsonValue value, int windows)
+        /// <summary>
+        /// <c>eachBank</c>: the last bytes of every bank (<c>last</c>, a count), or on a board whose program runs from RAM the first
+        /// (<c>first</c>), and the file that fills them (<c>file</c>).
+        /// </summary>
+        private static (int First, int Last, string? File) EachBank(string at, JsonValue value, int windows, bool inRam)
         {
             Expect($"{at}.eachBank", value, JsonKind.Object, "an object with 'last' and 'file'");
-            int last = 0;
+            int last = 0, first = 0;
             string? file = null;
             foreach (var (field, pos, item) in value.Fields)
             {
                 if (field == "last") last = Number($"{at}.eachBank.last", item, 1, 255);
+                else if (field == "first") first = Number($"{at}.eachBank.first", item, 1, 255);
                 else if (field == "file") file = SourceFileName($"{at}.eachBank.file", item);
-                else throw NoBoardField($"{at}.eachBank", pos, field, "'last' or 'file'");
+                else throw NoBoardField($"{at}.eachBank", pos, field, "'last', 'first' or 'file'");
             }
             if (windows > 1)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives bytes at the end of every bank, and the board has {windows} bank windows: which of their banks the CPU could start in is not known.", "Remove \"eachBank\", or use one window", "E0931");
             if (windows == 0)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives bytes at the end of every bank, and the board has no 'banks'.", "Remove \"eachBank\", or add \"banks\"", "E0886");
-            if (last == 0)
+            if (first > 0 && (last > 0 || !inRam))
+                throw new CompileError(value.Pos, $"'{at}.eachBank.first' is for a board whose program runs from RAM ('program'), in place of 'last'.", "Use \"last\", the bytes at the end of every bank", "E1028");
+            if (last == 0 && first == 0)
                 throw new CompileError(value.Pos, $"'{at}.eachBank' gives how many bytes at the end of every bank the compiler fills.", "Add \"last\": 16, or the board's count", "E0894");
-            return (last, file);
+            return (first, last, file);
         }
 
         /// <summary>

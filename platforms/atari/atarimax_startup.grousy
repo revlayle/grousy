@@ -1,0 +1,75 @@
+//! The Atari's startup file for the board `atarimax` (spec 12.2, "Cartridges"), in bank 0: the copy of the program to RAM. The OS sets the
+//! machine up, its screen editor included, before it starts the cartridge, from the header in atarimax_stub.
+
+/// Zero page for the copy, before the program has any variable: the address of the list's next entry, 2 bytes.
+const LIST = $80
+/// The entry it copies, 7 bytes.
+const PIECE = $82
+/// The bytes of copy_program.
+const COPIER_SIZE = 67
+
+/// Where every start goes, after power-on and after RESET, with bank 0 selected: the program is copied again, so RESET restarts it. About
+/// 16 cycles a byte.
+asm fn reset() {
+    cld
+    lda #build.moves.lo
+    sta LIST
+    lda #build.moves.hi
+    sta LIST+1
+    ldx #0
+.put:
+    lda copy_program,x
+    sta $0100,x
+    inx
+    cpx #COPIER_SIZE
+    bne .put
+    jmp $0100
+}
+
+/// Copies the program to its places in RAM, then goes on there. It runs in the stack's page, where reset puts it, since the
+/// bank it is read from goes away: only relative branches, and nothing of this file by name but build.moves. The list there has
+/// 7 bytes for each piece: the bank, the address there, the address in RAM and the count, words low byte first; $FF ends it.
+asm fn copy_program() {
+.entry:
+    sta $D500                       // the list is in bank 0
+    ldy #6
+.read:
+    lda (LIST),y
+    sta PIECE,y
+    dey
+    bpl .read
+    lda LIST                        // the next entry
+    clc
+    adc #7
+    sta LIST
+    bcc .same_page
+    inc LIST+1
+.same_page:
+    ldx PIECE                       // the bank, or the end of the list, with bank 0 still selected
+    bmi .done
+    sta $D500,x
+    iny                             // 0
+    ldx PIECE+6                     // whole pages
+    beq .rest
+.page:
+    lda (PIECE+1),y
+    sta (PIECE+3),y
+    iny
+    bne .page
+    inc PIECE+2
+    inc PIECE+4
+    dex
+    bne .page
+.rest:
+    ldx PIECE+5                     // the bytes after them
+    beq .entry
+.remaining:
+    lda (PIECE+1),y
+    sta (PIECE+3),y
+    iny
+    dex
+    bne .remaining
+    beq .entry
+.done:
+    jmp build.setup
+}

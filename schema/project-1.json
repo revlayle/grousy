@@ -86,7 +86,7 @@
       "required": ["board"],
       "description": "The cartridge's board; the compiler checks whether the target needs or has one.",
       "properties": {
-        "board": { "type": "string", "description": "The board's name; the compiler checks that the target has it.", "examples": ["standard", "ultimax", "nrom", "uxrom", "mmc1"] },
+        "board": { "type": "string", "description": "The board's name; the compiler checks that the target has it.", "examples": ["standard", "magicdesk", "ultimax", "atarimax", "nrom", "uxrom", "mmc1"] },
         "options": { "type": "array", "items": { "type": "string", "examples": ["vertical", "horizontal"] }, "description": "The board's options (on the NES, its mirroring); the compiler checks them." }
       }
     }

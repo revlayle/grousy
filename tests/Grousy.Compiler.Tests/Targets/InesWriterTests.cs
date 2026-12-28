@@ -18,12 +18,12 @@ public class InesWriterTests : TempFolderTest
     [InlineData(3, 4)]
     [InlineData(5, 8)]
     [InlineData(16, 16)]
-    public void The_ines_writer_holds_a_power_of_two_of_banks(int needed, int expected) =>
-        Assert.Equal(expected, Writers.Single(w => w.Name == "ines").BankCount(needed));
+    public void The_ines_and_crt_writers_hold_a_power_of_two_of_banks(int needed, int expected) =>
+        Assert.All(Writers.Where(w => w.Name is "ines" or "crt"), w => Assert.Equal(expected, w.BankCount(needed)));
 
     [Fact]
     public void The_other_writers_hold_the_banks_the_program_needs() =>
-        Assert.All(Writers.Where(w => w.Name != "ines"), w => Assert.Equal(3, w.BankCount(3)));
+        Assert.All(Writers.Where(w => w.Name is not ("ines" or "crt")), w => Assert.Equal(3, w.BankCount(3)));
 
     [Fact]
     public void Banks_smaller_than_16_KB_are_packed_into_the_formats_units()

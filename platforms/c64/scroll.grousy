@@ -234,6 +234,9 @@ fn wait_frame() {
 /// On a cartridge with the board `ultimax` this is an error, since the CPU's vectors are in ROM: the program names its own
 /// handler with `data irq_vector: u16 @ $FFFE = addr(frame)`. The handler writes 1 to c64.vic.irq_status and calls top(), and
 /// main clears bit 7 of c64.vic.control1, sets c64.vic.raster to 0 and c64.vic.irq_enable to 1, and calls c64.interrupts_on().
+/// The handler is for the KERNAL-off state only: on a cartridge with the board `magicdesk`, after magicdesk.rom_on(), its interrupt
+/// goes to the KERNAL, which does not acknowledge it, and the program hangs. A program that reads banks while it scrolls has its
+/// own handler that calls top(), installed with c64.set_irq and c64.set_kernal_irq, or holds interrupts off during the read.
 fn start() {
     c64.kernal_off()
     c64.set_irq(addr(handler))

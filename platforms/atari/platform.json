@@ -49,6 +49,26 @@
           { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
         ]
       }
+    },
+    // The 1 MB AtariMax flash cartridge, of the kind that starts in bank 0: 8 KB banks at $A000-$BFFF, selected by any access to $D500 + n; $D580-$D5FF
+    // switch the cartridge off. No bank is fixed, so the program runs from RAM, and modules are in banks 1 and up.
+    "atarimax": {
+      "title": "AtariMax: 128 banks of 8 KB, the program in RAM",
+      "program": [ "$0700..=$9C1F" ],         // no DOS is loaded; below the OS's screen, which is below the cartridge
+      "banks": { "area": "$A000..=$BFFF", "max": 128, "min": 128 },
+      "module": "atarimax",
+      "startup": "atarimax_startup.grousy",   // the program's copy to RAM
+      "eachBank": { "last": 16, "file": "atarimax_stub.grousy" },   // the OS's header, and a stub that selects bank 0
+      "file": { "writer": "car", "extension": ".car", "settings": { "type": 75 } },
+      "run": { "access": "$D500..=$D57F", "start": { "$9C40..=$9FFF": "$00", "$58": [ "$40", "$9C" ] } },   // the screen and SAVMSC
+      "rules": {
+        "needsMain": true,
+        "forbid": [
+          { "import": "io", "reason": "boots no disk, so there is no DOS and no D: device for io", "fix": "Remove the import" },
+          { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and put the modules in banks" },
+          { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
+        ]
+      }
     }
   },
   "labels": "mads",

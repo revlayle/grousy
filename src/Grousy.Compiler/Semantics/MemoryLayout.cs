@@ -196,15 +196,16 @@ internal sealed class MemoryLayout
                 AddChr(areas, cartridge!, line, range);
                 continue;
             }
-            if (cartridge is not null) CheckOnCartridge(platform, cartridge, line, range);
+            if (cartridge is { Board.RunsFromRam: true }) CheckInRam(cartridge.Board, line, range);
+            else if (cartridge is not null) CheckOnCartridge(platform, cartridge, line, range);
             Add(areas, line, range);
         }
         // Memory the compiler may not use is taken out of the platform's areas, when the block does not replace them.
         var taken = areas.Reserved.Concat(areas.Regions.Values).Concat(areas.Overlays.Values).Concat(areas.Banks.Values).ToList();
         var programAreas = areas.Program.Count > 0 ? areas.Program
-            : Subtract(cartridge is not null ? cartridge.Board.CodeAreas : [new AddressRange(platform.LoadAddress, platform.RamEnd)], taken);
+            : Subtract(cartridge is { Board: var on } ? on.RunsFromRam ? on.Program : on.CodeAreas : [new AddressRange(platform.LoadAddress, platform.RamEnd)], taken);
         if (programAreas.Count == 0)
-            throw new CompileError(lines[0].Line, cartridge is not null ? new Message($"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}.", "Leave room for the program", "E0570") : new Message($"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}.", "Leave room for the program", "E0571"));
+            throw new CompileError(lines[0].Line, cartridge is { Board.RunsFromRam: true } ? new Message($"No program area is left: the reserved and region ranges cover all of the RAM that the board '{cartridge.Board.Name}' runs the program in, {List(cartridge.Board.Program)}.", "Leave room for the program", "E1039") : cartridge is not null ? new Message($"No program area is left: the reserved ranges cover all of the board '{cartridge.Board.Name}'s ROM for the program, {List(cartridge.Board.CodeAreas)}.", "Leave room for the program", "E0570") : new Message($"No program area is left: the reserved and region ranges cover all of ${platform.LoadAddress:X4}-${platform.RamEnd:X4}.", "Leave room for the program", "E0571"));
         List<AddressRange> memories = cartridge?.Board is { InRamMachine: true } inRam ? [inRam.Variables[0]]
             : platform.VariableRam is var (ramFirst, ramLast) ? [new AddressRange(ramFirst, ramLast)] : [];
         if (cartridge?.Board.WorkRam is { } workRam) memories.Add(workRam);
@@ -244,7 +245,7 @@ internal sealed class MemoryLayout
         var board = cartridge!.Board;
         if (board.BankWindows.Count == 0)
             throw new CompileError(line, $"The board '{board.Name}' has no banks.", "Remove the range, or name a board with banks, such as \"uxrom\"", "E0573");
-        string? Declared(BoardWindow w) => areas.Banks.FirstOrDefault(b => b.Value.First == w.Area.First).Key;
+        string? Declared(BoardWindow w) => areas.Banks.FirstOrDefault(b => w.Area.Contains(b.Value)).Key;
         if (board.BankWindows.FirstOrDefault(w => w.Area == range) is not { } window)
         {
             var suggested = (board.BankWindows.FirstOrDefault(w => Declared(w) is null) ?? board.BankWindows[0]).Area;
@@ -268,6 +269,13 @@ internal sealed class MemoryLayout
         if (areas.Regions.ContainsKey(line.Name!) || areas.Overlays.ContainsKey(line.Name!))
             throw new CompileError(line, $"The area '{line.Name}' is declared twice.", "Give each area its own name", "E0580");
         areas.Chr[line.Name!] = range;
+    }
+
+    /// <summary>A board whose program runs from RAM has a program file's memory, but for the bank window, where the CPU sees the cartridge's ROM.</summary>
+    private static void CheckInRam(Board board, MemoryLine line, AddressRange range)
+    {
+        if (line.Kind == MemoryKind.Program && board.BankWindows[0].Area is var window && window.Overlaps(range))
+            throw new CompileError(line, $"The program cannot run at {range}: the CPU sees the banks of the board '{board.Name}' at {window}.", "Use addresses outside the bank window, or put modules in banks with 'import m @ area[n]'", "E1034");
     }
 
     /// <summary>A cartridge has only the machine's RAM and the board's ROM (review M27, findings 1 and 2).</summary>

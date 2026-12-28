@@ -126,7 +126,7 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     public override void CheckVariables(AssembledCode code)
     {
         if (!Board.InRamMachine) return;
-        var rom = Board.BankWindows.Count > 0 ? Joined(Board.RomAreas) : RomInImage(Units(code));
+        var rom = Board.BankWindows.Count > 0 ? Joined(Board.CodeAreas) : RomInImage(Units(code));
         foreach (var g in Program.Globals.Where(g => !g.IsData && (g.FixedAddress is not null || g.Region is not null)))
             if (new AddressRange(g.Address, g.Address + g.Type.Size - 1) is var range && rom.Any(range.Overlaps))
             {
@@ -176,6 +176,8 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
 
     public override IReadOnlyList<(int Address, byte[] Bytes)> Rom => rom;
     private List<(int Address, byte[] Bytes)> rom = [];
+    public override byte[] Banks => banks;
+    private byte[] banks = [];
 
     /// <summary>
     /// A board with <see cref="Board.JoinRom"/> (NROM fills $C000-$FFFF first, so a small program is NROM-128): a program that
@@ -237,8 +239,7 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
                     $"'{g.Name}' at {range} covers the reset vector (${ResetVector:X4}), which belongs to the startup code: reset sets up the machine and then calls main.", "Remove the data, and start the program in main", "E0113");
             // The per-bank file's own data is part of the end of every bank.
             if (Board.BankTail > 0 && g.Module?.Role != ModuleRole.EachBank && new AddressRange(TailAddress, Math.Min(areas[^1].Last, NmiVector - 1)) is var stubRange && range.Overlaps(stubRange))
-                throw new CompileError(g.Pos,
-                    $"'{g.Name}' at {range} covers the reset stub ({stubRange}), which the board '{Board.Name}' needs at the end of every bank.", "Move the data below it", "E0114");
+                throw CoversTail(g, range, stubRange, Board);
             foreach (var (vector, what) in new[] { (NmiVector, "NMI"), (IrqVector, "IRQ") })
             {
                 if (!range.Overlaps(new AddressRange(vector, vector + 1))) continue;
@@ -293,11 +294,13 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     {
         int bankSize = Board.BankSize;
         var units = banks.GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => (Window: WindowOf(g.First()), Bank: g.First().Bank!.Value));
-        bankCount = Format.BankCount(Board.BanksNeeded(units.Values));
+        bankCount = Math.Max(Format.BankCount(Board.BanksNeeded(units.Values)), Board.BankWindows.Max(w => w.Min * w.Area.Size / bankSize));
         var rom = new byte[bankCount * bankSize];
         Array.Fill(rom, (byte)0xFF);
         romFirst = areas[0].First;
         foreach (var (address, bytes) in code.Segments) bytes.CopyTo(rom, rom.Length - Board.FixedSize + RomOffset(address)!.Value);
+        this.rom = [.. areas.Select(a => (a.First, rom.AsSpan(rom.Length - Board.FixedSize + RomOffset(a.First)!.Value, a.Size).ToArray()))];
+        this.banks = rom;
         foreach (var (unit, (window, n)) in units)
             if (code.Overlays.TryGetValue(unit, out var bankSegments))
                 foreach (var (address, bytes) in bankSegments) bytes.CopyTo(rom, n * window.Area.Size + address - window.Area.First);

@@ -39,11 +39,12 @@ internal sealed class OutputFormat(IFileWriter writer)
 
     /// <summary>
     /// The build of one program in this kind of file: a cartridge's when the program has a board, whatever its writer (with
-    /// the NES's own facts for <c>ines</c>); the Apple II's system file, whose areas the compiler moves (<c>build.move_areas</c>);
+    /// the NES's own facts for <c>ines</c>, and a class of its own for a board whose program runs from RAM); the Apple II's system file, whose areas the compiler moves (<c>build.move_areas</c>);
     /// else the plain build, also a binary's, which no board starts.
     /// </summary>
     public OutputBuild Begin(OutputBuild.Inputs inputs) => (writer.Name, OnBoard: inputs.Program is { IsBinary: false, Layout.Cartridge: not null }) switch
     {
+        (_, true) when inputs.Program.Layout.Cartridge!.Board.RunsFromRam => new RamCartridgeBuild(inputs),
         ("ines", true) => new InesBuild(inputs),
         (_, true) => new CartridgeBuild(inputs),
         ("prodos", _) => new ProDosSystemBuild(inputs),
@@ -90,11 +91,24 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
     /// <summary>Before any check of the allocation: a cartridge leaves out startup data that its image does not hold.</summary>
     public virtual void Allocated(RamPlan plan) { }
 
+    /// <summary>The error for <paramref name="g"/>, <c>data</c> with an address on the bytes at the end of every bank (<see cref="Board.BankTail"/>).</summary>
+    protected static CompileError CoversTail(VariableSymbol g, AddressRange range, AddressRange tail, Board board) =>
+        new(g.Pos, $"'{g.Name}' at {range} covers the reset stub ({tail}), which the board '{board.Name}' needs at the end of every bank.", "Move the data below it", "E0114");
+
     /// <summary>What follows the startup file's <c>reset</c>: the Apple II's routine that moves the areas into place.</summary>
     public virtual IEnumerable<AsmItem> AfterReset() => [];
 
     /// <summary>The label <c>build.move_areas</c> stands for (spec 12.2), or null where the build moves no areas.</summary>
     public virtual Label? MoveAreas => null;
+
+    /// <summary>
+    /// Where the startup file is when it is not in the program's own areas: the unit of a bank (<see cref="CodePlace.BankUnit"/>) and the part
+    /// of the bank it may fill. The build then places <c>reset</c> itself (<see cref="AfterCode"/>), and the program starts with the compiler's part. Null: with the program.
+    /// </summary>
+    public virtual (string Unit, AddressRange Area)? StartupBank => null;
+
+    /// <summary>The label <c>build.moves</c> stands for (spec 12.2), or null where the startup code copies no program.</summary>
+    public virtual Label? Moves => null;
 
     /// <summary>What follows the functions: the interrupt vectors of a cartridge.</summary>
     public virtual IEnumerable<AsmItem> AfterCode() => [];
@@ -122,6 +136,9 @@ internal class OutputBuild(OutputBuild.Inputs inputs)
 
     /// <summary>A cartridge's ROM as the CPU sees it, which <c>grousy run</c> puts in memory: each area's address and bytes; empty for a file loaded into RAM.</summary>
     public virtual IReadOnlyList<(int Address, byte[] Bytes)> Rom => [];
+
+    /// <summary>A cartridge's banks in order, which <c>grousy run</c> shows in the board's bank windows as its bank register selects them; empty without banks, and where the machine's chips lay out the file.</summary>
+    public virtual byte[] Banks => [];
 
     /// <summary>The program file. <paramref name="image"/> holds every byte from <paramref name="first"/> to the highest address used, gaps as zeros.</summary>
     /// <param name="banks">The modules in banks, in the order the main file imports them (the order a bank is filled in, spec 8.5).</param>

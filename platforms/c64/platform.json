@@ -59,6 +59,25 @@
         ]
       }
     },
+    // Magic Desk: 8 KB banks at $8000-$9FFF, selected by a write to $DE00, whose bit 7 switches the cartridge off. No bank is fixed, so the program
+    // runs from RAM, and modules are in banks 1 and up.
+    "magicdesk": {
+      "title": "Magic Desk: up to 128 banks of 8 KB, the program in RAM",
+      "program": [ "$0801..=$7FFF" ],         // a .prg's, up to the bank window
+      "banks": { "area": "$8000..=$9FFF", "max": 128 },
+      "module": "magicdesk",
+      "startup": "magicdesk_startup.grousy",  // the KERNAL's set-up, and the program's copy to RAM
+      "eachBank": { "first": 9 },             // CBM80 and its two vectors, from the startup file
+      "file": { "writer": "crt", "extension": ".crt", "settings": { "type": 19, "exrom": 0, "game": 1 } },
+      "run": { "write": "$DE00..=$DE00", "mask": "$7F" },
+      "rules": {
+        "needsMain": true,
+        "forbid": [
+          { "kind": "overlays", "reason": "loads no overlays: a cartridge build has no files beside its image", "fix": "Remove the range, and put the modules in banks" },
+          { "kind": "chr", "reason": "has no CHR ROM, which is the NES's", "fix": "Remove the range" }
+        ]
+      }
+    },
     // A cartridge in the KERNAL's place, with the CPU's vectors in its ROM. The machine then has 4 KB of RAM, $0000-$0FFF; the VIC-II sees
     // $F000-$FFFF of the ROM at $3000-$3FFF.
     "ultimax": {

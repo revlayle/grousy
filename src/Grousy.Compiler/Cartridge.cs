@@ -12,8 +12,15 @@ public sealed class Board
     public required string Name { get; init; }
     /// <summary>What the board is, in the help and messages.</summary>
     public string? Title { get; init; }
-    /// <summary>The ROM the resident program fills, in the order the compiler fills it (<c>rom</c>).</summary>
+    /// <summary>The ROM the resident program fills, in the order the compiler fills it (<c>rom</c>); empty for a board whose program runs from RAM (<see cref="Program"/>).</summary>
     public required AddressRange[] CodeAreas { get; init; }
+    /// <summary>
+    /// On a board with no fixed bank (<c>program</c>; Magic Desk, AtariMax): the machine's RAM that the resident program runs in, with its
+    /// variables, as a program file does. The startup code copies it there from bank 0 and the banks above the modules'. Else empty.
+    /// </summary>
+    public IReadOnlyList<AddressRange> Program { get; init; } = [];
+    /// <summary>The resident program runs from RAM (<see cref="Program"/>).</summary>
+    public bool RunsFromRam => Program.Count > 0;
     /// <summary>
     /// The windows in which one bank at a time is visible (<c>banks</c>), none for a board without banks. Bank n of a window is
     /// at n times the window's size in the ROM, whose end is the fixed area.
@@ -49,6 +56,8 @@ public sealed class Board
     public IReadOnlyList<BoardOptionGroup> Options { get; init; } = [];
     /// <summary>The last bytes of every bank that the compiler fills (<c>eachBank.last</c>): MMC1's reset stub and the vectors.</summary>
     public int BankTail { get; init; }
+    /// <summary>The first bytes of every bank that the compiler fills (<c>eachBank.first</c>): Magic Desk's header.</summary>
+    public int BankHead { get; init; }
     /// <summary>The program file's writer for the board, or null for the platform's (<c>file.writer</c>).</summary>
     public PluginName? Writer { get; init; }
     /// <summary>The program file's extension for the board, or null for the platform's (<c>file.extension</c>).</summary>
@@ -76,10 +85,10 @@ public sealed class Board
     /// </summary>
     public IReadOnlyList<IReadOnlyList<MemoryBytes>> RunStart { get; init; } = [];
 
-    /// <summary>The part of a window that modules fill: all but the end the per-bank file fills (<see cref="BankTail"/>).</summary>
-    public AddressRange BankRoom(BoardWindow window) => window.Area with { Last = window.Area.Last - BankTail };
+    /// <summary>The part of a window that modules fill: all but the bytes the per-bank file fills (<see cref="BankHead"/>, <see cref="BankTail"/>).</summary>
+    public AddressRange BankRoom(BoardWindow window) => new(window.Area.First + BankHead, window.Area.Last - BankTail);
     /// <summary>The window that a bank area of the build's map (<see cref="BankRoom"/>) is in.</summary>
-    public BoardWindow WindowOf(AddressRange area) => BankWindows.Single(w => w.Area.First == area.First);
+    public BoardWindow WindowOf(AddressRange area) => BankWindows.Single(w => w.Area.Contains(area));
     /// <summary>All of the board's ROM the CPU can see: the areas the resident program fills, and the bank windows.</summary>
     public IEnumerable<AddressRange> RomAreas => CodeAreas.Concat(BankWindows.Select(w => w.Area));
     /// <summary>The size the image's banks are counted in: the largest window's, or without banks the first ROM area's.</summary>
@@ -96,7 +105,11 @@ public sealed class Board
 }
 
 /// <summary>A bank window (<c>banks</c>): its addresses, whose size is a bank's, and the most banks of that size an image may have, the fixed area's included.</summary>
-public sealed record BoardWindow(AddressRange Area, int Max);
+public sealed record BoardWindow(AddressRange Area, int Max)
+{
+    /// <summary>The fewest banks an image has (<c>min</c>), for a board of one size (AtariMax's 128).</summary>
+    public int Min { get; init; } = 1;
+}
 
 /// <summary>A group of a board's options (<c>options</c>' member): a build names at most one; with <see cref="Required"/>, exactly one.</summary>
 public sealed record BoardOptionGroup(string Name, IReadOnlyList<BoardOption> Options, bool Required);

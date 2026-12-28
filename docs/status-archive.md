@@ -4,6 +4,37 @@ Entries of merged milestones, moved here from `docs/status.md`, newest first. Ow
 
 ## Merged milestones
 
+### `ultimax`: a C64 cartridge without the KERNAL (merged into `main` at `2e81cd59`)
+
+- **Milestone:** **`ultimax`: a C64 cartridge without the KERNAL** (roadmap; decisions 2026-12-27, "Question 267 ..." and "The `ultimax` board's open points"; spec 11 and 12.2).
+- **Branch:** `ultimax`, from `main` at `e72f95d6`. Every item is done, and the review's four suggestions (`docs/reviews/ultimax.md`, verdict ready). **Ready for `/review`.**
+- **Done, the review's suggestions:**
+  1. **E1013's fix for a vector** is given only for a variable that is the vector or a byte of it. A buffer that reaches `$FFFA` is told to move to RAM.
+  2. **The way to the program's code** (`PathFromOwnCode`) follows addresses as well as calls: `addr(f)`, `#f.lo`, and a table of addresses that a function uses. So `addr(c64.chrout)` is E1024, and E1013 for `addr(c64.kernal_off)` is at the program's function. E1024 now says "'main' uses 'c64.chrout'", not "calls".
+  3. **The report** leaves out the board's `ram` when it is the machine's own RAM. The NES's PRG RAM stays.
+  4. **The example's ground** starts at the end of line 212, below the balls, with no step: 12 frames in VICE have no line of two colors. `expected/ultimax-vice.png` is the new picture.
+  - Seen failing first: 6 cases of `UltimaxTests` (items 1 to 3), and the old picture's edge, whose row 184 has two colors.
+  - Test runs: 14,770 compiler tests and 51 CPU tests passed, 26 skipped, in Debug and in Release; the C64's 14 cartridge checks in VICE passed. No benchmark moved. Not run again: `GROUSY_TARGET`, and the other machines' emulator checks.
+- **Done, the two small items first:**
+  1. **`addr()` of a variable at a fixed address is a known number** (`CodeGen.AddressBytes`). What is read or written there (`VariableAt`) keeps the variable's name. Galaxy Stars is 6 bytes smaller on the C64, the Atari and the Apple II (on the NES the image keeps its size); no other example or benchmark moved.
+  2. **Galaxy Stars' known result on the Apple II** changed, and only by the timing: with the three removed `lda #` put back as `asm { lda #0 }` (the same bytes and cycles), the game gives the old result exactly.
+  3. **`scroll` declares its screens,** `screen_a` and `screen_b`. A program that scrolls is the same `.prg`, byte for byte (1,668 bytes in the test). The default screens on a `standard` cartridge are E1013.
+- **Done, the board:**
+  1. **`platforms/c64/platform.json`,** the board `ultimax`, and `ultimax_startup.grousy`: the VIC-II, the CIAs, the SID and the CPU port; the screen `$20`, light blue on blue; the character set at `$3000` of the VIC-II's memory, which is `$F000`; interrupts off. Then `build.setup`. The writer `crt` takes the settings `exrom` and `game`, and writes a packet for each 8 KB.
+  2. **RAM in two pieces: tested first, on `main`'s compiler.** `variables` and `ram` worked together at 8 and 16 KB, but for one case: at 16 KB, with all of `$0800-$0FFF` taken by the build's map, the error said that no RAM was left. `MemoryLayout.UseImageOf` makes both pieces again now. So `variables` keeps its form.
+  3. **`zeropage` in a board** replaces the platform's (E1025 beyond `$FF`). A variable that the compiler puts at `$A0` is not volatile: its code is that of one elsewhere.
+  4. **`c64` declares the CPU's vectors** (`cpu_irq_vector`, `cpu_nmi_vector`, private). The 37 example and game builds compared with `main`'s that do not use item 1 are the same, byte for byte.
+  5. **E1013** is at the program's own function when a library's variable is meant, with the way there: "'c64.cpu_irq_vector' at $FFFE-$FFFF is in the cartridge's ROM ($E000-$FFFF), which a program cannot change, and 'main' uses it (main -> sprites.start -> c64.set_irq). Write data irq_vector: u16 @ $FFFE = addr(irq), ...".
+  6. **E1024,** a call of a routine at an address in the cartridge's ROM, such as the KERNAL's, with the way to it. Importing `io` is E0893, in the program's own modules only, since `c64` imports it.
+  7. **`grousy run`:** no stand-in for a KERNAL routine where the cartridge's ROM is, and `--irq` reaches the handler that `data` at `$FFFE` names.
+  8. **The example** `examples/c64/ultimax.grousy`: its character set and sprites stay in ROM, and one raster handler serves two lines.
+  9. **The skill:** `c64.md` (section 3), `packages.md`, `codes.md`, `SKILL.md`, and `vice.md` in the emulators' skill.
+- **Tests first, seen failing:** `AddressOfFixedTests`, all 13 (`lda #two.lo` in place of `lda #$00`, two of them on a type error of the test's own). The three new `ScrollTests`: no `scroll.screen_a`, and no error for the default screens on a cartridge or for a `.prg` that reaches `$8000`. `UltimaxTests` was written with the board; its first run found that `E1024` took any `data` in the ROM for the routine's own code, and that a routine the program declares itself was named as its own caller.
+- **In VICE** (`ValidationTests.Cartridges`, `GROUSY_REAL`): the example, at 8 and 16 KB, against `expected/ultimax-vice.png`; and `scroll.top()` with `sprites.raster()` in the program's own handler, 12 sprites over a scrolling map, at 8 and 16 KB, with no pixel different from the same program as a `.prg`.
+- **Test runs before the review:** 14,766 compiler tests and 51 CPU tests passed, 26 skipped, in Debug and in Release. `GROUSY_TARGET` set to `atari`, `nes` and `apple2`, without the c64 trait, the validation, skill and optimizer time tests: 13,684 passed each. No benchmark moved. `GROUSY_REAL`: every C64 check of `Cartridges`, and Galaxy Stars on all four machines, passed; one of them after a repeat, since VICE crashed at its start (Known limitations). The published, trimmed compiler was built by hand and writes the same 16 KB `.crt`. Not run: `GROUSY_PUBLISHED`'s own test, `GROUSY_COMPARE`, the `GROUSY_REAL` checks of the other programs.
+- **Next step:** `/review ultimax`, then `/merge`. Then the spec session: question 268, the guide's part for this board (chapter 6, and the fields `zeropage` and `ram` in chapter 15), and Cartridges 2's open points.
+- **Open problems:** none. Question 268 does not block.
+
 ### Cartridges 1 follow-up: the C64's `standard` cartridge copies itself to RAM (merged into `main` at `5693c6d4`)
 
 - **Milestone:** **Cartridges 1 follow-up** (roadmap; decisions 2026-12-27, "The C64's `standard` cartridge copies itself to RAM" and "Question 266 (c) to (g)"; spec 12.2).

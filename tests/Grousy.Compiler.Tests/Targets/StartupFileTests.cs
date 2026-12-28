@@ -188,7 +188,7 @@ public class StartupFileTests : TempFolderTest
     }
 
     [Theory]
-    [InlineData("jmp build.begin", "E0913", "'build.begin' is not a build name: they are build.start, build.setup, build.setup_values, build.bank_count, build.move_areas. Use one of them")]
+    [InlineData("jmp build.begin", "E0913", "'build.begin' is not a build name: they are build.start, build.setup, build.setup_values, build.bank_count, build.move_areas, build.moves. Use one of them")]
     [InlineData("jsr build.move_areas\n    jmp build.setup", "E0916", "'build.move_areas' has no value: a NES build moves no areas into place. Remove the call")]
     public void Build_name_errors_in_a_startup_file(string code, string expected, string message)
     {

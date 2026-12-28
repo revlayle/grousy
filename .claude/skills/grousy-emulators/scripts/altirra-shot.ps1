@@ -5,13 +5,15 @@
 #   pwsh altirra-shot.ps1 <file.xex or .car> <shot.png> <seconds> <altirra switches...> [-Altirra <path to Altirra64.exe>]
 # e.g. ... build/game/game.xex shot.png 8 /skipsetup /hardware:800xl /kernel:default /memsize:64K /nobasic
 # <seconds> may be a list, such as 22,26,30: one run, a shot at each time (counted from Altirra's start), named
-# shot-<seconds>.png. Altirra is Altirra64.exe or Altirra.exe found on PATH, or the one given with -Altirra.
+# shot-<seconds>.png. -Reset <seconds>, also a list, presses the Atari's RESET key (Altirra's F5, a warm reset) at each
+# of those times; put a shot at another time. Altirra is Altirra64.exe or Altirra.exe found on PATH, or the one given with -Altirra.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory, Position = 0)] [string] $Xex,
     [Parameter(Mandatory, Position = 1)] [string] $Shot,
     [Parameter(Mandatory, Position = 2)] [string] $Seconds,
     [string] $Altirra,
+    [string] $Reset,
     [Parameter(ValueFromRemainingArguments)] [string[]] $Switches = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -36,6 +38,10 @@ using System.Runtime.InteropServices;
 public static class Win {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    // The pane of the emulated screen, which takes the keys: two windows down from the main one.
+    public static IntPtr Screen(IntPtr main) { return FindWindowEx(FindWindowEx(main, IntPtr.Zero, "ATUINativeWindow", null), IntPtr.Zero, "ATUINativeWindow", null); }
     public struct RECT { public int Left, Top, Right, Bottom; }
 }
 "@
@@ -63,14 +69,23 @@ $ini = Join-Path ([IO.Path]::GetTempPath()) "altirra-shot-$PID.ini"
 Set-Content $ini $lines
 
 $times = @($Seconds -split ',' | ForEach-Object { [double]$_ })
+$resets = @($Reset -split ',' | Where-Object { $_ } | ForEach-Object { [double]$_ })
 $base = [IO.Path]::ChangeExtension([IO.Path]::GetFullPath($Shot), $null).TrimEnd('.')
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process -FilePath $Altirra -ArgumentList (@("/portablealt:`"$ini`"") + $Switches + @($open, "`"$Xex`"")) -PassThru
-foreach ($t in $times) {
+foreach ($t in @($times + $resets | Sort-Object)) {
     $wait = $t * 1000 - $clock.ElapsedMilliseconds
     if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
     $p.Refresh()
     $h = $p.MainWindowHandle
+    if ($resets -contains $t) {
+        $pane = [Win]::Screen($h)
+        if ($pane -eq [IntPtr]::Zero) { throw "altirra-shot.ps1 did not find the window of Altirra that takes the RESET key" }
+        [void][Win]::PostMessage($pane, 0x100, [IntPtr]0x74, [IntPtr]0x003F0001)             # WM_KEYDOWN, VK_F5
+        [void][Win]::PostMessage($pane, 0x101, [IntPtr]0x74, [IntPtr]0xC03F0001L)            # WM_KEYUP
+        "reset at $t"
+        continue
+    }
     $r = New-Object Win+RECT
     [void][Win]::GetClientRect($h, [ref]$r)
     $bmp = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
