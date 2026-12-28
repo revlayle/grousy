@@ -58,7 +58,6 @@ Each gives a clear error, not a confusing one.
 ## Planned
 
 - **Programs from the wild** (V2). Small assembly programs that people wrote for their own reasons, written again in Grousy and compared.
-- **More cartridges for the C64 and the Atari.** Plain 8 and 16 KB cartridges work now ([C64](06-c64.md#611-cartridges), [Atari](07-atari.md#79-cartridges)). So does a C64 board without the KERNAL ([`ultimax`](06-c64.md#612-the-ultimax-board)). Boards with banks come next (`magicdesk` on the C64, `atarimax` on the Atari).
 - **The 65C02 CPU and the Commander X16** (M29), then **the Commodore 128 in native mode** (M30). C64 programs already run in its C64 mode. These platforms, and all later ones, will be packages that you install. The four platforms of today stay built in.
 - Not scheduled yet:
   - calls through function variables (`var handler: fn() targets [idle, walk]`)

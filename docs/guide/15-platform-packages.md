@@ -300,6 +300,7 @@ A startup file is a module like any other. It can import the package's library (
 | `build.setup_values` | The same, without zeroing the globals |
 | `build.bank_count` | The number of banks the program uses, the fixed bank included |
 | `build.move_areas` | The compiler's routine that moves the program's areas to their places. The Apple II's startup calls it first, with `jsr` |
+| `build.moves` | The address of a list: what the startup file copies to RAM. Only on a board with `program` ([15.7](#157-boards)) |
 
 An unknown `build` name is an error that lists the valid names. The list is part of the published interface ([15.12](#1512-versions)). A program cannot use these names.
 
@@ -327,7 +328,7 @@ It replaces the board's or the platform's file and follows the same rules. The c
 
 **A per-bank file** is for a board with an unknown state at power-on. On such a board, any bank can be visible when the CPU reads the reset vector. MMC1 is one: every bank must end with the same reset stub and vectors. The board's `eachBank` names the file and the bytes at the end of each bank ([15.7](#157-boards)).
 
-The compiler assembles the file once, for its place at the end of the fixed bank. Then it copies the bytes to the same place in every other bank. The file can name only its own labels and `build.start`. Any other name is an error, because its value can be different in another bank. MMC1's per-bank file:
+The compiler assembles the file once, for its place at the end of the fixed bank (bank 0 on a board with `program`). Then it copies the bytes to the same place in every other bank. The file can name only its own labels and `build.start`. Any other name is an error, because its value can be different in another bank. MMC1's per-bank file:
 
 ```
 /// Where reset points in every bank: resets MMC1's shift register, which also fixes the last bank at
@@ -390,9 +391,10 @@ The NES's MMC1 board:
 | Field | Required | What it gives |
 |---|---|---|
 | `title` | No | What the board is, in the help and in messages |
-| `rom` | Yes | The ROM that the resident program fills, in the order the compiler fills it. On a board with banks, this is the fixed area |
+| `rom` | Yes, or `program` | The ROM that the resident program fills, in the order the compiler fills it. On a board with banks, this is the fixed area |
+| `program` | In place of `rom` | For a board with no fixed bank: the RAM that the resident program runs in, with its variables. It needs one bank window and a `startup` (below) |
 | `joinRom` | No | `true`: if a program does not fit the `rom` areas in order, the compiler joins adjacent areas and lays it out again. Then a function or a table can cross from one area into the next (below) |
-| `banks` | No | The bank windows, and the most banks an image can have, the fixed one included (below) |
+| `banks` | No | The bank windows, the most banks an image can have, the fixed one included, and the fewest (below) |
 | `ram` | No | A second range of RAM, for the variables that do not fit in the first. It is RAM on the board (the NES), or more of the machine's RAM (`ultimax`). The startup code clears the variables in it |
 | `variables` | On a platform with a `program` area | The machine's RAM that is free for variables with the cartridge in (below) |
 | `zeropage` | No | The zero page that programs can use with the cartridge in. It replaces the platform's (below) |
@@ -400,7 +402,7 @@ The NES's MMC1 board:
 | `options` | No | The choices a build makes for this board, in groups (below) |
 | `required` | No | The option groups that a build must choose from: they have no default |
 | `startup` | No | The board's startup file. It replaces the platform's |
-| `eachBank` | No | Only for a board with one bank window. `last`: the bytes at the end of every bank for the per-bank file and the vectors. `file`: the per-bank file ([15.6](#156-startup-files)) |
+| `eachBank` | No | Only for a board with one bank window. `last`: the bytes at the end of every bank for the per-bank file and the vectors. `first`: on a board with `program`, the bytes at the start of every bank, in place of `last`. `file`: the per-bank file ([15.6](#156-startup-files)) |
 | `vectors` | No | `default` (always given): a function of the startup or per-bank file. A vector that no `data` sets points to it. `required`: the vectors that `data` must set (`reset`, `nmi`, `irq`) |
 | `file` | No | The board's program file: `writer` and `extension` when they are not the platform's, and `settings` for the writer (the iNES mapper number) |
 | `run` | No | The bank register that `grousy run` models, and `start`, memory at the start (below) |
@@ -429,7 +431,7 @@ On a board with `variables`, the startup code copies `data` with an address in R
 
 **Banks.** `banks` is one window or a list of windows. A window is a range of addresses where one bank at a time is visible. The size of the window is the size of a bank in it. The main file puts a module in a bank with `import m @ area[n]`. This works as for overlays ([3.5](03-memory.md#35-overlays), [9.5](09-nes.md#95-rom-banks)).
 
-`max` is the most banks an image can have. The compiler lays out the banks that the program uses. Then it asks the file writer how many banks the file holds (iNES: a power of two). Windows can have different sizes, but they cannot overlap:
+`max` is the most banks an image can have. `min` is the fewest, for a cartridge of one size (AtariMax: 128). The compiler lays out the banks that the program uses. Then it asks the file writer how many banks the file holds (iNES: a power of two). Windows can have different sizes, but they cannot overlap:
 
 ```json
 "banks": [
@@ -439,6 +441,31 @@ On a board with `variables`, the startup code copies `data` with an address in R
 ```
 
 All windows show the same ROM. Bank n of a window starts at n times the window's size in the ROM. Thus two modules in different windows cannot use banks that share a part of the ROM. The compiler gives an error for this.
+
+**`program`** is for a board with no bank that is always visible. The resident program then cannot run from ROM. The startup file copies it to RAM. The C64's `magicdesk` board:
+
+```json
+"magicdesk": {
+  "title": "Magic Desk: up to 128 banks of 8 KB, the program in RAM",
+  "program": [ "$0801..=$7FFF" ],
+  "banks": { "area": "$8000..=$9FFF", "max": 128 },
+  "module": "magicdesk",
+  "startup": "magicdesk_startup.grousy",
+  "eachBank": { "first": 9 },
+  "file": { "writer": "crt", "extension": ".crt", "settings": { "type": 19, "exrom": 0, "game": 1 } },
+  "run": { "write": "$DE00..=$DE00", "mask": "$7F" },
+  "rules": { "needsMain": true }
+}
+```
+
+(The package's file also has `forbid` rules.)
+
+- Bank 0 holds the startup file, then the first part of the resident program. The rest is in the banks after the highest bank that a module uses. Modules go in banks 1 and up.
+- The startup file copies the program by the list at `build.moves`, then ends with `jmp build.setup`. The compiler gives only the list, because only the package knows how its board selects a bank.
+- Each entry of the list is 7 bytes: the bank, the address in the bank, the address in RAM, and the number of bytes. The last three are words, low byte first. A `$FF` in place of a bank ends the list.
+- The code that copies must run from RAM, because its own bank goes away. The two built-in boards put it at `$0100`. Start from `platforms/c64/magicdesk_startup.grousy`.
+- `build.moves` is a list. `build.move_areas` is a routine, and it is for the Apple II.
+- The bytes of `eachBank` come from bank 0, and the compiler copies them to every other bank. `magicdesk` has no per-bank file: its startup file has the header as `data`, in the first 9 bytes. `atarimax` has `"last": 16` and a per-bank file.
 
 The unit that a file format counts in (iNES: PRG ROM in 16 KB, CHR ROM in 8 KB) is the writer's rule, not a bank size.
 
@@ -862,7 +889,6 @@ Version 1 does not model these items. A later version can add each one as a memb
 - **Interrupts from a board or a device**: `ICpu` has `Nmi()` but no IRQ (MMC3's scanline counter).
 - **RAM banks**: the 130XE, the X16, the C128, a RAM expansion that switches banks.
 - **Bus conflicts** in the data forms of a bank register (above).
-- **Banks outside a cartridge**: the core machine, without `run.devices`, does not use a board's `run`. No C64 or Atari board has banks yet.
 
 ## 15.14 A walk through the NES package
 

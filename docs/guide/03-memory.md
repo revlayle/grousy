@@ -53,7 +53,8 @@ The startup code does not clear the range. Each field of `memory` is a kind of m
 | `regions` | names | Used only when you ask: `var map: [u8; 2048] @ buffers`, or at an offset, `@ buffers + $100` |
 | `volatile` | ranges | Memory that changes without the program, in addition to the platform's I/O areas |
 | `overlays` | names | Overlay areas ([3.5](#35-overlays)) |
-| `banks`, `chr` | names | NES only: bank areas and the tile ROM ([NES](09-nes.md)) |
+| `banks` | names | Bank areas, for a cartridge with ROM banks ([C64](06-c64.md#613-the-magicdesk-board), [Atari](07-atari.md#710-the-atarimax-board), [NES](09-nes.md#95-rom-banks)) |
+| `chr` | names | NES only: the tile ROM ([NES](09-nes.md)) |
 
 Ranges cannot overlap. The exception is a `volatile` range inside a different kind. The name of a region, overlay, bank or tile area cannot also be a name in the main file, so `@ name` has one meaning.
 
@@ -249,7 +250,7 @@ import level2 @ levels
   - C64: `c64.load(name, len, device)`, with a PETSCII name (`"LEVEL1"`).
   - Atari: `io.load_xex(name, len)`, with a name that includes its device (`"D1:LEVEL1.XEX"`).
   - Apple II: `io.load_bin(name, len)`, with a ProDOS path (`"LEVEL1.BIN"`). It loads the file at the address in its aux type. Call `io.set_prefix()` first in `main`, so that a name without a folder finds a file next to the program ([Apple II](08-apple2.md)).
-  - On the NES, ROM banks replace overlays ([9.5](09-nes.md#95-rom-banks)).
+  - On a cartridge, ROM banks replace overlays ([C64](06-c64.md#613-the-magicdesk-board), [Atari](07-atari.md#710-the-atarimax-board), [NES](09-nes.md#95-rom-banks)).
 - **Calls:** resident code calls into an overlay with a plain `jsr`. An overlay can call resident code and overlays in other areas. Two overlays of the same area cannot call each other or use each other's variables, because they are never loaded together. This is a compile error.
 - You must make sure that the correct overlay is loaded before you call it ([10.9](10-behavior.md#109-overlays-and-banks)).
 - A fixed-address variable over an overlay's file is an error unless it is `volatile`. A `volatile` variable reads the overlay that is loaded at that time. Use it for memory that an overlay loads on purpose, for example a level header.
@@ -332,5 +333,5 @@ level_api.update()                            // jsr $6003: the loaded level's u
 - The main file must import the interface module itself.
 - A call through the interface counts as a call to the function of every level. Thus their memory is shared with other code as usual.
 - Inside a level, use the level's own `data` name (`header`), not the interface's name (`level_api.header`). The compiler tells you this.
-- `implements` works in the same way for NES ROM banks, with each implementing module in its own bank.
+- `implements` works in the same way for ROM banks, with each implementing module in its own bank.
 - `examples/c64/stages.grousy` loads two stages, one after the other, and calls them through `stage_api`. `grousy run` can run it ([11.11](11-fast.md#1111-measuring)).

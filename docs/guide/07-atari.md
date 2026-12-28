@@ -156,9 +156,9 @@ When the program opens a file for writing, the run stops. `--screen` shows the t
 
 ## 7.7 Examples
 
-In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `vbi.grousy` (a vertical blank handler with no stub), `files.grousy` with `greet.grousy` (files and an overlay), `cartridge.grousy` (a cartridge image, [7.9](#79-cartridges)). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
+In `examples/atari/`: `hello.grousy` (text and numbers), `dli.grousy` (a display list and display-list interrupts), `vbi.grousy` (a vertical blank handler with no stub), `files.grousy` with `greet.grousy` (files and an overlay), `cartridge.grousy` (a cartridge image, [7.9](#79-cartridges)), `banks.grousy` (a cartridge with ROM banks, [7.10](#710-the-atarimax-board)). [`examples/smashy-smashy/`](../../examples/smashy-smashy/README.md) is a complete game, with a front end for each machine ([14](14-several-machines.md)).
 
-Not built yet: the 130XE's extra memory banks, and cartridges with banks.
+Not built yet: the 130XE's extra memory banks.
 
 ## 7.8 Techniques for games
 
@@ -249,7 +249,7 @@ A build that names the board `standard` writes a cartridge image, `.car`, in pla
 
 `grousy grousy.json cart` writes `build/cart/cart.car`. To run it in Altirra, use `/cart` before the file's name: `Altirra64 /cart build/cart/cart.car`.
 
-**The size** follows from the program. If the code and `data` fit in 8 KB, the ROM is `$A000-$BFFF`. If they do not, it is 16 KB at `$8000-$BFFF`. A larger program is an error. In a 16 KB image, the startup code uses the byte at `$9FFC`. That byte divides the ROM, so one table or function can have at most 8,189 bytes.
+**The size** follows from the program. If the code and `data` fit in 8 KB, the ROM is `$A000-$BFFF`. If they do not, it is 16 KB at `$8000-$BFFF`. A larger program is an error: use the board `atarimax` ([7.10](#710-the-atarimax-board)). In a 16 KB image, the startup code uses the byte at `$9FFC`. That byte divides the ROM, so one table or function can have at most 8,189 bytes.
 
 **Memory:**
 
@@ -266,3 +266,84 @@ A build that names the board `standard` writes a cartridge image, `.car`, in pla
 **A startup file of your own** ([15.6](15-platform-packages.md#156-startup-files)) must contain the cartridge's header at `$BFFA`. Without it, the image builds with no error, but the Atari does not start it. Start from the package's file, `platforms/atari/standard_startup.grousy`.
 
 `examples/atari/cartridge.grousy` is a full example, with its display list and its character set in ROM.
+
+## 7.10 The `atarimax` board
+
+The board `atarimax` is for a program that is too large for `standard`. It is the 1 MB AtariMax flash cartridge, of the type that starts in bank 0. It has 128 banks of 8 KB, and the CPU sees one bank at a time, at `$A000-$BFFF`.
+
+No bank is always visible. Thus the startup code in bank 0 copies the main program to RAM, and the program runs there. Modules that you put in banks stay in ROM. They are for large tables, levels, and code that the program does not always need.
+
+```json
+{
+  "builds": {
+    "world": { "target": "atari", "main": "world.grousy", "cartridge": { "board": "atarimax" },
+               "memory": { "banks": { "levels": "$A000..=$BFFF" } } }
+  }
+}
+```
+
+A module in a bank is an ordinary module, `forest.grousy`:
+
+```
+data ROWS: [u8; 4] = [3, 5, 8, 13]      // in the bank, with the code
+var visits: u8                          // in RAM, as every variable is
+
+fn count(row: u8) -> u8 {
+    visits += 1
+    return ROWS[row]
+}
+```
+
+`desert.grousy` is the same, with other numbers in `ROWS`. The main file puts each module in a bank on its import:
+
+```
+import atarimax
+import forest @ levels[FOREST]
+import desert @ levels[DESERT]
+
+const FOREST = 1
+const DESERT = 2
+
+var trees: u8
+var dunes: u8
+
+fn main() {
+    atarimax.select(FOREST)
+    trees = forest.count(2)
+    atarimax.select(DESERT)          // the CPU does not see forest now
+    dunes = desert.count(2)
+}
+```
+
+`grousy grousy.json world` writes `build/world/world.car`. To run it in Altirra, use `Altirra64 /cart build/world/world.car`.
+
+- **Select the bank before you call into it.** The compiler does not check which bank is visible ([10.9](10-behavior.md#109-overlays-and-banks)). Use a named constant on the import and in `select`, so that the two always agree.
+- **Calls and data uses between two banks are errors,** because the two banks are never visible together. Code in RAM is always visible, so put shared code in the main file, or import its module without `@`.
+- **`implements` ([3.6](03-memory.md#36-overlay-interfaces)) gives the modules of several banks the same addresses.** The program then calls the module in the selected bank. `examples/atari/banks.grousy` does this.
+- **`atarimax.select(n)`** is one access, so an interrupt cannot divide it. It changes no register. A number above 127 switches the cartridge off.
+
+**Memory:**
+
+- The main program and all variables are in `$0700-$9C1F`, also the variables of modules in banks.
+- Bank 0 is for the startup code and the first part of the main program. You cannot put a module there.
+- Each other bank holds 8,176 bytes, at `$A000-$BFEF`. The last 16 bytes are the same in every bank. They hold the cartridge's header and the code for the RESET key.
+- The rest of the main program is in the banks after the highest bank that a module uses.
+- The image is always 1 MB.
+
+The copy at the start takes about 16 cycles for each byte. The copy code runs at `$0100`, so nothing that the image holds can have an address below `$0200`.
+
+**Graphics.** ANTIC and GTIA see the bank that is selected. A display list or a character set in a bank shows only while the program keeps that bank selected. Keep it in RAM if the program selects a different bank while the picture is on the screen.
+
+**An interrupt handler cannot be in a bank,** because an interrupt can come while any bank is selected. If you use the address of an `interrupt fn` that is in a bank, you get an error.
+
+> **The compiler does not check a plain `fn`.** `atari.set_vbi_fast` takes the address of a plain `fn`. If that function is in a bank, the interrupt jumps into the bank that is selected. Keep such a function in the main program.
+
+A handler that selects a bank must select the program's bank again before it returns. Keep the number in a variable, and write the variable before each `select` in main.
+
+> **Do not put a variable at an address in `$A000-$BFFF`.** The variable builds with no error, but it does not keep its value. While the cartridge is on, a store there is lost, and a read gets the bank.
+
+The RAM is there only while the cartridge is off. An access to `$D580` switches the cartridge off, and `atarimax.select(n)` switches it on again. On an XL or XE, BASIC's ROM can then be at these addresses, until you switch it off too (bit 1 of `$D301`). The library has no function for this. It works in Altirra, but we did not try it on a real Atari.
+
+**The RESET key** starts the program again from the startup code, whichever bank is selected. The variables get their first values. There is no DOS, so `import io` and overlays are errors, as on `standard`.
+
+`grousy run` shows the bank that the program selects.
