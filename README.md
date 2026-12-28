@@ -47,14 +47,14 @@ $0816  8D 20 D0  sta c64.vic+32        ; 4
   - binaries without `main` (a music player at `$C000` with a generated interface module)
   - overlays that load from disk
   - plug-ins
-  - ROM banks on NES cartridges
+  - cartridges for the C64, the Atari and the NES, with ROM banks
 
-On nine small benchmark tasks, Grousy's code is about 2% larger and 5% slower than assembly written for the comparison. Claude wrote that assembly, and the compiler's optimizer was tuned against these same nine programs. Thus the figure shows how near Grousy gets to a known target, not how it compares with the code of an experienced assembly programmer. Milestone V2 measures Grousy against assembly that people wrote ([roadmap](docs/roadmap.md)).
+On nine small benchmark tasks, Grousy's code is about 1.5% larger and 5% slower than assembly written for the comparison. Claude wrote that assembly, and the compiler's optimizer was tuned against these same nine programs. Thus the figure shows how near Grousy gets to a known target, not how it compares with the code of an experienced assembly programmer. Milestone V2 measures Grousy against assembly that people wrote ([roadmap](docs/roadmap.md)).
 
 | | Grousy | Assembly |
 |---|--:|--:|
-| Bytes | 963 | 947 |
-| Cycles | 341,619 | 324,419 |
+| Bytes | 961 | 947 |
+| Cycles | 341,119 | 324,419 |
 
 ## Getting started
 
@@ -100,7 +100,7 @@ x64sc -autostart examples/c64/hello.prg
 | [`docs/roadmap.md`](docs/roadmap.md) | Planned milestones |
 | [`docs/roadmap-archive.md`](docs/roadmap-archive.md) | Finished milestones |
 | [`tests/benchmarks/comparison.md`](tests/benchmarks/comparison.md) | The benchmark tasks in Grousy, assembly and other compilers: a dated snapshot |
-| [`examples/`](examples) | Example programs for each machine: raster interrupts, a sprite multiplexer with eight-way scrolling, overlays, display-list interrupts, hi-res graphics, files, a scrolling NES game with code in two ROM banks |
+| [`examples/`](examples) | Example programs for each machine: raster interrupts, a sprite multiplexer with eight-way scrolling, overlays, cartridges for the C64 and the Atari, display-list interrupts, hi-res graphics, files, a scrolling NES game with code in two ROM banks |
 
 ## Standard library
 
@@ -108,8 +108,8 @@ These modules work on every machine: `math`, `mem`, `text`, `wide` (24/32-bit nu
 
 | Machine | Modules |
 |---|---|
-| C64 | `c64` (KERNAL calls, VIC/SID/CIA register structs, interrupt setup), `io` (files), `sprites` (a multiplexer for up to 64 sprites), `scroll` (eight-way smooth scrolling) |
-| Atari | `atari` (chip and OS registers, display lists, interrupts), `io` |
+| C64 | `c64` (KERNAL calls, VIC/SID/CIA register structs, interrupt setup), `io` (files), `sprites` (a multiplexer for up to 64 sprites), `scroll` (eight-way smooth scrolling), `joystick`, `magicdesk` (cartridge banks) |
+| Atari | `atari` (chip and OS registers, display lists, interrupts), `io`, `atarimax` (cartridge banks) |
 | Apple II | `apple2` (text, hi-res graphics, ProDOS calls), `io` |
 | NES | `nes` (PPU, sprites, the frame loop, controllers), `uxrom` |
 
@@ -117,11 +117,11 @@ The library is plain Grousy and assembly in `lib/` and `platforms/`, so you can 
 
 ## Status
 
-The latest release is `v0.5.0` (2026-12-26). It has smaller programs than `v0.4.5`, new words for interrupt handlers and overlays, the guide in the download, the four platforms of the first release, platform packages that let other developers add 6502 targets, project files, and a language server with a VS Code extension (milestones M1-M28c and P1). Next (`docs/roadmap.md`): small programs compared with open-licensed assembly, cartridges for the C64 and the Atari, then the 65C02 and the Commander X16, then the Commodore 128 in native mode.
+The latest release is `v0.6.0` (2026-12-28). It adds cartridges for the C64 and the Atari, with ROM banks, a joystick module for the C64, and random numbers by position. Grousy has four built-in platforms, project files, and a language server with a VS Code extension (milestones M1-M28c and P1). With platform packages, other developers can add 6502 targets. Next (`docs/roadmap.md`): a fast disk loader for the C64, and small programs compared with open-licensed assembly. After that, the 65C02 and the Commander X16, then the Commodore 128 in native mode.
 
 ## How Grousy was made
 
-Grousy started on 2026-11-01 with a question. How near can a readable language get to hand-written 6502 assembly, if its design starts from the processor and not from C? The first commit holds the first draft of the specification and the 6502 CPU library. The first working compiler followed on the same day. The four platforms of the first release were complete two weeks later, in about 800 commits. The developer directed Claude as a coding agent for this work. The first release, `v0.1.0`, came out on 2026-12-08. `v0.3.0` came out two days later, `v0.3.5` on 2026-12-12, `v0.4.0` and `v0.4.1` on 2026-12-22, `v0.4.5` on 2026-12-24, and `v0.5.0` on 2026-12-26, with about 2,100 commits in total.
+Grousy started on 2026-11-01 with a question. How near can a readable language get to hand-written 6502 assembly, if its design starts from the processor and not from C? The first commit holds the first draft of the specification and the 6502 CPU library. The first working compiler followed on the same day. The four platforms of the first release were complete two weeks later, in about 800 commits. The developer directed Claude as a coding agent for this work. The first release, `v0.1.0`, came out on 2026-12-08. `v0.3.0` came out two days later, `v0.3.5` on 2026-12-12, `v0.4.0` and `v0.4.1` on 2026-12-22, `v0.4.5` on 2026-12-24, `v0.5.0` on 2026-12-26, and `v0.6.0` on 2026-12-28. That is about 2,200 commits in total.
 
 **Agentic development.** Grousy was built with Claude, Anthropic's AI model, in [Claude Code](https://claude.com/claude-code). The developer:
 
@@ -132,9 +132,9 @@ Grousy started on 2026-11-01 with a question. How near can a readable language g
 
 Claude wrote the draft text of the specification, and wrote the compiler, the tests, the library and the documentation. It also reviewed each milestone. The work runs in four kinds of sessions. Each session starts with no memory of the others (`docs/workflow.md`):
 
-- A **spec session** discusses the design with the developer. Each question that it settles goes into the specification, and into `docs/decisions.md` with its date and reason. There are 253 dated entries so far.
+- A **spec session** discusses the design with the developer. Each question that it settles goes into the specification, and into `docs/decisions.md` with its date and reason. There are 294 dated entries so far.
 - A **coding session** builds one milestone on its own branch. Its end-to-end tests compile a program, run it in the built-in emulator and check memory. It sends questions that it cannot settle to the spec session through `docs/status.md`, with the choice that it made in the meantime.
-- A **review session** checks the branch against the specification and the roadmap. It writes its findings to `docs/reviews/` (172 reviews). The milestone merges after all findings get a fix, suggestions included.
+- A **review session** checks the branch against the specification and the roadmap. It writes its findings to `docs/reviews/` (208 reviews). The milestone merges after all findings get a fix, suggestions included.
 - A **merge session** checks that the latest review says ready, and that the full suite passes on the branch and again after the merge. Then it merges.
 
 Since 2026-11-29, `tools/cycle.ps1` runs the coding and review sessions in a loop with no person at the keyboard. Each step is a new session. The loop continues until the branch is ready to merge or a question needs the developer.
@@ -179,8 +179,11 @@ The files are the project's memory. A new session reads the spec, the decisions,
   - files that fill structs, and several modules in one overlay
   - a choice of what the Apple II's Reset key does
   - smaller code for loops, records and `inline fn`s
+- **Cartridges** (`v0.6.0`, 2026-12-28):
+  - three boards for the C64 and two for the Atari, up to 1 MB with ROM banks
+  - `joystick` for the C64, and `random.at` for levels that a program makes while it scrolls
 
-Today the compiler has about 14,600 end-to-end tests, and the CPU has 51, which include Klaus Dormann's 6502 functional test.
+Today the compiler has about 14,900 end-to-end tests, and the CPU has 51, which include Klaus Dormann's 6502 functional test.
 
 ## Project layout
 

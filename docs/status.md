@@ -4,33 +4,24 @@ Owned by the coding session. Updated at the end of every coding session. Merged 
 
 ## Current
 
-- **Milestone:** **Cartridges 2: banked cartridges, `magicdesk` and `atarimax`** (roadmap; decisions 2026-12-13 and 2026-12-27, "`magicdesk`'s open points"; spec 12.2, 14.1).
-- **Branch:** `cartridges-2`, from `main` at `54883681`. Every item is done. Reviewed at `e08ef9b2`: ready, three suggestions (`docs/reviews/cartridges-2.md`), all fixed. Merged into `main` at `450e0f4b`; the follow-up review (`docs/reviews/cartridges-2-followup.md`) had one suggestion, and the merge found four test cases that fail on a CRLF checkout. Both are fixed, on the same branch. **Ready for `/review` of these two fixes.**
+- **Milestone:** **Release 0.6.0** (roadmap; decision 2026-12-28, "Release 0.6.0, then the C64 fast loader"; `docs/workflow.md`, "Releases").
+- **Branch:** `release-0-6-0`, from `main` at `82356af0`. Every item is done. Reviewed: ready (`docs/reviews/release-0-6-0.md`), and its one suggestion is fixed. **Ready for `/review`** of that fix. No compiler or library change.
 - **Done:**
-  1. **Both boards are data in their packages,** each with a library module and a startup file (`magicdesk_startup`, `atarimax_startup`); `atarimax_stub` is the end of every AtariMax bank. AtariMax's `.car` type is 75.
-  2. **The build** (`Output/RamCartridgeBuild.cs`), a class of its own beside `CartridgeBuild`: the program is laid out as a `.prg`'s, the startup file in bank 0, then the program's bytes, which go on above the highest module's bank. The startup file copies them by the list `build.moves`. That list's length changes the room in bank 0, so the program is assembled again until it is right; the room for the list only grows, so that this ends.
-  3. **The `crt` writer** writes a packet for each bank, and holds a power of two of banks.
-  4. **`grousy run`:** the core machine shows the banks that a board's `run` selects (`RomBus`), also for a board with fixed ROM, and the profile tells the banks apart.
-  5. **Variables under the bank area** are allowed (E1013 and E0108 leave the windows out, on every board with banks in a machine with RAM there).
-  6. **Errors:** E1026 to E1042, each with a test. The size errors of `standard` and `ultimax` now name the banked board.
-  7. **The examples** `examples/c64/banks.grousy` and `examples/atari/banks.grousy`: two places, each with a picture in a bank of its own, behind one interface.
-  8. **The skill:** `c64.md` (section 4), `atari.md`, `language.md`, `packages.md`, `SKILL.md`, `codes.md`, and `vice.md` and `altirra.md` in the emulators' skill. `altirra-shot.ps1` has `-Reset <seconds>`, which presses RESET.
-  9. **The comments** of `scroll.start()`, `sprites.start()` and `c64.set_kernal_irq` say what `rom_on()` needs.
-- **After the merge:**
-  1. **`BankedCartridgeTests` with CRLF line endings,** as in the main checkout: two tests (four cases) looked for `\n` in a raw string before its line endings were made `\n`. With a CRLF copy of the file, the four cases failed, and pass now; the file's other cases passed both ways.
-  2. **E1042** said "at least" for a number that is not the least, since modules can share a bank. It says "needs {n} banks" now, counted with the modules in as many banks as they have. Where the board's banks could be enough for all of the modules' bytes, the fix is "Make the program smaller, or put modules together in one bank". Three new cases, which failed first; one builds the program with its two modules in one bank.
-- **The first review's suggestions:**
-  1. A program that needs more banks than the board has, also with its modules in the lowest banks, is E1042 ("Make the program smaller"), also with no module in a bank; E1038 is only for modules whose numbers leave banks empty. The built-in boards reach E1042 only with modules in nearly all of their 127 banks.
-  2. E0108 leaves out the banks of a board with fixed ROM too, when its machine has RAM there (a board with `variables`). The NES's boards keep E0108.
-  3. The tests: variables that nearly fill the RAM stay below the bank area, and a few more are E1037; a handler in a bank, in a `data` table and as a variable's initial value (E1036), on both boards.
-  Written first: of the new cases, 4 failed on the code as it was (E0108 for a variable at `$8001`, and three programs told to use lower bank numbers). The cases of item 3 passed, since the compiler was right.
-- **Tests first (the milestone):** `BankedCartridgeTests` was written before the build. Its first run failed on the startup files themselves (a label named `.byte`, and bytes at the start of an `asm fn`), and then on two mistakes of the tests' own. The first full run then failed 12 older tests, all on the new boards' names, codes and schema.
-- **In VICE** (`ValidationTests.Cartridges`, `GROUSY_REAL`): the example's two pictures; a 20,000-byte program with a module in bank 1, 9 or 120; two banks read between `rom_on()` and `rom_off()` for 200 raster interrupts, with one handler installed both ways, at least 20 in each state, and a variable at `$8000` written in both states; an NMI with each bank selected, as RESTORE gives; and `scroll` with its own screens at `$8000`, `sprites` and `stable()`, with no pixel different from the same program as a `.prg`.
-- **In Altirra** (the 800 with 48 KB, PAL, and the 800XL, NTSC; AltirraOS): the example's two pictures, before RESET and after it; and a program that counts its starts, with bank 2 selected at each of two RESETs.
-- **Test runs:** after the merge's two fixes, 14,858 compiler tests and 51 CPU tests passed, 33 skipped, in Debug; `BankedCartridgeTests` passed with CRLF too (80 cases). After the first review's fixes, 14,855 compiler tests and 51 CPU tests passed, 33 skipped, in Debug; no benchmark moved. The other runs are from before the review: 14,843 passed in Debug and in Release. No benchmark moved. `GROUSY_TARGET` set to `atari`, `nes` and `apple2`, without the c64 trait, the validation, skill and optimizer time tests: 13,757 passed each. `GROUSY_REAL`: all 32 checks of `Cartridges`, the older ones too. `GROUSY_PUBLISHED` passed; it now builds and runs both banked boards. Not run: `GROUSY_COMPARE`, the `GROUSY_REAL` checks of the other programs.
-- **The portable suite on a cartridge** (`GROUSY_BOARD`, without the validation, skill, benchmark and optimizer time tests): `magicdesk`, 84 failures of 14,579; `atarimax`, 46 of 13,719. Each was read: they are facts of the tests that a cartridge changes (values that a test's setup puts under the ROM or that the startup clears, volatile reads that the copy makes too, an interrupt during the copy, the end of the program area, cycle counts, `io` on the Atari), but one, an unused import in the new C64 example, which is fixed. `standard`: 108 on the C64, the same tests as on `main`, and 30 on the Atari, as before.
-- **Next step:** `/review cartridges-2` (the two fixes after the merge only), then `/merge`. Then the spec session: question 269, and the guide's bank sections for both machines (chapters 6 and 7) and the new fields and `build.moves` in chapter 15.
-- **Open problems:** none. Question 269 does not block.
+  1. **The version** is 0.6.0 in `src/Directory.Build.props`, `.claude-plugin/` (plugin and marketplace, ref `v0.6.0`) and the VS Code extension.
+  2. **The benchmark comparison** (`tests/benchmarks/comparison.md`), with Prog8 14.0, the llvm-mos SDK 23.5.0, cc65's snapshot `0264732` and 64tass 1.60.3243 (still the latest). Grousy is 961 bytes and 341,119 cycles (963 and 341,619 on 2026-12-22), the assembly the same as before.
+  3. **`docs/release-notes/v0.6.0.md`,** and in `README.md` the latest release, the history, "Next", the figure against assembly, the new library modules, the cartridges, and the counts (commits, decisions, reviews, tests).
+  4. **After the review:** the README's row about the examples names the cartridges (suggestion 1), and a leftover `>>>` line is gone from the known limitations below ("Outside the branch"). The README counts 208 reviews, with this one. `main` is merged in, for the review file. `README.md` still has 2.34 violations per 100 words. Documents only, so Release was not run again.
+- **"Before you upgrade", tried** on 0.5.0 (built from its tag) and on this branch:
+  - A program's own `joystick`, `magicdesk` or `atarimax` module: 0.5.0 builds the `joystick` one; now all three are the error that names both files and says to rename yours.
+  - `scroll`: `data` at `$8000`, and a program that reaches `$8000`, are errors now, when the program uses the screens (`draw`, `move`). **A variable placed there with `@`, or a pointer, still builds,** which the roadmap's "own code or data" does not say; the notes do.
+  - `run.startupCallsRom`: the error "'run' has no field ..." and, since the package does not load, also "Unknown target".
+- **Found for the notes:** 0.5.0 did not zero variables with `@ align(n)` in a cartridge build whose own startup file ends with `jmp build.setup` (corrected in Cartridges 1, `a307c11f`). Seen in the listings of both versions, on NROM. The notes have it under "Wrong code in 0.5.0", which the roadmap's list does not name.
+- **The other compilers:** the new versions are in `%TEMP%\grousy-compare-tools`, given to the test with `PROG8_JAR`, `CL65` and `MOS_CLANG`; those installed in `C:\prog8-stuff`, `C:\cc65` and `C:\llvm-mos` are as they were. Prog8 14 needs Java 17 or later, and the `java` on the `PATH` is 11, so Rider's Java 21 came first on the `PATH`. cc65's snapshot is of 2026-12-03, the newest one for Windows; its `master` is 13 commits ahead, mostly tests, with one change of a comparison's code.
+- **ste-lint,** violations per 100 words: the release notes 1.71 (new; 0.5.0's 1.46), `README.md` 2.36 -> 2.34.
+- **Test runs:** 14,858 compiler tests and 51 CPU tests passed, 33 skipped, in Debug (65 s in thirteen parts at once, then `SkillTests` and `OptimizerTimeTests`) and in Release, with the version, `README.md` and the notes as committed. `GROUSY_PUBLISHED` passed. With `GROUSY_COMPARE`, all 35 benchmark tests passed; `library.md`, `variants.md` and `profiles/`, which that run writes too, were put back (Known limitations). No benchmark moved. Not run, since the compiler and the libraries did not change: the other `GROUSY_TARGET`s, `GROUSY_REAL`.
+- **Next step:** `/review release-0-6-0`, then `/merge`. Then the developer: push `main`, wait for its tests on GitHub, push the tag `v0.6.0`, and read and publish the draft release. The notes and the README give 2026-12-28 as the release's date: change it in the README if the tag comes later.
+- **For the spec session:** the guide's index (`docs/guide/README.md`) says "about 2% larger"; the figure is now 1.5% (961 bytes against 947), as the README says.
+- **Open problems:** none.
 
 ## Library numbers
 
@@ -155,7 +146,6 @@ Not bugs; things to improve, mostly in M7 (optimizer).
 - Loop counters get a register automatically for innermost loops and (M18 F13) for a loop with one level of `for` loops inside; deeper nesting, a `while` inside, or a call keeps the outer counter in memory. A variable other than the counter is held in a register (F7/F11) only in a loop with no loop, call, asm or `return` inside, and only a `u8`.
 - The optimizer forgets everything at labels reached from a jump table or by address and at every `jsr` or `brk` (an asm instruction only forgets what it changes); it does not track values across calls to functions it could see into.
 - The register analysis tracks values worked out from memory with constants, not from two variables; it does not fold constants (`lda #3` / `clc` / `adc #1` stays).
->>>
 
 - Only one zero-page range per platform is used (C64: `$02-$8F`; `$FB-$FE` is unused unless a variable is placed there with `@`).
 - When the value of `p[i] = v` changes Y (it reads through a pointer with another index, or calls a function), A is still saved to a temporary while Y is loaded.
@@ -202,17 +192,7 @@ Still open in entries that moved to `docs/status-archive.md` on 2026-12-21:
 
 ## Questions for the spec session
 
-**Question 269 (not blocking): what `magicdesk` and `atarimax` were built with, beyond the settled points,** for spec 8.4, 12.2 and the guide. Each is cheap to change; (a) and (b) are provisional names:
-- (a) **New fields of a board in `platform.json`:** `program`, the RAM that the resident program runs in, in place of `rom` (it needs one bank window and a `startup`); `eachBank.first`, the bytes at the start of every bank, in place of `last`; `banks.min`, the fewest banks an image has (AtariMax's 128). On such a board bank 0 is the startup file's, and its `eachBank` bytes come from bank 0. `magicdesk` needs no per-bank file: its header is `data` in the startup file, as on `standard`.
-- (b) **A new `build` name, `build.moves`:** the list of what the startup file copies, 7 bytes a piece (the bank, the address there, the address in RAM, the count, words low byte first), ended by `$FF`. The startup file has the code that copies, since only the package knows how the board selects a bank. `build.move_areas` stays the Apple II's.
-- (c) **The copier runs at `$0100`,** the bottom of the stack's page, with 9 bytes of zero page (`$02` or `$80` up). Code or data that would be copied below `$0200` is an error (E1035). 16 cycles a byte: a program of 30 KB takes about half a second.
-- (d) **The program's own `data` in the bank window is an error** (E1033), on both boards. On the C64 a copy to the RAM there would work, and the VIC-II would show it (a sprite at `$8000` in bank 2), as on `standard`. A program can copy it itself.
-- (e) **An `interrupt fn` in a bank is an error where its address is used** (E1036), by `addr()`, `#f.lo` or a table, since the vectors of these machines are set at run time. A plain `fn` that a fast handler installs (`c64.set_kernal_irq_fast`, `atari.set_vbi_fast`) is not found.
-- (f) **`select`, `rom_on` and `rom_off` are `inline asm fn`s,** so they have no address. `select` changes no register.
-- (g) **The RAM under an AtariMax bank** (for spec 12.2; tried in Altirra on the 800 and the 800XL, with AltirraOS): while the cartridge is on, a read gives the bank's byte, and a store does not reach the RAM, unlike on the C64. An access to `$D580-$D5FF` switches the cartridge off; then the RAM can be read and written, and `atarimax.select(n)` switches it on again. On an XL or XE, BASIC's ROM was there with the cartridge off, so it takes bit 1 of PORTB too, which the library never writes. The program went on through 30 frames with the cartridge off, but a real XL OS may check that the cartridge is still there (`TRIG3`); not tried. So such a variable is of little use on the Atari: should it stay allowed there, or should `atarimax` get functions for it?
-- (h) **With the KERNAL on, the handler starts 50 cycles later** (measured in VICE, with the screen off: 50 for the earliest start, 51 for the latest).
-- (i) **Sizes:** a `magicdesk` image is a power of two from 8 KB (one bank, no modules). VICE ran images of 1, 2, 4, 8, 32 and 128 banks.
-- (j) **`grousy run`** does not model `$01`: it would need a board's data for what hides a bank. The skill says so.
+Question 269 was settled on 2026-12-27 (decisions.md): as built. It is removed here.
 
 Question 268 was settled on 2026-12-27 (decisions.md): as built; its limits are in the guide. It is removed here.
 
