@@ -16,7 +16,7 @@ name and the extension `.lbl`; `.loadsym build/game/game.lbl` in the debugger lo
 `/skipsetup` skips the first-run questions. Run it from PowerShell or `cmd`: Git Bash rewrites the
 switches (Pitfalls, below).
 
-**A cartridge** (`.car`, a build with the board `standard`) goes in with `/cart build/game/game.car` in place of `/run ...`: `/run` does
+**A cartridge** (`.car`, a build with the board `standard` or `atarimax`) goes in with `/cart build/game/game.car` in place of `/run ...`: `/run` does
 not start one. `altirra-shot.ps1` does this for a `.car` by itself.
 
 **Machine models.** Check on both:
@@ -78,6 +78,9 @@ switches after the seconds go to Altirra. The script finds `Altirra64.exe` on `P
 `-Altirra <path>`. It runs Altirra on a copy of its settings with "Pause when inactive" off (otherwise
 Altirra stops when another window has the focus and every shot shows the same frame) and the window at
 a fixed size, so every shot is 1424 x 694. The window may be behind others: it is copied as drawn.
+
+`-Reset 12` after the switches presses RESET 12 seconds after the start (a list presses it at each time), to check that a program starts
+again: put one shot before it and one after.
 
 ## Files and overlays
 

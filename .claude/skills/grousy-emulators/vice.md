@@ -27,7 +27,7 @@ user's saved ones.
 **Machine models:** `-model c64` is a PAL C64 (50 Hz, 312 lines of 63 cycles), `-model ntsc` an NTSC one
 (60 Hz, 263 lines of 65 cycles). Raster code that counts cycles should be checked on both.
 
-**A cartridge** (`.crt`, a build with the board `standard` or `ultimax`) goes in with `-cartcrt`, and starts at power on:
+**A cartridge** (`.crt`, a build with the board `standard`, `ultimax` or `magicdesk`) goes in with `-cartcrt`, and starts at power on:
 
 ```text
 x64sc -cartcrt build/game/game.crt -moncommands build/game/game.vs

@@ -1049,7 +1049,7 @@ lives $0080 u8 = 2 ($02)
 Altirra takes it with `/cart` in place of `/run` (`../grousy-emulators/altirra.md`). What changes:
 
 - **The size follows from the program:** 8 KB of ROM at `$A000-$BFFF` when the code and `data` fit, else 16 KB at `$8000-$BFFF`. More is
-  an error (the banked board, `atarimax`, is not supported yet). In a 16 KB image the startup code's byte at `$9FFC` splits the ROM, so one
+  an error: use `atarimax` (below). In a 16 KB image the startup code's byte at `$9FFC` splits the ROM, so one
   table is at most 8,189 bytes.
 - **Variables are in RAM from `$0700`** (there is no DOS below them) to below the OS's screen, which is below the cartridge: to `$9C1F`
   with 8 KB, `$7C1F` with 16 KB. A variable at an address in the ROM, and a `"program"` range in the build's map, are errors.
@@ -1059,3 +1059,70 @@ Altirra takes it with `/cart` in place of `/run` (`../grousy-emulators/altirra.m
 - **No DOS:** no disk is booted, so `import io` is an error, and so are overlays. `atari.exit()` goes to the memo pad (400/800) or the
   self-test (XL/XE).
 - **RESET starts the program again,** from the startup code: the variables get their first values.
+
+**The board `atarimax`** is the 1 MB AtariMax flash cartridge, of the kind that starts in bank 0: 128 banks of 8 KB, of which the CPU sees one
+at a time, at `$A000-$BFFF`. No bank is always there, so the startup code in bank 0 copies the program itself to RAM, and modules stay in
+banks 1 to 127:
+
+```grousy
+// forest.grousy
+data ROWS: [u8; 4] = [3, 5, 8, 13]      // in the bank, with the code
+var visits: u8                          // in RAM, as every variable is
+fn count(row: u8) -> u8 {
+    visits += 1
+    return ROWS[row]
+}
+```
+
+```grousy
+// desert.grousy
+data ROWS: [u8; 4] = [1, 1, 2, 6]
+fn count(row: u8) -> u8 { return ROWS[row] }
+```
+
+```grousy
+// world.grousy
+import atarimax
+import forest @ levels[1]
+import desert @ levels[2]
+
+var trees: u8
+var dunes: u8
+
+fn main() {
+    atarimax.select(1)
+    trees = forest.count(2)
+    atarimax.select(2)              // forest is out of sight now
+    dunes = desert.count(2)
+}
+```
+
+```json
+// grousy.json
+{ "builds": { "world": { "target": "atari", "main": "world.grousy", "cartridge": { "board": "atarimax" },
+    "memory": { "banks": { "levels": "$A000..=$BFFF" } } } } }
+```
+
+```console
+$ grousy grousy.json world
+world:
+...
+$ grousy run --dump trees --dump dunes grousy.json world
+Main returned: 2220 cycles (79 in main)
+A=$02 X=$02 Y=$FF SP=$FF PC=$070B
+trees $0081 u8 = 8 ($08)
+dunes $0082 u8 = 2 ($02)
+```
+
+- **Select the bank before the call.** The compiler does not check which bank is there. `atarimax.select(n)` is one access, so an interrupt cannot
+  split it. Calls and data uses between two banks are errors; `implements` gives the modules of several banks one address to call
+  (`examples/atari/banks.grousy`).
+- **Bank 0 is the startup code's** (E1030), and the rest of the program's bytes are in the banks above the highest module's. The image is always 1 MB.
+- **A bank holds 8,176 bytes of modules,** `$A000-$BFEF`: the last 16 bytes of each are the compiler's, since RESET starts the cartridge from the bank that
+  is selected. RESET starts the program again, from a new copy.
+- **What is not in a bank is in RAM,** code and `data` too, from `$0700` to `$9C1F` with the variables. ANTIC sees the bank that is selected, so a display list or a character set in
+  a bank shows only while its bank stays: keep in RAM what is on the screen across a `select`.
+- **An interrupt handler is never in a bank** (E1036): an interrupt can come with any bank selected.
+- **A variable `@ $A000` is under the banks,** and neither a read nor a store reaches it while the cartridge is on. An access to `$D580` switches the
+  cartridge off, and one to `$D500 + n` on again; on an XL or XE, BASIC's ROM may then be there (bit 1 of `$D301`). The library has no function for it.
+- No DOS, so no `import io` and no overlays, as on `standard`.

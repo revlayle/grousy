@@ -96,10 +96,10 @@ public sealed class PublishedBuildTests : TempFolderTest
         // Cartridges of the C64 and the Atari: the core plug-in's crt and car writers.
         string carts = Directory.CreateDirectory(Path.Combine(_dir.FullName, "carts")).FullName;
         File.WriteAllText(Path.Combine(carts, "cart.grousy"), "var out: u8 = 6\nfn main() { out += 1 }\n");
-        File.WriteAllText(Path.Combine(carts, "grousy.json"), """{ "main": "cart.grousy", "builds": { "c64": { "target": "c64", "cartridge": { "board": "standard" } }, "atari": { "target": "atari", "cartridge": { "board": "standard" } } } }""");
+        File.WriteAllText(Path.Combine(carts, "grousy.json"), """{ "main": "cart.grousy", "builds": { "c64": { "target": "c64", "cartridge": { "board": "standard" } }, "atari": { "target": "atari", "cartridge": { "board": "standard" } }, "md": { "target": "c64", "cartridge": { "board": "magicdesk" } }, "am": { "target": "atari", "cartridge": { "board": "atarimax" } } } }""");
         (code, output) = Start(exe, carts, "grousy.json");
         Assert.True(code == 0, output);
-        foreach (var (build, extension, length) in new[] { ("c64", ".crt", 0x2050), ("atari", ".car", 0x2010) })
+        foreach (var (build, extension, length) in new[] { ("c64", ".crt", 0x2050), ("atari", ".car", 0x2010), ("md", ".crt", 0x2050), ("am", ".car", 0x100010) })
         {
             Assert.Equal(length, new FileInfo(Path.Combine(carts, "build", build, "cart" + extension)).Length);
             (code, output) = Start(exe, carts, "run", "--json", "--dump", "out", "grousy.json", build);

@@ -294,7 +294,7 @@ internal class CartridgeBuild(OutputBuild.Inputs inputs) : OutputBuild(inputs)
     {
         int bankSize = Board.BankSize;
         var units = banks.GroupBy(m => m.Unit!).ToDictionary(g => g.Key, g => (Window: WindowOf(g.First()), Bank: g.First().Bank!.Value));
-        bankCount = Format.BankCount(Board.BanksNeeded(units.Values));
+        bankCount = Math.Max(Format.BankCount(Board.BanksNeeded(units.Values)), Board.BankWindows.Max(w => w.Min * w.Area.Size / bankSize));
         var rom = new byte[bankCount * bankSize];
         Array.Fill(rom, (byte)0xFF);
         romFirst = areas[0].First;
